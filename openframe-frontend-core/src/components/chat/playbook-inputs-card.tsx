@@ -17,14 +17,13 @@ import {
   type ChatPlaybookOption,
   PLAYBOOK_RECORD_FIELD,
   type PlaybookRequest,
-  playbookCommand,
-  readPlaybookCommand,
 } from '../../chat-protocol/playbook';
 import { extractRecordLinks } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
 import { PlaybookField } from './playbook-field';
+import { commandWithoutRecord } from './utils/command-record';
 
 /** Several picks of one field, as the one line a message and a request carry. */
 const PICKS_SEPARATOR = ', ';
@@ -46,10 +45,9 @@ export function playbookStartOf(
 ): { text: string; request: PlaybookRequest } {
   const picked = data.fields.map(field => ({ field, chosen: answers[field.name] ?? [] }));
   const answered = picked.filter(({ chosen }) => chosen.length > 0);
-  // The command's own record goes in its address; every other answer goes by its name.
-  const command = readPlaybookCommand(data.ref);
-  const recordField = picked.find(({ field }) => field.name === PLAYBOOK_RECORD_FIELD);
-  const record = recordField ? recordField.chosen[0]?.value : command?.typed?.trim();
+  // The command's own record goes after its address, which holds none while the form asks for it; every other answer
+  // goes by its name.
+  const record = picked.find(({ field }) => field.name === PLAYBOOK_RECORD_FIELD)?.chosen[0]?.value;
   const inputs = Object.fromEntries(
     picked
       // One that came filled in and was cleared is said to be empty: left out, its default would be used again.
@@ -62,8 +60,8 @@ export function playbookStartOf(
       ...answered.map(({ field, chosen }) => `${field.question} ${chosen.map(inWords).join(PICKS_SEPARATOR)}`),
     ].join('\n'),
     request: {
-      ref: playbookCommand({ name: command?.name ?? null }, record ? { id: record } : null),
-      start: data.start ?? (record ? 'record' : 'command'),
+      ref: record ? `${data.ref} ${record}` : data.ref,
+      ...(data.start ? { start: data.start } : {}),
       ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
     },
   };
@@ -82,7 +80,8 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
   const answerOf = (field: ChatPlaybookField) => answers[field.name] ?? [];
   const missing = data.fields.filter(field => field.required && answerOf(field).length === 0);
   const locked = !onStart;
-  const commandName = readPlaybookCommand(data.ref)?.name ?? '';
+  // What its record questions are searched by: never the name of an OpenFrame record, which stays in OpenFrame.
+  const command = commandWithoutRecord(data.ref).replace(/^\//, '');
 
   const start = (event: FormEvent) => {
     event.preventDefault();
@@ -99,7 +98,7 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
       {data.fields.map(field => (
         <PlaybookField
           key={field.name}
-          command={commandName}
+          command={command}
           field={field}
           value={answerOf(field)}
           disabled={locked}

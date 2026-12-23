@@ -141,7 +141,7 @@ describe('a playbook form in the thread', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(sendMessage).toHaveBeenCalledWith('Free up disk space\nWhich devices? All devices', {
-      playbook: { ref: '/disk-cleanup', start: 'command', inputs: { scope: 'all' } },
+      playbook: { ref: '/disk-cleanup', inputs: { scope: 'all' } },
       inOpenDialog: true,
     });
   });

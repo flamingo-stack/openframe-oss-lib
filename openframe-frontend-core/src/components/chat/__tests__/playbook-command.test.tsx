@@ -64,15 +64,15 @@ describe('the command a message started', () => {
   });
 
   it.each([
-    ['its echo', 'MESSAGE_REQUEST', '/slow-laptop'],
-    ['no echo of a command', 'MESSAGE_REQUEST', undefined],
-  ])('is on a typed message once the server says so in %s', (_what, type, playbookCommand) => {
+    ['a command', '/slow-laptop'],
+    ['words that only look like one', undefined],
+  ])("is on a typed message when the server's echo says it is %s", (_what, playbookCommand) => {
     const reducer = createChatStreamReducer({ ownEchoIncludesAdmin: true });
     reducer.pushOptimisticSend('/slow-laptop');
     expect(reducer.state.messages[0]?.metadata?.playbookCommand).toBeUndefined();
     reducer.apply(
       createMingoDecoder().decode({
-        type,
+        type: 'MESSAGE_REQUEST',
         text: '/slow-laptop',
         ownerType: 'ADMIN',
         ...(playbookCommand ? { playbookCommand } : {}),
@@ -95,6 +95,26 @@ describe('the command a message started', () => {
       ['assistant', undefined],
     ]);
     expect(reducer.state.messages[1]?.metadata?.conversationId).toBe('c1');
+  });
+
+  it('is taken off a tap whose playbook the server did not find, on a stream and in an echo', () => {
+    const streamed = createChatStreamReducer();
+    streamed.beginSseSend({ text: WORDS, playbookCommand: COMMAND });
+    streamed.apply({ chunks: [{ type: 'start', messageId: 'a1', messageMetadata: { playbookCommand: null } }] });
+    expect(streamed.state.messages[0]?.metadata).not.toHaveProperty('playbookCommand');
+    expect(streamed.state.messages[1]?.metadata).not.toHaveProperty('playbookCommand');
+
+    const echoed = createChatStreamReducer({ ownEchoIncludesAdmin: true });
+    echoed.pushOptimisticSend(WORDS, false, undefined, COMMAND);
+    echoed.apply(createMingoDecoder().decode({ type: 'MESSAGE_REQUEST', text: WORDS, ownerType: 'ADMIN' }));
+    expect(echoed.state.messages[0]?.metadata).not.toHaveProperty('playbookCommand');
+  });
+
+  it('stays on a tap while the answer opens without a word on it', () => {
+    const reducer = createChatStreamReducer();
+    reducer.beginSseSend({ text: WORDS, playbookCommand: COMMAND });
+    reducer.apply({ chunks: [{ type: 'start', messageId: 'a1', messageMetadata: { conversationId: 'c1' } }] });
+    expect(reducer.state.messages[0]?.metadata?.playbookCommand).toBe(COMMAND);
   });
 
   it('leaves the answer in the bubble already waiting for it', () => {

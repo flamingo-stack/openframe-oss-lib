@@ -218,6 +218,15 @@ describe('useChatEngine: a dialog this chat creates', () => {
     expect(calls.map(([, options]) => options.contextItems)).toEqual([[device], [device]]);
   });
 
+  it("a plain message's own record links are not attached: only what was picked goes with it", async () => {
+    const { result, transport } = setup({ history: { createDialog: () => Promise.resolve({ dialogId: 'd' }) } });
+    const picked = { type: 'TICKET' as const, id: 't1', label: 'Slow laptop' };
+    await act(async () => {
+      await result.current.sendMessage('What about [ACME-LT-042](record://device/d1)?', { contextItems: [picked] });
+    });
+    expect(vi.mocked(transport.publish).mock.lastCall?.[1].contextItems).toEqual([picked]);
+  });
+
   it("a new intent dialog the server does not serve yet is read again, and its greeting shows: it isn't left", async () => {
     const greeting: HistoricalMessage[] = [
       {

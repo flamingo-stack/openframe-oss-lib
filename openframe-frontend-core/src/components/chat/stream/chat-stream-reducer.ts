@@ -759,12 +759,13 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   // A turn opening and ending
   // ===========================================================================
 
-  /** An answer that opens by saying which playbook its question started: that is the question's to show, not its own. */
-  function keepAskedPlaybook(chunk: Extract<UiChunk, { type: 'start' }>): Extract<UiChunk, { type: 'start' }> {
-    if (!chunk.messageMetadata?.playbookCommand) return chunk;
+  /** An answer that opens by saying which playbook its question started, or that it started none: that is the
+   *  question's to show, not its own. */
+  function settleAskedPlaybook(chunk: Extract<UiChunk, { type: 'start' }>): Extract<UiChunk, { type: 'start' }> {
+    if (chunk.messageMetadata?.playbookCommand === undefined) return chunk;
     const { playbookCommand, ...messageMetadata } = chunk.messageMetadata;
-    keepPlaybookCommand(
-      [...messages].reverse().find(m => m.role === 'user'),
+    settlePlaybookCommand(
+      () => true,
       playbookCommand,
     );
     return { ...chunk, messageMetadata };
@@ -892,10 +893,14 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     return true;
   }
 
-  /** The server's word on the playbook a send started, put on the row the send drew. */
-  function keepPlaybookCommand(sent: ChatMessage | undefined, playbookCommand: string | undefined): void {
-    if (!sent || !playbookCommand || sent.metadata?.playbookCommand === playbookCommand) return;
-    setMessagesInternal(messages.map(m => (m === sent ? { ...m, metadata: { ...m.metadata, playbookCommand } } : m)));
+  /** The server's word on the playbook a send started, or that it started none, put on the row the send drew: the last
+   *  of the person's that `isSent` names. A tap draws its own word until then. */
+  function settlePlaybookCommand(isSent: (row: ChatMessage) => boolean, started: string | null | undefined): void {
+    const sent = [...messages].reverse().find(m => m.role === 'user' && isSent(m));
+    if (!sent || (sent.metadata?.playbookCommand ?? null) === (started ?? null)) return;
+    const { playbookCommand: _tapped, ...metadata } = sent.metadata ?? {};
+    const settled = { ...sent, metadata: { ...metadata, ...(started ? { playbookCommand: started } : {}) } };
+    setMessagesInternal(messages.map(m => (m === sent ? settled : m)));
   }
 
   function applyUserMessage(data: ChatParticipantChunk['data'], seq: number | undefined, at: number | undefined): void {
@@ -931,10 +936,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     if (dated && isReplayOfTrailingPrompt(key, authorType, seq, at)) return;
     if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) {
       // Its echo draws no row of its own.
-      keepPlaybookCommand(
-        [...messages].reverse().find(m => m.role === 'user' && openFrameRowContentKey(m) === key),
-        data.playbookCommand,
-      );
+      settlePlaybookCommand(m => openFrameRowContentKey(m) === key, data.playbookCommand);
       return;
     }
     if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(key, authorType, seq, undefined)) return;
@@ -1131,7 +1133,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
 
     switch (chunk.type) {
       case 'start':
-        applyStart(keepAskedPlaybook(chunk));
+        applyStart(settleAskedPlaybook(chunk));
         break;
 
       case 'finish':

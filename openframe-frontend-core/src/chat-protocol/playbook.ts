@@ -56,7 +56,7 @@ export const PLAYBOOK_WIRE_LIMITS = { ref: 8000, inputName: 40, answer: 2000, an
 
 /** What a request says about the playbook it starts. The message's text stays what the person sees. */
 export interface PlaybookRequest {
-  /** Its address: `/name`, or `/name <record>`. A one-message playbook's chip sends the message and names it here. */
+  /** Its address, as it is typed: `/name` or `/group name`, then its record. */
   ref: string;
   start?: PlaybookStart;
   /** The record the page shows (`record://<type>/<id>`), hub content only: a command that takes one starts from it. An
@@ -106,7 +106,7 @@ export function playbookOfMessage(text: string, named?: PlaybookRequest): Playbo
 
 /** A playbook as a list shows it: the same row for a chip, the `/` menu, `find_playbooks` and the follow-ups. */
 export interface PlaybookSummary {
-  /** Its address: `/name`, `/name <record>`. */
+  /** Its address, as it is typed: `/name` or `/group name`, then its record. */
   ref: string;
   title: string;
   subtitle?: string;
@@ -168,6 +168,7 @@ export interface ChatPlaybookInputsPart {
   type: 'data-playbook-inputs';
   id?: string;
   data: {
+    /** The playbook's address, as it is typed; without its record while the form asks for one. */
     ref: string;
     title: string;
     fields: ChatPlaybookField[];

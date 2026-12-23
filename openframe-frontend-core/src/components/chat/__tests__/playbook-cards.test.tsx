@@ -45,7 +45,6 @@ describe('PlaybookInputsCard', () => {
     fireEvent.click(start);
     expect(onStart).toHaveBeenCalledWith('Release email\nWhich release? Version 1.9\nWho is it for? Customers', {
       ref: '/release-email v1.9.0',
-      start: 'record',
       inputs: { audience: 'customers' },
     });
   });
@@ -80,10 +79,17 @@ describe('PlaybookInputsCard', () => {
     expect(request.ref).toBe(`/disk-scan ${link}`);
   });
 
+  it('answers under the command it was asked by, a playbook of a group included', () => {
+    const data = { ref: '/devices disk-scan', title: 'Disk scan', start: 'chip' as const, fields: [FORM.fields[0]] };
+    const picked = { $record: [{ value: 'v1.9.0', label: 'Version 1.9' }] };
+    expect(playbookStartOf(data, picked).request).toEqual({ ref: '/devices disk-scan v1.9.0', start: 'chip' });
+    expect(playbookStartOf({ ...data, fields: [] }, {}).request).toEqual({ ref: '/devices disk-scan', start: 'chip' });
+  });
+
   it("sends no record once the form's record was cleared", () => {
     const record = { ...FORM.fields[0], required: false };
-    const data = { ...FORM, ref: '/release-email v1.9.0', fields: [record] };
-    expect(playbookStartOf(data, { $record: [] }).request).toEqual({ ref: '/release-email', start: 'command' });
+    const data = { ...FORM, fields: [record] };
+    expect(playbookStartOf(data, { $record: [] }).request).toEqual({ ref: '/release-email' });
   });
 
   it('keeps the record typed after the command, and joins several picks', () => {
@@ -103,7 +109,7 @@ describe('PlaybookInputsCard', () => {
       ),
     ).toEqual({
       text: 'T\nWhich sites? A, B',
-      request: { ref: '/opensec sharepoint-toolshell', start: 'record', inputs: { sites: 'a, b' } },
+      request: { ref: '/opensec sharepoint-toolshell', inputs: { sites: 'a, b' } },
     });
   });
 });

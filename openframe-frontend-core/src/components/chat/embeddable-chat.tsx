@@ -1622,46 +1622,25 @@ function EmbeddableChatInner({
     return () => window.removeEventListener(ASK_AI_OPEN_WITH_REF_EVENT, handler);
   }, [source, askAbout, setIsOpen]);
 
+  const [composeOpen, setComposeOpen] = useState(false);
+  /** Words that start a chat of their own (a page's question, a pinned command), never added to the one that is open. */
+  const startInNewChat = useCallback(
+    ({ text, playbook }: { text: string; playbook?: PlaybookRequest }) => {
+      if (archiveOpen) closeArchive();
+      setComposeOpen(true);
+      void startNewDialog({ prompt: text, playbook }).catch((err: unknown) => {
+        console.error('[EmbeddableChat] starting a new chat failed:', err);
+      });
+    },
+    [archiveOpen, closeArchive, startNewDialog],
+  );
+
   // Listen for plain "open chat" events (no row context). Fired by the
   // header MingoAiButton. Same strict source filter as `ask-ai:open-with-ref`
   // above: events without a matching source are ignored.
-  // With a `prompt` in the detail (a page's "Ask Mingo" question) the panel
-  // also asks it, once, in a new conversation. A host that runs its own engine answers
-  // the open itself: here the chat only opens.
-  // A question from the page starts its OWN conversation: it is never appended
-  // to whatever thread was open. An open thread is reset to a new chat first
-  // (`resetToNewChat`: the messages AND the active dialog id; clearing the
-  // messages alone leaves the id set, the draft never comes and the question
-  // would be lost) and the question is sent once that draft is what the panel holds.
-  /** A question asked from the page while a conversation was open: sent once the new chat is a draft. */
-  const pendingAskRef = useRef<{ prompt: string; playbook?: PlaybookRequest } | null>(null);
-  const isDraft = activeDialogId == null && messages.length === 0;
-  const sendAsk = useCallback(
-    ({ prompt, playbook }: { prompt: string; playbook?: PlaybookRequest }) => {
-      void sendMessage(prompt, playbook ? { playbook } : undefined).catch((err: unknown) => {
-        console.error('[EmbeddableChat] ask-ai:open prompt failed:', err);
-      });
-    },
-    [sendMessage],
-  );
-  const sendAskPrompt = useCallback(
-    (ask: { prompt: string; playbook?: PlaybookRequest }) => {
-      if (!runsHubChat) return;
-      if (isDraft) {
-        sendAsk(ask);
-        return;
-      }
-      pendingAskRef.current = ask;
-      resetToNewChat();
-    },
-    [runsHubChat, isDraft, sendAsk, resetToNewChat],
-  );
-  useEffect(() => {
-    const ask = pendingAskRef.current;
-    if (!ask || !isDraft) return;
-    pendingAskRef.current = null;
-    sendAsk(ask);
-  }, [isDraft, sendAsk]);
+  // With a `prompt` in the detail (a page's "Ask Mingo" question) the panel also asks it, once, in a new chat of its
+  // own: it is never appended to whatever thread was open. A host that runs its own engine answers the open itself:
+  // here the chat only opens.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<Partial<AskAiOpenDetail> | null>).detail;
@@ -1669,11 +1648,11 @@ function EmbeddableChatInner({
       setIsOpen(true);
       const { playbook } = detail;
       const prompt = detail.prompt?.trim();
-      if (prompt) setTimeout(() => sendAskPrompt({ prompt, playbook }), 0);
+      if (prompt && runsHubChat) setTimeout(() => startInNewChat({ text: prompt, playbook }), 0);
     };
     window.addEventListener(ASK_AI_OPEN_EVENT, handler);
     return () => window.removeEventListener(ASK_AI_OPEN_EVENT, handler);
-  }, [source, setIsOpen, sendAskPrompt]);
+  }, [source, setIsOpen, runsHubChat, startInNewChat]);
   // Declared after both open listeners, so it runs once they are attached: an
   // open sent while this chat's code was still loading reaches it now.
   useEffect(() => chatListensForAskAiOpens(), []);
@@ -1874,7 +1853,6 @@ function EmbeddableChatInner({
   // and a "New Chat" COMPOSE view (greeting + composer) reached from the list's
   // "Start New Chat" button. Wide mode shows both columns at once, so this only
   // drives the single-column presentation.
-  const [composeOpen, setComposeOpen] = useState(false);
   // Opening a conversation supersedes the compose view — reset it so backing out
   // of the conversation lands on the list, not a stale compose screen. Done
   // while rendering, not from an effect: the layout branches below read this in
@@ -2119,15 +2097,8 @@ function EmbeddableChatInner({
       if (archiveOpen) closeArchive();
       action();
     };
-  // A pinned command starts as a tap on any chip does, in a new chat of its own.
-  const startPinned = (command: PinnedCommand) =>
-    leaveArchiveThen(() => {
-      setComposeOpen(true);
-      const { text, playbook } = sentByChip(command);
-      void startNewDialog({ prompt: text, playbook }).catch((err: unknown) => {
-        console.error('[EmbeddableChat] pinned command failed:', err);
-      });
-    })();
+  // A pinned command sends what a tap on any chip does.
+  const startPinned = (command: PinnedCommand) => startInNewChat(sentByChip(command));
   const mingoRailProps = {
     dialogs,
     // The archive takes the chat column: the open chat stays selected (closing

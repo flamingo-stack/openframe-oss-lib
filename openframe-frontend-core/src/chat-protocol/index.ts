@@ -28,7 +28,6 @@ export { isRecord, unwrapEnvelope } from './wire-narrow';
 export * from './record-link';
 // Record cards: the records an answer shows, a typed part drawn where it sits (never read from the text).
 export * from './record-cards';
-// The slash command "What to ask?" sends.
 // Playbooks: the command builder, what a request starts, the form card and the run's steps.
 export * from './playbook';
 export * from './slash-command-sections';

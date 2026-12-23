@@ -40,6 +40,7 @@ import {
   type ChatMessage,
   type ChatMessageMetadata,
 } from '../../../chat-protocol/chat-message';
+import { playbookOfMessage } from '../../../chat-protocol/playbook';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import type { ChatRef } from '../chat-ref.types';
 import { useChunkCatchup } from '../hooks/use-chunk-catchup';
@@ -1493,7 +1494,8 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
         }
         const { onSendFailed: _onSendFailed, inOpenDialog: _inOpenDialog, ...publishOptions } = sendOptions;
         // A command's record goes with it, whether it was picked, came with a chip or was pasted.
-        const contextItems = withCommandRecords(publishOptions.playbook?.ref ?? text, publishOptions.contextItems);
+        const command = playbookOfMessage(text, publishOptions.playbook)?.ref;
+        const contextItems = withCommandRecords(command, publishOptions.contextItems);
         const sent = await port.publish(text, {
           ...publishOptions,
           ...(contextItems ? { contextItems } : {}),
@@ -1593,25 +1595,10 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     }
   }, [store, dialogKey, dialogId, isStream, stopTurn, cancelUnsentSends]);
 
-  const clearMessages = useCallback(() => {
-    if (isStream) {
-      // A new chat: whatever is still streaming belongs to the thread being left, and the next send goes out with no
-      // dialog, so the server mints a fresh one.
-      abortStream();
-      store.flush();
-      store.mutate(dialogKey, r => r.reset());
-      openDialog(null);
-      return;
-    }
-    store.mutate(dialogKey, r => r.clearThread());
-  }, [store, dialogKey, isStream, abortStream, openDialog]);
-
-  const selectDialog = openDialog;
-
-  /** A new dialog on a stream: the draft, which the server mints on its first send. The send goes out in the draft at
-   *  once, never in the dialog being left. */
+  /** A new dialog on a stream: the draft, which the server mints on its first send. Whatever is still streaming belongs
+   *  to the thread being left; a first message goes out in the draft at once, never there. */
   const startStreamDialog = useCallback(
-    async ({ prompt, playbook }: ChatNewDialogOptions): Promise<void> => {
+    async ({ prompt, playbook }: ChatNewDialogOptions = {}): Promise<void> => {
       if (isControlled) return;
       abortStream();
       store.flush();
@@ -1628,6 +1615,13 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     },
     [isControlled, abortStream, store, openDialog, sendTurn],
   );
+
+  const clearMessages = useCallback(() => {
+    if (isStream && !isControlled) void startStreamDialog();
+    else store.mutate(dialogKey, r => r.clearThread());
+  }, [store, dialogKey, isStream, isControlled, startStreamDialog]);
+
+  const selectDialog = openDialog;
 
   /**
    * A new dialog: created and opened, named when the app names it (renamed once it exists, so the list never shows it as
