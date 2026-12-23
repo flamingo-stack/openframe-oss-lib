@@ -114,7 +114,10 @@ public class TicketLifecycleService {
             clearResolutionTrace(context.ticket());
             retakeDedupKey(context.ticket());
         }
-        ticketRepository.save(context.ticket());
+        writeInterceptor.onStatusChange(principal, context.currentStatus(), () -> {
+            ticketRepository.save(ticket);
+            return Optional.of(ticket);
+        });
         String transitionReason = hasText(input.getReopenReason()) ? input.getReopenReason() : input.getReason();
         historyService.record(context.ticket(), context.currentStatus(), target, principal, transitionReason);
         for (TicketEventListener listener : listeners) {
@@ -273,7 +276,8 @@ public class TicketLifecycleService {
         List<Ticket> resolvedTickets = ticketRepository.findTicketsWithCursor(query, fromTheStart, false, 0, "order", "ASC");
 
         List<Ticket> archivedTickets = resolvedTickets.stream()
-                .map(ticket -> ticketRepository.moveFromStatus(ticket.getId(), resolvedId, archived.getId(), archived.getKind()))
+                .map(ticket -> writeInterceptor.onStatusChange(principal, resolved, () -> ticketRepository
+                        .moveFromStatus(ticket.getId(), resolvedId, archived.getId(), archived.getKind())))
                 .flatMap(Optional::stream)
                 .toList();
         log.info("Archived {} of {} resolved tickets (lifecycle)", archivedTickets.size(), resolvedTickets.size());

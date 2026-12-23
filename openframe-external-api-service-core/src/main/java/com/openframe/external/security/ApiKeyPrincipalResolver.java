@@ -2,6 +2,7 @@ package com.openframe.external.security;
 
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
+import com.openframe.core.constants.HttpHeaders;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.user.User;
@@ -55,7 +56,14 @@ public class ApiKeyPrincipalResolver {
                 .scopes(List.of())
                 .tenantId(tenantIdProvider.getTenantId())
                 .actorType(ActorType.ADMIN)
+                .apiKeyId(requestApiKeyId())
                 .build();
+    }
+
+    private static String requestApiKeyId() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+                ? attributes.getRequest().getHeader(HttpHeaders.X_API_KEY_ID)
+                : null;
     }
 
     public static String requestPath() {

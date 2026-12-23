@@ -291,7 +291,7 @@ public class TicketService {
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
         }
 
-        Ticket savedTicket = saveHoldingExternalRef(() -> saveAtTopOfStatusColumn(ticket), ticket.getExternalRef());
+        Ticket savedTicket = saveHoldingExternalRef(() -> saveNew(principal, ticket), ticket.getExternalRef());
         log.info("Created ticket #{} with ID: {}", savedTicket.getTicketNumber(), savedTicket.getId());
 
         if (isAdmin(principal)) {
@@ -327,7 +327,7 @@ public class TicketService {
         populateClientOrigin(ticket, principal);
         applyInitialStatus(ticket, TicketStatusKind.AI_ASSISTANCE);
 
-        Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
+        Ticket savedTicket = saveNew(principal, ticket);
         log.info("Created ticket #{} from dialog", savedTicket.getTicketNumber());
 
         return savedTicket;
@@ -348,7 +348,7 @@ public class TicketService {
         existingDevice(deviceId).ifPresent(device -> setDevice(ticket, device));
         ticketRequesters.fillFromEmail(ticket);
 
-        Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
+        Ticket savedTicket = saveNew(null, ticket);
         log.info("Created {} ticket #{} with ID: {}", savedTicket.getCreationSource(), savedTicket.getTicketNumber(),
                 savedTicket.getId());
 
@@ -377,7 +377,7 @@ public class TicketService {
         populateClientOrigin(ticket, principal);
         applyInitialStatus(ticket, TicketStatusKind.TECH_REQUIRED);
 
-        Ticket savedTicket = saveAtTopOfStatusColumn(ticket);
+        Ticket savedTicket = saveNew(principal, ticket);
         log.info("Created escalation ticket #{}", savedTicket.getTicketNumber());
 
         return savedTicket;
@@ -677,6 +677,10 @@ public class TicketService {
                     .orElseThrow(() -> duplicate);
             throw new TicketExternalRefConflictException(holder.getId());
         }
+    }
+
+    private Ticket saveNew(AuthPrincipal principal, Ticket ticket) {
+        return writeInterceptor.onCreate(principal, () -> saveAtTopOfStatusColumn(ticket));
     }
 
     private Ticket saveAtTopOfStatusColumn(Ticket ticket) {
