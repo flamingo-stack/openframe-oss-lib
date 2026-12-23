@@ -7,6 +7,7 @@ import com.openframe.api.service.installer.InstallerLinkRateLimiter;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.util.ClientIps;
 import com.openframe.data.document.installer.InstallerPlatform;
+import com.openframe.security.access.PublicOperation;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static com.openframe.data.model.audit.AuditConstants.CLIENT_IP_HEADER;
 
+/** The client side of an installer link: no login, the link's token is the credential and each IP is rate limited. */
+@PublicOperation(reason = "installer link download: the token is the credential, rate limited per IP")
 @RestController
 @RequestMapping("/installer/file")
 @RequiredArgsConstructor

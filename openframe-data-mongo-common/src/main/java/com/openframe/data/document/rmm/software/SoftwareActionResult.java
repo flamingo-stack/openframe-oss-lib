@@ -35,6 +35,13 @@ public class SoftwareActionResult implements TenantScoped {
     private SoftwareBundleMode mode;
 
     private List<String> machineIds;
+
+    /**
+     * The distinct customers of {@link #machineIds} when each device was added, sorted. A scoped person sees the action
+     * only when all of them are in their scope (RBAC decision 11). Null on rows written before the stamp until the
+     * backfill.
+     */
+    private List<String> organizationIds;
     private int totalMachineCount;
 
     private String bundleId;

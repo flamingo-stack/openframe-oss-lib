@@ -13,6 +13,7 @@ import com.openframe.api.service.LogDetailsService;
 import com.openframe.api.service.LogService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.security.access.StaffOnly;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -22,6 +23,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
 
+@StaffOnly
 @DgsComponent
 @Slf4j
 @Validated

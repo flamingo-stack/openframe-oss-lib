@@ -20,6 +20,8 @@ import com.openframe.api.service.mdm.WindowsMdmProfileReader.Profile;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.device.mdm.WindowsProfileStatus;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.security.authentication.AuthPrincipal;
 import graphql.execution.DataFetcherResult;
@@ -44,11 +46,13 @@ public class WindowsMdmProfileDataFetcher {
     private final WindowsMdmProfileDashboardService profileDashboard;
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public List<Profile> mdmProfiles(@InputArgument String platform, @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.listWindowsProfilesForPlatform(platform, principal);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public ProfileConnection mdmProfilesConnection(
             @InputArgument String platform, @InputArgument String search, @InputArgument ProfileFilterInput filter,
             @InputArgument Integer first, @InputArgument String after, @InputArgument Integer last,
@@ -57,11 +61,13 @@ public class WindowsMdmProfileDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public Profile mdmProfile(@InputArgument String id, @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.findWindowsProfileById(id, principal);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public MdmProfileIncidentRule mdmProfileIncidentDefaults(@AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.getWindowsProfileIncidentDefaults(principal);
     }
@@ -74,6 +80,7 @@ public class WindowsMdmProfileDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public DataFetcherResult<Connection<DeviceState>> mdmProfileDevices(
             @InputArgument String profileId, @InputArgument List<String> organizationIds,
             @InputArgument List<WindowsProfileStatus> statuses,
@@ -94,28 +101,33 @@ public class WindowsMdmProfileDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public Profile createMdmProfile(@InputArgument CreateInput input, @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.createWindowsProfile(input, principal);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public Profile updateMdmProfile(@InputArgument UpdateInput input, @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.updateWindowsProfileAssignmentAndIncidentRule(input, principal);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public MutationDeletePayload deleteMdmProfile(@InputArgument MutationDeleteInput input,
                                                    @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.deleteWindowsProfile(input, principal);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public DeviceState retryMdmProfile(@InputArgument String profileId, @InputArgument String machineId,
                                        @AuthenticationPrincipal AuthPrincipal principal) {
         return profileDashboard.retryWindowsProfileOnDevice(profileId, machineId, principal);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.DEVICES_MANAGE)
     public MdmProfileIncidentRule updateMdmProfileIncidentDefaults(
             @InputArgument RuleInput input, @InputArgument Boolean applyToExisting,
             @AuthenticationPrincipal AuthPrincipal principal) {

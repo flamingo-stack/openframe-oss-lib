@@ -31,7 +31,7 @@ The URL State Management system provides automatic, runtime-driven URL parameter
 ### GraphQL (Automatic Schema Detection)
 
 ```typescript
-import { useQueryParams } from '@flamingo/ui-kit/hooks'
+import { useQueryParams } from '@flamingo-stack/openframe-frontend-core/hooks'
 import { apiClient } from '@/lib/api-client'
 
 // Your standard GraphQL query string
@@ -91,7 +91,7 @@ function LogsPage() {
 ### REST API (Manual Schema)
 
 ```typescript
-import { useApiParams } from '@flamingo/ui-kit/hooks'
+import { useApiParams } from '@flamingo-stack/openframe-frontend-core/hooks'
 
 function OrganizationsPage() {
   const { params, urlSearchParams, setParam } = useApiParams({
@@ -122,17 +122,18 @@ function OrganizationsPage() {
 
 ## GraphQL Integration
 
-### Step 1: Initialize Introspection
+### Step 1: Introspection
 
-Introspection must be initialized after authentication:
+The hook fetches the schema on first use, when it knows the endpoint: the `introspectionEndpoint` option or
+`NEXT_PUBLIC_API_URL`. To load it earlier, call `introspector` after sign-in:
 
 ```typescript
 // In your auth provider or app layout
-import { initializeGraphQLIntrospection } from '@/lib/graphql-client'
+import { introspector } from '@flamingo-stack/openframe-frontend-core/hooks'
 
 useEffect(() => {
   if (isAuthenticated) {
-    initializeGraphQLIntrospection()
+    void introspector.fetchSchema('/api/graphql')
   }
 }, [isAuthenticated])
 ```
@@ -257,25 +258,10 @@ const response = await fetch('/api/items', {
 
 ### GraphQL Introspection Setup
 
-**File**: `src/lib/graphql-client.ts`
-
-```typescript
-import { initializeGraphQLIntrospection } from '@/lib/graphql-client'
-
-// In auth provider, after successful login
-export function AuthProvider({ children }) {
-  const { isAuthenticated, user } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated && user) {
-      // Initialize introspection with auth
-      initializeGraphQLIntrospection()
-    }
-  }, [isAuthenticated, user])
-
-  return <>{children}</>
-}
-```
+`useQueryParams` fetches the schema on first use, from `introspectionEndpoint` (default:
+`${NEXT_PUBLIC_API_URL}/graphql`) with `introspectionHeaders`. With neither the option nor the variable
+set it skips introspection, and nested input types stay unflattened.
+`introspector.fetchSchema(endpoint, headers)` loads the schema earlier.
 
 ### Benefits of Runtime Introspection
 
@@ -451,12 +437,16 @@ interface ParamSchema {
 interface UseApiParamsReturn<TParams> {
   params: TParams                    // Parsed params object
   urlSearchParams: URLSearchParams   // For fetch/axios
-  setParam: (key: string, value: any) => void
-  setParams: (params: Record<string, any>) => void
-  clearParams: (keys: string[]) => void
+  pendingParams: TParams             // Params of the last write, until the URL has it: controls and queries read these
+  setParam: (key: string, value: any, options?: { history?: 'push' | 'replace' }) => void
+  setParams: (params: Record<string, any>, options?: { history?: 'push' | 'replace' }) => void
+  clearParams: (keys: string[], options?: { history?: 'push' | 'replace' }) => void
   resetParams: () => void
 }
 ```
+
+**Options:** `prefix` (two tables on one page keep their own keys), `resetKeys` (keys cleared in the same write,
+such as a pager's `cursor` when a filter changes), `resetHistory`, `absent` and `debug`.
 
 ---
 
@@ -465,7 +455,7 @@ interface UseApiParamsReturn<TParams> {
 ### Complete Logs Table Example
 
 ```typescript
-import { useQueryParams } from '@flamingo/ui-kit/hooks'
+import { useQueryParams } from '@flamingo-stack/openframe-frontend-core/hooks'
 import { apiClient } from '@/lib/api-client'
 import { useState } from 'react'
 
@@ -592,14 +582,7 @@ function LogsTable() {
 
 **Problem**: Introspection query returns 401/403
 
-**Solution**: Ensure introspection is initialized after authentication:
-```typescript
-useEffect(() => {
-  if (isAuthenticated) {
-    initializeGraphQLIntrospection()
-  }
-}, [isAuthenticated])
-```
+**Solution**: Render the component after sign-in, or pass the auth header as `introspectionHeaders`.
 
 ### Parameters Not Syncing
 
@@ -610,7 +593,7 @@ useEffect(() => {
 // Make sure you're in a Client Component
 'use client'
 
-import { useQueryParams } from '@flamingo/ui-kit/hooks'
+import { useQueryParams } from '@flamingo-stack/openframe-frontend-core/hooks'
 ```
 
 ### Nested Types Not Flattened
@@ -650,7 +633,7 @@ query GetItems($limit: Int) { ... }
 
 - **Introspection Cache**: 24 hours in localStorage
 - **Schema Parsing**: Done once per query on mount (~1-2ms)
-- **URL Updates**: Debounced to prevent history spam (optional)
+
 
 ### Bundle Size
 
@@ -726,6 +709,6 @@ const { variables, setParam } = useQueryParams(QUERY)
 
 ## Related Documentation
 
-- [GraphQL Client Setup](./graphql-client.md)
-- [URL State Management API](./api-reference.md)
+- [`use-api-params.ts`](../../src/hooks/state/use-api-params.ts) and [`use-query-params.ts`](../../src/hooks/state/use-query-params.ts): every option, with its reason
+
 - [Next.js App Router](https://nextjs.org/docs/app/building-your-application/routing)

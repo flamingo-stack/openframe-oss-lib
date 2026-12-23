@@ -26,6 +26,8 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -48,6 +50,7 @@ public class DeviceOsDataFetcher {
     private final DeviceOsGraphQLMapper deviceOsGraphQLMapper;
 
     @DgsQuery
+    @RequiresPermission(Permissions.DEVICES_VIEW)
     public DeviceOsStateResponse deviceOsState(@InputArgument String machineId) {
         return deviceOsStateService.findOsState(machineId);
     }
@@ -73,16 +76,19 @@ public class DeviceOsDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<DeviceOsPendingUpdateResponse> deviceOsPendingUpdates(@InputArgument String machineId) {
         return deviceOsPendingUpdateService.listPendingUpdates(machineId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public List<DeviceOsUpdateResponse> deviceOsUpdates(@InputArgument String machineId) {
         return osUpdateOnDeviceService.listDeviceUpdates(machineId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<DeviceOsUpdateResponse>> deviceOsUpdatesConnection(
             @InputArgument String machineId, @InputArgument DeviceOsUpdateFilterInput filter,
             @InputArgument SortInput sort, @InputArgument Integer first, @InputArgument String after) {
@@ -93,6 +99,7 @@ public class DeviceOsDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public DeviceOsUpdateFilters deviceOsUpdateFilters(@InputArgument String machineId,
                                                        @InputArgument DeviceOsUpdateFilterInput filter) {
         return osUpdateOnDeviceService.getDeviceUpdateFilters(machineId, filter);
@@ -111,6 +118,7 @@ public class DeviceOsDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<DeviceOsUpdateHistoryEntryResponse>> deviceOsUpdateHistory(
             @InputArgument String machineId, @InputArgument Integer first, @InputArgument String after) {
         CursorPaginationCriteria pagination = deviceOsGraphQLMapper.toCursorPaginationCriteria(first, after);

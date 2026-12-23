@@ -1130,7 +1130,7 @@ async fn force_stop_service_windows(service_name: &str, allow_delete: bool) -> R
                     service_name, pid, attempt, SERVICE_FORCE_KILL_MAX_ATTEMPTS
                 );
 
-                if let Err(e) = crate::platform::process_kill::terminate_tree_async(pid).await {
+                if let Err(e) = kill_service_tree(pid).await {
                     warn!(
                         "Force-kill of service {} (pid {}) failed: {}",
                         service_name, pid, e
@@ -1227,6 +1227,25 @@ async fn force_stop_service_windows(service_name: &str, allow_delete: bool) -> R
             ))
         }
     }
+}
+
+/// Kills a service's process tree, but a runtime installer staged in the secured dir runs on to its end.
+#[cfg(target_os = "windows")]
+async fn kill_service_tree(pid: u32) -> std::io::Result<()> {
+    let secured = crate::platform::DirectoryManager::new()
+        .secured_dir()
+        .to_path_buf();
+    crate::platform::process_kill::terminate_tree_sparing_async(pid, move |image| {
+        staged_in(image, &secured)
+    })
+    .await
+}
+
+#[cfg(target_os = "windows")]
+fn staged_in(image: &std::path::Path, secured: &std::path::Path) -> bool {
+    image
+        .parent()
+        .is_some_and(|dir| dir.as_os_str().eq_ignore_ascii_case(secured.as_os_str()))
 }
 
 #[cfg(target_os = "windows")]
@@ -1492,7 +1511,7 @@ async fn kill_processes_by_exe_path_windows(exe_path: &std::path::Path) -> (usiz
             .unwrap_or_default();
         if !proc_exe.is_empty() && proc_exe == target {
             matched += 1;
-            match crate::platform::process_kill::terminate_tree_async(pid.as_u32()).await {
+            match kill_service_tree(pid.as_u32()).await {
                 Ok(()) => killed += 1,
                 Err(e) => warn!("Force-kill of pid {} failed: {}", pid, e),
             }

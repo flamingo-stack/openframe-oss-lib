@@ -16,6 +16,7 @@ import {
   CHAT_TIMED_OUT_AFTER_RUN_NOTICE,
 } from '../../../chat-protocol/ui-chunks';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
+import { ChatHostExtensionsProvider } from '../chat-host-extensions';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import type { ChatRef } from '../chat-ref.types';
 import { ChatCardLoader } from '../entity-cards/dispatch';
@@ -188,6 +189,98 @@ describe('ChatMessageEnhanced — record links', () => {
   it('draws no card for a type the chat has none for, even in the part', () => {
     show('Run it.', [{ type: 'script', id: '6aad91a3b776f95ad7491bd9' }]);
     expect(screen.queryByTestId('chat-record-cards')).toBeNull();
+  });
+
+  describe("a type only the host knows gets the host's card", () => {
+    const recordCard = {
+      handles: (type: string) => type === 'audit_event',
+      render: (ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>,
+    };
+    const showWithHost = (parts: ChatPart[], withEntityCards = true) =>
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={parts}
+            renderEntityCard={withEntityCards ? renderEntityCard : undefined}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+
+    it('where the part sits, with the name the answer gave it', () => {
+      showWithHost([
+        { type: 'text', text: '[Script deleted](record://audit_event/ev-1) by Anna.' },
+        { type: 'data-record-cards', data: { records: ['record://audit_event/ev-1', 'record://blog_post/7'] } },
+      ]);
+      expect(screen.getByTestId('host-card-ev-1').textContent).toBe('Script deleted');
+      // A type the lib has a card for keeps the lib's.
+      expect(screen.getByTestId('card-7')).toBeTruthy();
+      expect(screen.queryByTestId('host-card-7')).toBeNull();
+    });
+
+    it('even where the chat has no card renderer of its own', () => {
+      showWithHost([{ type: 'data-record-cards', data: { records: ['record://audit_event/ev-2'] } }], false);
+      expect(screen.getByTestId('host-card-ev-2')).toBeTruthy();
+    });
+
+    it('a type neither knows stays without a card', () => {
+      showWithHost([{ type: 'data-record-cards', data: { records: ['record://script/6aad91a3b776f95ad7491bd9'] } }]);
+      expect(screen.queryByTestId('chat-record-cards')).toBeNull();
+    });
+
+    it('a person never gets a card', () => {
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard }}>
+          <ChatMessageEnhanced
+            role="user"
+            parts={[{ type: 'data-record-cards', data: { records: ['record://audit_event/ev-3'] } }]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+      expect(screen.queryByTestId('host-card-ev-3')).toBeNull();
+    });
+
+    it("a type the lib also draws gets the host's card when the host claims it", () => {
+      const claimsBlogPosts = {
+        handles: (type: string) => type === 'blog_post',
+        render: (ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>,
+      };
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard: claimsBlogPosts }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={[{ type: 'data-record-cards', data: { records: ['record://blog_post/7'] } }]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+      expect(screen.getByTestId('host-card-7')).toBeTruthy();
+      expect(screen.queryByTestId('card-7')).toBeNull();
+    });
+
+    it('keeps the same card while the answer streams on', () => {
+      const drawCard = vi.fn((ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>);
+      const streamingCard = { handles: recordCard.handles, render: drawCard };
+      const message = (text: string) => (
+        <ChatHostExtensionsProvider value={{ recordCard: streamingCard }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={[
+              { type: 'data-record-cards', data: { records: ['record://audit_event/ev-4'] } },
+              { type: 'text', text },
+            ]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>
+      );
+      const { rerender } = render(message('The event'));
+      const card = screen.getByTestId('host-card-ev-4');
+      rerender(message('The event shows who deleted the script.'));
+      expect(screen.getByText(/who deleted the script/)).toBeTruthy();
+      expect(screen.getByTestId('host-card-ev-4')).toBe(card);
+      expect(drawCard).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('draws no chip and no card for a record link quoted in code', () => {

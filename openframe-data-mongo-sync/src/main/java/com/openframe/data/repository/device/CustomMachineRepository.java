@@ -29,6 +29,12 @@ public interface CustomMachineRepository {
 
     List<String> findMachineIdsByName(String tenantId, String name);
 
+    /**
+     * The customer each given device belongs to now, by machine id; a device that does not exist or has no customer
+     * has no entry. Stamped on the records a device produces (RBAC decision 4).
+     */
+    Map<String, String> findCurrentOrganizationIds(String tenantId, Collection<String> machineIds);
+
     List<Machine> findMachinesWithCursor(String tenantId, MachineQueryFilter filter, String search,
                                          CursorPosition position, boolean backward, int limit,
                                          String sortField, String sortDirection);

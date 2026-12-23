@@ -14,18 +14,18 @@ The pattern generalizes; the checklist at the end applies to any component.
 
 ---
 
-## Mental model: three layers, two bundles
+## Mental model: three layers
 
 Every file in this lib lives in one of three layers:
 
-| Layer | Folder | tsup bundle | `'use client'` | What goes here |
+| Layer | Folder | Entry | `'use client'` | What goes here |
 |---|---|---|---|---|
-| **Server-safe utils** | `src/utils/` | server bundle (treeshake on) | No | Pure functions, types, constants. **No React imports, no `createContext()`, no `useContext()`** |
-| **Client hooks** | `src/hooks/` | client bundle (`"use client"` banner) | Implicit | React hooks. Free to read context, call `useState`/`useEffect` |
-| **Client components** | `src/components/...` | client bundle (`"use client"` banner) | Implicit | React components |
+| **Server-safe utils** | `src/utils/` | server-safe (first block of `tsup.config.ts`) | No | Pure functions, types, constants. **No React imports, no `createContext()`, no `useContext()`** |
+| **Client hooks** | `src/hooks/` | client | Added by the build | React hooks. Free to read context, call `useState`/`useEffect` |
+| **Client components** | `src/components/...` | client | Added by the build | React components |
 
 **The cardinal rule:** anything that calls `createContext()` at module top
-level OR uses `useContext()` lives in the client bundle. If `utils/index.ts`
+level OR uses `useContext()` is a client module. If `utils/index.ts`
 re-exports a file that pulls a context, every server-rendered page that
 imports anything from `utils/` will crash on SSR with
 `createContext is not a function`. This is the trap fixed in the
@@ -120,7 +120,7 @@ export interface EndpointsRuntime {
 }
 ```
 
-Then in the hub default ([`hub-runtime-provider.tsx`](../../multi-platform-hub/components/providers/hub-runtime-provider.tsx)):
+Then in the hub default (`components/providers/hub-runtime-provider.tsx` in `multi-platform-hub`):
 
 ```tsx
 const endpointsValue = useOuterOrDefault<EndpointsRuntime>(EndpointsRuntimeContext, () => ({
@@ -239,7 +239,7 @@ correctly with ODS tokens.
       `useRequiredEndpointsRuntime()` (throws) or `useEndpointsRuntime()`
       (null fallback for optional consumers).
 - [ ] Add hub defaults in
-      [`hub-runtime-provider.tsx`](../../multi-platform-hub/components/providers/hub-runtime-provider.tsx).
+      `components/providers/hub-runtime-provider.tsx` (`multi-platform-hub`).
 - [ ] Update barrel(s): `components/index.ts`, `hooks/index.ts`, `utils/index.ts`.
 - [ ] (Optional) New subpath export — `tsup.config.ts` entry + `package.json`
       `exports` block.
@@ -267,6 +267,6 @@ correctly with ODS tokens.
 - **Hub-aliased imports (`@/...`) in lib files.** Lib files import only
   from `react`, `react-dom`, other peer deps, and relative paths. Any
   `@/` import is a port-the-file-into-the-lib smell, not a real dep.
-- **`'use client'` directive at the top of an individual file.** tsup
-  injects the banner per-bundle (client entries only). Per-file
-  directives get stripped during bundling. Trust the config.
+- **Relying on `'use client'` written in a file.** The build decides: the ESM build adds it to every
+  module the server-safe entries do not reach, and the CommonJS bundle to every client entry. Writing it
+  in a file is harmless and changes nothing; keeping a module out of the server-safe entries is what counts.

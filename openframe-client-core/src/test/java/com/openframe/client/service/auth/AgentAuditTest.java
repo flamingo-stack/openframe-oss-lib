@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import static com.openframe.data.document.audit.AuditAction.DEVICE_AUTH_FAIL;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_CLIENT_SECRET_REPLACE;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER;
 import static com.openframe.data.document.audit.AuditAction.DEVICE_REGISTER_FAIL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -185,6 +186,22 @@ class AgentAuditTest {
 
         // verifications
         assertThat(capturedCall().detailsOf().apply(null)).containsEntry("claimedOrganizationId", "org-1");
+    }
+
+    @Test
+    void replaceClientSecret_secretReplaced_storedForTheDeviceThoughTheMachineIsUnchanged() {
+        // setup
+        Runnable replace = () -> { };
+
+        // execution
+        audit.replaceClientSecret(MACHINE_ID, replace);
+
+        // verifications
+        verify(auditedMethodRunner).runWithoutResult(callCaptor.capture(), eq(replace));
+        AuditCall call = callCaptor.getValue();
+        assertThat(call.action()).isEqualTo(DEVICE_CLIENT_SECRET_REPLACE);
+        assertThat(call.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(call.storeIfUnchanged().test(null)).isTrue();
     }
 
     @Test

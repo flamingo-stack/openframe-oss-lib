@@ -5,7 +5,9 @@ import com.openframe.gateway.config.ws.WebSocketServiceSecurityDecorator;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.openframe.security.access.AccessUnavailableException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.server.resource.web.server.BearerTokenServerAuthenticationEntryPoint;
@@ -30,6 +32,9 @@ import java.util.Locale;
 @Slf4j
 public class WsAwareAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
 
+    /** Seconds a client waits before it retries after a 503. */
+    static final String RETRY_AFTER_SECONDS = "5";
+
     private final GatewayTrafficMetrics gatewayTrafficMetrics;
     private final ServerAuthenticationEntryPoint delegate = new BearerTokenServerAuthenticationEntryPoint();
 
@@ -47,7 +52,17 @@ public class WsAwareAuthenticationEntryPoint implements ServerAuthenticationEntr
         } else {
             log.debug("Request rejected (401) path={} : {}", path, ex.getMessage());
         }
+        if (ex instanceof AccessUnavailableException) {
+            return unavailable(exchange);
+        }
         return delegate.commence(exchange, ex);
+    }
+
+    /** The access store did not answer: 503 with {@code Retry-After}, never a 401 that signs the person out. */
+    private static Mono<Void> unavailable(ServerWebExchange exchange) {
+        exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+        exchange.getResponse().getHeaders().set(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+        return exchange.getResponse().setComplete();
     }
 
     private static boolean isWebSocketUpgrade(ServerHttpRequest request) {
@@ -60,6 +75,9 @@ public class WsAwareAuthenticationEntryPoint implements ServerAuthenticationEntr
     private static String classify(String rawToken, AuthenticationException ex) {
         if (rawToken == null) {
             return "missing_token";
+        }
+        if (ex instanceof AccessUnavailableException) {
+            return "access_unavailable";
         }
         String message = String.valueOf(ex.getMessage()).toLowerCase(Locale.ROOT);
         return message.contains("expired") ? "expired_token" : "invalid_token";

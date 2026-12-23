@@ -13,6 +13,7 @@ import com.openframe.api.service.ForceClientUninstallService;
 import com.openframe.api.service.ForceClientUpdateService;
 import com.openframe.api.service.ForceToolAgentUpdateService;
 import com.openframe.api.service.ForceToolInstallationService;
+import com.openframe.security.access.AccessSecurityConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -131,7 +132,7 @@ class ForceAgentControllerSecurityTest {
 
     @SpringBootConfiguration
     @EnableMethodSecurity
-    @Import(ForceAgentController.class)
+    @Import({ForceAgentController.class, AccessSecurityConfiguration.class})
     static class ForceAgentApp {
     }
 }

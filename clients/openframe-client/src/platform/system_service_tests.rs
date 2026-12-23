@@ -161,6 +161,28 @@ async fn a_disabled_service_is_set_back_to_automatic_start() {
     assert!(config.contains("AUTO_START"), "{config}");
 }
 
+#[cfg(target_os = "windows")]
+#[test]
+fn a_forced_stop_spares_only_what_runs_from_the_secured_dir_itself() {
+    use std::path::Path;
+    let secured = Path::new(r"C:\ProgramData\OpenFrame\secured");
+
+    for (image, spared) in [
+        (
+            r"C:\ProgramData\OpenFrame\secured\ndp48-x86-x64-allos-enu-1b4e28ba.exe",
+            true,
+        ),
+        (
+            r"c:\programdata\openframe\SECURED\MicrosoftEdgeWebView2Setup-1b4e28ba.exe",
+            true,
+        ),
+        (r"C:\ProgramData\OpenFrame\secured\tool\agent.exe", false),
+        (r"C:\Program Files\OpenFrame\openframe-client.exe", false),
+    ] {
+        assert_eq!(staged_in(Path::new(image), secured), spared, "{image}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn a_launchd_job_is_disabled_only_by_its_own_override() {

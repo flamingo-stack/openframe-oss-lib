@@ -45,6 +45,7 @@ class PackageManagerBootstrapServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
+    private static final String ORGANIZATION_ID = "org-1";
     private static final String SCRIPT_ID = "script-1";
     private static final long COOLDOWN_SECONDS = 1800;
 
@@ -71,6 +72,7 @@ class PackageManagerBootstrapServiceTest {
         machine.setMachineId(MACHINE_ID);
         machine.setTenantId(TENANT_ID);
         machine.setStatus(status);
+        machine.setOrganizationId(ORGANIZATION_ID);
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
     }
 
@@ -175,6 +177,7 @@ class PackageManagerBootstrapServiceTest {
         assertThat(row.getValue().getPrivilegeLevel()).isEqualTo(PrivilegeLevel.USER);
         assertThat(row.getValue().getTimeoutSeconds()).isEqualTo(1800);
         assertThat(row.getValue().getPackageManager()).isEqualTo(PackageManagerType.WINGET);
+        assertThat(row.getValue().getOrganizationId()).isEqualTo(ORGANIZATION_ID);
 
         ArgumentCaptor<ScriptMessage> message = ArgumentCaptor.forClass(ScriptMessage.class);
         verify(scriptBootstrapNatsPublisher).publishBootstrapScript(anyString(), message.capture());

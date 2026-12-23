@@ -29,6 +29,7 @@ import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareBundleStatus;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleRepository;
@@ -89,6 +90,7 @@ class SoftwareBundleServiceTest {
     @Mock private PackageManagerAvailability packageManagerAvailability;
     @Mock private SoftwareInventoryService softwareInventoryService;
     @Mock private PackageCatalogVersions packageCatalogVersions;
+    @Mock private MachineRepository machineRepository;
     @Mock private ApiAudit apiAudit;
     @Mock private BundleSubmit submitted;
     @Mock private AutoUpdateTurnOn turnedOn;
@@ -104,7 +106,7 @@ class SoftwareBundleServiceTest {
         service = new SoftwareBundleService(bundleRepository, onlineDispatchRepository, softwareScheduleService,
                 softwareActionResultRepository, machinePlatformResolver, tenantIdProvider, packageManagerAvailability,
                 new SoftwarePackageSelectionResolver(softwareInventoryService), softwareInventoryService,
-                packageCatalogVersions, apiAudit);
+                packageCatalogVersions, machineRepository, apiAudit);
         ReflectionTestUtils.setField(service, "pendingTtl", Duration.ofHours(1));
         ReflectionTestUtils.setField(service, "scheduleReconnectWindowSeconds", RECONNECT_WINDOW);
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
@@ -451,6 +453,24 @@ class SoftwareBundleServiceTest {
                 .extracting(SoftwareActionResult::getVersion)
                 .containsOnlyNulls();
         verify(packageCatalogVersions, never()).shownLatest(PackageManagerType.BREW, "slack", BrewPackageType.CASK);
+    }
+
+    @Test
+    void submit_nowBundle_actionResultCarriesTheCustomerOfItsDevice() {
+        // setup
+        stubPendingBundleOnOneMac();
+        stubNoSentinelYet();
+        when(machineRepository.findCurrentOrganizationIds(TENANT, List.of("m1"))).thenReturn(Map.of("m1", "org-a"));
+        SubmitSoftwareBundleInput input = submitInput(brewPkg("slack"));
+
+        // execution
+        service.submit(input, USER);
+
+        // verifications
+        verify(softwareActionResultRepository).saveAll(softwareActionResultsCaptor.capture());
+        assertThat(softwareActionResultsCaptor.getValue())
+                .extracting(SoftwareActionResult::getOrganizationIds)
+                .containsExactly(List.of("org-a"));
     }
 
     @Test

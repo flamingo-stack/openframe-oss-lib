@@ -15,8 +15,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 
@@ -33,7 +34,7 @@ public class FleetHostSoftwareCache {
     @Value("${fleet.mdm.base-url:}")
     private String baseUrl;
 
-    private final Cache<String, List<HostSoftwareTitle>> cache = Caffeine.newBuilder()
+    private final Cache<String, FleetHostSoftware> cache = Caffeine.newBuilder()
             .expireAfterWrite(TTL)
             .build();
 
@@ -44,36 +45,60 @@ public class FleetHostSoftwareCache {
     }
 
     // keyed by the source commit as well: one Fleet commit writes many host_software rows, and each row is an event
-    public List<HostSoftwareTitle> hostSoftware(String tenantId, long hostId, String commit) {
+    public FleetHostSoftware hostSoftware(String tenantId, long hostId, String commit) {
         String key = tenantId + ":" + hostId + ":" + commit;
         return cache.get(key, k -> load(tenantId, hostId));
     }
 
-    private List<HostSoftwareTitle> load(String tenantId, long hostId) {
+    private FleetHostSoftware load(String tenantId, long hostId) {
         FleetMdmClient client = clientFor(tenantId);
-        List<HostSoftwareTitle> titles = new ArrayList<>();
+        FleetHostSoftware software = readAll(client, hostId);
+        if (!software.complete()) {
+            log.warn("[software-cdc] Fleet host {} (tenant {}) returned an incomplete software list, reading it again",
+                    hostId, tenantId);
+            software = readAll(client, hostId);
+        }
+        if (!software.complete()) {
+            log.warn("[software-cdc] Fleet host {} (tenant {}) returned an incomplete software list again, keeping titles it did not list",
+                    hostId, tenantId);
+        }
+        log.debug("[software-cdc] fetched {} software title(s) for Fleet host {} (tenant {})",
+                software.titles().size(), hostId, tenantId);
+        return software;
+    }
+
+    private static FleetHostSoftware readAll(FleetMdmClient client, long hostId) {
+        Map<Long, HostSoftwareTitle> byId = new LinkedHashMap<>();
+        boolean listedTwice = false;
         int page = 0;
         HostSoftwareResponse response;
         do {
             response = client.listHostSoftware(hostId, page, PER_PAGE);
             if (response == null) {
-                break;
+                boolean goneAfterFirstPage = page > 0;
+                return new FleetHostSoftware(List.copyOf(byId.values()), !goneAfterFirstPage);
             }
-            if (response.getSoftware() != null) {
-                titles.addAll(response.getSoftware());
+            for (HostSoftwareTitle title : titlesOf(response)) {
+                Long titleId = title.getId();
+                if (titleId != null && byId.putIfAbsent(titleId, title) != null) {
+                    listedTwice = true;
+                }
             }
             page++;
         } while (hasNext(response));
-        log.debug("[software-cdc] fetched {} software title(s) for Fleet host {} (tenant {})",
-                titles.size(), hostId, tenantId);
-        return titles;
+        return new FleetHostSoftware(List.copyOf(byId.values()), !listedTwice);
+    }
+
+    private static List<HostSoftwareTitle> titlesOf(HostSoftwareResponse response) {
+        List<HostSoftwareTitle> software = response.getSoftware();
+        return software == null ? List.of() : software;
     }
 
     private static boolean hasNext(HostSoftwareResponse response) {
         return response.getMeta() != null && Boolean.TRUE.equals(response.getMeta().getHasNextResults());
     }
 
-    private FleetMdmClient clientFor(String tenantId) {
+    FleetMdmClient clientFor(String tenantId) {
         String key = IntegratedToolId.FLEET_SERVER_ID.getValue();
         IntegratedTool tool = integratedToolRepository.findByTenantIdAndKey(tenantId, key)
                 .orElseThrow(() -> new IllegalStateException(

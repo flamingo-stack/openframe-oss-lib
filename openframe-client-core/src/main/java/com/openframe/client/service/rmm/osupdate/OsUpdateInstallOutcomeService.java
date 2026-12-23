@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm.osupdate;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
@@ -28,6 +29,7 @@ public class OsUpdateInstallOutcomeService {
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final OsUpdateRepository osUpdateRepository;
     private final OsUpdatePolicyRepository osUpdatePolicyRepository;
+    private final OsUpdateInstallMetrics osUpdateInstallMetrics;
 
     // osUpdateOnDevice: as it is saved with the change.
     // WARNING: never throws: the change is saved already and the result or the report that made it must still close.
@@ -41,7 +43,9 @@ public class OsUpdateInstallOutcomeService {
             }
             OsUpdateInstallOutcome osUpdateInstallOutcome = toOsUpdateInstallOutcome(osUpdateOnDevice, outcome, at);
             handler.handle(osUpdateInstallOutcome);
+            osUpdateInstallMetrics.recordOutcomeHandedOver(outcome);
         } catch (Exception e) {
+            osUpdateInstallMetrics.recordOutcomeLost(outcome);
             log.error("Could not hand over the OS update install outcome {} machineId={} identifier={}",
                     outcome, machineId, identifier, e);
         }
