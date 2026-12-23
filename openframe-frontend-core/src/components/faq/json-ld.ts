@@ -9,6 +9,7 @@
  * accept overrides so every embedder can supply its own platform branding.
  */
 import type { Faq } from '../../types/faq';
+import { markdownToPlainText } from '../../utils/markdown-to-plain';
 
 export interface FaqSchemaOptions {
   name?: string;
@@ -37,7 +38,8 @@ export function buildFaqJsonLdFromFaqs(faqs: Faq[], opts: FaqSchemaOptions = {})
       name: faq.question,
       acceptedAnswer: {
         '@type': 'Answer',
-        text: faq.answer,
+        // An answer is markdown; the schema states the text a reader sees.
+        text: markdownToPlainText(faq.answer),
       },
     })),
   } as const;

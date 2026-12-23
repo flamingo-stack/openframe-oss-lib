@@ -113,4 +113,4 @@ Files: data and configuration in `/Library/Application Support/OpenFrame/` or `C
 
 On Windows the agent is listed in Settings → Apps as "OpenFrame Client"; its Uninstall button asks for administrator approval and runs `openframe-client uninstall`.
 
-Updates are delivered by the OpenFrame platform. Running `install` again on an installed device reinstalls it: the service, the integrated tools and the local data are removed and installed again, and the device keeps its identity. With tenant parameters it re-registers right away; without them it waits for `auth`.
+Updates are delivered by the OpenFrame platform. Running `install` again on an installed device reinstalls it. The new version is checked first; if it does not run, the old agent stays. Then the integrated tools and the local data are removed and installed again, and the device keeps its identity. With tenant parameters it re-registers right away; without them it waits for `auth`.

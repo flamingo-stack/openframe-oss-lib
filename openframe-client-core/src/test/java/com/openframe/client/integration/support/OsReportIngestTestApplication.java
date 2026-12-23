@@ -1,6 +1,8 @@
 package com.openframe.client.integration.support;
 
 import com.openframe.client.publisher.EventLogsPublisher;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.config.MongoIndexConfig;
 import com.openframe.client.listener.rmm.MachinePackageManagersListener;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
@@ -17,6 +19,9 @@ import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
+import com.openframe.delivery.config.DeliveryProperties;
+import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.notification.NotificationEmitter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -55,6 +60,8 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
                 ".*\\.SoftwareScheduleRepository",
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
                 ".*\\.DeviceSoftwareRepository",
+                ".*\\.MdmDeviceEventRepository",
+                ".*\\.WindowsProfileDeviceStatusRepository",
                 ".*\\.osupdate\\..*"
         }))
 @ComponentScan(
@@ -113,6 +120,31 @@ public class OsReportIngestTestApplication {
     @Bean
     public EventLogsPublisher eventLogsPublisher() {
         return Mockito.mock(EventLogsPublisher.class);
+    }
+
+    @Bean
+    public DeliveryRouter deliveryRouter() {
+        return Mockito.mock(DeliveryRouter.class);
+    }
+
+    @Bean
+    public DeliveryDispatcher deliveryDispatcher() {
+        return Mockito.mock(DeliveryDispatcher.class);
+    }
+
+    @Bean
+    public DeliveryTracker deliveryTracker() {
+        return Mockito.mock(DeliveryTracker.class);
+    }
+
+    @Bean
+    public DeliveryProperties deliveryProperties() {
+        return new DeliveryProperties();
+    }
+
+    @Bean
+    public FleetHostDeletionRequests fleetHostDeletionRequests() {
+        return Mockito.mock(FleetHostDeletionRequests.class);
     }
 
     @Bean

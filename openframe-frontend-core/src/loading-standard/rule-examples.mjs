@@ -115,6 +115,14 @@ export function Q3({ query }: any) {
 `,
     },
     pass: {
+      'hooks/use-permission-requirement.ts': `export function useSession() {
+  return useQuery({ queryKey: ['me'] });
+}
+export function usePermissionRequirement(permission: string) {
+  const session = useSession();
+  return { met: session.data?.permissions.includes(permission) ?? true, reason: permission };
+}
+`,
       'components/nothing.tsx': `export function Q() {
   const data = useLazyLoadQuery(q, {});
   if (!data.node) return null;
@@ -132,6 +140,14 @@ export function Gate() {
 export function Quotes({ quotes }: any) {
   if (useLoadingScope()) return null;
   return <aside data-loading-optional>{quotes.length}</aside>;
+}
+function useRetryItem(failed: boolean) {
+  const requires = usePermissionRequirement('DEVICES_MANAGE');
+  return failed ? { id: 'retry', requires } : null;
+}
+export function RetryMenu({ failed }: any) {
+  const retry = useRetryItem(failed);
+  return retry ? <Menu items={[retry]} /> : null;
 }
 export function Enrich({ loading, hint }: any) {
   return (

@@ -50,6 +50,50 @@ function agentVersionColumn(filters: DeviceFilters) {
   return getDeviceFilterColumns(filters).find(column => column.key === 'agentVersion');
 }
 
+describe('the MDM group of the device funnel (Figma 6158:252565)', () => {
+  // The facet has a row per status that occurs, the sent commands and the enrolled devices among them.
+  const withMdmFacet: DeviceFilters = {
+    ...facets,
+    connectivity: [{ value: 'ONLINE', count: 9 }],
+    clientOutdated: [{ value: 'true', count: 4 }],
+    mdmStatuses: [
+      { value: 'ENROLLED', count: 5 },
+      { value: 'WIPED', count: 1 },
+      { value: 'LOCK_PENDING', count: 3 },
+      { value: 'WIPE_PENDING', count: 7 },
+      { value: 'LOCKED', count: 2 },
+    ],
+  };
+  const mdmColumn = (filters: DeviceFilters, options?: Parameters<typeof getDeviceFilterColumns>[1]) =>
+    getDeviceFilterColumns(filters, options).find(column => column.key === 'mdmStatuses');
+
+  it('offers Locked, then Wiped, in either display, a command only sent counted under neither', () => {
+    for (const statusDisplay of ['lifecycle', 'legacy'] as const) {
+      expect(mdmColumn(withMdmFacet, { statusDisplay })).toMatchObject({
+        label: 'MDM',
+        filterOptions: [
+          { id: 'LOCKED', label: 'Locked', value: 'LOCKED', count: 2 },
+          { id: 'WIPED', label: 'Wiped', value: 'WIPED', count: 1 },
+        ],
+      });
+    }
+  });
+
+  it('comes last of the funnel groups, after Connectivity', () => {
+    const keys = getDeviceFilterColumns(withMdmFacet).map(column => column.key);
+    expect(keys).toEqual(['device', 'status', 'agentVersion', 'connectivity', 'mdmStatuses', 'os', 'organization']);
+  });
+
+  it('counts 0 for a status the facet does not list', () => {
+    expect(mdmColumn({ ...facets, mdmStatuses: [] })?.filterOptions?.map(option => option.count)).toEqual([0, 0]);
+  });
+
+  it('is not there without the facet, nor in the Trash', () => {
+    expect(mdmColumn(facets)).toBeUndefined();
+    expect(mdmColumn(withMdmFacet, { statusOptions: TRASH_STATUSES })).toBeUndefined();
+  });
+});
+
 describe('the device funnel groups (Figma 5263:161987)', () => {
   const withOutdatedFacet: DeviceFilters = {
     ...facets,
