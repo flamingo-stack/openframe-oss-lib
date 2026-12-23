@@ -303,7 +303,7 @@ import { Button, ModalV2, ModalV2Content, ModalV2Footer, ModalV2Header, ModalV2T
 - a push button: `accent` (the default), `outline`, `transparent`, `destructive`, `warning`, `inverted`, `glyph`, `overlay`, `link`, `bare`
 - a control drawn as something else, which owns its whole box and its states (`BUTTON_KIND_CLASS` in `button-styles.ts`): `field`, `row`, `rail`, `tab`, `segment`, `chip`, `card`, `cell`, `stepper`. A call site's `className` on these is layout only, never a color
 
-`href` renders the boxed `Link` and `onClick` still fires; `loading`, `leftIcon` and `rightIcon` are props. Two click targets in one button are `SplitButton`.
+`href` renders the boxed `Link`: `onClick` still fires and `data-*` (a tone, a state) reaches the anchor; `loading`, `leftIcon` and `rightIcon` are props. Two click targets in one button are `SplitButton`.
 
 ### Skeleton
 
