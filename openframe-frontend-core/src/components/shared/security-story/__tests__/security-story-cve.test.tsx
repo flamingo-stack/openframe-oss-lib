@@ -40,6 +40,14 @@ describe('a story CVE ids', () => {
     expect(screen.getByText('The July 2025 update')).toBeInTheDocument();
   });
 
+  it('link to the address the host spells itself', () => {
+    render(<StoryItDetails story={STORY} cveHref={id => `/security/cve?id=${id}`} />);
+    expect(screen.getByRole('link', { name: 'CVE-2025-53770' })).toHaveAttribute(
+      'href',
+      '/security/cve?id=CVE-2025-53770',
+    );
+  });
+
   it('stay plain text on a host with no CVE pages', () => {
     render(<StoryItDetails story={STORY} />);
     expect(screen.queryByRole('link')).not.toBeInTheDocument();

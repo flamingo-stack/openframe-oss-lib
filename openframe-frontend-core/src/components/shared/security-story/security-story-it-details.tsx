@@ -5,21 +5,24 @@ import { SecurityStoryFacts } from './security-story-facts';
 import { StoryNamedLink } from './security-story-named-link';
 
 /**
- * "Details for your IT person": the technical facts and the CVE ids. On a site that serves CVE pages (`cveBasePath`),
- * each CVE id links to its page; elsewhere it is plain text.
+ * "Details for your IT person": the technical facts and the CVE ids. On a host that serves CVE pages
+ * (`cveHref`, or `cveBasePath`), each CVE id links to its page; elsewhere it is plain text.
  */
 export function StoryItDetails({
   story,
   cveBasePath,
+  cveHref = cveBasePath ? id => securityStoryCvePath(id, cveBasePath) : undefined,
 }: {
   story: Pick<SecurityStory, 'itDetails' | 'cveIds'>;
   /** Where the host's CVE pages live (`securityStoryCvePath`); absent: the host has none. */
   cveBasePath?: string;
+  /** The address of a CVE's page, on a host that spells it its own way. */
+  cveHref?: (cveId: string) => string;
 }) {
   const cves = story.cveIds.map((id, i) => (
     <Fragment key={id}>
       {i > 0 && ', '}
-      {cveBasePath ? <StoryNamedLink name={id} url={securityStoryCvePath(id, cveBasePath)} /> : id}
+      {cveHref ? <StoryNamedLink name={id} url={cveHref(id)} /> : id}
     </Fragment>
   ));
   return (
