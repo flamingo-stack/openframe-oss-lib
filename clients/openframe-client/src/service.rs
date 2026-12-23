@@ -243,11 +243,8 @@ impl Service {
         }
     }
 
-    /// The data folder before initial_config.json lands in secured: checked, locked and, on Windows, `secured` emptied.
+    /// The data folder before initial_config.json lands in secured: locked and, on Windows, `secured` emptied.
     async fn prepare_data_folder(dir_manager: &DirectoryManager) -> Result<()> {
-        dir_manager
-            .perform_health_check()
-            .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
         if let (_, Err(e)) = crate::platform::secured_lock::apply(dir_manager).await {
             error!("Failed to lock the secured directory: {:#}", e);
         }
@@ -333,7 +330,12 @@ impl Service {
 
         info!("Installing OpenFrame service");
         let dir_manager = DirectoryManager::new();
-        Self::prepare_data_folder(&dir_manager).await?;
+        dir_manager
+            .perform_health_check()
+            .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
+        if !reinstall {
+            Self::prepare_data_folder(&dir_manager).await?;
+        }
 
         // Get the current executable path
         let current_exe_path =
@@ -367,6 +369,8 @@ impl Service {
             if reinstall {
                 // Removed with the old agent; launchd needs the working directory
                 Self::recreate_directories(&dir_manager).await?;
+                // Only now: the old agent's removal reads its state there, and a failed takeover keeps it.
+                Self::prepare_data_folder(&dir_manager).await?;
             }
 
             if let Some(config) = config {
