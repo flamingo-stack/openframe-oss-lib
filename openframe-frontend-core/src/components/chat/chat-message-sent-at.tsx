@@ -17,6 +17,7 @@ function StartedCommand({ command }: StartedCommandProps) {
 /** A command the person typed, once the chat says it has one of that name: text such as `/tmp is full` starts none. */
 function TypedCommand({ command, commandsUrl }: StartedCommandProps & { commandsUrl: string }) {
   const isCommand = useIsChatCommand(readPlaybookCommand(command)?.name ?? '', commandsUrl);
+  // loading-standard-ok(NOTHING_WHILE_LOADING): until the chat answers, the words may name no command at all
   return isCommand ? <StartedCommand command={command} /> : null;
 }
 
