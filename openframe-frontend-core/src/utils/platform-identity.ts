@@ -72,9 +72,9 @@ export const platformShortNames: Partial<Record<PlatformName, string>> = {
 export const platformDescriptions = {
   openmsp:
     'Comprehensive directory and comparison platform for managed service providers (MSPs) and technology vendors. Reduce vendor costs and discover open-source alternatives.',
-  openframe: 'AI-driven open-source security operations center (SOC) and endpoint detection platform for MSPs.',
+  openframe: `AI-native MSP platform by ${BRAND_NAME}, source-available and built on open-source tools.`,
   flamingo:
-    'AI-driven open-source OS for MSPs. Swap bloated vendor tools for open ones. Automate the boring crap. Take your margin back.',
+    'AI-native MSP platform, source-available and built on open-source tools. Swap bloated vendor tools for open ones. Automate the boring crap. Take your margin back.',
   tmcg: 'The Miami Cyber Gang - A cybersecurity community focused on education and collaboration.',
   mlg: 'Scouting report for US open-source talent. Rank GitHub contributors by programming language, city, state, region, and nearest Major League Soccer club.',
   universal: 'Cross-platform universal content.',
@@ -82,8 +82,8 @@ export const platformDescriptions = {
 
 export const platformSlogans = {
   openmsp: 'Find Your Perfect MSP Partner',
-  openframe: 'Open-Source Security Operations',
-  flamingo: 'Open-Source OS for MSPs',
+  openframe: 'AI-native platform for MSPs and IT teams',
+  flamingo: 'AI-native OS for MSPs',
   tmcg: 'Miami Cyber Community',
   mlg: 'GitHub Scouting Report: Major League Edition',
   universal: 'Universal Platform',
