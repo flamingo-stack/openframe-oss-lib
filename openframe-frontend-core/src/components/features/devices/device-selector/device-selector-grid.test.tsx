@@ -54,7 +54,7 @@ describe('DeviceSelector grid', () => {
       </DataTablePinning>,
     );
     // The search row is the frame's own child: a sticky element sticks only while its parent is in view.
-    expect(pinned).toMatch(/<div data-table-frame[^>]*><div class="[^"]*\bsticky\b[^"]*">/);
+    expect(pinned).toMatch(/<div data-table-frame=[^>]*><div data-table-frame-toolbar=[^>]*\bsticky\b[^>]*>/);
     expect(gridHeader(pinned)).toContain(TABLE_PIN_UNDER_TOOLBAR_CLASS);
   });
 

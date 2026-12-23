@@ -148,12 +148,8 @@ export type {
   TableOptions,
   VisibilityState,
 } from '@tanstack/react-table';
-export {
-  DataTablePinning,
-  TABLE_PIN_TOP_CLASS,
-  TABLE_PIN_TOP_VAR,
-  TABLE_PIN_UNDER_TOOLBAR_CLASS,
-  useDataTableFrame,
-  useDataTableHeaderPinning,
-} from './data-table-frame';
-export type { DataTableFrameProps, DataTableFrameToolbarProps, DataTablePinningProps } from './data-table-frame';
+export { useDataTableFrame, useDataTableHeaderPinning } from './data-table-frame';
+export type { DataTableFrameProps, DataTableFrameToolbarProps } from './data-table-frame';
+export { DataTablePinning } from './data-table-pinning';
+export type { DataTablePinningProps } from './data-table-pinning';
+export { TABLE_PIN_TOP_CLASS, TABLE_PIN_TOP_VAR, TABLE_PIN_UNDER_TOOLBAR_CLASS } from './pin-classes';

@@ -19,6 +19,7 @@ import {
 // The meta row's own module, not the data-table barrel: the barrel reaches `features/index` (the column filter), and a
 // view of `features` importing it changes the order the ui barrel loads in, leaving its re-exports half-filled.
 import { type TableMetaRow, tableMetaRowLayout } from '../../ui/data-table/data-table-meta-row';
+import { TABLE_PIN_UNDER_PAGE_TOOLBAR_CLASS } from '../../ui/data-table/pin-classes';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { type DeviceFilterColumn, getDeviceFilterColumns } from './device-filter-options';
 import { useDeviceStatusDisplay } from './device-status-display';
@@ -308,7 +309,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
           loadingRegion={false}
           emptyMessage={loading ? '' : emptyMessage}
           skeletonRows={pageSize}
-          stickyHeaderOffset="top-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,96px))]"
+          stickyHeaderOffset={TABLE_PIN_UNDER_PAGE_TOOLBAR_CLASS}
           deviceFilters={deviceFilters}
           // Loading: the facets have not answered, which is not "this list has
           // no facets". Without it the empty options read as final and each

@@ -9,7 +9,7 @@ import { LoadingItems, useLoadingScope } from '../loading-scope';
 import { useDataTableContext } from './data-table';
 import type { DataTableBodyProps } from './data-table-body';
 import { DataTableEmpty } from './data-table-empty';
-import { TABLE_FIXED_FOCUS_CLASS, TABLE_PINNED_FOCUS_CLASS, useDataTableRowsPinned } from './data-table-frame';
+import { useDataTableRowsPinned } from './data-table-frame';
 import {
   GRID_PIN_LEFT_VAR,
   GRID_PIN_RIGHT_VAR,
@@ -26,6 +26,7 @@ import { useGridStructure } from './data-table-grid-prefs';
 import { DataTableGridRow } from './data-table-grid-row';
 import { DataTableLoadMoreContext } from './data-table-load-more';
 import { pendingChildRows, pendingChildRowsTotal } from './data-table-row-tree';
+import { TABLE_FIXED_FOCUS_CLASS, TABLE_PINNED_FOCUS_CLASS } from './pin-classes';
 import { useGridEmptyReserve } from './use-grid-empty-reserve';
 import { DATA_TABLE_SKELETON_ROWS, dataTablePageSize } from './utils';
 

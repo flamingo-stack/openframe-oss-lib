@@ -73,4 +73,16 @@ describe('rows that did not change', () => {
     rerender(<Table data={ITEMS.slice(0, 3)} columns={nameColumns('New ')} />);
     expect(screen.getAllByText(/^New Row \d$/)).toHaveLength(3);
   });
+
+  it('draw a column added over the same data, and drop one taken away', () => {
+    const withAction: ColumnDef<Item>[] = [
+      ...COLUMNS,
+      { id: 'action', header: 'Action', size: 100, cell: ({ row }) => `Open ${row.original.name}` },
+    ];
+    const { rerender } = render(<Table data={ITEMS} />);
+    rerender(<Table data={ITEMS} columns={withAction} />);
+    expect(screen.getAllByText(/^Open Row \d$/)).toHaveLength(ITEMS.length);
+    rerender(<Table data={ITEMS} />);
+    expect(screen.queryByText(/^Open Row \d$/)).toBeNull();
+  });
 });

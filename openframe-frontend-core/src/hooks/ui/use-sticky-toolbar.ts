@@ -1,6 +1,7 @@
 'use client';
 
 import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import { TABLE_PIN_UNDER_TOOLBAR_CLASS } from '../../components/ui/data-table/pin-classes';
 
 interface StickyToolbar {
   /** Attach to the sticky toolbar element whose height drives the table-header offset. */
@@ -58,7 +59,6 @@ export function useStickyToolbar(): StickyToolbar {
   return {
     toolbarRef,
     containerStyle: { '--sticky-toolbar-h': `${height}px` } as CSSProperties,
-    // Under the page's own pinned chrome too (`--table-pin-top`, `DataTable.Frame`'s `TABLE_PIN_UNDER_TOOLBAR_CLASS`).
-    stickyHeaderOffset: 'top-[calc(var(--table-pin-top,0px)+var(--sticky-toolbar-h,0px))]',
+    stickyHeaderOffset: TABLE_PIN_UNDER_TOOLBAR_CLASS,
   };
 }

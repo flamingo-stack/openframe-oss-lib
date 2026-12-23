@@ -9,7 +9,7 @@ import { LoadingItems, useLoadingScope } from '../loading-scope';
 import type { NoDataProps } from '../no-data';
 import { useDataTableContext } from './data-table';
 import { DataTableEmpty } from './data-table-empty';
-import { TABLE_PINNED_FOCUS_CLASS, useDataTableRowsPinned } from './data-table-frame';
+import { useDataTableRowsPinned } from './data-table-frame';
 import { scrollFocusedIntoView, useDataTableLayout } from './data-table-grid';
 import { DataTableGridBody } from './data-table-grid-body';
 import { useDataTableLoadMoreStore } from './data-table-load-more';
@@ -17,6 +17,7 @@ import { PlaceholderRows, ReservedEmptyState } from './data-table-reserved-rows'
 import { DataTableRow } from './data-table-row';
 import { ROW_STACK_CLASSES } from './data-table-row-classes';
 import { pendingChildRows, pendingChildRowsTotal } from './data-table-row-tree';
+import { TABLE_PINNED_FOCUS_CLASS } from './pin-classes';
 import { DATA_TABLE_SKELETON_ROWS, dataTablePageSize } from './utils';
 
 export interface DataTableBodyProps<T = unknown> {
