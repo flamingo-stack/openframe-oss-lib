@@ -1,4 +1,4 @@
-package com.openframe.stream.handler.software;
+package com.openframe.stream.service.software;
 
 import com.openframe.core.util.SoftwareNames;
 import com.openframe.core.util.SoftwareVersions;
