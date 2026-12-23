@@ -650,6 +650,123 @@ class AccessChangeEventDeserializerTest {
         assertThat(result.getMachineId()).isEqualTo(MACHINE_ID);
     }
 
+    @ParameterizedTest
+    @MethodSource("clientAccountActions")
+    void deserialize_clientAccountAction_typeAndLine(String action, String eventType, String line) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(line, DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString(eventType);
+    }
+
+    @ParameterizedTest
+    @MethodSource("clientAccountLinesWithoutNames")
+    void deserialize_clientAccountActionWithoutNames_lineStaysReadable(String action, String line) {
+        // setup
+        ObjectNode changed = technicianChange(action);
+        changed.remove("targetPersonName");
+        changed.remove("organizationName");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo(line);
+    }
+
+    @ParameterizedTest
+    @MethodSource("actionsWithAReason")
+    void deserialize_actionWithAReason_lineEndsWithTheReason(String action, String reason, String line) {
+        // setup
+        ObjectNode changed = technicianChange(action).put("reason", reason);
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo(line);
+    }
+
+    @Test
+    void deserialize_clientAccessSuspended_detailsCarryReasonCauseAndExpectedBackDate() {
+        // setup
+        ObjectNode changed = technicianChange("CLIENT_ACCESS_SUSPENDED")
+                .put("reason", "on leave")
+                .put("cause", "TECHNICIAN")
+                .put("expectedBackOn", "2027-01-15");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("reason").asString()).isEqualTo("on leave");
+        assertThat(details.path("cause").asString()).isEqualTo("TECHNICIAN");
+        assertThat(details.path("expectedBackOn").asString()).isEqualTo("2027-01-15");
+    }
+
+    @Test
+    void deserialize_clientSessionEnded_detailsCarrySessionAndDevice() {
+        // setup
+        ObjectNode changed = deviceChange("CLIENT_SESSION_ENDED").put("sessionId", "session-1");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("sessionId").asString()).isEqualTo("session-1");
+        assertThat(details.path("machineId").asString()).isEqualTo(MACHINE_ID);
+        assertThat(details.path("deviceName").asString()).isEqualTo(DEVICE_NAME);
+    }
+
+    @Test
+    void deserialize_signInSettingChanged_detailsCarryTheSettingWithOldAndNewValue() {
+        // setup
+        ObjectNode changed = technicianChange("SIGN_IN_SETTING_CHANGED")
+                .put("setting", "sessionDays")
+                .put("oldValue", "30")
+                .put("newValue", "7");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("setting").asString()).isEqualTo("sessionDays");
+        assertThat(details.path("oldValue").asString()).isEqualTo("30");
+        assertThat(details.path("newValue").asString()).isEqualTo("7");
+    }
+
+    @Test
+    void deserialize_personActsForThemselves_detailsCarryThePersonAsActorType() {
+        // setup
+        ObjectNode changed = technicianChange("CLIENT_PASSWORD_CHANGED").put("actorType", "PERSON");
+        changed.remove("actorUserId");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("actorType").asString()).isEqualTo("PERSON");
+        assertThat(result.getSkipProcessing()).isFalse();
+    }
+
     private ObjectNode deviceChange(String action) {
         return technicianChange(action)
                 .put("machineId", MACHINE_ID)
@@ -664,6 +781,63 @@ class AccessChangeEventDeserializerTest {
                         "Removed Rhea Patel as the primary user of LT-0455"),
                 Arguments.of("DEVICE_SPARE_SET", "IDENTITY_DEVICE_SPARE_SET", "Marked LT-0455 as spare"),
                 Arguments.of("DEVICE_SHARED_SET", "IDENTITY_DEVICE_SHARED_SET", "Marked LT-0455 as shared"));
+    }
+
+    private static Stream<Arguments> clientAccountActions() {
+        return Stream.of(
+                Arguments.of("CLIENT_ACCOUNT_INVITED", "IDENTITY_CLIENT_ACCOUNT_INVITED",
+                        "Invited Rhea Patel to sign in to Fae"),
+                Arguments.of("CLIENT_INVITE_RESENT", "IDENTITY_CLIENT_INVITE_RESENT", "Sent Rhea Patel a new invite"),
+                Arguments.of("CLIENT_INVITE_REVOKED", "IDENTITY_CLIENT_INVITE_REVOKED",
+                        "Took back the invite of Rhea Patel"),
+                Arguments.of("CLIENT_ACCOUNT_ACTIVATED", "IDENTITY_CLIENT_ACCOUNT_ACTIVATED",
+                        "Rhea Patel set up their account"),
+                Arguments.of("CLIENT_ACCOUNT_CREATED_BY_SIGN_UP", "IDENTITY_CLIENT_ACCOUNT_CREATED_BY_SIGN_UP",
+                        "Rhea Patel created their own account"),
+                Arguments.of("CLIENT_ACCESS_SUSPENDED", "IDENTITY_CLIENT_ACCESS_SUSPENDED",
+                        "Suspended client access for Rhea Patel"),
+                Arguments.of("CLIENT_ACCESS_RESTORED", "IDENTITY_CLIENT_ACCESS_RESTORED",
+                        "Restored client access for Rhea Patel"),
+                Arguments.of("CLIENT_ACCOUNT_LOCKED", "IDENTITY_CLIENT_ACCOUNT_LOCKED",
+                        "Locked the account of Rhea Patel after failed sign-ins"),
+                Arguments.of("CLIENT_ACCOUNT_UNLOCKED", "IDENTITY_CLIENT_ACCOUNT_UNLOCKED",
+                        "Unlocked the account of Rhea Patel"),
+                Arguments.of("CLIENT_PASSWORD_RESET_SENT", "IDENTITY_CLIENT_PASSWORD_RESET_SENT",
+                        "Sent Rhea Patel a password reset"),
+                Arguments.of("CLIENT_PASSWORD_CHANGED", "IDENTITY_CLIENT_PASSWORD_CHANGED",
+                        "Rhea Patel changed their password"),
+                Arguments.of("SECOND_FACTOR_SET_UP", "IDENTITY_SECOND_FACTOR_SET_UP",
+                        "Rhea Patel set up an authenticator app"),
+                Arguments.of("SECOND_FACTOR_RESET", "IDENTITY_SECOND_FACTOR_RESET",
+                        "Reset the authenticator app of Rhea Patel"),
+                Arguments.of("RECOVERY_CODES_RENEWED", "IDENTITY_RECOVERY_CODES_RENEWED",
+                        "Rhea Patel made new recovery codes"),
+                Arguments.of("CLIENT_SESSION_ENDED", "IDENTITY_CLIENT_SESSION_ENDED",
+                        "Ended a session of Rhea Patel on LT-0455"),
+                Arguments.of("CLIENT_SIGNED_OUT_EVERYWHERE", "IDENTITY_CLIENT_SIGNED_OUT_EVERYWHERE",
+                        "Signed Rhea Patel out everywhere"),
+                Arguments.of("SIGN_IN_SETTING_CHANGED", "IDENTITY_SIGN_IN_SETTING_CHANGED",
+                        "Changed a sign-in rule for Acme"),
+                Arguments.of("SECOND_FACTOR_TURNED_OFF", "IDENTITY_SECOND_FACTOR_TURNED_OFF",
+                        "Turned the second step off for Acme"),
+                Arguments.of("CLIENT_ACCOUNT_DELETED", "IDENTITY_CLIENT_ACCOUNT_DELETED",
+                        "Removed the account of Rhea Patel"));
+    }
+
+    private static Stream<Arguments> clientAccountLinesWithoutNames() {
+        return Stream.of(
+                Arguments.of("CLIENT_ACCOUNT_INVITED", "Invited a person to sign in to Fae"),
+                Arguments.of("CLIENT_SESSION_ENDED", "Ended a session of a person on a device"),
+                Arguments.of("SIGN_IN_SETTING_CHANGED", "Changed a sign-in rule for every customer"),
+                Arguments.of("SECOND_FACTOR_TURNED_OFF", "Turned the second step off for every customer"));
+    }
+
+    private static Stream<Arguments> actionsWithAReason() {
+        return Stream.of(
+                Arguments.of("CLIENT_ACCESS_SUSPENDED", "on leave", "Suspended client access for Rhea Patel: on leave"),
+                Arguments.of("SECOND_FACTOR_TURNED_OFF", "pilot week",
+                        "Turned the second step off for Acme: pilot week"),
+                Arguments.of("CLIENT_ACCESS_SUSPENDED", " ", "Suspended client access for Rhea Patel"));
     }
 
     private static Stream<Arguments> linesWithoutNames() {
