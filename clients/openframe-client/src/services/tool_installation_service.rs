@@ -528,7 +528,7 @@ impl ToolInstallationService {
                                 )
                             });
                         }
-                        Err(_) => tokio::time::sleep(tokio::time::Duration::from_secs(2)).await,
+                        Err(_) => self.settle(tokio::time::Duration::from_secs(2)).await,
                     }
                 }
             } else if let Err(e) =
