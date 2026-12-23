@@ -38,9 +38,7 @@ describe('LegalDocumentPage heading', () => {
     expect(screen.queryByText('Legal document')).toBeNull();
 
     await waitFor(() => expect(answer).not.toBeNull());
-    await act(async () => {
-      answer?.();
-    });
+    await act(() => Promise.resolve(answer?.()));
 
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Security Policy'));
   });

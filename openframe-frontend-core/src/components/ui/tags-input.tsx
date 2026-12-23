@@ -6,6 +6,7 @@ import { cn } from '../../utils/cn';
 import { InteractiveSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import { Badge } from './badge';
 import { Button } from './button';
+import { type FieldControlProps, fieldControlProps } from './field';
 import { Input } from './input';
 import { Label } from './label';
 import { useLoadingScope } from './loading-scope';
@@ -31,7 +32,7 @@ function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: bool
   );
 }
 
-interface TagsInputProps {
+interface TagsInputProps extends FieldControlProps {
   value: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
@@ -63,6 +64,7 @@ function LoadedTagsInput({
   inputClassName,
   badgeClassName,
   label,
+  ...field
 }: TagsInputProps) {
   const [inputValue, setInputValue] = useState('');
 
@@ -103,6 +105,7 @@ function LoadedTagsInput({
 
       <div className={TAGS_INPUT_ROW_CLASS}>
         <Input
+          {...fieldControlProps(field)}
           value={inputValue}
           onChange={e => setInputValue(e.target.value)}
           onKeyPress={handleKeyPress}

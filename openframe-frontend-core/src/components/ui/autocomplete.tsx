@@ -27,6 +27,7 @@ import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-c
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from './button';
+import { type FieldControlProps, fieldControlProps } from './field';
 import { FieldWrapper } from './field-wrapper';
 import { HiddenTagsPopup } from './hidden-tags-popup';
 import { LoadingItems, useLoadingScope } from './loading-scope';
@@ -59,7 +60,7 @@ export interface AutocompleteOption<T = string> {
 
 export type AutocompleteInputChangeReason = 'input' | 'reset' | 'clear';
 
-interface AutocompleteBaseProps<T = string> {
+interface AutocompleteBaseProps<T = string> extends FieldControlProps {
   /** Available options to select from */
   options: AutocompleteOption<T>[];
   /** Placeholder text */
@@ -683,6 +684,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
               <input
                 ref={inputRef}
                 type="text"
+                {...fieldControlProps(props)}
                 value={inputDisplayValue}
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}

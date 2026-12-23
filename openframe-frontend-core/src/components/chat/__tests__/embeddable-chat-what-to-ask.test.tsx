@@ -219,7 +219,7 @@ describe('EmbeddableChat - What to ask', () => {
     catalogRead = new Promise(resolve => {
       release = resolve;
     });
-    return () => act(async () => release());
+    return () => act(() => Promise.resolve(release()));
   };
 
   it('waits for the catalog that names it, and never sends the bare command', async () => {
@@ -228,7 +228,7 @@ describe('EmbeddableChat - What to ask', () => {
     const onSend = vi.fn();
     renderHost({ handleRef: handle, onSend });
 
-    await act(async () => handle.current?.showWhatToAsk());
+    await act(() => Promise.resolve(handle.current?.showWhatToAsk()));
     expect(onSend).not.toHaveBeenCalled();
 
     await release();
@@ -242,12 +242,12 @@ describe('EmbeddableChat - What to ask', () => {
     const onSend = vi.fn();
     renderHost({ handleRef: handle, onSend });
 
-    await act(async () => handle.current?.showWhatToAsk());
+    await act(() => Promise.resolve(handle.current?.showWhatToAsk()));
     fireEvent.click(await screen.findByRole('button', { name: 'First' }));
     expect(await screen.findByText('hello')).toBeInTheDocument();
     await release();
     await entry();
-    await act(async () => handle.current?.startNewChat());
+    await act(() => Promise.resolve(handle.current?.startNewChat()));
 
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
     expect(onSend).not.toHaveBeenCalled();
