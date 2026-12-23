@@ -10,4 +10,5 @@ import java.util.List;
 public class AuditEventSearch {
     String text;
     List<String> deviceIds;
+    boolean withoutMingoChatTitles;
 }

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum AuditEventColumn {
     ACTOR_TYPE("actorType"),
+    ACTOR_NAME("actorName"),
     ACTION("action"),
     OUTCOME("outcome"),
     TARGET_TYPE("targetType"),

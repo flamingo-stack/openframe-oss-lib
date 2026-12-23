@@ -12,6 +12,8 @@ import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.mapper.AuditEventViewMapper;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.audit.AuditActorType;
+import com.openframe.data.pinot.model.AuditEventColumn;
 import com.openframe.data.pinot.model.AuditEventProjection;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.repository.PinotAuditEventRepository;
@@ -91,6 +93,13 @@ public class AuditEventQueryService {
     private Optional<AuditEventProjection> findProjection(String eventId) {
         return auditEventRepository.findEvent(tenantIdProvider.getTenantId(), eventId, filterFactory.searchableFrom())
                 .filter(event -> AuditEventQueryFilterFactory.isWithinCallerCustomers(event.getOrganizationId()));
+    }
+
+    public Map<String, Integer> countByPerson(AuditEventFilterCriteria criteria) {
+        AuditEventQueryFilter filter = filterFactory.create(criteria).toBuilder()
+                .actorTypes(List.of(AuditActorType.USER.name()))
+                .build();
+        return auditEventRepository.countEventsBy(AuditEventColumn.ACTOR_NAME, filter);
     }
 
     public Map<String, Integer> countChildren(List<String> eventIds) {

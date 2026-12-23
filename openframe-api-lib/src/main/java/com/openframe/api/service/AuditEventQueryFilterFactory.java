@@ -33,7 +33,7 @@ public class AuditEventQueryFilterFactory {
     public AuditEventQueryFilter create(AuditEventFilterCriteria criteria) {
         String tenantId = tenantIdProvider.getTenantId();
         Instant occurredFrom = latestOf(criteria.getOccurredFrom(), searchableFrom());
-        AuditEventSearch search = hasText(criteria.getSearch()) ? searchOf(tenantId, criteria.getSearch().strip()) : null;
+        AuditEventSearch search = hasText(criteria.getSearch()) ? searchOf(tenantId, criteria) : null;
         return withinCallerCustomers(mapper.toQueryFilter(criteria, tenantId, occurredFrom, search));
     }
 
@@ -66,8 +66,13 @@ public class AuditEventQueryFilterFactory {
         return requested != null && requested.isAfter(searchable) ? requested : searchable;
     }
 
-    private AuditEventSearch searchOf(String tenantId, String text) {
+    private AuditEventSearch searchOf(String tenantId, AuditEventFilterCriteria criteria) {
+        String text = criteria.getSearch().strip();
         List<String> deviceIds = machineRepository.findMachineIdsByName(tenantId, text);
-        return AuditEventSearch.builder().text(text).deviceIds(deviceIds).build();
+        return AuditEventSearch.builder()
+                .text(text)
+                .deviceIds(deviceIds)
+                .withoutMingoChatTitles(criteria.isWithoutMingoChatTitles())
+                .build();
     }
 }
