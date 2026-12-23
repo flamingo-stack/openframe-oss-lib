@@ -2,7 +2,6 @@
 
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
-import { Loader2 } from 'lucide-react';
 import {
   type ChangeEvent,
   type ForwardedRef,
@@ -20,12 +19,12 @@ import {
 import { MEASURE_LAYER_CLASS, useAutoLimitTags } from '../../hooks/ui/use-auto-limit-tags';
 import { useViewportCollisionPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
-import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { TrashIcon } from '../icons-v2-generated/interface/trash-icon';
 import { CheckIcon } from '../icons-v2-generated/signs-and-symbols/check-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
+import { AutocompleteToggle } from './autocomplete-toggle';
 import { Button } from './button';
 import { FieldWrapper } from './field-wrapper';
 import { HiddenTagsPopup } from './hidden-tags-popup';
@@ -576,25 +575,6 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   const canAddMore = multiple ? !maxItems || valueArray.length < maxItems : true;
   const hasValue = valueArray.length > 0;
 
-  const trailingIcon = loading ? (
-    <Loader2
-      className={cn(
-        'size-4 animate-spin md:size-6',
-        isInvalid ? 'text-ods-error' : isOpen ? 'text-ods-accent' : 'text-ods-text-secondary',
-      )}
-    />
-  ) : (
-    <Chevron02DownIcon
-      className={cn(
-        'size-4 transition-all duration-200 md:size-6',
-        'text-ods-text-secondary',
-        isOpen && 'rotate-180',
-        isOpen && !isInvalid && 'text-ods-accent',
-        isInvalid && 'text-ods-error',
-      )}
-    />
-  );
-
   const popover = (
     <PopoverPrimitive.Root open={isOpen} onOpenChange={handleOpenChange} modal={false}>
       <PopoverPrimitive.Anchor asChild>
@@ -726,31 +706,14 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                 <XmarkCircleIcon className="text-ods-text-secondary" />
               </Button>
             )}
-            {showChevron ? (
-              // The field's right edge at its full height, so a click beside the glyph toggles too. Out of the tab
-              // order: from the keyboard the field opens with the arrow keys and closes with Escape.
-              <Button
-                variant="bare"
-                size="wrap"
-                type="button"
-                tabIndex={-1}
-                disabled={disabled}
-                aria-label={isOpen ? 'Hide options' : 'Show options'}
-                className="cursor-pointer self-stretch rounded-none pr-3 disabled:opacity-100 [&_svg]:size-4 md:[&_svg]:size-6"
-                // The caret stays in the field: focus leaving it and coming back would open the list again.
-                onMouseDown={e => e.preventDefault()}
-                onClick={e => {
-                  // Closed, the click is the field's own: it takes the focus and opens the list.
-                  if (!isOpen) return;
-                  e.stopPropagation();
-                  handleOpenChange(false);
-                }}
-              >
-                {trailingIcon}
-              </Button>
-            ) : (
-              loading && trailingIcon
-            )}
+            <AutocompleteToggle
+              isOpen={isOpen}
+              isInvalid={isInvalid}
+              loading={loading}
+              disabled={disabled}
+              showChevron={showChevron}
+              onClose={() => handleOpenChange(false)}
+            />
           </div>
         </div>
       </PopoverPrimitive.Anchor>
