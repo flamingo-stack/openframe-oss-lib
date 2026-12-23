@@ -49,8 +49,10 @@ public class PersonTokenClient {
     private static final String SIGN_IN = "sign-in";
     private static final String REFRESH = "refresh";
     private static final String SIGN_OUT = "sign-out";
+    private static final String PASSWORD_CHANGE = "password change";
     private static final String TOKEN_URL = "%s/%s/oauth2/token";
     private static final String SIGN_OUT_URL = "%s/%s/oauth2/person/sign-out";
+    private static final String PASSWORD_URL = "%s/%s/oauth2/person/password";
     private static final String CLIENT_ACCOUNT_GRANT = "urn:openframe:params:oauth:grant-type:client-account";
     private static final String CLIENT_ACCOUNT_REFRESH_GRANT = "urn:openframe:params:oauth:grant-type:client-account-refresh";
     private static final String GRANT_TYPE = "grant_type";
@@ -58,6 +60,10 @@ public class PersonTokenClient {
     private static final String PASSWORD = "password";
     private static final String MACHINE_ID = "machine_id";
     private static final String REFRESH_TOKEN = "refresh_token";
+    private static final String PERSON_TOKEN = "person_token";
+    private static final String CURRENT_PASSWORD = "current_password";
+    private static final String NEW_PASSWORD = "new_password";
+    private static final String PASSWORD_REFUSAL_PREFIX = "PASSWORD_";
     private static final String ERROR = "error";
     private static final String ERROR_DESCRIPTION = "error_description";
     private static final String TOO_MANY_ATTEMPTS = "TOO_MANY_ATTEMPTS";
@@ -118,10 +124,31 @@ public class PersonTokenClient {
         form.add(REFRESH_TOKEN, refreshToken);
         form.add(MACHINE_ID, machineId);
         return post(signOutUrl, form, request)
-                .exchangeToMono(answer -> readSignOut(answer, device))
+                .exchangeToMono(answer -> readDone(answer, SIGN_OUT, device))
                 .doOnSuccess(done -> log.debug("Auth server ended the person session for tenant {} machine {}",
                         tenantId, machineId))
                 .onErrorMap(WebClientRequestException.class, failure -> unreachable(SIGN_OUT, device, failure));
+    }
+
+    public Mono<Void> changePassword(CheckedDevice device, PersonPasswordChange change, ServerHttpRequest request) {
+        String tenantId = device.getTenantId();
+        String machineId = device.getMachineId();
+        String personToken = change.getPersonToken();
+        String currentPassword = change.getCurrentPassword();
+        String newPassword = change.getNewPassword();
+        String sentCurrentPassword = orNoText(currentPassword);
+        String sentNewPassword = orNoText(newPassword);
+        String passwordUrl = String.format(PASSWORD_URL, authServerUrl, tenantId);
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add(PERSON_TOKEN, personToken);
+        form.add(MACHINE_ID, machineId);
+        form.add(CURRENT_PASSWORD, sentCurrentPassword);
+        form.add(NEW_PASSWORD, sentNewPassword);
+        return post(passwordUrl, form, request)
+                .exchangeToMono(answer -> readDone(answer, PASSWORD_CHANGE, device))
+                .doOnSuccess(done -> log.debug("Auth server changed the person password for tenant {} machine {}",
+                        tenantId, machineId))
+                .onErrorMap(WebClientRequestException.class, failure -> unreachable(PASSWORD_CHANGE, device, failure));
     }
 
     private Mono<PersonTokens> redeem(String operation, CheckedDevice device,
@@ -164,10 +191,10 @@ public class PersonTokenClient {
                 .switchIfEmpty(malformed);
     }
 
-    private Mono<Void> readSignOut(ClientResponse answer, CheckedDevice device) {
+    private Mono<Void> readDone(ClientResponse answer, String operation, CheckedDevice device) {
         HttpStatusCode status = answer.statusCode();
         if (!status.is2xxSuccessful()) {
-            return refuse(answer, SIGN_OUT, device);
+            return refuse(answer, operation, device);
         }
         return answer.releaseBody();
     }
@@ -198,6 +225,9 @@ public class PersonTokenClient {
         }
         log.info("Auth server refused person {} for tenant {} machine {} ({}): code={}",
                 operation, device.getTenantId(), device.getMachineId(), status, code);
+        if (isPasswordRefusal(code)) {
+            return new PersonAuthRefusedException(HttpStatus.BAD_REQUEST, code);
+        }
         if (!TOO_MANY_ATTEMPTS.equals(code)) {
             return new PersonAuthRefusedException(HttpStatus.UNAUTHORIZED, code);
         }
@@ -228,7 +258,10 @@ public class PersonTokenClient {
     }
 
     private static boolean isComplete(TokenResponse tokens) {
-        return hasText(tokens.access_token()) && hasText(tokens.refresh_token()) && tokens.expires_in() != null;
+        String personToken = tokens.access_token();
+        String refreshToken = tokens.refresh_token();
+        Integer expiresIn = tokens.expires_in();
+        return hasText(personToken) && hasText(refreshToken) && expiresIn != null;
     }
 
     private static PersonTokens toPersonTokens(TokenResponse tokens) {
@@ -236,6 +269,14 @@ public class PersonTokenClient {
         String refreshToken = tokens.refresh_token();
         Integer expiresIn = tokens.expires_in();
         return new PersonTokens(personToken, refreshToken, expiresIn);
+    }
+
+    private static boolean isPasswordRefusal(String code) {
+        return code.startsWith(PASSWORD_REFUSAL_PREFIX);
+    }
+
+    private static String orNoText(String value) {
+        return value == null ? NO_TEXT : value;
     }
 
     private static boolean isPersonCode(String code) {
