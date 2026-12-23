@@ -64,7 +64,7 @@ public class OsUpdatePolicyDeviceAssigner {
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(osUpdatePolicyId));
         saveDeviceOsStates(deviceOsStates);
         holdDeadlineRestartsAgain(deviceOsStates);
-        withdrawInstalls(deviceOsStatesOfAnotherPolicy, "the device moved to another policy");
+        withdrawInstalls(deviceOsStatesOfAnotherPolicy, OsUpdateInstallWithdrawalService.MOVED_TO_ANOTHER_POLICY);
     }
 
     // Only the devices the policy still names: a device another policy took meanwhile keeps that policy.
@@ -78,7 +78,7 @@ public class OsUpdatePolicyDeviceAssigner {
         deviceOsStates.forEach(deviceOsState -> deviceOsState.setOsUpdatePolicyId(null));
         saveDeviceOsStates(deviceOsStates);
         holdDeadlineRestartsAgain(deviceOsStates);
-        withdrawInstalls(deviceOsStates, "the device left the policy");
+        withdrawInstalls(deviceOsStates, OsUpdateInstallWithdrawalService.LEFT_THE_POLICY);
     }
 
     // The installs the policy ordered, not the ones a technician asked for.

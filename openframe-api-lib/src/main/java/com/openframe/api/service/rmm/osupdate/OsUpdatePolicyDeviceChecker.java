@@ -38,10 +38,14 @@ public class OsUpdatePolicyDeviceChecker {
                                                             String osUpdatePolicyId) {
         return deviceOsStates.stream()
                 .filter(deviceOsState -> isAssignable(true, deviceOsState, true))
-                .filter(deviceOsState -> deviceOsState.getOsUpdatePolicyId() == null
-                        || !deviceOsState.getOsUpdatePolicyId().equals(osUpdatePolicyId))
+                .filter(deviceOsState -> isNotOfPolicy(deviceOsState, osUpdatePolicyId))
                 .map(DeviceOsState::getMachineId)
                 .toList();
+    }
+
+    private static boolean isNotOfPolicy(DeviceOsState deviceOsState, String osUpdatePolicyId) {
+        return deviceOsState.getOsUpdatePolicyId() == null
+                || !deviceOsState.getOsUpdatePolicyId().equals(osUpdatePolicyId);
     }
 
     public List<String> selectAssignableMachineIdsAmong(Collection<String> machineIds,

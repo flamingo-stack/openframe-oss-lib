@@ -185,14 +185,9 @@ public class OsUpdatePolicyService {
                 .toList();
         Map<String, OsUpdatePolicyResponse> osUpdatePolicyById = toResponses(namedOsUpdatePolicies).stream()
                 .collect(Collectors.toMap(OsUpdatePolicyResponse::getId, Function.identity()));
-        Map<String, OsUpdatePolicyResponse> osUpdatePolicyByMachineId = new HashMap<>();
-        osUpdatePolicyIdByMachineId.forEach((machineId, osUpdatePolicyId) -> {
-            OsUpdatePolicyResponse osUpdatePolicyResponse = osUpdatePolicyById.get(osUpdatePolicyId);
-            if (osUpdatePolicyResponse != null) {
-                osUpdatePolicyByMachineId.put(machineId, osUpdatePolicyResponse);
-            }
-        });
-        return osUpdatePolicyByMachineId;
+        return osUpdatePolicyIdByMachineId.entrySet().stream()
+                .filter(entry -> osUpdatePolicyById.containsKey(entry.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> osUpdatePolicyById.get(entry.getValue())));
     }
 
     public CountedGenericQueryResult<Machine> queryAssignableDevices(
@@ -481,7 +476,8 @@ public class OsUpdatePolicyService {
         osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds, moveDevices);
         osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
         if (!savedOsUpdatePolicy.isEnabled()) {
-            osUpdateInstallWithdrawalService.withdrawOfPolicy(machineIds, "the policy is turned off");
+            osUpdateInstallWithdrawalService.withdrawOfPolicy(
+                    machineIds, OsUpdateInstallWithdrawalService.POLICY_TURNED_OFF);
         }
         return osUpdatePolicyResponseMapper.toResponse(savedOsUpdatePolicy, machineIds);
     }

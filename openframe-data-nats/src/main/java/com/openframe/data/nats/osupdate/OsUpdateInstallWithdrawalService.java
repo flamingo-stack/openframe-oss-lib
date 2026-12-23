@@ -29,6 +29,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class OsUpdateInstallWithdrawalService {
 
+    public static final String POLICY_TURNED_OFF = "the policy is turned off";
+    public static final String MOVED_TO_ANOTHER_POLICY = "the device moved to another policy";
+    public static final String LEFT_THE_POLICY = "the device left the policy";
     private static final String SKIPPED = "the updates were skipped";
 
     private final OsUpdateInstallRequestDeviceRepository osUpdateInstallRequestDeviceRepository;

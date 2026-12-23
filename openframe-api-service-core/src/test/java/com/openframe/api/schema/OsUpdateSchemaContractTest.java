@@ -44,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -733,9 +734,11 @@ class OsUpdateSchemaContractTest {
     @Test
     void osUpdatePolicyAssignableDevices_filteredPagedSearchedAndSortedAsDevices() {
         // setup
-        Map<String, String> expectedArguments = Map.of("filter", "DeviceFilterInput", "first", "Int",
-                "after", "String", "last", "Int", "before", "String", "search", "String", "sort", "SortInput",
-                "withDevicesOfOtherPolicies", "Boolean!", "policyId", "ID");
+        Map<String, String> expectedDevicesArguments = Map.of("filter", "DeviceFilterInput", "first", "Int",
+                "after", "String", "last", "Int", "before", "String", "search", "String", "sort", "SortInput");
+        Map<String, String> expectedArguments = new HashMap<>(expectedDevicesArguments);
+        expectedArguments.put("withDevicesOfOtherPolicies", "Boolean!");
+        expectedArguments.put("policyId", "ID");
 
         // execution
         Optional<FieldDefinition> query = queryField("osUpdatePolicyAssignableDevices");
@@ -749,7 +752,7 @@ class OsUpdateSchemaContractTest {
         assertThat(print(devices.get().getType())).isEqualTo("DeviceConnection!");
         FieldDefinition devicesQuery = devices.orElseThrow();
         Map<String, String> devicesArguments = arguments(devicesQuery);
-        assertThat(expectedArguments).containsAllEntriesOf(devicesArguments);
+        assertThat(devicesArguments).containsExactlyInAnyOrderEntriesOf(expectedDevicesArguments);
     }
 
     @Test
