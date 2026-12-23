@@ -39,6 +39,7 @@ public enum AuditDetailKey {
     ATTACHMENT_TEMP_IDS("attachmentTempIds"),
     ATTEMPT_ID("attemptId"),
     AUTO_ALLOW("autoAllow"),
+    AUTO_DISABLE("autoDisable"),
     AUTO_PROVISION_USERS("autoProvisionUsers"),
     AUTO_TOP_UP_ENABLED("autoTopUpEnabled"),
     AUTO_UPDATE("autoUpdate"),
