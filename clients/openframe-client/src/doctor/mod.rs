@@ -172,13 +172,21 @@ impl<'a> Mode<'a> {
 }
 
 pub(crate) async fn run(mode: Mode<'_>) -> DoctorReport {
-    let directories = DirectoryManager::new();
+    let findings = run_checks(mode, mode.steps(), &DirectoryManager::new()).await;
+    DoctorReport::new(mode.command(), findings)
+}
+
+async fn run_checks(
+    mode: Mode<'_>,
+    steps: &[Step],
+    directories: &DirectoryManager,
+) -> Vec<Finding> {
     let mut host = mode
         .params()
         .and_then(InstallConfigParams::server_host)
         .map(str::to_string);
 
-    let findings = run_steps(mode.steps(), async |step| match step {
+    run_steps(steps, async |step| match step {
         Step::Arguments => mode
             .params()
             .map(|params| checks::check_required_args(params, mode.command()))
@@ -211,12 +219,11 @@ pub(crate) async fn run(mode: Mode<'_>) -> DoctorReport {
             vec![finding]
         }
         Step::Network => match &host {
-            Some(host) => checks::check_network(host, &local_machine_id(&directories)).await,
+            Some(host) => checks::check_network(host, &local_machine_id(directories)).await,
             None => Vec::new(),
         },
     })
-    .await;
-    DoctorReport::new(mode.command(), findings)
+    .await
 }
 
 /// Runs the steps in order. Without the arguments or admin rights the rest would only fail for that reason.

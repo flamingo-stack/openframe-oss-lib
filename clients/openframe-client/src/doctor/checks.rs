@@ -312,7 +312,7 @@ async fn check_tls_handshake(client: &reqwest::Client, host: &str) -> Finding {
             Code::Tls,
             "Network: TLS handshake",
             format!(
-                "TLS handshake failed with {}. If behind a corporate proxy, you may need to add a CA certificate.",
+                "TLS handshake failed with {}. The agent does not use a proxy: allow direct HTTPS to this host. If the network inspects TLS, you may need to add a CA certificate.",
                 host
             ),
         ),
@@ -349,7 +349,7 @@ async fn check_websocket_upgrade(client: &reqwest::Client, host: &str) -> Findin
                     Code::Websocket,
                     "Network: WebSocket upgrade",
                     format!(
-                        "WebSocket endpoint returned unexpected status {}. If behind a proxy, ensure it supports WebSocket upgrade (HTTP 101).",
+                        "WebSocket endpoint returned unexpected status {}. A firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through.",
                         status
                     ),
                 )
@@ -359,7 +359,7 @@ async fn check_websocket_upgrade(client: &reqwest::Client, host: &str) -> Findin
             Code::Websocket,
             "Network: WebSocket upgrade",
             format!(
-                "WebSocket connection to {} was blocked. If behind a proxy, ensure it supports WebSocket upgrade (HTTP 101).",
+                "WebSocket connection to {} was blocked. The agent does not use a proxy: allow direct HTTPS and WebSocket to this host.",
                 host
             ),
         ),

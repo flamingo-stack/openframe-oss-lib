@@ -35,6 +35,69 @@ async fn only_failed_arguments_or_admin_rights_end_the_run() {
     }
 }
 
+/// Runs itself again in a process of its own, because an HTTP client reads the proxy variables once per process.
+#[test]
+fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
+    const CHILD: &str = "OPENFRAME_TEST_DEAD_PROXY";
+    if std::env::var_os(CHILD).is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "doctor::tests::doctor_probes_the_saved_host_and_goes_past_a_proxy",
+            ])
+            .envs([(CHILD, "1"), ("HTTPS_PROXY", "http://127.0.0.1:9")])
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+        return;
+    }
+
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = server.local_addr().unwrap();
+    let (connected, connections) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for _connection in server.incoming() {
+            connected.send(()).unwrap();
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    std::fs::create_dir_all(directories.secured_dir()).unwrap();
+    std::fs::write(
+        directories.secured_dir().join("initial_config.json"),
+        format!(r#"{{"server_host":"https://{host}/"}}"#),
+    )
+    .unwrap();
+
+    let findings = tokio::runtime::Runtime::new().unwrap().block_on(run_checks(
+        Mode::Doctor,
+        &[Step::Config, Step::Network],
+        &directories,
+    ));
+
+    let codes: Vec<_> = findings.iter().map(|finding| finding.code).collect();
+    assert_eq!(
+        codes,
+        [
+            Code::Config,
+            Code::Dns,
+            Code::Tcp,
+            Code::Tls,
+            Code::Websocket,
+            Code::Proxy
+        ]
+    );
+    assert_eq!(
+        connections.try_iter().count(),
+        3,
+        "TCP, TLS and WebSocket reach the host itself"
+    );
+}
+
 #[test]
 fn each_command_checks_what_it_needs() {
     use Step::*;
