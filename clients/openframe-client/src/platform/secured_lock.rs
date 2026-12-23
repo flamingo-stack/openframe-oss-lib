@@ -10,6 +10,14 @@ pub type Locked = (Vec<(PathBuf, Option<String>)>, Result<()>);
 /// Paths a run logs one by one; the rest only as a count.
 const LOGGED_ENTRIES: usize = 20;
 
+/// The agent's files in `secured` that hold its secrets, locked by name when another handle keeps the folder from being listed.
+#[cfg(windows)]
+const STATE_FILES: [&str; 3] = [
+    openframe_common::auth::shared_token::FILE_NAME,
+    crate::services::AgentConfigurationService::FILE_NAME,
+    crate::services::InitialConfigurationService::FILE_NAME,
+];
+
 /// Leaves `secured` to root, SYSTEM and Administrators; on Windows also stops users writing anywhere in the data folder.
 pub async fn apply(directories: &DirectoryManager) -> Locked {
     // Dev mode keeps everything in the developer's own folder, which a lock would take from them.
@@ -24,9 +32,13 @@ pub async fn apply(directories: &DirectoryManager) -> Locked {
     {
         let root = directories.app_support_dir().to_path_buf();
         let secured = directories.secured_dir().to_path_buf();
-        tokio::task::spawn_blocking(move || windows::apply(&root, &secured, windows::Depth::Full))
-            .await
-            .unwrap_or_else(|e| (vec![], Err(e.into())))
+        tokio::task::spawn_blocking(move || {
+            windows::apply(&root, &secured, windows::Depth::Full, &|| {
+                std::thread::sleep(windows::LIST_PAUSE)
+            })
+        })
+        .await
+        .unwrap_or_else(|e| (vec![], Err(e.into())))
     }
     #[cfg(target_os = "linux")]
     {
@@ -45,6 +57,7 @@ pub fn apply_top(directories: &DirectoryManager) -> Locked {
         directories.app_support_dir(),
         directories.secured_dir(),
         windows::Depth::Logs(directories.logs_dir()),
+        &|| {},
     )
 }
 
@@ -187,9 +200,18 @@ mod windows {
         Logs(&'a Path),
     }
 
-    pub(super) fn apply(root: &Path, secured: &Path, depth: Depth) -> super::Locked {
+    /// Passes over the folders another handle kept from being listed, such as an antivirus scan, in a full run.
+    const LIST_ATTEMPTS: u32 = 3;
+    pub(super) const LIST_PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+
+    pub(super) fn apply(
+        root: &Path,
+        secured: &Path,
+        depth: Depth,
+        between_attempts: &dyn Fn(),
+    ) -> super::Locked {
         let mut found = vec![];
-        let result = walk(root, secured, depth, &mut found);
+        let result = walk(root, secured, depth, between_attempts, &mut found);
         (found, result)
     }
 
@@ -198,6 +220,7 @@ mod windows {
         root: &Path,
         secured: &Path,
         depth: Depth,
+        between_attempts: &dyn Fn(),
         found: &mut Vec<(PathBuf, Option<String>)>,
     ) -> Result<()> {
         ensure!(
@@ -234,28 +257,84 @@ mod windows {
             Depth::Logs(_) => vec![],
         };
         let mut results = vec![];
-        while let Some((dir_id, region, dir_path)) = dirs.pop() {
-            let listed =
-                open_id(&root_dir, dir_id, DIR_ACCESS).and_then(|dir| Ok((list(&dir)?, dir)));
-            let (entries, dir) = match listed {
-                Ok(listed) => listed,
-                Err(e) => {
-                    results.push(Err(e));
-                    continue;
-                }
-            };
-            for (id, is_dir, name) in entries.into_iter().filter(|(id, ..)| *id != secured_id) {
-                let acl = if is_dir { &region.dir } else { &region.file };
-                let path = dir_path.join(name);
-                match lock(&dir, id, is_dir, &path, acl, found) {
-                    Ok(true) if full => dirs.push((id, region, path)),
-                    Ok(_) => {}
-                    Err(e) => results
-                        .push(Err(e).with_context(|| format!("cannot lock {}", path.display()))),
+        let mut attempt = 1;
+        loop {
+            let mut unlisted = vec![];
+            while let Some((dir_id, region, dir_path)) = dirs.pop() {
+                let listed =
+                    open_id(&root_dir, dir_id, DIR_ACCESS).and_then(|dir| Ok((list(&dir)?, dir)));
+                let (entries, dir) = match listed {
+                    Ok(listed) => listed,
+                    Err(e) => {
+                        unlisted.push((dir_id, region, dir_path, e));
+                        continue;
+                    }
+                };
+                for (id, is_dir, name) in entries.into_iter().filter(|(id, ..)| *id != secured_id) {
+                    let acl = if is_dir { &region.dir } else { &region.file };
+                    let path = dir_path.join(name);
+                    match lock(&dir, id, is_dir, &path, acl, found) {
+                        Ok(true) if full => dirs.push((id, region, path)),
+                        Ok(_) => {}
+                        Err(e) => results.push(
+                            Err(e).with_context(|| format!("cannot lock {}", path.display())),
+                        ),
+                    }
                 }
             }
+            if unlisted.is_empty() {
+                break;
+            }
+            if full && attempt < LIST_ATTEMPTS {
+                attempt += 1;
+                between_attempts();
+                dirs = unlisted
+                    .into_iter()
+                    .map(|(id, region, path, _)| (id, region, path))
+                    .collect();
+                continue;
+            }
+            for (dir_id, _, dir_path, e) in unlisted {
+                if dir_id == secured_id {
+                    results.extend(lock_state_files(&secured_dir, secured, &secured_acl, found));
+                }
+                results.push(Err(e).with_context(|| format!("cannot list {}", dir_path.display())));
+            }
+            break;
         }
         results.into_iter().collect()
+    }
+
+    // Opening a child by its name is not refused by a handle on its folder, whatever that handle shares.
+    fn lock_state_files(
+        secured_dir: &File,
+        secured: &Path,
+        acl: &Acl,
+        found: &mut Vec<(PathBuf, Option<String>)>,
+    ) -> Vec<Result<()>> {
+        let mut results = vec![];
+        for name in super::STATE_FILES {
+            let path = secured.join(name);
+            let locked = open_child(
+                secured_dir,
+                name.as_ref(),
+                FILE_READ_ATTRIBUTES.0 | SYNCHRONIZE.0,
+            )
+            .and_then(|entry| Ok((file_id(&entry)?, entry.metadata()?.is_dir())))
+            .and_then(|(id, is_dir)| {
+                let entry_acl = if is_dir { &acl.dir } else { &acl.file };
+                lock(secured_dir, id, is_dir, &path, entry_acl, found)
+            });
+            match locked {
+                Err(e) if not_found(&e) => {}
+                locked => results.push(
+                    locked
+                        .map(drop)
+                        .with_context(|| format!("cannot lock {}", path.display())),
+                ),
+            }
+        }
+        results
     }
 
     /// Deletes the entry if it is a link; otherwise sets its owner and DACL and records it if a non-administrator owned it. True for a folder to walk into.

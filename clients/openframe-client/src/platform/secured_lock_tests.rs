@@ -369,16 +369,19 @@ mod windows {
         assert_eq!(found, [(link, None), (log, Some("BU".to_string()))]);
     }
 
-    #[tokio::test]
-    async fn lock_sets_folders_a_handle_holds_with_no_sharing() {
+    #[test]
+    fn lock_sets_folders_a_handle_holds_with_no_sharing_and_the_agent_files_in_secured() {
+        use super::super::windows::{apply, Depth};
+
         for held in ["root", "secured", "tool"] {
             let dir = tempfile::tempdir().unwrap();
             let root = dir.path().join("root");
             let secured = root.join("secured");
             let tool = root.join("tool");
+            let state = secured.join("agent_config.json");
             std::fs::create_dir_all(&tool).unwrap();
             std::fs::create_dir_all(&secured).unwrap();
-            std::fs::write(secured.join("agent_config.json"), "{}").unwrap();
+            std::fs::write(&state, "{}").unwrap();
             icacls(&root, &["/grant", &format!("{USERS}:(OI)(CI)F")]);
             let held_path = if held == "root" {
                 root.clone()
@@ -387,19 +390,44 @@ mod windows {
             };
             let _held = hold(&held_path, FILE_SHARE_NONE);
 
-            // What lies in the held folder cannot be listed, so it is left for the next start.
-            let _ = super::super::apply(&data_folder(dir.path(), &root)).await;
+            let (_, result) = apply(&root, &secured, Depth::Full, &|| {});
 
+            let error = format!("{:#}", result.unwrap_err());
+            let unlisted = format!("cannot list {}", held_path.display());
+            assert!(error.contains(&unlisted), "{held}: {error}");
             assert_eq!(acl(&root), ROOT_TOP, "{held}");
             assert_eq!(acl(&secured), SECURED_TOP, "{held}");
             if held != "root" {
                 assert_eq!(acl(&tool), ROOT_DIR, "{held}");
             }
-            if held != "secured" {
-                let file = acl(&secured.join("agent_config.json"));
-                assert_eq!(file, SECURED_FILE, "{held}");
-            }
+            assert_eq!(acl(&state), SECURED_FILE, "{held}");
         }
+    }
+
+    #[test]
+    fn a_folder_freed_between_attempts_is_locked_in_the_same_run() {
+        use super::super::windows::{apply, Depth};
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+        let tool = root.join("tool");
+        let planted = tool.join("planted.dll");
+        std::fs::create_dir_all(&tool).unwrap();
+        std::fs::create_dir_all(root.join("secured")).unwrap();
+        std::fs::write(&planted, "x").unwrap();
+        icacls(&planted, &["/setowner", USERS]);
+        let held = std::cell::RefCell::new(Some(hold(&tool, FILE_SHARE_NONE)));
+
+        let (found, result) = apply(&root, &root.join("secured"), Depth::Full, &|| {
+            drop(held.borrow_mut().take())
+        });
+
+        result.unwrap();
+        assert_eq!(acl(&planted), ROOT_FILE);
+        assert!(
+            found.contains(&(planted.clone(), Some("BU".to_string()))),
+            "{found:?}"
+        );
     }
 
     #[tokio::test]
