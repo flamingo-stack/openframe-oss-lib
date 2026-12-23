@@ -13,6 +13,7 @@ import com.openframe.api.exception.ticket.TicketStatusInUseException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusOperation;
 import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.ticket.Ticket;
@@ -24,6 +25,7 @@ import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -60,6 +62,14 @@ public class TicketStatusService {
     private final ApiAudit apiAudit;
     private final TicketRepository ticketRepository;
     private final TicketTransitionPolicyValidator transitionPolicy;
+
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
 
     public List<TicketStatusDefinition> list() {
         return statusRepository.findAllByOrderByPositionAsc();

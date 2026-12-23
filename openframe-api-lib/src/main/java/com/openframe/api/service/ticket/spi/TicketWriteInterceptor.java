@@ -22,7 +22,18 @@ public interface TicketWriteInterceptor {
         return write.get();
     }
 
-    /** A move out of the {@code from} status; the write returns empty when the ticket was not moved after all. */
+    /**
+     * Whether a bulk change of statuses has to go ticket by ticket through {@link #onStatusChange}; one update of all of
+     * them is cheaper when nobody needs that.
+     */
+    default boolean needsEachStatusChange() {
+        return false;
+    }
+
+    /**
+     * A move out of the {@code from} status; the write returns empty when the ticket was not moved
+     * after all, and may return only a part of the ticket's fields.
+     */
     default Optional<Ticket> onStatusChange(AuthPrincipal principal, TicketStatusDefinition from,
                                             Supplier<Optional<Ticket>> write) {
         return write.get();
