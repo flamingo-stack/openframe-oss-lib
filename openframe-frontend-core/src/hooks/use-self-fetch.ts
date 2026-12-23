@@ -13,6 +13,8 @@ export interface UseSelfFetchResult<T> {
   setData: Dispatch<SetStateAction<T | null>>;
   isLoading: boolean;
   error: boolean;
+  /** The failure was the server's 404: there is no such record. Any other `error` is worth a retry. */
+  notFound: boolean;
   /** Re-run the fetch (error-retry affordance). */
   reload: () => void;
 }
@@ -62,6 +64,7 @@ export function useSelfFetch<T>(
   // `givenUrl` and the fetch below settles it.
   const [isLoading, setIsLoading] = useState(initialData === undefined && givenUrl !== null);
   const [error, setError] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   // When the held data was obtained: seeded at mount for SSR-hydrated data,
   // stamped after each completed fetch. Drives the visibility revalidation age
@@ -109,7 +112,9 @@ export function useSelfFetch<T>(
       try {
         setIsLoading(true);
         setError(false);
+        setNotFound(false);
         const res = await contentFetch(url as string, { signal: ctrl.signal });
+        if (!cancelled && res.status === 404) setNotFound(true);
         if (!res.ok) throw new Error(`Request failed (${res.status})`);
         const json = (await res.json()) as T;
         if (!cancelled) {
@@ -167,6 +172,7 @@ export function useSelfFetch<T>(
     setData,
     isLoading,
     error,
+    notFound,
     // Force a re-fetch of the current url (error-retry affordance).
     reload: forceReload,
   };

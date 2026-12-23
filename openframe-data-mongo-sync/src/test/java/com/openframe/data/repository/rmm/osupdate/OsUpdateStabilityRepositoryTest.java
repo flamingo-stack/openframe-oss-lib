@@ -63,8 +63,9 @@ class OsUpdateStabilityRepositoryTest {
     static Stream<Method> tenantAggregations() throws NoSuchMethodException {
         return Stream.of(
                 OsUpdateStabilityRepository.class.getMethod("countLatestInstalls",
-                        String.class, Collection.class, Instant.class),
-                OsUpdateStabilityRepository.class.getMethod("countInstalledTogether", String.class, Collection.class),
+                        String.class, Collection.class, Instant.class, Collection.class),
+                OsUpdateStabilityRepository.class.getMethod("countInstalledTogether",
+                        String.class, Collection.class, Collection.class),
                 OsUpdateStabilityRepository.class.getMethod("findTitles", String.class, Collection.class));
     }
 }

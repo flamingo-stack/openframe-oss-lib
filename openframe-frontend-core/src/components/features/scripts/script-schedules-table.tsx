@@ -78,7 +78,7 @@ export function ScriptSchedulesTable({
   hideColumns,
   renderActions,
   emptyMessage = 'No schedules found.',
-  stickyHeader = false,
+  stickyHeader,
   stickyHeaderOffset,
   rightSlot,
   skeletonRows,
