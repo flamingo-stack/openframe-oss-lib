@@ -24,7 +24,6 @@ import { useRouter } from '../../embed-shims/next-navigation';
 import type { Faq } from '../../types/faq';
 import { PageShell, PageLayout } from '../ui';
 import { FaqSection, type FaqSectionProps } from './faq-section';
-import type { FaqSchemaOptions } from './json-ld';
 
 export interface FaqDocumentPageProps {
   /** Page title (frozen `PageLayout` `TitleBlock`). Default "Frequently Asked Questions". */
@@ -42,11 +41,6 @@ export interface FaqDocumentPageProps {
   /** SSR-hydrate `FaqSection` (skips the client fetch — the platform-only
    *  contract for the standalone page). Omit for self-fetching embeds. */
   initialFaqs?: Faq[];
-  /** Emit FAQPage schema.org JSON-LD (forwarded to `FaqSection`). Off by
-   *  default so embeds don't emit duplicate schema. */
-  emitJsonLd?: boolean;
-  /** JSON-LD name/description/url overrides (forwarded to `FaqSection`). */
-  jsonLd?: FaqSchemaOptions;
   /** Base URL `FaqSection` appends `/api/faqs` to (reverse-proxy embedders). */
   apiBaseUrl?: string;
   /** Optional entity scoping forwarded to `FaqSection`. */
@@ -68,8 +62,6 @@ export function FaqDocumentPage({
   subtitle,
   backButton,
   initialFaqs,
-  emitJsonLd,
-  jsonLd,
   apiBaseUrl,
   entityType,
   entityId,
@@ -97,8 +89,6 @@ export function FaqDocumentPage({
       <FaqSection
         initialFaqs={initialFaqs}
         heading={null}
-        emitJsonLd={emitJsonLd}
-        jsonLd={jsonLd}
         apiBaseUrl={apiBaseUrl}
         entityType={entityType}
         entityId={entityId}
