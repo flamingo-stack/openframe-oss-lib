@@ -47,10 +47,8 @@ public class InstallCodeController {
         String userId = principal.getId();
         InstallerLink link = installerLinkService.create(organizationId, email, userId);
         String address = link.getLink();
-        boolean emailed = link.isEmailed();
         return InstallerLinkResponse.builder()
                 .link(address)
-                .emailed(emailed)
                 .build();
     }
 

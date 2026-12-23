@@ -95,6 +95,8 @@ body .w-md-editor *:not(.w-md-editor-toolbar *, .w-md-editor-preview *, .custom-
 .w-md-editor-toolbar-divider { display: none !important; }
 /* --color-border-muted / --color-fg-muted keep a literal ODS value on purpose: those are
    Primer-only names with no ODS counterpart, so there is nothing above to inherit. */
+/* The preview's text is painted in its own colours: the source pane's text fill, inherited, drew its links white. */
+.w-md-editor-preview * { -webkit-text-fill-color: currentcolor !important; }
 .w-md-editor-preview { background-color: var(--color-bg) !important; color: var(--color-text-primary) !important; border-left: 1px solid var(--color-border-default) !important; --color-border-default: inherit !important; --color-border-muted: var(--ods-system-greys-soft-grey) !important; --color-fg-muted: var(--ods-system-greys-grey) !important; }
 /* The seam under the toolbar. Two vendor defaults broke it, both visible as one artefact:
    .w-md-editor-text drew its own border-top in the same colour as the toolbar's

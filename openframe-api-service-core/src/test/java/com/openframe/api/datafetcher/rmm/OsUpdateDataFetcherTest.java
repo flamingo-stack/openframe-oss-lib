@@ -19,6 +19,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.exception.OsUpdateNotFoundException;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
@@ -70,6 +71,7 @@ class OsUpdateDataFetcherTest {
     @Mock private DgsDataFetchingEnvironment dfe;
     @Mock private DataLoader<OsUpdateDeviceCountsKey, OsUpdateDeviceCounts> deviceCountsDataLoader;
     @Mock private DataLoader<String, Machine> machineDataLoader;
+    @Mock private DataLoader<String, UserResponse> userDataLoader;
     @Mock private DataLoader<String, OsUpdateTenantStability> tenantStabilityDataLoader;
     @Mock private DataLoader<DeviceOsUpdateStabilityKey, OsUpdateStabilityResponse> deviceStabilityDataLoader;
 
@@ -376,5 +378,34 @@ class OsUpdateDataFetcherTest {
                         .osUpdateDeviceScope(OsUpdateDeviceScope.EVERY_DEVICE).build();
         when(deviceCountsDataLoader.load(osUpdateDeviceCountsKey))
                 .thenReturn(CompletableFuture.completedFuture(deviceCounts));
+    }
+
+    @Test
+    void skippedByUser_skippedUpdate_userOfTheUserLoaderByItsId() {
+        // setup
+        OsUpdateResponse skippedOsUpdate = OsUpdateResponse.builder().skippedBy("user-1").build();
+        UserResponse userResponse = UserResponse.builder().id("user-1").build();
+        doReturn(skippedOsUpdate).when(dfe).getSource();
+        doReturn(userDataLoader).when(dfe).getDataLoader("userDataLoader");
+        when(userDataLoader.load("user-1")).thenReturn(CompletableFuture.completedFuture(userResponse));
+
+        // execution
+        CompletableFuture<UserResponse> found = dataFetcher.skippedByUser(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(userResponse);
+    }
+
+    @Test
+    void skippedByUser_updateNotSkipped_nullAndNoUserLoaded() {
+        // setup
+        doReturn(OsUpdateResponse.builder().build()).when(dfe).getSource();
+
+        // execution
+        CompletableFuture<UserResponse> found = dataFetcher.skippedByUser(dfe);
+
+        // verifications
+        assertThat(found).isCompletedWithValue(null);
+        verifyNoInteractions(userDataLoader);
     }
 }

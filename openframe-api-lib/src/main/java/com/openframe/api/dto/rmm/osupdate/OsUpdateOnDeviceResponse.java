@@ -22,6 +22,7 @@ public class OsUpdateOnDeviceResponse {
     private Instant installedAt;
     private Instant lastInstallFailedAt;
     private String lastInstallErrorCode;
+    private int failedInstallCount;
     private Instant lastScanAt;
     private OsUpdateScanState scanState;
     private String cursor;

@@ -13,7 +13,6 @@ import com.openframe.security.access.AccessAuthentication;
 import com.openframe.security.access.Access;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.service.OrganizationService;
-import com.openframe.api.exception.InstallerLinkEmailLimitedException;
 import com.openframe.api.exception.InstallerLinkEmailUnavailableException;
 import com.openframe.api.service.installer.InstallerFilesService;
 import com.openframe.api.service.installer.InstallerLink;
@@ -59,8 +58,6 @@ class InstallCodeControllerTest {
     private static final String USER_ID = "admin-1";
     private static final String EMAIL = "client@example.com";
     private static final String LINK = "https://acme.openframe.ai/install/?token=Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
-    private static final String LONGEST_EMAIL = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."
-            + "d".repeat(61);
     private static final String TOO_LONG_EMAIL = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."
             + "d".repeat(62);
 
@@ -86,46 +83,19 @@ class InstallCodeControllerTest {
     }
 
     @Test
-    void createLink_withEmail_returns201WithTheLinkEmailed() throws Exception {
-        // setup
-        when(installerLinkService.create(ORGANIZATION_ID, EMAIL, USER_ID))
-                .thenReturn(new InstallerLink(LINK, true));
-
-        // execution
-        // verifications
-        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":\"org-1\",\"email\":\"client@example.com\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.link").value(LINK))
-                .andExpect(jsonPath("$.emailed").value(true));
-    }
-
-    @Test
-    void createLink_withoutEmail_createsTheLinkWithNoRecipient() throws Exception {
+    void createLink_withoutEmail_returns201WithTheLinkNotEmailed() throws Exception {
         // setup
         when(installerLinkService.create(ORGANIZATION_ID, null, USER_ID))
-                .thenReturn(new InstallerLink(LINK, false));
+                .thenReturn(new InstallerLink(LINK));
 
         // execution
         // verifications
         mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"organizationId\":\"org-1\"}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.link").value(LINK))
                 .andExpect(jsonPath("$.emailed").value(false));
         verify(installerLinkService).create(ORGANIZATION_ID, null, USER_ID);
-    }
-
-    @Test
-    void createLink_longestValidEmail_accepted() throws Exception {
-        // setup
-        when(installerLinkService.create(ORGANIZATION_ID, LONGEST_EMAIL, USER_ID))
-                .thenReturn(new InstallerLink(LINK, true));
-
-        // execution
-        // verifications
-        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":\"org-1\",\"email\":\"" + LONGEST_EMAIL + "\"}"))
-                .andExpect(status().isCreated());
     }
 
     @ParameterizedTest
@@ -181,21 +151,7 @@ class InstallCodeControllerTest {
     }
 
     @Test
-    void createLink_dailyEmailLimitReached_returns429WithItsErrorCode() throws Exception {
-        // setup
-        when(installerLinkService.create(ORGANIZATION_ID, EMAIL, USER_ID))
-                .thenThrow(new InstallerLinkEmailLimitedException());
-
-        // execution
-        // verifications
-        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":\"org-1\",\"email\":\"client@example.com\"}"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("INSTALLER_LINK_EMAIL_LIMITED"));
-    }
-
-    @Test
-    void createLink_emailNotSent_returns503WithItsErrorCode() throws Exception {
+    void createLink_withEmail_returns503WithItsErrorCode() throws Exception {
         // setup
         when(installerLinkService.create(ORGANIZATION_ID, EMAIL, USER_ID))
                 .thenThrow(new InstallerLinkEmailUnavailableException());
@@ -333,7 +289,7 @@ class InstallCodeControllerTest {
         // setup
         signInScopedTo("org-a");
         when(organizationService.getOrganizationByOrganizationId("org-a")).thenReturn(Optional.of(new Organization()));
-        when(installerLinkService.create("org-a", null, USER_ID)).thenReturn(new InstallerLink(LINK, false));
+        when(installerLinkService.create("org-a", null, USER_ID)).thenReturn(new InstallerLink(LINK));
 
         // execution
         // verifications

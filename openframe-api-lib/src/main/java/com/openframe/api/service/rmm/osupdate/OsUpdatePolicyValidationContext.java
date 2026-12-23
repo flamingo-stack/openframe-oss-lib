@@ -15,6 +15,9 @@ public class OsUpdatePolicyValidationContext {
 
     OsUpdatePolicyInput osUpdatePolicyInput;
     boolean allAssignableDevicesAsked;
+
+    // A device of another policy leaves it for this one; false = it is refused.
+    boolean moveDevices;
     // The devices Add All Devices resolved to: they join machineIds and are not checked again.
     Collection<String> allAssignableMachineIds;
     Collection<OsUpdatePolicy> otherOsUpdatePolicies;
