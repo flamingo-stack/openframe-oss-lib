@@ -20,6 +20,7 @@ import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
@@ -56,6 +57,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -124,6 +126,14 @@ public class TicketService {
     private final List<TicketEventListener> listeners;
     private final ApiAudit apiAudit;
     private final TicketRequesters ticketRequesters;
+
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
 
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
                                                         TicketFilterInput filter,

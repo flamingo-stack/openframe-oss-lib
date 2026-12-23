@@ -9,6 +9,7 @@ import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
@@ -29,6 +30,7 @@ import jakarta.validation.Valid;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,6 +74,14 @@ public class TicketLifecycleService {
     private final TicketStatusHistoryService historyService;
     private final List<TicketEventListener> listeners;
     private final ApiAudit apiAudit;
+
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
 
     @Transactional
     public Ticket transition(AuthPrincipal principal, @Valid TransitionTicketInput input) {

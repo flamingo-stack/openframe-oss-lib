@@ -72,6 +72,11 @@ public class AuthPrincipal implements Serializable {
     private final ActorType actorType;
 
     /**
+     * The API key the call was made with; null for every other caller. Never used for access.
+     */
+    private final String apiKeyId;
+
+    /**
      * Creates AuthPrincipal from JWT token
      */
     public static AuthPrincipal fromJwt(Jwt jwt) {
