@@ -93,10 +93,6 @@ public class ReactiveAuditRecorder {
         return writer.writeAll(List.of(entry), callerOf(request));
     }
 
-    public Mono<Void> record(AuditEntry entry, ServerHttpRequest request, AuditActor actor) {
-        return writer.writeAll(List.of(entry), Mono.fromSupplier(() -> caller(actor, null, request)));
-    }
-
     public Mono<Void> recordAll(List<AuditEntry> entries, ServerHttpRequest request) {
         return entries.isEmpty() ? Mono.empty() : writer.writeAll(entries, callerOf(request));
     }

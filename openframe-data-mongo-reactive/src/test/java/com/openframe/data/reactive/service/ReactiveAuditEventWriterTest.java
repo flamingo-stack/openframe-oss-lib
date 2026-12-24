@@ -242,22 +242,6 @@ class ReactiveAuditEventWriterTest {
     }
 
     @Test
-    void writeAll_entryWithItsOwnTime_keepsThatTime() {
-        // setup
-        Instant occurredAt = Instant.parse("2026-10-28T13:00:00Z");
-        AuditEntry entry = entry(AUTH_ACCESS_REFUSE).toBuilder().occurredAt(occurredAt).build();
-        AuditEvent event = AuditEvent.builder().id("event-1").build();
-        when(auditEventMapper.toEvent(entry, NAMED_KEY, REQUEST_INFO, SERVED_TENANT, null, null, occurredAt))
-                .thenReturn(event);
-
-        // execution
-        writer.writeAll(List.of(entry), callerOf(NAMED_KEY)).block();
-
-        // verifications
-        assertThat(sentEvents()).containsExactly(event);
-    }
-
-    @Test
     void writeAll_deviceActor_isTheDeviceOfTheEvent() {
         // setup
         AuditActor agent = AuditActor.fromAgent("machine-1", List.of("AGENT"), SERVED_TENANT);

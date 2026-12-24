@@ -33,7 +33,6 @@ import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
 import static com.openframe.data.document.audit.AuditDetailKey.TOOL_NODE_ID;
 import static com.openframe.data.model.audit.FleetProxyCall.idsOf;
 import static com.openframe.data.model.audit.FleetProxyCall.selectedIds;
-import static com.openframe.data.model.audit.ToolAnswer.textOf;
 
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class FleetCallResult {
@@ -129,9 +128,9 @@ public class FleetCallResult {
 
     private static Map<String, Object> detailsOf(JsonNode fleetRecord) {
         Map<String, Object> details = new HashMap<>();
-        details.put(QUERY.getKey(), textOf(fleetRecord, QUERY_FIELD));
-        details.put(DESCRIPTION.getKey(), textOf(fleetRecord, "description"));
-        details.put(PLATFORM.getKey(), textOf(fleetRecord, "platform"));
+        details.put(QUERY.getKey(), fleetRecord.path(QUERY_FIELD).stringValue(null));
+        details.put(DESCRIPTION.getKey(), fleetRecord.path("description").stringValue(null));
+        details.put(PLATFORM.getKey(), fleetRecord.path("platform").stringValue(null));
         details.put(INTERVAL_SECONDS.getKey(), plainValueOf(fleetRecord.path("interval")));
         return details;
     }
@@ -151,8 +150,8 @@ public class FleetCallResult {
     }
 
     private static String nameOf(JsonNode first, JsonNode second) {
-        String name = textOf(first, NAME_FIELD);
-        return name == null ? textOf(second, NAME_FIELD) : name;
+        String secondName = second.path(NAME_FIELD).stringValue(null);
+        return first.path(NAME_FIELD).stringValue(secondName);
     }
 
     private List<AuditEntry> updateEntries() {
@@ -161,7 +160,7 @@ public class FleetCallResult {
         String name = nameOf(before, after);
         if (!succeeded() || !before.isObject() || !after.isObject()) {
             Map<String, Object> details = detailsOf(request);
-            details.put(NAME.getKey(), textOf(request, NAME_FIELD));
+            details.put(NAME.getKey(), request.path(NAME_FIELD).stringValue(null));
             details.put(FIELDS.getKey(), List.copyOf(request.propertyNames()));
             return List.of(pathEntry(name, details).build());
         }
@@ -221,14 +220,14 @@ public class FleetCallResult {
         JsonNode before = before(id);
         Map<String, Object> details = new HashMap<>();
         if (operation.getSubject() != Subject.LABEL) {
-            details.put(QUERY.getKey(), textOf(before, QUERY_FIELD));
+            details.put(QUERY.getKey(), before.path(QUERY_FIELD).stringValue(null));
         }
-        return entryWith(details).targetId(id).targetName(textOf(before, NAME_FIELD)).build();
+        return entryWith(details).targetId(id).targetName(before.path(NAME_FIELD).stringValue(null)).build();
     }
 
     private List<AuditEntry> devicesSetEntries(Map<String, String> machineIdByHostId) {
         JsonNode before = before(pathId);
-        String name = textOf(before, NAME_FIELD);
+        String name = before.path(NAME_FIELD).stringValue(null);
         List<String> asked = askedHostIds();
         if (!succeeded() || !before.isObject()) {
             Map<String, Object> details = Map.of(MACHINE_IDS.getKey(), machineIdsOf(asked, machineIdByHostId));
@@ -266,15 +265,14 @@ public class FleetCallResult {
     }
 
     private String labelName(String id) {
-        String name = textOf(before(Subject.LABEL, id), NAME_FIELD);
-        return Objects.requireNonNullElse(name, id);
+        return before(Subject.LABEL, id).path(NAME_FIELD).stringValue(id);
     }
 
     private String liveQueryText() {
         return beforeByRecord.keySet().stream()
                 .filter(fleetRecord -> fleetRecord.subject() == Subject.QUERY)
                 .findFirst()
-                .map(savedQuery -> textOf(beforeByRecord.get(savedQuery), QUERY_FIELD))
-                .orElseGet(() -> textOf(request, QUERY_FIELD));
+                .map(savedQuery -> beforeByRecord.get(savedQuery).path(QUERY_FIELD).stringValue(null))
+                .orElseGet(() -> request.path(QUERY_FIELD).stringValue(null));
     }
 }

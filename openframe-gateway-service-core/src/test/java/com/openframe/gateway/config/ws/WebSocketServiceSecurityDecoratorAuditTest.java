@@ -30,6 +30,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -109,7 +110,7 @@ class WebSocketServiceSecurityDecoratorAuditTest {
     @Test
     void handleRequest_browserClosesTheTunnelWithAReason_recordsThatReasonInTheContextOfTheRequest() {
         // setup
-        when(tunnel.recordEnd(any(Duration.class), eq("Signed out"))).thenReturn(Mono.deferContextual(
+        when(tunnel.recordEnd(anyLong(), eq("Signed out"))).thenReturn(Mono.deferContextual(
                 context -> Mono.fromRunnable(() -> domainOfTheEnd = context.get("sharedDomain"))));
 
         // execution
@@ -176,7 +177,7 @@ class WebSocketServiceSecurityDecoratorAuditTest {
 
     private PublisherProbe<Void> tunnelEnds(String endReason) {
         PublisherProbe<Void> ended = PublisherProbe.empty();
-        when(tunnel.recordEnd(any(Duration.class), eq(endReason))).thenReturn(ended.mono());
+        when(tunnel.recordEnd(anyLong(), eq(endReason))).thenReturn(ended.mono());
         return ended;
     }
 

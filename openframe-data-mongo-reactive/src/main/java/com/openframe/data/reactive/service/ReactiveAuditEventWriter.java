@@ -27,10 +27,8 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import reactor.util.context.ContextView;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -137,10 +135,9 @@ public class ReactiveAuditEventWriter {
     }
 
     private AuditEvent eventOf(AuditEntry entry, AuditCaller caller) {
-        Instant occurredAt = Objects.requireNonNullElseGet(entry.getOccurredAt(), auditClock::now);
         AuditActor actor = caller.actor();
         AuditEvent event = auditEventMapper.toEvent(entry, actor, caller.requestInfo(), tenantOf(entry, caller),
-                null, null, occurredAt);
+                null, null, auditClock.now());
         if (isDevice(actor) && event.getDeviceId() == null) {
             event.setDeviceId(actor.id());
         }

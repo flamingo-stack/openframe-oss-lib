@@ -265,15 +265,14 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
             log.debug(LOG_PREFIX + "disposed session remove job (client closed first)", sessionId, path, logSub);
         }
         disposable.dispose();
-        return auditTunnelEnd(info, status);
+        return auditTunnelEnd(info, status, lifetimeSec);
     }
 
-    private static Mono<Void> auditTunnelEnd(SessionInfo info, CloseStatus status) {
+    private static Mono<Void> auditTunnelEnd(SessionInfo info, CloseStatus status, long lifetimeSec) {
         if (info == null || info.tunnel() == null) {
             return Mono.empty();
         }
-        Duration duration = Duration.between(info.createdAt(), Instant.now());
-        return info.tunnel().recordEnd(duration, endReasonOf(info.closeReason(), status));
+        return info.tunnel().recordEnd(lifetimeSec, endReasonOf(info.closeReason(), status));
     }
 
     private static String endReasonOf(CloseReason closeReason, CloseStatus status) {

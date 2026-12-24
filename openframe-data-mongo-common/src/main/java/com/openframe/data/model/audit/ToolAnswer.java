@@ -42,15 +42,10 @@ public record ToolAnswer(int status, String body) {
     private String refusalReason() {
         JsonNode answer = json();
         String reasons = answer.path("errors").valueStream()
-                .map(error -> textOf(error, "reason"))
+                .map(error -> error.path("reason").stringValue(null))
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining("; "));
-        return reasons.isEmpty() ? textOf(answer, "message") : reasons;
-    }
-
-    static String textOf(JsonNode node, String field) {
-        JsonNode value = node.path(field);
-        return value.isString() ? value.stringValue() : null;
+        return reasons.isEmpty() ? answer.path("message").stringValue(null) : reasons;
     }
 
     JsonNode json() {

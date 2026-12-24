@@ -32,7 +32,6 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -447,16 +446,16 @@ public class GatewayAudit {
             return recordOutsideRequest(start.flatMap(entry -> auditRecorder.record(entry, request)));
         }
 
-        public Mono<Void> recordEnd(Duration duration, String endReason) {
+        public Mono<Void> recordEnd(long durationSeconds, String endReason) {
             Mono<Void> recorded = start
-                    .map(entry -> endEntry(entry, duration, endReason))
+                    .map(entry -> endEntry(entry, durationSeconds, endReason))
                     .flatMap(entry -> auditRecorder.record(entry, request));
             return recordOutsideRequest(recorded);
         }
 
-        private static AuditEntry endEntry(AuditEntry start, Duration duration, String endReason) {
+        private static AuditEntry endEntry(AuditEntry start, long durationSeconds, String endReason) {
             Map<String, Object> details = new HashMap<>(start.getDetails());
-            details.put(DURATION_SECONDS.getKey(), duration.toSeconds());
+            details.put(DURATION_SECONDS.getKey(), durationSeconds);
             details.put(END_REASON.getKey(), endReason);
             return start.toBuilder().action(REMOTE_TUNNEL_END).details(details).build();
         }
@@ -466,16 +465,11 @@ public class GatewayAudit {
         if (!auditRecorder.isEnabled()) {
             return Mono.empty();
         }
-        return switch (textOf(command, ACTION)) {
+        return switch (command.path(ACTION).stringValue(null)) {
             case "poweraction" -> recordPowerChange(request, command);
             case "msg" -> recordClipboard(request, command);
             case null, default -> Mono.empty();
         };
-    }
-
-    private static String textOf(JsonNode command, String field) {
-        JsonNode value = command.path(field);
-        return value.isString() ? value.stringValue() : null;
     }
 
     private Mono<Void> recordPowerChange(ServerHttpRequest request, JsonNode command) {
@@ -507,23 +501,20 @@ public class GatewayAudit {
     }
 
     private Mono<Void> recordClipboard(ServerHttpRequest request, JsonNode command) {
-        return switch (textOf(command, "type")) {
+        return switch (command.path("type").stringValue(null)) {
             case "getclip" -> recordClipboard(request, command, REMOTE_CLIPBOARD_VIEW, Map.of());
             case "setclip" -> {
-                int byteCount = byteCountOf(textOf(command, "data"));
+                String text = command.path("data").stringValue("");
+                int byteCount = text.getBytes(StandardCharsets.UTF_8).length;
                 yield recordClipboard(request, command, REMOTE_CLIPBOARD_SET, Map.of(BYTE_COUNT.getKey(), byteCount));
             }
             case null, default -> Mono.empty();
         };
     }
 
-    private static int byteCountOf(String text) {
-        return text == null ? 0 : text.getBytes(StandardCharsets.UTF_8).length;
-    }
-
     private Mono<Void> recordClipboard(ServerHttpRequest request, JsonNode command, AuditAction action,
                                        Map<String, Object> details) {
-        Mono<Void> recorded = remoteDevice(request, textOf(command, NODE_ID))
+        Mono<Void> recorded = remoteDevice(request, command.path(NODE_ID).stringValue(null))
                 .map(device -> deviceEntry(action, device, details).outcome(SUCCESS).build())
                 .flatMap(entry -> auditRecorder.record(entry, request));
         return recordOutsideRequest(recorded);
@@ -533,8 +524,8 @@ public class GatewayAudit {
         if (!auditRecorder.isEnabled()) {
             return Mono.empty();
         }
-        String commandName = textOf(command, ACTION);
-        Stream<String> singleNodeId = Stream.ofNullable(textOf(command, NODE_ID));
+        String commandName = command.path(ACTION).stringValue(null);
+        Stream<String> singleNodeId = Stream.ofNullable(command.path(NODE_ID).stringValue(null));
         List<String> nodeIds = Stream.concat(singleNodeId, nodeIdsOf(command))
                 .distinct()
                 .toList();

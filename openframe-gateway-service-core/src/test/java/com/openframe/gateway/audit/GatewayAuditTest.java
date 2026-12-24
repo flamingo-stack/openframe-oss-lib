@@ -37,7 +37,6 @@ import reactor.core.publisher.Sinks;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -536,7 +535,7 @@ class GatewayAuditTest {
         entriesAreRecorded(request);
 
         // execution
-        gatewayAudit.openTunnel(request).recordEnd(Duration.ofSeconds(95), "Signed out").block();
+        gatewayAudit.openTunnel(request).recordEnd(95, "Signed out").block();
 
         // verifications
         Map<String, Object> details = Map.of(
@@ -561,7 +560,7 @@ class GatewayAuditTest {
         tunnel.recordStart().block();
 
         // execution
-        tunnel.recordEnd(Duration.ofSeconds(95), "Signed out").block();
+        tunnel.recordEnd(95, "Signed out").block();
 
         // verifications
         assertThat(entry.getAllValues()).extracting(AuditEntry::getDeviceId, AuditEntry::getRemoteSessionId)
