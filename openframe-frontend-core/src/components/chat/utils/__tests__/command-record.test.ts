@@ -8,6 +8,9 @@ const named = '/disk-cleanup [ACME-LT-042](record://device/d1)';
 it('names the record of the page in the command the hub wrote with its address', () => {
   const hub = '/disk-cleanup record://device/d1';
   expect(nameCommandRecord(hub, page)).toBe(named);
+  expect(nameCommandRecord('/devices disk-cleanup record://device/d1', page)).toBe(
+    '/devices disk-cleanup [ACME-LT-042](record://device/d1)',
+  );
   // The page moved on, or gave no name: the address stays, it is still the right record.
   expect(nameCommandRecord(hub, null)).toBe(hub);
   expect(nameCommandRecord(hub, { ...page, name: null })).toBe(hub);
@@ -20,6 +23,7 @@ it('attaches the record a command names, once', () => {
   expect(withCommandRecords(named, undefined)).toEqual([item]);
   expect(withCommandRecords(named, [item])).toEqual([item]);
   expect(withCommandRecords('/disk-cleanup record://device/d1', undefined)).toEqual([{ ...item, label: 'd1' }]);
+  expect(withCommandRecords('/devices disk-cleanup record://device/d1', undefined)).toEqual([{ ...item, label: 'd1' }]);
 });
 
 it("puts the command's record before the ones picked, so a host's limit never drops it", () => {
@@ -28,7 +32,7 @@ it("puts the command's record before the ones picked, so a host's limit never dr
   expect(withCommandRecords(named, [picked, item])).toEqual([item, picked]);
 });
 
-it('attaches nothing for a plain message or a record of the hub', () => {
-  expect(withCommandRecords('Look at [ACME](record://device/d1)', undefined)).toBeUndefined();
+it('attaches nothing for a message that starts no command or for a record of the hub', () => {
+  expect(withCommandRecords(undefined, undefined)).toBeUndefined();
   expect(withCommandRecords('/release-email [1.9](record://product_release/v1.9.0)', undefined)).toBeUndefined();
 });

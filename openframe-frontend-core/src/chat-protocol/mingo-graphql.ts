@@ -87,7 +87,7 @@ export interface MingoMessagesQueryOptions {
    */
   approvalRuleScopes?: boolean;
   /**
-   * The playbook a quick action started with the message (`TextData.playbookCommand`). Only for a backend with
+   * The playbook the message started, typed or tapped (`TextData.playbookCommand`). Only for a backend with
    * playbooks; it answers operators alone, so an end user's app never asks.
    */
   playbookCommand?: boolean;

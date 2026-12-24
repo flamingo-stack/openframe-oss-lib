@@ -2085,3 +2085,18 @@ describe('createChatStreamReducer: a seq-less stopped prompt and the stream publ
     expect(restored.getTrailingReplayMatched()).toBe(false);
   });
 });
+
+describe('createChatStreamReducer — the playbook a message starts', () => {
+  it('is kept on the sent message, so it is written beside its time', () => {
+    const r = createChatStreamReducer();
+    r.beginSseSend({ text: 'Is my data encrypted at rest?', playbookCommand: '/is-my-data-encrypted-at-rest' });
+    const sent = r.state.messages.find(message => message.role === 'user');
+    expect(sent?.metadata?.playbookCommand).toBe('/is-my-data-encrypted-at-rest');
+  });
+
+  it('is absent on a message that starts none', () => {
+    const r = createChatStreamReducer();
+    r.beginSseSend({ text: 'hello' });
+    expect(r.state.messages.find(message => message.role === 'user')?.metadata).not.toHaveProperty('playbookCommand');
+  });
+});

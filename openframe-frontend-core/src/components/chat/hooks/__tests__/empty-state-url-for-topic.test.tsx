@@ -66,10 +66,10 @@ describe('the record the page is about', () => {
 describe('the chips', () => {
   const playbook = {
     id: 'p',
-    ref: '/disk-cleanup',
+    ref: '/disk-cleanup record://device/d1',
     title: 'Disk cleanup',
     subtitle: 'This device',
-    prompt: '/disk-cleanup record://device/d1',
+    prompt: 'Disk cleanup',
     stepCount: 3,
   };
   const answers = (body: object) =>
@@ -80,7 +80,7 @@ describe('the chips', () => {
   it("are the chat's playbooks, each naming its own, and nothing when it has none", async () => {
     answers({ playbooks: [playbook] });
     expect((await fetchEmptyStateConfig(undefined, 'https://hub.test/e')).quickActions).toMatchObject([
-      { id: 'p', label: 'Disk cleanup', playbook: '/disk-cleanup', description: 'This device' },
+      { id: 'p', label: 'Disk cleanup', playbook: '/disk-cleanup record://device/d1', description: 'This device' },
     ]);
     const quick = { id: 'q', label: 'Quick', prompt: 'Quick?' };
     answers({ playbooks: [], quickActions: [quick] });
@@ -101,7 +101,7 @@ describe('the chips', () => {
       ),
     });
     await waitFor(() =>
-      expect(result.current.config.quickActions[0]?.prompt).toBe('/disk-cleanup [ACME-LT-042](record://device/d1)'),
+      expect(result.current.config.quickActions[0]?.playbook).toBe('/disk-cleanup [ACME-LT-042](record://device/d1)'),
     );
     expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).not.toContain('ACME');
   });
@@ -118,7 +118,7 @@ describe('the chips', () => {
     });
     await waitFor(() =>
       expect(result.current.config.cards[0]).toMatchObject({
-        prompt: '/disk-cleanup [ACME-LT-042](record://device/d1)',
+        playbook: '/disk-cleanup [ACME-LT-042](record://device/d1)',
         answers: { device: '[ACME-LT-042](record://device/d1)' },
       }),
     );

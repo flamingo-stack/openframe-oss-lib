@@ -70,7 +70,7 @@ export interface ChatParticipantChunk {
     displayName?: string;
     userId?: string;
     contextItems?: Array<{ type: string; id: string; label: string }>;
-    /** The playbook a quick action started with the message. */
+    /** The playbook the message started, typed or tapped. */
     playbookCommand?: string;
     /** The files the message carries (OpenFrame chat attachments), drawn under its bubble. */
     attachments?: OpenFrameMessageAttachment[];
