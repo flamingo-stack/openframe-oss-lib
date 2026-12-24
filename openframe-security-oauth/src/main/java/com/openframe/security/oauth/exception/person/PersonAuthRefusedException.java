@@ -9,12 +9,14 @@ public class PersonAuthRefusedException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final String until;
+    private final String attemptId;
 
     public PersonAuthRefusedException(HttpStatus status, String code) {
         super(code);
         this.status = status;
         this.code = code;
         this.until = null;
+        this.attemptId = null;
     }
 
     public PersonAuthRefusedException(HttpStatus status, String code, String until) {
@@ -22,6 +24,7 @@ public class PersonAuthRefusedException extends RuntimeException {
         this.status = status;
         this.code = code;
         this.until = until;
+        this.attemptId = null;
     }
 
     public PersonAuthRefusedException(HttpStatus status, String code, Throwable cause) {
@@ -29,6 +32,19 @@ public class PersonAuthRefusedException extends RuntimeException {
         this.status = status;
         this.code = code;
         this.until = null;
+        this.attemptId = null;
+    }
+
+    private PersonAuthRefusedException(String attemptId, HttpStatus status, String code) {
+        super(code);
+        this.status = status;
+        this.code = code;
+        this.until = null;
+        this.attemptId = attemptId;
+    }
+
+    public static PersonAuthRefusedException atSecondStep(String code, String attemptId) {
+        return new PersonAuthRefusedException(attemptId, HttpStatus.UNAUTHORIZED, code);
     }
 
     public static PersonAuthRefusedException of(PersonAuthRefusal refusal) {
