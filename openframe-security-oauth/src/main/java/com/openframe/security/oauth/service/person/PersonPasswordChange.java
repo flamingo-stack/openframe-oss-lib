@@ -9,5 +9,6 @@ public class PersonPasswordChange {
 
     private final String personToken;
     private final String currentPassword;
+    private final String code;
     private final String newPassword;
 }

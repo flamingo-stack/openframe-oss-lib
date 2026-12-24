@@ -27,7 +27,8 @@ public class PersonAuthExceptionHandler {
         HttpStatus status = refusal.getStatus();
         String code = refusal.getCode();
         String until = refusal.getUntil();
-        PersonAuthRefusalView view = new PersonAuthRefusalView(code, until);
+        String attemptId = refusal.getAttemptId();
+        PersonAuthRefusalView view = new PersonAuthRefusalView(code, until, attemptId);
         return answer(status, view);
     }
 

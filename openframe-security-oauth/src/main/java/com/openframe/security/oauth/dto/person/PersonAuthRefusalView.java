@@ -11,8 +11,9 @@ public class PersonAuthRefusalView {
 
     private final String code;
     private final String until;
+    private final String attemptId;
 
     public static PersonAuthRefusalView of(String code) {
-        return new PersonAuthRefusalView(code, null);
+        return new PersonAuthRefusalView(code, null, null);
     }
 }
