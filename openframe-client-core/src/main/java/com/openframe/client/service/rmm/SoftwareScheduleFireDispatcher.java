@@ -9,14 +9,22 @@ import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.document.rmm.script.RunningExecutionRows;
 import com.openframe.data.document.rmm.script.Script;
+import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.rmm.script.ScriptType;
+import com.openframe.data.document.rmm.software.SoftwareActionKind;
+import com.openframe.data.document.rmm.software.SoftwareActionResult;
+import com.openframe.data.document.rmm.software.SoftwareActionStatus;
+import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
 import com.openframe.data.document.rmm.software.SoftwareScriptCode;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
 import com.openframe.data.nats.rmm.model.ScriptMessage;
 import com.openframe.data.nats.rmm.publisher.SoftwareNatsPublisher;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
+import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
 import com.openframe.data.service.rmm.software.PackageAutoUpdatePolicyService;
 import com.openframe.data.service.rmm.software.PackageManagerHandler;
@@ -27,11 +35,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
@@ -48,24 +60,26 @@ public class SoftwareScheduleFireDispatcher {
     private final PackageUpdateEligibilityService packageUpdateEligibility;
     private final PackageUpdateDispatchService packageUpdateDispatchService;
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService;
+    private final SoftwareActionResultRepository actionResultRepository;
+    private final MachineRepository machineRepository;
     private final AgentAudit agentAudit;
 
-    public void dispatch(SoftwareSchedule schedule, List<String> machineIds) {
-        agentAudit.runSoftwareSchedule(schedule, machineIds, () -> dispatchPackages(schedule, machineIds));
+    public void dispatch(SoftwareSchedule schedule, Instant runAt, List<String> machineIds) {
+        agentAudit.runSoftwareSchedule(schedule, machineIds, () -> dispatchPackages(schedule, runAt, machineIds));
     }
 
-    private SentRuns dispatchPackages(SoftwareSchedule schedule, List<String> machineIds) {
+    private SentRuns dispatchPackages(SoftwareSchedule schedule, Instant runAt, List<String> machineIds) {
         Map<String, OsType> osTypes = machinePlatformResolver.osTypesByMachineId(machineIds);
         Set<String> orderMachines = packageUpdateEligibility.eligibleMachines(schedule.getAction(), machineIds);
         List<SentRuns> sentRuns = new ArrayList<>();
         for (SoftwareSchedulePackage pkg : schedule.getPackages()) {
-            sentRuns.add(dispatchPackage(schedule, pkg, machineIds, osTypes, orderMachines));
+            sentRuns.add(dispatchPackage(schedule, runAt, pkg, machineIds, osTypes, orderMachines));
         }
         return SentRuns.merge(sentRuns);
     }
 
-    private SentRuns dispatchPackage(SoftwareSchedule schedule, SoftwareSchedulePackage pkg, List<String> machineIds,
-                                     Map<String, OsType> osTypes, Set<String> orderMachines) {
+    private SentRuns dispatchPackage(SoftwareSchedule schedule, Instant runAt, SoftwareSchedulePackage pkg,
+                                     List<String> machineIds, Map<String, OsType> osTypes, Set<String> orderMachines) {
         PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
         SoftwareScriptCode code = handler.scriptCode(schedule.getAction());
 
@@ -79,15 +93,22 @@ public class SoftwareScheduleFireDispatcher {
         Script script = found.get();
 
         List<String> compatible = machinePlatformResolver.compatible(machineIds, osTypes, script.getSupportedPlatforms());
-        List<String> targets = machinePlatformResolver.supporting(compatible, pkg.getPackageManager());
-        if (targets.isEmpty()) {
+        List<String> supported = machinePlatformResolver.supporting(compatible, pkg.getPackageManager());
+        if (supported.isEmpty()) {
             log.warn("Software schedule scheduleId={} package {}/{}: no compatible device among {} target(s) (supports {}) — skipped",
                     schedule.getId(), pkg.getPackageManager(), pkg.getPackageName(), machineIds.size(),
                     script.getSupportedPlatforms());
             return SentRuns.none();
         }
 
-        String executionId = SoftwareExecutionId.forSchedule(schedule.getId(), pkg.getPackageManager(), pkg.getPackageName());
+        String executionId = SoftwareExecutionId.forScheduleRun(schedule.getId(), runAt, pkg.getPackageManager(),
+                pkg.getPackageName());
+        List<String> targets = notYetInRun(schedule.getTenantId(), executionId, supported);
+        if (targets.isEmpty()) {
+            log.info("Software schedule scheduleId={} run {} package {}/{}: every device already has this run — skipped",
+                    schedule.getId(), runAt, pkg.getPackageManager(), pkg.getPackageName());
+            return SentRuns.none();
+        }
         List<String> orderTargets = targets.stream().filter(orderMachines::contains).toList();
         List<String> scriptTargets = targets.stream().filter(id -> !orderMachines.contains(id)).toList();
         RunningExecutionRows rows = RunningExecutionRows.builder()
@@ -106,6 +127,7 @@ public class SoftwareScheduleFireDispatcher {
                 .rootEventId(agentAudit.rootEventId())
                 .build();
 
+        recordRun(schedule, runAt, pkg, executionId, targets);
         SentRuns sent = new SentRuns(targets, List.of(executionId), List.of(pkg.getPackageName()));
         if (!orderTargets.isEmpty()) {
             RunningExecutionRows orderRows = rows.toBuilder().machineIds(orderTargets).build();
@@ -128,6 +150,52 @@ public class SoftwareScheduleFireDispatcher {
                 schedule.getId(), executionId, pkg.getPackageName(), pkg.getPackageManager(), schedule.getAction(),
                 scriptTargets.size());
         return sent;
+    }
+
+    private void recordRun(SoftwareSchedule schedule, Instant runAt, SoftwareSchedulePackage pkg, String executionId,
+                           List<String> targets) {
+        String tenantId = schedule.getTenantId();
+        Instant now = Instant.now();
+        SoftwareActionResult run = actionResultRepository.findByTenantIdAndExecutionId(tenantId, executionId)
+                .orElseGet(() -> newRun(schedule, runAt, pkg, executionId, now));
+        Set<String> machineIds = new LinkedHashSet<>(run.getMachineIds() == null ? List.of() : run.getMachineIds());
+        machineIds.addAll(targets);
+        Set<String> organizationIds = new TreeSet<>(run.getOrganizationIds() == null ? List.of() : run.getOrganizationIds());
+        organizationIds.addAll(MachineOrganizationLookup.distinctOrganizations(
+                machineRepository.findCurrentOrganizationIds(tenantId, targets), targets));
+        run.setMachineIds(new ArrayList<>(machineIds));
+        run.setTotalMachineCount(machineIds.size());
+        run.setOrganizationIds(new ArrayList<>(organizationIds));
+        if (run.getDispatchedAt() == null) {
+            run.setDispatchedAt(now);
+        }
+        actionResultRepository.save(run);
+    }
+
+    private static SoftwareActionResult newRun(SoftwareSchedule schedule, Instant runAt, SoftwareSchedulePackage pkg,
+                                               String executionId, Instant now) {
+        return SoftwareActionResult.builder()
+                .id(executionId)
+                .tenantId(schedule.getTenantId())
+                .executionId(executionId)
+                .action(schedule.getAction())
+                .kind(SoftwareActionKind.valueOf(schedule.getAction().name()))
+                .packageManager(pkg.getPackageManager())
+                .packageName(pkg.getPackageName())
+                .status(SoftwareActionStatus.IN_PROGRESS)
+                .mode(SoftwareBundleMode.SCHEDULED)
+                .scheduleId(schedule.getId())
+                .scheduledAt(runAt)
+                .initiatedBy(schedule.getCreatedBy())
+                .createdAt(now)
+                .build();
+    }
+
+    private List<String> notYetInRun(String tenantId, String executionId, List<String> machineIds) {
+        Set<String> inRun = scriptExecutionRepository.findByTenantIdAndExecutionId(tenantId, executionId).stream()
+                .map(ScriptExecution::getMachineId)
+                .collect(Collectors.toSet());
+        return machineIds.stream().filter(machineId -> !inRun.contains(machineId)).toList();
     }
 
     private void sendScript(String executionId, Script script, List<String> args, String machineId) {

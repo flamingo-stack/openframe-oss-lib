@@ -115,7 +115,7 @@ public class SoftwareScheduleExecutionService {
         }
         try {
             if (!online.isEmpty()) {
-                fireDispatcher.dispatch(schedule, online);
+                fireDispatcher.dispatch(schedule, schedule.getNextRunAt(), online);
             }
         } finally {
             agentAudit.recordScheduleMissed(schedule, missed);

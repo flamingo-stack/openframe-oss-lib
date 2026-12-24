@@ -23,6 +23,11 @@ import com.openframe.data.document.rmm.software.PackageUpdateMode;
 import com.openframe.data.document.rmm.software.PackageUpdateSettings;
 import com.openframe.data.document.rmm.software.SoftwareAction;
 import com.openframe.data.document.rmm.software.SoftwareAutoUpdate;
+import com.openframe.data.document.rmm.script.ScriptExecution;
+import com.openframe.data.document.rmm.software.SoftwareActionKind;
+import com.openframe.data.document.rmm.software.SoftwareActionResult;
+import com.openframe.data.document.rmm.software.SoftwareActionStatus;
+import com.openframe.data.document.rmm.software.SoftwareBundleMode;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
 import com.openframe.data.nats.packageupdate.PackageUpdateDispatchService;
 import com.openframe.data.nats.rmm.model.ScriptMessage;
@@ -30,6 +35,7 @@ import com.openframe.data.nats.rmm.publisher.SoftwareNatsPublisher;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptRepository;
+import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
 import com.openframe.data.service.rmm.software.BrewPackageManagerHandler;
@@ -43,6 +49,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,6 +71,7 @@ import static org.mockito.Mockito.when;
 class SoftwareScheduleFireDispatcherTest {
 
     private static final String TENANT = "t-1";
+    private static final Instant RUN_AT = Instant.parse("2026-12-21T09:00:00Z");
 
     private final ScriptRepository scriptRepository = mock(ScriptRepository.class);
     private final PackageManagerRegistry registry =
@@ -82,12 +91,13 @@ class SoftwareScheduleFireDispatcherTest {
     private final PackageUpdateDispatchService packageUpdateDispatchService = mock(PackageUpdateDispatchService.class);
 
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService = mock(PackageAutoUpdatePolicyService.class);
+    private final SoftwareActionResultRepository actionResultRepository = mock(SoftwareActionResultRepository.class);
     private final AgentAudit agentAudit = mock(AgentAudit.class);
 
     private final SoftwareScheduleFireDispatcher dispatcher = new SoftwareScheduleFireDispatcher(
             scriptRepository, registry, scriptExecutionRepository, softwareNatsPublisher, retryStore, platformResolver,
-            packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService,
-            agentAudit);
+            packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService, actionResultRepository,
+            machineRepository, agentAudit);
 
     private SentRuns sentRuns;
 
@@ -115,7 +125,7 @@ class SoftwareScheduleFireDispatcherTest {
                         .build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-1", "m-2"));
+        dispatcher.dispatch(schedule, RUN_AT, List.of("m-1", "m-2"));
 
         ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository).saveQueued(rows.capture());
@@ -152,7 +162,7 @@ class SoftwareScheduleFireDispatcherTest {
                         .packageManager(PackageManagerType.WINGET).packageName("vscode").build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-win", "m-server"));
+        dispatcher.dispatch(schedule, RUN_AT, List.of("m-win", "m-server"));
 
         ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository).saveQueued(rows.capture());
@@ -179,7 +189,7 @@ class SoftwareScheduleFireDispatcherTest {
                         SoftwareSchedulePackage.builder().packageManager(PackageManagerType.WINGET).packageName("vscode").build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-mac", "m-win"));
+        dispatcher.dispatch(schedule, RUN_AT, List.of("m-mac", "m-win"));
 
         ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository, times(2)).saveQueued(rows.capture());
@@ -216,9 +226,9 @@ class SoftwareScheduleFireDispatcherTest {
                 .autoUpdate(autoUpdate)
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-1", "m-2"));
+        dispatcher.dispatch(schedule, RUN_AT, List.of("m-1", "m-2"));
 
-        String executionId = SoftwareExecutionId.forSchedule("ss-1", PackageManagerType.BREW, "slack");
+        String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
         ArgumentCaptor<RunningExecutionRows> order = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(packageUpdateDispatchService).dispatchAdminUpdate(order.capture(), eq(BrewPackageType.CASK), eq(settings));
         // auto-update only where the order goes: the script path cannot run it
@@ -259,13 +269,133 @@ class SoftwareScheduleFireDispatcherTest {
                         .build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-1"));
+        dispatcher.dispatch(schedule, RUN_AT, List.of("m-1"));
 
         ArgumentCaptor<RunningExecutionRows> order = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(packageUpdateDispatchService).dispatchAdminUpdate(order.capture(), eq(BrewPackageType.CASK), any());
         assertThat(order.getValue().getMachineIds()).containsExactly("m-1");
         verify(scriptExecutionRepository, never()).saveQueued(any());
         verify(softwareNatsPublisher, never()).publishSoftware(any(), any());
+    }
+
+    @Test
+    @DisplayName("each run of a repeating schedule is its own job: the next run reaches the devices of the earlier one")
+    void dispatch_nextRun_getsItsOwnExecutionIdAndReachesEveryDevice() {
+        givenBrewMacs("m-1", "m-2");
+        SoftwareSchedule schedule = brewSchedule();
+        Instant nextRunAt = RUN_AT.plusSeconds(7 * 24 * 3600);
+
+        dispatcher.dispatch(schedule, RUN_AT, List.of("m-1"));
+        dispatcher.dispatch(schedule, nextRunAt, List.of("m-1", "m-2"));
+
+        ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
+        verify(scriptExecutionRepository, times(2)).saveQueued(rows.capture());
+        assertThat(rows.getAllValues()).extracting(RunningExecutionRows::getExecutionId).containsExactly(
+                SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack"),
+                SoftwareExecutionId.forScheduleRun("ss-1", nextRunAt, PackageManagerType.BREW, "slack"));
+        assertThat(rows.getAllValues().get(1).getMachineIds()).containsExactly("m-1", "m-2");
+        verify(softwareNatsPublisher, times(2)).publishSoftware(eq("m-1"), any());
+        verify(softwareNatsPublisher).publishSoftware(eq("m-2"), any());
+    }
+
+    @Test
+    @DisplayName("a run started again for the same time sends only to the devices it has not reached yet")
+    void dispatch_sameRunAgain_skipsDevicesAlreadyInTheRun() {
+        givenBrewMacs("m-1", "m-2");
+        String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
+        when(scriptExecutionRepository.findByTenantIdAndExecutionId(TENANT, executionId))
+                .thenReturn(List.of(ScriptExecution.builder().executionId(executionId).machineId("m-1").build()));
+
+        dispatcher.dispatch(brewSchedule(), RUN_AT, List.of("m-1", "m-2"));
+
+        ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
+        verify(scriptExecutionRepository).saveQueued(rows.capture());
+        assertThat(rows.getValue().getMachineIds()).containsExactly("m-2");
+        verify(softwareNatsPublisher, never()).publishSoftware(eq("m-1"), any());
+        verify(softwareNatsPublisher).publishSoftware(eq("m-2"), any());
+        assertThat(sentRuns.machineIds()).containsExactly("m-2");
+    }
+
+    @Test
+    @DisplayName("a run every device already has writes and sends nothing")
+    void dispatch_everyDeviceAlreadyInTheRun_sendsNothing() {
+        givenBrewMacs("m-1");
+        String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
+        when(scriptExecutionRepository.findByTenantIdAndExecutionId(TENANT, executionId))
+                .thenReturn(List.of(ScriptExecution.builder().executionId(executionId).machineId("m-1").build()));
+
+        dispatcher.dispatch(brewSchedule(), RUN_AT, List.of("m-1"));
+
+        verify(scriptExecutionRepository, never()).saveQueued(any());
+        verify(softwareNatsPublisher, never()).publishSoftware(any(), any());
+        verify(actionResultRepository, never()).save(any());
+        assertThat(sentRuns.machineIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a run gets its own Software Actions row: the run's id, time, schedule and devices")
+    void dispatch_recordsTheRunAsASoftwareAction() {
+        givenBrewMacs("m-1", "m-2");
+        when(machineRepository.findCurrentOrganizationIds(eq(TENANT), any()))
+                .thenReturn(Map.of("m-1", "org-a", "m-2", "org-b"));
+
+        dispatcher.dispatch(brewSchedule(), RUN_AT, List.of("m-1", "m-2"));
+
+        ArgumentCaptor<SoftwareActionResult> saved = ArgumentCaptor.forClass(SoftwareActionResult.class);
+        verify(actionResultRepository).save(saved.capture());
+        SoftwareActionResult run = saved.getValue();
+        String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
+        assertThat(run.getId()).isEqualTo(executionId);
+        assertThat(run.getExecutionId()).isEqualTo(executionId);
+        assertThat(run.getScheduleId()).isEqualTo("ss-1");
+        assertThat(run.getScheduledAt()).isEqualTo(RUN_AT);
+        assertThat(run.getDispatchedAt()).isNotNull();
+        assertThat(run.getMode()).isEqualTo(SoftwareBundleMode.SCHEDULED);
+        assertThat(run.getAction()).isEqualTo(SoftwareAction.INSTALL);
+        assertThat(run.getKind()).isEqualTo(SoftwareActionKind.INSTALL);
+        assertThat(run.getInitiatedBy()).isEqualTo("user-1");
+        assertThat(run.getMachineIds()).containsExactly("m-1", "m-2");
+        assertThat(run.getTotalMachineCount()).isEqualTo(2);
+        assertThat(run.getOrganizationIds()).containsExactly("org-a", "org-b");
+    }
+
+    @Test
+    @DisplayName("the first run of a scheduled bundle joins the row the bundle wrote, adding only the devices it lacked")
+    void dispatch_runWithAnExistingRow_addsItsDevicesToIt() {
+        givenBrewMacs("m-1", "m-2");
+        String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
+        SoftwareActionResult written = SoftwareActionResult.builder()
+                .id(executionId).tenantId(TENANT).executionId(executionId).status(SoftwareActionStatus.SCHEDULED)
+                .machineIds(List.of("m-1")).organizationIds(List.of("org-a")).totalMachineCount(1).build();
+        when(actionResultRepository.findByTenantIdAndExecutionId(TENANT, executionId)).thenReturn(Optional.of(written));
+        when(machineRepository.findCurrentOrganizationIds(eq(TENANT), any()))
+                .thenReturn(Map.of("m-1", "org-a", "m-2", "org-b"));
+
+        dispatcher.dispatch(brewSchedule(), RUN_AT, List.of("m-1", "m-2"));
+
+        verify(actionResultRepository).save(written);
+        assertThat(written.getMachineIds()).containsExactly("m-1", "m-2");
+        assertThat(written.getTotalMachineCount()).isEqualTo(2);
+        assertThat(written.getOrganizationIds()).containsExactly("org-a", "org-b");
+        assertThat(written.getStatus()).isEqualTo(SoftwareActionStatus.SCHEDULED);
+        assertThat(written.getDispatchedAt()).isNotNull();
+    }
+
+    private void givenBrewMacs(String... machineIds) {
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT);
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any()))
+                .thenReturn(Arrays.stream(machineIds).map(id -> machine(id, OsType.MAC_OS)).toList());
+        when(scriptRepository.findByTenantIdAndNameAndType(TENANT, "__software__brew-install", ScriptType.SOFTWARE))
+                .thenReturn(Optional.of(brewScript()));
+    }
+
+    private static SoftwareSchedule brewSchedule() {
+        return SoftwareSchedule.builder()
+                .id("ss-1").tenantId(TENANT).createdBy("user-1").action(SoftwareAction.INSTALL)
+                .packages(List.of(SoftwareSchedulePackage.builder()
+                        .packageManager(PackageManagerType.BREW).packageName("slack").brewPackageType(BrewPackageType.CASK)
+                        .build()))
+                .build();
     }
 
     private static RunningExecutionRows rowFor(List<RunningExecutionRows> rows, String packageName) {
