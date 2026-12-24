@@ -261,6 +261,10 @@ export default {
   get content() {
     return appStyleSources({ root: __dirname, appDir: 'src/app' })
   },
+  // Tools that load this config assign their own list (Prettier's Tailwind plugin): a getter alone refuses it.
+  set content(files) {
+    Object.defineProperty(this, 'content', { value: files, writable: true, enumerable: true })
+  },
 }
 ```
 
