@@ -15,7 +15,8 @@ import { useLoadingScope } from './loading-scope';
 export const TAGS_INPUT_CLASS = 'space-y-2';
 /** The input and its Add button on one line. */
 export const TAGS_INPUT_ROW_CLASS = 'flex items-center gap-2';
-const TAGS_INPUT_FIELD_CLASS = 'flex-1';
+/** Shrinks in a narrow column, so the Add button stays inside the form. */
+const TAGS_INPUT_FIELD_CLASS = 'min-w-0 flex-1';
 const ADD_LABEL = 'Add';
 
 function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: boolean }) {
