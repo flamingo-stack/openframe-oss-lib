@@ -23,6 +23,7 @@ import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { Button } from './button';
 import { HiddenTagsPopup } from './hidden-tags-popup';
+import { leftUnderBadge } from './left-under-badge';
 import { LoadingItems } from './loading-scope';
 import { Tag } from './tag';
 
@@ -262,9 +263,8 @@ export function SearchInput({
   useIsomorphicLayoutEffect(() => {
     const popup = hiddenTagsPopupRef.current;
     const badge = badgeRef.current;
-    if (!popup || !badge) return;
-    const originLeft = containerRef.current?.getBoundingClientRect().left ?? 0;
-    popup.style.left = `${badge.getBoundingClientRect().left - originLeft}px`;
+    const field = containerRef.current;
+    if (popup && badge && field) popup.style.left = leftUnderBadge(popup, badge, field);
   });
 
   // ---- Derived chip slicing ----
