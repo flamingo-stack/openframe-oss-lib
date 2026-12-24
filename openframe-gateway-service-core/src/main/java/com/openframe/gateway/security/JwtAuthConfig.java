@@ -150,8 +150,9 @@ public class JwtAuthConfig {
                 .expireAfterWrite(expireAfter)
                 .refreshAfterWrite(refreshAfter)
                 .build(issuer -> tenantIssuerDecoder(issuer, discoveryClient, validator));
+        Cache<String, Boolean> unreachableIssuers = unreachableIssuers();
         Clock clock = Clock.systemUTC();
-        return new TenantIssuerTokenDecoder(issuerUrlProvider, issuerDecoders, clock);
+        return new TenantIssuerTokenDecoder(issuerUrlProvider, issuerDecoders, unreachableIssuers, clock);
     }
 
     private static ReactiveJwtDecoder tenantIssuerDecoder(String issuer, WebClient discoveryClient,
@@ -265,10 +266,7 @@ public class JwtAuthConfig {
             TenantKeyAuthentication tenantKeyAuthentication) {
 
         ReactiveAuthenticationManager tenantKeyManager = tenantKeyManager(tenantKeyAuthentication, tokenRevocationChecker);
-        Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
-                .maximumSize(maximumSize)
-                .expireAfterWrite(discoveryFailureTtl)
-                .build();
+        Cache<String, Boolean> unreachableIssuers = unreachableIssuers();
 
         return new JwtIssuerReactiveAuthenticationManagerResolver(issuer -> {
             if (agentTokenIssuers.isOfTenant(issuer)) {
@@ -295,6 +293,13 @@ public class JwtAuthConfig {
                     .flatMap(JwtAuthConfig::refusePersonToken)
                     .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker)));
         });
+    }
+
+    private Cache<String, Boolean> unreachableIssuers() {
+        return Caffeine.newBuilder()
+                .maximumSize(maximumSize)
+                .expireAfterWrite(discoveryFailureTtl)
+                .build();
     }
 
     private static Mono<Authentication> refusePersonToken(Authentication authenticated) {

@@ -226,6 +226,28 @@ class DeviceTokenCheckTest {
     }
 
     @Test
+    void check_tenantGatewayCannotBeAsked_upstreamUnreachableWithoutReadingTheClaims() {
+        // setup
+        PersonAuthRefusedException unreachable = PersonAuthRefusedException.of(PersonAuthRefusal.UPSTREAM_UNREACHABLE);
+        when(deviceBearerParser.parse(headers)).thenReturn(DEVICE_TOKEN);
+        when(personAuthTenantDirectory.findByHost(TENANT_HOST)).thenReturn(Mono.just(tenant));
+        when(deviceTokenProbe.isAccepted(tenant, DEVICE_TOKEN)).thenReturn(Mono.error(unreachable));
+
+        // execution
+        Mono<CheckedDevice> checked = deviceTokenCheck.check(request);
+
+        // verifications
+        StepVerifier.create(checked)
+                .expectErrorSatisfies(failure -> assertThat(failure)
+                        .isInstanceOf(PersonAuthRefusedException.class)
+                        .extracting(PersonAuthRefusedException.class::cast)
+                        .extracting(PersonAuthRefusedException::getStatus, PersonAuthRefusedException::getCode)
+                        .containsExactly(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_UNREACHABLE"))
+                .verify();
+        verifyNoInteractions(deviceTokenClaimsRule);
+    }
+
+    @Test
     void check_claimsAreNotADeviceTokenOfTheMsp_deviceTokenRequired() {
         // setup
         PersonAuthRefusedException refused = PersonAuthRefusedException.of(PersonAuthRefusal.DEVICE_TOKEN_REQUIRED);

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.openframe.security.oauth.exception.person.PersonAuthRefusedException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,7 +75,7 @@ class DeviceTokenProbeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"CREATED", "NO_CONTENT", "MOVED_PERMANENTLY", "BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN",
-            "NOT_FOUND", "INTERNAL_SERVER_ERROR", "BAD_GATEWAY", "SERVICE_UNAVAILABLE"})
+            "NOT_FOUND"})
     void isAccepted_tenantGatewayAnswersAnotherStatus_false(HttpStatus status) {
         // setup
         StubUpstream tenantGateway = StubUpstream.answering(status);
@@ -87,6 +88,22 @@ class DeviceTokenProbeTest {
         StepVerifier.create(accepted)
                 .expectNext(false)
                 .verifyComplete();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"INTERNAL_SERVER_ERROR", "BAD_GATEWAY", "SERVICE_UNAVAILABLE", "GATEWAY_TIMEOUT"})
+    void isAccepted_tenantGatewayFails_upstreamUnreachable(HttpStatus status) {
+        // setup
+        StubUpstream tenantGateway = StubUpstream.answering(status);
+        DeviceTokenProbe deviceTokenProbe = new DeviceTokenProbe(tenantGateway.webClientBuilder());
+
+        // execution
+        Mono<Boolean> accepted = deviceTokenProbe.isAccepted(tenant, DEVICE_TOKEN);
+
+        // verifications
+        StepVerifier.create(accepted)
+                .expectErrorSatisfies(DeviceTokenProbeTest::assertUpstreamUnreachable)
+                .verify();
     }
 
     @Test
@@ -110,7 +127,7 @@ class DeviceTokenProbeTest {
     }
 
     @Test
-    void isAccepted_tenantGatewayUnreachable_false() {
+    void isAccepted_tenantGatewayUnreachable_upstreamUnreachable() {
         // setup
         StubUpstream tenantGateway = StubUpstream.unreachable();
         DeviceTokenProbe deviceTokenProbe = new DeviceTokenProbe(tenantGateway.webClientBuilder());
@@ -120,12 +137,12 @@ class DeviceTokenProbeTest {
 
         // verifications
         StepVerifier.create(accepted)
-                .expectNext(false)
-                .verifyComplete();
+                .expectErrorSatisfies(DeviceTokenProbeTest::assertUpstreamUnreachable)
+                .verify();
     }
 
     @Test
-    void isAccepted_tenantGatewayNeverAnswers_falseAfterFiveSeconds() {
+    void isAccepted_tenantGatewayNeverAnswers_upstreamUnreachableAfterFiveSeconds() {
         // setup
         StubUpstream tenantGateway = StubUpstream.silent();
         DeviceTokenProbe deviceTokenProbe = new DeviceTokenProbe(tenantGateway.webClientBuilder());
@@ -138,8 +155,8 @@ class DeviceTokenProbeTest {
         accepted.expectSubscription()
                 .expectNoEvent(Duration.ofMillis(4900))
                 .thenAwait(Duration.ofMillis(200))
-                .expectNext(false)
-                .verifyComplete();
+                .expectErrorSatisfies(DeviceTokenProbeTest::assertUpstreamUnreachable)
+                .verify();
     }
 
     @Test
@@ -165,12 +182,36 @@ class DeviceTokenProbeTest {
         DeviceTokenProbe deviceTokenProbe = new DeviceTokenProbe(tenantGateway.webClientBuilder());
 
         // execution
-        deviceTokenProbe.isAccepted(tenant, DEVICE_TOKEN).block();
+        deviceTokenProbe.isAccepted(tenant, DEVICE_TOKEN).onErrorComplete().block();
 
         // verifications
         assertThat(logAppender.list)
                 .extracting(ILoggingEvent::getLevel, ILoggingEvent::getFormattedMessage)
                 .containsExactly(tuple(Level.WARN,
                         "Device token probe failed for tenant tenant-1: WebClientRequestException"));
+    }
+
+    @Test
+    void isAccepted_tenantGatewayFails_logsTheFailureNotARefusal() {
+        // setup
+        StubUpstream tenantGateway = StubUpstream.answering(HttpStatus.SERVICE_UNAVAILABLE);
+        DeviceTokenProbe deviceTokenProbe = new DeviceTokenProbe(tenantGateway.webClientBuilder());
+
+        // execution
+        deviceTokenProbe.isAccepted(tenant, DEVICE_TOKEN).onErrorComplete().block();
+
+        // verifications
+        assertThat(logAppender.list)
+                .extracting(ILoggingEvent::getLevel, ILoggingEvent::getFormattedMessage)
+                .containsExactly(tuple(Level.WARN,
+                        "Device token probe failed for tenant tenant-1: ServiceUnavailable"));
+    }
+
+    private static void assertUpstreamUnreachable(Throwable failure) {
+        assertThat(failure)
+                .isInstanceOf(PersonAuthRefusedException.class)
+                .extracting(PersonAuthRefusedException.class::cast)
+                .extracting(PersonAuthRefusedException::getStatus, PersonAuthRefusedException::getCode)
+                .containsExactly(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_UNREACHABLE");
     }
 }
