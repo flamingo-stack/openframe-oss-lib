@@ -1,15 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SecurityStoryCve, SecurityStoryCveRecord } from '../../../../types/security-story';
+import type { SecurityStoryCve, SecurityStoryCveRecord, SecurityStoryCveWords } from '../../../../types/security-story';
 import {
-  affectedProductName,
-  affectedVersionsText,
-  cveAssignerName,
-  cvePageSubtitle,
-  cvePageTitle,
-  cveSoftware,
   cveSsvcLines,
   cvssBand,
+  cvssScorer,
   cvssScoreText,
   epssPercentText,
   epssRankText,
@@ -114,8 +109,24 @@ const RECORD: SecurityStoryCveRecord = {
     { url: 'https://msrc.microsoft.com/update-guide/vulnerability/CVE-2025-53770', name: null, vendorAdvisory: true },
   ],
 };
+/** The words the server sends while no editor has written for the page. */
+const WORDS: SecurityStoryCveWords = {
+  title: 'CVE-2025-53770 in SharePoint Server: who is affected',
+  description: 'A critical security flaw in SharePoint Server.',
+  heading: 'CVE-2025-53770',
+  lead: 'A critical security flaw in SharePoint Server. Our story says whether it affects you and what to do.',
+  software: 'SharePoint Server',
+  assigner: 'Microsoft',
+  fix: null,
+  affected: ['Microsoft SharePoint Server Subscription Edition: 16.0.0 to before 16.0.18526.20508'],
+  fixedIn: [],
+  notAffected: null,
+  advisories: RECORD.references,
+  lastChecked: null,
+};
 const CVE_PAGE: SecurityStoryCve = {
   cveId: 'CVE-2025-53770',
+  words: WORDS,
   listings: [LISTING],
   stories: [STORY_FIXTURE],
   storyCount: 1,
@@ -124,151 +135,6 @@ const CVE_PAGE: SecurityStoryCve = {
   epss: { score: 0.86, percentile: 0.993, date: '2025-07-23' },
   nvd: null,
 };
-
-describe('a CVE page in words', () => {
-  it("names the software as the CVE's story does, before the exploited-flaws list's official name", () => {
-    expect(cveSoftware(CVE_PAGE)).toBe('SharePoint Server');
-    expect(cveSoftware({ ...CVE_PAGE, stories: [] })).toBe('Microsoft SharePoint');
-    expect(cvePageTitle(CVE_PAGE)).toBe('CVE-2025-53770 in SharePoint Server: who is affected');
-    expect(cvePageSubtitle(CVE_PAGE)).toBe(
-      'A critical security flaw in SharePoint Server that is being used in attacks. Our story says whether it affects you and what to do.',
-    );
-  });
-
-  it("names the stories' software when no list names the flaw, and never says it is used in attacks", () => {
-    const page = {
-      cveId: 'CVE-2026-1234',
-      listings: [],
-      storyCount: 2,
-      stories: [{ ...STORY_FIXTURE, softwareNames: ['GeoServer'] }],
-    };
-    expect(cvePageTitle(page)).toBe('CVE-2026-1234 in GeoServer: who is affected');
-    expect(cvePageSubtitle(page)).toBe(
-      'A security flaw in GeoServer. Our 2 stories say whether it affects you and what to do.',
-    );
-    // A CVE no story covers (a page reached from an OpenFrame tenant's CVE list): its record names the software.
-    const uncovered = { cveId: 'CVE-2026-1', listings: [], storyCount: 0, stories: [], record: RECORD };
-    expect(cveSoftware(uncovered)).toBe('Microsoft SharePoint Server Subscription Edition');
-    expect(cvePageSubtitle(uncovered)).toBe(
-      'A critical security flaw in Microsoft SharePoint Server Subscription Edition that is being used in attacks. We have not written a story about it yet.',
-    );
-    expect(cvePageSubtitle({ listings: [], storyCount: 1 })).toBe(
-      'A security flaw. Our story says whether it affects you and what to do.',
-    );
-  });
-});
-
-describe('the name of a CVE whose story is about several products', () => {
-  const affected = (...products: string[]) => ({
-    ...RECORD,
-    affected: products.map(product => ({ vendor: 'VMware', product, ranges: [], versions: [] })),
-  });
-  const VMWARE = {
-    cveId: 'CVE-2026-149557',
-    listings: [],
-    stories: [
-      {
-        ...STORY_FIXTURE,
-        softwareNames: ['VMware ESX', 'VMware vCenter', 'VMware Workstation', 'VMware Fusion', 'VMware Remote Console'],
-      },
-    ],
-  };
-
-  it('names only the products its own record lists, their maker once', () => {
-    expect(cveSoftware({ ...VMWARE, record: affected('VMware Fusion', 'VMware Workstation') })).toBe(
-      'VMware Workstation and Fusion',
-    );
-    expect(
-      cveSoftware({
-        ...VMWARE,
-        record: affected('VMware Cloud Foundation (ESX)', 'VMware ESX', 'VMware Fusion', 'VMware Workstation'),
-      }),
-    ).toBe('VMware ESX, Workstation and Fusion');
-    expect(cveSoftware({ ...VMWARE, record: affected('VMware vCenter') })).toBe('VMware vCenter');
-  });
-
-  it("reads past a maker the record keeps apart and a product's version", () => {
-    const mitel = {
-      ...VMWARE,
-      stories: [{ ...STORY_FIXTURE, softwareNames: ['Mitel MiCollab', 'Mitel MiVoice Business'] }],
-    };
-    const record = { ...RECORD, affected: [{ vendor: 'Mitel', product: 'MiCollab', ranges: [], versions: [] }] };
-    expect(cveSoftware({ ...mitel, record })).toBe('Mitel MiCollab');
-    const iis = {
-      ...VMWARE,
-      stories: [{ ...STORY_FIXTURE, softwareNames: ['Microsoft IIS', 'Microsoft .NET Framework (ASP.NET)'] }],
-    };
-    const dotnet = {
-      ...RECORD,
-      affected: [{ vendor: 'Microsoft', product: 'Microsoft .NET Framework 4.8', ranges: [], versions: [] }],
-    };
-    expect(cveSoftware({ ...iis, record: dotnet })).toBe('Microsoft .NET Framework (ASP.NET)');
-  });
-
-  it('names no product when nothing says which one the flaw is in', () => {
-    expect(cveSoftware(VMWARE)).toBeNull();
-    expect(cvePageTitle(VMWARE)).toBe('CVE-2026-149557: who is affected');
-  });
-
-  /** A CVE whose one story is about these products, all of them in its record. */
-  const about = (...softwareNames: string[]) => ({
-    ...VMWARE,
-    stories: [{ ...STORY_FIXTURE, softwareNames }],
-    record: affected(...softwareNames),
-  });
-
-  it('drops the ending when the title would pass 60 characters', () => {
-    expect(cvePageTitle(about('VMware ESX', 'VMware Workstation', 'VMware Fusion'))).toBe(
-      'CVE-2026-149557 in VMware ESX, Workstation and Fusion',
-    );
-    // 60 exactly still carries it.
-    expect(cvePageTitle(about('Microsoft .NET Framework'))).toHaveLength(60);
-  });
-
-  it("finds a product its record names by the words of the story's abbreviation, and titles it by that", () => {
-    const cisco = {
-      ...VMWARE,
-      cveId: 'CVE-2026-131524',
-      stories: [
-        {
-          ...STORY_FIXTURE,
-          softwareNames: ['Cisco Secure Firewall ASA', 'Cisco Secure Firewall Threat Defense (FTD)'],
-        },
-      ],
-      record: {
-        ...RECORD,
-        affected: [
-          'Cisco Secure Firewall Adaptive Security Appliance (ASA) Software',
-          'Cisco Secure Firewall Threat Defense (FTD) Software',
-        ].map(product => ({ vendor: 'Cisco', product, ranges: [], versions: [] })),
-      },
-    };
-    expect(cveSoftware(cisco)).toBe('Cisco Secure Firewall ASA and Threat Defense (FTD)');
-    expect(cvePageTitle(cisco)).toBe('CVE-2026-131524 in Cisco Secure Firewall ASA and FTD');
-  });
-
-  it('says software too long for the title shorter: without brackets, then its first products', () => {
-    expect(cvePageTitle(about('Microsoft .NET Framework (ASP.NET)'))).toBe(
-      'CVE-2026-149557 in Microsoft .NET Framework: who is affected',
-    );
-    expect(cvePageTitle(about('VMware Workstation', 'VMware Fusion', 'VMware Remote Console'))).toBe(
-      'CVE-2026-149557 in VMware Workstation, Fusion and more',
-    );
-    expect(cvePageTitle(about('Mitel MiCollab', 'Mitel MiVoice Business Solution Virtual Instance'))).toBe(
-      'CVE-2026-149557 in Mitel MiCollab and more: who is affected',
-    );
-    // The page itself still names them all.
-    expect(cveSoftware(about('VMware Workstation', 'VMware Fusion', 'VMware Remote Console'))).toBe(
-      'VMware Workstation, Fusion and Remote Console',
-    );
-  });
-
-  it('names no software in the title when even one name is too long', () => {
-    expect(cvePageTitle(about('A product whose own name alone is longer than any title may be'))).toBe(
-      'CVE-2026-149557: who is affected',
-    );
-  });
-});
 
 describe("a CVE's figures in words", () => {
   it("bands a score as CVSS does, the record's own rating first", () => {
@@ -289,34 +155,88 @@ describe("a CVE's figures in words", () => {
     expect(epssRankText({ score: 0.001, percentile: 0.2, date: null })).toBeNull();
   });
 
-  it("words CISA's assessment and the affected versions", () => {
+  it("words CISA's assessment and who scored a flaw", () => {
     expect(cveSsvcLines(RECORD.ssvc)).toEqual([
       'Being used in attacks',
       'Attackers can run it at scale, with no one at the keyboard',
       'Full control of the affected system',
     ]);
-    expect(
-      affectedVersionsText({
-        vendor: 'Drupal',
-        product: 'Drupal core',
-        ranges: [
-          { from: '0.0.0', before: '10.6.23', through: null },
-          { from: '11.0.0', before: '11.3.23', through: null },
-        ],
-        versions: [],
-      }),
-    ).toBe('before 10.6.23, 11.0.0 to before 11.3.23');
-    expect(
-      affectedVersionsText({ vendor: 'Cisco', product: 'Secure Email', ranges: [], versions: ['1', '2', '3', '4'] }),
-    ).toBe('4 listed versions');
-    expect(affectedProductName({ vendor: 'Cisco', product: 'Cisco Secure Email', ranges: [], versions: [] })).toBe(
-      'Cisco Secure Email',
-    );
-    expect(affectedProductName({ vendor: 'Drupal', product: 'core', ranges: [], versions: [] })).toBe('Drupal core');
-    expect(cveAssignerName(RECORD)).toBe('Microsoft');
-    expect(cveAssignerName({ ...RECORD, assigner: 'GitHub_M' })).toBe('GitHub_M, which assigned the CVE');
+    const [own] = RECORD.cvss;
+    expect(cvssScorer(own, 'Microsoft')).toBe('Microsoft');
+    expect(cvssScorer(own, null)).toBe('microsoft');
+    expect(cvssScorer({ ...own, source: 'CISA-ADP', byAssigner: false }, 'Microsoft')).toBe('CISA');
+    expect(cvssScorer({ ...own, source: 'NVD', byAssigner: false }, 'Microsoft')).toBe('NVD');
     expect(cweUrl('CWE-502')).toBe('https://cwe.mitre.org/data/definitions/502.html');
     expect(cveRecordUrl('CVE-2025-53770')).toBe('https://www.cve.org/CVERecord?id=CVE-2025-53770');
+  });
+});
+
+const WRITTEN_WORDS = {
+  ...WORDS,
+  heading: 'CVE-2025-53770 in Microsoft SharePoint',
+  lead: 'An outsider can take over the server.',
+  fix: 'Install the July 2025 update.',
+  affected: ['Every version older than the fixed ones'],
+  fixedIn: ['SharePoint 2019: build 16.0.10417', 'SharePoint 2016: build 16.0.5513'],
+  notAffected: 'SharePoint Online.',
+  advisories: [{ url: 'https://example.com/notice', name: null, vendorAdvisory: false }, ...RECORD.references],
+  lastChecked: '2026-12-23T18:00:00.000Z',
+};
+const WRITTEN: SecurityStoryCve = { ...CVE_PAGE, words: WRITTEN_WORDS };
+
+describe('a CVE page and the words the server sends', () => {
+  it('draws them as they are, in the order a reader needs them', () => {
+    const { container } = render(<SecurityStoryCvePage initialData={WRITTEN} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(WRITTEN_WORDS.heading);
+    const said = container.textContent ?? '';
+    const places = [
+      WRITTEN_WORDS.heading,
+      WRITTEN_WORDS.lead,
+      `Fix: ${WRITTEN_WORDS.fix}`,
+      'How serious it is',
+      'Who this affects',
+      WRITTEN_WORDS.affected[0],
+      'Fixed in',
+      WRITTEN_WORDS.fixedIn[0],
+      WRITTEN_WORDS.fixedIn[1],
+      WRITTEN_WORDS.notAffected,
+      'example.com · notice',
+      'msrc.microsoft.com · CVE-2025-53770',
+      'The story about it',
+      'In-depth technical details',
+      'Last checked Dec 23, 2026',
+    ].map(words => said.indexOf(words));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places[0]).toBeGreaterThanOrEqual(0);
+    // The record's own versions are never worked out here.
+    expect(said).not.toContain('16.0.18526.20508');
+  });
+
+  it('shows no date and no empty block for a part nobody wrote', () => {
+    render(<SecurityStoryCvePage initialData={CVE_PAGE} />);
+    for (const words of [/Last checked/, /Fix:/, 'Fixed in', 'Who is not affected'])
+      expect(screen.queryByText(words)).toBeNull();
+  });
+
+  it('draws the figures of a page whose hub sends no words yet', () => {
+    const { words: _words, ...older } = CVE_PAGE;
+    render(<SecurityStoryCvePage initialData={older as SecurityStoryCve} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('CVE-2025-53770');
+    expect(screen.getByText('Critical 9.8')).toBeInTheDocument();
+  });
+
+  it("leads with the host's trail, and draws none on a host that gives none", () => {
+    const trail = [
+      { label: 'Home', href: '/' },
+      { label: 'CVEs', href: '/cves' },
+    ];
+    const { unmount } = render(<SecurityStoryCvePage initialData={WRITTEN} breadcrumbs={trail} />);
+    const nav = screen.getByRole('navigation', { name: 'breadcrumb' });
+    expect(within(nav).getByRole('link', { name: 'CVEs' })).toHaveAttribute('href', '/cves');
+    expect(within(nav).getByText('CVE-2025-53770')).toHaveAttribute('aria-current', 'page');
+    unmount();
+    render(<SecurityStoryCvePage initialData={WRITTEN} />);
+    expect(screen.queryByRole('navigation', { name: 'breadcrumb' })).toBeNull();
   });
 });
 
@@ -332,7 +252,7 @@ describe('SecurityStoryCvePage', () => {
     render(<SecurityStoryCvePage initialData={CVE_PAGE} recapHref="/recap" />);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('CVE-2025-53770');
-    expect(screen.getByText(cvePageSubtitle(CVE_PAGE))).toBeInTheDocument();
+    expect(screen.getByText(WORDS.lead)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'The National Vulnerability Database' })).toHaveAttribute(
       'href',
       'https://nvd.nist.gov/vuln/detail/CVE-2025-53770',
@@ -431,12 +351,6 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getByRole('link', { name: 'CWE-20' })).toBeInTheDocument();
   });
 
-  it('says a rejected CVE names no flaw', () => {
-    expect(cvePageSubtitle({ ...CVE_PAGE, record: { ...RECORD, state: 'rejected' } })).toBe(
-      'This CVE number was rejected: it was withdrawn and names no security flaw.',
-    );
-  });
-
   it('says nothing of a recap on a host that has none', () => {
     render(<SecurityStoryCvePage initialData={CVE_PAGE} />);
     expect(screen.queryByText(/recap/)).not.toBeInTheDocument();
@@ -447,7 +361,7 @@ describe('SecurityStoryCvePage', () => {
       new Response(JSON.stringify(CVE_PAGE), { status: 200, headers: { 'content-type': 'application/json' } }),
     );
     render(<SecurityStoryCvePage cveId="CVE-2025-53770" endpoint="/content/api/stories" />);
-    expect(await screen.findByText(cvePageSubtitle(CVE_PAGE))).toBeInTheDocument();
+    expect(await screen.findByText(WORDS.lead)).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0][0])).toBe('/content/api/stories/cves/CVE-2025-53770');
   });
 

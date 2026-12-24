@@ -26,7 +26,7 @@ const AFFECTS_SKELETON_CELLS = 2;
 export function StoryAffects({
   story,
 }: {
-  story: Pick<SecurityStory, 'whoAffected' | 'notAffected' | 'forYou' | 'questions'>;
+  story: Pick<SecurityStory, 'whoAffected' | 'notAffected' | 'forYou' | 'howToFind'>;
 }) {
   if (useLoadingScope()) {
     return (
@@ -40,7 +40,6 @@ export function StoryAffects({
       </div>
     );
   }
-  const howToFind = story.questions.find(q => q.howToFind)?.howToFind ?? null;
   return (
     <div className="flex flex-col gap-[var(--spacing-system-sf)]">
       <div className={AFFECTS_GRID_CLASS}>
@@ -57,7 +56,7 @@ export function StoryAffects({
           <P size="h4">{story.notAffected || 'The sources do not say.'}</P>
         </div>
       </div>
-      {howToFind && <P tone="secondary">How to find out: {howToFind}</P>}
+      {story.howToFind && <P tone="secondary">How to find out: {story.howToFind}</P>}
     </div>
   );
 }

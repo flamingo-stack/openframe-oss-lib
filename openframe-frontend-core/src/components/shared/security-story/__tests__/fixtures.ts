@@ -50,19 +50,12 @@ export const STORY: SecurityStory = {
   whoAffected: 'companies that host SharePoint on their own servers.',
   notAffected: 'SharePoint in Microsoft 365.',
   whatHappened: 'In July 2025, attackers found a way into those servers without a password.',
-  whyHere: 'Servers that were never updated are still being broken into.',
-  questions: [
-    { id: 'a', question: 'Does your company run SharePoint on its own servers?', howToFind: 'Ask IT.', showIf: null },
-  ],
-  verdicts: [
-    { when: { a: ['no'] }, notAffected: true, text: 'You are not affected. Nothing to do.' },
-    { when: {}, notAffected: false, text: 'At risk now. Start with step 1 today.' },
-  ],
+  howToFind: 'Ask IT.',
   steps: [
     { action: 'Take the server off the internet', who: 'Your IT person, 30 minutes.' },
     { action: "Install Microsoft's July 2025 update", who: 'Your IT person, about 1 hour per server.' },
   ],
-  messages: [{ audience: 'it_provider', title: 'Provider', body: 'A problem was reported: {link}. Can you check?' }],
+  providerMessage: 'A problem was reported: {link}. Can you check?',
   impact: {
     money: null,
     time: {
@@ -114,7 +107,6 @@ export const STORY: SecurityStory = {
     example: null,
   },
   software: [{ vendorId: 1, name: 'SharePoint Server', url: null }],
-  helps: [],
   evidence: [
     {
       position: 1,

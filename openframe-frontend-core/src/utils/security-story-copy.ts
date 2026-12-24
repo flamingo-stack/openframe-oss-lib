@@ -6,11 +6,9 @@
 
 import {
   SECURITY_STORY_URGENCIES,
-  type SecurityStoryAnswer,
   type SecurityStoryFigure,
   type SecurityStoryImpact,
   type SecurityStoryKind,
-  type SecurityStoryMessageAudience,
   type SecurityStoryPostRole,
   type SecurityStoryTrend,
   type SecurityStoryUrgency,
@@ -106,17 +104,6 @@ export const SECURITY_STORY_POST_ROLE_LABELS: Record<SecurityStoryPostRole, stri
   how_to_check: 'How to check',
   news: 'News',
 };
-export const SECURITY_STORY_ANSWER_LABELS: Record<SecurityStoryAnswer, string> = {
-  yes: 'Yes',
-  no: 'No',
-  not_sure: 'Not sure',
-};
-export const SECURITY_STORY_MESSAGE_AUDIENCE_LABELS: Record<SecurityStoryMessageAudience, string> = {
-  it_provider: 'To your IT provider, today',
-  staff_checking: 'To staff, while you check',
-  staff_fixed: 'To staff, once it is fixed',
-  customers: 'To customers, only if their data was taken',
-};
 
 /** The label over what a story puts at risk (the impact box's first line), on the page and in its PDF. */
 export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
@@ -138,7 +125,6 @@ export const SECURITY_STORY_SECTION_TITLES = {
   cost: 'What it could cost a company like yours',
   steps: 'What to do',
   software: 'The software with the problem',
-  helps: 'Free tools that help',
   itDetails: 'For your IT person',
   sources: 'Sources',
 } as const;
