@@ -93,7 +93,7 @@ enum AccessChangeLine {
     CLIENT_ACCOUNT_CREATED_BY_SIGN_UP(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_CREATED_BY_SIGN_UP,
             change -> "%s created their own account",
             List.of(AccessChangeRow::accountOwner),
-            AccessChangeRow.NO_DETAILS),
+            AccessChangeRow.SIGN_UP_DETAILS),
     CLIENT_ACCESS_SUSPENDED(UnifiedEventType.IDENTITY_CLIENT_ACCESS_SUSPENDED,
             change -> "Suspended client access for %s%s",
             List.of(AccessChangeRow::accountOwner, AccessChangeLine::reasonNote),
