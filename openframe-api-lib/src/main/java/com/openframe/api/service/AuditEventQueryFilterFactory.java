@@ -29,6 +29,7 @@ public class AuditEventQueryFilterFactory {
     private final TenantIdProvider tenantIdProvider;
     private final AuditEventViewMapper mapper;
     private final AuditClock clock;
+    private final AuditSignInsTable auditSignInsTable;
 
     public AuditEventQueryFilter create(AuditEventFilterCriteria criteria) {
         String tenantId = tenantIdProvider.getTenantId();
@@ -60,6 +61,14 @@ public class AuditEventQueryFilterFactory {
 
     public Instant searchableFrom() {
         return clock.now().minus(SEARCHABLE_PERIOD);
+    }
+
+    public boolean readsSignInsTable() {
+        throw new UnsupportedOperationException("readsSignInsTable");
+    }
+
+    public Instant signInsSearchableFrom() {
+        throw new UnsupportedOperationException("signInsSearchableFrom");
     }
 
     private static Instant latestOf(Instant requested, Instant searchable) {

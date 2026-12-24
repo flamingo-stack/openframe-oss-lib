@@ -68,11 +68,14 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
     private static final int MAX_GROUPS = 10000;
 
     private final String auditEventsTable;
+    private final String signInsTable;
 
     public PinotClientAuditEventRepository(@Qualifier("pinotBrokerConnection") Connection pinotConnection,
-                                           @Value("${pinot.tables.audit-events.name}") String auditEventsTable) {
+                                           @Value("${pinot.tables.audit-events.name}") String auditEventsTable,
+                                           @Value("${pinot.tables.audit-sign-ins.name:}") String signInsTable) {
         super(pinotConnection);
         this.auditEventsTable = auditEventsTable;
+        this.signInsTable = signInsTable;
     }
 
     @Override
@@ -103,6 +106,11 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                 .limit(1)
                 .build();
         return executeQuery(query, this::projectionMapper).stream().findFirst();
+    }
+
+    @Override
+    public Optional<AuditEventProjection> findSignIn(String tenantId, String id, Instant from) {
+        throw new UnsupportedOperationException("findSignIn");
     }
 
     @Override

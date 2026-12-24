@@ -39,7 +39,7 @@ class PinotClientAuditEventRepositoryTest {
 
     @BeforeEach
     void setUp() {
-        repository = new PinotClientAuditEventRepository(connection, "audit_events");
+        repository = new PinotClientAuditEventRepository(connection, "audit_events", "audit_sign_ins");
     }
 
     @Test
