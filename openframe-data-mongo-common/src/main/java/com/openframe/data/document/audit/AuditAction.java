@@ -623,6 +623,8 @@ public enum AuditAction {
             .map(AuditAction::getName)
             .toList();
 
+    public static final List<String> SIGN_IN_NAMES = List.of();
+
     private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
             DEVICE_LIVE_QUERY_REQUEST, DEVICE_LIVE_QUERY_RUN, BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY,
             REMOTE_CLIPBOARD_VIEW_REQUEST, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,

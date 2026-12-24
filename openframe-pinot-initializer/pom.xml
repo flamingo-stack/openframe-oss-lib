@@ -29,5 +29,10 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.openframe.oss</groupId>
+            <artifactId>openframe-data-mongo-common</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

@@ -35,6 +35,7 @@ public class AuditEventQueryFilterFactory {
     private final AuditEventViewMapper mapper;
     private final AuditClock clock;
     private final ObjectProvider<AuditPersonIds> personIds;
+    private final AuditSignInsTable auditSignInsTable;
 
     public AuditEventQueryFilter create(AuditEventFilterCriteria criteria) {
         String tenantId = tenantIdProvider.getTenantId();
@@ -90,6 +91,14 @@ public class AuditEventQueryFilterFactory {
         List<String> targetIds = criteria.getTargetIds();
         String personType = AuditTargetType.PERSON.name();
         return !isEmpty(targetIds) && targetTypes != null && targetTypes.contains(personType);
+    }
+
+    public boolean readsSignInsTable() {
+        throw new UnsupportedOperationException("readsSignInsTable");
+    }
+
+    public Instant signInsSearchableFrom() {
+        throw new UnsupportedOperationException("signInsSearchableFrom");
     }
 
     private static Instant latestOf(Instant requested, Instant searchable) {

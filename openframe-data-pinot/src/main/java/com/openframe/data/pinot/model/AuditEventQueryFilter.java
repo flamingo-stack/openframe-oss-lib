@@ -28,4 +28,5 @@ public class AuditEventQueryFilter {
     boolean topLevelOnly;
     AuditEventSearch search;
     boolean withDetails;
+    boolean signInsOnly;
 }

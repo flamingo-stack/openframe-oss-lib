@@ -17,6 +17,8 @@ public interface PinotAuditEventRepository {
 
     Optional<AuditEventProjection> findEvent(String tenantId, String id, Instant from);
 
+    Optional<AuditEventProjection> findSignIn(String tenantId, String id, Instant from);
+
     int countEvents(AuditEventQueryFilter filter);
 
     Map<String, Integer> countEventsBy(AuditEventColumn column, AuditEventQueryFilter filter);
