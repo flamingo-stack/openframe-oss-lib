@@ -13,10 +13,8 @@
  */
 
 import type { ReactNode } from 'react';
-import Link from '../../embed-shims/next-link';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn, formatRelativeTime } from '../../utils';
-import { navLinkTarget, newTabAnchorAttrs } from '../chat/utils/nav-anchor-props';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from './loading-scope';
 import { SquareAvatar } from './square-avatar';
@@ -28,8 +26,8 @@ export interface TimelineEvent {
   id: string;
   /** When it happened (ISO): shown relative, with the exact time on hover. */
   at?: string | null;
-  /** The person who did it: their avatar is the marker and their name opens the line (a link to their page when given, another site's in a new tab). */
-  actor?: { name: string; avatarUrl?: string | null; href?: string | null } | null;
+  /** The person who did it: their avatar is the marker and their name opens the line (`link`: the name as the caller's own link). */
+  actor?: { name: string; avatarUrl?: string | null; link?: ReactNode } | null;
   /** The marker when no person did it (an icon). Neither actor nor marker: a dot. */
   marker?: ReactNode;
   /** What happened, after the actor's name. */
@@ -107,18 +105,7 @@ export function Timeline({
           <div className={BODY_CLASS}>
             {(event.actor || event.title || event.badge) && (
               <div className={LINE_CLASS}>
-                {event.actor &&
-                  (event.actor.href ? (
-                    <Link
-                      href={event.actor.href}
-                      className="text-ods-text-primary hover:underline"
-                      {...newTabAnchorAttrs(navLinkTarget(null, event.actor.href).isNewTab, event.actor.href)}
-                    >
-                      {event.actor.name}
-                    </Link>
-                  ) : (
-                    <span className="text-ods-text-primary">{event.actor.name}</span>
-                  ))}
+                {event.actor && <span className="text-ods-text-primary">{event.actor.link ?? event.actor.name}</span>}
                 {event.title && (
                   <span
                     className={

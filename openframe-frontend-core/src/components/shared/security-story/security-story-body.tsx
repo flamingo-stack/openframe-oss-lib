@@ -11,7 +11,6 @@ import {
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
-import { isRelativeHref } from '../../chat/utils/new-tab-rel';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
@@ -44,7 +43,7 @@ import { useSecurityStoryPhoneBar } from './use-security-story-phone-bar';
  * carries the stage's one action while neither the meta row nor the fix card is on screen.
  */
 export function SecurityStoryBody({
-  story: givenStory,
+  story,
   backButton,
   host,
   relatedContent,
@@ -55,17 +54,6 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
-  // On a host without the people's pages a path opens nothing: the byline and the timeline link absolute addresses only.
-  const story =
-    host.checkerPages === false
-      ? {
-          ...givenStory,
-          checkers: givenStory.checkers?.map(checker => ({
-            ...checker,
-            href: checker.href && !isRelativeHref(checker.href) ? checker.href : null,
-          })),
-        }
-      : givenStory;
   const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the meta row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);

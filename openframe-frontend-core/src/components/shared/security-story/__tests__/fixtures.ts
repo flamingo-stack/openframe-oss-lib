@@ -37,7 +37,14 @@ export const STORY: SecurityStory = {
   noLongerUpdated: false,
   withdrawn: false,
   checkers: [
-    { name: 'Ada Lovelace', avatarUrl: null, href: '/authors/ada-lovelace', jobTitle: 'Security editor', editor: true },
+    {
+      name: 'Ada Lovelace',
+      avatarUrl: null,
+      href: 'https://site-a.test/authors/ada-lovelace',
+      slug: 'ada-lovelace',
+      jobTitle: 'Security editor',
+      editor: true,
+    },
     { name: 'Lin Chen', avatarUrl: null, href: null },
   ],
   whoAffected: 'companies that host SharePoint on their own servers.',

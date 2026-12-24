@@ -12,7 +12,7 @@ import { AvatarStack } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
 import { storyDate } from './security-story-figures';
-import { StoryNamedLink } from './security-story-named-link';
+import { StoryPersonLink } from './security-story-person-link';
 
 /**
  * Who edited and who fact checked a story, shown the way publishers show an editor and a reviewer (Healthline's
@@ -81,7 +81,7 @@ function Names({ people }: { people: readonly SecurityStoryEditor[] }) {
       {people.map((c, i) => (
         <Fragment key={`${c.name}-${i}`}>
           {i > 0 && (i === people.length - 1 ? ' and ' : ', ')}
-          <StoryNamedLink name={c.name} url={c.href} />
+          <StoryPersonLink person={c} />
         </Fragment>
       ))}
     </>

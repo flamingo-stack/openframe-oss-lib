@@ -4,6 +4,7 @@ import { HOW_WE_CHECK, INLINE_LINK_CLASS } from '../../../utils/security-story-c
 import { safeHref } from '../../chat/utils/compact-card-classes';
 import { Timeline, type TimelineEvent } from '../../ui/timeline';
 import { P } from '../../ui/typography';
+import { StoryPersonLink } from './security-story-person-link';
 
 /**
  * How the story was made (with the host's page on how stories are checked), who edited and checked it, and what changed
@@ -26,7 +27,7 @@ export function StoryHistory({
   const checked: TimelineEvent[] = (story.checkers ?? []).map((person, i) => ({
     id: `checked-${i}`,
     at: story.publishedAt,
-    actor: { name: person.name, avatarUrl: person.avatarUrl, href: person.href },
+    actor: { name: person.name, avatarUrl: person.avatarUrl, link: <StoryPersonLink person={person} /> },
     title: person.editor ? 'edited this story' : 'fact checked this story',
   }));
   const events = [...changes, ...checked];

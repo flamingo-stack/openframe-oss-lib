@@ -65,11 +65,6 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   cveHref?: (cveId: string) => string;
   /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the byline and "How this story was made". */
   factCheckPolicyHref?: string;
-  /**
-   * Whether the pages of the people who worked on a story are on this host. Default true; without them (`false`, an
-   * embedding app) only an absolute address is a link, to the site that has the page: a path would open nothing here.
-   */
-  checkerPages?: boolean;
 };
 
 /** The words of a story's page that depend on who reads it. */

@@ -2,8 +2,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordHref } from '../../../../chat-protocol/record-link';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { currentPageRecord } from '../../../../contexts/page-record';
 import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
+import { type ComposeContentUrl, makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
@@ -170,23 +172,58 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
   });
 
-  it('names the checkers without a link on a host that has no pages of theirs', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, checkerPages: false }} />);
-    expect(screen.getAllByText(/Ada Lovelace/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
+  /** The story inside a host: its composer says where a record opens, its navigation opens it. */
+  const inHost = (composeContentUrl: ComposeContentUrl) => {
+    const navigate = vi.fn(() => true);
+    const openExternal = vi.fn();
+    const runtime = {
+      endpoints: {},
+      source: 'site-a',
+      navigation: { mode: 'host', navigate, openExternal },
+      composeContentUrl,
+    } as unknown as ChatRuntime;
+    render(
+      <ChatRuntimeContext.Provider value={runtime}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </ChatRuntimeContext.Provider>,
+    );
+    // The byline and the timeline.
+    const links = screen.getAllByRole('link', { name: 'Ada Lovelace' });
+    expect(links).toHaveLength(2);
+    return { links, navigate, openExternal };
+  };
+
+  it("opens a person's page in place on a host that has it", () => {
+    const { links, navigate, openExternal } = inHost(({ type, identifier }) => ({
+      href: `/${type}s/${identifier}`,
+      targetPlatform: null,
+    }));
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/authors/ada-lovelace');
+      expect(link).not.toHaveAttribute('target');
+      fireEvent.click(link);
+    }
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/authors/ada-lovelace' }));
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
-  it("links an editor's page on another site from such a host, in a new tab", () => {
-    const href = 'https://site-a.test/authors/ada-lovelace';
-    const checkers = [{ name: 'Ada Lovelace', avatarUrl: null, href, editor: true }];
-    render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers }} host={{ ...HOST, checkerPages: false }} />);
-    const links = screen.getAllByRole('link', { name: 'Ada Lovelace' });
-    // The byline and the timeline.
-    expect(links).toHaveLength(2);
+  it("opens a person's page on its own site, the host's way, from an app that embeds the story", () => {
+    const { links, navigate, openExternal } = inHost(
+      makeEmbedderComposeContentUrl({
+        contentOrigin: 'https://hub.test',
+        routes: { securityStory: slug => `/in-app/stories?slug=${slug}` },
+      }),
+    );
     for (const link of links) {
-      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('href', 'https://site-a.test/authors/ada-lovelace');
       expect(link).toHaveAttribute('target', '_blank');
+      // An app shell drops a plain new-tab link, so the click is the host's to open.
+      expect(fireEvent.click(link)).toBe(false);
     }
+    expect(openExternal).toHaveBeenCalledTimes(2);
+    expect(openExternal).toHaveBeenCalledWith('https://site-a.test/authors/ada-lovelace');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('says "Fact checked by" for everyone when the host does not name an editor', () => {

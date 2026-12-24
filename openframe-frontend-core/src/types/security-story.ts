@@ -150,9 +150,9 @@ export interface SecurityStoryScript {
 export interface SecurityStoryEditor {
   name: string;
   avatarUrl: string | null;
-  /** Their author page: absolute (the site the stories live on), or a path on the site that shows the story. */
+  /** Their author page's address, as the server answers it (a record's `url`); the host decides where it opens. */
   href: string | null;
-  /** The slug of that page, for a site that composes its own address of it. */
+  /** The slug of that page, for a host that has it itself. */
   slug?: string | null;
   /**
    * The story's editor: the person who edited and approved it ("Edited by"). Everyone else checked its facts ("Fact
