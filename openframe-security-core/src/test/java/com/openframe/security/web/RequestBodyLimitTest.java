@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -33,6 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -211,22 +213,26 @@ class RequestBodyLimitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {LARGEST_BODY, LARGEST_BODY + PIECE})
-    void filter_bodyRead_everyBufferReleased(int length) {
+    @CsvSource({"100, 10", "130, 11"})
+    void filter_bodyRead_everyBufferHandedOverIsReleased(int length, int buffersHandedOver) {
         // setup
         nextFilterWouldAnswer();
         List<ByteBuf> sent = IntStream.range(0, length / 10)
                 .mapToObj(index -> Unpooled.copiedBuffer("a".repeat(10), StandardCharsets.UTF_8))
                 .toList();
         NettyDataBufferFactory nettyBuffers = new NettyDataBufferFactory(UnpooledByteBufAllocator.DEFAULT);
-        Flux<DataBuffer> body = Flux.fromIterable(sent).map(nettyBuffers::wrap);
+        List<ByteBuf> handedOver = new ArrayList<>();
+        Flux<DataBuffer> body = Flux.fromIterable(sent).doOnNext(handedOver::add).map(nettyBuffers::wrap);
         MockServerWebExchange exchange = exchangeOf(LIMITED, null, body);
 
         // execution
         limit.filter(exchange, chain).block();
 
         // verifications
-        assertThat(sent.subList(0, LARGEST_BODY / 10)).extracting(ByteBuf::refCnt).containsOnly(0);
+        assertThat(handedOver)
+                .hasSize(buffersHandedOver)
+                .extracting(ByteBuf::refCnt)
+                .containsOnly(0);
     }
 
     @Test
