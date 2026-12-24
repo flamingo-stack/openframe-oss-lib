@@ -2,7 +2,9 @@ extend type Query {
     """Audit events of the tenant from the last 92 days, by time in the given `direction`. `search` finds, ignoring
     case, the events where every word of it begins a word of one name: of the actor, its email, the person it acted
     for, the approver or the target; the events of the devices whose name contains it; and the event with exactly that
-    id or correlation id."""
+    id or correlation id. When `filter.actions` holds only sign-in actions (auth.login, auth.login.fail, auth.logout,
+    auth.session.renew), the events go back a year instead of 92 days, where the environment keeps sign-ins that
+    long."""
     auditEvents(
         filter: AuditEventFilterInput
         search: String
@@ -12,18 +14,20 @@ extend type Query {
     ): AuditEventConnection!
 
     """One audit event with everything that was stored. An id older than 92 days answers the error AUDIT_EVENT_ARCHIVED:
-    the event is in the archive; any other missing event answers NOT_FOUND."""
+    the event is in the archive; any other missing event answers NOT_FOUND. A sign-in event is found for a year, where
+    the environment keeps sign-ins that long."""
     auditEvent(id: ID!): AuditEventDetails
 
     """How many events each filter value would show: every list counts the events left by the other filters and the
-    search, without the list's own filter."""
+    search, without the list's own filter. The list of actions always counts the last 92 days."""
     auditEventFilters(filter: AuditEventFilterInput, search: String): AuditEventFilters!
 }
 
 """All given filters must match; the values inside one list are alternatives. An id is accepted as a Relay global id
 or as the plain id."""
 input AuditEventFilterInput {
-    """Inclusive. Never earlier than 92 days ago, also when omitted."""
+    """Inclusive. Never earlier than 92 days ago, also when omitted; a year ago when only sign-in actions are asked for
+    and the environment keeps sign-ins that long."""
     occurredFrom: Instant
     """Inclusive."""
     occurredTo: Instant
@@ -62,7 +66,7 @@ type AuditEventEdge {
 enum AuditActorType {
     """A person of the MSP: technician, admin or owner."""
     USER
-    """A person at a customer's device, chatting with Fae. The actor id is the device's id."""
+    """A person at a customer's device, chatting with Fae or signing in. The actor id is the device's id."""
     END_USER
     MINGO
     FAE

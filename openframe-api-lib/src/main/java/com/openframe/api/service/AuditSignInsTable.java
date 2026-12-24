@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
+import static org.springframework.util.StringUtils.hasText;
+
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "pinot.tables.audit-events.name")
@@ -18,10 +20,10 @@ public class AuditSignInsTable {
     private final int retentionDays;
 
     public boolean isRead() {
-        throw new UnsupportedOperationException("isRead");
+        return hasText(name);
     }
 
     public Duration getSearchablePeriod() {
-        throw new UnsupportedOperationException("getSearchablePeriod");
+        return Duration.ofDays(retentionDays);
     }
 }

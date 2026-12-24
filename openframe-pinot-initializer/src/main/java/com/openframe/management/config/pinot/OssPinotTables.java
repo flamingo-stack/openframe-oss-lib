@@ -34,4 +34,15 @@ public class OssPinotTables {
                 .tableRealtimeConfigFile("table-config-audit-events-realtime.json")
                 .build();
     }
+
+    @Bean
+    @ConditionalOnProperty(name = {"openframe.audit.enabled", "pinot.tables.audit-sign-ins.enabled"},
+            havingValue = "true")
+    public PinotConfig auditSignInsPinotTable() {
+        return PinotConfig.builder()
+                .name("audit_sign_ins")
+                .schemaFile("schema-audit-sign-ins.json")
+                .tableRealtimeConfigFile("table-config-audit-sign-ins-realtime.json")
+                .build();
+    }
 }

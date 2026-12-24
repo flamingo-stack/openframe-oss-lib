@@ -74,7 +74,7 @@ public class AuditEventFacetService {
         CompletableFuture<Map<String, Integer>> actorTypes =
                 counts(facets, ACTOR_TYPES, ACTOR_TYPE, filter.toBuilder().actorTypes(null).build());
         CompletableFuture<Map<String, Integer>> actions =
-                counts(facets, ACTIONS, ACTION, filter.toBuilder().actions(null).build());
+                counts(facets, ACTIONS, ACTION, everyAction(criteria, filter));
         CompletableFuture<Map<String, Integer>> outcomes =
                 counts(facets, OUTCOMES, OUTCOME, filter.toBuilder().outcomes(null).build());
         CompletableFuture<Map<String, Integer>> targetTypes =
@@ -96,6 +96,14 @@ public class AuditEventFacetService {
                         .withoutOrganizationCount(withoutOrganizationCount.join())
                         .filteredCount(filteredCount.join())
                         .build());
+    }
+
+    private AuditEventQueryFilter everyAction(AuditEventFilterCriteria criteria, AuditEventQueryFilter filter) {
+        if (!filter.isSignInsOnly()) {
+            return filter.toBuilder().actions(null).build();
+        }
+        AuditEventFilterCriteria withoutActions = criteria.toBuilder().actions(null).build();
+        return filterFactory.create(withoutActions);
     }
 
     private CompletableFuture<Map<String, Integer>> counts(Set<AuditEventFacet> facets, AuditEventFacet facet,

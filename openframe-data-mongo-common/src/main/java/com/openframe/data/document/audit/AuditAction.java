@@ -20,6 +20,7 @@ public enum AuditAction {
     AUTH_LOGIN("auth.login", "Signed in", LOGIN, USER),
     AUTH_LOGIN_FAIL("auth.login.fail", "Sign-in failed", LOGIN, USER),
     AUTH_LOGOUT("auth.logout", "Signed out", LOGIN, USER),
+    AUTH_SESSION_RENEW("auth.session.renew", "Session renewal refused", LOGIN, PERSON),
     AUTH_TOKEN_FAIL("auth.token.fail", "Access refused: invalid token", LOGIN, REQUEST),
     AUTH_PASSWORD_RESET_REQUEST("auth.password_reset.request", "Password reset requested", CHANGE, USER),
     AUTH_PASSWORD_CHANGE("auth.password.change", "Password changed", CHANGE, USER),
@@ -586,6 +587,28 @@ public enum AuditAction {
     PLATFORM_OAUTH_CLIENT_REGISTER("platform.oauth_client.register", "OAuth client registered", CHANGE, OAUTH_CLIENT),
     PLATFORM_AGENT_LOG_KEY_CREATE("platform.agent_log_key.create", "Agent log key created", CHANGE, TENANT),
     AI_QUALITY_FINDING_SEND("ai.quality_finding.send", "AI chat quality finding sent", SENSITIVE_READ, DIALOG),
+    CLIENT_ACCOUNT_INVITE("client_account.invite", "Person invited to sign in", CHANGE, PERSON),
+    CLIENT_ACCOUNT_INVITE_RESEND("client_account.invite.resend", "Sign-in invite sent again", CHANGE, PERSON),
+    CLIENT_ACCOUNT_INVITE_REVOKE("client_account.invite.revoke", "Sign-in invite revoked", CHANGE, PERSON),
+    CLIENT_ACCOUNT_ACTIVATE("client_account.activate", "Client account activated", CHANGE, PERSON),
+    CLIENT_ACCOUNT_LOCK("client_account.lock", "Client account locked", CHANGE, PERSON),
+    CLIENT_ACCOUNT_UNLOCK("client_account.unlock", "Client account unlocked", CHANGE, PERSON),
+    CLIENT_ACCOUNT_SUSPEND("client_account.suspend", "Client access suspended", CHANGE, PERSON),
+    CLIENT_ACCOUNT_RESTORE("client_account.restore", "Client access restored", CHANGE, PERSON),
+    CLIENT_ACCOUNT_PASSWORD_RESET_SEND("client_account.password_reset.send", "Client password reset sent", CHANGE,
+            PERSON),
+    CLIENT_ACCOUNT_PASSWORD_CHANGE("client_account.password.change", "Client password changed", CHANGE, PERSON),
+    CLIENT_ACCOUNT_SESSION_END("client_account.session.end", "Client session ended", CHANGE, PERSON),
+    CLIENT_ACCOUNT_SESSIONS_END("client_account.sessions.end", "Client signed out everywhere", CHANGE, PERSON),
+    CLIENT_ACCOUNT_DELETE("client_account.delete", "Client account deleted", CHANGE, PERSON),
+    CLIENT_ACCOUNT_SECOND_FACTOR_SET_UP("client_account.second_factor.set_up", "Authenticator app set up", CHANGE,
+            PERSON),
+    CLIENT_ACCOUNT_SECOND_FACTOR_REPLACE("client_account.second_factor.replace", "Authenticator app replaced", CHANGE,
+            PERSON),
+    CLIENT_ACCOUNT_SECOND_FACTOR_RESET("client_account.second_factor.reset", "Authenticator app reset", CHANGE, PERSON),
+    CLIENT_ACCOUNT_RECOVERY_CODES_RENEW("client_account.recovery_codes.renew", "Recovery codes renewed", CHANGE,
+            PERSON),
+    CLIENT_ACCOUNT_SETUP_REMIND("client_account.setup.remind", "Set-up reminder sent", CHANGE, PERSON),
     NOTIFICATION_SETTINGS_UPDATE("notification_settings.update", "Notification settings changed", CHANGE, USER);
 
     /**
@@ -602,7 +625,10 @@ public enum AuditAction {
             .map(AuditAction::getName)
             .toList();
 
-    public static final List<String> SIGN_IN_NAMES = List.of();
+    public static final List<String> SIGN_IN_NAMES =
+            Stream.of(AUTH_LOGIN, AUTH_LOGIN_FAIL, AUTH_LOGOUT, AUTH_SESSION_RENEW)
+                    .map(AuditAction::getName)
+                    .toList();
 
     private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
             BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
