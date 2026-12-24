@@ -21,9 +21,6 @@ public interface TicketRepository extends MongoRepository<Ticket, String>, Ticke
 
     List<Ticket> findByIdIn(List<String> ids);
 
-    @Query("{ '_id': ?0, 'owner.machineId': ?1 }")
-    Optional<Ticket> findByIdAndOwnerMachineId(String id, String machineId);
-
     long countByStatusId(String statusId);
 
     // primary on purpose: a retried write-ahead resume must see the ticket its failed attempt saved a moment ago
