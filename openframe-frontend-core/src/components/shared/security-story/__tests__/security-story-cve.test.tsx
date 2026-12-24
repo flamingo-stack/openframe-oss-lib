@@ -6,6 +6,7 @@ import {
   affectedVersionsText,
   cveAffectedLines,
   cveAssignerName,
+  cveFixedVersions,
   cvePageDescription,
   cvePageHeading,
   cvePageLead,
@@ -371,6 +372,24 @@ describe('the versions a CVE affects', () => {
     expect(cveSoftware({ listings: [listed] })).toBe('ServiceNow AI Platform');
     expect(cveSoftware({ listings: [{ ...LISTING, vendor: 'Grafana', product: 'Grafana' }] })).toBe('Grafana');
     expect(cveAffectedLines({ listings: [], record: null })).toEqual([]);
+  });
+
+  it('say which versions fix it: where each affected range ends', () => {
+    const nextJs = product([
+      ['15.0.0', '15.2.3'],
+      ['12.0.0', '12.3.5'],
+      ['3.5.0', '2.0.50727'],
+      ['11.0.0', null, '11.9'],
+    ]);
+    const record = {
+      ...RECORD,
+      affected: [
+        { ...nextJs, vendor: 'Vercel', product: 'Next.js' },
+        { ...product([]), product: 'Fusion' },
+      ],
+    };
+    expect(cveFixedVersions(record)).toEqual(['Vercel Next.js 12.3.5', 'Vercel Next.js 15.2.3']);
+    expect(cveFixedVersions(null)).toEqual([]);
   });
 });
 
