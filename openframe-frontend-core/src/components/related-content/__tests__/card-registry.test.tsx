@@ -71,6 +71,17 @@ const ROWS: Record<string, unknown> = {
     step_count: 2,
   },
   roadmap_item: { id: 'r1', title: 'Roadmap Title', description: 'd', status: 'open', quarter: 'Q1' },
+  security_advisory: {
+    id: 's1',
+    slug: 'a-story',
+    url: 'https://site-a.test/stories/a-story',
+    title: 'Story Title',
+    subtitle: 's',
+    urgency: 'act_today',
+    kind: 'weakness',
+    sources: [{ name: 'CISA', avatarUrl: null }],
+    checkers: [{ name: 'Ada Lovelace', avatarUrl: null, href: null, editor: true }],
+  },
 };
 
 describe('RELATED_CARD_REGISTRY', () => {
@@ -99,6 +110,13 @@ describe('RELATED_CARD_REGISTRY', () => {
         unmount();
       }
     }
+  });
+
+  it('draws a security story as its lists do: linked, with its urgency and its editor', () => {
+    render(<div>{RELATED_CARD_REGISTRY.security_advisory.render(ROWS.security_advisory, CTX)}</div>);
+    expect(screen.getByRole('link')).toHaveAttribute('href', expect.stringContaining('/stories/a-story'));
+    expect(screen.getByText('Act today')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Edited by: Ada Lovelace' })).toBeInTheDocument();
   });
 
   it('renders a skeleton for every registered type', () => {
