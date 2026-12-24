@@ -781,7 +781,7 @@ public class TicketService {
         Machine device = existingDevice(chatMachineId).orElse(null);
         if (device == null) {
             ClientTicketOwner storedOwner = new ClientTicketOwner(chatMachineId, chatOrganizationId, chatPersonId);
-            markAsTheChat(storedOwner, chatSignInMissing);
+            markAsTheChat(storedOwner, chatSignInMissing, principal);
             populateOwnerOrigin(ticket, storedOwner);
             log.debug("Device {} of the chat no longer exists, the ticket keeps the stored owner", chatMachineId);
             return;
@@ -789,16 +789,18 @@ public class TicketService {
         String deviceMachineId = device.getMachineId();
         String organizationId = chatOrganizationId == null ? device.getOrganizationId() : chatOrganizationId;
         ClientTicketOwner owner = new ClientTicketOwner(deviceMachineId, organizationId, chatPersonId);
-        markAsTheChat(owner, chatSignInMissing);
+        markAsTheChat(owner, chatSignInMissing, principal);
         populateOwnerOrigin(ticket, owner, device);
     }
 
-    private void markAsTheChat(ClientTicketOwner owner, Boolean chatSignInMissing) {
-        if (chatSignInMissing == null) {
-            markIfSignInIsMissing(owner);
+    private void markAsTheChat(ClientTicketOwner owner, Boolean chatSignInMissing, AuthPrincipal principal) {
+        if (chatSignInMissing != null) {
+            owner.setSignInMissing(chatSignInMissing);
             return;
         }
-        owner.setSignInMissing(chatSignInMissing);
+        if (principal.getPersonId() == null) {
+            markIfSignInIsMissing(owner);
+        }
     }
 
     private void markIfSignInIsMissing(ClientTicketOwner owner) {
