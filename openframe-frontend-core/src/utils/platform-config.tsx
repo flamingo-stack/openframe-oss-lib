@@ -30,6 +30,7 @@ export const platformIcons: Record<PlatformName, React.ReactNode> = {
   'people-hub': renderPlatformIcon('people-hub', 'h-5 w-5'),
   'coding-hub': renderPlatformIcon('coding-hub', 'h-5 w-5'),
   'security-hub': renderPlatformIcon('security-hub', 'h-5 w-5'),
+  'investment-hub': renderPlatformIcon('investment-hub', 'h-5 w-5'),
   'company-hub': renderPlatformIcon('company-hub', 'h-5 w-5'),
   tmcg: renderPlatformIcon('tmcg', 'h-5 w-5'),
   mlg: renderPlatformIcon('mlg', 'h-5 w-5'),

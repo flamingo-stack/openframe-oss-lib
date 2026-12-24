@@ -55,6 +55,7 @@ export const platformDisplayNames = {
   'people-hub': brandHub('People Hub'),
   'coding-hub': brandHub('Coding Hub'),
   'security-hub': brandHub('Security Hub'),
+  'investment-hub': brandHub('Investment Hub'),
   'company-hub': brandHub('Company Hub'),
   tmcg: 'TMCG',
   mlg: 'Major League GitHub',
@@ -116,6 +117,7 @@ export type OdsColorStem =
   | 'flamingo-pink'
   | 'flamingo-cyan'
   | 'flamingo-orange'
+  | 'flamingo-violet'
   | 'open-yellow'
   | 'success'
   | 'warning'
@@ -128,6 +130,7 @@ export const ODS_STEM_TOKENS: Record<OdsColorStem, string> = {
   'flamingo-pink': 'flamingo-pink-base',
   'flamingo-cyan': 'flamingo-cyan-base',
   'flamingo-orange': 'flamingo-orange-base',
+  'flamingo-violet': 'flamingo-violet-base',
   'open-yellow': 'open-yellow-base',
   success: 'attention-green-success',
   warning: 'attention-yellow-warning',
@@ -160,6 +163,12 @@ export const ODS_STEM_CLASSES: Record<OdsColorStem, { text: string; bg: string; 
       bg: 'bg-ods-flamingo-orange',
       bgSoft: 'bg-ods-flamingo-orange/10',
       borderSoft: 'border-ods-flamingo-orange/30',
+    },
+    'flamingo-violet': {
+      text: 'text-ods-flamingo-violet',
+      bg: 'bg-ods-flamingo-violet',
+      bgSoft: 'bg-ods-flamingo-violet/10',
+      borderSoft: 'border-ods-flamingo-violet/30',
     },
     'open-yellow': {
       text: 'text-ods-open-yellow',
@@ -243,6 +252,7 @@ export const PLATFORM_BRAND: Record<PlatformName, PlatformBrand> = {
   'people-hub': { accentStem: 'flamingo-cyan', secondaryStem: 'flamingo-cyan' },
   'coding-hub': { accentStem: 'text-primary', secondaryStem: 'text-primary' },
   'security-hub': { accentStem: 'flamingo-orange', secondaryStem: 'flamingo-orange' },
+  'investment-hub': { accentStem: 'flamingo-violet', secondaryStem: 'flamingo-violet' },
   'company-hub': { accentStem: 'error', secondaryStem: 'error' },
   mlg: { accentStem: 'flamingo-pink', secondaryStem: 'flamingo-cyan' },
   universal: { accentStem: 'text-secondary', secondaryStem: 'text-secondary' },
@@ -328,6 +338,7 @@ export const platformHexColors: Record<PlatformName, string> = {
   'people-hub': '#5efaf0',
   'coding-hub': '#fafafa',
   'security-hub': '#ff8a3d',
+  'investment-hub': '#a78bfa',
   'company-hub': '#f36666',
   tmcg: '#f357bb',
   mlg: '#f357bb',
