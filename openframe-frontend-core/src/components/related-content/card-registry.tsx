@@ -46,12 +46,6 @@ import type { BlogPostSummary } from '../../types/blog';
 import type { CaseStudy } from '../../types/case-study';
 import type { CustomerInterview } from '../../types/customer-interview';
 import type { EntityAuthor } from '../../types/entity-author';
-import {
-  SECURITY_STORY_KINDS,
-  SECURITY_STORY_URGENCIES,
-  type SecurityStoryEditor,
-  type SecurityStorySummary,
-} from '../../types/security-story';
 import type { MSP } from '../../types/stack';
 import type { UserProfile } from '../../types/user';
 import { AiPromptCard, type AiPromptCardData } from '../chat/entity-cards/ai-prompt-card';
@@ -76,6 +70,8 @@ import type { BaseProgramItem, ProgramHost, ProgramMedia } from '../chat/types/e
 import type { RoadmapItem } from '../chat/types/entities/roadmap-item';
 import { ProductReleaseCard } from '../shared/product-release/product-release-card';
 import { SecurityStoryCard } from '../shared/security-story/security-story-card';
+import { arrayOf, asRecord, numOrNull, rowString, str, stringList, strOrNull } from './row-reading';
+import { decodeSecurityStoryRow } from './security-story-row';
 
 export type CardSize = 'lg' | 'default' | 'sm';
 
@@ -89,54 +85,6 @@ export interface CardLinkAnchorProps {
    *  Referer for cross-domain attribution); `noreferrer` for third parties. */
   rel?: 'noopener' | 'noopener noreferrer';
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
-}
-
-// =============================================================================
-// Row reading — the ONE place a runtime row is inspected.
-// =============================================================================
-
-/**
- * View an unvalidated row as a keyed bag. This claims nothing about the row's
- * SHAPE — every read below still checks the value's type — it only says "this
- * is an object I may look keys up on". A non-object row (null, a string, a
- * number) collapses to `{}`, so every decoder degrades to its defaults instead
- * of throwing.
- */
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-/** A STRING field, or `undefined` when missing or wrong-typed. */
-export function rowString(row: unknown, key: string): string | undefined {
-  const value = asRecord(row)[key];
-  return typeof value === 'string' ? value : undefined;
-}
-
-function str(row: Record<string, unknown>, key: string): string {
-  const value = row[key];
-  return typeof value === 'string' ? value : '';
-}
-
-function strOrNull(row: Record<string, unknown>, key: string): string | null {
-  const value = row[key];
-  return typeof value === 'string' ? value : null;
-}
-
-function numOrNull(row: Record<string, unknown>, key: string): number | null {
-  const value = row[key];
-  return typeof value === 'number' ? value : null;
-}
-
-/** `Array.isArray` narrows `unknown` to `any[]`; annotating the result keeps
- *  the elements `unknown` so nothing downstream inherits `any`. Same guard the
- *  shared `extractItems` normalizer uses. */
-function arrayOf(value: unknown): unknown[] {
-  const list: unknown[] = Array.isArray(value) ? value : [];
-  return list;
-}
-
-function stringList(value: unknown): string[] {
-  return arrayOf(value).filter((entry): entry is string => typeof entry === 'string');
 }
 
 // =============================================================================
@@ -559,62 +507,6 @@ function decodeEmployeeEntryRow(row: unknown): WhatIShippedCardData & HowIWorkCa
       ? { name: strOrNull(department, 'name'), color: strOrNull(department, 'color') }
       : null,
     step_count: typeof stepCount === 'number' ? stepCount : null,
-  };
-}
-
-/** The required fields a story card never reads: a fixed placeholder each, so the row type stays whole. */
-const SECURITY_STORY_ROW_DEFAULTS = {
-  trend: null,
-  highlights: [],
-  forYou: null,
-  coverUrl: null,
-  disruptionLevel: null,
-  cveIds: [],
-  voices: [],
-  noLongerUpdated: false,
-  withdrawn: false,
-} satisfies Partial<SecurityStorySummary>;
-
-/** The entries of a list that name someone (or something), each decoded. */
-function namedEntries<T>(value: unknown, decode: (entry: Record<string, unknown>, name: string) => T): T[] {
-  return arrayOf(value).flatMap(entry => {
-    const record = asRecord(entry);
-    const name = str(record, 'name');
-    return name ? [decode(record, name)] : [];
-  });
-}
-
-/** A security story as its list API answers it (`SecurityStorySummary`): what its card reads. */
-function decodeSecurityStoryRow(row: unknown): SecurityStorySummary {
-  const record = asRecord(row);
-  const logo = asRecord(record.softwareLogo);
-  const logoUrl = str(logo, 'url');
-  return {
-    ...SECURITY_STORY_ROW_DEFAULTS,
-    id: str(record, 'id'),
-    slug: str(record, 'slug'),
-    url: str(record, 'url'),
-    title: str(record, 'title'),
-    subtitle: strOrNull(record, 'subtitle'),
-    // An unknown urgency reads as the calmest one, never as an alarm the row did not state.
-    urgency: SECURITY_STORY_URGENCIES.find(urgency => urgency === record.urgency) ?? 'watch',
-    kind: SECURITY_STORY_KINDS.find(kind => kind === record.kind) ?? 'weakness',
-    fixLine: strOrNull(record, 'fixLine'),
-    firstReportedAt: strOrNull(record, 'firstReportedAt'),
-    publishedAt: strOrNull(record, 'publishedAt'),
-    checkedAt: strOrNull(record, 'checkedAt'),
-    softwareNames: stringList(record.softwareNames),
-    softwareLogo: logoUrl ? { name: str(logo, 'name'), url: logoUrl } : null,
-    postCount: numOrNull(record, 'postCount') ?? 0,
-    linkCount: numOrNull(record, 'linkCount') ?? 0,
-    sources: namedEntries(record.sources, (entry, name) => ({ name, avatarUrl: strOrNull(entry, 'avatarUrl') })),
-    checkers: namedEntries(record.checkers, (entry, name): SecurityStoryEditor => ({
-      name,
-      avatarUrl: strOrNull(entry, 'avatarUrl'),
-      href: strOrNull(entry, 'href'),
-      jobTitle: strOrNull(entry, 'jobTitle'),
-      editor: entry.editor === true,
-    })),
   };
 }
 
