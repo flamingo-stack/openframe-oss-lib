@@ -609,6 +609,9 @@ public enum AuditAction {
     CLIENT_ACCOUNT_RECOVERY_CODES_RENEW("client_account.recovery_codes.renew", "Recovery codes renewed", CHANGE,
             PERSON),
     CLIENT_ACCOUNT_SETUP_REMIND("client_account.setup.remind", "Set-up reminder sent", CHANGE, PERSON),
+    CLIENT_ACCOUNT_SIGN_UP("client_account.sign_up", "Client account made by sign-up", CHANGE, PERSON),
+    CLIENT_SIGN_IN_SETTINGS_UPDATE("client_sign_in_settings.update", "Client sign-in rules changed", CHANGE,
+            ORGANIZATION),
     NOTIFICATION_SETTINGS_UPDATE("notification_settings.update", "Notification settings changed", CHANGE, USER);
 
     /**
