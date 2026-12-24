@@ -740,6 +740,78 @@
       "$extensions": {
         "com.figma.scopes": ["ALL_SCOPES"]
       }
+    },
+    "violet": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.6549019607843137, 0.5450980392156862, 0.9803921568627451],
+        "alpha": 1,
+        "hex": "#A78BFA"
+      },
+      "$extensions": {
+        "com.figma.scopes": ["ALL_SCOPES"]
+      }
+    },
+    "violet (hover)": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.615686274509804, 0.5058823529411764, 0.9411764705882353],
+        "alpha": 1,
+        "hex": "#9D81F0"
+      },
+      "$extensions": {
+        "com.figma.scopes": ["ALL_SCOPES"]
+      }
+    },
+    "violet (action)": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.5764705882352941, 0.4666666666666667, 0.9019607843137255],
+        "alpha": 1,
+        "hex": "#9377E6"
+      },
+      "$extensions": {
+        "com.figma.scopes": ["ALL_SCOPES"]
+      }
+    },
+    "violet sec": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.17254901960784313, 0.13725490196078433, 0.2784313725490196],
+        "alpha": 1,
+        "hex": "#2C2347"
+      },
+      "$extensions": {
+        "com.figma.scopes": ["ALL_SCOPES"]
+      }
+    },
+    "violet sec (hover)": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.21176470588235294, 0.17647058823529413, 0.3176470588235294],
+        "alpha": 1,
+        "hex": "#362D51"
+      },
+      "$extensions": {
+        "com.figma.scopes": ["ALL_SCOPES"]
+      }
+    },
+    "violet sec (action)": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.25098039215686274, 0.21568627450980393, 0.3568627450980392],
+        "alpha": 1,
+        "hex": "#40375B"
+      },
+      "$extensions": {
+        "com.figma.scopes": ["ALL_SCOPES"]
+      }
     }
   },
   "$extensions": {

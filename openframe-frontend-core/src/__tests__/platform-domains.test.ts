@@ -70,6 +70,7 @@ describe('🔒 cross-subdomain cookie sharing (the SSO invariant — must never 
       'people-hub',
       'coding-hub',
       'security-hub',
+      'investment-hub',
     ]) {
       const host = hostOf(getPlatformProductionUrl(hub));
       // `hostOf` returns null for an unparseable URL — that is a registry bug

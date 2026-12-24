@@ -43,6 +43,7 @@ export const PLATFORM_DOMAINS: readonly PlatformDomainEntry[] = [
   { key: 'people-hub', defaultUrl: 'https://people-hub.flamingo.so', envVar: 'NEXT_PUBLIC_PEOPLE_HUB_URL' },
   { key: 'coding-hub', defaultUrl: 'https://coding-hub.flamingo.so', envVar: 'NEXT_PUBLIC_CODING_HUB_URL' },
   { key: 'security-hub', defaultUrl: 'https://security-hub.flamingo.so', envVar: 'NEXT_PUBLIC_SECURITY_HUB_URL' },
+  { key: 'investment-hub', defaultUrl: 'https://investment-hub.flamingo.so', envVar: 'NEXT_PUBLIC_INVESTMENT_HUB_URL' },
   { key: 'openmsp', defaultUrl: 'https://www.openmsp.ai', envVar: 'NEXT_PUBLIC_OPENMSP_URL' },
   { key: 'opensec', defaultUrl: 'https://www.opensec.ai', envVar: 'NEXT_PUBLIC_OPENSEC_URL' },
   // ORDERING INVARIANT (first-wins, load-bearing): `flamingo` MUST precede `universal`.
@@ -94,6 +95,7 @@ const ENV_OVERRIDES = {
   NEXT_PUBLIC_REVENUE_HUB_URL: process.env.NEXT_PUBLIC_REVENUE_HUB_URL,
   NEXT_PUBLIC_PEOPLE_HUB_URL: process.env.NEXT_PUBLIC_PEOPLE_HUB_URL,
   NEXT_PUBLIC_CODING_HUB_URL: process.env.NEXT_PUBLIC_CODING_HUB_URL,
+  NEXT_PUBLIC_INVESTMENT_HUB_URL: process.env.NEXT_PUBLIC_INVESTMENT_HUB_URL,
   NEXT_PUBLIC_OPENMSP_URL: process.env.NEXT_PUBLIC_OPENMSP_URL,
   NEXT_PUBLIC_FLAMINGO_URL: process.env.NEXT_PUBLIC_FLAMINGO_URL,
   NEXT_PUBLIC_TMCG_URL: process.env.NEXT_PUBLIC_TMCG_URL,
