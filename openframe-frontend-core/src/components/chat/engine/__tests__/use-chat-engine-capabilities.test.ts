@@ -182,6 +182,51 @@ describe('useChatEngine: a dialog this chat creates', () => {
     expect(history.fetchDialogMessages).not.toHaveBeenCalled();
   });
 
+  it('names a tapped playbook beside its words, in a new dialog and in an open one, and sends typed words as they are', async () => {
+    const createDialog = vi.fn(() => Promise.resolve({ dialogId: 'tapped' }));
+    const { result, transport } = setup({ history: { createDialog } });
+    const playbook = { ref: '/faqs setup-time', start: 'chip' as const };
+    await act(async () => {
+      await result.current.startNewDialog({ prompt: 'How long?', playbook });
+    });
+    await act(async () => {
+      await result.current.sendMessage('How long?', { playbook });
+      await result.current.sendMessage('/devices disk-scan ACME');
+    });
+    const { calls } = vi.mocked(transport.publish).mock;
+    expect(calls.map(([text, options]) => [text, options.playbook])).toEqual([
+      ['How long?', playbook],
+      ['How long?', playbook],
+      // Which command typed words are is the server's to say.
+      ['/devices disk-scan ACME', undefined],
+    ]);
+    const asked = result.current.messages.filter(m => m.role === 'user').map(m => m.metadata?.playbookCommand);
+    expect(asked).toEqual([playbook.ref, playbook.ref, undefined]);
+  });
+
+  it("a tapped command's device goes with the message, as a typed one's does", async () => {
+    const { result, transport } = setup({ history: { createDialog: () => Promise.resolve({ dialogId: 'd' }) } });
+    const ref = '/disk-cleanup [ACME-LT-042](record://device/d1)';
+    await act(async () => {
+      await result.current.startNewDialog({ prompt: ref });
+    });
+    await act(async () => {
+      await result.current.sendMessage('Disk cleanup', { playbook: { ref, start: 'chip' } });
+    });
+    const { calls } = vi.mocked(transport.publish).mock;
+    const device = { type: 'DEVICE', id: 'd1', label: 'ACME-LT-042' };
+    expect(calls.map(([, options]) => options.contextItems)).toEqual([[device], [device]]);
+  });
+
+  it("a plain message's own record links are not attached: only what was picked goes with it", async () => {
+    const { result, transport } = setup({ history: { createDialog: () => Promise.resolve({ dialogId: 'd' }) } });
+    const picked = { type: 'TICKET' as const, id: 't1', label: 'Slow laptop' };
+    await act(async () => {
+      await result.current.sendMessage('What about [ACME-LT-042](record://device/d1)?', { contextItems: [picked] });
+    });
+    expect(vi.mocked(transport.publish).mock.lastCall?.[1].contextItems).toEqual([picked]);
+  });
+
   it("a new intent dialog the server does not serve yet is read again, and its greeting shows: it isn't left", async () => {
     const greeting: HistoricalMessage[] = [
       {

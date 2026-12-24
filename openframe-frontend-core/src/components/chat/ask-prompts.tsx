@@ -1,6 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { sentByChip } from '../../chat-protocol/playbook';
+import type { AssistantOpenRequest } from '../../contexts/assistant-runtime-context';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { MingoAiButton, openAskAi } from '../navigation/mingo-ai-button';
@@ -10,13 +12,13 @@ import { ASK_PROMPTS_DEFAULT_COUNT } from './hooks/use-ask-prompts';
 import { QuickActionChipButton, type QuickActionIconSpec } from './quick-action-chip';
 import { ASK_AI_TRIGGER_ATTRIBUTE } from './utils/ask-ai-events';
 
-/** One question a page offers: the chip shows `label` as written, the chat is sent `prompt`. */
+/** One question a page offers: the chip shows `label` as written, and the chat is sent what `sentByChip` says. */
 export interface AskPrompt {
   id: string;
   label: string;
-  /** What is sent to the chat, as the person's words. Absent: the label itself. */
+  /** What a plain question sends to the chat. Absent, or with a `playbook`: the label itself. */
   prompt?: string;
-  /** The playbook the question starts (`/name`), sent beside `prompt`, never shown. Absent: a plain question. */
+  /** The playbook the question starts (`/name`), sent beside the label. Absent: a plain question. */
   playbook?: string;
   icon?: ReactNode | QuickActionIconSpec;
 }
@@ -45,7 +47,7 @@ export interface AskPromptsProps {
    * event of `source` (`openAskAi`). The launcher beside the questions takes
    * its opener from the assistant runtime, never from here.
    */
-  onOpen?: (request: { prompt?: string; playbook?: string }) => void;
+  onOpen?: (request: AssistantOpenRequest) => void;
   /** After the chat was asked (analytics). */
   onAsk?: (prompt: AskPrompt) => void;
   className?: string;
@@ -121,10 +123,8 @@ function QuestionChips({
                 labelCh={SKELETON_LABEL_CH[slot % SKELETON_LABEL_CH.length]}
                 onSelect={() => {
                   if (!prompt) return;
-                  const request = {
-                    prompt: prompt.prompt ?? prompt.label,
-                    ...(prompt.playbook ? { playbook: prompt.playbook } : {}),
-                  };
+                  const { text, playbook } = sentByChip(prompt);
+                  const request = { prompt: text, playbook };
                   if (onOpen) onOpen(request);
                   else openAskAi(source, request);
                   onAsk?.(prompt);

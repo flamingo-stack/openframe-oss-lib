@@ -189,7 +189,7 @@ describe('EmbeddableChat split: quick actions over a lone composer', () => {
     { id: 'qa-2', label: 'Disk scan', prompt: 'Run a disk scan.', playbook: '/disk-scan' },
   ];
 
-  it("draws the page's quick actions over the composer, and a click sends the prompt where the host says", () => {
+  it("draws the page's quick actions over the composer, and a click sends its words where the host says", () => {
     const onQuickActionSend = vi.fn();
     renderChat(createState(), {
       threadContainer: null,
@@ -201,7 +201,7 @@ describe('EmbeddableChat split: quick actions over a lone composer', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Reboot a device' }));
     expect(onQuickActionSend).toHaveBeenCalledWith('Reboot the device I name.', undefined);
     fireEvent.click(within(row).getByRole('button', { name: 'Disk scan' }));
-    expect(onQuickActionSend).toHaveBeenLastCalledWith('Run a disk scan.', { ref: '/disk-scan', start: 'chip' });
+    expect(onQuickActionSend).toHaveBeenLastCalledWith('Disk scan', { ref: '/disk-scan', start: 'chip' });
   });
 
   it('draws none unless the host asks: its thread may be on screen', () => {
