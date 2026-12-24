@@ -1,10 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SecurityStoryCve, SecurityStoryCveRecord } from '../../../../types/security-story';
+import type { SecurityStoryCve, SecurityStoryCveRecord, SecurityStoryCveText } from '../../../../types/security-story';
 import {
   affectedProductName,
   affectedVersionsText,
+  cveAffectedLines,
   cveAssignerName,
+  cvePageDescription,
+  cvePageHeading,
+  cvePageLead,
   cvePageSubtitle,
   cvePageTitle,
   cveSoftware,
@@ -275,6 +279,179 @@ describe("a CVE's figures in words", () => {
     expect(cveAssignerName({ ...RECORD, assigner: 'GitHub_M' })).toBe('GitHub_M, which assigned the CVE');
     expect(cweUrl('CWE-502')).toBe('https://cwe.mitre.org/data/definitions/502.html');
     expect(cveRecordUrl('CVE-2025-53770')).toBe('https://www.cve.org/CVERecord?id=CVE-2025-53770');
+  });
+});
+
+describe('the versions a CVE affects', () => {
+  const product = (ranges: Array<[string | null, string | null, string?]>, versions: string[] = []) => ({
+    vendor: 'VMware',
+    product: 'VMware vCenter',
+    ranges: ranges.map(([from, before, through]) => ({ from, before, through: through ?? null })),
+    versions,
+  });
+
+  it('are named oldest first, whatever order the record has them in', () => {
+    expect(
+      affectedVersionsText(
+        product([
+          ['10.2.0', '10.2.4'],
+          ['9.1.0', '9.1.9'],
+          ['0', '8.0.1'],
+        ]),
+      ),
+    ).toBe('before 8.0.1, 9.1.0 to before 9.1.9, 10.2.0 to before 10.2.4');
+    // A wildcard is its branch's first version; a single version stands among the ranges.
+    expect(
+      affectedVersionsText(
+        product(
+          [
+            ['9.1.x.x', '9.1.2.0100'],
+            ['8.0', '8.0 U3n'],
+          ],
+          ['9.0.x.x'],
+        ),
+      ),
+    ).toBe('8.0 to before 8.0 U3n, 9.0.x.x, 9.1.x.x to before 9.1.2.0100');
+    expect(
+      affectedVersionsText(
+        product([
+          [null, '15.84.7'],
+          ['0', '15.84.325'],
+          ['0', '15.84.2'],
+        ]),
+      ),
+    ).toBe('before 15.84.2, before 15.84.7, before 15.84.325');
+  });
+
+  it('stay in the order of the record when a start is not a plain version', () => {
+    expect(
+      affectedVersionsText(
+        product([
+          ['26H1', '26H2'],
+          ['17.0', '17.6'],
+        ]),
+      ),
+    ).toBe('26H1 to before 26H2, 17.0 to before 17.6');
+    // Named releases all start open: nothing says which is older.
+    expect(
+      affectedVersionsText(
+        product([
+          ['0', 'Zurich Patch 12'],
+          ['0', 'Australia Patch 5a'],
+        ]),
+      ),
+    ).toBe('before Zurich Patch 12, before Australia Patch 5a');
+  });
+
+  it('leave out a range that ends below its start', () => {
+    expect(affectedVersionsText(product([['3.5.0', '2.0.50727.9192']]))).toBeNull();
+    expect(affectedVersionsText(product([['4.8', null, '4.7.2']]))).toBeNull();
+    expect(affectedVersionsText(product([['4.8', null, '4.8']]))).toBe('4.8 through 4.8');
+    expect(affectedVersionsText(product([['9.1.2', '9.1.x']]))).toBe('9.1.2 to before 9.1.x');
+  });
+
+  it('are one line a product, however often the record lists it, and never name the maker twice', () => {
+    const record = {
+      ...RECORD,
+      affected: [
+        { ...product([['0', '15.84.7']]), vendor: 'TeamViewer', product: 'Host' },
+        { ...product([['0', '15.84.2']]), vendor: 'TeamViewer', product: 'Host' },
+        { ...product([['8.2.*', '8.2.35']]), vendor: 'PHP Group', product: 'PHP' },
+        { ...product([]), vendor: 'SAP_SE', product: 'SAP NetWeaver' },
+        { ...product([]), vendor: 'nodejs', product: 'node' },
+      ],
+    };
+    expect(cveAffectedLines({ listings: [], record })).toEqual([
+      'TeamViewer Host: before 15.84.2, before 15.84.7',
+      'PHP: 8.2.* to before 8.2.35',
+      'SAP NetWeaver',
+      'node',
+    ]);
+    const listed = { ...LISTING, vendor: 'ServiceNow', product: 'ServiceNow AI Platform' };
+    expect(cveSoftware({ listings: [listed] })).toBe('ServiceNow AI Platform');
+    expect(cveSoftware({ listings: [{ ...LISTING, vendor: 'Grafana', product: 'Grafana' }] })).toBe('Grafana');
+    expect(cveAffectedLines({ listings: [], record: null })).toEqual([]);
+  });
+});
+
+const TEXT: SecurityStoryCveText = {
+  heading: 'CVE-2025-53770 in Microsoft SharePoint',
+  summary: 'An outsider can take over the server.',
+  fix: 'Install the July 2025 update.',
+  affected: 'Every version older than the fixed ones',
+  fixedIn: ['SharePoint 2019: build 16.0.10417', 'SharePoint 2016: build 16.0.5513'],
+  notAffected: 'SharePoint Online.',
+  description: 'CVE-2025-53770 affects SharePoint Server.',
+  source: 'https://example.com/notice',
+  lastChecked: '2026-12-23T18:00:00.000Z',
+};
+const WRITTEN: SecurityStoryCve = { ...CVE_PAGE, text: TEXT };
+
+describe('a CVE page with its own text', () => {
+  it('says what the editor wrote, and what the records say where nothing is written', () => {
+    expect([cvePageHeading(WRITTEN), cvePageLead(WRITTEN), cvePageDescription(WRITTEN)]).toEqual([
+      TEXT.heading,
+      TEXT.summary,
+      TEXT.description,
+    ]);
+    expect([cvePageHeading(CVE_PAGE), cvePageLead(CVE_PAGE), cvePageDescription(CVE_PAGE)]).toEqual([
+      'CVE-2025-53770',
+      cvePageSubtitle(CVE_PAGE),
+      cvePageSubtitle(CVE_PAGE),
+    ]);
+  });
+
+  it('draws it in the order a reader needs it, the source first among the advisories', () => {
+    const { container } = render(<SecurityStoryCvePage initialData={WRITTEN} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('CVE-2025-53770 in Microsoft SharePoint');
+    const said = container.textContent ?? '';
+    const places = [
+      TEXT.heading,
+      TEXT.summary,
+      `Fix: ${TEXT.fix}`,
+      TEXT.affected,
+      'Fixed in',
+      TEXT.fixedIn[0],
+      TEXT.fixedIn[1],
+      TEXT.notAffected,
+      'How serious it is',
+      'The story about it',
+      'In-depth technical details',
+      'Last checked Dec 23, 2026',
+    ].map(words => said.indexOf(words ?? ''));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places[0]).toBeGreaterThanOrEqual(0);
+    // The override replaces the record's products and versions.
+    expect(said).not.toContain('16.0.18526.20508');
+    const advisories = screen.getAllByRole('link').map(link => link.getAttribute('href'));
+    expect(advisories.indexOf(TEXT.source)).toBeLessThan(advisories.indexOf(RECORD.references[0].url));
+  });
+
+  it('names a source the record already links once', () => {
+    const source = `${RECORD.references[0].url}/`;
+    render(<SecurityStoryCvePage initialData={{ ...WRITTEN, text: { ...TEXT, source } }} />);
+    expect(screen.getAllByRole('link', { name: 'msrc.microsoft.com · CVE-2025-53770' })).toHaveLength(1);
+  });
+
+  it('shows no date before an editor checked it, and no empty block for a part that is not written', () => {
+    const text = { ...TEXT, lastChecked: null, fix: null, fixedIn: [], notAffected: null };
+    render(<SecurityStoryCvePage initialData={{ ...CVE_PAGE, text }} />);
+    for (const words of [/Last checked/, /Fix:/, 'Fixed in', 'Who is not affected'])
+      expect(screen.queryByText(words)).toBeNull();
+  });
+
+  it("leads with the host's trail, and draws none on a host that gives none", () => {
+    const trail = [
+      { label: 'Home', href: '/' },
+      { label: 'CVEs', href: '/cves' },
+    ];
+    const { unmount } = render(<SecurityStoryCvePage initialData={WRITTEN} breadcrumbs={trail} />);
+    const nav = screen.getByRole('navigation', { name: 'breadcrumb' });
+    expect(within(nav).getByRole('link', { name: 'CVEs' })).toHaveAttribute('href', '/cves');
+    expect(within(nav).getByText('CVE-2025-53770')).toHaveAttribute('aria-current', 'page');
+    unmount();
+    render(<SecurityStoryCvePage initialData={WRITTEN} />);
+    expect(screen.queryByRole('navigation', { name: 'breadcrumb' })).toBeNull();
   });
 });
 

@@ -369,6 +369,31 @@ export interface SecurityStoryCveEpss {
 }
 
 /**
+ * What an editor wrote for one CVE's page. Each part is empty until it is written, and the page then says what the
+ * CVE's records and stories say.
+ */
+export interface SecurityStoryCveText {
+  /** The page's H1 ("CVE-2025-4123 in Grafana"). */
+  heading: string | null;
+  /** The sentence under the H1. */
+  summary: string | null;
+  /** What to do about it, in one line. */
+  fix: string | null;
+  /** What is affected, in the editor's words: it replaces the record's products and versions. */
+  affected: string | null;
+  /** The versions it is fixed in, one a line. */
+  fixedIn: string[];
+  /** Who has nothing to do. */
+  notAffected: string | null;
+  /** The page's description for search and link previews. */
+  description: string | null;
+  /** The maker's notice, or the best source found (a URL). */
+  source: string | null;
+  /** When an editor last checked this text against its source; null until one has. */
+  lastChecked: string | null;
+}
+
+/**
  * A CVE's page (`GET <stories endpoint>/cves/<CVE id>`): what the exploited-flaws lists say about it and the published
  * stories that cite it. A CVE no published story cites has no page.
  */
@@ -379,6 +404,8 @@ export interface SecurityStoryCve {
    * several products. Absent or null: the page takes it from the stories (`cveSoftware`).
    */
   productName?: string | null;
+  /** What an editor wrote for this page. Absent or null: nothing yet, and the page reads from its records. */
+  text?: SecurityStoryCveText | null;
   /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
   listings: SecurityStoryCveListing[];
   /** The published stories that cite it, as every story list orders them, one page. */
