@@ -22,6 +22,7 @@ import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -43,6 +44,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -87,7 +89,7 @@ class TicketServiceRequesterTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(),
-                new ApiAudit(auditedMethodRunner, auditRecorder), ticketRequesters);
+                new ApiAudit(auditedMethodRunner, auditRecorder, mock(ToolConnectionRepository.class)), ticketRequesters);
         ticket = Ticket.builder().id(TICKET_ID).organizationId(CUSTOMER).build();
     }
 

@@ -1,5 +1,7 @@
 package com.openframe.gateway.security.access;
 
+import com.openframe.access.AccessRefusedException;
+import com.openframe.access.UnknownUserException;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessJwtAuthentication;
 import com.openframe.security.access.AccessMode;
@@ -28,6 +30,7 @@ import java.util.stream.Collectors;
 import static com.openframe.gateway.security.access.Tokens.TENANT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -156,6 +159,43 @@ class AccessAwareJwtConverterTest {
     void off_isNeverThisConverter() {
         assertThatThrownBy(() -> new AccessAwareJwtConverter(legacy, AccessMode.OFF, tokenAccess))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void convert_userNotFoundInTheTenant_refusesTheTokenWithThatReason() {
+        // setup
+        Jwt jwt = Tokens.person(TENANT, "ADMIN");
+        when(tokenAccess.resolve(jwt)).thenReturn(Mono.error(new UnknownUserException("user-1")));
+
+        // execution
+        Mono<AbstractAuthenticationToken> converted =
+                new AccessAwareJwtConverter(legacy, AccessMode.ENFORCE, tokenAccess).convert(jwt);
+
+        // verifications
+        expectRefusal(converted, jwt, "The user does not exist in this tenant");
+    }
+
+    @Test
+    void convert_userNotActive_refusesTheTokenWithThatReason() {
+        // setup
+        Jwt jwt = Tokens.person(TENANT, "ADMIN");
+        when(tokenAccess.resolve(jwt)).thenReturn(Mono.error(new AccessRefusedException("user is not active: user-1")));
+
+        // execution
+        Mono<AbstractAuthenticationToken> converted =
+                new AccessAwareJwtConverter(legacy, AccessMode.ENFORCE, tokenAccess).convert(jwt);
+
+        // verifications
+        expectRefusal(converted, jwt, "The user is not active");
+    }
+
+    private static void expectRefusal(Mono<AbstractAuthenticationToken> converted, Jwt jwt, String reason) {
+        StepVerifier.create(converted)
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .asInstanceOf(type(UserAccessRefusedException.class))
+                        .returns(jwt, UserAccessRefusedException::getToken)
+                        .returns(reason, UserAccessRefusedException::getRefusalReason))
+                .verify();
     }
 
     private AbstractAuthenticationToken convert(AccessMode mode, Jwt jwt) {

@@ -1,4 +1,4 @@
-package com.openframe.audit;
+package com.openframe.data.service;
 
 import com.openframe.data.document.audit.AuditChange;
 import org.bson.Document;

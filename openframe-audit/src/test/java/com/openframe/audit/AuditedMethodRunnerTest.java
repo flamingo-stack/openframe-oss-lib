@@ -15,6 +15,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
+import com.openframe.data.service.AuditDocumentConverter;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.junit.jupiter.api.BeforeEach;

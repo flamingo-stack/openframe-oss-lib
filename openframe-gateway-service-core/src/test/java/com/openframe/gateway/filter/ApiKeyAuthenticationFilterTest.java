@@ -3,6 +3,7 @@ package com.openframe.gateway.filter;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.prop.RateLimitProperties;
 import com.openframe.gateway.model.RateLimitStatus;
 import com.openframe.gateway.service.ApiKeyValidationService;
@@ -19,10 +20,11 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
+import reactor.test.publisher.PublisherProbe;
 
-import java.lang.reflect.Constructor;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -39,6 +41,7 @@ class ApiKeyAuthenticationFilterTest {
     private final ApiKeyValidationService validation = mock(ApiKeyValidationService.class);
     private final RateLimitService rateLimit = mock(RateLimitService.class);
     private final RateLimitProperties properties = new RateLimitProperties();
+    private final GatewayAudit gatewayAudit = gatewayAudit();
     private ApiKeyAuthenticationFilter filter;
     private final AtomicReference<ServerHttpRequest> forwarded = new AtomicReference<>();
     private final GatewayFilterChain chain = exchange -> {
@@ -52,15 +55,8 @@ class ApiKeyAuthenticationFilterTest {
     @BeforeEach
     void setUp() {
         properties.setIncludeHeaders(true);
-        filter = new ApiKeyAuthenticationFilter(validation, rateLimit, properties, new JsonMapper());
+        filter = new ApiKeyAuthenticationFilter(validation, rateLimit, properties, new JsonMapper(), gatewayAudit);
         when(rateLimit.getRateLimitStatus(anyString(), any())).thenReturn(Mono.just(status));
-    }
-
-    private static ApiKeyValidationResult valid(ApiKey key) throws Exception {
-        Constructor<ApiKeyValidationResult> ctor = ApiKeyValidationResult.class
-                .getDeclaredConstructor(boolean.class, String.class, ApiKey.class);
-        ctor.setAccessible(true);
-        return ctor.newInstance(true, null, key);
     }
 
     private MockServerWebExchange run(MockServerHttpRequest.BaseBuilder<?> request) {
@@ -101,7 +97,7 @@ class ApiKeyAuthenticationFilterTest {
 
     @Test
     void shouldForwardWithKeyContextAndWithoutTheSecret() throws Exception {
-        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(valid(apiKey)));
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
         when(rateLimit.isAllowed("ak_12345678abc", null)).thenReturn(Mono.just(true));
 
         MockServerWebExchange exchange = run(MockServerHttpRequest.get("/external-api/v1/devices")
@@ -119,7 +115,7 @@ class ApiKeyAuthenticationFilterTest {
 
     @Test
     void shouldAnswerTooManyRequestsWhenLimitIsReached() throws Exception {
-        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(valid(apiKey)));
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
         when(rateLimit.isAllowed("ak_12345678abc", null)).thenReturn(Mono.just(false));
 
         MockServerWebExchange exchange = run(MockServerHttpRequest.get("/external-api/v1/devices").header("X-API-Key", FULL_KEY));
@@ -134,7 +130,7 @@ class ApiKeyAuthenticationFilterTest {
     @Test
     void shouldScopeValidationAndLimitsToCallingTenantInMultiTenantMode() throws Exception {
         ReflectionTestUtils.setField(filter, "tenantRoutingEnabled", true);
-        when(validation.validateApiKey(FULL_KEY, "tenant-a")).thenReturn(Mono.just(valid(apiKey)));
+        when(validation.validateApiKey(FULL_KEY, "tenant-a")).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
         when(rateLimit.isAllowed("ak_12345678abc", "tenant-a")).thenReturn(Mono.just(true));
 
         run(MockServerHttpRequest.get("/external-api/v1/devices").header("X-API-Key", FULL_KEY).header("X-Tenant-Id", "tenant-a"));
@@ -151,6 +147,43 @@ class ApiKeyAuthenticationFilterTest {
 
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(exchange.getResponse().getBodyAsString().block()).doesNotContain("boom");
+    }
+
+    @Test
+    void filter_keyRefused_isRecorded() {
+        // setup
+        ApiKeyValidationResult refused = ApiKeyValidationResult.invalid("Invalid API key secret", "ak_12345678abc", apiKey);
+        MockServerWebExchange exchange = exchangeWithKey();
+        PublisherProbe<Void> recorded = PublisherProbe.empty();
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(refused));
+        when(gatewayAudit.recordApiKeyRefused(exchange.getRequest(), refused)).thenReturn(recorded.mono());
+
+        // execution
+        filter.filter(exchange, chain).block();
+
+        // verifications
+        assertThat(recorded.wasSubscribed()).isTrue();
+    }
+
+    @Test
+    void filter_limitReached_isRecordedForTheKey() {
+        // setup
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
+        when(rateLimit.isAllowed("ak_12345678abc", null)).thenReturn(Mono.just(false));
+        MockServerWebExchange exchange = exchangeWithKey();
+        PublisherProbe<Void> recorded = PublisherProbe.empty();
+        when(gatewayAudit.recordRateLimitExceeded(exchange.getRequest(), apiKey)).thenReturn(recorded.mono());
+
+        // execution
+        filter.filter(exchange, chain).block();
+
+        // verifications
+        assertThat(recorded.wasSubscribed()).isTrue();
+    }
+
+    private static MockServerWebExchange exchangeWithKey() {
+        return MockServerWebExchange.from(
+                MockServerHttpRequest.get("/external-api/v1/devices").header("X-API-Key", FULL_KEY));
     }
 
     @Test

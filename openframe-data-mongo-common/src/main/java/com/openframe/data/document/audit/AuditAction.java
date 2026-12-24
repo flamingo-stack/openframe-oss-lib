@@ -204,7 +204,7 @@ public enum AuditAction {
     REMOTE_SESSION_FOREIGN_AGENT_REFUSE("remote_session.foreign_agent.refuse", "Remote session refused: wrong device",
             REFUSAL, REMOTE_SESSION),
     REMOTE_SESSION_RELAY_REFUSE("remote_session.relay.refuse", "Remote desktop connection refused",
-            REFUSAL, REMOTE_SESSION),
+            REFUSAL, REMOTE_ACCESS_REQUEST),
     REMOTE_SESSION_CONSOLE_ACTION_RUN("remote_session.console_action.run", "Remote session control used",
             CHANGE, REMOTE_SESSION),
     REMOTE_SESSION_TICKET_LINK("remote_session.ticket.link", "Tickets linked to remote session",
@@ -603,8 +603,9 @@ public enum AuditAction {
             .toList();
 
     private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
-            BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
-            TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD, INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
+            DEVICE_LIVE_QUERY_RUN, BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW,
+            MESH_FILE_DOWNLOAD, TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD,
+            INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
 
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditAction::getName, AuditAction::getLabel));

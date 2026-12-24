@@ -62,7 +62,10 @@ public class RestProxyService {
         log.info("Received proxy request for tool: {}, method: {}, path: {}", toolId, request.getMethod(), request.getRequestURI());
 
         String toolPath = toolPath(toolId, request.getRequestURI());
-        Map<String, String> policyHeaders = toolProxyPolicies.forTool(toolId).admit(toolId, request.getMethod(), toolPath);
+        String method = request.getMethod();
+        ToolProxyPolicy policy = toolProxyPolicies.forTool(toolId);
+        Map<String, String> policyHeaders = apiAudit.runToolAdmission(toolId, method, toolPath,
+                () -> policy.admit(toolId, method, toolPath), () -> toolRepository.findByKey(toolId));
 
         Optional<IntegratedTool> toolOpt = toolRepository.findByKey(toolId);
 
@@ -109,11 +112,12 @@ public class RestProxyService {
 
         Map<String, String> headers = buildApiRequestHeaders(tool);
         headers.putAll(policyHeaders);
-        String method = request.getMethod();
         if (READ_METHODS.contains(method.toUpperCase(Locale.ROOT))) {
             return proxy(tool, targetUri, method, headers, body);
         }
-        return apiAudit.runToolProxyCall(tool.getId(), method, toolPath, () -> proxy(tool, targetUri, method, headers, body));
+        return apiAudit.runToolProxyCall(tool, method, toolPath, body,
+                path -> proxy(tool, targetUri.resolve(path), HttpGet.METHOD_NAME, headers, null),
+                () -> proxy(tool, targetUri, method, headers, body));
     }
 
     private static String toolPath(String toolId, String requestUri) {

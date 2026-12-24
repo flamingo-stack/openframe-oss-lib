@@ -2,6 +2,7 @@ package com.openframe.gateway.service;
 
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.reactive.repository.tool.ReactiveIntegratedToolRepository;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.CurlLoggingHandler;
 import com.openframe.gateway.tenant.TenantRoutingHeaders;
 import com.openframe.gateway.upstream.ToolUpstreamResolverRegistry;
@@ -25,6 +26,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static com.openframe.core.constants.HttpHeaders.*;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -46,10 +48,13 @@ public class RestProxyService {
             "retry-after",
             "x-fleet-capabilities");
 
+    private static final Set<HttpMethod> READ_METHODS = Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.OPTIONS);
+
     private final ReactiveIntegratedToolRepository toolRepository;
     private final ToolUpstreamResolverRegistry upstreamRegistry;
     private final ToolApiKeyHeadersResolver apiKeyHeadersResolver;
     private final FleetEndpointAllowlist fleetEndpointAllowlist;
+    private final GatewayAudit gatewayAudit;
 
     /**
      * Whether this gateway runs in shared multi-tenant routing mode. When true, a tool lookup with no
@@ -68,9 +73,11 @@ public class RestProxyService {
                                 .just(ResponseEntity.badRequest().body("Tool " + tool.getName() + " is not enabled"));
                     }
 
-                    if (!isProxyEndpointAllowed(toolId, request)) {
-                        return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
-                                .body("Endpoint not permitted for tool: " + toolId));
+                    String toolPath = pathAfterToolPrefix(request, toolId);
+                    if (!isProxyEndpointAllowed(toolId, request, toolPath)) {
+                        ResponseEntity<String> refused = ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                .body("Endpoint not permitted for tool: " + toolId);
+                        return gatewayAudit.recordToolEndpointRefused(tool, request, toolPath).thenReturn(refused);
                     }
 
                     URI targetUri = upstreamRegistry.resolve(toolId).resolveRest(tool, request, "/tools");
@@ -80,7 +87,13 @@ public class RestProxyService {
                     Map<String, String> headers = buildApiRequestHeaders(tool);
                     addFleetTenantHeader(headers, toolId, request);
 
-                    return proxy(tool, targetUri, method, headers, body);
+                    Mono<ResponseEntity<String>> work = proxy(tool, targetUri, method, headers, body);
+                    if (READ_METHODS.contains(method)) {
+                        return work;
+                    }
+                    Function<String, Mono<ResponseEntity<String>>> read = path ->
+                            proxy(tool, targetUri.resolve(path), HttpMethod.GET, headers, null);
+                    return gatewayAudit.runToolProxyCall(tool, request, toolPath, body, read, work);
                 })
                 .onErrorResume(ToolNotFoundException.class, e -> Mono.just(
                         ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage())));
@@ -104,8 +117,7 @@ public class RestProxyService {
      * Whether the browser proxy may forward this request per the endpoint allowlist (see
      * {@link FleetEndpointAllowlist}). Logs a warning when it rejects.
      */
-    private boolean isProxyEndpointAllowed(String toolId, ServerHttpRequest request) {
-        String pathToProxy = pathAfterToolPrefix(request, toolId);
+    private boolean isProxyEndpointAllowed(String toolId, ServerHttpRequest request, String pathToProxy) {
         boolean allowed = fleetEndpointAllowlist.isAllowed(toolId, request.getMethod(), pathToProxy);
         if (!allowed) {
             log.warn("Blocked non-allowlisted endpoint for tool {}: {} {}", toolId, request.getMethod(), pathToProxy);

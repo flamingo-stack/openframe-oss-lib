@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -179,7 +180,7 @@ class WebSocketServiceSecurityDecoratorTest {
         WebSocketServiceSecurityDecorator decorator =
                 new WebSocketServiceSecurityDecorator(defaultService, jwtReader, metrics, props,
                         meshProps, new tools.jackson.databind.ObjectMapper(), mock(RelayAccessWatcher.class),
-                        new RemoteSessionCapProperties(), natsSubjectFilter);
+                        new RemoteSessionCapProperties(), natsSubjectFilter, gatewayAudit());
 
         ServerWebExchange exchange = exchangeWithPath(requestPath);
         when(jwtReader.getSubject(exchange)).thenReturn(Optional.of("agent_x"));

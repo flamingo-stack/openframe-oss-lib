@@ -20,6 +20,7 @@ import reactor.core.publisher.Mono;
 import java.net.URI;
 import java.util.List;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
@@ -52,7 +53,8 @@ class RestProxyServiceResponseRelayTest {
                 toolRepository,
                 registry,
                 mock(ToolApiKeyHeadersResolver.class),
-                new FleetEndpointAllowlist(props)));
+                new FleetEndpointAllowlist(props),
+                gatewayAudit()));
     }
 
     private void upstreamResponds(ClientResponse response) {

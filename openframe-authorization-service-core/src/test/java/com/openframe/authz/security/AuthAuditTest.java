@@ -64,7 +64,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
+import static com.openframe.data.model.audit.AuditConstants.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.support.SsoTestFixtures.tenant;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_ALREADY_LINKED;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_BLOCKED;

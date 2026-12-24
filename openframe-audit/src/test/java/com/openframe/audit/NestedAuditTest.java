@@ -13,6 +13,7 @@ import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditDocumentConverter;
 import com.openframe.data.service.AuditEventProducer;
 import com.openframe.data.service.AuditTenantResolver;
 import org.junit.jupiter.api.BeforeEach;
