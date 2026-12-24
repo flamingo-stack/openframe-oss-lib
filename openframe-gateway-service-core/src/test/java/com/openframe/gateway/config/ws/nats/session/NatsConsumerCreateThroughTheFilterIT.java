@@ -1,12 +1,14 @@
 package com.openframe.gateway.config.ws.nats.session;
 
 import com.openframe.gateway.config.ws.RequestJwtClaimsReader;
+import com.openframe.gateway.config.ws.nats.NatsClientContext;
 import com.openframe.gateway.config.ws.nats.NatsClientContextFactory;
 import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.config.ws.nats.jetstream.ConsumerCreateRequestParser;
 import com.openframe.gateway.config.ws.nats.jetstream.JetStreamApiSubjectParser;
 import com.openframe.gateway.config.ws.nats.jetstream.SubjectPolicyConsumerAuthorizer;
 import com.openframe.gateway.config.ws.nats.policy.NatsSubjectPolicyFactory;
+import com.openframe.gateway.config.ws.nats.protocol.NatsCommandAssembler;
 import com.openframe.gateway.config.ws.nats.protocol.NatsConnectOptionsParser;
 import com.openframe.gateway.config.ws.nats.protocol.NatsControlLineParser;
 import com.openframe.gateway.config.ws.nats.validation.ConnectCredentialsValidator;
@@ -89,8 +91,7 @@ class NatsConsumerCreateThroughTheFilterIT {
         nats = new Socket(NATS.getHost(), NATS.getMappedPort(NATS_PORT));
         nats.setSoTimeout(READ_TIMEOUT_MILLIS);
         prepareStream();
-        WebSocketSession filtered = filterInFrontOfNats().decorate(exchangeOfTheDevice(), clientSession(), PATH,
-                TENANT_ID, Context.empty());
+        WebSocketSession filtered = filterInFrontOfNats(clientSession());
         relay = filtered.receive().subscribe(this::writeToNats);
         errors = filtered.send(Flux.never()).subscribe();
     }
@@ -204,7 +205,7 @@ class NatsConsumerCreateThroughTheFilterIT {
         return session;
     }
 
-    private static NatsSubjectFilter filterInFrontOfNats() {
+    private static WebSocketSession filterInFrontOfNats(WebSocketSession clientSession) {
         ObjectMapper objectMapper = new ObjectMapper();
         NatsSubjectFilterProperties properties = new NatsSubjectFilterProperties();
         properties.setEnabled(true);
@@ -221,8 +222,12 @@ class NatsConsumerCreateThroughTheFilterIT {
                 new JetStreamConsumerAccessValidator(apiSubjects));
         NatsClientContextFactory contexts = new NatsClientContextFactory(new RequestJwtClaimsReader(),
                 new NatsSubjectPolicyFactory(properties, List.of()));
-        return new NatsSubjectFilter(properties, contexts, new NatsControlLineParser(),
-                new NatsCommandValidationService(validators, properties), mock(GatewayTrafficMetrics.class), List.of());
+        NatsClientContext context = contexts.create(exchangeOfTheDevice(), PATH, TENANT_ID, Context.empty());
+        NatsCommandAssembler assembler =
+                new NatsCommandAssembler(new NatsControlLineParser(), properties.getMaxPayloadBytes());
+        NatsRefusalReporter reporter = new NatsRefusalReporter(mock(GatewayTrafficMetrics.class), context);
+        return new NatsSubjectFilteringWebSocketSessionDecorator(clientSession, context, properties, assembler,
+                new NatsCommandValidationService(validators, properties), reporter);
     }
 
     private static MockServerWebExchange exchangeOfTheDevice() {
