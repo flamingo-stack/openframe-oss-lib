@@ -5,6 +5,7 @@ import { type ChatPart, parseStoredParts, storablePartsOf } from '../chat-messag
 import {
   type ChatPlaybookInputsPart,
   type ChatPlaybookStepsPart,
+  commandAbout,
   parsePlaybookInputs,
   parsePlaybookSteps,
   PLAYBOOK_WIRE_LIMITS,
@@ -35,6 +36,14 @@ describe('a playbook command', () => {
   it('is built from the row, with the record after it', () => {
     expect(playbookCommand({ name: 'release-email' })).toBe('/release-email');
     expect(playbookCommand({ name: 'release-email' }, { id: 'v1.9.0' })).toBe('/release-email v1.9.0');
+  });
+
+  it('takes its record the same way through its group, and is unchanged with none', () => {
+    expect(commandAbout('/devices disk-cleanup', 'record://device/d-1')).toBe(
+      '/devices disk-cleanup record://device/d-1',
+    );
+    expect(commandAbout('/devices disk-cleanup')).toBe('/devices disk-cleanup');
+    expect(commandAbout('/devices disk-cleanup', null)).toBe('/devices disk-cleanup');
   });
 
   it('is read back into its name and its whole record', () => {

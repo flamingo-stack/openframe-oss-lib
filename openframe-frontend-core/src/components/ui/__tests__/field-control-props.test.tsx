@@ -32,3 +32,10 @@ it('takes a name of its own where no label is shown', () => {
   render(<Autocomplete aria-label="Record to try" options={[]} value={null} onChange={vi.fn()} />);
   expect(screen.getByRole('textbox', { name: 'Record to try' })).toBeInTheDocument();
 });
+
+it('is named by its own label, with or without an id from its form', () => {
+  const { rerender } = render(<TagsInput label="Tags" value={[]} onChange={vi.fn()} />);
+  expect(screen.getByRole('textbox', { name: 'Tags' })).toBeInTheDocument();
+  rerender(<TagsInput label="Tags" id="post-tags" value={[]} onChange={vi.fn()} />);
+  expect(screen.getByRole('textbox', { name: 'Tags' })).toHaveAttribute('id', 'post-tags');
+});

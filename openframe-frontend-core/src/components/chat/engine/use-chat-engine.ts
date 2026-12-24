@@ -91,6 +91,7 @@ import {
 } from './use-chat-chunk-processor';
 import { useChatThread } from './use-chat-thread';
 import { useDialogCreate } from './use-dialog-create';
+import { useNewDialog } from './use-new-dialog';
 import { useStreamTurns } from './use-stream-turns';
 
 export interface UseChatEngineConfig {
@@ -1595,72 +1596,25 @@ export function useChatEngine(config: UseChatEngineConfig, options: UseChatEngin
     }
   }, [store, dialogKey, dialogId, isStream, stopTurn, cancelUnsentSends]);
 
-  /** A new dialog on a stream: the draft, which the server mints on its first send. Whatever is still streaming belongs
-   *  to the thread being left; a first message goes out in the draft at once, never there. */
-  const startStreamDialog = useCallback(
-    async ({ prompt, playbook }: ChatNewDialogOptions = {}): Promise<void> => {
-      if (isControlled) return;
-      abortStream();
-      store.flush();
-      const draftKey = keyOfDialogRef.current(null);
-      store.restart(draftKey);
-      if (currentDialogIdRef.current !== null) {
-        // Entering the draft clears its thread, unless a send is in it already.
-        if (prompt) heldSendsRef.current.add(DRAFT_DIALOG_KEY);
-        openDialog(null);
-        currentDialogIdRef.current = null;
-        dialogKeyRef.current = draftKey;
-      }
-      if (prompt) await sendTurn(prompt, playbook ? { playbook } : undefined);
-    },
-    [isControlled, abortStream, store, openDialog, sendTurn],
-  );
-
-  const clearMessages = useCallback(() => {
-    if (isStream && !isControlled) void startStreamDialog();
-    else store.mutate(dialogKey, r => r.clearThread());
-  }, [store, dialogKey, isStream, isControlled, startStreamDialog]);
+  const { clearMessages, startNewDialog } = useNewDialog({
+    isStream,
+    isControlled,
+    isCreating: isCreatingDialog,
+    store,
+    dialogKey,
+    currentDialogIdRef,
+    dialogKeyRef,
+    keyOf: useCallback((id: string | null) => keyOfDialogRef.current(id), []),
+    history: useCallback(() => portsRef.current.history, []),
+    holdDraft: useCallback(() => void heldSendsRef.current.add(DRAFT_DIALOG_KEY), []),
+    openDialog,
+    createAndOpen: createAndOpenDialog,
+    abortStream,
+    sendTurn,
+    publishInto,
+  });
 
   const selectDialog = openDialog;
-
-  /**
-   * A new dialog: created and opened, named when the app names it (renamed once it exists, so the list never shows it as
-   * a new chat), and sent its first message when a launcher gives one. With no options and nothing to create one with,
-   * it is the draft: no dialog open, the next send creates it. On a stream every new dialog is that draft, and null is
-   * the answer: the server names it once the first send is under way.
-   */
-  const startNewDialog = useCallback(
-    async (start: ChatNewDialogOptions = {}): Promise<string | null> => {
-      if (isStream) {
-        await startStreamDialog(start);
-        return null;
-      }
-      if (isCreatingDialog) return null;
-      const { history: backend } = portsRef.current;
-      if (!backend.createDialog) return null;
-      const { prompt, playbook } = start;
-      if (!prompt && !start.title && !start.intent) {
-        openDialog(null);
-        return null;
-      }
-      const newId = await createAndOpenDialog(start);
-      if (!newId) return null;
-      if (start.title && backend.renameDialog) {
-        try {
-          await backend.renameDialog(newId, start.title);
-        } catch (err) {
-          console.error('[useChatEngine] naming the new dialog failed:', err);
-        }
-      }
-      if (prompt) {
-        const newKey = keyOfDialogRef.current(newId);
-        const userRowId = store.pushOptimisticSend(newKey, prompt, { playbookCommand: playbook?.ref });
-        await publishInto(newKey, newId, prompt, { hidden: false, ...(playbook ? { playbook } : {}) }, userRowId);
-      }
-      return newId;
-    },
-    [isStream, startStreamDialog, isCreatingDialog, openDialog, createAndOpenDialog, publishInto, store],
-  );
 
   const loadMoreMessages = useCallback(async (): Promise<void> => {
     if (!dialogId || !messagesNextCursor) return;

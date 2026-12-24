@@ -15,6 +15,7 @@ import {
   type ChatPlaybookField,
   type ChatPlaybookInputsPart,
   type ChatPlaybookOption,
+  commandAbout,
   PLAYBOOK_RECORD_FIELD,
   type PlaybookRequest,
 } from '../../chat-protocol/playbook';
@@ -60,7 +61,7 @@ export function playbookStartOf(
       ...answered.map(({ field, chosen }) => `${field.question} ${chosen.map(inWords).join(PICKS_SEPARATOR)}`),
     ].join('\n'),
     request: {
-      ref: record ? `${data.ref} ${record}` : data.ref,
+      ref: commandAbout(data.ref, record),
       ...(data.start ? { start: data.start } : {}),
       ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
     },

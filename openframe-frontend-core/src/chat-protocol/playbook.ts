@@ -19,13 +19,16 @@ export interface PlaybookCommandRecord {
   id: string;
 }
 
+/** A command's address with the record it is about after it: `/name <record>`, or `/group name <record>`. */
+export const commandAbout = (command: string, record?: string | null): string =>
+  record ? `${command} ${record}`.trim() : command;
+
 /**
  * THE `/name` or `/name <record>` string. The name is the playbook's own, read from its row, so no command is spelled
  * in code. A playbook with no name belongs to a record and is reached by the command that takes that record.
  */
 export function playbookCommand(playbook: { name: string | null }, record?: PlaybookCommandRecord | null): string {
-  const command = playbook.name ? `/${playbook.name}` : '';
-  return record ? `${command} ${record.id}`.trim() : command;
+  return commandAbout(playbook.name ? `/${playbook.name}` : '', record?.id);
 }
 
 /** The longest a playbook's name may be. */
