@@ -121,7 +121,7 @@ enum AccessChangeLine {
     SECOND_FACTOR_SET_UP(UnifiedEventType.IDENTITY_SECOND_FACTOR_SET_UP,
             change -> "%s set up an authenticator app",
             List.of(AccessChangeRow::accountOwner),
-            AccessChangeRow.NO_DETAILS),
+            AccessChangeRow.SECOND_FACTOR_SET_UP_DETAILS),
     SECOND_FACTOR_RESET(UnifiedEventType.IDENTITY_SECOND_FACTOR_RESET,
             change -> "Reset the authenticator app of %s",
             List.of(AccessChangeRow::accountOwner),
