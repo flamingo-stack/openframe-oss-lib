@@ -18,6 +18,8 @@ public class ClientTicketOwner extends TicketOwner {
     @ToString.Exclude
     private String personId;
 
+    private Boolean signInMissing;
+
     public ClientTicketOwner(String machineId, String organizationId) {
         this.type = TicketOwnerType.CLIENT;
         this.machineId = machineId;
