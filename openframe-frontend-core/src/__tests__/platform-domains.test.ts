@@ -46,6 +46,14 @@ describe('platform-domains — forward resolution (defaults = byte-identical to 
       expect(getPlatformProductionUrl(entry.key)).toBe(entry.defaultUrl);
     }
   });
+  it('reads the env override of every platform (a registry row whose variable is never read ignores it in silence)', async () => {
+    for (const { envVar } of PLATFORM_DOMAINS) vi.stubEnv(envVar, `${envVar.toLowerCase().replace(/_/g, '-')}.test`);
+    vi.resetModules();
+    const fresh = await import('@/platform-domains');
+    for (const entry of PLATFORM_DOMAINS) {
+      expect(fresh.getPlatformProductionUrl(entry.key)).toBe(`https://${process.env[entry.envVar]}`);
+    }
+  });
   it('falls back to flamingo.run for an unknown key (old default case)', () => {
     expect(getPlatformProductionUrl('not-a-platform')).toBe('https://www.flamingo.run');
   });
