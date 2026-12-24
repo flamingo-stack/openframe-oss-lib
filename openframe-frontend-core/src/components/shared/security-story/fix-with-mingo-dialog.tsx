@@ -36,7 +36,7 @@ export const FIX_APP_OPEN_WAIT_MS = 2500;
 export interface FixWithMingoDialogProps {
   open: boolean;
   onClose: () => void;
-  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'> &
+  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'providerMessage'> &
     Partial<Pick<SecurityStory, 'fixDisruption'>>;
   /** The host's price line ("Free for 30 days, then …"); left out when the host states none. */
   priceLine?: string | null;
