@@ -42,7 +42,9 @@ class AccessChangeRow {
     static final List<String> SUSPENSION_DETAILS = List.of(FIELD_REASON, "cause", "expectedBackOn");
     static final List<String> SESSION_DETAILS = List.of(FIELD_SESSION_ID, FIELD_MACHINE_ID, FIELD_DEVICE_NAME);
     static final List<String> SIGN_UP_DETAILS = List.of(FIELD_MACHINE_ID, "newProfile");
-    static final List<String> SIGN_IN_SETTING_DETAILS = List.of("setting", "oldValue", "newValue", FIELD_REASON);
+    static final List<String> SIGN_IN_SETTING_DETAILS = List.of("setting", "oldValue", "newValue", "oldSource",
+            "newSource", FIELD_REASON);
+    static final List<String> SECOND_FACTOR_SET_UP_DETAILS = List.of("replaced");
     static final List<String> NO_DETAILS = List.of();
 
     private final JsonNode after;
