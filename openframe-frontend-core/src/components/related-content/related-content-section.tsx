@@ -80,11 +80,11 @@ import { useLoadingScope } from '../ui/loading-scope';
 // consumer, and re-exported below so the subpath barrel is unchanged.
 import {
   RELATED_CARD_REGISTRY,
-  rowString,
   type CardLinkAnchorProps,
   type CardSize,
   type RelatedCardRegistryEntry,
 } from './card-registry';
+import { rowString } from './row-reading';
 
 /** Render-prop component injection for the navigation decision — keeps hook
  *  calls legal (hooks live INSIDE the injected component; `CardForType`

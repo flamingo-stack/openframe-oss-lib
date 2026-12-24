@@ -69,6 +69,9 @@ import type { OnboardingGuide } from '../chat/types/entities/onboarding-guide';
 import type { BaseProgramItem, ProgramHost, ProgramMedia } from '../chat/types/entities/program-types';
 import type { RoadmapItem } from '../chat/types/entities/roadmap-item';
 import { ProductReleaseCard } from '../shared/product-release/product-release-card';
+import { SecurityStoryCard } from '../shared/security-story/security-story-card';
+import { arrayOf, asRecord, numOrNull, rowString, str, stringList, strOrNull } from './row-reading';
+import { decodeSecurityStoryRow } from './security-story-row';
 
 export type CardSize = 'lg' | 'default' | 'sm';
 
@@ -82,54 +85,6 @@ export interface CardLinkAnchorProps {
    *  Referer for cross-domain attribution); `noreferrer` for third parties. */
   rel?: 'noopener' | 'noopener noreferrer';
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
-}
-
-// =============================================================================
-// Row reading — the ONE place a runtime row is inspected.
-// =============================================================================
-
-/**
- * View an unvalidated row as a keyed bag. This claims nothing about the row's
- * SHAPE — every read below still checks the value's type — it only says "this
- * is an object I may look keys up on". A non-object row (null, a string, a
- * number) collapses to `{}`, so every decoder degrades to its defaults instead
- * of throwing.
- */
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-/** A STRING field, or `undefined` when missing or wrong-typed. */
-export function rowString(row: unknown, key: string): string | undefined {
-  const value = asRecord(row)[key];
-  return typeof value === 'string' ? value : undefined;
-}
-
-function str(row: Record<string, unknown>, key: string): string {
-  const value = row[key];
-  return typeof value === 'string' ? value : '';
-}
-
-function strOrNull(row: Record<string, unknown>, key: string): string | null {
-  const value = row[key];
-  return typeof value === 'string' ? value : null;
-}
-
-function numOrNull(row: Record<string, unknown>, key: string): number | null {
-  const value = row[key];
-  return typeof value === 'number' ? value : null;
-}
-
-/** `Array.isArray` narrows `unknown` to `any[]`; annotating the result keeps
- *  the elements `unknown` so nothing downstream inherits `any`. Same guard the
- *  shared `extractItems` normalizer uses. */
-function arrayOf(value: unknown): unknown[] {
-  const list: unknown[] = Array.isArray(value) ? value : [];
-  return list;
-}
-
-function stringList(value: unknown): string[] {
-  return arrayOf(value).filter((entry): entry is string => typeof entry === 'string');
 }
 
 // =============================================================================
@@ -825,6 +780,13 @@ export const RELATED_CARD_REGISTRY: Record<string, RelatedCardRegistryEntry> = {
         anchorProps={ctx.linkProps ?? (ctx.href ? { href: ctx.href, ...ctx.anchorAttrs } : undefined)}
       />
     ),
+  }),
+
+  /** THE story card, as every story list draws it. It links itself (`useContentCardLink`), by the row's own address. */
+  security_advisory: cardEntry({
+    skeleton: () => <SecurityStoryCard loading className="h-full" />,
+    decode: decodeSecurityStoryRow,
+    render: story => <SecurityStoryCard story={story} className="h-full" />,
   }),
 
   roadmap_item: roadmapEntry('roadmap_item'),

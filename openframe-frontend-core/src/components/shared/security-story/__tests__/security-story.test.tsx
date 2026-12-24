@@ -2,8 +2,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordHref } from '../../../../chat-protocol/record-link';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { currentPageRecord } from '../../../../contexts/page-record';
 import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
+import { type ComposeContentUrl, makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
@@ -14,9 +16,8 @@ import { fillStoryLink, providerMailto, storyTryFreeUrl } from '../security-stor
 import { STORY } from './fixtures';
 
 const HOST = { downloadUrl: 'https://f.test/download', sourceTag: 'site-a' };
-/** The story's byline: the paragraph that opens "Fact checked by". */
-const bylineText = (_: string, el: Element | null) =>
-  el?.tagName === 'P' && !!el.textContent?.startsWith('Fact checked by');
+/** The story's byline: the paragraph that opens "Edited by". */
+const bylineText = (_: string, el: Element | null) => el?.tagName === 'P' && !!el.textContent?.startsWith('Edited by');
 
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
@@ -40,16 +41,18 @@ describe('SecurityStoryCard', () => {
     expect(within(link).queryByText(/Fix with OpenFrame/)).not.toBeInTheDocument();
   });
 
-  it.each(['default', 'large', 'digest'] as const)('names every editor who checked it, on a %s card', size => {
+  it.each(['default', 'large', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
     render(<SecurityStoryCard story={STORY} size={size} />);
-    const checkers = screen.getByRole('group', { name: 'Fact checked by: Ada Lovelace, Security editor, Lin Chen' });
+    const checkers = screen.getByRole('group', {
+      name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen',
+    });
     expect(within(checkers).getByTitle('Ada Lovelace, Security editor')).toBeInTheDocument();
     expect(within(checkers).getByTitle('Lin Chen')).toBeInTheDocument();
   });
 
   it('draws no checkers when the host names none', () => {
     render(<SecurityStoryCard story={{ ...STORY, checkers: undefined }} />);
-    expect(screen.queryByRole('group', { name: /Fact checked by/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /checked by/i })).not.toBeInTheDocument();
   });
 
   it('draws its own skeleton, with no link and no invented words, while loading', () => {
@@ -169,10 +172,65 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
   });
 
-  it('names the checkers without a link on a host that has no pages of theirs', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, checkerPages: false }} />);
-    expect(screen.getAllByText(/Ada Lovelace/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: 'Ada Lovelace' })).not.toBeInTheDocument();
+  /** The story inside a host: its composer says where a record opens, its navigation opens it. */
+  const inHost = (composeContentUrl: ComposeContentUrl) => {
+    const navigate = vi.fn(() => true);
+    const openExternal = vi.fn();
+    const runtime = {
+      endpoints: {},
+      source: 'site-a',
+      navigation: { mode: 'host', navigate, openExternal },
+      composeContentUrl,
+    } as unknown as ChatRuntime;
+    render(
+      <ChatRuntimeContext.Provider value={runtime}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </ChatRuntimeContext.Provider>,
+    );
+    // The byline and the timeline.
+    const links = screen.getAllByRole('link', { name: 'Ada Lovelace' });
+    expect(links).toHaveLength(2);
+    return { links, navigate, openExternal };
+  };
+
+  it("opens a person's page in place on a host that has it", () => {
+    const { links, navigate, openExternal } = inHost(({ type, identifier }) => ({
+      href: `/${type}s/${identifier}`,
+      targetPlatform: null,
+    }));
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/authors/ada-lovelace');
+      expect(link).not.toHaveAttribute('target');
+      fireEvent.click(link);
+    }
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/authors/ada-lovelace' }));
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it("opens a person's page on its own site, the host's way, from an app that embeds the story", () => {
+    const { links, navigate, openExternal } = inHost(
+      makeEmbedderComposeContentUrl({
+        contentOrigin: 'https://hub.test',
+        routes: { securityStory: slug => `/in-app/stories?slug=${slug}` },
+      }),
+    );
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', 'https://site-a.test/authors/ada-lovelace');
+      expect(link).toHaveAttribute('target', '_blank');
+      // An app shell drops a plain new-tab link, so the click is the host's to open.
+      expect(fireEvent.click(link)).toBe(false);
+    }
+    expect(openExternal).toHaveBeenCalledTimes(2);
+    expect(openExternal).toHaveBeenCalledWith('https://site-a.test/authors/ada-lovelace');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says "Fact checked by" for everyone when the host does not name an editor', () => {
+    const checkers = (STORY.checkers ?? []).map(({ editor: _editor, ...person }) => person);
+    render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers }} host={HOST} />);
+    expect(screen.getByRole('group', { name: /^Fact checked by: Ada Lovelace/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Edited by/)).not.toBeInTheDocument();
   });
 
   it('opens the window on a site, whose reader may not have the app', () => {
@@ -185,35 +243,38 @@ describe('SecurityStoryDetailPage', () => {
     expect(within(screen.getByRole('dialog')).getByText('Try OpenFrame free')).toBeInTheDocument();
   });
 
-  it('states who fact checked it in a byline under the title, and on its timeline', () => {
+  it('states who edited and who fact checked it in a byline under the title, and on its timeline', () => {
     render(
       <SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, factCheckPolicyHref: '/editorial-guidelines' }} />,
     );
     const byline = screen.getByText(bylineText);
-    expect(byline).toHaveTextContent('Fact checked by Ada Lovelace and Lin Chen · Dec 8, 2026 · How we fact check');
+    expect(byline).toHaveTextContent(
+      'Edited by Ada Lovelace · Fact checked by Lin Chen · Dec 8, 2026 · How we check stories',
+    );
     // Several reviewers: each title is in their face's tooltip, not the line.
     expect(
-      screen.getByRole('group', { name: 'Fact checked by: Ada Lovelace, Security editor, Lin Chen' }),
+      screen.getByRole('group', { name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen' }),
     ).toBeInTheDocument();
     expect(within(byline).getAllByRole('link', { name: 'Ada Lovelace' })[0]).toHaveAttribute(
       'href',
       '/authors/ada-lovelace',
     );
-    expect(within(byline).getByRole('link', { name: 'How we fact check' })).toHaveAttribute(
+    expect(within(byline).getByRole('link', { name: 'How we check stories' })).toHaveAttribute(
       'href',
       '/editorial-guidelines',
     );
     // A name with no page is said, not linked.
     expect(within(byline).queryByRole('link', { name: 'Lin Chen' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('fact checked this story')).toHaveLength(2);
+    expect(screen.getByText('edited this story')).toBeInTheDocument();
+    expect(screen.getByText('fact checked this story')).toBeInTheDocument();
+    // Its page on how stories are checked is also in "How this story was made".
+    expect(screen.getAllByRole('link', { name: 'How we check stories' })).toHaveLength(2);
   });
 
-  it("names a single reviewer's title after their name", () => {
+  it("names a single person's title after their name", () => {
     const [ada] = STORY.checkers ?? [];
     render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers: [ada] }} host={HOST} />);
-    expect(screen.getByText(bylineText)).toHaveTextContent(
-      'Fact checked by Ada Lovelace, Security editor · Dec 8, 2026',
-    );
+    expect(screen.getByText(bylineText)).toHaveTextContent('Edited by Ada Lovelace, Security editor · Dec 8, 2026');
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {
