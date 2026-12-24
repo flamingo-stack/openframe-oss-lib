@@ -88,7 +88,7 @@ class TicketServiceGetTicketsTest {
         ticketService = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(), mock(ApiAudit.class),
-                ticketRequesters);
+                ticketRequesters, mock(SignInMark.class));
     }
 
     @ParameterizedTest

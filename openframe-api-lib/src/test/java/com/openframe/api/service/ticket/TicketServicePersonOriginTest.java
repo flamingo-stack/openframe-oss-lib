@@ -65,6 +65,7 @@ class TicketServicePersonOriginTest {
     @Mock private TicketResolverStamp ticketResolverStamp;
     @Mock private ClientOwnerScopeResolver clientOwnerScopeResolver;
     @Mock private TicketRequesters ticketRequesters;
+    @Mock private SignInMark signInMark;
     @Spy private List<TicketEventListener> listeners = new ArrayList<>();
 
     @InjectMocks private TicketService service;

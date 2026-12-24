@@ -124,6 +124,7 @@ public class TicketService {
     private final List<TicketEventListener> listeners;
     private final ApiAudit apiAudit;
     private final TicketRequesters ticketRequesters;
+    private final SignInMark signInMark;
 
     public CountedGenericQueryResult<Ticket> getTickets(AuthPrincipal principal,
                                                         TicketFilterInput filter,
@@ -764,6 +765,7 @@ public class TicketService {
         String organizationId = device.getOrganizationId();
         String personId = principal.getPersonId();
         ClientTicketOwner owner = new ClientTicketOwner(deviceMachineId, organizationId, personId);
+        markIfSignInIsMissing(owner);
         populateOwnerOrigin(ticket, owner, device);
     }
 
@@ -775,9 +777,11 @@ public class TicketService {
         String chatMachineId = chatOwner.getMachineId();
         String chatOrganizationId = chatOwner.getOrganizationId();
         String chatPersonId = chatOwner.getPersonId();
+        Boolean chatSignInMissing = chatOwner.getSignInMissing();
         Machine device = existingDevice(chatMachineId).orElse(null);
         if (device == null) {
             ClientTicketOwner storedOwner = new ClientTicketOwner(chatMachineId, chatOrganizationId, chatPersonId);
+            storedOwner.setSignInMissing(chatSignInMissing);
             populateOwnerOrigin(ticket, storedOwner);
             log.debug("Device {} of the chat no longer exists, the ticket keeps the stored owner", chatMachineId);
             return;
@@ -785,7 +789,15 @@ public class TicketService {
         String deviceMachineId = device.getMachineId();
         String organizationId = chatOrganizationId == null ? device.getOrganizationId() : chatOrganizationId;
         ClientTicketOwner owner = new ClientTicketOwner(deviceMachineId, organizationId, chatPersonId);
+        owner.setSignInMissing(chatSignInMissing);
         populateOwnerOrigin(ticket, owner, device);
+    }
+
+    private void markIfSignInIsMissing(ClientTicketOwner owner) {
+        String organizationId = owner.getOrganizationId();
+        if (owner.getPersonId() == null && signInMark.isDueAt(organizationId)) {
+            owner.setSignInMissing(true);
+        }
     }
 
     private void populateOwnerOrigin(Ticket ticket, ClientTicketOwner owner, Machine device) {
