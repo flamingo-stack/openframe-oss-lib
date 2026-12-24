@@ -63,13 +63,8 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   cveBasePath?: string;
   /** The address of a CVE's page on a host whose pages are not `<base>/<CVE id>`; wins over `cveBasePath`. */
   cveHref?: (cveId: string) => string;
-  /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the story's byline. */
+  /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the byline and "How this story was made". */
   factCheckPolicyHref?: string;
-  /**
-   * Whether the pages of the people who checked a story, whose addresses the story states, are on this host. Default
-   * true; without them (`false`, an embedding app) their names are plain text.
-   */
-  checkerPages?: boolean;
 };
 
 /** The words of a story's page that depend on who reads it. */
