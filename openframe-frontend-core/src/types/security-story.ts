@@ -374,6 +374,11 @@ export interface SecurityStoryCveEpss {
  */
 export interface SecurityStoryCve {
   cveId: string;
+  /**
+   * The short product name an editor gave this CVE ("VMware Workstation and Fusion"), for one whose stories are about
+   * several products. Absent or null: the page takes it from the stories (`cveSoftware`).
+   */
+  productName?: string | null;
   /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
   listings: SecurityStoryCveListing[];
   /** The published stories that cite it, as every story list orders them, one page. */

@@ -126,11 +126,12 @@ const CVE_PAGE: SecurityStoryCve = {
 };
 
 describe('a CVE page in words', () => {
-  it('names the software and says what it means for a business when a list names it', () => {
-    expect(cveSoftware(CVE_PAGE)).toBe('Microsoft SharePoint');
-    expect(cvePageTitle(CVE_PAGE)).toBe('CVE-2025-53770 in Microsoft SharePoint: what it means for your business');
+  it("names the software as the CVE's story does, before the exploited-flaws list's official name", () => {
+    expect(cveSoftware(CVE_PAGE)).toBe('SharePoint Server');
+    expect(cveSoftware({ ...CVE_PAGE, stories: [] })).toBe('Microsoft SharePoint');
+    expect(cvePageTitle(CVE_PAGE)).toBe('CVE-2025-53770 in SharePoint Server: who is affected');
     expect(cvePageSubtitle(CVE_PAGE)).toBe(
-      'A critical security flaw in Microsoft SharePoint that is being used in attacks. Our story says whether it affects you and what to do.',
+      'A critical security flaw in SharePoint Server that is being used in attacks. Our story says whether it affects you and what to do.',
     );
   });
 
@@ -141,7 +142,7 @@ describe('a CVE page in words', () => {
       storyCount: 2,
       stories: [{ ...STORY_FIXTURE, softwareNames: ['GeoServer'] }],
     };
-    expect(cvePageTitle(page)).toBe('CVE-2026-1234 in GeoServer: what it means for your business');
+    expect(cvePageTitle(page)).toBe('CVE-2026-1234 in GeoServer: who is affected');
     expect(cvePageSubtitle(page)).toBe(
       'A security flaw in GeoServer. Our 2 stories say whether it affects you and what to do.',
     );
@@ -154,6 +155,76 @@ describe('a CVE page in words', () => {
     expect(cvePageSubtitle({ listings: [], storyCount: 1 })).toBe(
       'A security flaw. Our story says whether it affects you and what to do.',
     );
+  });
+});
+
+describe('the name of a CVE whose story is about several products', () => {
+  const affected = (...products: string[]) => ({
+    ...RECORD,
+    affected: products.map(product => ({ vendor: 'VMware', product, ranges: [], versions: [] })),
+  });
+  const VMWARE = {
+    cveId: 'CVE-2026-149557',
+    listings: [],
+    stories: [
+      {
+        ...STORY_FIXTURE,
+        softwareNames: ['VMware ESX', 'VMware vCenter', 'VMware Workstation', 'VMware Fusion', 'VMware Remote Console'],
+      },
+    ],
+  };
+
+  it('names only the products its own record lists, their maker once', () => {
+    expect(cveSoftware({ ...VMWARE, record: affected('VMware Fusion', 'VMware Workstation') })).toBe(
+      'VMware Workstation and Fusion',
+    );
+    expect(
+      cveSoftware({
+        ...VMWARE,
+        record: affected('VMware Cloud Foundation (ESX)', 'VMware ESX', 'VMware Fusion', 'VMware Workstation'),
+      }),
+    ).toBe('VMware ESX, Workstation and Fusion');
+    expect(cveSoftware({ ...VMWARE, record: affected('VMware vCenter') })).toBe('VMware vCenter');
+  });
+
+  it("reads past a maker the record keeps apart and a product's version", () => {
+    const mitel = {
+      ...VMWARE,
+      stories: [{ ...STORY_FIXTURE, softwareNames: ['Mitel MiCollab', 'Mitel MiVoice Business'] }],
+    };
+    const record = { ...RECORD, affected: [{ vendor: 'Mitel', product: 'MiCollab', ranges: [], versions: [] }] };
+    expect(cveSoftware({ ...mitel, record })).toBe('Mitel MiCollab');
+    const iis = {
+      ...VMWARE,
+      stories: [{ ...STORY_FIXTURE, softwareNames: ['Microsoft IIS', 'Microsoft .NET Framework (ASP.NET)'] }],
+    };
+    const dotnet = {
+      ...RECORD,
+      affected: [{ vendor: 'Microsoft', product: 'Microsoft .NET Framework 4.8', ranges: [], versions: [] }],
+    };
+    expect(cveSoftware({ ...iis, record: dotnet })).toBe('Microsoft .NET Framework (ASP.NET)');
+  });
+
+  it('names no product when nothing says which one the flaw is in', () => {
+    expect(cveSoftware(VMWARE)).toBeNull();
+    expect(cvePageTitle(VMWARE)).toBe('CVE-2026-149557: who is affected');
+  });
+
+  it("uses an editor's name over every other", () => {
+    const named = {
+      ...VMWARE,
+      listings: [LISTING],
+      record: affected('VMware Fusion'),
+      productName: 'VMware Workstation',
+    };
+    expect(cvePageTitle(named)).toBe('CVE-2026-149557 in VMware Workstation: who is affected');
+  });
+
+  it('drops the ending when the title would pass 60 characters', () => {
+    const title = cvePageTitle({ ...VMWARE, productName: 'VMware ESX, Workstation and Fusion' });
+    expect(title).toBe('CVE-2026-149557 in VMware ESX, Workstation and Fusion');
+    // 60 exactly still carries it.
+    expect(cvePageTitle({ ...VMWARE, productName: 'Microsoft .NET Framework' })).toHaveLength(60);
   });
 });
 
