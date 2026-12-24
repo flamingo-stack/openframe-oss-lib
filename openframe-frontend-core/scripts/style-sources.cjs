@@ -2,8 +2,10 @@
  * The files a Next.js app's pages really reach, for Tailwind's `content`.
  *
  *   const { appStyleSources } = require('<package>/style-sources')
- *   content: appStyleSources({ root: __dirname, appDir: 'app', firstPaint: true })   // the page's sheet
- *   content: appStyleSources({ root: __dirname, appDir: 'app' })                     // the full sheet
+ *   get content() { return appStyleSources({ root: __dirname, appDir: 'app', firstPaint: true }) }   // the page's sheet
+ *   get content() { return appStyleSources({ root: __dirname, appDir: 'app' }) }                     // the full sheet
+ *
+ * Always a getter: a bundler loads the config in every CSS worker, and a list computed up front is walked in each.
  *
  * WHY. Tailwind writes one rule for every class name it finds in `content`, and an app that lists
  * this library's whole `dist` gets a rule for every class of every component the library ships:

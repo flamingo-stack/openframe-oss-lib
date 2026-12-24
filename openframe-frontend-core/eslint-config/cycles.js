@@ -22,6 +22,13 @@ import tseslint from 'typescript-eslint';
  *     examines nothing looks exactly like a passing one. Any `eslint.*.mjs`
  *     that adds this layer must spread the base config first.
  *
+ * `disableScc: true` is what keeps the pass short. By default the rule first builds the
+ * strongly connected components of the whole import graph, as a shortcut for an unbounded
+ * search, and it builds them again for nearly every file: 85% of the rule's time here, and
+ * a 23-minute pass over 2,300 files (2026-12-24). The search is already bounded by
+ * `maxDepth`, so the shortcut saves nothing and both ways report the same cycles. This
+ * package itself uses `scripts/check-import-cycles.mjs`, which takes seconds.
+ *
  * Findings, when there are any, are real architecture debt — not lint noise.
  */
 export const cycles = [
@@ -53,7 +60,8 @@ export const cycles = [
       'import/resolver': { typescript: { alwaysTryTypes: true } },
     },
     rules: {
-      'import/no-cycle': ['error', { maxDepth: 3, ignoreExternal: true }],
+      // `disableScc` changes the cost, never the answer: see the note on it above.
+      'import/no-cycle': ['error', { maxDepth: 3, ignoreExternal: true, disableScc: true }],
     },
   },
 ];
