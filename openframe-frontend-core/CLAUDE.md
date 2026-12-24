@@ -257,7 +257,10 @@ import { appStyleSources } from '@flamingo-stack/openframe-frontend-core/style-s
 
 export default {
   presets: [designSystemConfig],
-  content: appStyleSources({ root: __dirname, appDir: 'src/app' }),
+  // A getter: every CSS worker of a build loads this file, and only the one that uses the list should walk the imports.
+  get content() {
+    return appStyleSources({ root: __dirname, appDir: 'src/app' })
+  },
 }
 ```
 
