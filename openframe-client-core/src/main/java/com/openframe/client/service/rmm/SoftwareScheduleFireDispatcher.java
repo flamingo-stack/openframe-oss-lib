@@ -37,12 +37,10 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Component
@@ -155,21 +153,10 @@ public class SoftwareScheduleFireDispatcher {
     private void recordRun(SoftwareSchedule schedule, Instant runAt, SoftwareSchedulePackage pkg, String executionId,
                            List<String> targets) {
         String tenantId = schedule.getTenantId();
-        Instant now = Instant.now();
-        SoftwareActionResult run = actionResultRepository.findByTenantIdAndExecutionId(tenantId, executionId)
-                .orElseGet(() -> newRun(schedule, runAt, pkg, executionId, now));
-        Set<String> machineIds = new LinkedHashSet<>(run.getMachineIds() == null ? List.of() : run.getMachineIds());
-        machineIds.addAll(targets);
-        Set<String> organizationIds = new TreeSet<>(run.getOrganizationIds() == null ? List.of() : run.getOrganizationIds());
-        organizationIds.addAll(MachineOrganizationLookup.distinctOrganizations(
-                machineRepository.findCurrentOrganizationIds(tenantId, targets), targets));
-        run.setMachineIds(new ArrayList<>(machineIds));
-        run.setTotalMachineCount(machineIds.size());
-        run.setOrganizationIds(new ArrayList<>(organizationIds));
-        if (run.getDispatchedAt() == null) {
-            run.setDispatchedAt(now);
-        }
-        actionResultRepository.save(run);
+        List<String> organizationIds = MachineOrganizationLookup.distinctOrganizations(
+                machineRepository.findCurrentOrganizationIds(tenantId, targets), targets);
+        actionResultRepository.addMachines(newRun(schedule, runAt, pkg, executionId, Instant.now()), targets,
+                organizationIds);
     }
 
     private static SoftwareActionResult newRun(SoftwareSchedule schedule, Instant runAt, SoftwareSchedulePackage pkg,

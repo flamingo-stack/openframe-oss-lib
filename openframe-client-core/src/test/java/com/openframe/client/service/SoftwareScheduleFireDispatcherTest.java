@@ -328,12 +328,12 @@ class SoftwareScheduleFireDispatcherTest {
 
         verify(scriptExecutionRepository, never()).saveQueued(any());
         verify(softwareNatsPublisher, never()).publishSoftware(any(), any());
-        verify(actionResultRepository, never()).save(any());
+        verify(actionResultRepository, never()).addMachines(any(), any(), any());
         assertThat(sentRuns.machineIds()).isEmpty();
     }
 
     @Test
-    @DisplayName("a run gets its own Software Actions row: the run's id, time, schedule and devices")
+    @DisplayName("a run adds its devices and customers to its own Software Actions row: the run's id, time and schedule")
     void dispatch_recordsTheRunAsASoftwareAction() {
         givenBrewMacs("m-1", "m-2");
         when(machineRepository.findCurrentOrganizationIds(eq(TENANT), any()))
@@ -341,44 +341,38 @@ class SoftwareScheduleFireDispatcherTest {
 
         dispatcher.dispatch(brewSchedule(), RUN_AT, List.of("m-1", "m-2"));
 
-        ArgumentCaptor<SoftwareActionResult> saved = ArgumentCaptor.forClass(SoftwareActionResult.class);
-        verify(actionResultRepository).save(saved.capture());
-        SoftwareActionResult run = saved.getValue();
+        ArgumentCaptor<SoftwareActionResult> onInsert = ArgumentCaptor.forClass(SoftwareActionResult.class);
+        verify(actionResultRepository).addMachines(onInsert.capture(), eq(List.of("m-1", "m-2")),
+                eq(List.of("org-a", "org-b")));
+        SoftwareActionResult run = onInsert.getValue();
         String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
         assertThat(run.getId()).isEqualTo(executionId);
+        assertThat(run.getTenantId()).isEqualTo(TENANT);
         assertThat(run.getExecutionId()).isEqualTo(executionId);
         assertThat(run.getScheduleId()).isEqualTo("ss-1");
         assertThat(run.getScheduledAt()).isEqualTo(RUN_AT);
-        assertThat(run.getDispatchedAt()).isNotNull();
         assertThat(run.getMode()).isEqualTo(SoftwareBundleMode.SCHEDULED);
+        assertThat(run.getStatus()).isEqualTo(SoftwareActionStatus.IN_PROGRESS);
         assertThat(run.getAction()).isEqualTo(SoftwareAction.INSTALL);
         assertThat(run.getKind()).isEqualTo(SoftwareActionKind.INSTALL);
+        assertThat(run.getPackageManager()).isEqualTo(PackageManagerType.BREW);
+        assertThat(run.getPackageName()).isEqualTo("slack");
         assertThat(run.getInitiatedBy()).isEqualTo("user-1");
-        assertThat(run.getMachineIds()).containsExactly("m-1", "m-2");
-        assertThat(run.getTotalMachineCount()).isEqualTo(2);
-        assertThat(run.getOrganizationIds()).containsExactly("org-a", "org-b");
+        assertThat(run.getCreatedAt()).isNotNull();
     }
 
     @Test
-    @DisplayName("the first run of a scheduled bundle joins the row the bundle wrote, adding only the devices it lacked")
-    void dispatch_runWithAnExistingRow_addsItsDevicesToIt() {
+    @DisplayName("a run started again records only the devices it has not reached yet")
+    void dispatch_sameRunAgain_recordsOnlyTheNewDevices() {
         givenBrewMacs("m-1", "m-2");
         String executionId = SoftwareExecutionId.forScheduleRun("ss-1", RUN_AT, PackageManagerType.BREW, "slack");
-        SoftwareActionResult written = SoftwareActionResult.builder()
-                .id(executionId).tenantId(TENANT).executionId(executionId).status(SoftwareActionStatus.SCHEDULED)
-                .machineIds(List.of("m-1")).organizationIds(List.of("org-a")).totalMachineCount(1).build();
-        when(actionResultRepository.findByTenantIdAndExecutionId(TENANT, executionId)).thenReturn(Optional.of(written));
-        when(machineRepository.findCurrentOrganizationIds(eq(TENANT), any()))
-                .thenReturn(Map.of("m-1", "org-a", "m-2", "org-b"));
+        when(scriptExecutionRepository.findByTenantIdAndExecutionId(TENANT, executionId))
+                .thenReturn(List.of(ScriptExecution.builder().executionId(executionId).machineId("m-1").build()));
+        when(machineRepository.findCurrentOrganizationIds(eq(TENANT), any())).thenReturn(Map.of("m-2", "org-b"));
 
         dispatcher.dispatch(brewSchedule(), RUN_AT, List.of("m-1", "m-2"));
 
-        verify(actionResultRepository).save(written);
-        assertThat(written.getMachineIds()).containsExactly("m-1", "m-2");
-        assertThat(written.getTotalMachineCount()).isEqualTo(2);
-        assertThat(written.getOrganizationIds()).containsExactly("org-a", "org-b");
-        assertThat(written.getStatus()).isEqualTo(SoftwareActionStatus.SCHEDULED);
-        assertThat(written.getDispatchedAt()).isNotNull();
+        verify(actionResultRepository).addMachines(any(), eq(List.of("m-2")), eq(List.of("org-b")));
     }
 
     private void givenBrewMacs(String... machineIds) {
