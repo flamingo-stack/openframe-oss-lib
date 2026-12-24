@@ -328,29 +328,33 @@ export interface SecurityStoryCveEpss {
 }
 
 /**
- * What an editor wrote for one CVE's page. Each part is empty until it is written, and the page then says what the
- * CVE's records and stories say.
+ * One CVE page's words, finished: the server reads the CVE's records, its stories and what an editor wrote, and says each
+ * part once. A page only draws them.
  */
-export interface SecurityStoryCveText {
-  /** The products an editor picked for this CVE, by their short names; absent or empty: the stories name them. */
-  products?: string[];
-  /** The page's H1 ("CVE-2025-4123 in Grafana"). */
-  heading: string | null;
-  /** The sentence under the H1. */
-  summary: string | null;
-  /** What to do about it, in one line. */
-  fix: string | null;
-  /** What is affected, in the editor's words: it replaces the record's products and versions. */
-  affected: string | null;
-  /** The versions it is fixed in, one a line. */
-  fixedIn: string[];
-  /** Who has nothing to do. */
-  notAffected: string | null;
+export interface SecurityStoryCveWords {
+  /** The page's title for search and link previews, whole: a host adds no site name to it. */
+  title: string;
   /** The page's description for search and link previews. */
-  description: string | null;
-  /** The maker's notice, or the best source found (a URL). */
-  source: string | null;
-  /** When an editor last checked this text against its source; null until one has. */
+  description: string;
+  /** The H1. */
+  heading: string;
+  /** The line under the H1. */
+  lead: string;
+  /** The software the CVE is in; null when nothing names it. */
+  software: string | null;
+  /** Who assigned the CVE, short; null when its record does not say. */
+  assigner: string | null;
+  /** What to do about it, in one line; null until an editor writes it. */
+  fix: string | null;
+  /** What is affected, one line a product; empty when nothing says. */
+  affected: string[];
+  /** The versions it is fixed in, one a line; empty until an editor writes them. */
+  fixedIn: string[];
+  /** Who has nothing to do; null until an editor writes it. */
+  notAffected: string | null;
+  /** The advisories to link, the most useful first. */
+  advisories: SecurityStoryCveReference[];
+  /** When an editor last checked the text against its source; null until one has. */
   lastChecked: string | null;
 }
 
@@ -360,8 +364,7 @@ export interface SecurityStoryCveText {
  */
 export interface SecurityStoryCve {
   cveId: string;
-  /** What an editor wrote for this page. Absent or null: nothing yet, and the page reads from its records. */
-  text?: SecurityStoryCveText | null;
+  words: SecurityStoryCveWords;
   /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
   listings: SecurityStoryCveListing[];
   /** The published stories that cite it, as every story list orders them, one page. */
