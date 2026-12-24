@@ -210,21 +210,63 @@ describe('the name of a CVE whose story is about several products', () => {
     expect(cvePageTitle(VMWARE)).toBe('CVE-2026-149557: who is affected');
   });
 
-  it("uses an editor's name over every other", () => {
-    const named = {
-      ...VMWARE,
-      listings: [LISTING],
-      record: affected('VMware Fusion'),
-      productName: 'VMware Workstation',
-    };
-    expect(cvePageTitle(named)).toBe('CVE-2026-149557 in VMware Workstation: who is affected');
+  /** A CVE whose one story is about these products, all of them in its record. */
+  const about = (...softwareNames: string[]) => ({
+    ...VMWARE,
+    stories: [{ ...STORY_FIXTURE, softwareNames }],
+    record: affected(...softwareNames),
   });
 
   it('drops the ending when the title would pass 60 characters', () => {
-    const title = cvePageTitle({ ...VMWARE, productName: 'VMware ESX, Workstation and Fusion' });
-    expect(title).toBe('CVE-2026-149557 in VMware ESX, Workstation and Fusion');
+    expect(cvePageTitle(about('VMware ESX', 'VMware Workstation', 'VMware Fusion'))).toBe(
+      'CVE-2026-149557 in VMware ESX, Workstation and Fusion',
+    );
     // 60 exactly still carries it.
-    expect(cvePageTitle({ ...VMWARE, productName: 'Microsoft .NET Framework' })).toHaveLength(60);
+    expect(cvePageTitle(about('Microsoft .NET Framework'))).toHaveLength(60);
+  });
+
+  it("finds a product its record names by the words of the story's abbreviation, and titles it by that", () => {
+    const cisco = {
+      ...VMWARE,
+      cveId: 'CVE-2026-131524',
+      stories: [
+        {
+          ...STORY_FIXTURE,
+          softwareNames: ['Cisco Secure Firewall ASA', 'Cisco Secure Firewall Threat Defense (FTD)'],
+        },
+      ],
+      record: {
+        ...RECORD,
+        affected: [
+          'Cisco Secure Firewall Adaptive Security Appliance (ASA) Software',
+          'Cisco Secure Firewall Threat Defense (FTD) Software',
+        ].map(product => ({ vendor: 'Cisco', product, ranges: [], versions: [] })),
+      },
+    };
+    expect(cveSoftware(cisco)).toBe('Cisco Secure Firewall ASA and Threat Defense (FTD)');
+    expect(cvePageTitle(cisco)).toBe('CVE-2026-131524 in Cisco Secure Firewall ASA and FTD');
+  });
+
+  it('says software too long for the title shorter: without brackets, then its first products', () => {
+    expect(cvePageTitle(about('Microsoft .NET Framework (ASP.NET)'))).toBe(
+      'CVE-2026-149557 in Microsoft .NET Framework: who is affected',
+    );
+    expect(cvePageTitle(about('VMware Workstation', 'VMware Fusion', 'VMware Remote Console'))).toBe(
+      'CVE-2026-149557 in VMware Workstation, Fusion and more',
+    );
+    expect(cvePageTitle(about('Mitel MiCollab', 'Mitel MiVoice Business Solution Virtual Instance'))).toBe(
+      'CVE-2026-149557 in Mitel MiCollab and more: who is affected',
+    );
+    // The page itself still names them all.
+    expect(cveSoftware(about('VMware Workstation', 'VMware Fusion', 'VMware Remote Console'))).toBe(
+      'VMware Workstation, Fusion and Remote Console',
+    );
+  });
+
+  it('names no software in the title when even one name is too long', () => {
+    expect(cvePageTitle(about('A product whose own name alone is longer than any title may be'))).toBe(
+      'CVE-2026-149557: who is affected',
+    );
   });
 });
 
