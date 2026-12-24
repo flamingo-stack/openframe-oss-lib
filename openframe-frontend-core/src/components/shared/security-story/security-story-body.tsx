@@ -19,7 +19,6 @@ import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { SecurityStoryHeader } from './security-story-header';
-import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
 import {
@@ -150,14 +149,6 @@ export function SecurityStoryBody({
         <PageSection title={SECURITY_STORY_SECTION_TITLES.software}>
           <div data-loading-optional>
             <StorySoftware software={story.software} />
-          </div>
-        </PageSection>
-      )}
-
-      {!loading && story.helps.length > 0 && (
-        <PageSection title={SECURITY_STORY_SECTION_TITLES.helps}>
-          <div data-loading-optional>
-            <StoryHelps helps={story.helps} />
           </div>
         </PageSection>
       )}
