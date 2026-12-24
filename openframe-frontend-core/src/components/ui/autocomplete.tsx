@@ -2,7 +2,6 @@
 
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
-import { Loader2 } from 'lucide-react';
 import {
   type ChangeEvent,
   type ForwardedRef,
@@ -21,12 +20,12 @@ import {
 import { MEASURE_LAYER_CLASS, useAutoLimitTags } from '../../hooks/ui/use-auto-limit-tags';
 import { useViewportCollisionPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
-import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { TrashIcon } from '../icons-v2-generated/interface/trash-icon';
 import { CheckIcon } from '../icons-v2-generated/signs-and-symbols/check-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
+import { AutocompleteToggle } from './autocomplete-toggle';
 import { Button } from './button';
 import { type FieldControlProps, fieldControlProps } from './field';
 import { FieldWrapper } from './field-wrapper';
@@ -702,7 +701,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
           </div>
 
           {/* Clear / Chevron — pinned right */}
-          <div className="flex shrink-0 items-center gap-1 pr-3">
+          <div className={cn('flex shrink-0 items-center gap-1 self-stretch', !showChevron && 'pr-3')}>
             {showClearAll && (hasValue || inputValue.length > 0) && !disabled && isOpen && (
               <Button
                 variant="transparent"
@@ -714,26 +713,14 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                 <XmarkCircleIcon className="text-ods-text-secondary" />
               </Button>
             )}
-            {loading ? (
-              <Loader2
-                className={cn(
-                  'size-4 animate-spin md:size-6',
-                  isInvalid ? 'text-ods-error' : isOpen ? 'text-ods-accent' : 'text-ods-text-secondary',
-                )}
-              />
-            ) : (
-              showChevron && (
-                <Chevron02DownIcon
-                  className={cn(
-                    'size-4 transition-all duration-200 md:size-6',
-                    'text-ods-text-secondary',
-                    isOpen && 'rotate-180',
-                    isOpen && !isInvalid && 'text-ods-accent',
-                    isInvalid && 'text-ods-error',
-                  )}
-                />
-              )
-            )}
+            <AutocompleteToggle
+              isOpen={isOpen}
+              isInvalid={isInvalid}
+              loading={loading}
+              disabled={disabled}
+              showChevron={showChevron}
+              onClose={() => handleOpenChange(false)}
+            />
           </div>
         </div>
       </PopoverPrimitive.Anchor>
@@ -914,7 +901,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
             ref={hiddenTagsPopupRef}
             items={hiddenTags}
             disabled={disabled}
-            className="left-auto right-0 max-w-full"
+            className="left-auto right-0"
             onRemove={value => {
               const newValue = valueArray.filter(v => v !== value);
               (props as AutocompleteMultipleProps<T>).onChange(newValue);
