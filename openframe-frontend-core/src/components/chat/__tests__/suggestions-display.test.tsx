@@ -40,12 +40,12 @@ describe('SuggestionsDisplay', () => {
     expect(onPick).toHaveBeenLastCalledWith('Why is my laptop slow?', undefined);
   });
 
-  it('says which playbook a chip starts', () => {
+  it('sends the words tapped with the playbook they start, never its instructions', () => {
     const onPick = vi.fn();
     const prompts = [{ label: 'Clean up', prompt: 'Clean my disk', playbook: '/disk-cleanup' }];
     render(<SuggestionsDisplay data={{ groups: [{ label: 'Fix', prompts }] }} onPick={onPick} />);
     fireEvent.click(screen.getByRole('button', { name: 'Clean up' }));
-    expect(onPick).toHaveBeenCalledWith('Clean my disk', { ref: '/disk-cleanup', start: 'chip' });
+    expect(onPick).toHaveBeenCalledWith('Clean up', { ref: '/disk-cleanup', start: 'chip' });
   });
 
   it('falls back to sending in the chat panel', () => {

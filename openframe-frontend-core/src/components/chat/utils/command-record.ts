@@ -9,17 +9,22 @@ import {
   parseRecordHref,
   type RecordLink,
   recordLinkMarkdown,
+  replaceRecordLinks,
 } from '../../../chat-protocol/record-link';
 import type { StatedPageRecord } from '../../../contexts/page-record';
 import type { ChatContextItem } from '../types/context-item.types';
 
-/** A command and the record right after it as a bare address, as the hub writes one for an OpenFrame page (it knows no
- *  name). */
+/** A command and the record at its end as a bare address, as the hub writes one for an OpenFrame page (it knows no
+ *  name): `/disk-cleanup record://…`, or through its group, `/devices disk-cleanup record://…`. */
 function commandWithAddress(text: string): { command: string; record: RecordLink } | null {
-  const read = readPlaybookCommand(text);
-  const address = read?.typed?.trim() ?? '';
-  const record = /\s/.test(address) ? null : parseRecordHref(address);
-  return read && record ? { command: `/${read.name}`, record } : null;
+  const [, command, address] = /^(\S.*?)\s+(\S+)\s*$/s.exec(text) ?? [];
+  const record = command && readPlaybookCommand(command) ? parseRecordHref(address) : null;
+  return record ? { command, record } : null;
+}
+
+/** A command without the record it is about, however it is written: the record is the message's or the page's own. */
+export function commandWithoutRecord(command: string): string {
+  return commandWithAddress(command)?.command ?? replaceRecordLinks(command, () => '').trim();
 }
 
 const sameRecord = (a: RecordLink | null, b: RecordLink | null): boolean =>
@@ -55,11 +60,10 @@ export function nameAnswerRecords(
  * first, so a host that keeps only its first items keeps the record the playbook is filled from.
  */
 export function withCommandRecords(
-  text: string,
+  command: string | undefined,
   attached: ChatContextItem[] | undefined,
 ): ChatContextItem[] | undefined {
-  const command = text.trim();
-  if (!readPlaybookCommand(command)) return attached;
+  if (!command) return attached;
   const record = commandWithAddress(command)?.record;
   const named: ChatContextItem[] = [];
   for (const { type, id, label } of record ? [{ ...record, label: record.id }] : extractRecordLinks(command)) {

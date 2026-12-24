@@ -2,6 +2,10 @@
  * Playbooks on the chat's wire (CU-17tkuw6dcd9): one thing a chat can do, started by a chip, a `/name` command or a
  * command with one record after it, on every host.
  *
+ * Two words, one meaning each, in every name here and in the chat: a PLAYBOOK is what runs, and a (slash) COMMAND is how
+ * one is written and typed (`/name`, `/group name`). So a message has the playbook it started, `metadata.playbookCommand`
+ * is that playbook's command, and the `/` menu lists the commands. Which of them a message started is the server's to say.
+ *
  * A turn says which playbook it starts with `playbook` on the request. The answer may carry two data parts, the AI SDK's
  * app slot: `data-playbook-inputs`, the one form card for what is still missing, and `data-playbook-steps`, the run's
  * progress. Both are stored with the message, so a reload shows the same run. Server-safe: no React, no browser APIs.
@@ -15,13 +19,16 @@ export interface PlaybookCommandRecord {
   id: string;
 }
 
+/** A command's address with the record it is about after it: `/name <record>`, or `/group name <record>`. */
+export const commandAbout = (command: string, record?: string | null): string =>
+  record ? `${command} ${record}`.trim() : command;
+
 /**
  * THE `/name` or `/name <record>` string. The name is the playbook's own, read from its row, so no command is spelled
  * in code. A playbook with no name belongs to a record and is reached by the command that takes that record.
  */
 export function playbookCommand(playbook: { name: string | null }, record?: PlaybookCommandRecord | null): string {
-  const command = playbook.name ? `/${playbook.name}` : '';
-  return record ? `${command} ${record.id}`.trim() : command;
+  return commandAbout(playbook.name ? `/${playbook.name}` : '', record?.id);
 }
 
 /** The longest a playbook's name may be. */
@@ -52,7 +59,7 @@ export const PLAYBOOK_WIRE_LIMITS = { ref: 8000, inputName: 40, answer: 2000, an
 
 /** What a request says about the playbook it starts. The message's text stays what the person sees. */
 export interface PlaybookRequest {
-  /** Its address: `/name`, or `/name <record>`. A one-message playbook's chip sends the message and names it here. */
+  /** Its address, as it is typed: `/name` or `/group name`, then its record. */
   ref: string;
   start?: PlaybookStart;
   /** The record the page shows (`record://<type>/<id>`), hub content only: a command that takes one starts from it. An
@@ -77,14 +84,37 @@ export function playbookStartedByChip(chip: PlaybookChip): PlaybookRequest | und
     : undefined;
 }
 
+/**
+ * THE rule for what a tap on a chip sends, whatever draws it. One that starts a playbook sends the words the person
+ * tapped: the playbook holds its own instructions and is named beside them, so neither they nor its command are ever
+ * written as the person's message. A plain chip sends its prompt, which is all the assistant is told.
+ */
+export function sentByChip(chip: PlaybookChip & { label: string; prompt?: string }): {
+  text: string;
+  playbook?: PlaybookRequest;
+} {
+  const playbook = playbookStartedByChip(chip);
+  return playbook ? { text: chip.label, playbook } : { text: chip.prompt ?? chip.label };
+}
+
+/**
+ * THE rule for the playbook a message starts, whoever sends it: the one named beside it (a tap, a form's answers), else
+ * the command the message itself is. So a typed command is sent, stored and shown exactly as a tapped one.
+ */
+export function playbookOfMessage(text: string, named?: PlaybookRequest): PlaybookRequest | undefined {
+  if (named) return named;
+  const ref = text.trim();
+  return readPlaybookCommand(ref) && ref.length <= PLAYBOOK_WIRE_LIMITS.ref ? { ref } : undefined;
+}
+
 /** A playbook as a list shows it: the same row for a chip, the `/` menu, `find_playbooks` and the follow-ups. */
 export interface PlaybookSummary {
-  /** Its address: `/name`, `/name <record>`. */
+  /** Its address, as it is typed: `/name` or `/group name`, then its record. */
   ref: string;
   title: string;
   subtitle?: string;
-  /** What a tap sends, as the person's words: the message (a playbook that is not a slash command is never sent as its
-   *  `/name`; `ref` rides beside it and starts it). A slash command of more than one message sends its command. */
+  /** What a host that cannot start a playbook sends instead, as the person's words. One that can sends the title, with
+   *  `ref` beside it (`sentByChip`). */
   prompt: string;
   /** The kind of record the command takes after it, in words ("release"); absent when it takes none. */
   recordType?: string;
@@ -141,6 +171,7 @@ export interface ChatPlaybookInputsPart {
   type: 'data-playbook-inputs';
   id?: string;
   data: {
+    /** The playbook's address, as it is typed; without its record while the form asks for one. */
     ref: string;
     title: string;
     fields: ChatPlaybookField[];

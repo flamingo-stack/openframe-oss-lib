@@ -16,6 +16,7 @@ import { SearchIcon } from '../icons-v2-generated/interface/search-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { Button } from './button';
 import { HiddenTagsPopup } from './hidden-tags-popup';
+import { leftUnderBadge } from './left-under-badge';
 import { Tag } from './tag';
 
 // ---------------------------------------------------------------------------
@@ -58,6 +59,12 @@ export interface TagSearchInputProps<T = string> {
   getLimitTagsText?: (more: number) => ReactNode;
   /** Maximum number of visible tags. Set to "auto" for automatic calculation based on available width. Default "auto" */
   limitTags?: number | 'auto';
+  /** The field's accessible name. Without it the name is the placeholder, which changes once there are tags. */
+  'aria-label'?: string;
+  /** Id of the text about the field, such as an error the page draws under it */
+  'aria-describedby'?: string;
+  /** Whether the typed text is refused */
+  'aria-invalid'?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +87,9 @@ export function TagSearchInput<T = string>({
   renderTag,
   getLimitTagsText = (more: number) => `+${more}`,
   limitTags = 'auto',
+  'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
+  'aria-invalid': ariaInvalid,
 }: TagSearchInputProps<T>) {
   const currentPlaceholder = tags.length === 0 ? placeholder : addMorePlaceholder;
 
@@ -118,9 +128,8 @@ export function TagSearchInput<T = string>({
   useIsomorphicLayoutEffect(() => {
     const popup = hiddenTagsPopupRef.current;
     const badge = badgeRef.current;
-    if (!popup || !badge) return;
-    const originLeft = wrapperRef.current?.getBoundingClientRect().left ?? 0;
-    popup.style.left = `${badge.getBoundingClientRect().left - originLeft}px`;
+    const field = wrapperRef.current;
+    if (popup && badge && field) popup.style.left = leftUnderBadge(popup, badge, field);
   });
 
   // ---- Derived state ----
@@ -213,6 +222,9 @@ export function TagSearchInput<T = string>({
             onKeyDown={handleKeyDown}
             placeholder={currentPlaceholder}
             disabled={disabled}
+            aria-label={ariaLabel}
+            aria-describedby={ariaDescribedBy}
+            aria-invalid={ariaInvalid}
             className={cn(
               'min-w-[60px] flex-1 border-none bg-transparent outline-none',
               'text-h4',
