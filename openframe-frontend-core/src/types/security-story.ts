@@ -152,6 +152,8 @@ export interface SecurityStoryEditor {
   avatarUrl: string | null;
   /** Their author page: absolute (the site the stories live on), or a path on the site that shows the story. */
   href: string | null;
+  /** The slug of that page, for a site that composes its own address of it. */
+  slug?: string | null;
   /**
    * The story's editor: the person who edited and approved it ("Edited by"). Everyone else checked its facts ("Fact
    * checked by"), and so did everyone on a story from a host that does not say.
