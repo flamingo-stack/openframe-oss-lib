@@ -38,6 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -75,7 +76,7 @@ class TicketServiceExternalRefTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 new TicketQueryFilterMapper(ticketStalenessResolver, ticketRequesterReader), machineRepository,
                 organizationRepository, userRepository, assignmentService, ticketLifecycleService,
-                ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit, ticketRequesters);
+                ticketResolverStamp, clientOwnerScopeResolver, List.of(), apiAudit, ticketRequesters, mock(SignInMark.class));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
         when(ticketRepository.findByExternalRefSystemAndExternalRefExternalId(any(), any())).thenReturn(Optional.empty());

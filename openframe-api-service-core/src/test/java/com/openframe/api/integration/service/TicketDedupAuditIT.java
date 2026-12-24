@@ -7,6 +7,7 @@ import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
+import com.openframe.api.service.ticket.SignInMark;
 import com.openframe.api.service.ticket.TicketDedupService;
 import com.openframe.api.service.ticket.TicketIdsForFilter;
 import com.openframe.api.service.ticket.TicketLifecycleService;
@@ -172,6 +173,6 @@ class TicketDedupAuditIT {
                 mock(ClientOwnerScopeResolver.class), List.of(), new ApiAudit(audit.runner(), audit.recorder(),
                         mock(IntegratedToolRepository.class), mock(ToolConnectionRepository.class),
                         mock(MachineRepository.class)),
-                mock(TicketRequesters.class));
+                mock(TicketRequesters.class), mock(SignInMark.class));
     }
 }

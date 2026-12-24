@@ -92,7 +92,7 @@ class TicketServiceRequesterTest {
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(),
                 new ApiAudit(auditedMethodRunner, auditRecorder, mock(IntegratedToolRepository.class),
                         mock(ToolConnectionRepository.class), machineRepository),
-                ticketRequesters);
+                ticketRequesters, mock(SignInMark.class));
         ticket = Ticket.builder().id(TICKET_ID).organizationId(CUSTOMER).build();
     }
 

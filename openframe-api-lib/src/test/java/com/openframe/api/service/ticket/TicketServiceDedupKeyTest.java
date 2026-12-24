@@ -72,7 +72,7 @@ class TicketServiceDedupKeyTest {
                 ticketResolverStamp, clientOwnerScopeResolver, List.of(),
                 new ApiAudit(auditedMethodRunner, auditRecorder, mock(IntegratedToolRepository.class),
                         mock(ToolConnectionRepository.class), machineRepository),
-                ticketRequesters);
+                ticketRequesters, mock(SignInMark.class));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
     }
