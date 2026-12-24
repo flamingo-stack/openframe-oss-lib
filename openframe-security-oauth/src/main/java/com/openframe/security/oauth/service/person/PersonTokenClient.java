@@ -76,7 +76,10 @@ public class PersonTokenClient {
     private static final String NEW_PASSWORD = "new_password";
     private static final String ATTEMPT_ID = "attempt_id";
     private static final String CODE = "code";
-    private static final Set<String> NEEDS_SECOND_STEP = Set.of("SECOND_STEP_NEEDED", "SECOND_STEP_SETUP_NEEDED");
+    private static final String SECOND_STEP_NEEDED = "SECOND_STEP_NEEDED";
+    private static final Set<String> NEEDS_SECOND_STEP = Set.of(SECOND_STEP_NEEDED, "SECOND_STEP_SETUP_NEEDED");
+    private static final Set<String> CALLS_WITH_A_PASSWORD_PROOF =
+            Set.of(PASSWORD_CHANGE, CHANGE_START, RECOVERY_CODES_RENEWAL);
     private static final String PASSWORD_REFUSAL_PREFIX = "PASSWORD_";
     private static final String ERROR = "error";
     private static final String ERROR_DESCRIPTION = "error_description";
@@ -373,7 +376,7 @@ public class PersonTokenClient {
         if (isPasswordRefusal(code)) {
             return new PersonAuthRefusedException(HttpStatus.BAD_REQUEST, code);
         }
-        if (NEEDS_SECOND_STEP.contains(code)) {
+        if (NEEDS_SECOND_STEP.contains(code) && !isCodeAskedInTheWindow(operation, code)) {
             return secondStepNeeded(operation, device, code, refusal);
         }
         if (!TOO_MANY_ATTEMPTS.equals(code)) {
@@ -381,6 +384,10 @@ public class PersonTokenClient {
         }
         String description = refusal.path(ERROR_DESCRIPTION).asString(NO_TEXT);
         return tooManyAttempts(description);
+    }
+
+    private static boolean isCodeAskedInTheWindow(String operation, String code) {
+        return SECOND_STEP_NEEDED.equals(code) && CALLS_WITH_A_PASSWORD_PROOF.contains(operation);
     }
 
     private static PersonAuthRefusedException secondStepNeeded(String operation, CheckedDevice device, String code,
