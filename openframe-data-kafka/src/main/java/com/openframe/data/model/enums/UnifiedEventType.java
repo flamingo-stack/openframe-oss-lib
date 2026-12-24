@@ -230,6 +230,7 @@ public enum UnifiedEventType {
     IDENTITY_SIGN_IN_SETTING_CHANGED(Severity.INFO, "Sign-in rule changed"),
     IDENTITY_SECOND_FACTOR_TURNED_OFF(Severity.WARNING, "Second step turned off"),
     IDENTITY_CLIENT_ACCOUNT_DELETED(Severity.INFO, "Client account removed"),
+    IDENTITY_CLIENT_SETUP_REMINDER_SENT(Severity.INFO, "Setup reminder sent"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

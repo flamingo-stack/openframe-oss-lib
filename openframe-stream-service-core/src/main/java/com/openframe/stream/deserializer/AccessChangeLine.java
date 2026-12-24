@@ -149,6 +149,10 @@ enum AccessChangeLine {
     CLIENT_ACCOUNT_DELETED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_DELETED,
             change -> "Removed the account of %s",
             List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_SETUP_REMINDER_SENT(UnifiedEventType.IDENTITY_CLIENT_SETUP_REMINDER_SENT,
+            change -> "Sent %s a reminder to finish setting up their account",
+            List.of(AccessChangeRow::accountOwner),
             AccessChangeRow.NO_DETAILS);
 
     private static final Map<String, AccessChangeLine> BY_ACTION = Arrays.stream(values())
