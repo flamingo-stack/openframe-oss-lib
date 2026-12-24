@@ -336,11 +336,43 @@ export interface SecurityStoryCveEpss {
 }
 
 /**
+ * One CVE page's words, finished: the server reads the CVE's records, its stories and what an editor wrote, and says each
+ * part once. A page only draws them.
+ */
+export interface SecurityStoryCveWords {
+  /** The page's title for search and link previews, whole: a host adds no site name to it. */
+  title: string;
+  /** The page's description for search and link previews. */
+  description: string;
+  /** The H1. */
+  heading: string;
+  /** The line under the H1. */
+  lead: string;
+  /** The software the CVE is in; null when nothing names it. */
+  software: string | null;
+  /** Who assigned the CVE, short; null when its record does not say. */
+  assigner: string | null;
+  /** What to do about it, in one line; null until an editor writes it. */
+  fix: string | null;
+  /** What is affected, one line a product; empty when nothing says. */
+  affected: string[];
+  /** The versions it is fixed in, one a line; empty until an editor writes them. */
+  fixedIn: string[];
+  /** Who has nothing to do; null until an editor writes it. */
+  notAffected: string | null;
+  /** The advisories to link, the most useful first. */
+  advisories: SecurityStoryCveReference[];
+  /** When an editor last checked the text against its source; null until one has. */
+  lastChecked: string | null;
+}
+
+/**
  * A CVE's page (`GET <stories endpoint>/cves/<CVE id>`): what the exploited-flaws lists say about it and the published
  * stories that cite it. A CVE no published story cites has no page.
  */
 export interface SecurityStoryCve {
   cveId: string;
+  words: SecurityStoryCveWords;
   /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
   listings: SecurityStoryCveListing[];
   /** The published stories that cite it, as every story list orders them, one page. */

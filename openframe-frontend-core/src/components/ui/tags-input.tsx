@@ -4,13 +4,12 @@ import { X, Plus } from 'lucide-react';
 import { type KeyboardEvent, useId, useState } from 'react';
 import { cn } from '../../utils/cn';
 import { InteractiveSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
-import { Badge, badgeVariants } from './badge';
+import { Badge } from './badge';
 import { Button } from './button';
 import { type FieldControlProps, fieldControlProps } from './field';
 import { Input } from './input';
 import { Label } from './label';
 import { useLoadingScope } from './loading-scope';
-import { SKELETON_SURFACE_CLASS } from './skeleton-surface';
 
 /** The field's layout (label, the input with its Add button, the tags, the count), shared with its loading form. */
 export const TAGS_INPUT_CLASS = 'space-y-2';
@@ -18,9 +17,6 @@ export const TAGS_INPUT_CLASS = 'space-y-2';
 export const TAGS_INPUT_ROW_CLASS = 'flex items-center gap-2';
 /** Shrinks in a narrow column, so the Add button stays inside the form. */
 const TAGS_INPUT_FIELD_CLASS = 'min-w-0 flex-1';
-/** The tags under the input, and one tag's box. */
-const TAGS_CLASS = 'flex flex-wrap gap-2';
-const TAG_CLASS = 'flex items-center gap-1 py-1 pl-2 pr-1';
 const ADD_LABEL = 'Add';
 
 function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: boolean }) {
@@ -34,6 +30,42 @@ function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: bool
     >
       {ADD_LABEL}
     </Button>
+  );
+}
+
+/** The tags under the input, loading and loaded: each is the shared badge, which keeps a known tag's room while it is read. */
+function Tags({
+  value,
+  onRemove,
+  disabled,
+  badgeClassName,
+  loading,
+}: { onRemove?: (tag: string) => void } & Pick<TagsInputProps, 'value' | 'disabled' | 'badgeClassName' | 'loading'>) {
+  if (value.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {value.map(tag => (
+        <Badge
+          key={tag}
+          loading={loading}
+          holdsContent
+          className={cn('flex items-center gap-1 py-1 pl-2 pr-1', badgeClassName)}
+        >
+          {tag}
+          {!disabled && (
+            <Button
+              variant="transparent"
+              size="icon-inline"
+              type="button"
+              onClick={() => onRemove?.(tag)}
+              aria-label={`Remove ${tag} tag`}
+            >
+              <X />
+            </Button>
+          )}
+        </Badge>
+      ))}
+    </div>
   );
 }
 
@@ -61,6 +93,7 @@ export function TagsInput(props: TagsInputProps) {
         label={props.label}
         maxTags={props.maxTags}
         className={props.className}
+        badgeClassName={props.badgeClassName}
       />
     );
   }
@@ -135,26 +168,7 @@ function LoadedTagsInput({
         />
       </div>
 
-      {value.length > 0 && (
-        <div className={TAGS_CLASS}>
-          {value.map(tag => (
-            <Badge key={tag} className={cn(TAG_CLASS, badgeClassName)}>
-              {tag}
-              {!disabled && (
-                <Button
-                  variant="transparent"
-                  size="icon-inline"
-                  type="button"
-                  onClick={() => handleRemoveTag(tag)}
-                  aria-label={`Remove ${tag} tag`}
-                >
-                  <X />
-                </Button>
-              )}
-            </Badge>
-          ))}
-        </div>
-      )}
+      <Tags value={value} onRemove={handleRemoveTag} disabled={disabled} badgeClassName={badgeClassName} />
 
       {maxTags && (
         <p className="text-ods-text-secondary text-h6">
@@ -171,12 +185,13 @@ function LoadedTagsInput({
  * passes them as `value`, and each keeps its own place and width as a skeleton; otherwise none is drawn.
  */
 function TagsInputSkeleton({
-  value,
+  value = [],
   disabled,
   label,
   maxTags,
   className,
-}: Pick<TagsInputProps, 'disabled' | 'label' | 'maxTags' | 'className'> & { value?: string[] }) {
+  badgeClassName,
+}: Pick<TagsInputProps, 'disabled' | 'label' | 'maxTags' | 'className' | 'badgeClassName'> & { value?: string[] }) {
   return (
     <div className={cn(TAGS_INPUT_CLASS, className)}>
       {label && <Label>{label}</Label>}
@@ -184,33 +199,7 @@ function TagsInputSkeleton({
         <InteractiveSkeleton.Input className={TAGS_INPUT_FIELD_CLASS} />
         <AddButton disabled />
       </div>
-      {value && value.length > 0 && (
-        <div className={TAGS_CLASS} aria-hidden="true">
-          {value.map(tag => (
-            <span
-              key={tag}
-              className={cn(
-                badgeVariants({ variant: null }),
-                TAG_CLASS,
-                SKELETON_SURFACE_CLASS,
-                'border-transparent text-transparent',
-              )}
-            >
-              {tag}
-              {!disabled && (
-                <Button
-                  variant="transparent"
-                  size="icon-inline"
-                  type="button"
-                  tabIndex={-1}
-                  className="invisible"
-                  leftIcon={<X />}
-                />
-              )}
-            </span>
-          ))}
-        </div>
-      )}
+      <Tags value={value} disabled={disabled} badgeClassName={badgeClassName} loading />
       {maxTags ? <TextLineSkeleton type="h6" className="w-16" /> : null}
     </div>
   );
