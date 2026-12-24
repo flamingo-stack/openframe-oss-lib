@@ -4,12 +4,13 @@ import { X, Plus } from 'lucide-react';
 import { type KeyboardEvent, useId, useState } from 'react';
 import { cn } from '../../utils/cn';
 import { InteractiveSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
-import { Badge } from './badge';
+import { Badge, badgeVariants } from './badge';
 import { Button } from './button';
 import { type FieldControlProps, fieldControlProps } from './field';
 import { Input } from './input';
 import { Label } from './label';
 import { useLoadingScope } from './loading-scope';
+import { SKELETON_SURFACE_CLASS } from './skeleton-surface';
 
 /** The field's layout (label, the input with its Add button, the tags, the count), shared with its loading form. */
 export const TAGS_INPUT_CLASS = 'space-y-2';
@@ -17,6 +18,9 @@ export const TAGS_INPUT_CLASS = 'space-y-2';
 export const TAGS_INPUT_ROW_CLASS = 'flex items-center gap-2';
 /** Shrinks in a narrow column, so the Add button stays inside the form. */
 const TAGS_INPUT_FIELD_CLASS = 'min-w-0 flex-1';
+/** The tags under the input, and one tag's box. */
+const TAGS_CLASS = 'flex flex-wrap gap-2';
+const TAG_CLASS = 'flex items-center gap-1 py-1 pl-2 pr-1';
 const ADD_LABEL = 'Add';
 
 function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: boolean }) {
@@ -50,7 +54,15 @@ interface TagsInputProps extends FieldControlProps {
 /** A field of tags. ONE switch: while its tags are read (`loading`, or a loading scope) its own loading form. */
 export function TagsInput(props: TagsInputProps) {
   if (useLoadingScope() || props.loading) {
-    return <TagsInputSkeleton label={props.label} maxTags={props.maxTags} className={props.className} />;
+    return (
+      <TagsInputSkeleton
+        value={props.value}
+        disabled={props.disabled}
+        label={props.label}
+        maxTags={props.maxTags}
+        className={props.className}
+      />
+    );
   }
   return <LoadedTagsInput {...props} />;
 }
@@ -124,9 +136,9 @@ function LoadedTagsInput({
       </div>
 
       {value.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className={TAGS_CLASS}>
           {value.map(tag => (
-            <Badge key={tag} className={cn('flex items-center gap-1 py-1 pl-2 pr-1', badgeClassName)}>
+            <Badge key={tag} className={cn(TAG_CLASS, badgeClassName)}>
               {tag}
               {!disabled && (
                 <Button
@@ -155,9 +167,16 @@ function LoadedTagsInput({
 
 /**
  * A `TagsInput` while its tags are read, in the field's own layout: the label and the Add button for real (the button
- * inert), the input's box and the tag count as skeletons. The tags themselves depend on the record and are not drawn.
+ * inert), the input's box and the tag count as skeletons. The tags depend on the record: a host that already knows them
+ * passes them as `value`, and each keeps its own place and width as a skeleton; otherwise none is drawn.
  */
-function TagsInputSkeleton({ label, maxTags, className }: Pick<TagsInputProps, 'label' | 'maxTags' | 'className'>) {
+function TagsInputSkeleton({
+  value,
+  disabled,
+  label,
+  maxTags,
+  className,
+}: Pick<TagsInputProps, 'disabled' | 'label' | 'maxTags' | 'className'> & { value?: string[] }) {
   return (
     <div className={cn(TAGS_INPUT_CLASS, className)}>
       {label && <Label>{label}</Label>}
@@ -165,6 +184,33 @@ function TagsInputSkeleton({ label, maxTags, className }: Pick<TagsInputProps, '
         <InteractiveSkeleton.Input className={TAGS_INPUT_FIELD_CLASS} />
         <AddButton disabled />
       </div>
+      {value && value.length > 0 && (
+        <div className={TAGS_CLASS} aria-hidden="true">
+          {value.map(tag => (
+            <span
+              key={tag}
+              className={cn(
+                badgeVariants({ variant: null }),
+                TAG_CLASS,
+                SKELETON_SURFACE_CLASS,
+                'border-transparent text-transparent',
+              )}
+            >
+              {tag}
+              {!disabled && (
+                <Button
+                  variant="transparent"
+                  size="icon-inline"
+                  type="button"
+                  tabIndex={-1}
+                  className="invisible"
+                  leftIcon={<X />}
+                />
+              )}
+            </span>
+          ))}
+        </div>
+      )}
       {maxTags ? <TextLineSkeleton type="h6" className="w-16" /> : null}
     </div>
   );
