@@ -377,6 +377,13 @@ const config: Config = {
               'secondary-hover': 'var(--ods-flamingo-orange-secondary-hover)',
               'secondary-active': 'var(--ods-flamingo-orange-secondary-action)',
             },
+            violet: {
+              DEFAULT: 'var(--ods-flamingo-violet-base)',
+              hover: 'var(--ods-flamingo-violet-hover)',
+              secondary: 'var(--ods-flamingo-violet-secondary)',
+              'secondary-hover': 'var(--ods-flamingo-violet-secondary-hover)',
+              'secondary-active': 'var(--ods-flamingo-violet-secondary-action)',
+            },
           },
           'open-yellow': {
             DEFAULT: 'var(--ods-open-yellow-base)',
