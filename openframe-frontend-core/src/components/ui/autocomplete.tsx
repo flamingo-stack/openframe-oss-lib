@@ -12,6 +12,7 @@ import {
   type ReactNode,
   forwardRef,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -285,6 +286,9 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
     () => (multiple ? (props.value as T[]) : props.value != null ? [props.value as T] : []),
     [multiple, props.value],
   );
+
+  const ownId = useId();
+  const inputId = props.id ?? ownId;
 
   const [internalInputValue, setInternalInputValue] = useState('');
   const isInputControlled = inputValueProp !== undefined;
@@ -685,6 +689,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                 ref={inputRef}
                 type="text"
                 {...fieldControlProps(props)}
+                id={inputId}
                 value={inputDisplayValue}
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
@@ -894,6 +899,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   return (
     <FieldWrapper
       label={label}
+      htmlFor={inputId}
       labelVariant={labelVariant}
       error={error}
       errorSlot={'error' in props}
