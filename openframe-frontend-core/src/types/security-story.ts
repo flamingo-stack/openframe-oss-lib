@@ -373,6 +373,8 @@ export interface SecurityStoryCveEpss {
  * CVE's records and stories say.
  */
 export interface SecurityStoryCveText {
+  /** The products an editor picked for this CVE, by their short names; absent or empty: the stories name them. */
+  products?: string[];
   /** The page's H1 ("CVE-2025-4123 in Grafana"). */
   heading: string | null;
   /** The sentence under the H1. */
@@ -399,11 +401,6 @@ export interface SecurityStoryCveText {
  */
 export interface SecurityStoryCve {
   cveId: string;
-  /**
-   * The short product name an editor gave this CVE ("VMware Workstation and Fusion"), for one whose stories are about
-   * several products. Absent or null: the page takes it from the stories (`cveSoftware`).
-   */
-  productName?: string | null;
   /** What an editor wrote for this page. Absent or null: nothing yet, and the page reads from its records. */
   text?: SecurityStoryCveText | null;
   /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
