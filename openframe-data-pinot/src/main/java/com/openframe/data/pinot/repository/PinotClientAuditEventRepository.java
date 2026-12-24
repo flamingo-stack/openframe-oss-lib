@@ -99,7 +99,11 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
 
     @Override
     public Optional<AuditEventProjection> findEvent(String tenantId, String id, Instant from) {
-        String query = shownToTenant(tenantId, from, null)
+        return findEvent(auditEventsTable, tenantId, id, from);
+    }
+
+    private Optional<AuditEventProjection> findEvent(String table, String tenantId, String id, Instant from) {
+        String query = shownToTenant(table, tenantId, from, null)
                 .select(LIST_COLUMNS)
                 .select(DETAIL_COLUMNS)
                 .where(isEqual(ID, id))
@@ -110,7 +114,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
 
     @Override
     public Optional<AuditEventProjection> findSignIn(String tenantId, String id, Instant from) {
-        throw new UnsupportedOperationException("findSignIn");
+        return findEvent(signInsTable, tenantId, id, from);
     }
 
     @Override
@@ -130,7 +134,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
 
     @Override
     public Map<String, Integer> countChildren(String tenantId, List<String> parentEventIds, Instant from) {
-        PinotQueryBuilder queryBuilder = shownToTenant(tenantId, from, null)
+        PinotQueryBuilder queryBuilder = shownToTenant(auditEventsTable, tenantId, from, null)
                 .whereIn(PARENT_EVENT_ID, parentEventIds);
         String query = countPerValueQuery(PARENT_EVENT_ID, queryBuilder);
         return executeKeyCountQuery(query);
@@ -138,7 +142,7 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
 
     @Override
     public Map<String, Integer> countFailedInChains(String tenantId, List<String> rootEventIds, Instant from) {
-        PinotQueryBuilder queryBuilder = shownToTenant(tenantId, from, null)
+        PinotQueryBuilder queryBuilder = shownToTenant(auditEventsTable, tenantId, from, null)
                 .whereIn(ROOT_EVENT_ID, rootEventIds)
                 .whereIn(OUTCOME, FAILED_OR_REFUSED);
         String query = countPerValueQuery(ROOT_EVENT_ID, queryBuilder);
@@ -155,14 +159,15 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
                 .build();
     }
 
-    private PinotQueryBuilder shownToTenant(String tenantId, Instant from, Instant to) {
-        return new PinotQueryBuilder(auditEventsTable, tenantId)
+    private PinotQueryBuilder shownToTenant(String table, String tenantId, Instant from, Instant to) {
+        return new PinotQueryBuilder(table, tenantId)
                 .whereTimestampRange(OCCURRED_AT, from, to)
                 .whereNotIn(ACTION, AuditAction.NAMES_HIDDEN_FROM_TENANT);
     }
 
     private PinotQueryBuilder filtered(AuditEventQueryFilter filter) {
-        PinotQueryBuilder queryBuilder = shownToTenant(filter.getTenantId(), filter.getOccurredFrom(),
+        String table = filter.isSignInsOnly() ? signInsTable : auditEventsTable;
+        PinotQueryBuilder queryBuilder = shownToTenant(table, filter.getTenantId(), filter.getOccurredFrom(),
                 filter.getOccurredTo())
                 .whereIn(ACTOR_TYPE, filter.getActorTypes())
                 .whereIn(ACTION, filter.getActions())
