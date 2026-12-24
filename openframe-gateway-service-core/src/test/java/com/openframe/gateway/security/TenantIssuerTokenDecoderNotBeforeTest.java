@@ -1,5 +1,6 @@
 package com.openframe.gateway.security;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.openframe.gateway.security.tenant.IssuerUrlProvider;
@@ -44,8 +45,9 @@ class TenantIssuerTokenDecoderNotBeforeTest {
     @BeforeEach
     void setUp() {
         LoadingCache<String, ReactiveJwtDecoder> issuerDecoders = Caffeine.newBuilder().build(issuer -> signatureDecoder);
+        Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder().build();
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        decoder = new TenantIssuerTokenDecoder(issuerUrlProvider, issuerDecoders, clock);
+        decoder = new TenantIssuerTokenDecoder(issuerUrlProvider, issuerDecoders, unreachableIssuers, clock);
     }
 
     @ParameterizedTest

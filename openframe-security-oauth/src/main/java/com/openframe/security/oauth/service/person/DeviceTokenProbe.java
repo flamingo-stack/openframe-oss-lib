@@ -1,6 +1,7 @@
 package com.openframe.security.oauth.service.person;
 
 import com.openframe.security.oauth.config.ConditionalOnPersonAuth;
+import com.openframe.security.oauth.exception.person.PersonAuthRefusedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -13,6 +14,8 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.Map;
+
+import static com.openframe.security.oauth.exception.person.PersonAuthRefusal.UPSTREAM_UNREACHABLE;
 
 @Slf4j
 @Component
@@ -36,7 +39,7 @@ public class DeviceTokenProbe {
                 .headers(headers -> setProbeHeaders(headers, tenant, deviceToken))
                 .exchangeToMono(response -> readVerdict(response, tenantId))
                 .timeout(PROBE_TIMEOUT)
-                .onErrorResume(failure -> refuseAfterFailure(tenantId, failure));
+                .onErrorMap(failure -> unreachable(tenantId, failure));
     }
 
     private void setProbeHeaders(HttpHeaders headers, PersonAuthTenant tenant, String deviceToken) {
@@ -47,6 +50,9 @@ public class DeviceTokenProbe {
 
     private Mono<Boolean> readVerdict(ClientResponse response, String tenantId) {
         HttpStatusCode status = response.statusCode();
+        if (status.is5xxServerError()) {
+            return response.createError();
+        }
         boolean accepted = status.isSameCodeAs(HttpStatus.OK);
         if (!accepted) {
             log.info("Tenant gateway refused the device token for tenant {} ({})", tenantId, status);
@@ -54,8 +60,8 @@ public class DeviceTokenProbe {
         return response.releaseBody().thenReturn(accepted);
     }
 
-    private Mono<Boolean> refuseAfterFailure(String tenantId, Throwable failure) {
+    private static PersonAuthRefusedException unreachable(String tenantId, Throwable failure) {
         log.warn("Device token probe failed for tenant {}: {}", tenantId, failure.getClass().getSimpleName());
-        return Mono.just(false);
+        return PersonAuthRefusedException.of(UPSTREAM_UNREACHABLE, failure);
     }
 }

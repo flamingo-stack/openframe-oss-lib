@@ -30,6 +30,7 @@ class AuditSignInsPinotTableTest {
     private static final String SIGN_INS_TABLE = "table-config-audit-sign-ins-realtime.json";
     private static final String RETENTION_DAYS = "pinot.tables.audit-sign-ins.retention-days";
     private static final String TOPIC = "devshared.audit.events";
+    private static final String FLUSH_TIME = "realtime.segment.flush.threshold.time";
     private static final String FILTER_THAT_DROPS_EVERYTHING_ELSE = "or(isNull(action), not(regexpLike(action, "
             + "'^(auth[.]login|auth[.]login[.]fail|auth[.]logout|auth[.]session[.]renew)$')))";
     private static final Pattern KEPT_ACTIONS = Pattern.compile("regexpLike\\(action, '([^']+)'\\)");
@@ -52,14 +53,14 @@ class AuditSignInsPinotTableTest {
     }
 
     @Test
-    void table_ofTheSignIns_differsFromTheAuditEventsOnlyInNameRetentionAndFilter() throws IOException {
+    void table_ofTheSignIns_differsFromTheAuditEventsOnlyInNameRetentionFilterAndFlushTime() throws IOException {
         // setup
         ObjectNode auditTable = read(AUDIT_TABLE, environment());
         ObjectNode signInsTable = read(SIGN_INS_TABLE, environment());
 
         // execution
-        String restOfTheAuditTable = withoutNameRetentionAndFilter(auditTable);
-        String restOfTheSignInsTable = withoutNameRetentionAndFilter(signInsTable);
+        String restOfTheAuditTable = withoutNameRetentionFilterAndFlushTime(auditTable);
+        String restOfTheSignInsTable = withoutNameRetentionFilterAndFlushTime(signInsTable);
 
         // verifications
         assertThat(restOfTheSignInsTable).isEqualTo(restOfTheAuditTable);
@@ -80,6 +81,19 @@ class AuditSignInsPinotTableTest {
         assertThat(segments.path("retentionTimeUnit").asString()).isEqualTo("DAYS");
         assertThat(segments.path("retentionTimeValue").asString()).isEqualTo("365");
         assertThat(stream.path("stream.kafka.topic.name").asString()).isEqualTo(TOPIC);
+    }
+
+    @Test
+    void table_ofTheSignIns_closesOneSegmentADay() throws IOException {
+        // setup
+        MockEnvironment environment = environment();
+
+        // execution
+        JsonNode table = read(SIGN_INS_TABLE, environment);
+
+        // verifications
+        JsonNode stream = table.path("tableIndexConfig").path("streamConfigs");
+        assertThat(stream.path(FLUSH_TIME).asString()).isEqualTo("24h");
     }
 
     @Test
@@ -160,10 +174,11 @@ class AuditSignInsPinotTableTest {
                         .containsExactlyInAnyOrder("devices", "logs", "audit_events"));
     }
 
-    private static String withoutNameRetentionAndFilter(ObjectNode table) {
+    private static String withoutNameRetentionFilterAndFlushTime(ObjectNode table) {
         table.remove("tableName");
         ((ObjectNode) table.path("segmentsConfig")).remove("retentionTimeValue");
         ((ObjectNode) table.path("ingestionConfig")).remove("filterConfig");
+        ((ObjectNode) table.path("tableIndexConfig").path("streamConfigs")).remove(FLUSH_TIME);
         return table.toString();
     }
 
