@@ -185,6 +185,7 @@ public enum AuditDetailKey {
     MUTATION("mutation"),
     MUTED_GROUPS("mutedGroups"),
     NAME("name"),
+    NEW_PROFILE("newProfile"),
     NOTE("note"),
     NOTES("notes"),
     NOTE_IDS("noteIds"),
