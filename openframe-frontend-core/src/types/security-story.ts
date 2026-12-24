@@ -146,11 +146,17 @@ export interface SecurityStoryScript {
   example: string | null;
 }
 
-/** An editor who checked a story: their name, picture, author page (null when they have none) and job title. */
+/** A person who worked on a story: their name, picture, author page (null when they have none) and job title. */
 export interface SecurityStoryEditor {
   name: string;
   avatarUrl: string | null;
+  /** Their author page: absolute (the site the stories live on), or a path on the site that shows the story. */
   href: string | null;
+  /**
+   * The story's editor: the person who edited and approved it ("Edited by"). Everyone else checked its facts ("Fact
+   * checked by"), and so did everyone on a story from a host that does not say.
+   */
+  editor?: boolean;
   /** What they do ("Security editor"), said after the name as a byline states a reviewer's credentials. */
   jobTitle?: string | null;
 }

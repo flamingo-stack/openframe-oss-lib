@@ -11,6 +11,7 @@ import {
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
+import { isRelativeHref } from '../../chat/utils/new-tab-rel';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
@@ -54,10 +55,16 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
-  // On a host without the checkers' pages nobody has an address: the byline and the timeline then name them in plain text.
+  // On a host without the people's pages a path opens nothing: the byline and the timeline link absolute addresses only.
   const story =
     host.checkerPages === false
-      ? { ...givenStory, checkers: givenStory.checkers?.map(checker => ({ ...checker, href: null })) }
+      ? {
+          ...givenStory,
+          checkers: givenStory.checkers?.map(checker => ({
+            ...checker,
+            href: checker.href && !isRelativeHref(checker.href) ? checker.href : null,
+          })),
+        }
       : givenStory;
   const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the meta row and the fix card.
@@ -173,7 +180,7 @@ export function SecurityStoryBody({
       {!loading && (!!story.checkedBy || story.changes.length > 0) && (
         <PageSection title="How this story was made">
           <div data-loading-optional>
-            <StoryHistory story={story} />
+            <StoryHistory story={story} policyHref={host.factCheckPolicyHref} />
           </div>
         </PageSection>
       )}
