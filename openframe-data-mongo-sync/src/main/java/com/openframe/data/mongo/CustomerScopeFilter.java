@@ -521,11 +521,15 @@ public final class CustomerScopeFilter {
             Object key = read(entity, rule.linkField());
             if (key != null) {
                 // every customer the record would reach must be inside: its key's and, when it names one, its own
-                boolean namesOwn = read(entity, rule.field()) != null;
-                return isLinkedKey(key) && (!namesOwn || allowsOwn(entity));
+                return isLinkedKey(key) && isOwnInsideWhenNamed(entity);
             }
         }
         return allowsOwn(entity);
+    }
+
+    /** Whether the record's own customer is inside the scope, or the record names none. */
+    private boolean isOwnInsideWhenNamed(Object entity) {
+        return read(entity, rule.field()) == null || allowsOwn(entity);
     }
 
     /** {@link #allows(Object)} on the record's own customer field alone. */
