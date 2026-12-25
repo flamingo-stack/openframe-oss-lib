@@ -51,8 +51,8 @@ import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_SET
 import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_VIEW_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_CONTROL_COMMAND_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_POWER_CHANGE_REQUEST;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_END;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_START;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_BROWSER_END;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static com.openframe.data.document.audit.AuditAction.TOOL_WS_SESSION_START;
@@ -503,7 +503,7 @@ class GatewayAuditTest {
         gatewayAudit.openTunnel(request).recordStart().block();
 
         // verifications
-        assertThat(entry.getValue()).returns(REMOTE_TUNNEL_START, AuditEntry::getAction)
+        assertThat(entry.getValue()).returns(REMOTE_TUNNEL_REQUEST, AuditEntry::getAction)
                 .returns(SUCCESS, AuditEntry::getOutcome).returns("machine-1", AuditEntry::getTargetId)
                 .returns("machine-1", AuditEntry::getDeviceId).returns(null, AuditEntry::getRemoteSessionId);
     }
@@ -543,7 +543,7 @@ class GatewayAuditTest {
                 "relayId", "relay-1",
                 "durationSeconds", 95L,
                 "endReason", "Signed out");
-        assertThat(entry.getValue()).returns(REMOTE_TUNNEL_END, AuditEntry::getAction)
+        assertThat(entry.getValue()).returns(REMOTE_TUNNEL_BROWSER_END, AuditEntry::getAction)
                 .returns(SUCCESS, AuditEntry::getOutcome).returns(details, AuditEntry::getDetails);
     }
 

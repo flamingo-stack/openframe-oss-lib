@@ -49,8 +49,8 @@ import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_SET
 import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_VIEW_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_CONTROL_COMMAND_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_POWER_CHANGE_REQUEST;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_END;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_START;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_BROWSER_END;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static com.openframe.data.document.audit.AuditAction.TOOL_WS_SESSION_START;
@@ -407,7 +407,7 @@ public class GatewayAudit {
         Map<String, Object> details = new HashMap<>();
         details.put(KIND.getKey(), tunnelKind(request));
         details.put(RELAY_ID.getKey(), queryValue(request, "id"));
-        return deviceEntry(REMOTE_TUNNEL_START, device, details).outcome(SUCCESS).build();
+        return deviceEntry(REMOTE_TUNNEL_REQUEST, device, details).outcome(SUCCESS).build();
     }
 
     private static String tunnelKind(ServerHttpRequest request) {
@@ -457,7 +457,7 @@ public class GatewayAudit {
             Map<String, Object> details = new HashMap<>(start.getDetails());
             details.put(DURATION_SECONDS.getKey(), durationSeconds);
             details.put(END_REASON.getKey(), endReason);
-            return start.toBuilder().action(REMOTE_TUNNEL_END).details(details).build();
+            return start.toBuilder().action(REMOTE_TUNNEL_BROWSER_END).details(details).build();
         }
     }
 
