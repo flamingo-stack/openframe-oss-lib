@@ -4,6 +4,7 @@
  * type; the backoffice writes it. Nothing here names a site: what only a host knows comes as props.
  */
 
+import type { TagAssoc } from './blog';
 /** How soon to act. Three levels only (writing rule 5). */
 import type { DisruptionLevel, FixDisruption } from './fix-disruption';
 
@@ -195,6 +196,8 @@ export interface SecurityStory extends SecurityStorySummary {
   stats: { voices: number; outlets: number };
   itDetails: { label: string; value: string }[];
   changes: SecurityStoryChange[];
+  /** Its tags, by name, as its page lists them; left out by a host that keeps none. */
+  tags?: TagAssoc[];
   correctionNote: string | null;
   correctedAt: string | null;
   /** Where the story is drafted from and who checked it, as the page states it. */
@@ -206,6 +209,8 @@ export interface SecurityStoryListResponse {
   count: number;
   /** How many published stories each urgency holds (the list's filter pills); left out by a host that counts none. */
   urgencyCounts?: Partial<Record<SecurityStoryUrgency, number>>;
+  /** The tags the list was asked for, with their names; one the host does not know is left out. */
+  tags?: TagAssoc[];
 }
 
 /**

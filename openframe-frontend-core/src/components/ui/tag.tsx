@@ -120,6 +120,8 @@ export interface TagProps
   labelClassName?: string;
   icon?: React.ReactNode;
   onClose?: () => void;
+  /** What the remove button is called ("Remove Email security"): tell it apart where several tags can be removed. */
+  closeLabel?: string;
   disabled?: boolean;
   /**
    * Root element. Defaults to `'div'`. Pass `'span'` to render an INLINE tag
@@ -196,6 +198,7 @@ function Tag({
   size,
   icon,
   onClose,
+  closeLabel = 'Remove',
   className,
   labelClassName,
   disabled,
@@ -237,7 +240,7 @@ function Tag({
             e.stopPropagation();
             onClose();
           }}
-          aria-label="Remove"
+          aria-label={closeLabel}
         >
           <XmarkCircleIcon />
         </Button>

@@ -23,6 +23,13 @@ export const SECURITY_STORY_URGENCY_PARAM = 'urgency';
 export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStoryUrgency): string {
   return `${basePath}?${SECURITY_STORY_URGENCY_PARAM}=${SECURITY_STORY_URGENCY_URL_VALUES[urgency]}`;
 }
+/** The list's query parameter that holds tags, comma-separated slugs (`?tags=email-security`), as a tag badge links it. */
+export const SECURITY_STORY_TAGS_PARAM = 'tags';
+/** The tag slugs of a list's address, each once. */
+export function securityStoryTagsFromUrl(value: string | null | undefined): string[] {
+  const slugs = (value ?? '').split(',').map(slug => slug.trim());
+  return [...new Set(slugs.filter(Boolean))];
+}
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 
