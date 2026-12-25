@@ -25,7 +25,6 @@ class AuthPrincipalFactoryTest {
 
     private static final String MACHINE_ID = "machine-1";
     private static final String PERSON_ID = "profile-1";
-    private static final String SESSION_ID = "session-1";
 
     @Mock private ObjectProvider<SignedInPersonSource> signedInPersonSourceProvider;
     @Mock private SignedInPersonSource signedInPersonSource;
@@ -35,20 +34,19 @@ class AuthPrincipalFactoryTest {
     @InjectMocks private AuthPrincipalFactory factory;
 
     @Test
-    void fromJwt_deviceTokenAndSomebodySignedIn_principalCarriesThePersonAndTheSession() {
+    void fromJwt_deviceTokenAndSomebodySignedIn_principalCarriesThePerson() {
         // setup
         when(signedInPersonSourceProvider.getIfAvailable()).thenReturn(signedInPersonSource);
         when(signedInPersonSource.signedInFor(any(AuthPrincipal.class)))
-                .thenReturn(SignedInPerson.of(PERSON_ID, SESSION_ID));
+                .thenReturn(SignedInPerson.of(PERSON_ID));
 
         // execution
         AuthPrincipal principal = factory.fromJwt(deviceToken());
 
         // verifications
         assertThat(principal)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getActorType, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, ActorType.AGENT, PERSON_ID, SESSION_ID);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getActorType, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, ActorType.AGENT, PERSON_ID);
     }
 
     @Test
@@ -78,9 +76,8 @@ class AuthPrincipalFactoryTest {
 
         // verifications
         assertThat(principal)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, null, null);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     @Test
@@ -93,9 +90,8 @@ class AuthPrincipalFactoryTest {
 
         // verifications
         assertThat(principal)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, null, null);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     @Test
@@ -161,9 +157,8 @@ class AuthPrincipalFactoryTest {
 
         // verifications
         assertThat(principal)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, null, null);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     @Test
@@ -171,16 +166,15 @@ class AuthPrincipalFactoryTest {
         // setup
         AuthPrincipal device = AuthPrincipal.builder().machineId(MACHINE_ID).actorType(ActorType.AGENT).build();
         when(signedInPersonSourceProvider.getIfAvailable()).thenReturn(signedInPersonSource);
-        when(signedInPersonSource.signedInFor(device)).thenReturn(SignedInPerson.of(PERSON_ID, SESSION_ID));
+        when(signedInPersonSource.signedInFor(device)).thenReturn(SignedInPerson.of(PERSON_ID));
 
         // execution
         AuthPrincipal signedIn = factory.withSignedInPerson(device);
 
         // verifications
         assertThat(signedIn)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getActorType, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, ActorType.AGENT, PERSON_ID, SESSION_ID);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getActorType, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, ActorType.AGENT, PERSON_ID);
     }
 
     @Test
@@ -194,9 +188,8 @@ class AuthPrincipalFactoryTest {
 
         // verifications
         assertThat(stillNobody)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, null, null);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     @Test
@@ -219,7 +212,6 @@ class AuthPrincipalFactoryTest {
                 .machineId(MACHINE_ID)
                 .actorType(ActorType.AGENT)
                 .personId("profile-forged")
-                .personSessionId("session-forged")
                 .build();
         when(signedInPersonSourceProvider.getIfAvailable()).thenReturn(signedInPersonSource);
         when(signedInPersonSource.signedInFor(forged)).thenReturn(SignedInPerson.nobody());
@@ -229,9 +221,8 @@ class AuthPrincipalFactoryTest {
 
         // verifications
         assertThat(answered)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, null, null);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     private static Jwt deviceToken() {

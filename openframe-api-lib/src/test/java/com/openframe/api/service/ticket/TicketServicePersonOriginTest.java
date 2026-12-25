@@ -148,7 +148,7 @@ class TicketServicePersonOriginTest {
         givenMachine(CALLER_MACHINE, CALLER_CUSTOMER);
 
         // execution
-        Ticket created = service.createEscalationTicket(signedIn, TITLE, DESCRIPTION);
+        Ticket created = service.createEscalationTicket(signedIn, null, TITLE, DESCRIPTION);
 
         // verifications
         assertThat(created.getOwner()).isEqualTo(new ClientTicketOwner(CALLER_MACHINE, CALLER_CUSTOMER, PERSON_ID));
@@ -268,20 +268,6 @@ class TicketServicePersonOriginTest {
         verify(ticketRequesters).fillFromSignIn(created, CHAT_PERSON_ID);
         verify(ticketLifecycleService).applyInitialStatus(created, TicketStatusKind.TECH_REQUIRED);
         verify(ticketRepository).save(created);
-    }
-
-    @Test
-    void createEscalationTicket_noChatOwnerGiven_ticketOfTheCallersDeviceAndPerson() {
-        // setup
-        givenMachine(CALLER_MACHINE, CALLER_CUSTOMER);
-        ClientTicketOwner noChatOwner = null;
-
-        // execution
-        Ticket created = service.createEscalationTicket(signedIn, noChatOwner, TITLE, DESCRIPTION);
-
-        // verifications
-        assertThat(created.getOwner()).isEqualTo(new ClientTicketOwner(CALLER_MACHINE, CALLER_CUSTOMER, PERSON_ID));
-        assertThat(created.getTitle()).isEqualTo(TITLE);
     }
 
     @Test

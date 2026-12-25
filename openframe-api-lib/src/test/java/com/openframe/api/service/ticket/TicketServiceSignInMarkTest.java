@@ -108,7 +108,7 @@ class TicketServiceSignInMarkTest {
         when(signInMark.isDueAt(CUSTOMER)).thenReturn(true);
 
         // execution
-        Ticket created = service.createEscalationTicket(nobodySignedIn, TITLE, DESCRIPTION);
+        Ticket created = service.createEscalationTicket(nobodySignedIn, null, TITLE, DESCRIPTION);
 
         // verifications
         assertThat(created.getOwner()).isEqualTo(marked(MACHINE, CUSTOMER));

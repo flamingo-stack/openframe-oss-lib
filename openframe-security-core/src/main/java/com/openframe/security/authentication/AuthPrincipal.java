@@ -77,13 +77,10 @@ public class AuthPrincipal implements Serializable {
     @ToString.Exclude
     private final String personId;
 
-    @ToString.Exclude
-    private final String personSessionId;
 
     public AuthPrincipal withSignedInPerson(SignedInPerson person) {
         String signedInPersonId = person.getPersonId();
-        String signedInSessionId = person.getSessionId();
-        return toBuilder().personId(signedInPersonId).personSessionId(signedInSessionId).build();
+        return toBuilder().personId(signedInPersonId).build();
     }
 
     /**

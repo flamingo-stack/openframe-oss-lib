@@ -32,7 +32,6 @@ class DgsAuthPrincipalArgumentResolverPersonTest {
 
     private static final String MACHINE_ID = "machine-1";
     private static final String PERSON_ID = "profile-1";
-    private static final String SESSION_ID = "session-1";
 
     @Mock private ObjectProvider<SignedInPersonSource> signedInPersonSourceProvider;
     @Mock private SignedInPersonSource signedInPersonSource;
@@ -50,7 +49,7 @@ class DgsAuthPrincipalArgumentResolverPersonTest {
         authenticateWith(deviceToken());
         when(signedInPersonSourceProvider.getIfAvailable()).thenReturn(signedInPersonSource);
         when(signedInPersonSource.signedInFor(any(AuthPrincipal.class)))
-                .thenReturn(SignedInPerson.of(PERSON_ID, SESSION_ID));
+                .thenReturn(SignedInPerson.of(PERSON_ID));
         GraphQLContext.Builder context = GraphQLContext.newContext();
 
         // execution
@@ -59,9 +58,8 @@ class DgsAuthPrincipalArgumentResolverPersonTest {
         // verifications
         assertThat(resolver.resolveArgument(null, environmentOf(context)))
                 .asInstanceOf(type(AuthPrincipal.class))
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, PERSON_ID, SESSION_ID);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, PERSON_ID);
     }
 
     @Test

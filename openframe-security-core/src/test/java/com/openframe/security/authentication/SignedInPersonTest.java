@@ -7,24 +7,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SignedInPersonTest {
 
     private static final String PERSON_ID = "profile-1";
-    private static final String SESSION_ID = "session-1";
 
     @Test
-    void of_personAndSession_somebodyWithBoth() {
-        // setup
-        String personId = PERSON_ID;
-
+    void of_person_somebody() {
         // execution
-        SignedInPerson somebody = SignedInPerson.of(personId, SESSION_ID);
+        SignedInPerson somebody = SignedInPerson.of(PERSON_ID);
 
         // verifications
         assertThat(somebody)
-                .extracting(SignedInPerson::getPersonId, SignedInPerson::getSessionId, SignedInPerson::isNobody)
-                .containsExactly(PERSON_ID, SESSION_ID, false);
+                .extracting(SignedInPerson::getPersonId)
+                .isEqualTo(PERSON_ID);
     }
 
     @Test
-    void nobody_noArguments_noPersonAndNoSession() {
+    void nobody_noArguments_noPerson() {
         // setup
         SignedInPerson sameAnswerAsBefore = SignedInPerson.nobody();
 
@@ -34,19 +30,19 @@ class SignedInPersonTest {
         // verifications
         assertThat(nobody)
                 .isEqualTo(sameAnswerAsBefore)
-                .extracting(SignedInPerson::getPersonId, SignedInPerson::getSessionId, SignedInPerson::isNobody)
-                .containsExactly(null, null, true);
+                .extracting(SignedInPerson::getPersonId)
+                .isNull();
     }
 
     @Test
-    void toString_somebody_personAndSessionNotShown() {
+    void toString_somebody_personNotShown() {
         // setup
-        SignedInPerson somebody = SignedInPerson.of(PERSON_ID, SESSION_ID);
+        SignedInPerson somebody = SignedInPerson.of(PERSON_ID);
 
         // execution
         String text = somebody.toString();
 
         // verifications
-        assertThat(text).doesNotContain(PERSON_ID, SESSION_ID);
+        assertThat(text).doesNotContain(PERSON_ID);
     }
 }

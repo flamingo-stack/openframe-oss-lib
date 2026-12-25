@@ -167,8 +167,8 @@ class PersonTokenClientSignOutTest {
                         .isInstanceOf(PersonAuthRefusedException.class)
                         .extracting(PersonAuthRefusedException.class::cast)
                         .extracting(PersonAuthRefusedException::getStatus, PersonAuthRefusedException::getCode,
-                                PersonAuthRefusedException::hasUntil)
-                        .containsExactly(HttpStatus.UNAUTHORIZED, "SESSION_ENDED", false))
+                                PersonAuthRefusedException::getUntil)
+                        .containsExactly(HttpStatus.UNAUTHORIZED, "SESSION_ENDED", null))
                 .verify();
     }
 

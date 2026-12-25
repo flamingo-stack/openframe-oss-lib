@@ -184,8 +184,8 @@ class PersonTokenClientSignInTest {
                         .isInstanceOf(PersonAuthRefusedException.class)
                         .extracting(PersonAuthRefusedException.class::cast)
                         .extracting(PersonAuthRefusedException::getStatus, PersonAuthRefusedException::getCode,
-                                PersonAuthRefusedException::hasUntil)
-                        .containsExactly(HttpStatus.UNAUTHORIZED, code, false))
+                                PersonAuthRefusedException::getUntil)
+                        .containsExactly(HttpStatus.UNAUTHORIZED, code, null))
                 .verify();
     }
 
@@ -229,8 +229,8 @@ class PersonTokenClientSignInTest {
                         .isInstanceOf(PersonAuthRefusedException.class)
                         .extracting(PersonAuthRefusedException.class::cast)
                         .extracting(PersonAuthRefusedException::getStatus, PersonAuthRefusedException::getCode,
-                                PersonAuthRefusedException::hasUntil)
-                        .containsExactly(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", false))
+                                PersonAuthRefusedException::getUntil)
+                        .containsExactly(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", null))
                 .verify();
     }
 
@@ -249,8 +249,8 @@ class PersonTokenClientSignInTest {
                 .expectErrorSatisfies(failure -> assertThat(failure)
                         .isInstanceOf(PersonAuthRefusedException.class)
                         .extracting(PersonAuthRefusedException.class::cast)
-                        .extracting(PersonAuthRefusedException::getCode, PersonAuthRefusedException::hasUntil)
-                        .containsExactly("WRONG_CREDENTIALS", false))
+                        .extracting(PersonAuthRefusedException::getCode, PersonAuthRefusedException::getUntil)
+                        .containsExactly("WRONG_CREDENTIALS", null))
                 .verify();
     }
 
