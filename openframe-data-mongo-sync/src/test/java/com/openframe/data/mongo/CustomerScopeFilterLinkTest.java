@@ -103,12 +103,15 @@ class CustomerScopeFilterLinkTest {
     }
 
     @Test
-    @DisplayName("Given a record to write, when it is checked, then a linked key or the own customer lets it through, anything else does not")
-    void allows_linkedKeyOrOwnCustomer() {
+    @DisplayName("Given a record to write, when it is checked, then every customer it names, by key or its own, must be inside")
+    void allows_everyNamedCustomerInside() {
         CustomerScopeFilter filter = linked(() -> Set.of(CONN_A));
 
         assertThat(filter.allows(new Document("connectionId", CONN_A))).isTrue();
-        assertThat(filter.allows(new Document("organizationId", A).append("connectionId", CONN_B))).isTrue();
+        assertThat(filter.allows(new Document("organizationId", A))).isTrue();
+        assertThat(filter.allows(new Document("organizationId", A).append("connectionId", CONN_A))).isTrue();
+        assertThat(filter.allows(new Document("organizationId", A).append("connectionId", CONN_B))).isFalse();
+        assertThat(filter.allows(new Document("organizationId", "org-b").append("connectionId", CONN_A))).isFalse();
         assertThat(filter.allows(new Document("connectionId", CONN_B))).isFalse();
         assertThat(filter.allows(new Document("connectionId", null))).isFalse();
         assertThat(filter.allows(new Document())).isFalse();
@@ -147,6 +150,7 @@ class CustomerScopeFilterLinkTest {
         assertThat(byQuery).isEqualTo(new Document("connectionId", CONN_B));
         assertThat(filter.allows(byQuery)).isFalse();
         assertThat(both).isEqualTo(new Document("organizationId", A).append("connectionId", CONN_B));
+        assertThat(filter.allows(both)).isFalse();
         assertThat(filter.queriedRecord(new Document("name", "x"))).isNull();
         assertThat(filter.insertedRecord(new Document("name", "x"), new Document("$set", new Document("n", 1))))
                 .isNull();

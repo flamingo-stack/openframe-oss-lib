@@ -517,9 +517,19 @@ public final class CustomerScopeFilter {
         if (entity == UNREADABLE) {
             return false;
         }
-        if (hasLink() && isLinkedKey(read(entity, rule.linkField()))) {
-            return true;
+        if (hasLink()) {
+            Object key = read(entity, rule.linkField());
+            if (key != null) {
+                // every customer the record would reach must be inside: its key's and, when it names one, its own
+                boolean namesOwn = read(entity, rule.field()) != null;
+                return isLinkedKey(key) && (!namesOwn || allowsOwn(entity));
+            }
         }
+        return allowsOwn(entity);
+    }
+
+    /** {@link #allows(Object)} on the record's own customer field alone. */
+    private boolean allowsOwn(Object entity) {
         Object value = read(entity, rule.field());
         if (rule.many()) {
             if (!(value instanceof Collection<?> ids) || ids.isEmpty()) {

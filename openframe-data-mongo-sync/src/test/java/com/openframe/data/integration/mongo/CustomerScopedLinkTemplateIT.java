@@ -107,7 +107,8 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
         MongoCustomConversions conversions = new MongoCustomConversions(List.of());
         MongoMappingContext context = new MongoMappingContext();
         context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        context.setInitialEntitySet(Set.of(Link.class, SyncedRow.class, SyncedGroup.class, MisLinkedRow.class));
+        context.setInitialEntitySet(Set.of(Link.class, SyncedRow.class, SyncedGroup.class, MisLinkedRow.class,
+                TransientRow.class));
         context.afterPropertiesSet();
         MappingMongoConverter converter = new MappingMongoConverter(new DefaultDbRefResolver(factory), context);
         converter.setCustomConversions(conversions);
@@ -131,6 +132,7 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
         raw.remove(new Query(), SyncedRow.class);
         raw.remove(new Query(), SyncedGroup.class);
         raw.remove(new Query(), MisLinkedRow.class);
+        raw.remove(new Query(), TransientRow.class);
         raw.remove(new Query(), "scope_plain_links");
         raw.insert(new Link("l-a", TENANT, CONN_A, A));
         raw.insert(new Link("l-ab-a", TENANT, CONN_AB, A));
@@ -316,6 +318,44 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    @DisplayName("Given a caller limited to A, when a row of A's own is written with a connection outside A, then it is refused, so nothing is planted into B's scope")
+    void limitedToA_ownRowCannotCarryAnOutsideConnection() {
+        limitTo(A);
+
+        assertThatThrownBy(() -> template.save(new SyncedRow("r-plant", TENANT, A, CONN_B, "x")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.insert(new SyncedRow("r-plant", TENANT, A, CONN_UNLINKED, "x")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.save(new SyncedRow("r-own-a", TENANT, A, CONN_B, "moved")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.upsert(
+                Query.query(Criteria.where("organizationId").is(A).and("connectionId").is(CONN_B)),
+                Update.update("name", "planted"), SyncedRow.class))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> template.save(new SyncedRow("r-a", TENANT, B, CONN_A, "x")))
+                .isInstanceOf(IllegalStateException.class);
+        template.save(new SyncedRow("r-both-a", TENANT, A, CONN_AB, "x"));
+
+        RESTRICTION.set(Optional.empty());
+        assertThat(raw.findById("r-plant", SyncedRow.class)).isNull();
+        assertThat(raw.findById("r-own-a", SyncedRow.class).getConnectionId()).isNull();
+        assertThat(raw.findById("r-both-a", SyncedRow.class)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Given an entity whose customer field is never stored, when a caller limited to A saves it with another customer filled in, then only its connection decides")
+    void transientCustomerField_isNotTakenForTheRecordsCustomer() {
+        raw.insert(new TransientRow("t-ab", TENANT, null, CONN_AB));
+        limitTo(A);
+
+        TransientRow row = template.findById("t-ab", TransientRow.class);
+        row.setOrganizationId(B);
+        template.save(row);
+        assertThatThrownBy(() -> template.save(new TransientRow("t-b", TENANT, A, CONN_B)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("Given a caller limited to A, when an upsert names a connection, then one inside A upserts and one outside is refused")
     void limitedToA_upsertsByConnection() {
         limitTo(A);
@@ -411,6 +451,21 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
         @Id
         private String id;
         private String tenantId;
+        private String organizationId;
+        private String connectionId;
+    }
+
+    /** Mirrors the synced groups' declaration: a customer field filled at read time and never stored. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(linkField = "connectionId", linkCollection = "scope_links")
+    @org.springframework.data.mongodb.core.mapping.Document("scope_transient_rows")
+    static class TransientRow implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        @org.springframework.data.annotation.Transient
         private String organizationId;
         private String connectionId;
     }

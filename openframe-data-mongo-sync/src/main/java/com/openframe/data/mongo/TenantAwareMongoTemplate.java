@@ -391,9 +391,23 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
             return;
         }
         filter.get().fillEmptyWithScope(entity);
-        if (!filter.get().allows(entity)) {
+        if (!filter.get().allows(writtenForm(filter.get(), entity))) {
             throw customerScopeProvider.get().outsideScope(collectionName);
         }
+    }
+
+    /**
+     * What a write check reads from {@code entity}: for a rule with a {@link CustomerScoped#linkField()}, the record as
+     * it is stored, so a customer field that is filled at read time and never stored ({@code @Transient}) is not taken
+     * for a customer the record names; otherwise the entity itself, as before.
+     */
+    Object writtenForm(CustomerScopeFilter filter, Object entity) {
+        if (!filter.hasLink() || entity instanceof Document) {
+            return entity;
+        }
+        Document stored = new Document();
+        getConverter().write(entity, stored);
+        return stored;
     }
 
     private void requireWritable(Collection<?> entities, String collectionName) {
@@ -796,7 +810,7 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
         if (stored && !existsUnscoped(filter.applyForWrite(byId(id)), type, collectionName)) {
             throw outsideScope(collectionName);
         }
-        if (filter.allows(entity)) {
+        if (filter.allows(writtenForm(filter, entity))) {
             return;
         }
         boolean ownUnlinkedHandedOn = stored && filter.isUnlinkedOwned(entity)
@@ -1013,7 +1027,7 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
             List<?> items = records instanceof List<?> list ? list : List.of(records);
             for (Object item : items) {
                 filter.fillEmptyWithScope(item);
-                if (!filter.allows(item)) {
+                if (!filter.allows(template.writtenForm(filter, item))) {
                     throw template.customerScopeProvider.get().outsideScope(collectionName);
                 }
             }
