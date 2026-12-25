@@ -107,7 +107,7 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
         MongoCustomConversions conversions = new MongoCustomConversions(List.of());
         MongoMappingContext context = new MongoMappingContext();
         context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        context.setInitialEntitySet(Set.of(Link.class, SyncedRow.class, SyncedGroup.class));
+        context.setInitialEntitySet(Set.of(Link.class, SyncedRow.class, SyncedGroup.class, MisLinkedRow.class));
         context.afterPropertiesSet();
         MappingMongoConverter converter = new MappingMongoConverter(new DefaultDbRefResolver(factory), context);
         converter.setCustomConversions(conversions);
@@ -130,6 +130,8 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
         raw.remove(new Query(), Link.class);
         raw.remove(new Query(), SyncedRow.class);
         raw.remove(new Query(), SyncedGroup.class);
+        raw.remove(new Query(), MisLinkedRow.class);
+        raw.remove(new Query(), "scope_plain_links");
         raw.insert(new Link("l-a", TENANT, CONN_A, A));
         raw.insert(new Link("l-ab-a", TENANT, CONN_AB, A));
         raw.insert(new Link("l-ab-b", TENANT, CONN_AB, B));
@@ -351,6 +353,20 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
                 .extracting(SyncedRow::getId).containsExactlyInAnyOrder("r-a", "r-ab", "r-own-a");
     }
 
+    @Test
+    @DisplayName("Given a rule whose link collection is not customer-scoped, when a caller limited to A reads, then no row is let in through its keys")
+    void linkCollectionNotScoped_failsClosed() {
+        raw.insert(new Document("_id", "pl-a").append("tenantId", TENANT).append("connectionId", CONN_A)
+                .append("organizationId", A), "scope_plain_links");
+        raw.insert(new MisLinkedRow("m-a", TENANT, null, CONN_A));
+        raw.insert(new MisLinkedRow("m-own-a", TENANT, A, null));
+        limitTo(A);
+
+        assertThat(ids(template.findAll(MisLinkedRow.class))).containsExactly("m-own-a");
+        assertThatThrownBy(() -> template.insert(new MisLinkedRow("m-new", TENANT, null, CONN_A)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     /** A record with an id, for the assertions. */
     interface HasId {
         String getId();
@@ -383,6 +399,20 @@ class CustomerScopedLinkTemplateIT extends BaseMongoIntegrationTest {
         private String organizationId;
         private String connectionId;
         private String name;
+    }
+
+    /** A row whose link collection carries no customer scope: a misdeclaration that must let nothing in. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @CustomerScoped(linkField = "connectionId", linkCollection = "scope_plain_links")
+    @org.springframework.data.mongodb.core.mapping.Document("scope_mislinked_rows")
+    static class MisLinkedRow implements TenantScoped, HasId {
+        @Id
+        private String id;
+        private String tenantId;
+        private String organizationId;
+        private String connectionId;
     }
 
     /** Mirrors the synced groups: no stored customer at all, only the connection. */

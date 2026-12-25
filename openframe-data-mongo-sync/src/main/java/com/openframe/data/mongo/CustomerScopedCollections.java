@@ -69,16 +69,20 @@ final class CustomerScopedCollections {
             Map<String, CustomerScoped> rules = new ConcurrentHashMap<>();
             Map<String, Class<?>> types = new ConcurrentHashMap<>();
             for (MongoPersistentEntity<?> entity : mappingContext.getPersistentEntities()) {
-                ofType(entity.getType()).ifPresent(rule -> {
-                    rules.put(entity.getCollection(), rule);
-                    types.put(entity.getCollection(), entity.getType());
-                });
+                ofType(entity.getType()).ifPresent(rule -> register(rules, types, entity, rule));
             }
             typeByCollection = types;
             byCollection = rules;
             knownEntities = size;
         }
         return byCollection;
+    }
+
+    /** Records {@code entity}'s collection with its rule and its type. */
+    private static void register(Map<String, CustomerScoped> rules, Map<String, Class<?>> types,
+                                 MongoPersistentEntity<?> entity, CustomerScoped rule) {
+        rules.put(entity.getCollection(), rule);
+        types.put(entity.getCollection(), entity.getType());
     }
 
     /** Adds every {@link CustomerScoped} class on the classpath to the mapping context, once. */

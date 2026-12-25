@@ -288,13 +288,18 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
             // no customer filter in this service or mode: no rule lookup either, so nothing changes off enforce
             return Optional.empty();
         }
-        Optional<CustomerScoped> rule = customerCollections.ruleFor(entityClass, collectionName);
-        if (rule.isEmpty()) {
-            return Optional.empty();
-        }
-        return currentRestriction(collectionOf(entityClass, collectionName))
-                .map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId(),
-                        () -> linkedKeys(rule.get(), allowed)));
+        return customerCollections.ruleFor(entityClass, collectionName)
+                .flatMap(rule -> callerFilter(rule, collectionOf(entityClass, collectionName)));
+    }
+
+    /** The filter of {@code rule} for the current caller; empty when the caller is not limited. */
+    private Optional<CustomerScopeFilter> callerFilter(CustomerScoped rule, String collection) {
+        return currentRestriction(collection).map(allowed -> filterFor(rule, allowed));
+    }
+
+    /** The filter of {@code rule} for {@code allowed}, whose link keys are read only when it is used. */
+    private CustomerScopeFilter filterFor(CustomerScoped rule, Set<String> allowed) {
+        return new CustomerScopeFilter(rule, allowed, currentCallerId(), () -> linkedKeys(rule, allowed));
     }
 
     /**
@@ -304,25 +309,44 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
      * not a single-customer {@link CustomerScoped} collection without a link of its own.
      */
     private Set<String> linkedKeys(CustomerScoped rule, Set<String> allowed) {
-        String linkCollection = rule.linkCollection();
-        if (rule.linkField().isEmpty() || linkCollection.isEmpty() || allowed.isEmpty()) {
+        if (!needsLinkLookup(rule, allowed)) {
             return Set.of();
         }
-        Class<?> linkType = customerCollections.typeOf(linkCollection).orElse(null);
-        Optional<CustomerScoped> linkRule = customerCollections.ruleFor(linkType, linkCollection);
-        if (linkRule.isEmpty() || linkRule.get().many() || !linkRule.get().linkField().isEmpty()) {
+        String linkCollection = rule.linkCollection();
+        Optional<Class<?>> linkType = customerCollections.typeOf(linkCollection);
+        Optional<CustomerScoped> linkRule = linkType
+                .flatMap(type -> customerCollections.ruleFor(type, linkCollection))
+                .filter(TenantAwareMongoTemplate::isSingleCustomerLinkRule);
+        if (linkRule.isEmpty()) {
             log.error("Customer-scoped link collection {} is not a single-customer CustomerScoped collection; "
                     + "no record is let in through its keys", linkCollection);
             return Set.of();
         }
-        Document ofAllowed = new CustomerScopeFilter(linkRule.get(), allowed).criteria();
-        boolean tenantScoped = linkType != null && TenantScoped.class.isAssignableFrom(linkType);
-        Document criteria = tenantScoped
-                ? new Document("$and", List.of(new Document("tenantId", tenantIdProvider.getTenantId()), ofAllowed))
-                : ofAllowed;
-        List<String> keys = super.findDistinct(new BasicQuery(criteria), rule.linkField(), linkCollection, linkType,
-                String.class);
+        Class<?> type = linkType.orElseThrow();
+        Document ofAllowed = new CustomerScopeFilter(linkRule.orElseThrow(), allowed).criteria();
+        List<String> keys = super.findDistinct(new BasicQuery(withTenant(ofAllowed, type)), rule.linkField(),
+                linkCollection, type, String.class);
         return keys.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** Whether {@code rule} lets records in through a link and the caller has a customer to look the keys up for. */
+    private static boolean needsLinkLookup(CustomerScoped rule, Set<String> allowed) {
+        boolean namesLink = !rule.linkField().isEmpty() && !rule.linkCollection().isEmpty();
+        return namesLink && !allowed.isEmpty();
+    }
+
+    /** Whether a link collection's rule is one customer per record and has no link of its own. */
+    private static boolean isSingleCustomerLinkRule(CustomerScoped linkRule) {
+        return !linkRule.many() && linkRule.linkField().isEmpty();
+    }
+
+    /** {@code criteria} limited to the pod's tenant when {@code type} is {@link TenantScoped}. */
+    private Document withTenant(Document criteria, Class<?> type) {
+        if (!TenantScoped.class.isAssignableFrom(type)) {
+            return criteria;
+        }
+        Document tenant = new Document("tenantId", tenantIdProvider.getTenantId());
+        return new Document("$and", List.of(tenant, criteria));
     }
 
     /** The collection a call names, or its entity's; null when neither tells. */
