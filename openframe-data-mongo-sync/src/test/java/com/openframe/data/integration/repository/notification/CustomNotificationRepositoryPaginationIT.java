@@ -332,6 +332,38 @@ class CustomNotificationRepositoryPaginationIT extends BaseMongoIntegrationTest 
                 .containsExactly(seeded.get(2).getId(), seeded.get(1).getId(), seeded.get(0).getId());
     }
 
+    @Test
+    @DisplayName("Given more read_state rows with a UUID notificationId than fit on a page, when listing, then the page is filled with the notifications below them")
+    void rows_with_uuid_notification_id_do_not_empty_the_page() {
+        List<Notification> seeded = seedSequentialForRecipient(ALICE, U, 5);
+        for (int i = 0; i < 7; i++) {
+            seedReadState(ALICE, U, "ffffffff-0000-3000-8000-00000000000" + i, ReadStatus.UNREAD);
+        }
+
+        List<NotificationWithStatus> page = page(ALICE, U, null, null, null, false, 3);
+
+        assertThat(page).extracting(it -> it.notification().getId())
+                .containsExactly(seeded.get(4).getId(), seeded.get(3).getId(), seeded.get(2).getId());
+    }
+
+    @Test
+    @DisplayName("Given read_state rows whose notification is gone between loadable ones, when paging through, then every loadable notification is returned once and in order")
+    void rows_without_a_notification_are_skipped_across_pages() {
+        List<Notification> seeded = seedSequentialForRecipient(ALICE, U, 6);
+        for (int removed : List.of(4, 3, 1)) {
+            mongoTemplate.remove(seeded.get(removed));
+        }
+
+        List<NotificationWithStatus> first = page(ALICE, U, null, null, null, false, 2);
+        String cursor = first.getLast().notification().getId();
+        List<NotificationWithStatus> second = page(ALICE, U, null, null, cursor, false, 2);
+
+        assertThat(first).extracting(it -> it.notification().getId())
+                .containsExactly(seeded.get(5).getId(), seeded.get(2).getId());
+        assertThat(second).extracting(it -> it.notification().getId())
+                .containsExactly(seeded.get(0).getId());
+    }
+
     private List<NotificationWithStatus> page(String recipientId, RecipientType type,
                                               Boolean readFilter, String search,
                                               String cursor, boolean backward, int limit) {

@@ -23,7 +23,6 @@ import org.springframework.data.mongodb.core.query.Query;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -47,6 +46,8 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
     private static final String FIELD_ENTITY_TYPE = "entityType";
     private static final String FIELD_ENTITY_ID = "entityId";
 
+    private static final int MAX_REFILL_BATCH_SIZE = 500;
+
     public CustomNotificationRepositoryImpl(TenantAwareMongoTemplate mongoTemplate) {
         super(mongoTemplate);
     }
@@ -57,12 +58,22 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
                                                  String cursor, boolean backward,
                                                  Sort.Direction direction, int limit) {
         Sort.Direction effective = effectiveDirection(direction, backward);
-        LinkedHashMap<String, ReadStatus> idsToStatus = fetchReadStates(
-                recipientId, recipientType, filter, cursor, effective, limit);
-        if (idsToStatus.isEmpty()) {
-            return NotificationPage.of(List.of());
+        requireValidCursor(cursor);
+        List<NotificationWithStatus> items = new ArrayList<>();
+        String position = cursor;
+        int batchSize = limit;
+        boolean hasMoreRows = true;
+        while (hasMoreRows && items.size() < limit) {
+            List<NotificationReadState> rows = fetchReadStates(
+                    recipientId, recipientType, filter, position, effective, batchSize);
+            items.addAll(fetchNotificationsPreservingOrder(rows));
+            hasMoreRows = rows.size() == batchSize;
+            if (hasMoreRows) {
+                position = rows.getLast().getNotificationId();
+                batchSize = Math.min(batchSize * 2, Math.max(limit, MAX_REFILL_BATCH_SIZE));
+            }
         }
-        return NotificationPage.of(fetchNotificationsPreservingOrder(idsToStatus));
+        return NotificationPage.of(items.stream().limit(limit).toList());
     }
 
     @Override
@@ -86,23 +97,18 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
         return criteria;
     }
 
-    private LinkedHashMap<String, ReadStatus> fetchReadStates(String recipientId, RecipientType recipientType,
-                                                              NotificationReadStateFilter filter, String cursor,
-                                                              Sort.Direction effectiveDirection, int limit) {
+    private List<NotificationReadState> fetchReadStates(String recipientId, RecipientType recipientType,
+                                                        NotificationReadStateFilter filter, String afterId,
+                                                        Sort.Direction effectiveDirection, int limit) {
         Criteria criteria = recipientCriteria(recipientId, recipientType, filter);
-        applyCursor(criteria, cursor, effectiveDirection);
+        applyPosition(criteria, afterId, effectiveDirection);
 
         Query query = new Query(criteria);
         query.fields().include(FIELD_NOTIFICATION_ID).include(FIELD_STATUS);
         query.with(Sort.by(effectiveDirection, FIELD_NOTIFICATION_ID));
         query.limit(limit);
 
-        List<NotificationReadState> rows = mongoTemplate.find(query, NotificationReadState.class);
-        LinkedHashMap<String, ReadStatus> ordered = new LinkedHashMap<>(rows.size());
-        for (NotificationReadState row : rows) {
-            ordered.put(row.getNotificationId(), row.getStatus());
-        }
-        return ordered;
+        return mongoTemplate.find(query, NotificationReadState.class);
     }
 
     private static Sort.Direction effectiveDirection(Sort.Direction requested, boolean backward) {
@@ -113,32 +119,22 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
         return safe == Sort.Direction.DESC ? Sort.Direction.ASC : Sort.Direction.DESC;
     }
 
-    private List<NotificationWithStatus> fetchNotificationsPreservingOrder(LinkedHashMap<String, ReadStatus> idsToStatus) {
-        List<ObjectId> objectIds = new ArrayList<>(idsToStatus.size());
-        for (String id : idsToStatus.keySet()) {
-            try {
-                objectIds.add(new ObjectId(id));
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
+    private List<NotificationWithStatus> fetchNotificationsPreservingOrder(List<NotificationReadState> rows) {
+        List<ObjectId> objectIds = rows.stream()
+                .map(NotificationReadState::getNotificationId)
+                .filter(ObjectId::isValid)
+                .map(ObjectId::new)
+                .toList();
         if (objectIds.isEmpty()) {
             return List.of();
         }
-        List<Notification> fetched = mongoTemplate.find(
-                new Query(Criteria.where(FIELD_ID).in(objectIds)), Notification.class);
-
-        Map<String, Notification> byId = new HashMap<>(fetched.size());
-        for (Notification n : fetched) {
-            byId.put(n.getId(), n);
-        }
-        List<NotificationWithStatus> ordered = new ArrayList<>(idsToStatus.size());
-        for (Map.Entry<String, ReadStatus> entry : idsToStatus.entrySet()) {
-            Notification n = byId.get(entry.getKey());
-            if (n != null) {
-                ordered.add(new NotificationWithStatus(n, entry.getValue()));
-            }
-        }
-        return ordered;
+        Map<String, Notification> byId = new HashMap<>();
+        mongoTemplate.find(new Query(Criteria.where(FIELD_ID).in(objectIds)), Notification.class)
+                .forEach(notification -> byId.put(notification.getId(), notification));
+        return rows.stream()
+                .filter(row -> byId.containsKey(row.getNotificationId()))
+                .map(row -> new NotificationWithStatus(byId.get(row.getNotificationId()), row.getStatus()))
+                .toList();
     }
 
     private static void applyStatusFilter(Criteria criteria, Boolean readFilter) {
@@ -180,17 +176,20 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
         criteria.and(FIELD_ENTITY_TYPE).is(entityType).and(FIELD_ENTITY_ID).is(entityId);
     }
 
-    private static void applyCursor(Criteria criteria, String cursor, Sort.Direction effectiveDirection) {
-        if (isBlank(cursor)) {
-            return;
-        }
-        if (!ObjectId.isValid(cursor)) {
+    private static void requireValidCursor(String cursor) {
+        if (!isBlank(cursor) && !ObjectId.isValid(cursor)) {
             throw new InvalidCursorException();
         }
+    }
+
+    private static void applyPosition(Criteria criteria, String afterId, Sort.Direction effectiveDirection) {
+        if (isBlank(afterId)) {
+            return;
+        }
         if (effectiveDirection == Sort.Direction.DESC) {
-            criteria.and(FIELD_NOTIFICATION_ID).lt(cursor);
+            criteria.and(FIELD_NOTIFICATION_ID).lt(afterId);
         } else {
-            criteria.and(FIELD_NOTIFICATION_ID).gt(cursor);
+            criteria.and(FIELD_NOTIFICATION_ID).gt(afterId);
         }
     }
 

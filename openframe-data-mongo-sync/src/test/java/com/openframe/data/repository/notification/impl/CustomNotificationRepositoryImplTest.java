@@ -1,6 +1,7 @@
 package com.openframe.data.repository.notification.impl;
 
 import com.openframe.core.exception.InvalidCursorException;
+import com.openframe.data.document.notification.Notification;
 import com.openframe.data.document.notification.NotificationCategory;
 import com.openframe.data.document.notification.NotificationEntityType;
 import com.openframe.data.document.notification.NotificationReadState;
@@ -8,6 +9,7 @@ import com.openframe.data.document.notification.NotificationSeverity;
 import com.openframe.data.document.notification.ReadStatus;
 import com.openframe.data.document.notification.RecipientType;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
+import com.openframe.data.repository.notification.NotificationPage;
 import com.openframe.data.repository.notification.NotificationReadStateFilter;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +34,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -201,9 +204,6 @@ class CustomNotificationRepositoryImplTest {
             "zzf1a2b3c4d5e6f708192a3b"
     })
     void findPageForRecipient_cursorThatIsNotANotificationId_throwsInvalidCursor(String cursor) {
-        // setup
-        stubTenant();
-
         // execution
         Throwable thrown = catchThrowable(() -> repository.findPageForRecipient(RECIPIENT_ID, RecipientType.USER,
                 NotificationReadStateFilter.NONE, cursor, false, Sort.Direction.DESC, 10));
@@ -249,6 +249,59 @@ class CustomNotificationRepositoryImplTest {
 
         // verifications
         assertThat(readStateQuery()).doesNotContainKey("notificationId");
+    }
+
+    @Test
+    void findPageForRecipient_firstRowsHaveNoNotification_nextRowsReadPastThemAndPageCutToLimit() {
+        // setup
+        when(mongoTemplate.tenantCriteria()).thenAnswer(call -> Criteria.where("tenantId").is(TENANT_ID));
+        String newer = "65f1a2b3c4d5e6f708192a3d";
+        String older = "65f1a2b3c4d5e6f708192a3c";
+        when(mongoTemplate.find(any(Query.class), eq(NotificationReadState.class)))
+                .thenReturn(List.of(readState("ffffffff-0000-3000-8000-000000000001"), readState(newer)))
+                .thenReturn(List.of(readState(older), readState(NOTIFICATION_ID)));
+        when(mongoTemplate.find(any(Query.class), eq(Notification.class)))
+                .thenReturn(List.of(notification(newer)))
+                .thenReturn(List.of(notification(older), notification(NOTIFICATION_ID)));
+
+        // execution
+        NotificationPage page = repository.findPageForRecipient(RECIPIENT_ID, RecipientType.USER,
+                NotificationReadStateFilter.NONE, null, false, Sort.Direction.DESC, 2);
+
+        // verifications
+        assertThat(page.items()).extracting(item -> item.notification().getId()).containsExactly(newer, older);
+        verify(mongoTemplate, times(2)).find(queryCaptor.capture(), eq(NotificationReadState.class));
+        assertThat(queryCaptor.getAllValues().getLast().getQueryObject())
+                .containsEntry("notificationId", new Document("$lt", newer));
+    }
+
+    @Test
+    void findPageForRecipient_onlyRowsWithoutNotification_emptyPageAfterLastRow() {
+        // setup
+        when(mongoTemplate.tenantCriteria()).thenAnswer(call -> Criteria.where("tenantId").is(TENANT_ID));
+        String lastRow = "ffffffff-0000-3000-8000-000000000001";
+        when(mongoTemplate.find(any(Query.class), eq(NotificationReadState.class)))
+                .thenReturn(List.of(readState("ffffffff-0000-3000-8000-000000000002"), readState(lastRow)))
+                .thenReturn(List.of());
+
+        // execution
+        NotificationPage page = repository.findPageForRecipient(RECIPIENT_ID, RecipientType.USER,
+                NotificationReadStateFilter.NONE, null, false, Sort.Direction.DESC, 2);
+
+        // verifications
+        assertThat(page.items()).isEmpty();
+        verify(mongoTemplate, times(2)).find(queryCaptor.capture(), eq(NotificationReadState.class));
+        assertThat(queryCaptor.getAllValues().getLast().getQueryObject())
+                .containsEntry("notificationId", new Document("$lt", lastRow));
+        verify(mongoTemplate, never()).find(any(Query.class), eq(Notification.class));
+    }
+
+    private static NotificationReadState readState(String notificationId) {
+        return NotificationReadState.builder().notificationId(notificationId).status(ReadStatus.UNREAD).build();
+    }
+
+    private static Notification notification(String id) {
+        return Notification.builder().id(id).build();
     }
 
     private void stubTenant() {
