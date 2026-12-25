@@ -592,7 +592,7 @@ function HubspotTicketChatCard({
 
 /** FAQ Q&A — title=question, body=answer preview, optional section pill.
  *  No-fetch card: every field the renderer needs already lives on the
- *  ChatRef (hub's `FAQ_MAPPER.toRetrievedDoc` populates `title` /
+ *  ChatRef (hub's `FAQ_MAPPER.toRetrievedRecord` populates `title` /
  *  `preview` / `url` / `targetPlatform`, and the section name is threaded
  *  through `metadata.section` for the badge). The card itself stays pure
  *  presentation — same shape as `SlackChatCard` / `HubspotTicketChatCard`. */

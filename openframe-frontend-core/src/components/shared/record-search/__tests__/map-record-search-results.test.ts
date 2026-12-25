@@ -7,9 +7,9 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { DocSearchResult } from '../../../../chat-protocol/doc-search';
+import type { RecordSearchResult } from '../../../../chat-protocol/record-search';
 import { defaultDocumentTypeForTableId, SOURCE_LABELS_BY_TABLE } from '../../../../utils/source-icons';
-import { mapDocSearchResults } from '../map-doc-search-results';
+import { mapRecordSearchResults } from '../map-record-search-results';
 
 const FOLDED_TABLES = [
   'financial-cap-table',
@@ -19,7 +19,7 @@ const FOLDED_TABLES = [
   'financial-cash-flow',
 ];
 
-const row = (tableId: string, n: number): DocSearchResult => ({
+const row = (tableId: string, n: number): RecordSearchResult => ({
   sourceId: `record://${defaultDocumentTypeForTableId(tableId)}/${n}`,
   title: `Row ${n}`,
   snippet: '',
@@ -27,23 +27,23 @@ const row = (tableId: string, n: number): DocSearchResult => ({
   matchType: 'content',
 });
 
-describe('mapDocSearchResults', () => {
+describe('mapRecordSearchResults', () => {
   it.each(FOLDED_TABLES)('titles the folded %s row with its shared label and count', table => {
     expect(SOURCE_LABELS_BY_TABLE[table]).toEqual(expect.any(String));
 
-    const [group, ...rest] = mapDocSearchResults([row(table, 1), row(table, 2)]);
+    const [group, ...rest] = mapRecordSearchResults([row(table, 1), row(table, 2)]);
     expect(rest).toEqual([]);
     expect(group.title).toBe(`${SOURCE_LABELS_BY_TABLE[table]} (2 records)`);
     expect(group.title.startsWith(table)).toBe(false);
   });
 
   it('leaves every other table as one row per result', () => {
-    const results = mapDocSearchResults([row('blog-posts', 1), row('blog-posts', 2)]);
+    const results = mapRecordSearchResults([row('blog-posts', 1), row('blog-posts', 2)]);
     expect(results.map(result => result.title)).toEqual(['Row 1', 'Row 2']);
   });
 
   it('carries a row’s url and record URI, and a doc’s tree path, for the action to read', () => {
-    const [doc] = mapDocSearchResults([
+    const [doc] = mapRecordSearchResults([
       {
         sourceId: 'record://markdown/guides%2Finstall.md',
         title: 'Install',

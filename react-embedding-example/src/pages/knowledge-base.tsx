@@ -41,7 +41,7 @@ export function KnowledgeBasePage() {
       // Proxy-prefix overrides — `structureEndpoint` and `contentEndpoint` are
       // the two endpoints unique to `<DocsHubPage>`. The in-source RAG search
       // bar's endpoint is wired once in `content-runtime.ts` via
-      // `ChatRuntime.endpoints.docsSearchUrl` (same injection pattern tickets
+      // `ChatRuntime.endpoints.searchUrl` (same injection pattern tickets
       // uses for `findTicketUrl`) — no prop needed here.
       structureEndpoint={EP.docsStructure('openframe-docs')}
       contentEndpoint={EP.docsContent('openframe-docs')}

@@ -184,7 +184,7 @@ export const OPENFRAME_DEV_SECTIONS = {
         'Step-by-step walkthroughs for getting up and running with OpenFrame — from your first device deployment to advanced integrations.',
     },
     // `search` / `filter` are intentionally null — onboarding-guides
-    // uses a custom RAG-backed search dropdown (`useDocSearch`, not the
+    // uses a custom RAG-backed search dropdown (`useRecordSearch`, not the
     // local text filter `DevSectionView` ships) and dynamic section
     // pills (counts vary with content, vs the static status options
     // every other dev-center surface uses). Both controls are injected

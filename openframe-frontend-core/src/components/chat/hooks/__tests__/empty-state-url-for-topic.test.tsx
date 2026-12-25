@@ -14,13 +14,13 @@ import { emptyStateUrlForTopic, fetchEmptyStateConfig, useEmptyStateConfig } fro
 
 describe('emptyStateUrlForTopic', () => {
   it('leaves the endpoint as given when the page has no topic', () => {
-    expect(emptyStateUrlForTopic('/api/docs/empty-state')).toBe('/api/docs/empty-state');
-    expect(emptyStateUrlForTopic('/api/docs/empty-state', null)).toBe('/api/docs/empty-state');
-    expect(emptyStateUrlForTopic('/api/docs/empty-state', '')).toBe('/api/docs/empty-state');
+    expect(emptyStateUrlForTopic('/api/chat/empty-state')).toBe('/api/chat/empty-state');
+    expect(emptyStateUrlForTopic('/api/chat/empty-state', null)).toBe('/api/chat/empty-state');
+    expect(emptyStateUrlForTopic('/api/chat/empty-state', '')).toBe('/api/chat/empty-state');
   });
 
   it('sends the page topic as a query parameter', () => {
-    expect(emptyStateUrlForTopic('/api/docs/empty-state', 'pricing')).toBe('/api/docs/empty-state?topic=pricing');
+    expect(emptyStateUrlForTopic('/api/chat/empty-state', 'pricing')).toBe('/api/chat/empty-state?topic=pricing');
   });
 
   it('adds the topic to an endpoint that already has a query', () => {
@@ -159,7 +159,7 @@ describe("useEmptyStateConfig: the page's topic", () => {
       json: () => Promise.resolve({ playbooks: [] }),
     } as unknown as Response);
     const client = new QueryClient();
-    renderHook(() => useEmptyStateConfig('https://hub.test/api/docs/empty-state'), {
+    renderHook(() => useEmptyStateConfig('https://hub.test/api/chat/empty-state'), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={client}>
           <PageTopicsProvider pathname="/pricing">{children}</PageTopicsProvider>

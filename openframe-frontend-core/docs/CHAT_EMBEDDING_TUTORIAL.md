@@ -65,8 +65,8 @@ export function App() {
   const runtime: ChatRuntime = useMemo(
     () => ({
       endpoints: {
-        chatStreamUrl: '/api/docs/chat',
-        commandsUrl: '/api/docs/commands',
+        chatStreamUrl: '/api/chat',
+        commandsUrl: '/api/chat/commands',
         // Hub's `/api/chat/entity-list` dispatcher does the type → URL
         // lookup server-side. Embedders just hit this single endpoint.
         buildListUrl: (type, ids) =>

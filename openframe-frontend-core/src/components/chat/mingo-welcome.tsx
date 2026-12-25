@@ -53,7 +53,9 @@ export interface MingoWelcomeProps {
   className?: string;
 }
 
-const DEFAULT_TITLE = "Hey, I'm Mingo";
+/** The assistant's name where its config states none. */
+export const DEFAULT_ASSISTANT_NAME = 'Mingo';
+const DEFAULT_TITLE = `Hey, I'm ${DEFAULT_ASSISTANT_NAME}`;
 const DEFAULT_SUBTITLE = 'Ready to help with your technical tasks. What can I do for you?';
 
 /**

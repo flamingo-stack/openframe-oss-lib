@@ -11,7 +11,7 @@
  *     the guides (refetching on `?section=` change) + the section list itself —
  *     no host data layer. (Plain fetch + useEffect, the DeliveryLists pattern.)
  *
- * The view renders ONLY its body + its OWN controls (the RAG `<DocSearchBar>` +
+ * The view renders ONLY its body + its OWN controls (the RAG `<RecordSearchBar>` +
  * dynamic section pills — onboarding's controls are content-driven, unlike the
  * static search/filter the `DevSectionView` chrome ships). It does NOT render the
  * page chrome: the CALLER wraps it in `<DevSectionPage sectionKey="onboarding">`
@@ -32,7 +32,7 @@ import { OnboardingGuideCard } from '../chat/entity-cards/onboarding-guide-card'
 import type { OnboardingGuide } from '../chat/types/entities/onboarding-guide';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
-import { DocSearchBar, useDocSearch } from '../shared/doc-search';
+import { RecordSearchBar, useRecordSearch } from '../shared/record-search';
 import { LoadError } from '../ui/error-state';
 import { FilterPillRow } from '../ui/filter-pill-row';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
@@ -196,7 +196,7 @@ export function OnboardingGuidesCatalogView({
 
   // Search bar — scoped to onboarding-guides only via RAG-search `tableIds`.
   const source = runtime?.source ?? 'openframe';
-  const docSearch = useDocSearch({
+  const recordSearch = useRecordSearch({
     source,
     baseRoute: basePath,
     tableIds: ['onboarding-guides'],
@@ -217,14 +217,14 @@ export function OnboardingGuidesCatalogView({
 
   const preControls = (
     <div className={CATALOG_CONTROLS_CLASS}>
-      <DocSearchBar
+      <RecordSearchBar
         placeholder="Search onboarding guides, releases, case studies…"
-        query={docSearch.query}
-        onQueryChange={docSearch.setQuery}
-        results={docSearch.results}
-        isLoading={docSearch.isLoading}
-        onResultSelect={docSearch.handleResultSelect}
-        showDropdown={docSearch.keepDropdownOpen}
+        query={recordSearch.query}
+        onQueryChange={recordSearch.setQuery}
+        results={recordSearch.results}
+        isLoading={recordSearch.isLoading}
+        onResultSelect={recordSearch.handleResultSelect}
+        showDropdown={recordSearch.keepDropdownOpen}
       />
       {(loading || sections.length > 0) && (
         <FilterPillRow

@@ -29,7 +29,7 @@ import { EP } from '../config/endpoints'
  * What it proves, end to end:
  *   - tools/list (the deployment source's capabilities)
  *   - ask_guide with conversation continuity (server-minted handle)
- *   - search_docs raw retrieval
+ *   - search_records raw retrieval
  *   - ANY write tool generically (create_ticket, create_clickup_task, …)
  *     → pending_approval card → confirm_proposal approve/reject
  *
@@ -101,7 +101,7 @@ export function McpPlaygroundPage() {
   const [answer, setAnswer] = useState<string | null>(null)
   const [citationCount, setCitationCount] = useState(0)
 
-  // search_docs
+  // search_records
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [searchResults, setSearchResults] = useState<Array<Record<string, unknown>>>([])
@@ -233,7 +233,7 @@ export function McpPlaygroundPage() {
   const search = useCallback(async () => {
     setSearching(true)
     try {
-      const result = await callTool('search_docs', { query, limit: 8 })
+      const result = await callTool('search_records', { query, limit: 8 })
       const s = result.structured as { results?: Array<Record<string, unknown>> } | null
       setSearchResults(s?.results ?? [])
     } catch {
@@ -388,7 +388,7 @@ export function McpPlaygroundPage() {
       </CardContent></Card>
 
       <Card><CardContent className={panelContent}>
-        <p className={label}>search_docs</p>
+        <p className={label}>search_records</p>
         <div className="flex gap-[var(--spacing-system-xsf)]">
           <Input
             placeholder="Full-text search the knowledge base"

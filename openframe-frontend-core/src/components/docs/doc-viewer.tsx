@@ -12,7 +12,7 @@ import { PageLayout } from '../layout/page-layout';
 import { MultiLevelNavigation, MobileNavigationDropdown } from '../navigation/multi-level-navigation';
 import { StickySectionNav } from '../navigation/sticky-section-nav';
 import { PersistentSidebar, PersistentMobileDropdown } from '../persistent-filter-controls';
-import { DocSearchBar, useDocSearch } from '../shared/doc-search';
+import { RecordSearchBar, useRecordSearch } from '../shared/record-search';
 import { DataSyncLine } from '../ui/data-attribution';
 import { LoadingScope } from '../ui/loading-scope';
 import { useDocNavigation } from './doc-navigation-context';
@@ -110,7 +110,7 @@ export interface DocViewerProps {
   /** Same shape as `structureEndpoint`. Defaults to `/api/docs/sources/${sourceId}/content`. */
   contentEndpoint?: string;
   /** RAG-search endpoint that backs the in-source search bar (when `showAIChat`
-   *  is on). Defaults to `/api/docs/search`. Override for proxy-prefix embeds —
+   *  is on). Defaults to `/api/search`. Override for proxy-prefix embeds —
    *  same injectability pattern as `structureEndpoint` / `contentEndpoint`. */
   searchEndpoint?: string;
   /** POST internal-link resolver. The viewer threads an async `onResolveLink`
@@ -126,7 +126,7 @@ export interface DocViewerProps {
   /** What the viewer says when the source holds no documents yet (default "No documents yet."). */
   emptyStateText?: string;
 
-  /** Whether to render the doc-search bar (bound to chat). */
+  /** Whether to render the search bar (bound to chat). */
   showAIChat?: boolean;
 
   /** This source's documents are mirrored from another system and carry a `sync` (the knowledge base, from GitHub):
@@ -228,7 +228,7 @@ function DocViewerContent({
           label: backButton?.label ?? 'Back to home',
           onClick: () => router.push(backButton?.href ?? '/'),
         };
-  const docSearch = useDocSearch({
+  const recordSearch = useRecordSearch({
     source: chatSource,
     baseRoute,
     searchEndpoint,
@@ -344,14 +344,14 @@ function DocViewerContent({
             <DataSyncLine sync={content?.sync} loading={!content && (isLoadingContent || isLoadingStructure)} />
           )}
           {showAIChat && (
-            <DocSearchBar
+            <RecordSearchBar
               placeholder={`Search ${sidebarLabel?.toLowerCase() || 'documents'}...`}
-              query={docSearch.query}
-              onQueryChange={docSearch.setQuery}
-              results={docSearch.results}
-              isLoading={docSearch.isLoading}
-              onResultSelect={docSearch.handleResultSelect}
-              showDropdown={docSearch.keepDropdownOpen}
+              query={recordSearch.query}
+              onQueryChange={recordSearch.setQuery}
+              results={recordSearch.results}
+              isLoading={recordSearch.isLoading}
+              onResultSelect={recordSearch.handleResultSelect}
+              showDropdown={recordSearch.keepDropdownOpen}
             />
           )}
 

@@ -63,8 +63,8 @@ export function EmbeddedRuntimeProvider({ children }: { children: ReactNode }) {
 
   const chat = useMemo<ChatRuntime>(() => ({
     endpoints: {
-      chatStreamUrl: `${PROXY_PREFIX}/docs/chat`,
-      commandsUrl: `${PROXY_PREFIX}/docs/commands`,
+      chatStreamUrl: `${PROXY_PREFIX}/chat`,
+      commandsUrl: `${PROXY_PREFIX}/chat/commands`,
       buildListUrl: (type, ids) => `${PROXY_PREFIX}/${type}?ids=${ids.join(',')}`,
       attachmentUploadUrl: `${PROXY_PREFIX}/storage/generate-upload-url`,
       attachmentViewUrlPrefix: `${CONTENT_HOST}/api/storage/view/chat-attachments/`,
@@ -196,10 +196,10 @@ Open devtools, then:
 | Action | Expected |
 |---|---|
 | App boot | Network requests go to `<PROXY_PREFIX>/*` — never directly to `hub.openframe.ai` |
-| Send chat message | `POST <PROXY_PREFIX>/docs/chat` (streaming) |
-| Type `/` in chat input | `GET <PROXY_PREFIX>/docs/commands` |
+| Send chat message | `POST <PROXY_PREFIX>/chat` (streaming) |
+| Type `/` in chat input | `GET <PROXY_PREFIX>/chat/commands` |
 | Click source chip in chat | New tab opens at absolute `https://hub.openframe.ai/...` (or other source platform) |
-| Approval card → approve | `POST <PROXY_PREFIX>/docs/chat` (the card's message, `approval-responded` parts) |
+| Approval card → approve | `POST <PROXY_PREFIX>/chat` (the card's message, `approval-responded` parts) |
 | Announcement bar visible | `GET <PROXY_PREFIX>/announcements/active` on mount |
 | Submit contact form | `POST <PROXY_PREFIX>/contact` |
 

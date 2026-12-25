@@ -12,7 +12,7 @@ import { assistantAvailable, ASK_PROMPTS_DEFAULT_COUNT, useAskSurface } from './
 /** The lib's own wording of the card, when neither the host nor the runtime states it. */
 const DEFAULT_ASK_CARD = {
   title: 'Still deciding?',
-  description: '{assistant} answers from our docs and customer stories.',
+  description: '{assistant} answers from our guides and customer stories.',
 } as const;
 
 const fillAssistant = (text: string, name: string) => text.split('{assistant}').join(name);

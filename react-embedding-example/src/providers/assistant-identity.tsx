@@ -3,7 +3,7 @@
 // show. Nothing here types a name or draws an icon.
 //
 // Two server reads, both through the /content proxy, in the hub's own order:
-//   1. the platform's configured chat identity (`/api/docs/empty-state`: the
+//   1. the platform's configured chat identity (`/api/chat/empty-state`: the
 //      `name` and `icon` an admin set in chat config), the SAME request the
 //      chat panel makes (one cached query, `useEmptyStateConfig`);
 //   2. where the platform configured none, the agent the admin talks to

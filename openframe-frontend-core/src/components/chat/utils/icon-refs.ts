@@ -65,7 +65,7 @@ const FILE: IconRef = { set: 'FileIcon' };
  * (`text-ods-text-secondary`).
  */
 export const ICON_ALIASES: Readonly<Record<string, IconRef>> = {
-  // Production `/api/docs/commands` keys (multi-platform-hub contract)
+  // Production `/api/chat/commands` keys (multi-platform-hub contract)
   clickup: CLICKUP_GREY,
   slack: SLACK_GREY,
   hubspot: HUBSPOT_GREY,

@@ -33,8 +33,8 @@ export * from './playbook';
 export * from './slash-command-sections';
 // The `[N]` grammar: what a stream removes from a model's text.
 export * from './citation-chip';
-// One row of the docs search, as the hub writes it and the search bar reads it.
-export type { DocSearchResult } from './doc-search';
+// One row of the search, as the hub writes it and the search bar reads it.
+export type { RecordSearchResult } from './record-search';
 // A chat attachment: its constants, its shape and its `file` part, for the hub's routes and the lib's composer.
 export * from './attachment';
 // OpenFrame (Mingo, Fae) chat attachments: each product's limits, types and composer layout, and the view models.

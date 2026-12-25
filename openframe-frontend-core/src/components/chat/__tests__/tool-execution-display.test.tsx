@@ -25,7 +25,7 @@ import { progressExecutionDataOf } from '../utils/tool-part-display';
 const remoteRead: ToolExecutionData = {
   type: 'EXECUTING_TOOL',
   integratedToolType: '',
-  toolFunction: 'search_docs',
+  toolFunction: 'search_records',
   toolTitle: 'Searching OpenFrame resources',
   toolExecutionRequestId: 'execution-123',
 };

@@ -30,7 +30,7 @@
  * `<ChatRuntimeContext.Provider value={...}>` (e.g. via React.useMemo).
  * Every change to its reference identity invalidates downstream
  * `useMemo` consumers (the chat input's slash-commands binding,
- * useDocChat's streamFn factory).
+ * useSseChatAdapter's streamFn factory).
  * The hub's `<HubRuntimeProvider>` already memoizes correctly with
  * stable deps. Embedded apps that build the value inline on each render
  * will pay an avoidable re-render cost across the entire chat tree.
@@ -45,7 +45,7 @@ import type { ComposeContentUrl } from '../utils/content-href';
  */
 export interface ChatRuntime {
   endpoints: {
-    /** POST streaming chat. Hub: '/api/docs/chat'. */
+    /** POST streaming chat. Hub: '/api/chat'. */
     chatStreamUrl: string;
     /** Customer-ticket agent endpoints (Help Center). OPTIONAL — when unset,
      *  the ticket hooks fall back to the bare hub paths
@@ -66,45 +66,37 @@ export interface ChatRuntime {
      *  `ticket-read` responses. */
     ticketStreamUrl?: string;
     ticketReadUrl?: string;
-    /** GET slash-command catalog. Hub: '/api/docs/commands'. */
+    /** GET slash-command catalog. Hub: '/api/chat/commands'. */
     commandsUrl: string;
-    /** GET server-side conversation history (`?conversationId=<id>`) — the
-     *  chat panel's mount-time hydration read against the server transcript
-     *  store (localStorage keeps only the server-issued conversation id).
-     *  OPTIONAL — defaults to `<chatStreamUrl>/history`, which is correct for
-     *  same-origin hosts AND for reverse-proxy embedders (the proxied chat
-     *  prefix covers it). Set explicitly only when the history route lives
-     *  elsewhere. */
-    chatHistoryUrl?: string;
     /**
      * Conversation-list surface for the hub's chat (SSE) — the server-side
      * transcript store exposed as a dialog list:
      *   GET  `<url>?status=active|archived&cursor=&limit=&search=` → `{ dialogs, nextCursor }`
      *   PATCH `<url>/<id>` with `{ title }` (rename) or `{ archived }` (archive / restore)
-     * Hub: '/api/docs/chat/conversations'. OPTIONAL and NEVER derived: unset =
+     * Hub: '/api/chat/conversations'. OPTIONAL and NEVER derived: unset =
      * the hub's chat has no dialog list and the panel keeps its single-thread
      * UI. Set it to enable the "Current Chats" rail / archive / rename on the
-     * hub's chat (the same UX OpenFrame gets). Selecting a row hydrates
-     * through `chatHistoryUrl`.
+     * hub's chat (the same UX OpenFrame gets). Selecting a row reads
+     * its messages at `<chatStreamUrl>/conversations/<id>/messages`, as the panel does on mount for the remembered one.
      */
     chatConversationsUrl?: string;
-    /** GET RAG-search endpoint behind `<DocSearchBar>` (the in-source search
+    /** GET search endpoint behind `<RecordSearchBar>` (the in-source search
      *  bar mounted by `<DocViewer>` / `<DocsHubPage>` when `showAIChat` is on).
-     *  Hub: '/api/docs/search'. OPTIONAL — falls back to the hub path so
+     *  Hub: '/api/search'. OPTIONAL — falls back to the hub path so
      *  same-origin Next.js hosts don't need to set it. Cross-origin embedders
      *  set their proxied path so the search bar routes through the same
      *  reverse proxy as everything else. Same pattern as `findTicketUrl`. */
-    docsSearchUrl?: string;
+    searchUrl?: string;
     /** POST internal-link resolver. The in-source markdown renderer (lib or
      *  custom) calls `<DocViewer>`'s `handlers.onResolveLink(href, currentPath)`
      *  for relative hrefs like `./getting-started/intro.md` — that callback
      *  posts to this URL with `{ link, currentPath, source }` and expects a
      *  `ResolveLinkResult` back. Hub: '/api/docs/resolve-link'. OPTIONAL — same
-     *  fall-back chain as `docsSearchUrl`: prop override → runtime → default. */
+     *  fall-back chain as `searchUrl`: prop override → runtime → default. */
     docsResolveLinkUrl?: string;
     /** GET per-platform empty-state config (admin-edited in
      *  `/admin/chat-config`): `{ name, icon, greeting, playbooks, cards }` (a hub without playbooks: `quickActions`).
-     *  Hub: '/api/docs/empty-state' (an embedder: its proxied path). Read by `<EmbeddableChat>`; unset, it keeps its
+     *  Hub: '/api/chat/empty-state' (an embedder: its proxied path). Read by `<EmbeddableChat>`; unset, it keeps its
      *  own words and shows no quick actions. */
     emptyStateUrl?: string;
     /** Build the per-agent display-config URL for an OpenFrame AI agent
@@ -246,7 +238,7 @@ export interface ChatRuntime {
    *  `currentPlatform()`; EMBEDDERS leave it unset and stay platform-agnostic.
    *
    *  It is NOT required for chat to work. The wire resolves source server-side
-   *  (`/docs/chat|search|commands` reject any client `source`); the
+   *  (`/chat, /search, /chat/commands` reject any client `source`); the
    *  same-tab-vs-new-tab link decision falls back to an origin comparison when
    *  it's absent (`decideNewTab` → `isCrossOriginUrl`); and the localStorage
    *  history namespace falls back to a stable constant. Set it only where the

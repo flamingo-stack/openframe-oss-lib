@@ -435,7 +435,7 @@ export interface SlashCommandSummary {
 }
 
 export interface SlashCommandsProp {
-  /** Server-side fetch — typically wraps `GET /api/docs/commands`. The hub
+  /** Server-side fetch — typically wraps `GET /api/chat/commands`. The hub
    *  provides this; the OSS-lib has no knowledge of hub route paths. The
    *  chat source is resolved server-side from the calling deployment, so
    *  this callback does NOT take a `source` parameter — passing one would

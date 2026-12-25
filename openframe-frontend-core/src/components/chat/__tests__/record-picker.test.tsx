@@ -26,7 +26,7 @@ const RELEASES = [
   { value: 'v1.8.0', label: 'Version 1.8' },
 ];
 
-const runtime = { endpoints: { commandsUrl: 'https://hub.test/api/docs/commands' } } as ChatRuntime;
+const runtime = { endpoints: { commandsUrl: 'https://hub.test/api/chat/commands' } } as ChatRuntime;
 
 /** The host's `@` picker, with two devices whatever is searched. */
 function hostPicker() {
@@ -105,7 +105,7 @@ describe('the record after a command', () => {
     const field = await search();
     expect(field).toHaveValue('1.9');
     expect(await screen.findByRole('option', { name: 'Version 1.9' })).toBeInTheDocument();
-    expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).toContain('/api/docs/commands/records');
+    expect(String(vi.mocked(embedAuthedFetch).mock.calls[0][0])).toContain('/api/chat/commands/records');
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(ref.current?.getValue()).toBe('/release-email v1.9.0');
     expect(onSend).not.toHaveBeenCalled();

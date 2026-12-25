@@ -20,7 +20,7 @@ import { MINGO_CHAT_PATH } from '../../proxy/agent-path.mjs'
  * matching the hub's retired-dock model.
  *
  * The chooser below switches between the two chats:
- *   - Guide: the hub's own chat (`/api/docs/chat`), the Help Center chat.
+ *   - Guide: the hub's own chat (`/api/chat`), the Help Center chat.
  *   - Mingo: the OpenFrame AI agent, as production runs him: a model loop that reaches the hub ONLY over its MCP
  *     server (proxy/agent.mjs, a port of the AI service's loop). The chat's turns go to that loop; its opening screen
  *     is still Mingo's display config (`aiAgentConfigUrl`, `/content/api/ai-agents/mingo`), as in the OpenFrame app.
@@ -78,7 +78,7 @@ export function AskAi() {
   const chatRuntime = useMemo(() => {
     if (!runtime || activeAgentSlug !== 'mingo') return runtime
     const { chatConversationsUrl: _list, ...endpoints } = runtime.endpoints
-    return { ...runtime, endpoints: { ...endpoints, chatStreamUrl: MINGO_CHAT_PATH, chatHistoryUrl: undefined } }
+    return { ...runtime, endpoints: { ...endpoints, chatStreamUrl: MINGO_CHAT_PATH } }
   }, [runtime, activeAgentSlug])
 
   return (

@@ -79,13 +79,13 @@ export async function promptInstructions(client, prompt, args) {
     .filter((c) => c?.type === 'text' && c.text)
     .map((c) => c.text)
     .join('\n')
-  if (prompt.executionMode !== 'force_tool' || prompt.toolName !== 'search_docs') return text
+  if (prompt.executionMode !== 'force_tool' || prompt.toolName !== 'search_records') return text
   const action = args.action ?? ''
   if (['search', 'find', 'display'].includes(action)) {
-    return `${text}\n\nSelected slash-command action: ${action}.\nFor this search_docs call, set browse=false. Keep the requested topic or record reference as query;\ndo not replace it with a general/latest-items browse.\nThis selected action takes precedence over generic browsing instructions above.\n`
+    return `${text}\n\nSelected slash-command action: ${action}.\nFor this search_records call, set browse=false. Keep the requested topic or record reference as query;\ndo not replace it with a general/latest-items browse.\nThis selected action takes precedence over generic browsing instructions above.\n`
   }
   if (action === 'browse') {
-    return `${text}\n\nSelected slash-command action: browse.\nFor this search_docs call, set browse=true and follow the Hub browsing scope.\n`
+    return `${text}\n\nSelected slash-command action: browse.\nFor this search_records call, set browse=true and follow the Hub browsing scope.\n`
   }
   return text
 }
