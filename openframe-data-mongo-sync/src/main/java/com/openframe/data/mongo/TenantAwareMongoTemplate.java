@@ -3,6 +3,7 @@ package com.openframe.data.mongo;
 import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.service.TenantIdProvider;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
 import com.mongodb.client.MongoCollection;
 import org.bson.Document;
@@ -21,6 +22,7 @@ import org.springframework.data.mongodb.core.ReplaceOptions;
 import org.springframework.data.util.Pair;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
+import org.springframework.data.mongodb.core.query.BasicQuery;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.CriteriaDefinition;
 import org.springframework.data.mongodb.core.query.Query;
@@ -41,9 +43,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -53,6 +57,7 @@ import java.util.stream.Stream;
  * write of a record outside those customers (design doc #55, section 5).
  */
 @CustomerScopeBypass("the template that applies the customer filter: its raw calls are the overrides that scope them")
+@Slf4j
 public class TenantAwareMongoTemplate extends MongoTemplate {
 
     private final TenantIdProvider tenantIdProvider;
@@ -288,7 +293,36 @@ public class TenantAwareMongoTemplate extends MongoTemplate {
             return Optional.empty();
         }
         return currentRestriction(collectionOf(entityClass, collectionName))
-                .map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId()));
+                .map(allowed -> new CustomerScopeFilter(rule.get(), allowed, currentCallerId(),
+                        () -> linkedKeys(rule.get(), allowed)));
+    }
+
+    /**
+     * The {@link CustomerScoped#linkField()} keys of the link records that belong to one of {@code allowed}: one
+     * distinct read of {@link CustomerScoped#linkCollection()}, limited to the pod's tenant and to the link
+     * collection's own customer filter. Fails closed (no key) when the rule names no link or the link collection is
+     * not a single-customer {@link CustomerScoped} collection without a link of its own.
+     */
+    private Set<String> linkedKeys(CustomerScoped rule, Set<String> allowed) {
+        String linkCollection = rule.linkCollection();
+        if (rule.linkField().isEmpty() || linkCollection.isEmpty() || allowed.isEmpty()) {
+            return Set.of();
+        }
+        Class<?> linkType = customerCollections.typeOf(linkCollection).orElse(null);
+        Optional<CustomerScoped> linkRule = customerCollections.ruleFor(linkType, linkCollection);
+        if (linkRule.isEmpty() || linkRule.get().many() || !linkRule.get().linkField().isEmpty()) {
+            log.error("Customer-scoped link collection {} is not a single-customer CustomerScoped collection; "
+                    + "no record is let in through its keys", linkCollection);
+            return Set.of();
+        }
+        Document ofAllowed = new CustomerScopeFilter(linkRule.get(), allowed).criteria();
+        boolean tenantScoped = linkType != null && TenantScoped.class.isAssignableFrom(linkType);
+        Document criteria = tenantScoped
+                ? new Document("$and", List.of(new Document("tenantId", tenantIdProvider.getTenantId()), ofAllowed))
+                : ofAllowed;
+        List<String> keys = super.findDistinct(new BasicQuery(criteria), rule.linkField(), linkCollection, linkType,
+                String.class);
+        return keys.stream().filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
     }
 
     /** The collection a call names, or its entity's; null when neither tells. */

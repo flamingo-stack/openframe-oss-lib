@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The customer filter of one {@link CustomerScoped} collection for one set of allowed organization ids: the Mongo
@@ -54,6 +55,15 @@ public final class CustomerScopeFilter {
     private final String callerId;
 
     /**
+     * The {@link CustomerScoped#linkField()} keys linked to one of the allowed customers, looked up on first use, so
+     * a check that only asks whether a filter applies costs no read of the link collection.
+     */
+    private final Supplier<Set<String>> linkedKeysLookup;
+
+    /** {@link #linkedKeysLookup}'s answer once read; null before. */
+    private Set<String> linkedKeys;
+
+    /**
      * @param rule    the collection's {@link CustomerScoped} declaration
      * @param allowed the organization ids the caller may touch; empty matches no linked record
      */
@@ -68,13 +78,59 @@ public final class CustomerScopeFilter {
      *                 names an owner field; null for none
      */
     public CustomerScopeFilter(CustomerScoped rule, Set<String> allowed, String callerId) {
+        this(rule, allowed, callerId, Set::of);
+    }
+
+    /**
+     * @param rule       the collection's {@link CustomerScoped} declaration
+     * @param allowed    the organization ids the caller may touch; empty matches no linked record
+     * @param callerId   the caller's user id for the owner exception; null for none
+     * @param linkedKeys the {@link CustomerScoped#linkField()} keys whose link records belong to an allowed customer,
+     *                   read at most once and only when the rule names a link field; empty matches no record by its
+     *                   key
+     */
+    public CustomerScopeFilter(CustomerScoped rule, Set<String> allowed, String callerId,
+                               Supplier<Set<String>> linkedKeys) {
         this.rule = rule;
         this.allowed = Set.copyOf(allowed);
         this.callerId = callerId;
+        this.linkedKeysLookup = linkedKeys;
+    }
+
+    /** Whether the rule lets a record in through a {@link CustomerScoped#linkField()} key. */
+    public boolean hasLink() {
+        return !rule.linkField().isEmpty() && !rule.many();
+    }
+
+    /** The linked keys in a stable order, read on first use. */
+    private List<String> keys() {
+        return linkedKeys().stream().sorted().toList();
+    }
+
+    private Set<String> linkedKeys() {
+        if (linkedKeys == null) {
+            Set<String> found = linkedKeysLookup.get();
+            linkedKeys = found == null ? Set.of() : Set.copyOf(found);
+        }
+        return linkedKeys;
+    }
+
+    /** {@code own}, the criteria of the record's own customer field, widened by its link key where the rule has one. */
+    private Document withLink(Document own) {
+        if (!hasLink()) {
+            return own;
+        }
+        Document linked = new Document(rule.linkField(), new Document("$in", keys()));
+        return new Document("$or", List.of(own, linked));
     }
 
     /** The criteria a record of the collection must match to be inside the scope. */
     public Document criteria() {
+        return withLink(ownCriteria());
+    }
+
+    /** {@link #criteria()} on the record's own customer field alone. */
+    private Document ownCriteria() {
         String field = rule.field();
         List<String> ids = ids();
         if (rule.many() && rule.anyOf()) {
@@ -105,7 +161,7 @@ public final class CustomerScopeFilter {
      */
     public Document writeCriteria() {
         if (rule.unlinkedReadOnly() && !rule.unlinkedVisible() && !rule.many()) {
-            return new Document(rule.field(), new Document("$in", ids()));
+            return withLink(new Document(rule.field(), new Document("$in", ids())));
         }
         return criteria();
     }
@@ -228,6 +284,10 @@ public final class CustomerScopeFilter {
     /** Whether one operator's change of {@code key} keeps the record inside the scope. */
     private boolean allowsChange(String operator, String key, Object value) {
         String field = rule.field();
+        if (touchesLink(key)) {
+            // the key may move only to another key inside the scope; removing or computing it is refused
+            return ASSIGNING.contains(operator) && key.equals(rule.linkField()) && isLinkedKey(value);
+        }
         if (!touches(key)) {
             return true;
         }
@@ -245,12 +305,12 @@ public final class CustomerScopeFilter {
         for (Map.Entry<String, Object> entry : stage.entrySet()) {
             String name = entry.getKey();
             if (ASSIGNING_STAGES.contains(name) && entry.getValue() instanceof Map<?, ?> fields) {
-                if (fields.keySet().stream().map(String::valueOf).anyMatch(this::touches)) {
+                if (fields.keySet().stream().map(String::valueOf).anyMatch(this::touchesEither)) {
                     return false;
                 }
             } else if ("$unset".equals(name)) {
                 List<?> fields = entry.getValue() instanceof List<?> list ? list : List.of(entry.getValue());
-                if (fields.stream().map(String::valueOf).anyMatch(this::touches)) {
+                if (fields.stream().map(String::valueOf).anyMatch(this::touchesEither)) {
                     return false;
                 }
             } else {
@@ -269,6 +329,15 @@ public final class CustomerScopeFilter {
      * @return null when neither names the field, so whether the upsert may insert cannot be told from them
      */
     public Document insertedRecord(Document query, Document update) {
+        Document own = ownInsertedRecord(query, update);
+        if (!hasLink() || own == UNREADABLE) {
+            return own;
+        }
+        return withKey(own, insertedKey(query, update));
+    }
+
+    /** {@link #insertedRecord} on the record's own customer field alone. */
+    private Document ownInsertedRecord(Document query, Document update) {
         String field = rule.field();
         for (Map.Entry<String, Object> operator : update.entrySet()) {
             if (!(operator.getValue() instanceof Map<?, ?> changes)) {
@@ -297,7 +366,39 @@ public final class CustomerScopeFilter {
      */
     public Document queriedRecord(Document query) {
         Equality equality = equalityOn(query, rule.field());
-        return equality == null ? null : probe(equality.value());
+        Document own = equality == null ? null : probe(equality.value());
+        if (!hasLink()) {
+            return own;
+        }
+        return withKey(own, equalityOn(query, rule.linkField()));
+    }
+
+    /**
+     * The link key an upsert stores when it inserts: the value its update assigns to the link field, else the
+     * equality its query names on it; null when neither names it.
+     */
+    private Equality insertedKey(Document query, Document update) {
+        String linkField = rule.linkField();
+        for (Map.Entry<String, Object> operator : update.entrySet()) {
+            if (ASSIGNING.contains(operator.getKey()) && operator.getValue() instanceof Map<?, ?> changes
+                    && changes.containsKey(linkField)) {
+                return new Equality(changes.get(linkField));
+            }
+        }
+        return equalityOn(query, linkField);
+    }
+
+    /**
+     * {@code own} with the link key added at the link field, as one record for {@link #allows(Object)}; {@code own}
+     * itself when no key is named, and null when neither names anything.
+     */
+    private Document withKey(Document own, Equality key) {
+        if (key == null) {
+            return own;
+        }
+        Document record = own == null ? new Document() : own;
+        put(record, rule.linkField(), key.value());
+        return record;
     }
 
     /** An equality a query names on a field, whose value may be null. */
@@ -328,8 +429,26 @@ public final class CustomerScopeFilter {
 
     /** Whether an update key names the customer field, a field above it, or a part of it. */
     private boolean touches(String key) {
-        String field = rule.field();
+        return touches(key, rule.field());
+    }
+
+    /** Whether an update key names the link field, a field above it, or a part of it. */
+    private boolean touchesLink(String key) {
+        return hasLink() && touches(key, rule.linkField());
+    }
+
+    /** Whether an update key touches the customer field or the link field. */
+    private boolean touchesEither(String key) {
+        return touches(key) || touchesLink(key);
+    }
+
+    private static boolean touches(String key, String field) {
         return key.equals(field) || field.startsWith(key + ".") || key.startsWith(field + ".");
+    }
+
+    /** Whether {@code value} is a link key whose link records belong to one of the allowed customers. */
+    private boolean isLinkedKey(Object value) {
+        return value != null && linkedKeys().contains(value.toString());
     }
 
     /** Whether the customer field can be read from {@code value} assigned at {@code key}: a parent must be a document. */
@@ -349,16 +468,26 @@ public final class CustomerScopeFilter {
 
     /** A record holding only {@code value} at the customer field, for {@link #allows(Object)}. */
     private Document probe(Object value) {
+        return probe(rule.field(), value);
+    }
+
+    /** A record holding only {@code value} at {@code path}. */
+    private static Document probe(String path, Object value) {
         Document root = new Document();
+        put(root, path, value);
+        return root;
+    }
+
+    /** Stores {@code value} at {@code path} in {@code root}, adding the documents above it that are missing. */
+    private static void put(Document root, String path, Object value) {
         Document current = root;
-        String[] parts = rule.field().split("\\.");
+        String[] parts = path.split("\\.");
         for (int i = 0; i < parts.length - 1; i++) {
-            Document next = new Document();
+            Document next = current.get(parts[i]) instanceof Document existing ? existing : new Document();
             current.put(parts[i], next);
             current = next;
         }
         current.put(parts[parts.length - 1], value);
-        return root;
     }
 
     /** The values of an {@code $addToSet} / {@code $push}: one value or the list under {@code $each}. */
@@ -387,6 +516,9 @@ public final class CustomerScopeFilter {
     public boolean allows(Object entity) {
         if (entity == UNREADABLE) {
             return false;
+        }
+        if (hasLink() && isLinkedKey(read(entity, rule.linkField()))) {
+            return true;
         }
         Object value = read(entity, rule.field());
         if (rule.many()) {

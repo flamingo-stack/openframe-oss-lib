@@ -31,6 +31,7 @@ final class CustomerScopedCollections {
     private final MappingContext<? extends MongoPersistentEntity<?>, MongoPersistentProperty> mappingContext;
     private final Map<Class<?>, Optional<CustomerScoped>> byType = new ConcurrentHashMap<>();
     private volatile Map<String, CustomerScoped> byCollection = Map.of();
+    private volatile Map<String, Class<?>> typeByCollection = Map.of();
     private volatile int knownEntities = -1;
 
     /** Whether the classpath has been scanned for {@link CustomerScoped} entities. */
@@ -49,6 +50,12 @@ final class CustomerScopedCollections {
         return Optional.ofNullable(collections().get(collection));
     }
 
+    /** The entity type stored in {@code collection} when it is {@link CustomerScoped}; empty otherwise. */
+    Optional<Class<?>> typeOf(String collection) {
+        collections();
+        return Optional.ofNullable(typeByCollection.get(collection));
+    }
+
     private Optional<CustomerScoped> ofType(Class<?> type) {
         return byType.computeIfAbsent(type,
                 key -> Optional.ofNullable(AnnotatedElementUtils.findMergedAnnotation(key, CustomerScoped.class)));
@@ -60,9 +67,14 @@ final class CustomerScopedCollections {
         int size = mappingContext.getPersistentEntities().size();
         if (size != knownEntities) {
             Map<String, CustomerScoped> rules = new ConcurrentHashMap<>();
+            Map<String, Class<?>> types = new ConcurrentHashMap<>();
             for (MongoPersistentEntity<?> entity : mappingContext.getPersistentEntities()) {
-                ofType(entity.getType()).ifPresent(rule -> rules.put(entity.getCollection(), rule));
+                ofType(entity.getType()).ifPresent(rule -> {
+                    rules.put(entity.getCollection(), rule);
+                    types.put(entity.getCollection(), entity.getType());
+                });
             }
+            typeByCollection = types;
             byCollection = rules;
             knownEntities = size;
         }
