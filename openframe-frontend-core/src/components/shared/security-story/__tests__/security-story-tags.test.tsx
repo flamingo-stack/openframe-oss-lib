@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockReplace, setMockSearchParams } from '../../../../../vitest.setup';
 import type { SecurityStoryListResponse } from '../../../../types/security-story';
-import { securityStoryTagsFromUrl } from '../../../../utils/security-story-url';
 import { SecurityStoriesView } from '../security-stories-view';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
 import { STORY } from './fixtures';
@@ -102,10 +101,5 @@ describe('the list filtered by tag', () => {
   it('shows no chip on a list with no tag in its address', () => {
     render(<SecurityStoriesView initialData={listOf()} />);
     expect(screen.queryByRole('group', { name: 'Filtered by tag' })).not.toBeInTheDocument();
-  });
-
-  it('reads each slug of an address once', () => {
-    expect(securityStoryTagsFromUrl(' a, b,,a ')).toEqual(['a', 'b']);
-    expect(securityStoryTagsFromUrl(null)).toEqual([]);
   });
 });

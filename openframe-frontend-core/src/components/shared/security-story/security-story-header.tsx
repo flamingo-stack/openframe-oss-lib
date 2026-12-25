@@ -34,7 +34,7 @@ const TITLE_MIN_HEIGHT = 'min-h-[5lh] md:content-max-md:min-h-[4lh] content-md:m
 const LEAD_LINES = { phone: 3, md: 2, lg: 2 } as const;
 const LEAD_MIN_HEIGHT = 'min-h-[3lh] content-md:min-h-[2lh]';
 /** The tags a story usually has: 114 over 57 published stories (2026-12-25). */
-const TAGS_TYPICAL = 2;
+const STORY_TAGS_SKELETON_COUNT = 2;
 
 /**
  * The top of a story page: the common back control (to the list the visitor came from), a withdrawn or archived
@@ -109,7 +109,7 @@ export function SecurityStoryHeader({
             <EntityTagBadges
               tags={story.tags}
               basePath={securityStoryBackHref(backButton)}
-              skeletonCount={TAGS_TYPICAL}
+              skeletonCount={STORY_TAGS_SKELETON_COUNT}
             />
           </nav>
         )}

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { TagAssoc } from '../../types/blog';
 import { cn } from '../../utils/cn';
+import { tagFilterHref } from '../../utils/tag-filter-url';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import { StatusBadge } from '../ui/status-badge';
 
@@ -149,7 +150,7 @@ export function EntityTagBadges({
         const label = (tag.name || '').toUpperCase();
         if (basePath && tag.slug) {
           return (
-            <Link key={key} href={`${basePath}?tags=${tag.slug}`} className={itemClass(index)} data-loading-item>
+            <Link key={key} href={tagFilterHref(basePath, tag.slug)} className={itemClass(index)} data-loading-item>
               <StatusBadge
                 text={label}
                 variant="card"

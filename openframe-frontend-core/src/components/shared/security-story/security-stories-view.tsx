@@ -18,13 +18,12 @@ import { cn } from '../../../utils/cn';
 import { pageCount, positiveInt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
-  SECURITY_STORY_TAGS_PARAM,
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
-  securityStoryTagsFromUrl,
   securityStoryUrgencyFromUrl,
   SECURITY_STORY_BASE_PATH,
 } from '../../../utils/security-story-url';
+import { TAG_FILTER_PARAM, tagSlugsFromUrl, tagSlugsToUrl } from '../../../utils/tag-filter-url';
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
 import { LoadError } from '../../ui/error-state';
@@ -74,13 +73,13 @@ export function SecurityStoriesView({
 
   const urgency = securityStoryUrgencyFromUrl(searchParams.get(URGENCY_PARAM_KEY));
   const urgencyValue = urgency ? SECURITY_STORY_URGENCY_URL_VALUES[urgency] : ALL;
-  const tags = securityStoryTagsFromUrl(searchParams.get(SECURITY_STORY_TAGS_PARAM));
+  const tags = tagSlugsFromUrl(searchParams.get(TAG_FILTER_PARAM));
   const currentPage = positiveInt(searchParams.get(PAGE_PARAM_KEY), 1);
 
   // Every query param folded into the url, so the url IS the fetch key.
   const listParams = new URLSearchParams({ page: String(currentPage), pageSize: String(itemsPerPage) });
   if (urgency) listParams.set(URGENCY_PARAM_KEY, urgencyValue);
-  if (tags.length > 0) listParams.set(SECURITY_STORY_TAGS_PARAM, tags.join(','));
+  if (tags.length > 0) listParams.set(TAG_FILTER_PARAM, tagSlugsToUrl(tags));
   // In a loading scope `useSelfFetch` fetches nothing and reports loading itself.
   const { data, isLoading, error, reload } = useSelfFetch<SecurityStoryListResponse>(
     `${endpoint}?${listParams.toString()}`,
@@ -109,8 +108,8 @@ export function SecurityStoriesView({
     writeParams(params => {
       params.delete(PAGE_PARAM_KEY);
       const left = tags.filter(tag => tag !== slug);
-      if (left.length === 0) params.delete(SECURITY_STORY_TAGS_PARAM);
-      else params.set(SECURITY_STORY_TAGS_PARAM, left.join(','));
+      if (left.length === 0) params.delete(TAG_FILTER_PARAM);
+      else params.set(TAG_FILTER_PARAM, tagSlugsToUrl(left));
     });
   // Page 1 is the list's own address (no `page`), as the pager's links spell it.
   const goToPage = (page: number) =>
@@ -120,7 +119,7 @@ export function SecurityStoriesView({
     });
   const resetFilters = () =>
     writeParams(params => {
-      for (const key of [PAGE_PARAM_KEY, URGENCY_PARAM_KEY, SECURITY_STORY_TAGS_PARAM]) params.delete(key);
+      for (const key of [PAGE_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);
     });
 
   return (
