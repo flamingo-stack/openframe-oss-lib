@@ -162,7 +162,7 @@ import { TaskTypeIcon } from './task-type-icon';
 
 /**
  * A hydrated entity row as returned by `useChatCardItem` (the per-type list /
- * entity-refs APIs). Row shapes differ per document type, so this declares
+ * `?ids=` card routes). Row shapes differ per document type, so this declares
  * every column the dispatch actually reads — all optional, since each card
  * wrapper touches only the subset its own type carries. Unknown extra columns
  * ride along untyped via the index signature (the row is passed whole to the
@@ -1349,7 +1349,7 @@ interface ChatCardRegistryEntry {
   displayAction?: boolean;
   /** Hydration type for `useChatCardItem` → `buildListUrl`. Content types
    *  resolve to their public list APIs; ref-shaped types resolve to the
-   *  hub's generic `/api/chat/entity-refs?type=&ids=`. ABSENT only for
+   *  hub's card route of that type (`?ids=`). ABSENT only for
    *  `deleted_data` + `video` (see above). */
   contentRefType?: string;
   /** Required whenever `contentRefType` is set. */
@@ -1679,7 +1679,7 @@ function roadmapRegistryEntries(): Record<string, ChatCardRegistryEntry> {
 
 /** Exported for the destination test, which walks every registered type. */
 export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
-  // ───────── ref-shaped types: hydrated via /api/chat/entity-refs ─────────
+  // ───────── ref-shaped types: hydrated via the type's `?ids=` card route ─────────
   ...githubRegistryEntries(),
   // Generic TOMBSTONE for entities a chat action deleted (ClickUp task
   // today; any deletable entity tomorrow). No fetch (nothing exists
