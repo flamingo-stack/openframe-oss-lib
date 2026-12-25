@@ -27,6 +27,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
+import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -271,8 +272,45 @@ class CustomNotificationRepositoryImplTest {
         // verifications
         assertThat(page.items()).extracting(item -> item.notification().getId()).containsExactly(newer, older);
         verify(mongoTemplate, times(2)).find(queryCaptor.capture(), eq(NotificationReadState.class));
+        assertThat(queryCaptor.getAllValues()).extracting(Query::getLimit).containsExactly(2, 4);
         assertThat(queryCaptor.getAllValues().getLast().getQueryObject())
                 .containsEntry("notificationId", new Document("$lt", newer));
+    }
+
+    @Test
+    void findPageForRecipient_fullFirstPage_readsRowsOnce() {
+        // setup
+        stubTenant();
+        when(mongoTemplate.find(any(Query.class), eq(NotificationReadState.class)))
+                .thenReturn(List.of(readState(NOTIFICATION_ID)));
+        when(mongoTemplate.find(any(Query.class), eq(Notification.class)))
+                .thenReturn(List.of(notification(NOTIFICATION_ID)));
+
+        // execution
+        NotificationPage page = repository.findPageForRecipient(RECIPIENT_ID, RecipientType.USER,
+                NotificationReadStateFilter.NONE, null, false, Sort.Direction.DESC, 1);
+
+        // verifications
+        assertThat(page.items()).hasSize(1);
+        verify(mongoTemplate, times(1)).find(any(Query.class), eq(NotificationReadState.class));
+    }
+
+    @Test
+    void findPageForRecipient_rowsWithoutNotificationNeverEnd_stopsAfterTwentyReads() {
+        // setup
+        when(mongoTemplate.tenantCriteria()).thenAnswer(call -> Criteria.where("tenantId").is(TENANT_ID));
+        when(mongoTemplate.find(any(Query.class), eq(NotificationReadState.class))).thenAnswer(call ->
+                Collections.nCopies(call.<Query>getArgument(0).getLimit(), readState("ffffffff-0000-3000-8000-000000000001")));
+
+        // execution
+        NotificationPage page = repository.findPageForRecipient(RECIPIENT_ID, RecipientType.USER,
+                NotificationReadStateFilter.NONE, null, false, Sort.Direction.DESC, 26);
+
+        // verifications
+        assertThat(page.items()).isEmpty();
+        verify(mongoTemplate, times(20)).find(queryCaptor.capture(), eq(NotificationReadState.class));
+        assertThat(queryCaptor.getAllValues()).extracting(Query::getLimit)
+                .startsWith(26, 52, 104, 208, 416, 500).endsWith(500);
     }
 
     @Test

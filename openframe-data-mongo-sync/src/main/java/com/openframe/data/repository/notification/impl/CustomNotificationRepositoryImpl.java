@@ -46,6 +46,7 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
     private static final String FIELD_ENTITY_TYPE = "entityType";
     private static final String FIELD_ENTITY_ID = "entityId";
 
+    private static final int MAX_BATCHES = 20;
     private static final int MAX_REFILL_BATCH_SIZE = 500;
 
     public CustomNotificationRepositoryImpl(TenantAwareMongoTemplate mongoTemplate) {
@@ -62,17 +63,23 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
         List<NotificationWithStatus> items = new ArrayList<>();
         String position = cursor;
         int batchSize = limit;
-        boolean hasMoreRows = true;
-        while (hasMoreRows && items.size() < limit) {
+        for (int batch = 0; batch < MAX_BATCHES && items.size() < limit; batch++) {
             List<NotificationReadState> rows = fetchReadStates(
                     recipientId, recipientType, filter, position, effective, batchSize);
             items.addAll(fetchNotificationsPreservingOrder(rows));
-            hasMoreRows = rows.size() == batchSize;
-            if (hasMoreRows) {
-                position = rows.getLast().getNotificationId();
-                batchSize = Math.min(batchSize * 2, Math.max(limit, MAX_REFILL_BATCH_SIZE));
+            if (rows.size() < batchSize) {
+                return pageOf(items, limit);
             }
+            position = rows.getLast().getNotificationId();
+            batchSize = Math.min(batchSize * 2, Math.max(limit, MAX_REFILL_BATCH_SIZE));
         }
+        if (items.size() < limit) {
+            log.warn("Notification page cut short by read states without a notification, recipientId: {}", recipientId);
+        }
+        return pageOf(items, limit);
+    }
+
+    private static NotificationPage pageOf(List<NotificationWithStatus> items, int limit) {
         return NotificationPage.of(items.stream().limit(limit).toList());
     }
 
