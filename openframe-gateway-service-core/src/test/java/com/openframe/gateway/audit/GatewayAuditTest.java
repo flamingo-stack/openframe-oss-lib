@@ -47,10 +47,10 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_RATE_LIMIT_R
 import static com.openframe.data.document.audit.AuditAction.AUTH_ACCESS_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.AUTH_TOKEN_FAIL;
 import static com.openframe.data.document.audit.AuditAction.FLEET_POLICY_UPDATE;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_SET;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_VIEW;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_SET_REQUEST;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_VIEW_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_CONTROL_COMMAND_REFUSE;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_POWER_CHANGE;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_POWER_CHANGE_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_END;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_START;
 import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
@@ -604,8 +604,8 @@ class GatewayAuditTest {
         // verifications
         assertThat(entries.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getDeviceId)
-                .containsExactly(tuple(REMOTE_POWER_CHANGE, SUCCESS, "machine-1"),
-                        tuple(REMOTE_POWER_CHANGE, SUCCESS, "machine-2"));
+                .containsExactly(tuple(REMOTE_POWER_CHANGE_REQUEST, SUCCESS, "machine-1"),
+                        tuple(REMOTE_POWER_CHANGE_REQUEST, SUCCESS, "machine-2"));
     }
 
     @Test
@@ -620,7 +620,7 @@ class GatewayAuditTest {
         gatewayAudit.recordMeshCommand(request, command).block();
 
         // verifications
-        assertThat(entry.getValue()).returns(REMOTE_CLIPBOARD_SET, AuditEntry::getAction)
+        assertThat(entry.getValue()).returns(REMOTE_CLIPBOARD_SET_REQUEST, AuditEntry::getAction)
                 .returns(SUCCESS, AuditEntry::getOutcome);
         assertThat(entry.getValue().getDetails()).containsEntry("byteCount", 10).doesNotContainValue("zażółć");
     }
@@ -640,7 +640,7 @@ class GatewayAuditTest {
         gatewayAudit.recordMeshCommand(request, command).block();
 
         // verifications
-        assertThat(entry.getValue()).returns(REMOTE_CLIPBOARD_VIEW, AuditEntry::getAction)
+        assertThat(entry.getValue()).returns(REMOTE_CLIPBOARD_VIEW_REQUEST, AuditEntry::getAction)
                 .returns(SUCCESS, AuditEntry::getOutcome).returns("machine-1", AuditEntry::getDeviceId)
                 .returns("session-1", AuditEntry::getRemoteSessionId);
     }

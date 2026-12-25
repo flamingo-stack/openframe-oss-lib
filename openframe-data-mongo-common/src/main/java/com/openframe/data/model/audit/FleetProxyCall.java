@@ -21,8 +21,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import static com.openframe.data.document.audit.AuditAction.DEVICE_LIVE_QUERY_RUN;
-import static com.openframe.data.document.audit.AuditAction.FLEET_HOST_SYNC;
+import static com.openframe.data.document.audit.AuditAction.DEVICE_LIVE_QUERY_REQUEST;
+import static com.openframe.data.document.audit.AuditAction.FLEET_HOST_SYNC_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.FLEET_LABEL_CREATE;
 import static com.openframe.data.document.audit.AuditAction.FLEET_LABEL_DELETE;
 import static com.openframe.data.document.audit.AuditAction.FLEET_POLICY_CREATE;
@@ -145,7 +145,7 @@ public class FleetProxyCall {
     }
 
     enum Operation {
-        HOST_SYNC("POST", "hosts/(\\d+)/refetch", FLEET_HOST_SYNC, Subject.HOST),
+        HOST_SYNC("POST", "hosts/(\\d+)/refetch", FLEET_HOST_SYNC_REQUEST, Subject.HOST),
         POLICY_CREATE("POST", "policies", FLEET_POLICY_CREATE, Subject.POLICY),
         POLICY_UPDATE("PATCH", "policies/(\\d+)", FLEET_POLICY_UPDATE, Subject.POLICY),
         POLICY_DELETE("POST", "policies/delete", FLEET_POLICY_DELETE, Subject.POLICY),
@@ -153,7 +153,7 @@ public class FleetProxyCall {
         LABEL_CREATE("POST", "labels", FLEET_LABEL_CREATE, Subject.LABEL),
         LABEL_DELETE("DELETE", "labels/id/(\\d+)", FLEET_LABEL_DELETE, Subject.LABEL),
         QUERY_CREATE("POST", "queries", FLEET_QUERY_CREATE, Subject.QUERY),
-        LIVE_QUERY_RUN("POST", "queries/run", DEVICE_LIVE_QUERY_RUN, Subject.QUERY),
+        LIVE_QUERY_RUN("POST", "queries/run", DEVICE_LIVE_QUERY_REQUEST, Subject.QUERY),
         QUERY_UPDATE("PATCH", "queries/(\\d+)", FLEET_QUERY_UPDATE, Subject.QUERY),
         QUERY_DELETE("DELETE", "queries/id/(\\d+)", FLEET_QUERY_DELETE, Subject.QUERY),
         QUERY_DEVICES_SET("PUT", "queries/(\\d+)/hosts", FLEET_QUERY_DEVICES_SET, Subject.QUERY);

@@ -45,10 +45,10 @@ import static com.openframe.data.document.audit.AuditAction.API_KEY_AUTH_FAIL;
 import static com.openframe.data.document.audit.AuditAction.API_KEY_RATE_LIMIT_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.AUTH_ACCESS_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.AUTH_TOKEN_FAIL;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_SET;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_VIEW;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_SET_REQUEST;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_CLIPBOARD_VIEW_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_CONTROL_COMMAND_REFUSE;
-import static com.openframe.data.document.audit.AuditAction.REMOTE_POWER_CHANGE;
+import static com.openframe.data.document.audit.AuditAction.REMOTE_POWER_CHANGE_REQUEST;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_END;
 import static com.openframe.data.document.audit.AuditAction.REMOTE_TUNNEL_START;
 import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
@@ -477,7 +477,7 @@ public class GatewayAudit {
         details.put(CONSOLE_ACTION.getKey(), powerActionOf(command));
         List<String> nodeIds = nodeIdsOf(command).toList();
         Mono<Void> recorded = remoteDevices(request, nodeIds)
-                .map(device -> deviceEntry(REMOTE_POWER_CHANGE, device, details).outcome(SUCCESS).build())
+                .map(device -> deviceEntry(REMOTE_POWER_CHANGE_REQUEST, device, details).outcome(SUCCESS).build())
                 .collectList()
                 .flatMap(entries -> auditRecorder.recordAll(entries, request));
         return recordOutsideRequest(recorded);
@@ -502,11 +502,12 @@ public class GatewayAudit {
 
     private Mono<Void> recordClipboard(ServerHttpRequest request, JsonNode command) {
         return switch (command.path("type").stringValue(null)) {
-            case "getclip" -> recordClipboard(request, command, REMOTE_CLIPBOARD_VIEW, Map.of());
+            case "getclip" -> recordClipboard(request, command, REMOTE_CLIPBOARD_VIEW_REQUEST, Map.of());
             case "setclip" -> {
                 String text = command.path("data").stringValue("");
                 int byteCount = text.getBytes(StandardCharsets.UTF_8).length;
-                yield recordClipboard(request, command, REMOTE_CLIPBOARD_SET, Map.of(BYTE_COUNT.getKey(), byteCount));
+                Map<String, Object> details = Map.of(BYTE_COUNT.getKey(), byteCount);
+                yield recordClipboard(request, command, REMOTE_CLIPBOARD_SET_REQUEST, details);
             }
             case null, default -> Mono.empty();
         };
