@@ -85,7 +85,6 @@ public class TicketRequesters {
         }
         String organizationId = ticket.getOrganizationId();
         people.byId(personId)
-                .filter(TicketPerson::isListed)
                 .filter(person -> person.isAt(organizationId))
                 .map(TicketRequesters::signedInRequester)
                 .ifPresent(ticket::setRequesterPerson);

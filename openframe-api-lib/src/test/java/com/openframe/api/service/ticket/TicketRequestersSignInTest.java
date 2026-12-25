@@ -75,18 +75,19 @@ class TicketRequestersSignInTest {
     }
 
     @Test
-    void fillFromSignIn_personNotListed_requesterStaysEmpty() {
+    void fillFromSignIn_personWhoseDirectoryIsGone_requesterIsThatPersonWithTheSignInSource() {
         // setup
         Ticket ticket = Ticket.builder().organizationId(CUSTOMER).build();
-        TicketPerson unlisted = person(false, Set.of(CUSTOMER));
+        TicketPerson annie = person(false, Set.of(CUSTOMER));
         when(ticketPeopleProvider.getIfAvailable()).thenReturn(ticketPeople);
-        when(ticketPeople.byId(PERSON_ID)).thenReturn(Optional.of(unlisted));
+        when(ticketPeople.byId(PERSON_ID)).thenReturn(Optional.of(annie));
 
         // execution
         ticketRequesters.fillFromSignIn(ticket, PERSON_ID);
 
         // verifications
-        assertThat(ticket.getRequesterPerson()).isNull();
+        assertThat(ticket.getRequesterPerson())
+                .isEqualTo(RequesterPerson.of(PERSON_ID, RequesterSource.FAE_SIGN_IN));
     }
 
     @Test
