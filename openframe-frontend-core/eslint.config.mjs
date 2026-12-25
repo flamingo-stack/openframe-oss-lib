@@ -286,6 +286,9 @@ export default defineConfig([
       // A markdown table on a phone: the contract is the two role-less boxes around it (the frame that clips, the
       // scroller that fades), which no `screen` query reaches, so the test walks up from the table.
       'src/components/ui/__tests__/markdown-table-scroll.test.tsx',
+      // A selector's loading rows are the height of its loaded ones: the contract is which boxes each aria-hidden row
+      // holds (an icon, one line of words or two), which no `screen` query reaches.
+      'src/components/features/__tests__/push-button-selector-loading.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',
