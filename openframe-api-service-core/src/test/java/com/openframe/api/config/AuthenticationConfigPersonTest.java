@@ -27,7 +27,6 @@ class AuthenticationConfigPersonTest {
 
     private static final String MACHINE_ID = "machine-1";
     private static final String PERSON_ID = "profile-1";
-    private static final String SESSION_ID = "session-1";
 
     @Mock private ObjectProvider<SignedInPersonSource> signedInPersonSourceProvider;
     @Mock private SignedInPersonSource signedInPersonSource;
@@ -47,7 +46,7 @@ class AuthenticationConfigPersonTest {
                 .claim("roles", List.of("AGENT"))
                 .build();
         JwtAuthenticationToken deviceAuthentication = new JwtAuthenticationToken(deviceToken);
-        SignedInPerson somebody = SignedInPerson.of(PERSON_ID, SESSION_ID);
+        SignedInPerson somebody = SignedInPerson.of(PERSON_ID);
         when(webRequest.getUserPrincipal()).thenReturn(deviceAuthentication);
         when(signedInPersonSourceProvider.getIfAvailable()).thenReturn(signedInPersonSource);
         when(signedInPersonSource.signedInFor(any(AuthPrincipal.class))).thenReturn(somebody);
@@ -59,8 +58,7 @@ class AuthenticationConfigPersonTest {
         assertThat(resolvers).hasSize(1);
         assertThat(resolvers.getFirst().resolveArgument(null, null, webRequest, null))
                 .asInstanceOf(type(AuthPrincipal.class))
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, PERSON_ID, SESSION_ID);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, PERSON_ID);
     }
 }

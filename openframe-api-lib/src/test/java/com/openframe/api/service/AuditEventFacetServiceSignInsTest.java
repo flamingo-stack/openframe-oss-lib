@@ -2,6 +2,8 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.audit.AuditEventFacet;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
+import com.openframe.api.dto.audit.AuditEventFilterOption;
+import com.openframe.api.dto.audit.AuditEventFilters;
 import com.openframe.data.document.audit.AuditActorType;
 import com.openframe.data.pinot.model.AuditEventColumn;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
@@ -15,11 +17,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuditEventFacetServiceSignInsTest {
@@ -64,12 +69,16 @@ class AuditEventFacetServiceSignInsTest {
     void getFilters_actionsWhileOnlySignInsAreChosen_countedOverEveryActionInTheAuditTable() {
         // setup
         Set<AuditEventFacet> actionsOnly = Set.of(AuditEventFacet.ACTIONS);
+        when(auditEventRepository.countEventsBy(AuditEventColumn.ACTION, EVERY_ACTION_FILTER))
+                .thenReturn(Map.of("ticket.update", 3));
 
         // execution
-        service.getFilters(CRITERIA, actionsOnly).join();
+        AuditEventFilters filters = service.getFilters(CRITERIA, actionsOnly).join();
 
         // verifications
-        verify(auditEventRepository).countEventsBy(AuditEventColumn.ACTION, EVERY_ACTION_FILTER);
+        assertThat(filters.getActions())
+                .extracting(AuditEventFilterOption::getValue, AuditEventFilterOption::getCount)
+                .containsExactly(tuple("ticket.update", 3));
         verifyNoMoreInteractions(auditEventRepository);
     }
 
@@ -77,12 +86,16 @@ class AuditEventFacetServiceSignInsTest {
     void getFilters_anotherListWhileOnlySignInsAreChosen_countedInTheSignInsTable() {
         // setup
         Set<AuditEventFacet> outcomesOnly = Set.of(AuditEventFacet.OUTCOMES);
+        when(auditEventRepository.countEventsBy(AuditEventColumn.OUTCOME, SIGN_INS_FILTER))
+                .thenReturn(Map.of("REFUSED", 2));
 
         // execution
-        service.getFilters(CRITERIA, outcomesOnly).join();
+        AuditEventFilters filters = service.getFilters(CRITERIA, outcomesOnly).join();
 
         // verifications
-        verify(auditEventRepository).countEventsBy(AuditEventColumn.OUTCOME, SIGN_INS_FILTER);
+        assertThat(filters.getOutcomes())
+                .extracting(AuditEventFilterOption::getValue, AuditEventFilterOption::getCount)
+                .containsExactly(tuple("REFUSED", 2));
         verifyNoMoreInteractions(auditEventRepository);
     }
 }

@@ -58,8 +58,4 @@ public class PersonAuthRefusedException extends RuntimeException {
         String code = refusal.name();
         return new PersonAuthRefusedException(status, code, cause);
     }
-
-    public boolean hasUntil() {
-        return until != null;
-    }
 }

@@ -179,7 +179,7 @@ class TicketServiceRequesterTest {
         stubSave();
 
         // execution
-        service.createEscalationTicket(DEVICE, "Printer", "It is offline");
+        service.createEscalationTicket(DEVICE, null, "Printer", "It is offline");
 
         // verifications
         verifyNoInteractions(ticketRequesters);

@@ -38,6 +38,16 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import static com.openframe.core.constants.HttpHeaders.X_FORWARDED_HOST;
+import static com.openframe.core.constants.PersonGrantNames.ADDRESS;
+import static com.openframe.core.constants.PersonGrantNames.ATTEMPT_ID;
+import static com.openframe.core.constants.PersonGrantNames.CLIENT_ACCOUNT_GRANT;
+import static com.openframe.core.constants.PersonGrantNames.CLIENT_ACCOUNT_REFRESH_GRANT;
+import static com.openframe.core.constants.PersonGrantNames.CODE;
+import static com.openframe.core.constants.PersonGrantNames.CURRENT_PASSWORD;
+import static com.openframe.core.constants.PersonGrantNames.MACHINE_ID;
+import static com.openframe.core.constants.PersonGrantNames.NEW_PASSWORD;
+import static com.openframe.core.constants.PersonGrantNames.PASSWORD;
+import static com.openframe.core.constants.PersonGrantNames.PERSON_TOKEN;
 import static com.openframe.security.oauth.exception.person.PersonAuthRefusal.UPSTREAM_FAILED;
 import static com.openframe.security.oauth.exception.person.PersonAuthRefusal.UPSTREAM_UNREACHABLE;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -64,18 +74,8 @@ public class PersonTokenClient {
     private static final String CHANGE_START_URL = "%s/%s/oauth2/person/second-step";
     private static final String CHANGE_CONFIRMATION_URL = "%s/%s/oauth2/person/second-step/confirm";
     private static final String RECOVERY_CODES_URL = "%s/%s/oauth2/person/recovery-codes";
-    private static final String CLIENT_ACCOUNT_GRANT = "urn:openframe:params:oauth:grant-type:client-account";
-    private static final String CLIENT_ACCOUNT_REFRESH_GRANT = "urn:openframe:params:oauth:grant-type:client-account-refresh";
     private static final String GRANT_TYPE = "grant_type";
-    private static final String ADDRESS = "address";
-    private static final String PASSWORD = "password";
-    private static final String MACHINE_ID = "machine_id";
     private static final String REFRESH_TOKEN = "refresh_token";
-    private static final String PERSON_TOKEN = "person_token";
-    private static final String CURRENT_PASSWORD = "current_password";
-    private static final String NEW_PASSWORD = "new_password";
-    private static final String ATTEMPT_ID = "attempt_id";
-    private static final String CODE = "code";
     private static final String SECOND_STEP_NEEDED = "SECOND_STEP_NEEDED";
     private static final Set<String> NEEDS_SECOND_STEP = Set.of(SECOND_STEP_NEEDED, "SECOND_STEP_SETUP_NEEDED");
     private static final Set<String> CALLS_WITH_A_PASSWORD_PROOF =

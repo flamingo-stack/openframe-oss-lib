@@ -44,7 +44,7 @@ class TicketOfASignedInPersonInAChatOfNobodyTest {
     private static final String CHAT_CUSTOMER = "org-chat";
     private static final String PERSON_ID = "profile-1";
     private static final AuthPrincipal PERSON_SIGNED_IN = AuthPrincipal.builder().machineId(CHAT_MACHINE)
-            .actorType(ActorType.AGENT).build().withSignedInPerson(SignedInPerson.of(PERSON_ID, "session-1"));
+            .actorType(ActorType.AGENT).build().withSignedInPerson(SignedInPerson.of(PERSON_ID));
 
     @Mock private TicketRepository ticketRepository;
     @Mock private TicketNumberService ticketNumberService;

@@ -167,7 +167,6 @@ class ClientOwnerScopeResolverPersonTest {
                 .machineId(machineId)
                 .actorType(ActorType.AGENT)
                 .personId(personId)
-                .personSessionId(personId == null ? null : "session-1")
                 .build();
     }
 

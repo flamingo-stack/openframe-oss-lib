@@ -101,24 +101,6 @@ class TicketServiceChatOwnerAuditTest {
         assertThat(call.detailsOf().apply(created)).containsExactlyInAnyOrderEntriesOf(Map.of("via", "escalation"));
     }
 
-    @Test
-    void createEscalationTicket_chatOwnerGiven_auditedLikeTheMethodItOverloads() {
-        // setup
-        Ticket created = Ticket.builder().id(TICKET_ID).organizationId("org-chat").deviceId("machine-chat").build();
-        TicketService audited = audited();
-
-        // execution
-        audited.createEscalationTicket(AGENT, TITLE, DESCRIPTION);
-        audited.createEscalationTicket(AGENT, CHAT_OWNER, TITLE, DESCRIPTION);
-
-        // verifications
-        verify(auditedMethodRunner, times(2)).run(callCaptor.capture(), any(AuditedWork.class));
-        assertThat(callCaptor.getAllValues())
-                .extracting(call -> auditedFacts(call, created))
-                .hasSize(2)
-                .containsOnly(auditedFacts(callCaptor.getAllValues().getFirst(), created));
-    }
-
     private TicketService audited() {
         AspectJProxyFactory proxyFactory = new AspectJProxyFactory(ticketService);
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));

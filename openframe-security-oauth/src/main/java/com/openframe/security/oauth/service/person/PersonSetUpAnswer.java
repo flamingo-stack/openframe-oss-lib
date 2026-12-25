@@ -5,12 +5,14 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import static com.openframe.core.constants.PersonGrantNames.ATTEMPT_ID;
+
 @Getter
 @Setter
 @NoArgsConstructor
 class PersonSetUpAnswer {
 
-    @JsonProperty("attempt_id")
+    @JsonProperty(ATTEMPT_ID)
     private String attemptId;
     private String secret;
     @JsonProperty("otpauth_uri")

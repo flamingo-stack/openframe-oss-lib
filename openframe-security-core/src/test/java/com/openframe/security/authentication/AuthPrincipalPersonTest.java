@@ -31,13 +31,11 @@ class AuthPrincipalPersonTest {
         AuthPrincipal principal = AuthPrincipal.fromJwt(deviceToken);
 
         // verifications
-        assertThat(principal)
-                .extracting(AuthPrincipal::getPersonId, AuthPrincipal::getPersonSessionId)
-                .containsExactly(null, null);
+        assertThat(principal.getPersonId()).isNull();
     }
 
     @Test
-    void withSignedInPerson_somebody_copyCarriesPersonAndSessionBesideEverythingElse() {
+    void withSignedInPerson_somebody_copyCarriesThePersonBesideEverythingElse() {
         // setup
         AuthPrincipal device = AuthPrincipal.builder()
                 .id("agent-1")
@@ -46,7 +44,7 @@ class AuthPrincipalPersonTest {
                 .roles(List.of("AGENT"))
                 .actorType(ActorType.AGENT)
                 .build();
-        SignedInPerson person = SignedInPerson.of(PERSON_ID, SESSION_ID);
+        SignedInPerson person = SignedInPerson.of(PERSON_ID);
 
         // execution
         AuthPrincipal signedIn = device.withSignedInPerson(person);
@@ -54,10 +52,8 @@ class AuthPrincipalPersonTest {
         // verifications
         assertThat(signedIn)
                 .extracting(AuthPrincipal::getId, AuthPrincipal::getMachineId, AuthPrincipal::getTenantId,
-                        AuthPrincipal::getRoles, AuthPrincipal::getActorType, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly("agent-1", MACHINE_ID, "acme", List.of("AGENT"), ActorType.AGENT, PERSON_ID,
-                        SESSION_ID);
+                        AuthPrincipal::getRoles, AuthPrincipal::getActorType, AuthPrincipal::getPersonId)
+                .containsExactly("agent-1", MACHINE_ID, "acme", List.of("AGENT"), ActorType.AGENT, PERSON_ID);
         assertThat(device.getPersonId()).isNull();
     }
 
@@ -71,25 +67,23 @@ class AuthPrincipalPersonTest {
 
         // verifications
         assertThat(stillNobody)
-                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId,
-                        AuthPrincipal::getPersonSessionId)
-                .containsExactly(MACHINE_ID, null, null);
+                .extracting(AuthPrincipal::getMachineId, AuthPrincipal::getPersonId)
+                .containsExactly(MACHINE_ID, null);
     }
 
     @Test
-    void toString_principalOfASignedInPerson_personAndSessionNotShown() {
+    void toString_principalOfASignedInPerson_personNotShown() {
         // setup
         AuthPrincipal signedIn = AuthPrincipal.builder()
                 .machineId(MACHINE_ID)
                 .actorType(ActorType.AGENT)
                 .personId(PERSON_ID)
-                .personSessionId(SESSION_ID)
                 .build();
 
         // execution
         String text = signedIn.toString();
 
         // verifications
-        assertThat(text).contains(MACHINE_ID).doesNotContain(PERSON_ID, SESSION_ID);
+        assertThat(text).contains(MACHINE_ID).doesNotContain(PERSON_ID);
     }
 }

@@ -7,6 +7,8 @@ import lombok.Setter;
 
 import java.util.List;
 
+import static com.openframe.core.constants.PersonGrantNames.RECOVERY_CODES;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,6 +20,6 @@ class PersonTokenAnswer {
     private String refreshToken;
     @JsonProperty("expires_in")
     private Integer expiresIn;
-    @JsonProperty("recovery_codes")
+    @JsonProperty(RECOVERY_CODES)
     private List<String> recoveryCodes;
 }

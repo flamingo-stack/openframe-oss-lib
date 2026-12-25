@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 import java.util.HashSet;
 import java.util.Set;
 
+import static com.openframe.core.constants.PersonGrantNames.CLIENT_ACCOUNT_GRANT;
+import static com.openframe.core.constants.PersonGrantNames.CLIENT_ACCOUNT_REFRESH_GRANT;
+
 /**
  * Creates the gateway's OAuth client on first start and keeps an existing one in line with the
  * current configuration: custom grants, authentication methods and client secret.
@@ -28,10 +31,6 @@ public class IdpConfigurationScheduler {
     private static final String APPLE_NATIVE_GRANT = "urn:openframe:params:oauth:grant-type:apple-native";
     /** Grant that redeems a bound mobile signup ticket (see SignupTicketGrantAuthenticationToken). */
     private static final String SIGNUP_TICKET_GRANT = "urn:openframe:params:oauth:grant-type:signup-ticket";
-
-    private static final String CLIENT_ACCOUNT_GRANT = "urn:openframe:params:oauth:grant-type:client-account";
-    private static final String CLIENT_ACCOUNT_REFRESH_GRANT =
-            "urn:openframe:params:oauth:grant-type:client-account-refresh";
 
     private static final Set<String> STANDARD_GRANTS = Set.of("authorization_code", "refresh_token");
     private static final Set<String> CUSTOM_GRANTS = Set.of(APPLE_NATIVE_GRANT, SIGNUP_TICKET_GRANT);

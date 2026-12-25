@@ -336,15 +336,6 @@ public class TicketService {
     }
 
     @Transactional
-    @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
-            details = @AuditDetail(key = VIA,
-                    value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
-    public Ticket createEscalationTicket(AuthPrincipal principal, ClientTicketOwner chatOwner, String title,
-                                         String description) {
-        return newEscalationTicket(principal, chatOwner, title, description);
-    }
-
-    @Transactional
     public Ticket createSystemTicket(SystemTicketCommand command) {
         Integer ticketNumber = ticketNumberService.getNextTicketNumber();
         Ticket ticket = SystemTicketFields.newTicket(command, ticketNumber);
@@ -375,12 +366,8 @@ public class TicketService {
     @Audited(action = TICKET_CREATE, targetId = "#result.id", targetName = "#title",
             details = @AuditDetail(key = VIA,
                     value = "T(com.openframe.data.document.audit.AuditVia).ESCALATION.value"))
-    public Ticket createEscalationTicket(AuthPrincipal principal, String title, String description) {
-        return newEscalationTicket(principal, null, title, description);
-    }
-
-    private Ticket newEscalationTicket(AuthPrincipal principal, ClientTicketOwner chatOwner, String title,
-                                       String description) {
+    public Ticket createEscalationTicket(AuthPrincipal principal, ClientTicketOwner chatOwner, String title,
+                                         String description) {
         log.info("Creating escalation ticket from dialog for {}", principal.getDisplayName());
 
         Ticket ticket = Ticket.builder()
