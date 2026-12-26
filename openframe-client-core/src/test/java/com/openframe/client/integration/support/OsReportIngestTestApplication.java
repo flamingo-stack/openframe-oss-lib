@@ -20,7 +20,6 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -61,7 +60,6 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
                 ".*\\.SoftwareScheduleMachineAssignedRepository",
                 ".*\\.SoftwareScheduleRepository",
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
-                ".*\\.DeviceSoftwareRepository",
                 ".*\\.MdmDeviceEventRepository",
                 ".*\\.WindowsProfileDeviceStatusRepository",
                 ".*\\.osupdate\\..*"
@@ -147,11 +145,6 @@ public class OsReportIngestTestApplication {
     @Bean
     public FleetHostDeletionRequests fleetHostDeletionRequests() {
         return Mockito.mock(FleetHostDeletionRequests.class);
-    }
-
-    @Bean
-    public SoftwareProjectionTrigger softwareProjectionTrigger() {
-        return Mockito.mock(SoftwareProjectionTrigger.class);
     }
 
     @Bean

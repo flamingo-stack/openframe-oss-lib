@@ -13,7 +13,6 @@ import com.openframe.data.document.rmm.schedule.ScheduleScriptMachineAssigned;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.script.ScriptStatus;
-import com.openframe.data.document.rmm.software.DeviceSoftware;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleMachineAssignedRepository;
 import com.openframe.data.repository.rmm.ScriptScheduleRepository;
@@ -24,12 +23,10 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.publishing.transaction.MongoTransactionRunner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,7 +38,6 @@ import org.springframework.data.mongodb.core.query.Criteria;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
@@ -60,8 +56,6 @@ class DeletedMachineCleanupTest {
     @Mock private SoftwareScheduleRepository softwareScheduleRepository;
     @Mock private SoftwareScheduleOnlineDispatchRepository softwareOnlineDispatchRepository;
     @Mock private DeviceOnlineDispatchRepository onlineDeviceDispatchRepository;
-    @Mock private DeviceSoftwareRepository deviceSoftwareRepository;
-    @Mock private SoftwareProjectionTrigger projectionTrigger;
     @Mock private MachineWriter machineWriter;
     @Mock private ScheduleMutationTransaction scheduleTransaction;
     @Mock private DeviceOsStateRepository deviceOsStateRepository;
@@ -140,7 +134,7 @@ class DeletedMachineCleanupTest {
     }
 
     @Test
-    void cleanUpWipedMachine_removesScheduleMembershipsSoftwareAndOsData_leavesTheDeviceItself() {
+    void cleanUpWipedMachine_removesScheduleMembershipsAndOsData_leavesTheDeviceItself() {
         // setup
         doAnswer(invocation -> {
             invocation.<Runnable>getArgument(0).run();
@@ -155,7 +149,6 @@ class DeletedMachineCleanupTest {
         verify(onlineDeviceDispatchRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(softwareAssignedRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(softwareOnlineDispatchRepository).deleteByTenantIdAndMachineIdAndStatus("t-1", "m-1", DeviceOnlineDispatchStatus.NEW);
-        verify(deviceSoftwareRepository).findByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsStateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsPendingUpdateRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
         verify(deviceOsUpdateHistoryRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
@@ -171,7 +164,7 @@ class DeletedMachineCleanupTest {
         // verifications
         verify(scheduleTransaction).runWithoutResult(any());
         verifyNoInteractions(assignedRepository, onlineDeviceDispatchRepository, softwareAssignedRepository,
-                softwareOnlineDispatchRepository, deviceSoftwareRepository, deviceOsStateRepository,
+                softwareOnlineDispatchRepository, deviceOsStateRepository,
                 deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository, osUpdateOnDeviceRepository);
     }
 
@@ -192,36 +185,8 @@ class DeletedMachineCleanupTest {
         cleanup.cleanUpDeletedMachine("t-1", null);
 
         verifyNoInteractions(assignedRepository, softwareAssignedRepository, softwareOnlineDispatchRepository,
-                onlineDeviceDispatchRepository, deviceSoftwareRepository, projectionTrigger,
-                deviceOsStateRepository, deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository,
+                onlineDeviceDispatchRepository, deviceOsStateRepository, deviceOsPendingUpdateRepository, deviceOsUpdateHistoryRepository,
                 osUpdateOnDeviceRepository);
-    }
-
-    @Test
-    @DisplayName("drops the device's software rows and re-projects every title and CVE it touched")
-    void removesSoftwareRowsAndReprojects() {
-        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t-1", "m-1")).thenReturn(List.of(
-                DeviceSoftware.builder().machineId("m-1").softwareTitleId(42L)
-                        .vulnerabilities(List.of("CVE-1", "CVE-2")).build(),
-                DeviceSoftware.builder().machineId("m-1").softwareTitleId(99L)
-                        .vulnerabilities(List.of("CVE-1")).build()));  // CVE-1 shared across titles
-
-        cleanup.cleanUpDeletedMachine("t-1", "m-1");
-
-        verify(deviceSoftwareRepository).deleteByTenantIdAndMachineId("t-1", "m-1");
-        verify(projectionTrigger).titlesChanged("t-1", Set.of(42L, 99L));
-        verify(projectionTrigger).cvesChanged("t-1", Set.of("CVE-1", "CVE-2"));
-    }
-
-    @Test
-    @DisplayName("no software rows: nothing is deleted or re-projected")
-    void noSoftwareRows_noReprojection() {
-        when(deviceSoftwareRepository.findByTenantIdAndMachineId("t-1", "m-1")).thenReturn(List.of());
-
-        cleanup.cleanUpDeletedMachine("t-1", "m-1");
-
-        verify(deviceSoftwareRepository).findByTenantIdAndMachineId("t-1", "m-1");
-        verifyNoInteractions(projectionTrigger);
     }
 
     @Test

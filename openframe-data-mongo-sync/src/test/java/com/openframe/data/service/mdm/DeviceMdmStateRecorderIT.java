@@ -21,11 +21,9 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -66,7 +64,7 @@ import static org.junit.jupiter.api.parallel.ExecutionMode.CONCURRENT;
 @Import({DeletedMachineCleanup.class, ScheduleMutationTransaction.class})
 @MockitoBean(types = {ScriptScheduleMachineAssignedRepository.class, ScriptScheduleRepository.class,
         DeviceOnlineDispatchRepository.class, SoftwareScheduleMachineAssignedRepository.class, SoftwareScheduleRepository.class,
-        SoftwareScheduleOnlineDispatchRepository.class, DeviceSoftwareRepository.class, SoftwareProjectionTrigger.class,
+        SoftwareScheduleOnlineDispatchRepository.class,
         DeviceOsStateRepository.class, DeviceOsPendingUpdateRepository.class, DeviceOsUpdateHistoryRepository.class,
         OsUpdateOnDeviceRepository.class, MdmDeviceEventRepository.class, WindowsProfileDeviceStatusRepository.class,
         FleetHostDeletionRequests.class})

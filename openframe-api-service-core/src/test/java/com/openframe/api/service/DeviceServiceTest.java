@@ -34,7 +34,6 @@ import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
-import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,7 +104,6 @@ class DeviceServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private DeletedMachineCleanup deletedMachineCleanup;
     @Mock private ApiAudit apiAudit;
-    @Mock private DeviceSoftwareConnectivitySync deviceSoftwareConnectivitySync;
     @Mock private MachineWriter machineWriter;
     @Mock private TagRepository tagRepository;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
@@ -124,7 +122,6 @@ class DeviceServiceTest {
 
     private DeviceService service() {
         DeviceService s = new DeviceService(machineRepository, deletedMachineCleanup, apiAudit,
-                deviceSoftwareConnectivitySync,
                 machineWriter, tagRepository, tagAssignmentRepository,
                 deviceStatusProcessor, deviceFilterOptionMapper, tenantIdProvider,
                 eventPublisher, deliveryTracker);
@@ -585,8 +582,8 @@ class DeviceServiceTest {
     }
 
     @Test
-    @DisplayName("updateStatusByMachineId: archiving leaves CONNECTED, so the device is re-filtered out of the counters")
-    void archiving_syncsConnectivityOff() {
+    @DisplayName("updateStatusByMachineId: archiving writes only the status field")
+    void archiving_writesStatusOnly() {
         Machine m = new Machine();
         m.setMachineId("m-arc");
         m.setTenantId("t-1");
@@ -596,47 +593,9 @@ class DeviceServiceTest {
 
         service().updateStatusByMachineId("m-arc", DeviceStatus.ARCHIVED);
 
-        verify(deviceSoftwareConnectivitySync).onConnectivityChanged("t-1", "m-arc", false);
         verify(machineWriter).update(eq("m-arc"), statusUpdateCaptor.capture());
         assertThat(statusUpdateCaptor.getValue().paths()).containsExactly("status");
         verify(machineRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("updateStatusByMachineId: a PENDING device counts in Software, so archiving it takes it out of the counters")
-    void archivingPending_syncsConnectivityOff() {
-        // setup
-        Machine m = new Machine();
-        m.setMachineId("m-pen");
-        m.setTenantId("t-1");
-        m.setStatus(DeviceStatus.PENDING);
-        when(machineRepository.findOnPrimaryByMachineId("m-pen")).thenReturn(Optional.of(m));
-        stubStatusWrite(m);
-
-        // execution
-        service().updateStatusByMachineId("m-pen", DeviceStatus.ARCHIVED);
-
-        // verifications
-        verify(deviceSoftwareConnectivitySync).onConnectivityChanged("t-1", "m-pen", false);
-    }
-
-    @Test
-    @DisplayName("updateStatusByMachineId: archiving a DELETED device has nothing left in Software to take out")
-    void archivingDeleted_noConnectivitySync() {
-        // setup
-        Machine m = new Machine();
-        m.setMachineId("m-del");
-        m.setTenantId("t-1");
-        m.setStatus(DeviceStatus.DELETED);
-        when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(m));
-        stubStatusWrite(m);
-
-        // execution
-        service().updateStatusByMachineId("m-del", DeviceStatus.ARCHIVED);
-
-        // verifications
-        verify(deviceSoftwareConnectivitySync, never()).onConnectivityChanged(any(), any(), anyBoolean());
-        verify(machineWriter).update(eq("m-del"), any(MachineUpdate.class));
     }
 
     @ParameterizedTest
@@ -651,22 +610,7 @@ class DeviceServiceTest {
         assertThat(ex.getMessage()).contains("only be set to DELETED or ARCHIVED");
         verify(machineRepository, never()).findOnPrimaryByMachineId(any());
         verify(machineRepository, never()).save(any());
-        verifyNoInteractions(deletedMachineCleanup, deviceSoftwareConnectivitySync, deviceStatusProcessor);
-    }
-
-    @Test
-    @DisplayName("updateStatusByMachineId: DELETED hard-removes rows and never goes through the connectivity sync")
-    void deleting_usesCleanupNotConnectivitySync() {
-        Machine m = new Machine();
-        m.setMachineId("m-del");
-        m.setTenantId("t-1");
-        m.setStatus(DeviceStatus.ONLINE);
-        when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(m));
-        when(deletedMachineCleanup.markDeleted(m)).thenReturn(new LifecycleChange(m, List.of(), List.of()));
-
-        service().updateStatusByMachineId("m-del", DeviceStatus.DELETED);
-
-        verify(deviceSoftwareConnectivitySync, never()).onConnectivityChanged(any(), any(), anyBoolean());
+        verifyNoInteractions(deletedMachineCleanup, deviceStatusProcessor);
     }
 
     @Test
