@@ -1,6 +1,7 @@
 'use client';
 
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
+import Link from '../../embed-shims/next-link';
 import { cn } from '../../utils/cn';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from './button';
@@ -9,6 +10,9 @@ import type { TabItem } from './tab-navigation';
 
 /** The line the rows hang on; a row's own accent line is drawn over it. */
 const LIST_CLASS = 'flex w-full flex-col border-l border-ods-border';
+/** Where the rows are links and tabs by width (`href` on the tabs): links below the content's lg step, tabs from it. */
+const LINKS_ONLY_CLASS = 'content-lg:hidden';
+const TABS_ONLY_CLASS = 'hidden content-lg:flex';
 /**
  * The lines a row draws while its label is read, a sentence: three in a narrow column, two from 480px of the list's own
  * width and one from 720px.
@@ -55,12 +59,27 @@ export interface VerticalTabListProps {
   className?: string;
 }
 
-/** A row's content: its icon or avatar, then its label, whole over as many lines as it takes. */
-function RowContent({ tab }: { tab: TabItem }): ReactNode {
+/**
+ * A row's content: its icon or avatar, then its label, whole over as many lines as it takes; on the open row of a list
+ * that plays, its time as a line that runs and pauses with the clock that opens the next one (nothing where nothing
+ * moves).
+ */
+function RowContent({ tab, autoAdvance }: { tab: TabItem; autoAdvance?: TabAutoAdvance | false }): ReactNode {
   return (
     <>
       {tab.avatar ?? (tab.icon && <tab.icon className="h-6 w-6" />)}
       <span className="min-w-0 flex-1">{tab.label}</span>
+      {autoAdvance && (
+        <span
+          aria-hidden="true"
+          data-testid="auto-advance"
+          className="absolute inset-x-0 bottom-0 h-0.5 origin-left animate-fill-x bg-ods-accent motion-reduce:hidden"
+          style={{
+            animationDuration: `${autoAdvance.durationMs}ms`,
+            animationPlayState: autoAdvance.playing ? 'running' : 'paused',
+          }}
+        />
+      )}
     </>
   );
 }
@@ -71,6 +90,9 @@ function RowContent({ tab }: { tab: TabItem }): ReactNode {
  *
  * One stop for the keyboard: Tab enters on the open row and leaves to the panel; the up and down arrows, Home and End
  * move between the rows and open the one they reach.
+ *
+ * With `href` on every tab the same rows are links to those pages on a screen with no room for a panel beside them, the
+ * open one lit (and timed) alike: both forms are in the page and its width shows one, so nothing moves once it runs.
  */
 export function VerticalTabList({
   tabs,
@@ -86,6 +108,7 @@ export function VerticalTabList({
 }: VerticalTabListProps) {
   const loading = useLoadingScope() || loadingProp;
   const list = useRef<HTMLDivElement>(null);
+  const links = tabs.length > 0 && tabs.every(tab => tab.href);
   // A list whose open tab is not one of its rows still needs a way in.
   const entry = tabs.some(tab => tab.id === activeTab) ? activeTab : tabs[0]?.id;
 
@@ -104,47 +127,51 @@ export function VerticalTabList({
       <VerticalTabListSkeleton count={skeletonCount ?? tabs.length} avatar={skeletonAvatar} className={className} />
     );
   return (
-    <div
-      ref={list}
-      role="tablist"
-      aria-orientation="vertical"
-      aria-label={label}
-      onKeyDown={onKeyDown}
-      className={cn(LIST_CLASS, className)}
-    >
-      {tabs.map(tab => {
-        const isActive = tab.id === activeTab;
-        return (
-          <Button
-            key={tab.id}
-            variant="tabRow"
-            type="button"
-            role="tab"
-            id={panelId && verticalTabId(panelId, tab.id)}
-            aria-selected={isActive}
-            aria-controls={panelId}
-            tabIndex={tab.id === entry ? 0 : -1}
-            data-state={isActive ? 'active' : undefined}
-            data-loading-item
-            onClick={() => onTabChange(tab.id)}
-          >
-            <RowContent tab={tab} />
-            {isActive && autoAdvance && (
-              // Runs and pauses with the clock that opens the next row. Nothing to show where nothing moves.
-              <span
-                aria-hidden="true"
-                data-testid="auto-advance"
-                className="absolute inset-x-0 bottom-0 h-0.5 origin-left animate-fill-x bg-ods-accent motion-reduce:hidden"
-                style={{
-                  animationDuration: `${autoAdvance.durationMs}ms`,
-                  animationPlayState: autoAdvance.playing ? 'running' : 'paused',
-                }}
-              />
-            )}
-          </Button>
-        );
-      })}
-    </div>
+    <>
+      {links && (
+        <nav aria-label={label} className={cn(LIST_CLASS, LINKS_ONLY_CLASS, className)}>
+          {tabs.map(tab => (
+            <Link
+              key={tab.id}
+              href={tab.href ?? ''}
+              data-state={tab.id === activeTab ? 'active' : undefined}
+              className={BUTTON_KIND_CLASS.tabRow}
+            >
+              <RowContent tab={tab} autoAdvance={tab.id === activeTab && autoAdvance} />
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div
+        ref={list}
+        role="tablist"
+        aria-orientation="vertical"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        className={cn(LIST_CLASS, links && TABS_ONLY_CLASS, className)}
+      >
+        {tabs.map(tab => {
+          const isActive = tab.id === activeTab;
+          return (
+            <Button
+              key={tab.id}
+              variant="tabRow"
+              type="button"
+              role="tab"
+              id={panelId && verticalTabId(panelId, tab.id)}
+              aria-selected={isActive}
+              aria-controls={panelId}
+              tabIndex={tab.id === entry ? 0 : -1}
+              data-state={isActive ? 'active' : undefined}
+              data-loading-item
+              onClick={() => onTabChange(tab.id)}
+            >
+              <RowContent tab={tab} autoAdvance={isActive && autoAdvance} />
+            </Button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

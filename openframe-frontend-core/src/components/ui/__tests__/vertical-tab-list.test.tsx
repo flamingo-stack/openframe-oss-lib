@@ -79,6 +79,22 @@ describe('TabNavigation, vertical', () => {
     expect(line()).toHaveStyle({ animationPlayState: 'paused' });
   });
 
+  it('is also a list of links where the tabs have pages of their own, the open one lit and timed there too', () => {
+    render(
+      <TabNavigation
+        orientation="vertical"
+        label="Top stories"
+        activeTab="b"
+        tabs={TABS.map(tab => ({ ...tab, href: `/stories/${tab.id}` }))}
+        autoAdvance={{ durationMs: 12000, playing: true }}
+      />,
+    );
+    const links = within(screen.getByRole('navigation', { name: 'Top stories' })).getAllByRole('link');
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['/stories/a', '/stories/b', '/stories/c']);
+    expect(links.map(link => link.dataset.state)).toEqual([undefined, 'active', undefined]);
+    expect(links.map(link => within(link).queryAllByTestId('auto-advance').length)).toEqual([0, 1, 0]);
+  });
+
   it('offers nothing to press while its tabs are read', () => {
     render(<TabNavigation orientation="vertical" tabs={TABS} loading skeletonCount={3} />);
     expect(screen.queryByRole('tab')).toBeNull();

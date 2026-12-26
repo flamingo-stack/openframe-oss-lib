@@ -81,6 +81,11 @@ export interface TabItem {
    * they are the platform's accent.
    */
   accent?: string;
+  /**
+   * Vertical lists only: where the tab's content is a page of its own. Given on every tab, the rows are links below the
+   * content's lg step, where no panel fits beside the list, and tabs from it.
+   */
+  href?: string;
 }
 
 /**
