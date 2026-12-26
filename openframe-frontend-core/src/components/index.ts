@@ -83,6 +83,7 @@ export * from './shared/onboarding';
 // sidebar AND the onboarding-guide catalog. Pure presentation; hosts
 // own the `useDocSearch` hook and pass results in as props.
 export * from './shared/doc-search';
+export * from './shared/list-search';
 
 // Product Release components
 export * from './shared/product-release';
