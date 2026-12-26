@@ -179,6 +179,14 @@ impl ToolUninstallService {
             .await
             .with_context(|| format!("Failed to remove {}", tool_folder.display()))?;
         remove_fleet_orbit_state(&self.tool_kill_service, tool_agent_id).await;
+        let enroll_secret = self
+            .command_params_resolver
+            .enroll_secret_path(tool_agent_id);
+        if let Err(e) = std::fs::remove_file(&enroll_secret) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                warn!("Failed to remove {}: {}", enroll_secret.display(), e);
+            }
+        }
 
         if let Err(e) = self
             .tool_connection_service

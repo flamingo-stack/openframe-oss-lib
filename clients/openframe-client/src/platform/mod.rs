@@ -24,6 +24,7 @@ pub mod process_command;
 pub mod process_kill;
 pub mod process_snapshot;
 pub mod process_tree;
+pub mod secured_lock;
 pub mod system_service;
 pub mod tool_updater;
 pub mod uninstall;

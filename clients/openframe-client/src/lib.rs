@@ -20,7 +20,6 @@ pub mod banner;
 pub mod doctor;
 pub mod installation_initial_config_service;
 pub mod logging;
-pub mod monitoring;
 pub mod service;
 /// Cross-platform service manager adapters
 ///
@@ -338,8 +337,14 @@ impl Client {
             deactivation_service.clone(),
         );
 
+        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
+        let token_key_free = feature_flags_service
+            .flags()
+            .is_enabled(Feature::TokenKeyFree);
+
         // Initialize shared token service
-        let shared_token_service = SharedTokenService::new(directory_manager.clone());
+        let shared_token_service =
+            SharedTokenService::new(directory_manager.clone(), token_key_free);
 
         // Initialize authentication service
         let auth_service = AgentAuthService::new(
@@ -349,8 +354,11 @@ impl Client {
         );
 
         // Initialize authentication processor
-        let auth_processor =
-            InitialAuthenticationProcessor::new(auth_service.clone(), config_service.clone());
+        let auth_processor = InitialAuthenticationProcessor::new(
+            auth_service.clone(),
+            config_service.clone(),
+            shared_token_service.clone(),
+        );
 
         // Initialize proactive token refresh run manager (keeps shared_token.enc valid
         // independent of NATS reconnects)
@@ -436,6 +444,7 @@ impl Client {
             directory_manager.clone(),
             initial_configuration_service.clone(),
             config_service.clone(),
+            token_key_free,
         );
 
         // Initialize tool URL params resolver
@@ -452,7 +461,6 @@ impl Client {
         let os_update_activity = OsUpdateActivity::default();
         let windows_restart = WindowsRestart::default();
 
-        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
         let package_auto_update_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::PackageAutoUpdate);
@@ -492,6 +500,7 @@ impl Client {
             tool_ops.clone(),
             deactivation_service.clone(),
             http_client.clone(),
+            token_key_free,
         );
 
         // Initialize tool connection service
@@ -1172,6 +1181,20 @@ impl Client {
 
         // Start mesh self-heal watcher (re-fetch .msh + bounce agent if held on a stale MeshID).
         self.mesh_self_heal_service.run().await?;
+
+        // The flag may have changed either way since install or update wrote them.
+        let tool_run_manager = self.tool_run_manager.clone();
+        tokio::spawn(async move {
+            if let Err(e) = tool_run_manager
+                .align_chat_token_key(crate::models::CHAT_TOOL_AGENT_ID)
+                .await
+            {
+                error!(
+                    "Failed to align the chat's launch copies with token-key-free: {:#}",
+                    e
+                );
+            }
+        });
 
         // Replay installs that failed midway and left a tool without its agent
         self.tool_install_retry_service.start();

@@ -32,12 +32,17 @@ The agent uses the following directories:
 
 ## Automatic Permission Management
 
-The OpenFrame agent includes automatic permission management that:
+The OpenFrame agent:
 
 1. Creates required directories if they don't exist
-2. Validates directory and file permissions on startup
-3. Attempts to fix incorrect permissions automatically
-4. Performs periodic permission checks during runtime
+2. Validates directory permissions on startup
+3. Locks the data folder on every start: the secured directory is left to root, SYSTEM and Administrators; on Windows
+   the whole data folder (`%ProgramData%\OpenFrame`) is owned by Administrators and read-only for Users, and links
+   planted in it are removed. The folders logging writes in are locked before the first log line, the rest of the data
+   folder once the service has started (and before `install` and `auth` save anything)
+
+Each time it prepares its directories (at start and in its services) it also resets the logs and data folders to `755`
+on macOS and Linux, and `secured` to `700` and root on Linux.
 
 ## Common Issues and Solutions
 
@@ -68,13 +73,14 @@ If the agent cannot create required directories:
 
 ## Monitoring and Troubleshooting
 
-The agent logs permission-related events to:
-- `/Library/Logs/OpenFrame/permissions.log`
+The agent logs permission-related events to its own log, `openframe.log` in the logs directory.
 
 Common log messages:
-- `[INFO] Directory permissions validated successfully`
-- `[WARN] Invalid permissions detected on directory`
-- `[ERROR] Failed to fix permissions on directory`
+- `[ERROR] Directory health check failed`
+- `[ERROR] Failed to lock the data folder`
+- `[WARN] Removed a link from the data folder`
+- `[WARN] Locked an entry a non-administrator owned in the data folder`
+- `[WARN] Locked or removed N more entries in the data folder` (after the first 20 paths)
 
 ## Security Considerations
 
@@ -86,7 +92,7 @@ Common log messages:
 ## Best Practices
 
 1. Run the agent with appropriate privileges
-2. Use the built-in permission management
+2. Let the agent lock its data folder; don't loosen its permissions
 3. Monitor permission-related logs
 4. Perform regular permission audits
 5. Follow the principle of least privilege
@@ -95,7 +101,7 @@ Common log messages:
 
 If you encounter persistent permission issues:
 
-1. Check the permissions log file
+1. Check the agent log
 2. Run the agent with debug logging enabled
 3. Contact support with the log files
 4. Include the output of permission checks 

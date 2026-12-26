@@ -29,6 +29,7 @@ impl Fixture {
                 directories.clone(),
                 InitialConfigurationService::new(directories.clone()).unwrap(),
                 config.clone(),
+                false,
             ),
             ToolKillService::new(),
             ToolOps::default(),

@@ -130,7 +130,12 @@ fn init_file_logging() {
 }
 
 fn heal_if_needed(results: &[CheckResult], rt: &Runtime) {
-    if crate::doctor::healing::pending(results).is_empty() {
+    // A link the lock could not remove would send the runtime installers to a folder a user controls.
+    if crate::doctor::healing::pending(results).is_empty()
+        || crate::platform::DirectoryManager::new()
+            .perform_health_check()
+            .is_err()
+    {
         return;
     }
 

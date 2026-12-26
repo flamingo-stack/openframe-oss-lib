@@ -127,7 +127,7 @@ pub(crate) fn connection_manager(
             deactivation.clone(),
         ),
         config.clone(),
-        SharedTokenService::new(directories.clone()),
+        SharedTokenService::new(directories.clone(), false),
     );
     NatsConnectionManager::new(
         url,

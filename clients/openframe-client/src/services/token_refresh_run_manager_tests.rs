@@ -338,7 +338,7 @@ async fn registered_manager(dir: &tempfile::TempDir, base_url: String) -> TokenR
         .unwrap();
     let deactivation = DeactivationService::new(&dm);
     let auth_client = AuthClient::new(base_url, reqwest::Client::new(), deactivation.clone());
-    let shared = SharedTokenService::new(dm);
+    let shared = SharedTokenService::new(dm, false);
     let auth = AgentAuthService::new(auth_client, config, shared);
     TokenRefreshRunManager::new(auth, deactivation).with_timing(FAST)
 }
