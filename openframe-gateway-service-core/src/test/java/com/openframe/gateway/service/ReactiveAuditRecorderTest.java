@@ -2,6 +2,7 @@ package com.openframe.gateway.service;
 
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
 import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
 import com.openframe.data.reactive.service.AuditCaller;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -27,11 +30,15 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
+import static com.openframe.data.document.audit.AuditAction.AUTH_TOKEN_FAIL;
 import static com.openframe.data.document.audit.AuditActorType.API_KEY;
 import static com.openframe.data.document.audit.AuditActorType.DEVICE;
 import static com.openframe.data.document.audit.AuditActorType.SYSTEM;
 import static com.openframe.data.document.audit.AuditActorType.USER;
+import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -55,6 +62,8 @@ class ReactiveAuditRecorderTest {
     @Mock private ReactiveApiKeyRepository apiKeyRepository;
     @Mock private AuditTenantResolver tenantResolver;
     @Mock private ReactiveAuditEventWriter writer;
+
+    @Captor private ArgumentCaptor<Mono<AuditCaller>> caller;
 
     private ReactiveAuditRecorder recorder;
 
@@ -153,6 +162,22 @@ class ReactiveAuditRecorderTest {
                 .block();
 
         assertThat(caller.actor()).isEqualTo(SYSTEM_ACTOR);
+    }
+
+    @Test
+    void recordOnce_tokenRefusedBeforeSignIn_isRecordedForTheTokensUser() {
+        // setup
+        ServerHttpRequest request = request();
+        AuditEntry entry = AuditEntry.builder().action(AUTH_TOKEN_FAIL).outcome(REFUSED).build();
+        when(tenantResolver.superTenantId()).thenReturn(SUPER_TENANT_ID);
+
+        // execution
+        recorder.recordOnce(entry, request, userToken(ACTOR_TENANT_ID), "The user is not active");
+
+        // verifications
+        verify(writer).writeOnce(eq(entry), caller.capture(), eq("The user is not active"));
+        AuditCaller expected = new AuditCaller(USER_ACTOR, REQUEST_SOURCE.withSessionId("session-1"), ROUTED_TENANT_ID);
+        assertThat(caller.getValue().block()).isEqualTo(expected);
     }
 
     private AuditCaller callerOf(ServerHttpRequest request, Jwt token) {

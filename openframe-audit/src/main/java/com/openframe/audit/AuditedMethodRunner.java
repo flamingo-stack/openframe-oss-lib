@@ -12,6 +12,7 @@ import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.service.AuditDocumentConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;

@@ -3,6 +3,7 @@ package com.openframe.gateway.filter;
 import tools.jackson.databind.ObjectMapper;
 import com.openframe.core.dto.ErrorResponse;
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.prop.RateLimitProperties;
 import com.openframe.gateway.model.RateLimitStatus;
 import com.openframe.gateway.service.ApiKeyValidationService;
@@ -47,6 +48,7 @@ public class ApiKeyAuthenticationFilter implements GlobalFilter, Ordered {
     private final RateLimitService rateLimitService;
     private final RateLimitProperties rateLimitProperties;
     private final ObjectMapper objectMapper;
+    private final GatewayAudit gatewayAudit;
 
     /**
      * Multi-tenant routing mode. When true the trusted {@code X-Tenant-Id} header is guaranteed by the
@@ -105,7 +107,8 @@ public class ApiKeyAuthenticationFilter implements GlobalFilter, Ordered {
                                                ServerWebExchange exchange, GatewayFilterChain chain, String path, String tenantId) {
         if (!validationResult.isValid()) {
             log.warn("Invalid API key for path {}: {}", path, validationResult.getErrorMessage());
-            return handleUnauthorized(exchange, validationResult.getErrorMessage());
+            return gatewayAudit.recordApiKeyRefused(exchange.getRequest(), validationResult)
+                    .then(handleUnauthorized(exchange, validationResult.getErrorMessage()));
         }
 
         ApiKey apiKeyObj = validationResult.getApiKey();
@@ -123,7 +126,7 @@ public class ApiKeyAuthenticationFilter implements GlobalFilter, Ordered {
     private Mono<Void> processRateLimitCheck(Boolean allowed, String keyId, ServerWebExchange exchange,
                                              GatewayFilterChain chain, ApiKey apiKeyObj, String path, String tenantId) {
         if (!allowed) {
-            return processRateLimitExceeded(keyId, exchange, path, tenantId);
+            return processRateLimitExceeded(apiKeyObj, exchange, path, tenantId);
         }
 
         return processAllowedRequest(keyId, exchange, chain, apiKeyObj, tenantId);
@@ -132,12 +135,14 @@ public class ApiKeyAuthenticationFilter implements GlobalFilter, Ordered {
     /**
      * Process rate limit exceeded scenario
      */
-    private Mono<Void> processRateLimitExceeded(String keyId, ServerWebExchange exchange, String path, String tenantId) {
+    private Mono<Void> processRateLimitExceeded(ApiKey apiKey, ServerWebExchange exchange, String path, String tenantId) {
+        String keyId = apiKey.getKeyId();
         return rateLimitService.getRateLimitStatus(keyId, tenantId)
                 .flatMap(rateLimitStatus -> {
                     log.warn("Rate limit exceeded for API key: {} on path: {}", keyId, path);
                     apiKeyValidationService.recordFailedRequest(keyId, tenantId);
-                    return handleRateLimitExceeded(exchange, rateLimitStatus);
+                    return gatewayAudit.recordRateLimitExceeded(exchange.getRequest(), apiKey)
+                            .then(handleRateLimitExceeded(exchange, rateLimitStatus));
                 });
     }
 

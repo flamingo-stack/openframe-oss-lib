@@ -22,7 +22,7 @@ import static com.openframe.data.document.audit.AuditActorType.TOOL_ACCOUNT;
 import static com.openframe.data.document.audit.AuditActorType.USER;
 
 public record AuditActor(AuditActorType type, String id, @With String name, @With String email, List<String> roles,
-                         String tokenTenantId, String onBehalfOfId, @With AuditActor approver) {
+                         @With String tokenTenantId, String onBehalfOfId, @With AuditActor approver) {
 
     public static AuditActor system() {
         return new AuditActor(SYSTEM, null, null, null, List.of(), null, null, null);

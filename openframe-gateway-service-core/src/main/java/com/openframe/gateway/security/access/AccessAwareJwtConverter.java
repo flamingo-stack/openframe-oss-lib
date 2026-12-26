@@ -1,5 +1,6 @@
 package com.openframe.gateway.security.access;
 
+import com.openframe.access.AccessRefusedException;
 import com.openframe.security.access.AccessJwtAuthentication;
 import com.openframe.security.access.AccessMode;
 import com.openframe.security.access.LegacyRoles;
@@ -78,6 +79,7 @@ public class AccessAwareJwtConverter implements Converter<Jwt, Mono<AbstractAuth
             return today.flatMap(token -> shadow(jwt).thenReturn(token));
         }
         return today.flatMap(token -> resolver.resolve(jwt)
+                .onErrorMap(AccessRefusedException.class, refused -> new UserAccessRefusedException(jwt, refused))
                 .map(access -> new AccessJwtAuthentication((JwtAuthenticationToken) token, access, ROLE_PREFIX)));
     }
 

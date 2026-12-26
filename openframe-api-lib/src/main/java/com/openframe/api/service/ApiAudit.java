@@ -15,6 +15,7 @@ import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.targets.OssAuditTargets;
 import com.openframe.audit.targets.ScheduleRemovals;
 import com.openframe.audit.targets.ToolCredentialParts;
+import com.openframe.core.fleet.FleetEndpointMatcher;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.audit.AuditAction;
@@ -36,7 +37,13 @@ import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.tool.IntegratedTool;
+import com.openframe.data.document.tool.ToolConnection;
+import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.model.audit.FleetCallResult;
+import com.openframe.data.model.audit.FleetProxyCall;
+import com.openframe.data.model.audit.ToolAnswer;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,8 +55,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -87,6 +96,7 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_REQUESTER_UNL
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static com.openframe.data.document.audit.AuditDetailKey.ADDED;
 import static com.openframe.data.document.audit.AuditDetailKey.ARTICLE_IDS;
@@ -147,6 +157,7 @@ public class ApiAudit {
 
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
+    private final ToolConnectionRepository toolConnectionRepository;
 
     public String parentEventId() {
         return auditRecorder.parentEventId();
@@ -792,10 +803,111 @@ public class ApiAudit {
         auditRecorder.recordAll(ToolCredentialParts.views(tools));
     }
 
-    public ResponseEntity<String> runToolProxyCall(String toolId, String method, String toolPath,
-                                                   Supplier<ResponseEntity<String>> proxy) {
-        Map<String, Object> details = Map.of(METHOD.getKey(), method, PATH.getKey(), toolPath);
-        AuditCall auditCall = AuditCall.of(TOOL_PROXY_CALL_RUN, toolId, details).withCompare(false);
-        return auditedMethodRunner.run(auditCall, proxy::get);
+    public Map<String, String> runToolAdmission(String toolId, String method, String toolPath,
+                                                Supplier<Map<String, String>> work,
+                                                Supplier<Optional<IntegratedTool>> findTool) {
+        if (!auditedMethodRunner.isEnabled()) {
+            return work.get();
+        }
+        try {
+            return work.get();
+        } catch (RuntimeException refusal) {
+            Optional<IntegratedTool> tool = findTool.get();
+            AuditEntry.AuditEntryBuilder entry = AuditEntry.builder()
+                    .action(TOOL_ENDPOINT_REFUSE)
+                    .targetId(tool.map(IntegratedTool::getId).orElse(null))
+                    .targetName(tool.map(IntegratedTool::getName).orElse(toolId))
+                    .details(toolCallDetails(method, toolPath));
+            auditRecorder.recordOnce(entry, refusal, toolId + " " + method + " " + toolPath);
+            throw refusal;
+        }
+    }
+
+    private static Map<String, Object> toolCallDetails(String method, String toolPath) {
+        return Map.of(
+                METHOD.getKey(), method,
+                PATH.getKey(), toolPath);
+    }
+
+    public ResponseEntity<String> runToolProxyCall(IntegratedTool tool, String method, String toolPath, String body,
+                                                   Function<String, ResponseEntity<String>> read,
+                                                   Supplier<ResponseEntity<String>> work) {
+        if (!auditedMethodRunner.isEnabled()) {
+            return work.get();
+        }
+        Optional<FleetProxyCall> fleetCall = FleetEndpointMatcher.FLEET_TOOL_ID.equals(tool.getKey())
+                ? FleetProxyCall.of(method, toolPath, body)
+                : Optional.empty();
+        return fleetCall.isPresent()
+                ? runFleetCall(fleetCall.get(), read, work)
+                : runRecorded(work, answer -> recordToolCall(tool, method, toolPath, answer));
+    }
+
+    private static ResponseEntity<String> runRecorded(Supplier<ResponseEntity<String>> work,
+                                                      Consumer<ToolAnswer> recordAnswer) {
+        ToolAnswer answer = ToolAnswer.NONE;
+        try {
+            ResponseEntity<String> response = work.get();
+            answer = new ToolAnswer(response.getStatusCode().value(), response.getBody());
+            return response;
+        } finally {
+            recordAnswer.accept(answer);
+        }
+    }
+
+    private void recordToolCall(IntegratedTool tool, String method, String toolPath, ToolAnswer answer) {
+        AuditOutcome outcome = answer.outcome();
+        AuditEntry entry = AuditEntry.builder()
+                .action(TOOL_PROXY_CALL_RUN)
+                .outcome(outcome)
+                .reason(outcome == AuditOutcome.REFUSED ? null : answer.reason())
+                .targetId(tool.getId())
+                .targetName(tool.getName())
+                .details(toolCallDetails(method, toolPath))
+                .build();
+        auditRecorder.record(entry);
+    }
+
+    private ResponseEntity<String> runFleetCall(FleetProxyCall call, Function<String, ResponseEntity<String>> read,
+                                                Supplier<ResponseEntity<String>> work) {
+        Map<String, String> bodyBeforeByPath = new HashMap<>();
+        call.pathsToReadBefore().forEach(path ->
+                bodyBefore(path, read).ifPresent(body -> bodyBeforeByPath.put(path, body)));
+        return runRecorded(work, answer -> recordFleetCall(call, answer, bodyBeforeByPath));
+    }
+
+    private static Optional<String> bodyBefore(String path, Function<String, ResponseEntity<String>> read) {
+        try {
+            ResponseEntity<String> response = read.apply(path);
+            if (response.getStatusCode().is2xxSuccessful()) {
+                return Optional.ofNullable(response.getBody());
+            }
+            log.warn("Fleet answered {} to {}, the audit event is stored without the state before the call",
+                    response.getStatusCode().value(), path);
+        } catch (RuntimeException e) {
+            log.warn("Fleet did not answer {}, the audit event is stored without the state before the call: {}",
+                    path, e.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    private void recordFleetCall(FleetProxyCall call, ToolAnswer answer, Map<String, String> bodyBeforeByPath) {
+        try {
+            FleetCallResult result = call.finished(answer, bodyBeforeByPath);
+            Map<String, String> machineIdByHostId = machineIdByHostId(result.hostIds());
+            auditRecorder.recordAll(result.entries(machineIdByHostId));
+        } catch (RuntimeException e) {
+            log.error("Audit events of a Fleet call not recorded", e);
+        }
+    }
+
+    private Map<String, String> machineIdByHostId(List<String> hostIds) {
+        if (hostIds.isEmpty()) {
+            return Map.of();
+        }
+        return toolConnectionRepository
+                .findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(hostIds, ToolType.FLEET_MDM).stream()
+                .collect(Collectors.toMap(ToolConnection::getAgentToolId, ToolConnection::getMachineId,
+                        (first, _) -> first));
     }
 }

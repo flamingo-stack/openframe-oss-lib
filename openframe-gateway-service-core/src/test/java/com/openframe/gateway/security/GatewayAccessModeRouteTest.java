@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -169,7 +170,8 @@ class GatewayAccessModeRouteTest {
         ReflectionTestUtils.setField(cookieService, "cookieSameSite", "Lax");
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class), gatewayAudit()),
+                new AuditedAccessDeniedHandler(gatewayAudit()),
                 new MeshCentralSessionAccess(mode), new StaffRouteAccess(mode, true)));
     }
 

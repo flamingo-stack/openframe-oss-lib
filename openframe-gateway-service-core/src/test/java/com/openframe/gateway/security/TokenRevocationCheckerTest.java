@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -133,7 +134,7 @@ class TokenRevocationCheckerTest {
         Mono<Void> result = checker.verify(jwt);
 
         // verifications
-        StepVerifier.create(result).expectErrorMessage(REVOKED_MESSAGE).verify();
+        expectRefusal(result, "The access token was revoked");
     }
 
     @Test
@@ -255,7 +256,7 @@ class TokenRevocationCheckerTest {
         Mono<Void> result = checker.verify(jwt);
 
         // verifications
-        StepVerifier.create(result).expectErrorMessage(REVOKED_MESSAGE).verify();
+        expectRefusal(result, "The device is deleted");
     }
 
     @ParameterizedTest
@@ -376,7 +377,7 @@ class TokenRevocationCheckerTest {
         Mono<Void> result = checker.verify(jwt);
 
         // verifications
-        StepVerifier.create(result).expectErrorMessage(REVOKED_MESSAGE).verify();
+        expectRefusal(result, "The tenant is blocked or deleted");
     }
 
     @Test
@@ -438,6 +439,29 @@ class TokenRevocationCheckerTest {
 
         // verifications
         verify(tenantRepository).findById(TENANT_ID);
+    }
+
+    @Test
+    void verify_deletedUserWithRevokedTokens_saysTheUserIsNotActive() {
+        // setup
+        user.setStatus(UserStatus.DELETED);
+        user.setTokensRevokedAt(REVOKED_AT);
+        when(userRepository.findByTenantIdAndId(TENANT_ID, USER_ID)).thenReturn(Mono.just(user));
+
+        // execution
+        Mono<Void> result = checker.verify(userJwt(REVOKED_AT.minusSeconds(1)));
+
+        // verifications
+        expectRefusal(result, "The user is not active");
+    }
+
+    private static void expectRefusal(Mono<Void> result, String reason) {
+        StepVerifier.create(result)
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .hasMessage(REVOKED_MESSAGE)
+                        .asInstanceOf(type(RevokedTokenException.class))
+                        .returns(reason, RevokedTokenException::getRefusalReason))
+                .verify();
     }
 
     private void stubActiveTenant() {

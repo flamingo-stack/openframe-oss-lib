@@ -2,6 +2,8 @@ package com.openframe.audit;
 
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.audit.UnsentAuditEvent;
+import com.openframe.data.mapper.AuditEventMessageMapper;
+import com.openframe.data.model.audit.AuditEventMessage;
 import com.openframe.data.repository.audit.UnsentAuditEventRepository;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.TimeoutException;

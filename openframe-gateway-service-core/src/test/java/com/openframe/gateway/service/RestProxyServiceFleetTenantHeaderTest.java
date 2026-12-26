@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -29,7 +30,8 @@ class RestProxyServiceFleetTenantHeaderTest {
                 mock(ReactiveIntegratedToolRepository.class),
                 mock(ToolUpstreamResolverRegistry.class),
                 mock(ToolApiKeyHeadersResolver.class),
-                new FleetEndpointAllowlist(props));
+                new FleetEndpointAllowlist(props),
+                gatewayAudit());
     }
 
     private ServerHttpRequest request(String tenantId) {

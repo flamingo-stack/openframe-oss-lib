@@ -21,12 +21,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Mono;
 
-import java.time.Duration;
 import java.util.List;
 
 import static com.openframe.core.constants.HttpHeaders.X_API_KEY_ID;
 import static com.openframe.core.constants.HttpHeaders.X_USER_ID;
-import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static com.openframe.data.model.audit.AuditConstants.SESSION_CLAIM;
 
 @Service
@@ -39,19 +37,30 @@ public class ReactiveAuditRecorder {
     @Value("${openframe.gateway.tenant-routing.enabled:false}")
     private final boolean tenantRoutingEnabled;
 
+    public boolean isEnabled() {
+        return writer.isEnabled();
+    }
+
     Mono<AuditCaller> callerOf(ServerHttpRequest request) {
         return currentJwt()
-                .map(jwt -> caller(actorOf(jwt), jwt.getClaimAsString(SESSION_CLAIM), request))
+                .map(jwt -> caller(jwt, request))
                 .switchIfEmpty(Mono.defer(() -> actorOfApiKey(request)
                         .defaultIfEmpty(AuditActor.system())
                         .map(actor -> caller(actor, null, request))));
     }
 
+    private AuditCaller caller(Jwt jwt, ServerHttpRequest request) {
+        return caller(actorOf(jwt), jwt.getClaimAsString(SESSION_CLAIM), request);
+    }
+
     private AuditCaller caller(AuditActor actor, String sessionId, ServerHttpRequest request) {
-        String routedTenantId = tenantRoutingEnabled ? TenantRoutingHeaders.tenantId(request) : null;
-        String servedTenantId = StringUtils.hasText(routedTenantId) ? routedTenantId : tenantResolver.servedTenantId();
         return new AuditCaller(actor, AuditRequestInfo.fromHeaders(request.getHeaders()::getFirst, sessionId),
-                servedTenantId);
+                servedTenantId(request));
+    }
+
+    public String servedTenantId(ServerHttpRequest request) {
+        String routedTenantId = tenantRoutingEnabled ? TenantRoutingHeaders.tenantId(request) : null;
+        return StringUtils.hasText(routedTenantId) ? routedTenantId : tenantResolver.servedTenantId();
     }
 
     private AuditActor actorOf(Jwt jwt) {
@@ -84,19 +93,19 @@ public class ReactiveAuditRecorder {
         return writer.writeAll(List.of(entry), callerOf(request));
     }
 
-    public Mono<Void> record(AuditEntry entry, ServerHttpRequest request, AuditActor actor) {
-        return writer.writeAll(List.of(entry), Mono.fromSupplier(() -> caller(actor, null, request)));
+    public Mono<Void> recordAll(List<AuditEntry> entries, ServerHttpRequest request) {
+        return entries.isEmpty() ? Mono.empty() : writer.writeAll(entries, callerOf(request));
     }
 
     public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, String key) {
-        return recordOnce(entry, request, key, ONCE_WINDOW);
+        return writer.writeOnce(entry, callerOf(request), key);
     }
 
-    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, String key, Duration window) {
-        return writer.writeOnce(entry, callerOf(request), key, window);
+    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, Jwt jwt, String key) {
+        return writer.writeOnce(entry, Mono.fromSupplier(() -> caller(jwt, request)), key);
     }
 
     public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, AuditActor actor, String key) {
-        return writer.writeOnce(entry, Mono.fromSupplier(() -> caller(actor, null, request)), key, ONCE_WINDOW);
+        return writer.writeOnce(entry, Mono.fromSupplier(() -> caller(actor, null, request)), key);
     }
 }

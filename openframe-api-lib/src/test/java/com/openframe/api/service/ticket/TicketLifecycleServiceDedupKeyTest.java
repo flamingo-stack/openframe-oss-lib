@@ -9,6 +9,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.security.authentication.ActorType;
@@ -63,7 +64,8 @@ class TicketLifecycleServiceDedupKeyTest {
         service = new TicketLifecycleService(ticketRepository, statusRepository, transitionPolicy,
                 tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper,
                 ticketResolverStamp, historyService, List.of(listener), new ApiAudit(
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class)));
+                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class),
+                mock(ToolConnectionRepository.class)));
         ticket = Ticket.builder()
                 .id(TICKET_ID)
                 .statusId(resolved.getId())

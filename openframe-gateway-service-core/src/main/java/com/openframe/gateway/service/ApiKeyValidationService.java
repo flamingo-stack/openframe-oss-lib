@@ -38,6 +38,7 @@ public class ApiKeyValidationService {
     
     private static final String API_KEY_PREFIX = "ak_";
     private static final String SECRET_SEPARATOR = ".sk_";
+    private static final String INTERNAL_ERROR = "Internal validation error";
     
     /**
      * Validate API key and update statistics
@@ -58,30 +59,34 @@ public class ApiKeyValidationService {
                 .flatMap(apiKey -> verify(apiKey, parsed, tenantId))
                 .switchIfEmpty(Mono.defer(() -> {
                     log.warn("API key not found: {}", parsed.keyId());
-                    return Mono.just(ApiKeyValidationResult.invalid("API key not found"));
+                    return Mono.just(ApiKeyValidationResult.invalid("API key not found", parsed.keyId(), null));
                 }))
                 .onErrorResume(error -> {
                     log.error("Error during API key validation", error);
-                    return Mono.just(ApiKeyValidationResult.invalid("Internal validation error"));
+                    return Mono.just(ApiKeyValidationResult.invalid(INTERNAL_ERROR, parsed.keyId(), null));
                 });
     }
 
     private Mono<ApiKeyValidationResult> verify(ApiKey apiKey, ParsedApiKey parsed, String tenantId) {
         if (!apiKey.isActive()) {
             log.warn("API key is not active or expired: {}", parsed.keyId());
-            return Mono.just(ApiKeyValidationResult.invalid("API key is not active or expired"));
+            return Mono.just(invalid("API key is not active or expired", apiKey));
         }
 
         if (!passwordEncoder.matches(parsed.secret(), apiKey.getHashedKey())) {
             log.warn("Invalid secret for API key: {}", parsed.keyId());
             apiKeyStatsService.incrementFailed(parsed.keyId(), tenantId);
-            return Mono.just(ApiKeyValidationResult.invalid("Invalid API key secret"));
+            return Mono.just(invalid("Invalid API key secret", apiKey));
         }
 
         return findOwner(apiKey)
                 .filter(owner -> owner.getStatus() == UserStatus.ACTIVE)
                 .map(owner -> accepted(apiKey))
                 .switchIfEmpty(Mono.fromSupplier(() -> ownerNotActive(apiKey)));
+    }
+
+    private static ApiKeyValidationResult invalid(String errorMessage, ApiKey apiKey) {
+        return ApiKeyValidationResult.invalid(errorMessage, apiKey.getKeyId(), apiKey);
     }
 
     private static ApiKeyValidationResult accepted(ApiKey apiKey) {
@@ -91,7 +96,7 @@ public class ApiKeyValidationService {
 
     private static ApiKeyValidationResult ownerNotActive(ApiKey apiKey) {
         log.warn("Owner {} of API key {} is missing or not active", apiKey.getUserId(), apiKey.getKeyId());
-        return ApiKeyValidationResult.invalid("API key owner is not active");
+        return invalid("API key owner is not active", apiKey);
     }
 
     /**
@@ -190,20 +195,37 @@ public class ApiKeyValidationService {
     public static class ApiKeyValidationResult {
         private final boolean valid;
         private final String errorMessage;
+        private final String refusalReason;
+        private final String keyId;
         private final ApiKey apiKey;
-        
-        private ApiKeyValidationResult(boolean valid, String errorMessage, ApiKey apiKey) {
+
+        private ApiKeyValidationResult(boolean valid, String errorMessage, String refusalReason, String keyId,
+                                       ApiKey apiKey) {
             this.valid = valid;
             this.errorMessage = errorMessage;
+            this.refusalReason = refusalReason;
+            this.keyId = keyId;
             this.apiKey = apiKey;
         }
         
         public static ApiKeyValidationResult valid(ApiKey apiKey) {
-            return new ApiKeyValidationResult(true, null, apiKey);
+            return new ApiKeyValidationResult(true, null, null, apiKey.getKeyId(), apiKey);
         }
         
         public static ApiKeyValidationResult invalid(String errorMessage) {
-            return new ApiKeyValidationResult(false, errorMessage, null);
+            return invalid(errorMessage, null, null);
+        }
+
+        public static ApiKeyValidationResult invalid(String errorMessage, String keyId, ApiKey apiKey) {
+            return new ApiKeyValidationResult(false, errorMessage, errorMessage, keyId, apiKey);
+        }
+
+        public static ApiKeyValidationResult refused(String errorMessage, String refusalReason, ApiKey apiKey) {
+            return new ApiKeyValidationResult(false, errorMessage, refusalReason, apiKey.getKeyId(), apiKey);
+        }
+
+        public boolean isInternalError() {
+            return INTERNAL_ERROR.equals(errorMessage);
         }
     }
 } 

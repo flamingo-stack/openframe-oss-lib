@@ -181,6 +181,7 @@ public enum AuditAction {
     DEVICE_DELIVERY_END("device.delivery.end", "Delivery result reported", CHANGE, DEVICE),
     DEVICE_PACKAGE_MANAGER_INSTALL("device.package_manager.install", "Package manager installed", CHANGE, SOFTWARE),
     DEVICE_TAG_ADD("device.tag.add", "Device tags added", CHANGE, DEVICE),
+    DEVICE_LIVE_QUERY_REQUEST("device.live_query.request", "Live query requested", SENSITIVE_READ, DEVICE),
     DEVICE_LIVE_QUERY_RUN("device.live_query.run", "Live query run", SENSITIVE_READ, DEVICE),
     REMOTE_ACCESS_REQUEST_CREATE("remote_access.request.create", "Remote access requested",
             CHANGE, REMOTE_ACCESS_REQUEST),
@@ -204,7 +205,7 @@ public enum AuditAction {
     REMOTE_SESSION_FOREIGN_AGENT_REFUSE("remote_session.foreign_agent.refuse", "Remote session refused: wrong device",
             REFUSAL, REMOTE_SESSION),
     REMOTE_SESSION_RELAY_REFUSE("remote_session.relay.refuse", "Remote desktop connection refused",
-            REFUSAL, REMOTE_SESSION),
+            REFUSAL, REMOTE_ACCESS_REQUEST),
     REMOTE_SESSION_CONSOLE_ACTION_RUN("remote_session.console_action.run", "Remote session control used",
             CHANGE, REMOTE_SESSION),
     REMOTE_SESSION_TICKET_LINK("remote_session.ticket.link", "Tickets linked to remote session",
@@ -220,10 +221,17 @@ public enum AuditAction {
     REMOTE_RECORDING_EXPIRE("remote_recording.expire", "Recording expired", CHANGE, REMOTE_SESSION),
     REMOTE_RECORDING_DISABLE("remote_recording.disable", "Recording paused: storage full", CHANGE, TENANT),
     REMOTE_RECORDING_ENABLE("remote_recording.enable", "Recording resumed", CHANGE, TENANT),
+    REMOTE_TUNNEL_REQUEST("remote.tunnel.request", "Remote connection requested", REMOTE_ACCESS, DEVICE),
     REMOTE_TUNNEL_START("remote.tunnel.start", "Remote connection opened", REMOTE_ACCESS, DEVICE),
+    REMOTE_TUNNEL_BROWSER_END("remote.tunnel_browser.end", "Remote connection closed on technician's side",
+            REMOTE_ACCESS, DEVICE),
     REMOTE_TUNNEL_END("remote.tunnel.end", "Remote connection closed", REMOTE_ACCESS, DEVICE),
-    REMOTE_POWER_CHANGE("remote.power.change", "Power action sent", CHANGE, DEVICE),
+    REMOTE_POWER_CHANGE_REQUEST("remote.power_change.request", "Power action requested", CHANGE, DEVICE),
+    REMOTE_POWER_CHANGE("remote.power.change", "Power action run on device", CHANGE, DEVICE),
+    REMOTE_CLIPBOARD_VIEW_REQUEST("remote.clipboard_view.request", "Clipboard view requested",
+            SENSITIVE_READ, DEVICE),
     REMOTE_CLIPBOARD_VIEW("remote.clipboard.view", "Clipboard viewed", SENSITIVE_READ, DEVICE),
+    REMOTE_CLIPBOARD_SET_REQUEST("remote.clipboard_set.request", "Clipboard change requested", CHANGE, DEVICE),
     REMOTE_CLIPBOARD_SET("remote.clipboard.set", "Clipboard changed", CHANGE, DEVICE),
     REMOTE_CONTROL_COMMAND_REFUSE("remote.control_command.refuse", "Remote command refused", REFUSAL, DEVICE),
     REMOTE_RECORDING_RETENTION_CHANGE("remote_recording.retention.change", "Recording retention changed",
@@ -310,7 +318,7 @@ public enum AuditAction {
     FLEET_LABEL_CREATE("fleet.label.create", "Fleet label created", CHANGE, FLEET_LABEL),
     FLEET_LABEL_UPDATE("fleet.label.update", "Fleet label edited", CHANGE, FLEET_LABEL),
     FLEET_LABEL_DELETE("fleet.label.delete", "Fleet label deleted", CHANGE, FLEET_LABEL),
-    FLEET_HOST_SYNC("fleet.host.sync", "Device refreshed in Fleet", CHANGE, DEVICE),
+    FLEET_HOST_SYNC_REQUEST("fleet.host_sync.request", "Device refresh requested in Fleet", CHANGE, DEVICE),
     FLEET_HOST_DELETE("fleet.host.delete", "Device deleted in Fleet", CHANGE, DEVICE),
     FLEET_HOST_TRANSFER("fleet.host.transfer", "Device moved to another Fleet team", CHANGE, DEVICE),
     FLEET_HOST_LOCK_ENABLE("fleet.host_lock.enable", "Device locked in Fleet", CHANGE, DEVICE),
@@ -603,8 +611,10 @@ public enum AuditAction {
             .toList();
 
     private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW, FLEET_HOST_SECRET_VIEW,
-            BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
-            TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD, INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
+            DEVICE_LIVE_QUERY_REQUEST, DEVICE_LIVE_QUERY_RUN, BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY,
+            REMOTE_CLIPBOARD_VIEW_REQUEST, REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
+            TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD,
+            INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
 
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditAction::getName, AuditAction::getLabel));

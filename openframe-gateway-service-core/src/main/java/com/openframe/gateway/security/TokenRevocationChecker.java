@@ -14,7 +14,6 @@ import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -22,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Supplier;
 
+import static com.openframe.gateway.security.VerifiedTokenRefusal.USER_NOT_ACTIVE;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -52,6 +52,9 @@ public class TokenRevocationChecker {
     static final String USER_ID_CLAIM = "userId";
     static final String TENANT_ID_CLAIM = "tenant_id";
     static final String MACHINE_ID_CLAIM = "machine_id";
+    static final String TOKEN_REVOKED = "The access token was revoked";
+    static final String DEVICE_DELETED = "The device is deleted";
+    static final String TENANT_NOT_ACTIVE = "The tenant is blocked or deleted";
 
     private final ReactiveUserRepository userRepository;
     private final ReactiveMachineRepository machineRepository;
@@ -76,7 +79,7 @@ public class TokenRevocationChecker {
     }
 
     /**
-     * Completes empty when the token may be used, and with an {@link InvalidBearerTokenException}
+     * Completes empty when the token may be used, and with a {@link RevokedTokenException}
      * (answered as 401) when its subject was revoked. Tokens with neither a user nor a machine
      * claim pass unchecked.
      */
@@ -98,14 +101,15 @@ public class TokenRevocationChecker {
     private Mono<Void> verifyUser(Jwt jwt, String userId) {
         String tenantId = jwt.getClaimAsString(TENANT_ID_CLAIM);
         return state("user:" + tenantId + ":" + userId, () -> findUser(tenantId, userId).map(SubjectState::of))
-                .flatMap(state -> rejectIfRevoked(state, jwt, "user " + userId))
+                .flatMap(state -> rejectIfRevoked(state, jwt, "user " + userId, USER_NOT_ACTIVE))
                 .then(verifyTenant(jwt, tenantId, "user " + userId));
     }
 
     private Mono<Void> verifyMachine(Jwt jwt, String machineId) {
         String subject = "machine " + machineId;
         return state("machine:" + machineId, () -> machineRepository.findByMachineId(machineId).map(SubjectState::of))
-                .flatMap(state -> rejectIfRevoked(state, jwt, subject).then(verifyTenant(jwt, state.tenantId(), subject)));
+                .flatMap(state -> rejectIfRevoked(state, jwt, subject, DEVICE_DELETED)
+                        .then(verifyTenant(jwt, state.tenantId(), subject)));
     }
 
     private Mono<Void> verifyTenant(Jwt jwt, String tenantId, String subject) {
@@ -113,7 +117,7 @@ public class TokenRevocationChecker {
             return Mono.empty();
         }
         return state("tenant:" + tenantId, () -> tenantRepository.findById(tenantId).map(SubjectState::of))
-                .flatMap(state -> rejectIfRevoked(state, jwt, subject + " of tenant " + tenantId));
+                .flatMap(state -> rejectIfRevoked(state, jwt, subject + " of tenant " + tenantId, TENANT_NOT_ACTIVE));
     }
 
     /**
@@ -143,12 +147,13 @@ public class TokenRevocationChecker {
                 });
     }
 
-    private static Mono<Void> rejectIfRevoked(SubjectState state, Jwt jwt, String subject) {
+    private static Mono<Void> rejectIfRevoked(SubjectState state, Jwt jwt, String subject, String removedReason) {
         if (!state.rejects(jwt.getIssuedAt())) {
             return Mono.empty();
         }
         log.info("Rejected a revoked access token of {} issued at {}", subject, jwt.getIssuedAt());
-        return Mono.error(new InvalidBearerTokenException("Token has been revoked"));
+        String reason = state.removed() ? removedReason : TOKEN_REVOKED;
+        return Mono.error(new RevokedTokenException(jwt, reason));
     }
 
     /**

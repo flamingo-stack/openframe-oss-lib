@@ -36,6 +36,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -89,7 +90,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         sessionCap.setMaxDurationSeconds(SESSION_CAP.getSeconds());
         decorator = new WebSocketServiceSecurityDecorator(defaultWebSocketService, requestJwtReader,
                 gatewayTrafficMetrics, new WebSocketLoggingProperties(), new MeshControlCommandProperties(),
-                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter);
+                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter, gatewayAudit());
     }
 
     @AfterEach

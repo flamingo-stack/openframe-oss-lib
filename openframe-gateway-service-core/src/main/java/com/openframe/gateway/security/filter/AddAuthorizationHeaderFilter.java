@@ -35,9 +35,10 @@ import static org.springframework.util.StringUtils.hasText;
 @Slf4j
 public class AddAuthorizationHeaderFilter implements WebFilter {
 
+    public static final String INTERNAL_AUTH_PROBE = "/internal/authz/probe";
+
     private final CookieService cookieService;
     private static final String CHAT_ENDPOINT_PATH = "/chat";
-    private static final String INTERNAL_AUTH_PROBE = "/internal/authz/probe";
     private static final List<PathPattern> PUBLIC_API_PATHS = Stream.of(INSTALLER_FILE_PATH, INSTALLER_FILE_INFO_PATH)
             .map(PathPatternParser.defaultInstance::parse)
             .toList();

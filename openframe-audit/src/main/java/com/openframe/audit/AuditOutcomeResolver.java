@@ -33,13 +33,13 @@ import java.util.stream.Stream;
 import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
+import static com.openframe.data.model.audit.AuditConstants.TOO_MANY_REQUESTS_REASON;
+import static com.openframe.data.model.audit.AuditConstants.UNEXPECTED_FAILURE_REASON;
 
 @Component
 @RequiredArgsConstructor
 public class AuditOutcomeResolver {
 
-    public static final String UNEXPECTED_FAILURE_REASON = "Something went wrong";
-    public static final String TOO_MANY_REQUESTS_REASON = "Too many requests";
     private static final Set<String> OAUTH_SERVER_FAULTS = Set.of(OAuth2ErrorCodes.SERVER_ERROR,
             OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE, "invalid_token_response", "invalid_user_info_response");
     private static final String MESSAGE_FIELD = "message";
@@ -64,8 +64,8 @@ public class AuditOutcomeResolver {
     }
 
     /**
-     * A failure's reason is {@link #TOO_MANY_REQUESTS_REASON} when the caller was throttled (429), else
-     * {@link #UNEXPECTED_FAILURE_REASON}; never the exception text: that text is written for developers and stays in
+     * A failure's reason is {@code TOO_MANY_REQUESTS_REASON} when the caller was throttled (429), else
+     * {@code UNEXPECTED_FAILURE_REASON}; never the exception text: that text is written for developers and stays in
      * the log, found by the event's request id. A refusal keeps its message, which is written for the user.
      */
     public ActionOutcome ofFailure(Throwable failure) {
