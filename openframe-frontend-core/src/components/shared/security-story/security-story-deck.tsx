@@ -23,12 +23,13 @@ const DECK_CLASS = 'grid min-w-0 pt-14';
 const CARD_CLASS =
   'relative min-w-0 origin-top overflow-hidden rounded-2xl border border-ods-border [grid-area:1/1] transition-[transform,background-color] duration-500 [transition-timing-function:cubic-bezier(0.05,0.7,0.1,1)] motion-reduce:transition-none';
 /**
- * A card's story: whole at once as the card comes to the front, so it is complete under the one that drops away. The
- * leaving card keeps its own until it is gone (200ms, `deck-leave`'s first part), and only then shows its edge's title.
+ * The stories change by a fade through: the leaving card is gone within 120ms (`deck-leave`'s first part) and only then
+ * does the next one's story fade in, so two texts are never read through each other. A leaving card shows its edge's
+ * title once it stands behind.
  */
 const STORY_CLASS = 'h-full transition-opacity motion-reduce:transition-none';
-const LEAVING_STORY_CLASS = 'opacity-0 delay-200 duration-0';
-const LEAVING_EDGE_CLASS = '[animation-delay:200ms] [animation-fill-mode:backwards]';
+const LEAVING_STORY_CLASS = 'opacity-0 delay-150 duration-0';
+const LEAVING_EDGE_CLASS = '[animation-delay:150ms] [animation-fill-mode:backwards]';
 
 export interface SecurityStoryDeckProps {
   /** The stories in full, in their order. Not needed while `loading`. */
@@ -100,7 +101,7 @@ export function SecurityStoryDeck({
               inert={!isFront}
               className={cn(
                 STORY_CLASS,
-                isFront ? 'opacity-100 duration-150' : isLeaving ? LEAVING_STORY_CLASS : 'opacity-0',
+                isFront ? 'opacity-100 delay-100 duration-200' : isLeaving ? LEAVING_STORY_CLASS : 'opacity-0',
               )}
             >
               <SecurityStoryStageCard story={story} basePath={basePath} />
