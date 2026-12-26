@@ -61,8 +61,13 @@ class MongoAuthorizationServiceRotationReproTest {
             store.put(entity.getId(), entity);
             return entity;
         });
-        when(repository.findById(anyString()))
+        when(repository.findOnPrimaryById(anyString()))
                 .thenAnswer(call -> Optional.ofNullable(store.get(call.<String>getArgument(0))));
+        when(repository.replaceIfRefreshTokenIs(anyString(), any(MongoOAuth2Authorization.class))).thenAnswer(call -> {
+            MongoOAuth2Authorization entity = call.getArgument(1);
+            store.put(entity.getId(), entity);
+            return true;
+        });
         when(repository.findByRefreshTokenValue(anyString())).thenAnswer(call -> store.values().stream()
                 .filter(e -> call.<String>getArgument(0).equals(e.getRefreshTokenValue()))
                 .findFirst());

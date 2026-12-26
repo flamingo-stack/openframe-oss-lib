@@ -4,12 +4,16 @@ import com.netflix.graphql.dgs.context.GraphQLContextContributor;
 import com.netflix.graphql.dgs.internal.DgsRequestData;
 import com.netflix.graphql.dgs.internal.method.ArgumentResolver;
 import com.openframe.security.authentication.AuthPrincipal;
+import com.openframe.security.authentication.AuthPrincipalFactory;
+import com.openframe.security.authentication.SignedInPersonSource;
 import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
@@ -23,11 +27,19 @@ public class DgsAuthPrincipalArgumentResolver implements ArgumentResolver, Graph
 
     private static final Object AUTH_PRINCIPAL_KEY = new Object();
 
+    private final AuthPrincipalFactory authPrincipalFactory;
+
+    public DgsAuthPrincipalArgumentResolver(ObjectProvider<SignedInPersonSource> signedInPersonSource) {
+        this.authPrincipalFactory = new AuthPrincipalFactory(signedInPersonSource);
+    }
+
     @Override
     public void contribute(GraphQLContext.Builder context, Map<String, ?> extensions, DgsRequestData requestData) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-            context.put(AUTH_PRINCIPAL_KEY, AuthPrincipal.fromJwt(jwtAuth.getToken()));
+            Jwt token = jwtAuth.getToken();
+            AuthPrincipal principal = authPrincipalFactory.fromJwt(token);
+            context.put(AUTH_PRINCIPAL_KEY, principal);
         }
     }
 

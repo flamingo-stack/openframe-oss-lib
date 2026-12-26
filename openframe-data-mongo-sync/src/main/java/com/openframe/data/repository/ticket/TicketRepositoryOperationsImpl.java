@@ -9,6 +9,7 @@ import com.openframe.data.document.ticket.TicketType;
 import com.openframe.data.document.ticket.filter.TicketActivityCriteria;
 import com.openframe.data.document.ticket.filter.TicketActivityFilter;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
+import com.openframe.data.model.ClientOwnerCriteria;
 import com.openframe.data.model.ClientOwnerScope;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import com.openframe.data.repository.TenantAwareRepositorySupport;
@@ -33,7 +34,6 @@ import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -69,8 +69,6 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
     private static final String FIELD_TYPE = "type";
     private static final String FIELD_EXTERNAL_SYSTEM = "externalRef.system";
     private static final String FIELD_EXTERNAL_ID = "externalRef.externalId";
-    private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
-    private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String FIELD_REQUESTER_ACCOUNT_ID = "requester.accountId";
     private static final String FIELD_REQUESTER_PROFILE_ID = "requesterPerson.profileId";
     private static final String FIELD_REQUESTER_NAME = "requesterPerson.name";
@@ -177,7 +175,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
 
     private static Instant createdAtFrom(TicketQueryFilter filter, ClientOwnerScope ownerScope) {
         Instant from = filter == null ? null : filter.getCreatedAtFrom();
-        Instant cutOff = hasOwnerBranchOnly(ownerScope) ? ownerScope.getOrganizationAssignedAt() : null;
+        Instant cutOff = hasDeviceBranchOnly(ownerScope) ? ownerScope.getOrganizationAssignedAt() : null;
         if (from == null || cutOff == null) {
             return from == null ? cutOff : from;
         }
@@ -190,36 +188,40 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
         if (ownerScope == null) {
             return Optional.empty();
         }
-        Criteria ownerCriteria = ownerCriteria(ownerScope);
-        if (hasOwnerBranchOnly(ownerScope)) {
+        if (hasDeviceBranchOnly(ownerScope)) {
+            Criteria ownerCriteria = ownerCriteria(ownerScope);
             query.addCriteria(ownerCriteria);
             return Optional.empty();
         }
-        Instant cutOff = ownerScope.getOrganizationAssignedAt();
-        Set<String> requesterAccountIds = ownerScope.getRequesterAccountIds();
-        Criteria ownerBranch = withCutOff(ownerCriteria, cutOff);
-        Criteria emailBranch = linkedRequesterEmailCriteria(requesterAccountIds);
-        Criteria visibleUnion = new Criteria().orOperator(ownerBranch, emailBranch);
+        List<Criteria> visibleBranches = visibleBranches(ownerScope);
+        Criteria visibleUnion = new Criteria().orOperator(visibleBranches);
         return Optional.of(visibleUnion);
     }
 
-    private static boolean hasOwnerBranchOnly(ClientOwnerScope ownerScope) {
-        return ownerScope != null && ownerScope.getRequesterAccountIds().isEmpty();
+    private static boolean hasDeviceBranchOnly(ClientOwnerScope ownerScope) {
+        return ownerScope != null
+                && ownerScope.getRequesterAccountIds().isEmpty()
+                && !ClientOwnerCriteria.hasPersonBranch(ownerScope);
     }
 
     private static Criteria ownerCriteria(ClientOwnerScope ownerScope) {
-        String machineId = ownerScope.getMachineId();
-        Criteria criteria = Criteria.where(FIELD_OWNER_MACHINE_ID).is(machineId);
-        String organizationId = ownerScope.getOrganizationId();
-        if (organizationId == null) {
-            return criteria;
-        }
-        List<String> sameOrUnknownOrganization = Arrays.asList(organizationId, null);
-        return criteria.and(FIELD_OWNER_ORGANIZATION_ID).in(sameOrUnknownOrganization);
+        return ClientOwnerCriteria.deviceBranch(ownerScope);
     }
 
-    private static Criteria withCutOff(Criteria criteria, Instant cutOff) {
-        return cutOff == null ? criteria : criteria.and(FIELD_CREATED_AT).gte(cutOff);
+    private static List<Criteria> visibleBranches(ClientOwnerScope ownerScope) {
+        List<Criteria> branches = new ArrayList<>();
+        if (ClientOwnerCriteria.hasPersonBranch(ownerScope)) {
+            Criteria personBranch = ClientOwnerCriteria.personBranch(ownerScope);
+            branches.add(personBranch);
+        }
+        Criteria deviceBranch = ClientOwnerCriteria.deviceBranchSinceAssignment(ownerScope);
+        branches.add(deviceBranch);
+        Set<String> requesterAccountIds = ownerScope.getRequesterAccountIds();
+        if (!requesterAccountIds.isEmpty()) {
+            Criteria emailBranch = linkedRequesterEmailCriteria(requesterAccountIds);
+            branches.add(emailBranch);
+        }
+        return branches;
     }
 
     private static Criteria linkedRequesterEmailCriteria(Set<String> requesterAccountIds) {
@@ -759,6 +761,17 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             kept.set(FIELD_REQUESTER_PHONE, phone);
         }
         return updateTicketsOfRequesters(profileIds, kept);
+    }
+
+    @Override
+    public long moveOwnerPerson(Collection<String> fromProfileIds, String toProfileId) {
+        if (fromProfileIds == null || fromProfileIds.isEmpty()) {
+            return 0;
+        }
+        Criteria ofOwnerPersons = Criteria.where(ClientOwnerCriteria.OWNER_PERSON_ID).in(fromProfileIds);
+        Query ofOwners = new Query(ofOwnerPersons);
+        Update moved = new Update().set(ClientOwnerCriteria.OWNER_PERSON_ID, toProfileId);
+        return mongoTemplate.updateMulti(ofOwners, moved, Ticket.class).getModifiedCount();
     }
 
     @Override

@@ -17,6 +17,7 @@ import org.springframework.web.reactive.socket.WebSocketSession;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.util.context.ContextView;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.NATS_ROUTE_IDS;
@@ -37,6 +38,7 @@ public class NatsSubjectFilter {
     private final NatsControlLineParser natsControlLineParser;
     private final NatsCommandValidationService natsCommandValidationService;
     private final GatewayTrafficMetrics gatewayTrafficMetrics;
+    private final List<NatsClientSessionListener> natsClientSessionListeners;
 
     @PostConstruct
     void logState() {
@@ -56,11 +58,47 @@ public class NatsSubjectFilter {
         } catch (IllegalStateException e) {
             return unidentified(session, path, tenant, e);
         }
+        announce(session, context);
         long maxPayloadBytes = natsSubjectFilterProperties.getMaxPayloadBytes();
         NatsCommandAssembler assembler = new NatsCommandAssembler(natsControlLineParser, maxPayloadBytes);
         NatsRefusalReporter reporter = new NatsRefusalReporter(gatewayTrafficMetrics, context);
         return new NatsSubjectFilteringWebSocketSessionDecorator(session, context, natsSubjectFilterProperties,
                 assembler, natsCommandValidationService, reporter);
+    }
+
+    private void announce(WebSocketSession session, NatsClientContext context) {
+        if (natsClientSessionListeners.isEmpty()) {
+            return;
+        }
+        NatsClientConnection connection = new WebSocketNatsClientConnection(session);
+        natsClientSessionListeners.forEach(listener -> tellOpened(listener, context, connection));
+        session.closeStatus()
+                .doFinally(ended -> tellClosed(context, connection))
+                .subscribe(null, failure -> log.debug("NATS session {} ended with a failure", connection.getId(), failure));
+    }
+
+    private void tellClosed(NatsClientContext context, NatsClientConnection connection) {
+        natsClientSessionListeners.forEach(listener -> tellClosed(listener, context, connection));
+    }
+
+    private static void tellOpened(NatsClientSessionListener listener, NatsClientContext context,
+                                   NatsClientConnection connection) {
+        try {
+            listener.onOpened(context, connection);
+        } catch (RuntimeException failure) {
+            log.error("NATS session listener {} failed when session {} opened",
+                    listener.getClass().getSimpleName(), connection.getId(), failure);
+        }
+    }
+
+    private static void tellClosed(NatsClientSessionListener listener, NatsClientContext context,
+                                   NatsClientConnection connection) {
+        try {
+            listener.onClosed(context, connection);
+        } catch (RuntimeException failure) {
+            log.error("NATS session listener {} failed when session {} closed",
+                    listener.getClass().getSimpleName(), connection.getId(), failure);
+        }
     }
 
     private static boolean isNatsRoute(ServerWebExchange exchange) {

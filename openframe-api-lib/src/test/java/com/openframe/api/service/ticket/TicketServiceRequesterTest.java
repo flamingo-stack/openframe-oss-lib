@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -87,7 +88,7 @@ class TicketServiceRequesterTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(),
-                new ApiAudit(auditedMethodRunner, auditRecorder), ticketRequesters);
+                new ApiAudit(auditedMethodRunner, auditRecorder), ticketRequesters, mock(SignInMark.class));
         ticket = Ticket.builder().id(TICKET_ID).organizationId(CUSTOMER).build();
     }
 
@@ -178,7 +179,7 @@ class TicketServiceRequesterTest {
         stubSave();
 
         // execution
-        service.createEscalationTicket(DEVICE, "Printer", "It is offline");
+        service.createEscalationTicket(DEVICE, null, "Printer", "It is offline");
 
         // verifications
         verifyNoInteractions(ticketRequesters);

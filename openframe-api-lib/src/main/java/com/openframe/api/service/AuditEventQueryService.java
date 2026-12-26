@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -89,8 +90,19 @@ public class AuditEventQueryService {
 
     /** One event, as not found when it belongs to a customer outside the caller's customers. */
     private Optional<AuditEventProjection> findProjection(String eventId) {
-        return auditEventRepository.findEvent(tenantIdProvider.getTenantId(), eventId, filterFactory.searchableFrom())
+        String tenantId = tenantIdProvider.getTenantId();
+        Instant searchableFrom = filterFactory.searchableFrom();
+        return auditEventRepository.findEvent(tenantId, eventId, searchableFrom)
+                .or(() -> findSignIn(tenantId, eventId))
                 .filter(event -> AuditEventQueryFilterFactory.isWithinCallerCustomers(event.getOrganizationId()));
+    }
+
+    private Optional<AuditEventProjection> findSignIn(String tenantId, String eventId) {
+        if (!filterFactory.readsSignInsTable()) {
+            return Optional.empty();
+        }
+        Instant searchableFrom = filterFactory.signInsSearchableFrom();
+        return auditEventRepository.findSignIn(tenantId, eventId, searchableFrom);
     }
 
     public Map<String, Integer> countChildren(List<String> eventIds) {

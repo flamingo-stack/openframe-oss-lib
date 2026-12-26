@@ -104,7 +104,7 @@ class TicketServiceSystemCreateTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(listener),
-                mock(ApiAudit.class), ticketRequesters);
+                mock(ApiAudit.class), ticketRequesters, mock(SignInMark.class));
         emailOrigin = TicketEmailOrigin.builder()
                 .mailboxId(MAILBOX_ID)
                 .mailboxAddress(MAILBOX_ADDRESS)

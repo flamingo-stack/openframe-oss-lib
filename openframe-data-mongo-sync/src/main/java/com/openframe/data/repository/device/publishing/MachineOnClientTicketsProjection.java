@@ -26,8 +26,6 @@ import java.util.Set;
 
 import static java.util.stream.Collectors.toSet;
 
-// Archives the client tickets a device opened under a previous customer (owner.organizationId differs from the
-// machine's current one) into the tenant's ARCHIVED status; no snapshot, admin or archived tickets stay as they are.
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -92,7 +90,7 @@ public class MachineOnClientTicketsProjection implements Projection<MachineEvent
     @Override
     public ReconciliationResult reconcile(List<TicketClientOwnerView> projectedItems) {
         List<TicketClientOwnerView> candidates = projectedItems.stream()
-                .filter(MachineOnClientTicketsProjection::isOpenClientTicketWithSnapshot)
+                .filter(MachineOnClientTicketsProjection::isOpenDeviceTicketWithSnapshot)
                 .toList();
         if (candidates.isEmpty()) {
             return ReconciliationResult.allMatch();
@@ -137,11 +135,12 @@ public class MachineOnClientTicketsProjection implements Projection<MachineEvent
         private final String archivedStatusId;
     }
 
-    private static boolean isOpenClientTicketWithSnapshot(TicketClientOwnerView ticket) {
+    private static boolean isOpenDeviceTicketWithSnapshot(TicketClientOwnerView ticket) {
         return ticket.getStatusKind() != TicketStatusKind.ARCHIVED
                 && ticket.getOwner() instanceof ClientTicketOwner owner
                 && owner.getMachineId() != null
-                && owner.getOrganizationId() != null;
+                && owner.getOrganizationId() != null
+                && owner.getPersonId() == null;
     }
 
     private static ClientTicketOwner clientOwner(TicketClientOwnerView ticket) {

@@ -9,12 +9,14 @@ import com.openframe.gateway.security.tenant.IssuerUrlProvider;
 import com.openframe.security.jwt.AgentTokenIssuers;
 import com.openframe.security.jwt.AgentTokenProperties;
 import com.openframe.security.jwt.JwtConfig;
+import com.openframe.security.jwt.PersonTokenClaims;
 import com.openframe.security.jwt.SharedKeyUse;
 import io.netty.channel.ChannelOption;
 import io.netty.channel.unix.Errors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +29,8 @@ import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerReactiveAuthenticationManagerResolver;
 import org.springframework.security.oauth2.server.resource.authentication.JwtReactiveAuthenticationManager;
@@ -44,6 +48,7 @@ import java.net.NoRouteToHostException;
 import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.nio.channels.ClosedChannelException;
+import java.time.Clock;
 import java.time.Duration;
 
 import static org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success;
@@ -131,9 +136,38 @@ public class JwtAuthConfig {
                 });
     }
 
+    @Bean
+    @ConditionalOnProperty(name = "openframe.features.client-sign-in.enabled", havingValue = "true")
+    public TenantIssuerTokenDecoder tenantIssuerTokenDecoder(IssuerUrlProvider issuerUrlProvider,
+                                                             RevokedKeyRegistry revokedKeyRegistry) {
+        WebClient discoveryClient = discoveryWebClient();
+        OAuth2TokenValidator<Jwt> strictIssuerValidator = createStrictIssuerValidator(issuerUrlProvider);
+        RevokedKeyValidator revokedKeyValidator = new RevokedKeyValidator(revokedKeyRegistry);
+        OAuth2TokenValidator<Jwt> validator =
+                new DelegatingOAuth2TokenValidator<>(strictIssuerValidator, revokedKeyValidator);
+        LoadingCache<String, ReactiveJwtDecoder> issuerDecoders = Caffeine.newBuilder()
+                .maximumSize(maximumSize)
+                .expireAfterWrite(expireAfter)
+                .refreshAfterWrite(refreshAfter)
+                .build(issuer -> tenantIssuerDecoder(issuer, discoveryClient, validator));
+        Cache<String, Boolean> unreachableIssuers = unreachableIssuers();
+        Clock clock = Clock.systemUTC();
+        return new TenantIssuerTokenDecoder(issuerUrlProvider, issuerDecoders, unreachableIssuers, clock);
+    }
+
+    private static ReactiveJwtDecoder tenantIssuerDecoder(String issuer, WebClient discoveryClient,
+                                                          OAuth2TokenValidator<Jwt> validator) {
+        NimbusReactiveJwtDecoder decoder = NimbusReactiveJwtDecoder.withIssuerLocation(issuer)
+                .webClient(discoveryClient)
+                .build();
+        decoder.setJwtValidator(validator);
+        return decoder;
+    }
+
     private static ReactiveAuthenticationManager tenantKeyManager(TenantKeyAuthentication tenantKeyAuthentication,
                                                                   TokenRevocationChecker tokenRevocationChecker) {
         return authentication -> tenantKeyAuthentication.authenticate(authentication)
+                .flatMap(JwtAuthConfig::refusePersonToken)
                 .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker));
     }
 
@@ -232,10 +266,7 @@ public class JwtAuthConfig {
             TenantKeyAuthentication tenantKeyAuthentication) {
 
         ReactiveAuthenticationManager tenantKeyManager = tenantKeyManager(tenantKeyAuthentication, tokenRevocationChecker);
-        Cache<String, Boolean> unreachableIssuers = Caffeine.newBuilder()
-                .maximumSize(maximumSize)
-                .expireAfterWrite(discoveryFailureTtl)
-                .build();
+        Cache<String, Boolean> unreachableIssuers = unreachableIssuers();
 
         return new JwtIssuerReactiveAuthenticationManagerResolver(issuer -> {
             if (agentTokenIssuers.isOfTenant(issuer)) {
@@ -259,8 +290,33 @@ public class JwtAuthConfig {
                                 issuer, discoveryFailureTtl, e.getMessage());
                         unreachableIssuers.put(issuer, Boolean.TRUE);
                     })
+                    .flatMap(JwtAuthConfig::refusePersonToken)
                     .flatMap(authenticated -> rejectRevoked(authenticated, tokenRevocationChecker)));
         });
+    }
+
+    private Cache<String, Boolean> unreachableIssuers() {
+        return Caffeine.newBuilder()
+                .maximumSize(maximumSize)
+                .expireAfterWrite(discoveryFailureTtl)
+                .build();
+    }
+
+    private static Mono<Authentication> refusePersonToken(Authentication authenticated) {
+        if (isPersonToken(authenticated)) {
+            InvalidBearerTokenException refusal =
+                    new InvalidBearerTokenException(PersonTokenClaims.NOT_AN_ACCESS_TOKEN);
+            return Mono.error(refusal);
+        }
+        return Mono.just(authenticated);
+    }
+
+    private static boolean isPersonToken(Authentication authenticated) {
+        if (!(authenticated instanceof JwtAuthenticationToken token)) {
+            return false;
+        }
+        Jwt jwt = token.getToken();
+        return PersonTokenClaims.isPersonToken(jwt);
     }
 
     /**

@@ -64,6 +64,8 @@ public interface TicketRepositoryOperations {
 
     long countByRequesters(Collection<String> profileIds);
 
+    long moveOwnerPerson(Collection<String> fromProfileIds, String toProfileId);
+
     void updatePendingApproval(String ticketId, boolean pending);
 
     /**

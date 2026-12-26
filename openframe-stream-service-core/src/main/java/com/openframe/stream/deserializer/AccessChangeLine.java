@@ -73,7 +73,87 @@ enum AccessChangeLine {
     DEVICE_SHARED_SET(UnifiedEventType.IDENTITY_DEVICE_SHARED_SET,
             change -> "Marked %s as shared",
             List.of(AccessChangeRow::device),
-            AccessChangeRow.DEVICE_USE_DETAILS);
+            AccessChangeRow.DEVICE_USE_DETAILS),
+    CLIENT_ACCOUNT_INVITED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_INVITED,
+            change -> "Invited %s to sign in to Fae",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_INVITE_RESENT(UnifiedEventType.IDENTITY_CLIENT_INVITE_RESENT,
+            change -> "Sent %s a new invite",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_INVITE_REVOKED(UnifiedEventType.IDENTITY_CLIENT_INVITE_REVOKED,
+            change -> "Took back the invite of %s",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_ACCOUNT_ACTIVATED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_ACTIVATED,
+            change -> "%s set up their account",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_ACCOUNT_CREATED_BY_SIGN_UP(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_CREATED_BY_SIGN_UP,
+            change -> "%s created their own account",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.SIGN_UP_DETAILS),
+    CLIENT_ACCESS_SUSPENDED(UnifiedEventType.IDENTITY_CLIENT_ACCESS_SUSPENDED,
+            change -> "Suspended client access for %s%s",
+            List.of(AccessChangeRow::accountOwner, AccessChangeLine::reasonNote),
+            AccessChangeRow.SUSPENSION_DETAILS),
+    CLIENT_ACCESS_RESTORED(UnifiedEventType.IDENTITY_CLIENT_ACCESS_RESTORED,
+            change -> "Restored client access for %s",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_ACCOUNT_LOCKED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_LOCKED,
+            change -> "Locked the account of %s after failed sign-ins",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_ACCOUNT_UNLOCKED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_UNLOCKED,
+            change -> "Unlocked the account of %s",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_PASSWORD_RESET_SENT(UnifiedEventType.IDENTITY_CLIENT_PASSWORD_RESET_SENT,
+            change -> "Sent %s a password reset",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_PASSWORD_CHANGED(UnifiedEventType.IDENTITY_CLIENT_PASSWORD_CHANGED,
+            change -> "%s changed their password",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    SECOND_FACTOR_SET_UP(UnifiedEventType.IDENTITY_SECOND_FACTOR_SET_UP,
+            change -> "%s set up an authenticator app",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.SECOND_FACTOR_SET_UP_DETAILS),
+    SECOND_FACTOR_RESET(UnifiedEventType.IDENTITY_SECOND_FACTOR_RESET,
+            change -> "Reset the authenticator app of %s",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    RECOVERY_CODES_RENEWED(UnifiedEventType.IDENTITY_RECOVERY_CODES_RENEWED,
+            change -> "%s made new recovery codes",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_SESSION_ENDED(UnifiedEventType.IDENTITY_CLIENT_SESSION_ENDED,
+            change -> "Ended a session of %s on %s",
+            List.of(AccessChangeRow::accountOwner, AccessChangeRow::device),
+            AccessChangeRow.SESSION_DETAILS),
+    CLIENT_SIGNED_OUT_EVERYWHERE(UnifiedEventType.IDENTITY_CLIENT_SIGNED_OUT_EVERYWHERE,
+            change -> "Signed %s out everywhere",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    SIGN_IN_SETTING_CHANGED(UnifiedEventType.IDENTITY_SIGN_IN_SETTING_CHANGED,
+            change -> "Changed a sign-in rule for %s",
+            List.of(AccessChangeRow::customer),
+            AccessChangeRow.SIGN_IN_SETTING_DETAILS),
+    SECOND_FACTOR_TURNED_OFF(UnifiedEventType.IDENTITY_SECOND_FACTOR_TURNED_OFF,
+            change -> "Turned the second step off for %s%s",
+            List.of(AccessChangeRow::customer, AccessChangeLine::reasonNote),
+            AccessChangeRow.SIGN_IN_SETTING_DETAILS),
+    CLIENT_ACCOUNT_DELETED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_DELETED,
+            change -> "Removed the account of %s",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_SETUP_REMINDER_SENT(UnifiedEventType.IDENTITY_CLIENT_SETUP_REMINDER_SENT,
+            change -> "Sent %s a reminder to finish setting up their account",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS);
 
     private static final Map<String, AccessChangeLine> BY_ACTION = Arrays.stream(values())
             .collect(Collectors.toMap(Enum::name, Function.identity()));
@@ -94,6 +174,8 @@ enum AccessChangeLine {
             "displayName", "name",
             "jobTitle", "title",
             "organizationIds", "customers");
+    private static final String NO_REASON_NOTE = "";
+    private static final String REASON_NOTE = ": %s";
     private static final String UNKNOWN_ACTION_MESSAGE = "Access change %s for %s";
     private static final String LINKED_VERIFIED_MESSAGE = "Linked %s account to %s (verified address)";
     private static final String LINKED_BY_SYNC_MESSAGE = "Linked %s account to %s (created by the sync)";
@@ -165,6 +247,15 @@ enum AccessChangeLine {
                 .toList();
         String namedFields = String.join(FIELD_LABEL_SEPARATOR, labels);
         return FIELDS_NOTE.formatted(namedFields);
+    }
+
+    private static String reasonNote(AccessChangeRow change) {
+        String reason = change.reason();
+        if (isBlank(reason)) {
+            return NO_REASON_NOTE;
+        }
+        String statedReason = reason.trim();
+        return REASON_NOTE.formatted(statedReason);
     }
 
     private static String fieldLabel(String field) {

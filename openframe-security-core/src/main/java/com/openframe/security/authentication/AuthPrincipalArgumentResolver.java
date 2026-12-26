@@ -1,5 +1,6 @@
 package com.openframe.security.authentication;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -17,6 +18,16 @@ import java.security.Principal;
  */
 public class AuthPrincipalArgumentResolver implements HandlerMethodArgumentResolver {
 
+    private final AuthPrincipalFactory authPrincipalFactory;
+
+    public AuthPrincipalArgumentResolver() {
+        this.authPrincipalFactory = AuthPrincipalFactory.withoutSignIn();
+    }
+
+    public AuthPrincipalArgumentResolver(ObjectProvider<SignedInPersonSource> signedInPersonSource) {
+        this.authPrincipalFactory = new AuthPrincipalFactory(signedInPersonSource);
+    }
+
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
         return parameter.hasParameterAnnotation(AuthenticationPrincipal.class) &&
@@ -33,7 +44,7 @@ public class AuthPrincipalArgumentResolver implements HandlerMethodArgumentResol
 
         if (principal instanceof JwtAuthenticationToken jwtAuth) {
             Jwt jwt = jwtAuth.getToken();
-            return AuthPrincipal.fromJwt(jwt);
+            return authPrincipalFactory.fromJwt(jwt);
         }
 
         return null;

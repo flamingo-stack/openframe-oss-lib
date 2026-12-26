@@ -3,6 +3,7 @@ package com.openframe.api.service;
 import com.openframe.security.access.CallerCustomers;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.mapper.AuditEventViewMapper;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.model.AuditEventSearch;
 import com.openframe.data.repository.device.MachineRepository;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
 @Component
@@ -29,12 +31,17 @@ public class AuditEventQueryFilterFactory {
     private final TenantIdProvider tenantIdProvider;
     private final AuditEventViewMapper mapper;
     private final AuditClock clock;
+    private final AuditSignInsTable auditSignInsTable;
 
     public AuditEventQueryFilter create(AuditEventFilterCriteria criteria) {
         String tenantId = tenantIdProvider.getTenantId();
-        Instant occurredFrom = latestOf(criteria.getOccurredFrom(), searchableFrom());
+        boolean signInsOnly = asksForSignInsOnly(criteria) && readsSignInsTable();
+        Instant searchable = signInsOnly ? signInsSearchableFrom() : searchableFrom();
+        Instant occurredFrom = latestOf(criteria.getOccurredFrom(), searchable);
         AuditEventSearch search = hasText(criteria.getSearch()) ? searchOf(tenantId, criteria.getSearch().strip()) : null;
-        return withinCallerCustomers(mapper.toQueryFilter(criteria, tenantId, occurredFrom, search));
+        AuditEventQueryFilter asked = mapper.toQueryFilter(criteria, tenantId, occurredFrom, search);
+        AuditEventQueryFilter filter = withinCallerCustomers(asked);
+        return signInsOnly ? filter.toBuilder().signInsOnly(true).build() : filter;
     }
 
     /**
@@ -60,6 +67,19 @@ public class AuditEventQueryFilterFactory {
 
     public Instant searchableFrom() {
         return clock.now().minus(SEARCHABLE_PERIOD);
+    }
+
+    public boolean readsSignInsTable() {
+        return auditSignInsTable.isRead();
+    }
+
+    public Instant signInsSearchableFrom() {
+        return clock.now().minus(auditSignInsTable.getSearchablePeriod());
+    }
+
+    private static boolean asksForSignInsOnly(AuditEventFilterCriteria criteria) {
+        List<String> actions = criteria.getActions();
+        return !isEmpty(actions) && AuditAction.SIGN_IN_NAMES.containsAll(actions);
     }
 
     private static Instant latestOf(Instant requested, Instant searchable) {

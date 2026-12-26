@@ -38,7 +38,13 @@ public class ClientOwnerScopeResolver {
         if (!hasText(machineId)) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN, "AGENT token without machineId");
         }
-        return forMachine(machineId);
+        String personId = principal.getPersonId();
+        return scopeOf(machineId, personId);
+    }
+
+    public ClientOwnerScope scopeOf(String machineId, String personId) {
+        ClientOwnerScope deviceScope = forMachine(machineId);
+        return deviceScope.withPerson(personId);
     }
 
     // For deliveries that have no principal (notifications).

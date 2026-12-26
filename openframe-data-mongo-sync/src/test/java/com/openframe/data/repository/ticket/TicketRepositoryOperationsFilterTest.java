@@ -331,6 +331,7 @@ class TicketRepositoryOperationsFilterTest {
         TicketQueryFilter filter = TicketQueryFilter.builder().createdAtTo(CUT_OFF.plusSeconds(60)).build();
         Document expected = new Document(OWNER_MACHINE_ID, "machine-1")
                 .append(OWNER_ORGANIZATION_ID, new Document("$in", Arrays.asList("org-b", null)))
+                .append("owner.personId", null)
                 .append(CREATED_AT, new Document("$gte", CUT_OFF).append("$lt", CUT_OFF.plusSeconds(60)));
 
         // execution
@@ -353,7 +354,8 @@ class TicketRepositoryOperationsFilterTest {
         assertThat(unionConjuncts(query)).hasSize(1);
         assertThat(unionBranches(query)).hasSize(2);
         assertThat(ownerBranchOf(query)).isEqualTo(new Document(OWNER_MACHINE_ID, "machine-1")
-                .append(OWNER_ORGANIZATION_ID, new Document("$in", Arrays.asList("org-b", null))));
+                .append(OWNER_ORGANIZATION_ID, new Document("$in", Arrays.asList("org-b", null)))
+                .append("owner.personId", null));
         assertThat(emailBranchOf(query)).containsOnlyKeys(CREATION_SOURCE, REQUESTER_ACCOUNT_ID);
         assertThat(String.valueOf(emailBranchOf(query).get(CREATION_SOURCE))).isEqualTo("EMAIL");
         assertThat(accountIdsIn(emailBranchOf(query))).containsExactlyInAnyOrder("account-1", "account-2");
