@@ -22,8 +22,13 @@ const DECK_CLASS = 'grid min-w-0 pt-14';
 /** Every card in ONE grid cell, so all of them, and the deck, are as tall as the tallest. */
 const CARD_CLASS =
   'relative min-w-0 origin-top overflow-hidden rounded-2xl border border-ods-border [grid-area:1/1] transition-[transform,background-color] duration-500 [transition-timing-function:cubic-bezier(0.05,0.7,0.1,1)] motion-reduce:transition-none';
-/** A card's story fades in once it is on its way to the front, and out at once as it leaves. */
+/**
+ * A card's story: whole at once as the card comes to the front, so it is complete under the one that drops away. The
+ * leaving card keeps its own until it is gone (200ms, `deck-leave`'s first part), and only then shows its edge's title.
+ */
 const STORY_CLASS = 'h-full transition-opacity motion-reduce:transition-none';
+const LEAVING_STORY_CLASS = 'opacity-0 delay-200 duration-0';
+const LEAVING_EDGE_CLASS = '[animation-delay:200ms] [animation-fill-mode:backwards]';
 
 export interface SecurityStoryDeckProps {
   /** The stories in full, in their order. Not needed while `loading`. */
@@ -78,6 +83,7 @@ export function SecurityStoryDeck({
         const depth = (i - index + stories.length) % stories.length;
         const slot = SLOTS[Math.min(depth, SLOTS.length - 1)];
         const isFront = depth === 0;
+        const isLeaving = shown.left === i && !isFront;
         return (
           <div
             key={story.slug}
@@ -85,14 +91,17 @@ export function SecurityStoryDeck({
             className={cn(
               CARD_CLASS,
               slot.className,
-              shown.left === i && !isFront && 'animate-deck-leave motion-reduce:animate-none',
+              isLeaving && 'animate-deck-leave motion-reduce:animate-none',
               depth >= SLOTS.length && 'invisible',
             )}
             style={{ transform: slot.transform, '--deck-slot': slot.transform } as CSSProperties}
           >
             <div
               inert={!isFront}
-              className={cn(STORY_CLASS, isFront ? 'opacity-100 delay-100 duration-300' : 'opacity-0 duration-150')}
+              className={cn(
+                STORY_CLASS,
+                isFront ? 'opacity-100 duration-150' : isLeaving ? LEAVING_STORY_CLASS : 'opacity-0',
+              )}
             >
               <SecurityStoryStageCard story={story} basePath={basePath} />
             </div>
@@ -104,7 +113,10 @@ export function SecurityStoryDeck({
                 aria-hidden="true"
                 tabIndex={-1}
                 onClick={() => onSelect?.(i)}
-                className="group/edge absolute inset-x-0 top-0 h-8 animate-fade-in py-0 motion-reduce:animate-none"
+                className={cn(
+                  'group/edge absolute inset-x-0 top-0 h-8 animate-fade-in py-0 motion-reduce:animate-none',
+                  isLeaving && LEAVING_EDGE_CLASS,
+                )}
               >
                 {/* The card is drawn smaller, its words are not. */}
                 <Span
