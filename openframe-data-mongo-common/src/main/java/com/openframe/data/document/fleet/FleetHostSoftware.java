@@ -1,5 +1,6 @@
 package com.openframe.data.document.fleet;
 
+import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,12 +13,15 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @NoArgsConstructor
 @AllArgsConstructor
 @Document(collection = "fleet_host_software")
-public class FleetHostSoftware {
+public class FleetHostSoftware implements TenantScoped {
 
     @Id
     private String id;
 
     private Long hostId;
+
+    // of the connection that holds the host when the row arrived; null while no connection does
+    private String tenantId;
 
     private Long softwareId;
 

@@ -33,19 +33,23 @@ public class FleetSoftwareService {
     private final FleetSoftwareRepository softwareRepository;
     private final FleetHostSoftwareInstalledPathRepository installedPathRepository;
     private final FleetSoftwareTitleRepository softwareTitleRepository;
+    private final FleetHostTenantResolver hostTenantResolver;
 
     public void syncHostSoftware(FleetRowEvent<FleetHostSoftwareRow> event) {
         FleetHostSoftware document = documentMapper.toDocument(event.getRow());
+        hostTenantResolver.tenantIdOf(document.getHostId()).ifPresent(document::setTenantId);
         save(event, document, hostSoftwareRepository);
     }
 
     public void syncWindowsDetails(FleetRowEvent<FleetWindowsDetailsRow> event) {
         FleetHostSoftwareWindowsDetails document = documentMapper.toDocument(event.getRow());
+        hostTenantResolver.tenantIdOf(document.getHostId()).ifPresent(document::setTenantId);
         save(event, document, windowsDetailsRepository);
     }
 
     public void syncInstalledPath(FleetRowEvent<FleetHostSoftwareInstalledPathRow> event) {
         FleetHostSoftwareInstalledPath document = documentMapper.toDocument(event.getRow());
+        hostTenantResolver.tenantIdOf(document.getHostId()).ifPresent(document::setTenantId);
         save(event, document, installedPathRepository);
     }
 
