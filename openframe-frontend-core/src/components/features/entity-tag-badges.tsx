@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '../../embed-shims/next-link';
 import type { TagAssoc } from '../../types/blog';
 import { cn } from '../../utils/cn';
 import { tagFilterHref } from '../../utils/tag-filter-url';
