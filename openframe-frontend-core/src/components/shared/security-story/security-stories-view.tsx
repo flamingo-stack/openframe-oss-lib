@@ -55,7 +55,7 @@ const PAGE_PARAM_KEY = 'page';
 const TOOLBAR_CLASS = 'relative flex h-11 items-center justify-between gap-[var(--spacing-system-mf)] content-md:h-12';
 const NOTE_CLASS = 'min-w-0 text-ods-text-secondary text-h4';
 const TOOLBAR_SEARCH_CLASS =
-  'content-max-md:absolute content-max-md:inset-0 content-max-md:flex content-max-md:justify-end content-md:w-96 content-md:shrink-0';
+  'content-max-md:absolute content-max-md:inset-0 content-max-md:flex content-max-md:justify-end content-md:w-96 content-md:shrink-0 content-lg:w-1/2';
 
 export interface SecurityStoriesViewProps {
   /** GET endpoint for the story list. Default `/api/stories`. */
