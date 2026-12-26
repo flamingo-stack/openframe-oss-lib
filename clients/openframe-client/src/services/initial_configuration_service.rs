@@ -6,6 +6,20 @@ use crate::models::{DeviceTag, InitialConfiguration};
 use crate::platform::directories::DirectoryManager;
 use crate::utils::fs::{atomic_write, read_json};
 
+/// `host[:port]` of a server URL as typed; the agent puts its own scheme and paths around it.
+pub(crate) fn server_host(url: &str) -> &str {
+    let url = url.trim();
+    let after_scheme = match url.split_once("://") {
+        Some((scheme, rest)) if !scheme.contains(['/', '?', '#']) => rest,
+        _ => url,
+    };
+    after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .trim()
+}
+
 #[derive(Clone)]
 pub struct InitialConfigurationService {
     config_file_path: PathBuf,
@@ -47,7 +61,7 @@ impl InitialConfigurationService {
 
     pub fn get_server_url(&self) -> Result<String> {
         let config = self.get()?;
-        Ok(config.server_host.clone())
+        Ok(server_host(&config.server_host).to_string())
     }
 
     pub fn is_local_mode(&self) -> Result<bool> {
@@ -92,9 +106,7 @@ impl InitialConfigurationService {
     /// release condition. Requires a parseable file with a non-empty server host
     /// so a partially written file cannot release the gate.
     pub fn is_configured(&self) -> bool {
-        self.get()
-            .map(|config| !config.server_host.trim().is_empty())
-            .unwrap_or(false)
+        self.get_server_url().is_ok_and(|host| !host.is_empty())
     }
 
     fn get(&self) -> Result<InitialConfiguration> {

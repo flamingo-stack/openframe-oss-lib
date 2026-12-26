@@ -5,6 +5,7 @@ use tracing::info;
 use crate::models::{DeviceTag, InitialConfiguration, RemoteAccessMode};
 use crate::platform::process_command::std_command;
 use crate::platform::DirectoryManager;
+use crate::services::initial_configuration_service::server_host;
 use crate::services::InitialConfigurationService;
 
 #[derive(Clone)]
@@ -12,7 +13,7 @@ pub struct InstallationInitialConfigService {
     initial_service: InitialConfigurationService,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct InstallConfigParams {
     pub server_url: Option<String>,
     pub initial_key: Option<String>,
@@ -42,6 +43,14 @@ impl InstallConfigParams {
             && self.tags.is_empty()
             && self.remote_access_mode.is_none()
     }
+
+    /// The server's `host[:port]`, or `None` when the typed URL has no host in it.
+    pub(crate) fn server_host(&self) -> Option<&str> {
+        self.server_url
+            .as_deref()
+            .map(server_host)
+            .filter(|host| !host.is_empty())
+    }
 }
 
 impl InstallationInitialConfigService {
@@ -61,10 +70,10 @@ impl InstallationInitialConfigService {
     /// Validates the install parameters; writes nothing.
     pub(crate) fn build(params: InstallConfigParams) -> Result<InitialConfiguration> {
         // Validate required params
-        let server_url = params
-            .server_url
-            .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| anyhow!("serverUrl is required"))?;
+        let server_host = params
+            .server_host()
+            .ok_or_else(|| anyhow!("serverUrl is required"))?
+            .to_string();
         let initial_key = params
             .initial_key
             .filter(|s| !s.trim().is_empty())
@@ -75,7 +84,7 @@ impl InstallationInitialConfigService {
             .ok_or_else(|| anyhow!("orgId is required"))?;
 
         let mut cfg = InitialConfiguration {
-            server_host: server_url,
+            server_host,
             initial_key,
             log_key: params
                 .log_key

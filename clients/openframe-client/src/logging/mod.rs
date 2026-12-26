@@ -341,26 +341,9 @@ fn init_inner(
                 .finish(file);
             let _ = LOG_GUARD.set(guard); // keep guard alive
 
-            // stdout layer (compact, single-line) — omitted in file_only mode
-            let stdout_layer = if file_only {
-                None
-            } else {
-                Some(
-                    fmt::layer()
-                        .with_target(true)
-                        .with_level(true)
-                        .compact()
-                        .with_ansi(false),
-                )
-            };
-
-            // file layer (compact, single-line)
-            let file_layer = fmt::layer()
-                .with_target(true)
-                .with_level(true)
-                .compact()
-                .with_ansi(false)
-                .with_writer(file_writer);
+            // stdout layer — omitted in file_only mode
+            let stdout_layer = (!file_only).then(|| text_layer(std::io::stdout));
+            let file_layer = text_layer(file_writer);
 
             let subscriber = Registry::default()
                 .with(env_filter)
@@ -396,6 +379,31 @@ fn init_inner(
     });
 
     init_result
+}
+
+/// Compact, single-line text, the format the log shipping parses.
+fn text_layer<S, W>(writer: W) -> impl Layer<S>
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+    W: for<'a> fmt::MakeWriter<'a> + 'static,
+{
+    fmt::layer()
+        .with_target(true)
+        .with_level(true)
+        .compact()
+        .with_ansi(false)
+        .with_writer(writer)
+}
+
+/// Bypasses the shared writer, which loses its buffer on exit and keeps a file that a reinstall deleted.
+pub(crate) fn write_now(dir_manager: &DirectoryManager, log: impl FnOnce()) -> std::io::Result<()> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(get_log_file_path(dir_manager))?;
+    let subscriber = Registry::default().with(text_layer(Arc::new(file)));
+    tracing::subscriber::with_default(subscriber, log);
+    Ok(())
 }
 
 // Static storage for metrics

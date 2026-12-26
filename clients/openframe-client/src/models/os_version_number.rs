@@ -12,6 +12,13 @@ pub struct OsVersionNumber {
     parts: Vec<u32>,
 }
 
+impl OsVersionNumber {
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn major(&self) -> u32 {
+        self.parts[0]
+    }
+}
+
 impl FromStr for OsVersionNumber {
     type Err = anyhow::Error;
 

@@ -4,7 +4,7 @@ use tokio::runtime::Runtime;
 use tracing::error;
 
 use super::InstallArgs;
-use crate::doctor::DoctorReport;
+use crate::doctor::Mode;
 use crate::installation_initial_config_service::{
     InstallConfigParams, InstallationInitialConfigService,
 };
@@ -15,35 +15,13 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     crate::banner::print();
     let params = args.to_params();
 
-    let report = preflight(&params, rt);
+    let mut report = super::preflight(Mode::Auth(&params), rt);
     super::init_file_logging();
-    super::heal_if_needed(&report.results, rt);
+    super::heal_if_needed(&mut report, rt);
+    report.record();
 
     save_authentication(params);
     restart_service(rt);
-}
-
-fn preflight(params: &InstallConfigParams, rt: &Runtime) -> DoctorReport {
-    let report = rt.block_on(crate::doctor::run_auth(params));
-    report.print();
-
-    if report.has_failures() {
-        println!(
-            "\n{} check(s) failed. Nothing was saved — fix the issues above and run 'openframe-client auth' again.",
-            report.failure_count()
-        );
-        process::exit(1);
-    }
-
-    let warns = report.warn_count();
-    if warns > 0 {
-        println!(
-            "\n{} warning(s). Authentication will proceed, but the agent may have connectivity issues.",
-            warns
-        );
-    }
-
-    report
 }
 
 fn save_authentication(params: InstallConfigParams) {
