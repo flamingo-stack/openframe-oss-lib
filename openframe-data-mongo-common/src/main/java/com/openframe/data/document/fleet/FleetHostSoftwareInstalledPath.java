@@ -12,7 +12,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @NoArgsConstructor
 @AllArgsConstructor
 @Document(collection = "fleet_host_software_installed_paths")
-public class FleetHostSoftwarePath {
+public class FleetHostSoftwareInstalledPath {
 
     @Id
     private Long id;

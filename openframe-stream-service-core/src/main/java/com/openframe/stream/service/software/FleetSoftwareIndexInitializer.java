@@ -1,7 +1,7 @@
 package com.openframe.stream.service.software;
 
 import com.openframe.data.document.fleet.FleetHostSoftware;
-import com.openframe.data.document.fleet.FleetHostSoftwarePath;
+import com.openframe.data.document.fleet.FleetHostSoftwareInstalledPath;
 import com.openframe.data.document.fleet.FleetHostSoftwareWindowsDetails;
 import com.openframe.data.document.fleet.FleetSoftware;
 import lombok.Getter;
@@ -37,7 +37,7 @@ public class FleetSoftwareIndexInitializer implements SmartLifecycle {
         createIndex(FleetSoftware.class, "source", "source");
         createIndex(FleetHostSoftware.class, "software_host", SOFTWARE_ID, "hostId");
         createIndex(FleetHostSoftwareWindowsDetails.class, "software", SOFTWARE_ID);
-        createIndex(FleetHostSoftwarePath.class, "host_software", "hostId", SOFTWARE_ID);
+        createIndex(FleetHostSoftwareInstalledPath.class, "host_software", "hostId", SOFTWARE_ID);
         running = true;
     }
 

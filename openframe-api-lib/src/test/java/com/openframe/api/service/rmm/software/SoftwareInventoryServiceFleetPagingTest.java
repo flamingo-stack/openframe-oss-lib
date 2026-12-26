@@ -81,7 +81,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private IntegratedToolRepository integratedToolRepository;
     @Mock private DeviceHostInventoryLoader deviceHostInventoryLoader;
-    @Mock private FleetSoftwareQuery fleetSoftwareQuery;
+    @Mock private FleetSoftwareInstallationResolver fleetSoftwareInstallationResolver;
     @Mock private SoftwareAutoUpdateService autoUpdateService;
     @Mock private SoftwareCatalogStatus catalogStatus;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
@@ -97,7 +97,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     @BeforeEach
     void setUp() {
         service = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher, hostMachineResolver,
-                tenantIdProvider, deviceHostInventoryLoader, fleetSoftwareQuery, 
+                tenantIdProvider, deviceHostInventoryLoader, fleetSoftwareInstallationResolver, 
                 autoUpdateService, catalogStatus, tagAssignmentRepository, organizationRepository,
                 softwareScheduleRepository, softwareScheduleTargetResolver,
                 softwareAdoptionService, packageManagerAvailability, packageAdoptReach);
@@ -381,7 +381,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     void listMachineIdsForSoftware_readsTheCopyAndNeverFleet() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
-        when(fleetSoftwareQuery.machineIdsByTitleId("t1", List.of(42L))).thenReturn(Map.of(42L, List.of("m1")));
+        when(fleetSoftwareInstallationResolver.machineIdsByTitleId("t1", List.of(42L))).thenReturn(Map.of(42L, List.of("m1")));
 
         // execution
         List<String> result = service.listMachineIdsForSoftware("42");

@@ -6,7 +6,7 @@ import lombok.Data;
 
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class FleetHostSoftwarePathRow {
+public class FleetHostSoftwareInstalledPathRow {
 
     private Long id;
 

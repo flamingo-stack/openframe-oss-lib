@@ -1,7 +1,7 @@
 package com.openframe.api.service.rmm.software;
 
 import com.openframe.data.document.device.DeviceStatus;
-import com.openframe.data.document.fleet.FleetHostSoftwarePath;
+import com.openframe.data.document.fleet.FleetHostSoftwareInstalledPath;
 import com.openframe.data.document.fleet.FleetSoftware;
 import com.openframe.data.document.rmm.software.FleetSource;
 import com.openframe.data.document.tool.ConnectionStatus;
@@ -9,7 +9,7 @@ import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.model.MachineIdView;
-import com.openframe.data.repository.fleet.FleetHostSoftwarePathRepository;
+import com.openframe.data.repository.fleet.FleetHostSoftwareInstalledPathRepository;
 import com.openframe.data.repository.fleet.FleetHostSoftwareRepository;
 import com.openframe.data.repository.fleet.FleetSoftwareRepository;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
@@ -26,13 +26,13 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class FleetSoftwareQuery {
+public class FleetSoftwareInstallationResolver {
 
     private final ToolConnectionRepository toolConnectionRepository;
     private final MachineRepository machineRepository;
     private final FleetSoftwareRepository fleetSoftwareRepository;
     private final FleetHostSoftwareRepository fleetHostSoftwareRepository;
-    private final FleetHostSoftwarePathRepository fleetHostSoftwarePathRepository;
+    private final FleetHostSoftwareInstalledPathRepository fleetHostSoftwareInstalledPathRepository;
 
     public Map<Long, List<String>> machineIdsByTitleId(String tenantId, Collection<Long> titleIds) {
         List<FleetSoftware> versions = fleetSoftwareRepository.findByTitleIdIn(titleIds);
@@ -68,10 +68,10 @@ public class FleetSoftwareQuery {
         if (softwareIds.isEmpty() || machineIdByHostId.isEmpty()) {
             return Set.of();
         }
-        return fleetHostSoftwarePathRepository
+        return fleetHostSoftwareInstalledPathRepository
                 .findBySoftwareIdInAndHostIdIn(softwareIds, machineIdByHostId.keySet()).stream()
                 .collect(Collectors.groupingBy(path -> machineIdByHostId.get(path.getHostId()),
-                        Collectors.mapping(FleetHostSoftwarePath::getInstalledPath, Collectors.toList())))
+                        Collectors.mapping(FleetHostSoftwareInstalledPath::getInstalledPath, Collectors.toList())))
                 .entrySet().stream()
                 .filter(paths -> FleetAppPaths.userApplicationsOnly(paths.getValue()))
                 .map(Map.Entry::getKey)
@@ -83,15 +83,15 @@ public class FleetSoftwareQuery {
         if (machineIdByHostId.isEmpty()) {
             return Set.of();
         }
-        List<FleetHostSoftwarePath> paths = fleetHostSoftwarePathRepository.findByHostIdIn(machineIdByHostId.keySet());
-        Set<Long> softwareIds = paths.stream().map(FleetHostSoftwarePath::getSoftwareId).collect(Collectors.toSet());
+        List<FleetHostSoftwareInstalledPath> paths = fleetHostSoftwareInstalledPathRepository.findByHostIdIn(machineIdByHostId.keySet());
+        Set<Long> softwareIds = paths.stream().map(FleetHostSoftwareInstalledPath::getSoftwareId).collect(Collectors.toSet());
         Map<Long, Long> titleIdBySoftwareId = fleetSoftwareRepository.findAllById(softwareIds).stream()
                 .filter(software -> software.getTitleId() != null)
                 .collect(Collectors.toMap(FleetSoftware::getId, FleetSoftware::getTitleId));
         return paths.stream()
                 .filter(path -> titleIdBySoftwareId.containsKey(path.getSoftwareId()))
                 .collect(Collectors.groupingBy(path -> titleIdBySoftwareId.get(path.getSoftwareId()),
-                        Collectors.mapping(FleetHostSoftwarePath::getInstalledPath, Collectors.toList())))
+                        Collectors.mapping(FleetHostSoftwareInstalledPath::getInstalledPath, Collectors.toList())))
                 .entrySet().stream()
                 .filter(title -> FleetAppPaths.userApplicationsOnly(title.getValue()))
                 .map(Map.Entry::getKey)
@@ -105,7 +105,7 @@ public class FleetSoftwareQuery {
         String caskSource = FleetSource.HOMEBREW_CASKS.getFleetName();
         List<FleetSoftware> casks = fleetSoftwareRepository.findBySource(caskSource);
         Map<Long, String> machineIdByHostId = connectedMachineIdByHostId(tenantId, machineIds);
-        return valuesByMachineId(casks, machineIdByHostId, FleetSoftwareQuery::caskTokenOf);
+        return valuesByMachineId(casks, machineIdByHostId, FleetSoftwareInstallationResolver::caskTokenOf);
     }
 
     private Map<Long, String> connectedMachineIdByHostId(String tenantId, Collection<String> machineIds) {
@@ -142,7 +142,7 @@ public class FleetSoftwareQuery {
 
     private static Map<Long, String> machineIdByHostId(List<ToolConnection> connections) {
         return connections.stream()
-                .filter(FleetSoftwareQuery::hasHostId)
+                .filter(FleetSoftwareInstallationResolver::hasHostId)
                 .collect(Collectors.toMap(connection -> Long.valueOf(connection.getAgentToolId()),
                         ToolConnection::getMachineId, (first, second) -> first));
     }

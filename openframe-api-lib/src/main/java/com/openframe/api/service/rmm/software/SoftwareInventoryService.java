@@ -133,7 +133,7 @@ public class SoftwareInventoryService {
     private final com.openframe.api.service.rmm.fleet.FleetHostMachineResolver hostMachineResolver;
     private final TenantIdProvider tenantIdProvider;
     private final DeviceHostInventoryLoader deviceHostInventoryLoader;
-    private final FleetSoftwareQuery fleetSoftwareQuery;
+    private final FleetSoftwareInstallationResolver fleetSoftwareInstallationResolver;
     private final SoftwareAutoUpdateService autoUpdateService;
     private final SoftwareCatalogStatus catalogStatus;
     private final TagAssignmentRepository tagAssignmentRepository;
@@ -217,7 +217,7 @@ public class SoftwareInventoryService {
         String tenantId = tenantIdProvider.getTenantId();
         Long titleId = Long.valueOf(softwareId);
         Set<String> userApplicationsOnly =
-                fleetSoftwareQuery.machinesWithUserApplicationsOnlyCopy(tenantId, titleId, machineIds);
+                fleetSoftwareInstallationResolver.machinesWithUserApplicationsOnlyCopy(tenantId, titleId, machineIds);
         Set<String> withCask = machinesWithCask(tenantId, machineIds, adoptionPackage);
         return machineIds.stream()
                 .filter(machineId -> !userApplicationsOnly.contains(machineId))
@@ -231,7 +231,7 @@ public class SoftwareInventoryService {
         if (cask == null) {
             return Set.of();
         }
-        return fleetSoftwareQuery.caskTokensByMachineId(tenantId, machineIds).entrySet().stream()
+        return fleetSoftwareInstallationResolver.caskTokensByMachineId(tenantId, machineIds).entrySet().stream()
                 .filter(casksOnMachine -> casksOnMachine.getValue().contains(cask))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
@@ -353,7 +353,7 @@ public class SoftwareInventoryService {
         String tenantId = tenantIdProvider.getTenantId();
         List<Long> titleIds = adoptable.stream().map(SoftwareResponse::getId).map(Long::valueOf).toList();
         Map<Long, List<String>> machinesByTitleId =
-                fleetSoftwareQuery.machineIdsOutsideUserApplicationsByTitleId(tenantId, titleIds);
+                fleetSoftwareInstallationResolver.machineIdsOutsideUserApplicationsByTitleId(tenantId, titleIds);
         List<String> machineIds = machinesByTitleId.values().stream().flatMap(List::stream).distinct().toList();
         if (machineIds.isEmpty()) {
             return;
@@ -365,7 +365,7 @@ public class SoftwareInventoryService {
                 .collect(Collectors.toMap(Function.identity(),
                         manager -> Set.copyOf(packageManagerAvailability.adoptableOn(reachable, manager))));
         Map<String, Set<String>> casksByMachineId =
-                fleetSoftwareQuery.caskTokensByMachineId(tenantId, reachable);
+                fleetSoftwareInstallationResolver.caskTokensByMachineId(tenantId, reachable);
         for (SoftwareResponse row : adoptable) {
             Long titleId = Long.valueOf(row.getId());
             List<String> titleMachineIds = machinesByTitleId.getOrDefault(titleId, List.of());
@@ -624,15 +624,15 @@ public class SoftwareInventoryService {
         return rows;
     }
 
-    public boolean isDevicesOfSoftwareKnown() {
+    public boolean isSoftwareDeviceListingEnabled() {
         return fleetSoftwareCopy;
     }
 
-    // check isDevicesOfSoftwareKnown() first: an unfilled copy lists no device
+    // check isSoftwareDeviceListingEnabled() first: an unfilled copy lists no device
     public List<String> listMachineIdsForSoftware(String softwareId) {
         String tenantId = tenantIdProvider.getTenantId();
         List<Long> titleIds = parseNumericId(softwareId).stream().toList();
-        return fleetSoftwareQuery.machineIdsByTitleId(tenantId, titleIds).values().stream()
+        return fleetSoftwareInstallationResolver.machineIdsByTitleId(tenantId, titleIds).values().stream()
                 .flatMap(List::stream)
                 .toList();
     }
@@ -792,7 +792,7 @@ public class SoftwareInventoryService {
             return;
         }
         String tenantId = tenantIdProvider.getTenantId();
-        Set<Long> titleIds = fleetSoftwareQuery.userApplicationsOnlyTitleIds(tenantId, machineId);
+        Set<Long> titleIds = fleetSoftwareInstallationResolver.userApplicationsOnlyTitleIds(tenantId, machineId);
         rows.forEach(row -> row.setUserApplicationsOnly(
                 parseNumericId(row.getId()).map(titleIds::contains).orElse(false)));
     }
@@ -815,7 +815,7 @@ public class SoftwareInventoryService {
         }
         String tenantId = tenantIdProvider.getTenantId();
         List<String> machineIds = List.of(machineId);
-        Map<String, Set<String>> casks = fleetSoftwareQuery.caskTokensByMachineId(tenantId, machineIds);
+        Map<String, Set<String>> casks = fleetSoftwareInstallationResolver.caskTokensByMachineId(tenantId, machineIds);
         return casks.getOrDefault(machineId, Set.of());
     }
 

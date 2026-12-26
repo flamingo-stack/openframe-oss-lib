@@ -4,7 +4,7 @@ import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.stream.handler.MessageHandler;
 import com.openframe.stream.mapping.FleetRowEventMapper;
-import com.openframe.stream.model.fleet.FleetHostSoftwarePathRow;
+import com.openframe.stream.model.fleet.FleetHostSoftwareInstalledPathRow;
 import com.openframe.stream.model.fleet.FleetHostSoftwareRow;
 import com.openframe.stream.model.fleet.FleetRowEvent;
 import com.openframe.stream.model.fleet.FleetSoftwareTable;
@@ -59,7 +59,7 @@ public class FleetSoftwareSyncHandler implements MessageHandler<DeserializedDebe
     }
 
     private void syncInstalledPath(DeserializedDebeziumMessage message) {
-        FleetRowEvent<FleetHostSoftwarePathRow> event = eventMapper.toEvent(message, FleetHostSoftwarePathRow.class);
+        FleetRowEvent<FleetHostSoftwareInstalledPathRow> event = eventMapper.toEvent(message, FleetHostSoftwareInstalledPathRow.class);
         fleetSoftwareService.syncInstalledPath(event);
     }
 

@@ -217,7 +217,7 @@ public class SoftwareBundleDataFetcher {
 
     // the devices of a Software are known only from our own copy of the inventory: without it softwareId is ignored
     private boolean isNarrowedBySoftware(String softwareId) {
-        return softwareId != null && softwareInventoryService.isDevicesOfSoftwareKnown();
+        return softwareId != null && softwareInventoryService.isSoftwareDeviceListingEnabled();
     }
 
     private List<String> findDeviceIdsWithSoftware(String softwareId, DeviceFilterCriteria filterOptions,
