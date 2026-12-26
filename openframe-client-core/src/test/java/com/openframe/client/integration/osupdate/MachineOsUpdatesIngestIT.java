@@ -7,6 +7,9 @@ import com.openframe.client.publisher.EventLogsPublisher;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.nats.delivery.OsUpdatePolicyStateDeliverySeed;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.kafka.model.debezium.CommonDebeziumMessage;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -45,6 +48,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -138,11 +142,17 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     private EventLogsPublisher eventLogsPublisher;
 
     @Autowired
+    private DeliveryRouter deliveryRouter;
+
+    @Autowired
     private MeterRegistry meterRegistry;
 
     private final ArgumentCaptor<CommonDebeziumMessage> logEventCaptor = ArgumentCaptor.captor();
 
     private final ArgumentCaptor<Map<String, Object>> logHeadersCaptor = ArgumentCaptor.captor();
+
+    private final ArgumentCaptor<Collection<OsUpdatePolicyStateDeliverySeed>> policyStateCaptor =
+            ArgumentCaptor.captor();
 
     private long lastStored;
 
@@ -1152,6 +1162,34 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         // verifications
         assertThat(osState(machineId)).containsEntry("osVersion", "11 24H2");
         assertThat(machine(machineId)).isEqualTo(machineBefore);
+    }
+
+    @Test
+    void deviceOfAnEnabledPolicy_agentReportsItHoldsNoPolicy_theStateSentOnce_notAfterTheAgentReportsItApplied() {
+        // setup
+        String machineId = newMachine();
+        OsUpdatePolicy osUpdatePolicy = mongoTemplate.save(
+                OsUpdatePolicy.builder().tenantId(TENANT_ID).name("Laptops").enabled(true).build());
+        stateCollection().insertOne(new Document("tenantId", TENANT_ID).append("machineId", machineId)
+                .append("version", 0L)
+                .append("platform", "WINDOWS")
+                .append("osUpdatePolicyId", osUpdatePolicy.getId())
+                .append("receivedAt", Date.from(TWO_STEPS_AGO)));
+
+        // execution
+        publish(machineId, windowsReport().put("autoUpdateByPolicy", false).toString());
+        publish(machineId, windowsReport().put("autoUpdateByPolicy", true).toString());
+        awaitProcessed();
+        mongoTemplate.remove(osUpdatePolicy);
+
+        // verifications
+        verify(deliveryRouter).dispatchAll(policyStateCaptor.capture());
+        assertThat(policyStateCaptor.getValue())
+                .extracting(OsUpdatePolicyStateDeliverySeed::getMachineId,
+                        OsUpdatePolicyStateDeliverySeed::isAutoUpdateByPolicy)
+                .containsExactly(tuple(machineId, true));
+        assertThat(osState(machineId)).containsEntry("autoUpdateByPolicy", true);
+        assertNothingLeftForRedelivery();
     }
 
     @Test

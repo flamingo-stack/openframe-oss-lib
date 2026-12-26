@@ -7,6 +7,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsPendingUpdate;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.repository.device.MachineRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +34,7 @@ public class DeviceOsReportFacade {
     private final OsUpdateStabilityService osUpdateStabilityService;
     private final OsUpdateUnstableEpisodeService osUpdateUnstableEpisodeService;
     private final OsUpdateUnstableNotificationService osUpdateUnstableNotificationService;
+    private final OsUpdatePolicyStateService osUpdatePolicyStateService;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
 
     public DeviceOsReportOutcome applyReport(String machineId, byte[] payload, Instant receivedAt) {
@@ -69,6 +71,8 @@ public class DeviceOsReportFacade {
         List<DeviceOsUpdateHistoryEntry> newHistoryEntries =
                 deviceOsUpdateHistoryService.saveMissing(machine, deviceOsReport.getHistoryEntries());
         deviceOsUpdateHistoryLogService.logNewEntries(newHistoryEntries);
+
+        osUpdatePolicyStateService.sendIfReportedStateDiffers(deviceOsReport.getDeviceOsState());
 
         deviceOsReportMetrics.recordApplied(deviceOsReport);
         return DeviceOsReportOutcome.APPLIED;

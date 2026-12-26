@@ -11,6 +11,7 @@ import com.openframe.client.service.NatsTopicMachineIdExtractor;
 import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
@@ -55,6 +56,7 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsPendingUpdateService.class, () -> mock(DeviceOsPendingUpdateService.class))
             .withBean(OsUpdateOnDeviceService.class, () -> mock(OsUpdateOnDeviceService.class))
             .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
+            .withBean(OsUpdatePolicyStateService.class, () -> mock(OsUpdatePolicyStateService.class))
             .withBean(DeviceOsUpdateHistoryService.class, () -> mock(DeviceOsUpdateHistoryService.class))
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))

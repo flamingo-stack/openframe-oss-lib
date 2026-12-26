@@ -32,6 +32,7 @@ import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -91,6 +92,7 @@ public class OsUpdatePolicyService {
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final OrganizationRepository organizationRepository;
     private final OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
+    private final OsUpdatePolicyStateService osUpdatePolicyStateService;
 
     public List<OsUpdatePolicyResponse> listPolicies() {
         return listPolicies(null, null);
@@ -397,7 +399,10 @@ public class OsUpdatePolicyService {
         }
         osUpdatePolicy.setEnabled(true);
         osUpdatePolicy.setUpdatedAt(now);
-        return osUpdatePolicyRepository.save(osUpdatePolicy);
+        OsUpdatePolicy enabledOsUpdatePolicy = osUpdatePolicyRepository.save(osUpdatePolicy);
+        List<String> machineIds = findMachineIds(enabledOsUpdatePolicy.getId());
+        osUpdatePolicyStateService.sendToDevices(machineIds);
+        return enabledOsUpdatePolicy;
     }
 
     private OsUpdatePolicy saveNewPolicy(OsUpdatePolicy osUpdatePolicy, Instant now) {
@@ -455,6 +460,7 @@ public class OsUpdatePolicyService {
         // The countdown runs at the deadline: without a deadline it is not kept.
         Integer restartCountdownSeconds =
                 restartDeadlineSeconds == null ? null : osUpdatePolicyInput.getRestartCountdownSeconds();
+        boolean enabledChanged = osUpdatePolicy.isEnabled() != osUpdatePolicyInput.isEnabled();
         osUpdatePolicy.setName(osUpdatePolicyInput.getName());
         osUpdatePolicy.setEnabled(osUpdatePolicyInput.isEnabled());
         osUpdatePolicy.setRestartDeadlineSeconds(restartDeadlineSeconds);
@@ -473,6 +479,10 @@ public class OsUpdatePolicyService {
             osUpdatePolicyDeviceAssigner.replaceAndMoveDevices(id, machineIds, storedMachineIds);
         } else {
             osUpdatePolicyDeviceAssigner.replaceDevices(id, machineIds, storedMachineIds);
+        }
+        // The devices added or removed here get their state from the assigner.
+        if (enabledChanged) {
+            osUpdatePolicyStateService.sendToDevices(storedMachineIds);
         }
         osUpdatePolicyDeviceAssigner.holdDeadlineRestartsAgain(savedOsUpdatePolicy, storedMachineIds);
         if (!savedOsUpdatePolicy.isEnabled()) {
