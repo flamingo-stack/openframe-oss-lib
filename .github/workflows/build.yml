@@ -249,6 +249,32 @@ jobs:
       - name: Build client binary
         run: make -C clients/openframe-client build-bin
 
+  test-rust:
+    name: "Test Rust (${{ matrix.os }})"
+    needs: changes
+    if: fromJSON(needs.changes.outputs.changes || '{}').rust == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENFRAME_VERSION: 0.0.0-dev
+      CARGO_INCREMENTAL: 0
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare Rust tools
+        uses: ./.github/steps/rust-setup
+        with:
+          path: clients/openframe-client
+          # Its own cache: the test build shares no artifacts with clippy or the binary build.
+          shared-key: openframe-client-test-${{ matrix.os }}
+
       - name: Install nats-server
         env:
           NATS_SERVER_VERSION: v2.10.29
