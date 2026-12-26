@@ -115,6 +115,9 @@ export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 /** The label over a story's fix wherever it is named (the story's action rail, the recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
+/** The words before who a story is for, on its cards ("For you if your company runs GeoServer"). */
+export const SECURITY_STORY_FOR_YOU_LABEL = 'For you if';
+
 /** The anchors of a story's fix on its page: what a person does, and the assistant doing the same. */
 export const SECURITY_STORY_STEPS_SECTION_ID = 'story-steps';
 export const SECURITY_STORY_AGENT_SECTION_ID = 'story-agent';

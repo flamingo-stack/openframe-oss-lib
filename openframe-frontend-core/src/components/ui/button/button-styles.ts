@@ -283,6 +283,9 @@ export const BUTTON_KIND_CLASS = {
     'hover:text-ods-text-primary data-[state=active]:text-ods-text-primary',
     'data-[emphasis=fade]:data-[state=active]:bg-gradient-to-b data-[emphasis=fade]:data-[state=active]:from-transparent data-[emphasis=fade]:data-[state=active]:to-[color-mix(in_srgb,var(--color-accent-primary)_10%,transparent)]',
     'data-[emphasis=fade]:hover:bg-gradient-to-b data-[emphasis=fade]:hover:from-transparent data-[emphasis=fade]:hover:to-[color-mix(in_srgb,var(--color-accent-primary)_10%,transparent)]',
+    // A row of a vertical list: its label wraps from the left, and the open one stands on the card's ground with the
+    // accent line over the list's own line.
+    'data-[orientation=vertical]:w-full data-[orientation=vertical]:justify-start data-[orientation=vertical]:gap-[var(--spacing-system-sf)] data-[orientation=vertical]:whitespace-normal data-[orientation=vertical]:border-l-2 data-[orientation=vertical]:border-transparent data-[orientation=vertical]:p-[var(--spacing-system-mf)] data-[orientation=vertical]:text-left data-[orientation=vertical]:data-[state=active]:border-ods-accent data-[orientation=vertical]:data-[state=active]:bg-ods-card',
     'disabled:cursor-not-allowed disabled:text-ods-text-disabled',
     TAB_FOCUS_CLASS,
     '[&_svg]:shrink-0',

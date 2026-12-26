@@ -2,6 +2,7 @@
 
 export { SecurityStoryCard, type SecurityStoryCardProps, type SecurityStoryCardSize } from './security-story-card';
 export { SecurityStoryCardList, type SecurityStoryCardListProps } from './security-story-card-list';
+export { SecurityStoryStageCard, type SecurityStoryStageCardProps } from './security-story-stage-card';
 export { SecurityStoryGrid, type SecurityStoryGridProps } from './security-story-grid';
 export { SecurityStoriesView, type SecurityStoriesViewProps } from './security-stories-view';
 export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from './security-story-detail-page';
@@ -18,7 +19,7 @@ export { SecurityStoryFacts, type SecurityStoryFact } from './security-story-fac
 export { SecurityStoryFigureTile, type SecurityStoryFigureTileProps } from './security-story-figure-tile';
 export { SecurityStoryStudyLink } from './security-story-study-link';
 export { securityStorySourcesLine } from './security-story-figures';
-export { SecurityStoryIcon } from './security-story-icon';
+export { SecurityStoryIcon, SecurityStoryKindTile } from './security-story-icon';
 export { SecurityStoryCover } from './security-story-cover';
 export { SecurityStorySoftwareLogo } from './security-story-software-logo';
 export { SecurityStoryScriptSteps } from './security-story-script';

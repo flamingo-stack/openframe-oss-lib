@@ -49,6 +49,11 @@ export function formatDateShort(dateString: string): string {
   return formatDayHead(dateString, 'medium');
 }
 
+/** The day without its year — `"Jan 5"`, for a list where the year is said another way. Same TZ-safe parsing. */
+export function formatDayShort(dateString: string): string {
+  return formatDayHead(dateString, 'monthDay');
+}
+
 /**
  * Slash-form date — `"11/11/2025"`. TZ-safe (string-split, no
  * `new Date(...)`). Used by hub admin product-release + customer-

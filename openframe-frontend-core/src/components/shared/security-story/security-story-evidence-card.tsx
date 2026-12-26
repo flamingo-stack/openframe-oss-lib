@@ -112,7 +112,11 @@ export function SecurityStoryEvidenceCard({
 }: SecurityStoryEvidenceCardProps) {
   if (useLoadingScope() || loading || !item) {
     return (
-      <div data-loading-item className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, className)} aria-hidden="true">
+      <div
+        data-loading-item
+        className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'bg-ods-card', className)}
+        aria-hidden="true"
+      >
         <div className={FRAME_CLASS}>
           <div className={HEAD_CLASS}>
             <SquareAvatar variant="round" size="md" loading />
@@ -135,7 +139,12 @@ export function SecurityStoryEvidenceCard({
   const date = storyDate(item.publishedAt);
   const clamp: CSSProperties | undefined = textLines ? { WebkitLineClamp: textLines } : undefined;
   return (
-    <div id={id} tabIndex={id ? -1 : undefined} data-loading-item className={cn(CONTENT_CARD_FRAME_CLASS, className)}>
+    <div
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-loading-item
+      className={cn(CONTENT_CARD_FRAME_CLASS, 'bg-ods-card', className)}
+    >
       <div className={FRAME_CLASS}>
         <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'group/head')}>
           <SquareAvatar

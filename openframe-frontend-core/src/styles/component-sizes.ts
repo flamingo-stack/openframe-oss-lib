@@ -82,9 +82,11 @@ export const DOT_SIZE = {
 
 /**
  * A square tile that holds an icon, a logo, a QR code or a thumbnail. `entity`: an entity's logo beside its name;
- * `touch`: a tap target (44px on a phone, 48px from `md`); `qr`: a scannable code.
+ * `touch`: a tap target (44px on a phone, 48px from `md`); `qr`: a scannable code; `xs`: a glyph's
+ * bordered tile in a line of text (28px).
  */
 export const TILE_SIZE = {
+  xs: 'size-7',
   sm: 'size-8',
   md: 'size-9',
   lg: 'size-10',

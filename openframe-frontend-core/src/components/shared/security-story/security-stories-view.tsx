@@ -206,7 +206,6 @@ export function SecurityStoriesView({
                 loading={isLoading}
                 skeletonCount={itemsPerPage}
                 reserveSlots={itemsPerPage}
-                priorityCover
                 basePath={basePath}
               />
             </LoadingRegion>
