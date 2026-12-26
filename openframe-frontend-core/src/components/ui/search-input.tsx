@@ -150,6 +150,8 @@ const containerStyles = cn(
 /** A `collapsible` bar grows from its magnifier. */
 const COLLAPSIBLE_CLASS =
   'relative transition-[width,color,background-color,border-color] duration-200 motion-reduce:transition-none';
+/** On a phone it stands at the end of its room, and opens from there. */
+const COLLAPSIBLE_PLACE_CLASS = 'content-max-md:flex content-max-md:justify-end';
 /** Closed, on a phone alone: a square of the bar's own height, with what it holds left out. */
 const COLLAPSED_CLASS = 'content-max-md:w-11 content-max-md:cursor-pointer';
 const COLLAPSED_CONTENT_CLASS = 'content-max-md:hidden';
@@ -407,7 +409,11 @@ export function SearchInput({
   const hasValue = currentValue.length > 0;
 
   return (
-    <div className={cn('relative', className)} ref={containerRef} {...focusProps}>
+    <div
+      className={cn('relative', collapsible && COLLAPSIBLE_PLACE_CLASS, className)}
+      ref={containerRef}
+      {...focusProps}
+    >
       <PopoverPrimitive.Root open={dropdownVisible} onOpenChange={handleOpenChange} modal={false}>
         <PopoverPrimitive.Anchor asChild>
           <div

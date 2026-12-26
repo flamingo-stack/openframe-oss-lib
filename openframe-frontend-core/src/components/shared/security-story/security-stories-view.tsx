@@ -5,7 +5,7 @@
  * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
  * page is. The view reads its filters and page from the URL and asks the server for that page
  * (`?search=&urgency=&tags=&page=&pageSize=`: the server filters, counts and pages). It draws its toolbar (how many
- * stories, and the search bar, `SecurityStoriesSearch`) and the urgency cards (`UrgencyCards`: what each label means and
+ * stories, and the shared `ListSearchBar`, which suggests stories) and the urgency cards (`UrgencyCards`: what each label means and
  * how many stories it holds), both shown once there are two stories to choose between, what was searched instead of
  * misspelled words, the story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error
  * and loading states.
@@ -13,10 +13,16 @@
  * SSR: pass `initialData` to hydrate the first page without a client round trip.
  */
 
+import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
-import { SECURITY_STORIES_PAGE_SIZE, type SecurityStoryListResponse } from '../../../types/security-story';
+import {
+  SECURITY_STORIES_PAGE_SIZE,
+  SECURITY_STORY_DOCUMENT_TYPE,
+  type SecurityStoryListResponse,
+} from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { resolveContentHref } from '../../../utils/content-href';
 import { countOf } from '../../../utils/count-of';
 import { pageCount, positiveInt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
@@ -32,10 +38,11 @@ import { LoadingRegion } from '../../loading/loading-region';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { LoadError } from '../../ui/error-state';
 import { UnifiedPagination } from '../../unified-pagination';
+import { ListSearchBar } from '../list-search/list-search-bar';
+import { ListToolbar } from '../list-search/list-toolbar';
+import { SearchedFor } from '../list-search/searched-for';
 import { UrgencyCards } from '../urgency/urgency-cards';
-import { SecurityStoriesSearch } from './security-stories-search';
 import { SecurityStoryGrid } from './security-story-grid';
-import { SecurityStorySearchedFor } from './security-story-searched-for';
 
 /** What the list says when its filter finds nothing. */
 const NO_URGENCY_MATCH = {
@@ -52,11 +59,7 @@ const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
 const SEARCH_PARAM_KEY = 'search';
 const PAGE_PARAM_KEY = 'page';
 
-/** The list's toolbar: how many stories, and the search bar at its end, which on a phone opens over the whole row. */
-const TOOLBAR_CLASS = 'relative flex h-11 items-center justify-between gap-[var(--spacing-system-mf)] content-md:h-12';
 const NOTE_CLASS = 'min-w-0 text-ods-text-secondary text-h4';
-const TOOLBAR_SEARCH_CLASS =
-  'content-max-md:absolute content-max-md:inset-0 content-max-md:flex content-max-md:justify-end content-md:w-96 content-md:shrink-0 content-lg:w-1/2';
 
 export interface SecurityStoriesViewProps {
   /** GET endpoint for the story list. Default `/api/stories`. */
@@ -80,6 +83,7 @@ export function SecurityStoriesView({
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const runtime = useChatRuntime();
 
   const urgency = securityStoryUrgencyFromUrl(searchParams.get(URGENCY_PARAM_KEY));
   const search = searchParams.get(SEARCH_PARAM_KEY)?.trim() ?? '';
@@ -104,9 +108,7 @@ export function SecurityStoriesView({
   const totalStories = data?.urgencyCounts ? urgencyTotal(data.urgencyCounts) : (data?.count ?? 0);
   const showFilter = isLoading || urgency !== null || narrowed || totalStories >= FILTER_MIN_STORIES;
 
-  const correction = data?.searchedFor && !isLoading && (
-    <SecurityStorySearchedFor searchedFor={data.searchedFor} search={search} />
-  );
+  const correction = data?.searchedFor && !isLoading && <SearchedFor searchedFor={data.searchedFor} search={search} />;
 
   const writeParams = (edit: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -135,30 +137,52 @@ export function SecurityStoriesView({
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-[var(--spacing-system-lf)]', className)}>
       {showFilter && (
-        <div className={TOOLBAR_CLASS}>
-          <p className={NOTE_CLASS}>
-            {isLoading ? (
-              <TextLineSkeleton type="h4" as="span" className="w-24" />
-            ) : (
-              <>
-                {countOf(data?.count ?? 0, 'story', 'stories')}
-                {/* On a phone the open bar covers this line: there it is said over the list. */}
-                {correction && <span className="content-max-md:hidden"> {correction}</span>}
-              </>
-            )}
-          </p>
-          <SecurityStoriesSearch
-            className={TOOLBAR_SEARCH_CLASS}
-            endpoint={endpoint}
-            basePath={basePath}
+        <ListToolbar
+          oneRow
+          summary={
+            <p className={NOTE_CLASS}>
+              {isLoading ? (
+                <TextLineSkeleton type="h4" as="span" className="w-24" />
+              ) : (
+                <>
+                  {countOf(data?.count ?? 0, 'story', 'stories')}
+                  {/* On a phone the open bar covers this line: there it is said over the list. */}
+                  {correction && <span className="content-max-md:hidden"> {correction}</span>}
+                </>
+              )}
+            </p>
+          }
+        >
+          <ListSearchBar<SecurityStoryListResponse>
+            collapsible
+            placeholder="Search stories"
             search={search}
             onSearch={words => filterBy(SEARCH_PARAM_KEY, words)}
-            tags={tags}
-            tagNames={data?.tags}
-            onTagsChange={slugs => filterBy(TAG_FILTER_PARAM, tagSlugsToUrl(slugs))}
-            loading={isLoading}
+            filterChips={tags.map(slug => {
+              const name = data?.tags?.find(tag => tag.slug === slug)?.name;
+              // A tag the host does not know is shown as the address spells it, so it can still be removed.
+              return { id: slug, label: name ?? slug, variant: 'tag' as const, loading: isLoading && !name };
+            })}
+            onFilterRemove={slug => filterBy(TAG_FILTER_PARAM, tagSlugsToUrl(tags.filter(tag => tag !== slug)))}
+            suggest={{
+              urlOf: (words, limit) =>
+                `${endpoint}?${new URLSearchParams({ [SEARCH_PARAM_KEY]: words, pageSize: String(limit) })}`,
+              // Each leads where its card in the list does.
+              itemsOf: ({ data: found }) =>
+                found.map(({ id, title, slug, url }) => ({
+                  sourceId: `record://${SECURITY_STORY_DOCUMENT_TYPE}/${id}`,
+                  title,
+                  ...resolveContentHref(runtime?.composeContentUrl, {
+                    type: SECURITY_STORY_DOCUMENT_TYPE,
+                    slug,
+                    basePath,
+                    url,
+                  }),
+                })),
+              emptyText: 'No story found',
+            }}
           />
-        </div>
+        </ListToolbar>
       )}
       {/* The filter is THE urgency cards (what each label means, with its count): the chosen one again shows all. */}
       {showFilter && (
