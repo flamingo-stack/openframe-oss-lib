@@ -6,7 +6,7 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { typographyClass } from '../../ui/typography';
 import { UrgencyBadge } from '../urgency/urgency-badge';
 import { storyCardDate, storyDate } from './security-story-figures';
-import { SecurityStoryKindTile } from './security-story-icon';
+import { SecurityStoryKindTile } from './security-story-kind-tile';
 
 /**
  * ONE line, always: a part that does not fit beside the others wraps under the row's edge and is not shown (the date

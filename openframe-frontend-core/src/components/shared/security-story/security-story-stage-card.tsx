@@ -30,7 +30,7 @@ const TITLE_CLASS = cn(storyLinesClass(TITLE_LINES), 'text-pretty text-ods-text-
 const TEXT_LINES = { meaning: { lines: 3 }, forYou: { lines: 2 }, fix: { lines: 3 } } as const;
 
 /** The key points shown (every story carries three), two lines at most each. */
-const POINTS = 3;
+const STAGE_POINTS_LIMIT = 3;
 const POINT_LINES = 2;
 const POINTS_FRAME_CLASS = 'border-t border-ods-border pt-[var(--spacing-system-sf)]';
 /**
@@ -111,12 +111,12 @@ export function SecurityStoryStageCard({
         <div className={POINTS_FRAME_CLASS}>
           <ul className={POINTS_CLASS}>
             {loading
-              ? Array.from({ length: POINTS }, (_, i) => (
+              ? Array.from({ length: STAGE_POINTS_LIMIT }, (_, i) => (
                   <li key={i} data-loading-item>
                     <TextLineSkeleton type="h6" lines={POINT_LINES} className="w-full" />
                   </li>
                 ))
-              : story.highlights.slice(0, POINTS).map((point, i) => (
+              : story.highlights.slice(0, STAGE_POINTS_LIMIT).map((point, i) => (
                   <li key={i} data-loading-item className={POINT_CLASS}>
                     <span aria-hidden="true" className="shrink-0 text-ods-accent">
                       •

@@ -19,7 +19,8 @@ export { SecurityStoryFacts, type SecurityStoryFact } from './security-story-fac
 export { SecurityStoryFigureTile, type SecurityStoryFigureTileProps } from './security-story-figure-tile';
 export { SecurityStoryStudyLink } from './security-story-study-link';
 export { securityStorySourcesLine } from './security-story-figures';
-export { SecurityStoryIcon, SecurityStoryKindTile } from './security-story-icon';
+export { SecurityStoryIcon } from './security-story-icon';
+export { SecurityStoryKindTile } from './security-story-kind-tile';
 export { SecurityStoryCover } from './security-story-cover';
 export { SecurityStorySoftwareLogo } from './security-story-software-logo';
 export { SecurityStoryScriptSteps } from './security-story-script';

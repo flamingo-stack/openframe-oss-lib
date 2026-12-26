@@ -5,7 +5,7 @@ import Link from '../../embed-shims/next-link';
 import { cn } from '../../utils/cn';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from './button';
-import { LoadingItems } from './loading-scope';
+import { LoadingItems, useLoadingScope } from './loading-scope';
 import type { TabItem } from './tab-navigation';
 
 /** The line the rows hang on; a row's own accent line is drawn over it. */
@@ -35,6 +35,12 @@ export interface VerticalTabListProps {
   label?: string;
   /** The id of the ONE panel the tabs change (`role="tabpanel"`, `aria-labelledby={verticalTabId(panelId, tab)}`). */
   panelId?: string;
+  /** The tabs are still read: the list draws its own rows (also in a loading scope). */
+  loading?: boolean;
+  /** The rows drawn while loading. Default: as many as `tabs`. */
+  skeletonCount?: number;
+  /** What stands in for each row's `avatar` while loading. */
+  skeletonAvatar?: ReactNode;
   className?: string;
 }
 
@@ -58,7 +64,18 @@ function RowContent({ tab }: { tab: TabItem }): ReactNode {
  * With `href` on the tabs the same rows are links on a screen with no room for a panel beside them: both forms are in
  * the page and its width shows one, so nothing moves once the page is running.
  */
-export function VerticalTabList({ tabs, activeTab, onTabChange, label, panelId, className }: VerticalTabListProps) {
+export function VerticalTabList({
+  tabs,
+  activeTab,
+  onTabChange,
+  label,
+  panelId,
+  loading: loadingProp = false,
+  skeletonCount,
+  skeletonAvatar,
+  className,
+}: VerticalTabListProps) {
+  const loading = useLoadingScope() || loadingProp;
   const list = useRef<HTMLDivElement>(null);
   const links = tabs.length > 0 && tabs.every(tab => tab.href);
   // A list whose open tab is not one of its rows still needs a way in.
@@ -74,6 +91,10 @@ export function VerticalTabList({ tabs, activeTab, onTabChange, label, panelId, 
     list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   };
 
+  if (loading)
+    return (
+      <VerticalTabListSkeleton count={skeletonCount ?? tabs.length} avatar={skeletonAvatar} className={className} />
+    );
   return (
     <>
       {links && (
@@ -82,10 +103,10 @@ export function VerticalTabList({ tabs, activeTab, onTabChange, label, panelId, 
             <Link
               key={tab.id}
               href={tab.href ?? ''}
-              data-orientation="vertical"
+
               // The first row leads the list, as the open one does where there is a panel.
               data-state={index === 0 ? 'active' : undefined}
-              className={BUTTON_KIND_CLASS.tab}
+              className={BUTTON_KIND_CLASS.tabRow}
             >
               <RowContent tab={tab} />
             </Link>
@@ -105,14 +126,14 @@ export function VerticalTabList({ tabs, activeTab, onTabChange, label, panelId, 
           return (
             <Button
               key={tab.id}
-              variant="tab"
+              variant="tabRow"
               type="button"
               role="tab"
               id={panelId && verticalTabId(panelId, tab.id)}
               aria-selected={isActive}
               aria-controls={panelId}
               tabIndex={tab.id === entry ? 0 : -1}
-              data-orientation="vertical"
+
               data-state={isActive ? 'active' : undefined}
               data-loading-item
               onClick={() => onTabChange(tab.id)}
@@ -127,7 +148,7 @@ export function VerticalTabList({ tabs, activeTab, onTabChange, label, panelId, 
 }
 
 /** The list while its tabs are read: the same rows, `avatar` standing in for each row's own. */
-export function VerticalTabListSkeleton({
+function VerticalTabListSkeleton({
   count,
   avatar,
   className,
@@ -140,7 +161,7 @@ export function VerticalTabListSkeleton({
     <div className={cn(LIST_CLASS, '@container', className)} aria-hidden>
       <LoadingItems count={count}>
         {() => (
-          <div data-loading-item data-orientation="vertical" className={BUTTON_KIND_CLASS.tab}>
+          <div data-loading-item className={BUTTON_KIND_CLASS.tabRow}>
             {avatar}
             <TextLineSkeleton type="h4" lines={NARROW_LABEL_LINES} className="min-w-0 flex-1 @[720px]:hidden" />
             <TextLineSkeleton type="h4" className="hidden min-w-0 flex-1 @[720px]:flex" />

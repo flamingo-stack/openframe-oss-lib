@@ -21,7 +21,7 @@ import { BUTTON_KIND_CLASS, Button } from './button';
 import { LOADING_NOOP, LoadingItems, useLoadingScope } from './loading-scope';
 import { Tag } from './tag';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
-import { VerticalTabList, VerticalTabListSkeleton } from './vertical-tab-list';
+import { VerticalTabList } from './vertical-tab-list';
 
 export interface TabItem {
   id: string;
@@ -913,22 +913,17 @@ function TabNavigationBody({
   return (
     <>
       {orientation === 'vertical' ? (
-        loading ? (
-          <VerticalTabListSkeleton
-            count={skeletonCount ?? tabs.length}
-            avatar={skeletonRowAvatar}
-            className={className}
-          />
-        ) : (
-          <VerticalTabList
-            tabs={tabs}
-            activeTab={activeTab}
-            onTabChange={handleTabChange}
-            label={label}
-            panelId={panelId}
-            className={className}
-          />
-        )
+        <VerticalTabList
+          tabs={tabs}
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          label={label}
+          panelId={panelId}
+          loading={loading}
+          skeletonCount={skeletonCount}
+          skeletonAvatar={skeletonRowAvatar}
+          className={className}
+        />
       ) : loading && staticLabels ? (
         <div className="contents" aria-hidden="true" inert>
           <TabBar

@@ -49,6 +49,7 @@ const buttonVariants = cva(
         row: '',
         rail: '',
         tab: '',
+        tabRow: '',
         segment: '',
         chip: '',
         card: '',
