@@ -120,7 +120,7 @@ export function SecurityStoryEvidenceCard({
         <div className={FRAME_CLASS}>
           <div className={HEAD_CLASS}>
             <SquareAvatar variant="round" size="md" loading />
-            <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
+            <div className="flex min-w-0 flex-1 flex-col">
               <TextLineSkeleton type="h6" className="w-1/2" />
               <TextLineSkeleton type="h6" className="w-1/3" />
             </div>

@@ -9,8 +9,15 @@ import type { TabItem } from './tab-navigation';
 
 /** The line the rows hang on; a row's own accent line is drawn over it. */
 const LIST_CLASS = 'flex w-full flex-col border-l border-ods-border';
-/** The lines a row draws while its label is read, a sentence: three in a narrow column, one where the list is wide. */
-const NARROW_LABEL_LINES = 3;
+/**
+ * The lines a row draws while its label is read, a sentence: three in a narrow column, two from 480px of the list's own
+ * width and one from 720px.
+ */
+const LABEL_SKELETONS = [
+  { lines: 3, className: '@[480px]:hidden' },
+  { lines: 2, className: 'hidden @[480px]:flex @[720px]:hidden' },
+  { lines: 1, className: 'hidden @[720px]:flex' },
+] as const;
 
 /** The id of a tab, for its panel's `aria-labelledby`; `panelId` is the panel's own id. */
 export const verticalTabId = (panelId: string, tabId: string) => `${panelId}-tab-${tabId}`;
@@ -157,8 +164,9 @@ function VerticalTabListSkeleton({
         {() => (
           <div data-loading-item className={BUTTON_KIND_CLASS.tabRow}>
             {avatar}
-            <TextLineSkeleton type="h4" lines={NARROW_LABEL_LINES} className="min-w-0 flex-1 @[720px]:hidden" />
-            <TextLineSkeleton type="h4" className="hidden min-w-0 flex-1 @[720px]:flex" />
+            {LABEL_SKELETONS.map(({ lines, className: step }) => (
+              <TextLineSkeleton key={lines} type="h4" lines={lines} className={cn('min-w-0 flex-1', step)} />
+            ))}
           </div>
         )}
       </LoadingItems>
