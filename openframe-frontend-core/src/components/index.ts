@@ -51,6 +51,7 @@ export * from './persistent-pagination';
 export * from './pricing-display';
 export * from './agent-identity';
 export * from './agent-mark';
+export * from './mingo-link';
 export * from './page-topic-label';
 export * from './results-count';
 export * from './selection-source-badge';
@@ -83,6 +84,7 @@ export * from './shared/onboarding';
 // sidebar AND the onboarding-guide catalog. Pure presentation; hosts
 // own the `useDocSearch` hook and pass results in as props.
 export * from './shared/doc-search';
+export * from './shared/list-search';
 
 // Product Release components
 export * from './shared/product-release';

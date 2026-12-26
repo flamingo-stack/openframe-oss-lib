@@ -35,6 +35,12 @@ export interface PageBreadcrumbParent {
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
 
+/**
+ * How the trail reads: `shell` in an app's header row, where it IS the page's name (the shell's body text, the page in
+ * the primary colour); `page` above a page's own title, which says the name itself (caption text, one quiet colour).
+ */
+export type PageBreadcrumbsSize = 'shell' | 'page';
+
 export interface PageBreadcrumbsProps {
   /** The levels above the current page, outermost first. */
   parents: readonly PageBreadcrumbParent[];
@@ -45,12 +51,19 @@ export interface PageBreadcrumbsProps {
   current?: string;
   /** The current page's name is still being read: a bar in its place. Ignored without `current`. */
   currentLoading?: boolean;
+  /** See `PageBreadcrumbsSize`. Default `shell`. */
+  size?: PageBreadcrumbsSize;
   className?: string;
   /** Measures a label in the trail's font. Default: a canvas in the trail's computed font. */
   measureText?: TextMeasurer;
 }
 
 export const PAGE_BREADCRUMB_SEPARATOR = '/';
+/** Each size's type step, the current page's look, and a loading bar as tall as the text it stands for. */
+const TRAIL_CLASS: Record<PageBreadcrumbsSize, { list: string; current: string; bar: string }> = {
+  shell: { list: 'text-shell-body', current: 'font-medium', bar: 'h-5' },
+  page: { list: 'text-h6', current: 'font-medium text-ods-text-panel-secondary', bar: 'h-[1lh]' },
+};
 /** A parent's loading bar (`BreadcrumbLink` `loading`: `w-16`). */
 const LOADING_PARENT_PX = 64;
 /** The current page's loading bar (`w-24`). */
@@ -185,7 +198,15 @@ function hostClick(onClick: PageBreadcrumbParent['onClick']) {
  * Until the row is measured (the server's HTML, the first render) every crumb is whole and the page's name
  * truncates, so hydration matches.
  */
-export function PageBreadcrumbs({ parents, current, currentLoading, className, measureText }: PageBreadcrumbsProps) {
+export function PageBreadcrumbs({
+  parents,
+  current,
+  currentLoading,
+  size = 'shell',
+  className,
+  measureText,
+}: PageBreadcrumbsProps) {
+  const trailClass = TRAIL_CLASS[size];
   const navRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const [rowStore] = useState(createRowStore);
@@ -278,7 +299,10 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
     <Breadcrumb ref={navRef} className={cn('w-full min-w-0 overflow-hidden', className)} data-step={fit?.step}>
       <BreadcrumbList
         ref={listRef}
-        className="flex-nowrap gap-[var(--spacing-system-xsf)] whitespace-nowrap break-normal text-ods-text-panel-secondary text-shell-body content-md:gap-[var(--spacing-system-xsf)]"
+        className={cn(
+          'flex-nowrap gap-[var(--spacing-system-xsf)] whitespace-nowrap break-normal text-ods-text-panel-secondary content-md:gap-[var(--spacing-system-xsf)]',
+          trailClass.list,
+        )}
       >
         {parents.map((parent, i) => {
           const parentFit = fit?.parents[i];
@@ -304,6 +328,7 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
               cut={cut}
               maxWidth={maxWidth}
               canHover={canHover}
+              barClassName={trailClass.bar}
               last={(trailOnly || currentHidden) && i === parents.length - 1}
             />
           );
@@ -311,10 +336,10 @@ export function PageBreadcrumbs({ parents, current, currentLoading, className, m
         {!trailOnly && !currentHidden && (
           <BreadcrumbItem className="min-w-0">
             {pageLoading ? (
-              <UnifiedSkeleton as="span" className="inline-block h-5 w-24" />
+              <UnifiedSkeleton as="span" className={cn('inline-block w-24', trailClass.bar)} />
             ) : (
               <BreadcrumbPage
-                className="block min-w-0 truncate font-medium"
+                className={cn('block min-w-0 truncate', trailClass.current)}
                 style={currentDrawn.maxWidth === undefined ? undefined : { maxWidth: currentDrawn.maxWidth }}
                 aria-label={currentDrawn.cut ? current : undefined}
               >
@@ -395,6 +420,7 @@ function ParentCrumb({
   cut,
   maxWidth,
   canHover,
+  barClassName,
   last = false,
 }: {
   parent: PageBreadcrumbParent;
@@ -402,6 +428,8 @@ function ParentCrumb({
   cut: boolean;
   maxWidth: number | undefined;
   canHover: boolean;
+  /** The loading bar's height, the trail's line. */
+  barClassName: string;
   /** The trail's end (no current page): no separator after it, and it truncates as the page's name would. */
   last?: boolean;
 }) {
@@ -410,7 +438,7 @@ function ParentCrumb({
     <>
       <BreadcrumbItem className={last ? 'min-w-0' : 'shrink-0'}>
         {loading ? (
-          <BreadcrumbLink loading />
+          <BreadcrumbLink loading className={barClassName} />
         ) : (
           <FloatingTooltip as="span" content={label} disabled={!cut || !canHover} triggerClassName="flex min-w-0">
             <BreadcrumbLink asChild>

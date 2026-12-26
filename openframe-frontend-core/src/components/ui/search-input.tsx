@@ -8,6 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -19,16 +20,13 @@ import { useViewportCollisionPadding } from '../../hooks/ui/use-viewport-collisi
 import { cn } from '../../utils/cn';
 import { SearchIcon } from '../icons-v2-generated';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
-import { LoadingRegion } from '../loading/loading-region';
-import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { Button } from './button';
 import { HiddenTagsPopup } from './hidden-tags-popup';
 import { leftUnderBadge } from './left-under-badge';
-import { LoadingItems } from './loading-scope';
+import { SearchInputResults, searchResultRowId } from './search-input-results';
 import { Tag } from './tag';
+import { useSearchCollapse } from './use-search-collapse';
 
-/** A result row's frame, read by the rows and by their loading state. */
-const SEARCH_RESULT_ROW_CLASS = 'flex min-h-10 items-center border-b border-ods-border px-3 last:border-b-0';
 /**
  * Rows the results' loading state draws when its host states no `loadingRows`: a typical count. A host whose search
  * answers a limited number of results passes that limit.
@@ -122,6 +120,13 @@ export interface SearchInputProps {
    * without the host having to grey it out from the outside.
    */
   disabled?: boolean;
+  /**
+   * On a phone, shows only the magnifier until the bar is used, at the bar's own height, so nothing around it moves. It
+   * opens on a tap with the cursor in it, stays open while it holds text or a chip, and closes when focus leaves it
+   * empty or on Escape. A wider page always shows the field: a magnifier alone is found less. For a bar that shares its
+   * row with something (a list's count, a title). Its loading state is the same box, closed or open.
+   */
+  collapsible?: boolean;
   /** Maximum visible filter chips. "auto" measures available width. Default "auto" */
   limitTags?: number | 'auto';
   /** Custom render for the "+N" overflow text */
@@ -141,6 +146,15 @@ const containerStyles = cn(
   // Theme palette — matches lib Input component
   'border-ods-border bg-ods-card has-[:focus]:border-ods-accent',
 );
+
+/** A `collapsible` bar grows from its magnifier. */
+const COLLAPSIBLE_CLASS =
+  'relative transition-[width,color,background-color,border-color] duration-200 motion-reduce:transition-none';
+/** On a phone it stands at the end of its room, and opens from there. */
+const COLLAPSIBLE_PLACE_CLASS = 'content-max-md:flex content-max-md:justify-end';
+/** Closed, on a phone alone: a square of the bar's own height, with what it holds left out. */
+const COLLAPSED_CLASS = 'content-max-md:w-11 content-max-md:cursor-pointer';
+const COLLAPSED_CONTENT_CLASS = 'content-max-md:hidden';
 
 const innerInputStyles = cn(
   'min-w-[60px] flex-1 border-none bg-transparent outline-none',
@@ -197,6 +211,7 @@ export function SearchInput({
   dropdownClassName,
   minQueryLength = 2,
   disabled = false,
+  collapsible = false,
   limitTags = 'auto',
   getLimitTagsText = (more: number) => `+${more}`,
 }: SearchInputProps) {
@@ -234,6 +249,12 @@ export function SearchInput({
 
   // Always show at least 1 chip when chips exist (industry standard: Gmail, MUI, Ant Design)
   const visibleCount = filterChips.length > 0 ? Math.max(1, rawVisibleCount) : rawVisibleCount;
+
+  const { collapsed, triggerRef, expand, collapseIfEmpty, focusProps } = useSearchCollapse({
+    collapsible,
+    holdsSomething: currentValue !== '' || filterChips.length > 0,
+    inputRef,
+  });
 
   // ---- Hidden tags popup ----
   const hiddenTagsRef = useRef<HTMLDivElement>(null);
@@ -292,7 +313,8 @@ export function SearchInput({
   // ---- Auto-show logic ----
   const meetsMinQuery = debouncedValue.length >= minQueryLength;
   const autoShow = meetsMinQuery;
-  const dropdownVisible = !disabled && (showDropdownProp ?? (isOpen && autoShow));
+  const dropdownVisible = !disabled && !collapsed && (showDropdownProp ?? (isOpen && autoShow));
+  const listId = useId();
 
   // ---- Reset highlight when results change ----
   // Adjusted while rendering, not from an effect: the highlight is drawn from
@@ -368,6 +390,8 @@ export function SearchInput({
       case 'Escape':
         setIsOpen(false);
         setHighlightedIndex(-1);
+        // The key was the bar's: it does not also close what the bar is in.
+        if (collapseIfEmpty()) e.stopPropagation();
         break;
       case 'Backspace':
         if (!currentValue && filterChips.length > 0 && onFilterRemove) {
@@ -381,99 +405,23 @@ export function SearchInput({
     setIsOpen(open);
   };
 
-  // ---- Default result renderer ----
-  const defaultRenderResult = (result: SearchResult, isHighlighted: boolean) => (
-    <div className="flex w-full min-w-0 items-center gap-3">
-      {result.icon && <span className="flex-shrink-0 text-ods-text-secondary [&_svg]:size-4">{result.icon}</span>}
-      <div className="min-w-0 flex-1">
-        <div
-          className={cn('truncate text-h6', isHighlighted ? 'text-ods-accent' : 'text-ods-text-primary')}
-          title={result.title}
-        >
-          {result.title}
-        </div>
-        {result.description && (
-          <div className="mt-0.5 truncate text-ods-text-secondary text-h6" title={result.description}>
-            {result.description}
-          </div>
-        )}
-      </div>
-      {result.type && <span className="flex-shrink-0 uppercase text-ods-text-muted text-h6">{result.type}</span>}
-    </div>
-  );
-
-  // ---- Render a result row ----
-  const renderRow = (result: SearchResult, index: number) => {
-    const isHighlighted = index === highlightedIndex;
-    return (
-      <div
-        key={result.id}
-        data-loading-item
-        role="option"
-        aria-selected={isHighlighted}
-        className={cn(
-          SEARCH_RESULT_ROW_CLASS,
-          'cursor-pointer transition-colors',
-          isHighlighted && 'bg-ods-bg-hover',
-          !isHighlighted && 'hover:bg-ods-bg-hover',
-        )}
-        onClick={e => handleResultClick(result, e)}
-        onMouseEnter={() => setHighlightedIndex(index)}
-      >
-        {renderResult ? renderResult(result, isHighlighted) : defaultRenderResult(result, isHighlighted)}
-      </div>
-    );
-  };
-
-  // ---- Dropdown content ----
-  const renderDropdownContent = () => {
-    if (isLoading) {
-      // The results while they are read: the dropdown's own rows, a title bar each.
-      return (
-        <LoadingRegion label="Loading results">
-          <LoadingItems count={loadingRows}>
-            {() => (
-              <div className={SEARCH_RESULT_ROW_CLASS} aria-hidden data-loading-item>
-                <TextLineSkeleton type="h6" className="w-2/3" />
-              </div>
-            )}
-          </LoadingItems>
-        </LoadingRegion>
-      );
-    }
-
-    if (flatResults.length === 0) {
-      return <div className="px-4 py-3 text-ods-text-secondary text-h6">{emptyResultsText}</div>;
-    }
-
-    if (groups) {
-      let globalIndex = 0;
-      return Array.from(groups.entries()).map(([groupLabel, groupResults]) => (
-        <div key={groupLabel}>
-          <div className="bg-ods-bg px-4 py-2 font-semibold uppercase text-ods-text-secondary text-h6">
-            {groupLabel}
-          </div>
-          {groupResults.map(result => {
-            const idx = globalIndex++;
-            return renderRow(result, idx);
-          })}
-        </div>
-      ));
-    }
-
-    return flatResults.map((result, index) => renderRow(result, index));
-  };
-
   // ---- Determine if we have a value worth clearing ----
   const hasValue = currentValue.length > 0;
 
   return (
-    <div className={cn('relative', className)} ref={containerRef}>
+    <div
+      className={cn('relative', collapsible && COLLAPSIBLE_PLACE_CLASS, className)}
+      ref={containerRef}
+      {...focusProps}
+    >
       <PopoverPrimitive.Root open={dropdownVisible} onOpenChange={handleOpenChange} modal={false}>
         <PopoverPrimitive.Anchor asChild>
           <div
             className={cn(
               containerStyles,
+              collapsible && COLLAPSIBLE_CLASS,
+              'w-full',
+              collapsed && COLLAPSED_CLASS,
               disabled
                 ? 'cursor-not-allowed opacity-60'
                 : 'hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active',
@@ -481,17 +429,37 @@ export function SearchInput({
             )}
             onClick={() => {
               if (disabled) return;
-              inputRef.current?.focus();
+              if (collapsed) expand();
+              else inputRef.current?.focus();
               setIsOpen(true);
             }}
           >
+            {collapsed && (
+              // The magnifier under it is the picture; the click is the box's own.
+              <Button
+                ref={triggerRef}
+                variant="glyph"
+                size="wrap"
+                type="button"
+                className="absolute inset-0 h-full w-full rounded-[5px] content-md:hidden"
+                aria-label={placeholder}
+                aria-expanded={false}
+                disabled={disabled}
+              />
+            )}
             {/* Start Adornment — pinned left, shrink-0 */}
             <span className="flex-shrink-0 text-ods-text-secondary transition-colors duration-200 group-has-[:focus]:text-ods-accent [&_svg]:size-4 content-md:[&_svg]:size-6">
               {startAdornment !== undefined ? startAdornment : <SearchIcon />}
             </span>
 
             {/* Middle zone: chips + input — overflow hidden, single line */}
-            <div ref={middleRef} className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            <div
+              ref={middleRef}
+              className={cn(
+                'flex min-w-0 flex-1 items-center gap-2 overflow-hidden',
+                collapsed && COLLAPSED_CONTENT_CLASS,
+              )}
+            >
               {/* Visible filter chips */}
               {visibleChips.map(chip => (
                 <Tag
@@ -537,12 +505,20 @@ export function SearchInput({
                   setShowHiddenTags(false);
                 }}
                 placeholder={currentPlaceholder}
+                // The results under the field, and the one the arrow keys are on (a textbox owns `aria-activedescendant`).
+                aria-autocomplete={showDropdownProp === false ? undefined : 'list'}
+                aria-controls={dropdownVisible && !isLoading ? listId : undefined}
+                aria-activedescendant={
+                  dropdownVisible && !isLoading && highlightedIndex >= 0
+                    ? searchResultRowId(listId, highlightedIndex)
+                    : undefined
+                }
                 className={innerInputStyles}
               />
             </div>
 
             {/* End adornment / Clear — pinned right, shrink-0 */}
-            <div className="ml-auto flex shrink-0 items-center gap-1">
+            <div className={cn('ml-auto flex shrink-0 items-center gap-1', collapsed && COLLAPSED_CONTENT_CLASS)}>
               {hasValue && !disabled && (
                 <Button
                   variant="transparent"
@@ -590,10 +566,24 @@ export function SearchInput({
           }}
         >
           <ScrollAreaPrimitive.Root className="flex min-h-0 flex-col overflow-hidden">
-            <ScrollAreaPrimitive.Viewport className="max-h-[320px] min-h-0 w-full">
+            {/* Radix lays its content out as a table, as wide as the longest row: as a block, a long title is cut with "…". */}
+            <ScrollAreaPrimitive.Viewport className="max-h-[320px] min-h-0 w-full [&>div]:!block">
               {/* A listbox owns options only: while the results are read the box is the loading region's (a status
                   and hidden rows), with no listbox role around it. */}
-              <div role={isLoading ? undefined : 'listbox'}>{renderDropdownContent()}</div>
+              <div id={listId} role={isLoading ? undefined : 'listbox'}>
+                <SearchInputResults
+                  listId={listId}
+                  results={flatResults}
+                  groups={groups}
+                  isLoading={isLoading}
+                  loadingRows={loadingRows}
+                  emptyText={emptyResultsText}
+                  highlightedIndex={highlightedIndex}
+                  onHighlight={setHighlightedIndex}
+                  onPick={handleResultClick}
+                  renderResult={renderResult}
+                />
+              </div>
             </ScrollAreaPrimitive.Viewport>
             <ScrollAreaPrimitive.Scrollbar className="hidden" orientation="vertical">
               <ScrollAreaPrimitive.Thumb />

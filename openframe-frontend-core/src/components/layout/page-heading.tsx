@@ -195,6 +195,13 @@ function accentMarks(node: ReactNode, accentClassName: string): ReactNode {
 }
 
 const SECTION_HEADING_LAYOUT = {
+  // A page's own title under its breadcrumbs (`PageTitleHeader`): the page heading and one quiet line, close together.
+  title: {
+    stack: 'flex flex-col gap-[var(--spacing-system-m)]',
+    heading: `break-words ${PAGE_HEADING_CLASS}`,
+    // The trail's grey, so the title stands between two quiet lines of one colour.
+    intro: 'break-words text-h4 text-ods-text-panel-secondary',
+  },
   page: {
     stack: 'flex flex-col gap-[var(--spacing-system-lf)]',
     heading: PAGE_HEADING_CLASS,
@@ -206,6 +213,9 @@ const SECTION_HEADING_LAYOUT = {
     intro: 'text-h4 text-ods-text-secondary',
   },
 } as const;
+
+/** Where a heading stands: a section's `<h2>`, or the page's `<h1>` in one of its two layouts. */
+export type SectionHeadingLevel = keyof typeof SECTION_HEADING_LAYOUT;
 
 export interface SectionHeadingProps {
   /**
@@ -229,8 +239,11 @@ export interface SectionHeadingProps {
   intro?: ReactNode;
   /** Something at the far end of the heading's row (a "See all" link). */
   action?: ReactNode;
-  /** `page` = the page's `<h1>` (a hero); `section` = an `<h2>`. Default `section`. */
-  level?: 'page' | 'section';
+  /**
+   * `page` = the page's `<h1>` (a hero); `title` = the page's `<h1>` under its breadcrumbs, with one quiet line
+   * (`PageTitleHeader`); `section` = an `<h2>`. Default `section`.
+   */
+  level?: SectionHeadingLevel;
   /**
    * Draw the heading's text without a heading element. For a loading state that
    * shows a heading's words before the content that carries the real heading
@@ -321,8 +334,8 @@ export function SectionHeading({
   const accentClassName = headingAccentClass(platform, tone);
   const layout = SECTION_HEADING_LAYOUT[level];
   const closingMark = endsInSentenceMark(title) ? null : punctuation;
-  // A hero's `<h1>` is THE page title element (`PageTitle`, a plain box inside a loading state); a section's is `<h2>`.
-  const Tag = presentational ? 'div' : level === 'page' ? PageTitle : 'h2';
+  // A page's `<h1>` is THE page title element (`PageTitle`, a plain box inside a loading state); a section's is `<h2>`.
+  const Tag = presentational ? 'div' : level === 'section' ? 'h2' : PageTitle;
   const eyebrowNode = eyebrow ? (
     <SectionEyebrow platform={platform} tone={tone}>
       {eyebrow}
@@ -336,7 +349,7 @@ export function SectionHeading({
   );
   const stack = (
     <div className={layout.stack}>
-      {eyebrowNode && level === 'page' ? (
+      {eyebrowNode && level !== 'section' ? (
         // `contents`: the element names the heading and draws no box, so the stack lays its two children out as before.
         <Tag className="contents">
           {eyebrowNode}
@@ -372,7 +385,7 @@ export function SectionHeading({
 }
 
 interface SectionHeadingSkeletonProps {
-  level?: 'page' | 'section';
+  level?: SectionHeadingLevel;
   /** The eyebrow: static copy, drawn as it is. */
   eyebrow?: ReactNode;
   /** The title bar's width (a width class). Default `w-2/3`. */

@@ -4,7 +4,13 @@
  */
 
 import { readPlaybookCommand } from '../chat-protocol/playbook';
-import { SECURITY_STORY_URGENCIES, type SecurityStoryScript, type SecurityStoryUrgency } from '../types/security-story';
+import {
+  SECURITY_STORY_URGENCIES,
+  type SecurityStory,
+  type SecurityStoryScript,
+  type SecurityStoryUrgency,
+} from '../types/security-story';
+import { SECURITY_STORY_AGENT_SECTION_ID, SECURITY_STORY_STEPS_SECTION_ID } from './security-story-copy';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -25,6 +31,23 @@ export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStor
 }
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
+
+/**
+ * THE address "See how Mingo fixes it" opens, from the story and the address of its page (`storyHref`, as the host's
+ * link rule gives it): the part of that page where the assistant runs the fix, else the steps a person takes. Null for
+ * a story with nothing to fix, which offers no such link.
+ */
+export function securityStoryAgentFixHref(
+  story: Pick<SecurityStory, 'script' | 'steps'>,
+  storyHref: string,
+): string | null {
+  const section = story.script
+    ? SECURITY_STORY_AGENT_SECTION_ID
+    : story.steps.length > 0
+      ? SECURITY_STORY_STEPS_SECTION_ID
+      : null;
+  return section && `${storyHref.split('#', 1)[0]}#${section}`;
+}
 
 /** A CVE id as its record names it (`CVE-2025-53770`): the year, then four or more digits. */
 const CVE_ID_PATTERN = /^CVE-\d{4}-\d{4,}$/;
