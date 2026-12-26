@@ -505,6 +505,10 @@ const config: Config = {
       transitionTimingFunction: {
         bounce: 'var(--ease-bounce)',
         elastic: 'var(--ease-elastic)',
+        // A spring with no bounce (critically damped, 0.5s response), sampled over 600ms: for things that move from where
+        // they are to where they belong. It starts at once and settles softly; four fifths of the way is done in 240ms.
+        spring:
+          'linear(0, 0.055, 0.175, 0.312, 0.445, 0.562, 0.66, 0.74, 0.803, 0.852, 0.89, 0.919, 0.94, 0.956, 0.968, 0.977, 0.983, 0.988, 0.991, 0.994, 1)',
       },
 
       // =================================================
@@ -554,6 +558,11 @@ const config: Config = {
           '0%, 100%': { opacity: '1' },
           '50%': { opacity: '0.25' },
         },
+        // The time a self-playing list gives its open row, as a line that fills (its duration is set by the caller).
+        'fill-x': {
+          from: { transform: 'scaleX(0)' },
+          to: { transform: 'scaleX(1)' },
+        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
@@ -562,6 +571,7 @@ const config: Config = {
         'cursor-blink': 'cursor-blink 1s steps(1) infinite',
         'dot-pulse': 'dot-pulse 1.4s ease-in-out infinite',
         'live-pulse': 'live-pulse 1.6s ease-in-out infinite',
+        'fill-x': 'fill-x linear both',
       },
     },
   },

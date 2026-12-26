@@ -41,6 +41,8 @@ export interface UseScenarioPlayerOptions {
    * (a page load, the rotation and a chosen tab all pace it the same).
    */
   emptyFirstStep?: boolean;
+  /** Also hold it while a mouse rests on it (`useAutoplay`): for scenarios to read, not to watch. Default false. */
+  holdOnHover?: boolean;
 }
 
 export interface UseScenarioPlayerResult {
@@ -54,8 +56,10 @@ export interface UseScenarioPlayerResult {
    * visitor first reaches it, never part-way through a step nobody saw begin.
    */
   started: boolean;
-  /** The visitor is holding it still (pressing on it, or the keyboard is inside it). */
+  /** The visitor is holding it still (pressing on it, the keyboard inside it, or a resting mouse where asked). */
   held: boolean;
+  /** The clock is running: on screen, not held, motion allowed. What a line that shows the wait runs on. */
+  playing: boolean;
   /** Spread on the stage's outer element: how a visitor stops it (`useAutoplay`). */
   holdProps: AutoplayHoldProps;
   /** Jump to a step in the current scenario (a visitor's tap, a stepper button). */
@@ -96,8 +100,9 @@ export function useScenarioPlayer({
   initialScenario = 0,
   startAtEnd = false,
   emptyFirstStep = true,
+  holdOnHover = false,
 }: UseScenarioPlayerOptions): UseScenarioPlayerResult {
-  const auto = useAutoplay(enabled);
+  const auto = useAutoplay(enabled, { holdOnHover });
   const { reducedMotion, held, holdProps, release } = auto;
 
   const [scenario, setScenario] = useState(initialScenario);
@@ -153,5 +158,5 @@ export function useScenarioPlayer({
     [release],
   );
 
-  return { scenario, step, started: started || reducedMotion, held, holdProps, setStep, go, reducedMotion };
+  return { scenario, step, started: started || reducedMotion, held, playing, holdProps, setStep, go, reducedMotion };
 }

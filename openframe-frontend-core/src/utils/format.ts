@@ -300,6 +300,7 @@ type DateInput = Date | string | number | null | undefined;
  *  explicit `timezone` argument, so no caller can smuggle a default back in. */
 export type ZonedDateStyle =
   | 'medium'
+  | 'monthDay'
   | 'weekday'
   | 'long'
   | 'numeric'
@@ -315,6 +316,8 @@ export type ZonedDateStyle =
 const ZONED_DATE_STYLES: Record<ZonedDateStyle, Intl.DateTimeFormatOptions> = {
   /** Mar 19, 2026 */
   medium: { year: 'numeric', month: 'short', day: 'numeric' },
+  /** Mar 19 */
+  monthDay: { month: 'short', day: 'numeric' },
   /** Thursday, March 19 */
   weekday: { weekday: 'long', day: 'numeric', month: 'long' },
   /** March 19, 2026 */

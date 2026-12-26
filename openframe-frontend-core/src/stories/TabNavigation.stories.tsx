@@ -283,3 +283,37 @@ export const NoShadows: Story = {
   },
   args: { tabs: defaultTabs },
 };
+
+/** A list beside its panel, for labels that are sentences: the arrows, Home and End move between the rows. */
+export const Vertical: Story = {
+  args: { tabs: defaultTabs },
+  render: () => {
+    function VerticalTabs() {
+      const [active, setActive] = useState('geo');
+      return (
+        <div className="max-w-[340px]">
+          <TabNavigation
+            orientation="vertical"
+            label="Top stories"
+            activeTab={active}
+            onTabChange={setActive}
+            tabs={[
+              {
+                id: 'geo',
+                label: 'Map-sharing software some companies run is under attack through two flaws',
+                icon: Globe,
+              },
+              { id: 'cloud', label: 'A flaw in a cloud service let outsiders handle stored keys', icon: Cloud },
+              {
+                id: 'lock',
+                label: 'The December update fixes more than 1,300 flaws, some already used in attacks',
+                icon: Lock,
+              },
+            ]}
+          />
+        </div>
+      );
+    }
+    return <VerticalTabs />;
+  },
+};

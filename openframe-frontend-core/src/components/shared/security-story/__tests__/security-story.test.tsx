@@ -33,21 +33,46 @@ describe('SecurityStoryCard', () => {
     expect(within(link).getByText(/Jul 20, 2025/)).toBeInTheDocument();
     expect(within(link).queryByText(/First reported/)).not.toBeInTheDocument();
     expect(within(link).getByRole('heading', { name: STORY.title })).toBeInTheDocument();
-    // The card's line is the story's subtitle; the fix is said on the story (and a large card).
-    expect(within(link).getByText((STORY.subtitle ?? STORY.fixLine) as string)).toBeInTheDocument();
+    // The same fields everywhere: what it means, who it is for and the fix, each whole in its tooltip where it is cut.
+    for (const text of [STORY.subtitle, STORY.forYou, STORY.fixLine] as string[])
+      expect(within(link).getByTitle(text)).toHaveTextContent(text);
+    expect(within(link).getByText('For you if:')).toBeInTheDocument();
+    expect(within(link).getByText('The fix:')).toBeInTheDocument();
+    // The kind of problem, never the software's logo.
+    expect(within(link).getByRole('img', { name: 'Software weakness' })).toBeInTheDocument();
     expect(within(link).getByText('Khoa Dinh, Microsoft Threat Intelligence and 1 more')).toBeInTheDocument();
     // The card is the link: no second control, and Mingo is not on a card.
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
     expect(within(link).queryByText(/Fix with OpenFrame/)).not.toBeInTheDocument();
   });
 
-  it.each(['default', 'large', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
+  it.each([
+    ['default', true],
+    ['digest', false],
+  ] as const)('a %s card stands on its own ground: %s', (size, ground) => {
+    render(<SecurityStoryCard story={STORY} size={size} />);
+    expect(screen.getByRole('link').classList.contains('bg-ods-card')).toBe(ground);
+  });
+
+  it.each(['default', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
     render(<SecurityStoryCard story={STORY} size={size} />);
     const checkers = screen.getByRole('group', {
       name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen',
     });
     expect(within(checkers).getByTitle('Ada Lovelace, Security editor')).toBeInTheDocument();
     expect(within(checkers).getByTitle('Lin Chen')).toBeInTheDocument();
+  });
+
+  it('is one height whatever its story says: every run keeps its lines, also one the story does not have', () => {
+    const { rerender } = render(<SecurityStoryCard story={STORY} />);
+    const runs = () =>
+      [screen.getByRole('heading'), ...screen.getAllByRole('paragraph')].map(
+        el => /min-h-\[\dlh\]/.exec(el.className)?.[0],
+      );
+    const full = runs();
+    expect(full).toEqual(['min-h-[4lh]', 'min-h-[3lh]', 'min-h-[2lh]', 'min-h-[3lh]']);
+    rerender(<SecurityStoryCard story={{ ...STORY, subtitle: null, forYou: null, fixLine: null }} />);
+    expect(runs()).toEqual(full);
   });
 
   it('draws no checkers when the host names none', () => {

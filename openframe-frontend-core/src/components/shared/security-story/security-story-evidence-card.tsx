@@ -112,11 +112,15 @@ export function SecurityStoryEvidenceCard({
 }: SecurityStoryEvidenceCardProps) {
   if (useLoadingScope() || loading || !item) {
     return (
-      <div data-loading-item className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, className)} aria-hidden="true">
+      <div
+        data-loading-item
+        className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'bg-ods-card', className)}
+        aria-hidden="true"
+      >
         <div className={FRAME_CLASS}>
           <div className={HEAD_CLASS}>
             <SquareAvatar variant="round" size="md" loading />
-            <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
+            <div className="flex min-w-0 flex-1 flex-col">
               <TextLineSkeleton type="h6" className="w-1/2" />
               <TextLineSkeleton type="h6" className="w-1/3" />
             </div>
@@ -135,7 +139,12 @@ export function SecurityStoryEvidenceCard({
   const date = storyDate(item.publishedAt);
   const clamp: CSSProperties | undefined = textLines ? { WebkitLineClamp: textLines } : undefined;
   return (
-    <div id={id} tabIndex={id ? -1 : undefined} data-loading-item className={cn(CONTENT_CARD_FRAME_CLASS, className)}>
+    <div
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      data-loading-item
+      className={cn(CONTENT_CARD_FRAME_CLASS, 'bg-ods-card', className)}
+    >
       <div className={FRAME_CLASS}>
         <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'group/head')}>
           <SquareAvatar
