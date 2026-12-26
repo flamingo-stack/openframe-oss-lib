@@ -8,10 +8,11 @@ import { LoadingItems } from './loading-scope';
 import type { SearchResult } from './search-input';
 
 /** A result row's frame, read by the rows and by their loading state. */
-const SEARCH_RESULT_ROW_CLASS = 'flex min-h-10 items-center border-b border-ods-border px-3 last:border-b-0';
+const SEARCH_RESULT_ROW_CLASS =
+  'flex min-h-10 items-center border-b border-ods-border px-[var(--spacing-system-sf)] last:border-b-0';
 
 const defaultRenderResult = (result: SearchResult, isHighlighted: boolean) => (
-  <div className="flex w-full min-w-0 items-center gap-3">
+  <div className="flex w-full min-w-0 items-center gap-[var(--spacing-system-sf)]">
     {result.icon && <span className="flex-shrink-0 text-ods-text-secondary [&_svg]:size-4">{result.icon}</span>}
     <div className="min-w-0 flex-1">
       <div
@@ -30,7 +31,12 @@ const defaultRenderResult = (result: SearchResult, isHighlighted: boolean) => (
   </div>
 );
 
+/** The id of a row of the list `listId` names: the field points `aria-activedescendant` at the highlighted one. */
+export const searchResultRowId = (listId: string, index: number) => `${listId}-${index}`;
+
 interface SearchInputResultsProps {
+  /** The list's id: the field that owns it names it in `aria-controls`. */
+  listId: string;
   results: SearchResult[];
   /** The results by group label, when the host groups them. */
   groups: Map<string, SearchResult[]> | null;
@@ -45,6 +51,7 @@ interface SearchInputResultsProps {
 
 /** What `SearchInput` lists under itself: the results, grouped or not, their loading rows, or that there are none. */
 export function SearchInputResults({
+  listId,
   results,
   groups,
   isLoading,
@@ -70,13 +77,19 @@ export function SearchInputResults({
     );
   }
 
-  if (results.length === 0) return <div className="px-4 py-3 text-ods-text-secondary text-h6">{emptyText}</div>;
+  if (results.length === 0)
+    return (
+      <div className="px-[var(--spacing-system-mf)] py-[var(--spacing-system-sf)] text-ods-text-secondary text-h6">
+        {emptyText}
+      </div>
+    );
 
   const renderRow = (result: SearchResult, index: number) => {
     const isHighlighted = index === highlightedIndex;
     return (
       <div
         key={result.id}
+        id={searchResultRowId(listId, index)}
         data-loading-item
         role="option"
         aria-selected={isHighlighted}
@@ -98,7 +111,9 @@ export function SearchInputResults({
     let globalIndex = 0;
     return Array.from(groups.entries()).map(([groupLabel, groupResults]) => (
       <div key={groupLabel}>
-        <div className="bg-ods-bg px-4 py-2 font-semibold uppercase text-ods-text-secondary text-h6">{groupLabel}</div>
+        <div className="bg-ods-bg px-[var(--spacing-system-mf)] py-[var(--spacing-system-xsf)] font-semibold uppercase text-ods-text-secondary text-h6">
+          {groupLabel}
+        </div>
         {groupResults.map(result => {
           const idx = globalIndex++;
           return renderRow(result, idx);

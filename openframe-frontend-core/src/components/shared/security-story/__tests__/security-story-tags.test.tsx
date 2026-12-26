@@ -97,7 +97,7 @@ describe('the list filtered by tag', () => {
     setMockSearchParams(new URLSearchParams('tags=email-security,firewall&urgency=act-today&search=mail&page=2'));
     render(<SecurityStoriesView initialData={listOf({ tags: [EMAIL, FIREWALL] })} />);
     expect(screen.getAllByText('Email Security')[0]).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove Email Security' })[0]);
     expect(address()).toEqual({ tags: 'firewall', urgency: 'act-today', search: 'mail' });
   });
 
@@ -105,7 +105,7 @@ describe('the list filtered by tag', () => {
     setMockSearchParams(new URLSearchParams('tags=no-such-tag&urgency=act-today&search=mail'));
     render(<SecurityStoriesView initialData={listOf({ data: [], count: 0, urgencyCounts: {}, tags: [] })} />);
     expect(screen.getAllByText('no-such-tag')[0]).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove no-such-tag' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show every story' }));
     expect(String(mockReplace.mock.calls[0][0])).not.toContain('?');
   });
@@ -115,8 +115,12 @@ describe('the search bar', () => {
   const bar = () => screen.getByRole('textbox');
   const type = (value: string) => fireEvent.change(bar(), { target: { value } });
   const suggest = (...titles: string[]) =>
-    fetchMock.mockImplementation(async () =>
-      Response.json(listOf({ data: titles.map((title, i) => ({ ...STORY, id: `s${i}`, slug: `story-${i}`, title })) })),
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        Response.json(
+          listOf({ data: titles.map((title, i) => ({ ...STORY, id: `s${i}`, slug: `story-${i}`, title })) }),
+        ),
+      ),
     );
 
   it('shows once there are two stories to choose between, and stays while a search finds none', () => {

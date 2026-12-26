@@ -27,9 +27,13 @@ export function useSearchCollapse({
     flushSync(() => setHasFocus(true));
     inputRef.current?.focus();
   };
+  /** False where the magnifier is not drawn (a wide page, which always shows the field): the bar stays as it was. */
   const collapse = () => {
     flushSync(() => setHasFocus(false));
     triggerRef.current?.focus();
+    if (triggerRef.current && document.activeElement === triggerRef.current) return true;
+    setHasFocus(true);
+    return false;
   };
 
   return {
@@ -37,11 +41,7 @@ export function useSearchCollapse({
     triggerRef,
     expand,
     /** Closes an empty bar; false when it stays as it is. */
-    collapseIfEmpty: () => {
-      if (!collapsible || holdsSomething) return false;
-      collapse();
-      return true;
-    },
+    collapseIfEmpty: () => collapsible && !holdsSomething && collapse(),
     /** For the element around the bar and everything it opens. */
     focusProps: collapsible
       ? {

@@ -8,6 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -22,7 +23,7 @@ import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-c
 import { Button } from './button';
 import { HiddenTagsPopup } from './hidden-tags-popup';
 import { leftUnderBadge } from './left-under-badge';
-import { SearchInputResults } from './search-input-results';
+import { SearchInputResults, searchResultRowId } from './search-input-results';
 import { Tag } from './tag';
 import { useSearchCollapse } from './use-search-collapse';
 
@@ -311,6 +312,7 @@ export function SearchInput({
   const meetsMinQuery = debouncedValue.length >= minQueryLength;
   const autoShow = meetsMinQuery;
   const dropdownVisible = !disabled && !collapsed && (showDropdownProp ?? (isOpen && autoShow));
+  const listId = useId();
 
   // ---- Reset highlight when results change ----
   // Adjusted while rendering, not from an effect: the highlight is drawn from
@@ -497,6 +499,14 @@ export function SearchInput({
                   setShowHiddenTags(false);
                 }}
                 placeholder={currentPlaceholder}
+                // The results under the field, and the one the arrow keys are on (a textbox owns `aria-activedescendant`).
+                aria-autocomplete={showDropdownProp === false ? undefined : 'list'}
+                aria-controls={dropdownVisible && !isLoading ? listId : undefined}
+                aria-activedescendant={
+                  dropdownVisible && !isLoading && highlightedIndex >= 0
+                    ? searchResultRowId(listId, highlightedIndex)
+                    : undefined
+                }
                 className={innerInputStyles}
               />
             </div>
@@ -554,8 +564,9 @@ export function SearchInput({
             <ScrollAreaPrimitive.Viewport className="max-h-[320px] min-h-0 w-full [&>div]:!block">
               {/* A listbox owns options only: while the results are read the box is the loading region's (a status
                   and hidden rows), with no listbox role around it. */}
-              <div role={isLoading ? undefined : 'listbox'}>
+              <div id={listId} role={isLoading ? undefined : 'listbox'}>
                 <SearchInputResults
+                  listId={listId}
                   results={flatResults}
                   groups={groups}
                   isLoading={isLoading}

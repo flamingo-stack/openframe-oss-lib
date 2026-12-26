@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LoadingScope } from '../loading-scope';
 import { type FilterChipData, SearchInput, type SearchInputProps } from '../search-input';
 
@@ -60,6 +60,23 @@ describe('a collapsible search bar', () => {
     fireEvent.click(magnifier() as HTMLElement);
     fireEvent.keyDown(field(), { key: 'Escape' });
     expect(magnifier()).toHaveFocus();
+  });
+
+  it('leaves Escape to what it is in where the field always shows', () => {
+    const closes = vi.fn();
+    render(
+      <div onKeyDown={closes}>
+        <Bar />
+      </div>,
+    );
+    fireEvent.click(magnifier() as HTMLElement);
+    // On a wide page the magnifier is not drawn, so it cannot take the focus.
+    const focus = vi.spyOn(HTMLButtonElement.prototype, 'focus').mockImplementation(() => undefined);
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    focus.mockRestore();
+    expect(closes).toHaveBeenCalledTimes(1);
+    expect(field()).toHaveFocus();
+    expect(magnifier()).not.toBeInTheDocument();
   });
 
   it('is open from the start while a filter is on, and closes once it is taken off elsewhere', () => {
