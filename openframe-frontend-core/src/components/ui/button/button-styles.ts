@@ -52,11 +52,13 @@ export const buttonSurfaceClasses = {
   // States, from the element's attributes: `data-state="active"` holds the accent (a filter trigger with filters
   // applied). `data-tone="neutral"` takes the primary text on hover instead of the accent (a secondary text action:
   // "Select all", "Mark all read"); `data-tone="primary"` sits in the primary text and takes the accent on hover (a
-  // value that opens something: an info row's link, a breadcrumb).
+  // value that opens something: an info row's link, a breadcrumb). `data-tone="accent"` sits in the accent, underlined
+  // on hover and faded while pressed (`MingoLink`, whose surface makes the accent Mingo's own colour).
   link: [
     'bg-transparent text-ods-text-secondary hover:bg-transparent hover:text-ods-accent active:bg-transparent active:text-ods-accent-active disabled:bg-transparent disabled:text-ods-text-disabled aria-disabled:bg-transparent aria-disabled:text-ods-text-disabled',
     'data-[tone=neutral]:hover:text-ods-text-primary',
     'data-[tone=primary]:text-ods-text-primary data-[tone=primary]:hover:text-ods-accent',
+    'data-[tone=accent]:text-ods-accent data-[tone=accent]:underline-offset-4 data-[tone=accent]:hover:text-ods-accent data-[tone=accent]:hover:underline data-[tone=accent]:active:text-ods-accent data-[tone=accent]:active:opacity-80',
     'data-[state=active]:text-ods-accent data-[state=active]:hover:text-ods-accent data-[tone=neutral]:data-[state=active]:hover:text-ods-accent',
   ].join(' '),
   // A bare glyph control with no surface (a composer's send / add-context, a copy, a close, a field's clear): the

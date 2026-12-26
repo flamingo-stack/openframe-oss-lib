@@ -93,6 +93,7 @@ export * from '../layout/back-button';
 export * from '../layout/list-page-layout';
 export * from '../layout/page-container';
 export * from '../layout/page-heading';
+export * from '../layout/page-title-header';
 export * from '../layout/page-section';
 export * from '../layout/page-layout';
 export * from '../layout/article-detail-layout';
