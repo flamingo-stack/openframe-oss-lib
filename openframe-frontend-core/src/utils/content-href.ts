@@ -58,7 +58,7 @@ export type ComposeContentUrl = (input: ComposeContentUrlInput) => ComposedConte
 
 /** The last segment of a detail page's address (`https://hub/releases/my-release` → `my-release`): the record's slug.
  *  Null for an address of one segment or none (a list page), and for a malformed one. */
-function detailSlugOf(url: string): string | null {
+export function detailSlugOf(url: string): string | null {
   try {
     // Resolve against a dummy base so relative inputs parse too.
     const segments = new URL(url, 'https://_.local').pathname.split('/').filter(Boolean);

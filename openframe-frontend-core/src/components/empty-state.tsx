@@ -2,6 +2,7 @@
 
 import { Search, FileText, Package } from 'lucide-react';
 import { useRouter } from '../embed-shims/next-navigation';
+import { TAG_FILTER_PARAM } from '../utils/tag-filter-url';
 import { Button } from './ui/button';
 
 export interface EmptyStateProps {
@@ -114,7 +115,7 @@ export function EmptyState({
         if (currentPath.includes('/blog') || currentPath.includes('/case-studies')) {
           return {
             text: 'Reset Filters',
-            action: () => resetParams(['search', 'page', 'category', 'tags']),
+            action: () => resetParams(['search', 'page', 'category', TAG_FILTER_PARAM]),
           };
         } else if (currentPath.includes('/profile')) {
           return {

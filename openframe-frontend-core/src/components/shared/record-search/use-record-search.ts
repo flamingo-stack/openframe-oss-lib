@@ -45,6 +45,7 @@ import { useDebounce } from '../../../hooks/ui/use-debounce';
 import type { ComposeContentUrl } from '../../../utils/content-href';
 import { contentFetch } from '../../../utils/embed-content-fetch';
 import { ASK_AI_OPEN_WITH_REF_EVENT } from '../../chat/utils/ask-ai-events';
+import { isModifierClick } from '../../chat/utils/chat-nav-resolution';
 import { executeNavigationImperative, executeNewTabNavigation } from '../../chat/utils/execute-navigation';
 import type { SearchResult } from '../../ui/search-input';
 import { mapRecordSearchResults } from './map-record-search-results';
@@ -243,13 +244,7 @@ export function useRecordSearch(config: UseRecordSearchConfig) {
       // natively on cmd-click. Honor it explicitly here for parity with
       // the anchor-based surfaces (cards, chips, related-content). Plain
       // Enter from the keyboard passes `modifiers === undefined`.
-      const wantsNewTab =
-        modifiers &&
-        (modifiers.metaKey ||
-          modifiers.ctrlKey ||
-          modifiers.shiftKey ||
-          modifiers.altKey ||
-          (typeof modifiers.button === 'number' && modifiers.button !== 0));
+      const wantsNewTab = isModifierClick({ button: 0, ...modifiers });
       switch (action.kind) {
         case 'navigate-same-tab':
         case 'navigate-new-tab': {
