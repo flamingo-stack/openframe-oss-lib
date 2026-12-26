@@ -211,6 +211,8 @@ export interface SecurityStoryListResponse {
   urgencyCounts?: Partial<Record<SecurityStoryUrgency, number>>;
   /** The tags the list was asked for, with their names; one the host does not know is left out. */
   tags?: TagAssoc[];
+  /** The words searched in place of the ones asked for, which no story holds (a misspelled name). */
+  searchedFor?: string;
 }
 
 /**

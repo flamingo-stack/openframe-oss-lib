@@ -4,7 +4,7 @@ import { type FocusEvent, type RefObject, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 /**
- * A search bar that shows only its magnifier until it is used (`SearchInput`'s `collapsible`). It is open while focus
+ * Whether a search bar that collapses (`SearchInput`'s `collapsible`) shows only its magnifier. It is open while focus
  * is in it or while it holds something, so a filter that is on is never hidden, and it closes by itself when focus
  * leaves it empty. The keyboard keeps its place: opening moves focus to the field, Escape back to the magnifier.
  */

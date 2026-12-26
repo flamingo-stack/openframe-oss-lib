@@ -2,9 +2,15 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockReplace, setMockSearchParams } from '../../../../../vitest.setup';
 import type { SecurityStoryListResponse } from '../../../../types/security-story';
+import { executeNavigationImperative } from '../../../chat/utils/execute-navigation';
 import { SecurityStoriesView } from '../security-stories-view';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
 import { STORY } from './fixtures';
+
+vi.mock('../../../chat/utils/execute-navigation', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  executeNavigationImperative: vi.fn(),
+}));
 
 const EMAIL = { tag_id: 1, name: 'Email Security', slug: 'email-security' };
 const FIREWALL = { tag_id: 2, name: 'Firewall', slug: 'firewall' };
@@ -107,63 +113,79 @@ describe('the list filtered by tag', () => {
 
 describe('the search bar', () => {
   const bar = () => screen.getByRole('textbox');
-  const magnifier = () => screen.queryByRole('button', { name: 'Search stories or pick a tag' });
-  const offer = (...tags: unknown[]) => fetchMock.mockImplementation(async () => Response.json({ data: tags }));
+  const type = (value: string) => fireEvent.change(bar(), { target: { value } });
+  const suggest = (...titles: string[]) =>
+    fetchMock.mockImplementation(async () =>
+      Response.json(listOf({ data: titles.map((title, i) => ({ ...STORY, id: `s${i}`, slug: `story-${i}`, title })) })),
+    );
 
   it('shows once there are two stories to choose between, and stays while a search finds none', () => {
     const { unmount } = render(<SecurityStoriesView initialData={listOf()} />);
-    expect(magnifier()).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     unmount();
     setMockSearchParams(new URLSearchParams('search=nothing'));
     render(<SecurityStoriesView initialData={listOf({ data: [], count: 0, urgencyCounts: {} })} />);
     expect(bar()).toHaveValue('nothing');
   });
 
-  it('is its magnifier until the reader uses it', () => {
+  it('says how many stories the list holds', () => {
     render(<SecurityStoriesView initialData={TWO} />);
-    expect(magnifier()).toBeInTheDocument();
+    expect(screen.getByText('2 stories', { selector: 'p' })).toBeInTheDocument();
   });
 
-  it('searches the words on Enter, from page 1, keeping the other filters, and clears them with the text', async () => {
-    offer();
+  it('offers nothing until two letters are typed', async () => {
+    suggest('Attackers use NemesIIS');
+    render(<SecurityStoriesView initialData={TWO} />);
+    fireEvent.focus(bar());
+    fireEvent.click(bar());
+    type('n');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("suggests the stories the list itself would find, and opens the one picked at the host's address", async () => {
+    suggest('Attackers use NemesIIS', 'Another story');
+    render(<SecurityStoriesView endpoint="/content/stories" basePath="/help/stories" initialData={TWO} />);
+    type('memensiis');
+    const options = await screen.findAllByRole('option');
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/content/stories?search=memensiis&pageSize=5');
+    expect(options.map(option => option.textContent)).toEqual(['Attackers use NemesIIS', 'Another story']);
+    fireEvent.click(options[1]);
+    expect(vi.mocked(executeNavigationImperative).mock.lastCall?.[0].href).toBe('/help/stories/story-1');
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('searches the list on Enter, from page 1, keeping the other filters, and clears the words with the text', () => {
     setMockSearchParams(new URLSearchParams('tags=firewall&page=3'));
     render(<SecurityStoriesView initialData={TWO} />);
-    fireEvent.change(bar(), { target: { value: ' printer server ' } });
+    type(' printer server ');
     expect(mockReplace).not.toHaveBeenCalled();
     fireEvent.keyDown(bar(), { key: 'Enter' });
     expect(address()).toEqual({ tags: 'firewall', search: 'printer server' });
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    fireEvent.change(bar(), { target: { value: '' } });
+    setMockSearchParams(new URLSearchParams('tags=firewall&search=printer+server'));
+    type('');
     expect(address()).toEqual({ tags: 'firewall' });
   });
 
-  it('asks the server for the words of its address', async () => {
+  it('asks the server for the words of its address, and suggests nothing for them', async () => {
     setMockSearchParams(new URLSearchParams('search=printer'));
     fetchMock.mockResolvedValue(Response.json(TWO));
     render(<SecurityStoriesView endpoint="/content/stories" />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await screen.findByText('2 stories', { selector: 'p' });
+    fireEvent.focus(bar());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     const asked = new URL(String(fetchMock.mock.calls[0][0]), 'https://x.test');
     expect([asked.pathname, asked.searchParams.get('search')]).toEqual(['/content/stories', 'printer']);
   });
 
-  it("offers the host's tags once the reader comes to it, less the chosen ones, and adds the one picked", async () => {
-    offer(EMAIL, FIREWALL);
-    setMockSearchParams(new URLSearchParams('tags=firewall&page=2'));
-    render(<SecurityStoriesView endpoint="/content/stories" initialData={{ ...TWO, tags: [FIREWALL] }} />);
-    expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.focus(bar());
-    const options = await screen.findAllByRole('option');
-    expect(String(fetchMock.mock.calls[0][0])).toBe('/content/stories/tags?search=');
-    expect(options).toHaveLength(1);
-    fireEvent.click(options[0]);
-    expect(address()).toEqual({ tags: 'firewall,email-security' });
-  });
-
-  it('asks for the tags the typed letters are in', async () => {
-    offer(EMAIL);
-    render(<SecurityStoriesView initialData={TWO} />);
-    fireEvent.click(magnifier() as HTMLElement);
-    fireEvent.change(bar(), { target: { value: 'ema' } });
-    await waitFor(() => expect(String(fetchMock.mock.lastCall?.[0])).toBe('/api/stories/tags?search=ema'));
+  it('says what it searched instead of a misspelled name', () => {
+    setMockSearchParams(new URLSearchParams('search=memensiis'));
+    render(<SecurityStoriesView initialData={listOf({ searchedFor: 'NemesIIS' })} />);
+    // Beside the count, and on a phone, where the open bar covers the count, over the list.
+    for (const said of ['1 story for NemesIIS.', 'Showing stories for NemesIIS.'])
+      expect(
+        screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === `${said} Nothing matches “memensiis”.`),
+      ).toBeInTheDocument();
   });
 });

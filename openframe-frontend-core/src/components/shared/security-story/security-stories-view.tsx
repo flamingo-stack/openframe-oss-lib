@@ -4,10 +4,10 @@
  * `<SecurityStoriesView>`: the Latest list of security stories, SELF-CONTAINED like `<ProductReleasesView>`. The host configures the
  * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
  * page is. The view reads its filters and page from the URL and asks the server for that page
- * (`?search=&urgency=&tags=&page=&pageSize=`: the server filters, counts and pages). It draws the search bar
- * (`SecurityStoriesSearch`: words, and tags from `<endpoint>/tags`) and the urgency cards as its filters (`UrgencyCards`:
- * what each label means and how many stories it holds), both shown once there are two stories to choose between, the
- * story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error
+ * (`?search=&urgency=&tags=&page=&pageSize=`: the server filters, counts and pages). It draws its toolbar (how many
+ * stories, and the search bar, `SecurityStoriesSearch`) and the urgency cards (`UrgencyCards`: what each label means and
+ * how many stories it holds), both shown once there are two stories to choose between, what was searched instead of
+ * misspelled words, the story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error
  * and loading states.
  *
  * SSR: pass `initialData` to hydrate the first page without a client round trip.
@@ -17,6 +17,7 @@ import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
 import { SECURITY_STORIES_PAGE_SIZE, type SecurityStoryListResponse } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
+import { countOf } from '../../../utils/count-of';
 import { pageCount, positiveInt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
@@ -28,6 +29,7 @@ import {
 import { TAG_FILTER_PARAM, tagSlugsFromUrl, tagSlugsToUrl } from '../../../utils/tag-filter-url';
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { LoadError } from '../../ui/error-state';
 import { UnifiedPagination } from '../../unified-pagination';
 import { UrgencyCards } from '../urgency/urgency-cards';
@@ -48,6 +50,12 @@ const DEFAULT_ENDPOINT = '/api/stories';
 const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
 const SEARCH_PARAM_KEY = 'search';
 const PAGE_PARAM_KEY = 'page';
+
+/** The list's toolbar: how many stories, and the search bar at its end, which on a phone opens over the whole row. */
+const TOOLBAR_CLASS = 'relative flex h-11 items-center justify-between gap-[var(--spacing-system-mf)] content-md:h-12';
+const NOTE_CLASS = 'min-w-0 text-ods-text-secondary text-h4';
+const TOOLBAR_SEARCH_CLASS =
+  'content-max-md:absolute content-max-md:inset-0 content-max-md:flex content-max-md:justify-end content-md:w-96 content-md:shrink-0';
 
 export interface SecurityStoriesViewProps {
   /** GET endpoint for the story list. Default `/api/stories`. */
@@ -95,6 +103,12 @@ export function SecurityStoriesView({
   const totalStories = data?.urgencyCounts ? urgencyTotal(data.urgencyCounts) : (data?.count ?? 0);
   const showFilter = isLoading || urgency !== null || narrowed || totalStories >= FILTER_MIN_STORIES;
 
+  const correction = data?.searchedFor && !isLoading && (
+    <>
+      for <span className="text-ods-text-primary">{data.searchedFor}</span>. Nothing matches “{search}”.
+    </>
+  );
+
   const writeParams = (edit: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
     edit(params);
@@ -122,15 +136,30 @@ export function SecurityStoriesView({
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-[var(--spacing-system-lf)]', className)}>
       {showFilter && (
-        <SecurityStoriesSearch
-          tagsEndpoint={`${endpoint}/tags`}
-          search={search}
-          onSearch={words => filterBy(SEARCH_PARAM_KEY, words)}
-          tags={tags}
-          tagNames={data?.tags}
-          onTagsChange={slugs => filterBy(TAG_FILTER_PARAM, tagSlugsToUrl(slugs))}
-          loading={isLoading}
-        />
+        <div className={TOOLBAR_CLASS}>
+          <p className={NOTE_CLASS}>
+            {isLoading ? (
+              <TextLineSkeleton type="h4" as="span" className="w-24" />
+            ) : (
+              <>
+                {countOf(data?.count ?? 0, 'story', 'stories')}
+                {/* On a phone the open bar covers this line: there it is said over the list. */}
+                {correction && <span className="content-max-md:hidden"> {correction}</span>}
+              </>
+            )}
+          </p>
+          <SecurityStoriesSearch
+            className={TOOLBAR_SEARCH_CLASS}
+            endpoint={endpoint}
+            basePath={basePath}
+            search={search}
+            onSearch={words => filterBy(SEARCH_PARAM_KEY, words)}
+            tags={tags}
+            tagNames={data?.tags}
+            onTagsChange={slugs => filterBy(TAG_FILTER_PARAM, tagSlugsToUrl(slugs))}
+            loading={isLoading}
+          />
+        </div>
       )}
       {/* The filter is THE urgency cards (what each label means, with its count): the chosen one again shows all. */}
       {showFilter && (
@@ -145,6 +174,7 @@ export function SecurityStoriesView({
         <LoadError message="Failed to load the stories." onRetry={reload} />
       ) : (
         <>
+          {correction && <p className={cn(NOTE_CLASS, 'content-md:hidden')}>Showing stories {correction}</p>}
           {/* ALWAYS a full page of room: the list is one height loading, loaded, filtered and empty. */}
           <div className="relative">
             <LoadingRegion label="Loading the stories" announce={isLoading}>

@@ -120,10 +120,10 @@ export interface SearchInputProps {
    */
   disabled?: boolean;
   /**
-   * Shows only the magnifier until the bar is used, at the bar's own height, so nothing around it moves. It opens on a
-   * click (or Enter) with the cursor in it, stays open while it holds text or a chip, and closes when focus leaves it
-   * empty or on Escape. Its loading state is the same box: closed, or open with the chips it was given. On a wide page
-   * where searching is the main task, leave it open: a magnifier alone is found less.
+   * On a phone, shows only the magnifier until the bar is used, at the bar's own height, so nothing around it moves. It
+   * opens on a tap with the cursor in it, stays open while it holds text or a chip, and closes when focus leaves it
+   * empty or on Escape. A wider page always shows the field: a magnifier alone is found less. For a bar that shares its
+   * row with something (a list's count, a title). Its loading state is the same box, closed or open.
    */
   collapsible?: boolean;
   /** Maximum visible filter chips. "auto" measures available width. Default "auto" */
@@ -146,11 +146,12 @@ const containerStyles = cn(
   'border-ods-border bg-ods-card has-[:focus]:border-ods-accent',
 );
 
-/** A `collapsible` bar grows to the right of its magnifier, which stays where it is. */
+/** A `collapsible` bar grows from its magnifier. */
 const COLLAPSIBLE_CLASS =
   'relative transition-[width,color,background-color,border-color] duration-200 motion-reduce:transition-none';
-/** Closed: a square of the bar's own height. */
-const COLLAPSED_CLASS = 'w-11 cursor-pointer content-md:w-12';
+/** Closed, on a phone alone: a square of the bar's own height, with what it holds left out. */
+const COLLAPSED_CLASS = 'content-max-md:w-11 content-max-md:cursor-pointer';
+const COLLAPSED_CONTENT_CLASS = 'content-max-md:hidden';
 
 const innerInputStyles = cn(
   'min-w-[60px] flex-1 border-none bg-transparent outline-none',
@@ -411,7 +412,8 @@ export function SearchInput({
             className={cn(
               containerStyles,
               collapsible && COLLAPSIBLE_CLASS,
-              collapsed ? COLLAPSED_CLASS : 'w-full',
+              'w-full',
+              collapsed && COLLAPSED_CLASS,
               disabled
                 ? 'cursor-not-allowed opacity-60'
                 : 'hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active',
@@ -431,7 +433,7 @@ export function SearchInput({
                 variant="glyph"
                 size="wrap"
                 type="button"
-                className="absolute inset-0 h-full w-full rounded-[5px]"
+                className="absolute inset-0 h-full w-full rounded-[5px] content-md:hidden"
                 aria-label={placeholder}
                 aria-expanded={false}
                 disabled={disabled}
@@ -445,7 +447,10 @@ export function SearchInput({
             {/* Middle zone: chips + input — overflow hidden, single line */}
             <div
               ref={middleRef}
-              className={cn('flex min-w-0 flex-1 items-center gap-2 overflow-hidden', collapsed && 'hidden')}
+              className={cn(
+                'flex min-w-0 flex-1 items-center gap-2 overflow-hidden',
+                collapsed && COLLAPSED_CONTENT_CLASS,
+              )}
             >
               {/* Visible filter chips */}
               {visibleChips.map(chip => (
@@ -497,7 +502,7 @@ export function SearchInput({
             </div>
 
             {/* End adornment / Clear — pinned right, shrink-0 */}
-            <div className={cn('ml-auto flex shrink-0 items-center gap-1', collapsed && 'hidden')}>
+            <div className={cn('ml-auto flex shrink-0 items-center gap-1', collapsed && COLLAPSED_CONTENT_CLASS)}>
               {hasValue && !disabled && (
                 <Button
                   variant="transparent"
@@ -545,7 +550,8 @@ export function SearchInput({
           }}
         >
           <ScrollAreaPrimitive.Root className="flex min-h-0 flex-col overflow-hidden">
-            <ScrollAreaPrimitive.Viewport className="max-h-[320px] min-h-0 w-full">
+            {/* Radix lays its content out as a table, as wide as the longest row: as a block, a long title is cut with "…". */}
+            <ScrollAreaPrimitive.Viewport className="max-h-[320px] min-h-0 w-full [&>div]:!block">
               {/* A listbox owns options only: while the results are read the box is the loading region's (a status
                   and hidden rows), with no listbox role around it. */}
               <div role={isLoading ? undefined : 'listbox'}>
