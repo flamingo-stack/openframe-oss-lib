@@ -1,6 +1,7 @@
 package com.openframe.data.pinot.repository;
 
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditActorType;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.pinot.model.AuditEventColumn;
 import com.openframe.data.pinot.model.AuditEventProjection;
@@ -25,6 +26,7 @@ import java.util.function.Function;
 import static com.openframe.data.pinot.repository.PinotQueryBuilder.haveWordsStartingWith;
 import static com.openframe.data.pinot.repository.PinotQueryBuilder.isEqual;
 import static com.openframe.data.pinot.repository.PinotQueryBuilder.isIn;
+import static com.openframe.data.pinot.repository.PinotQueryBuilder.isNotIn;
 import static com.openframe.data.pinot.repository.PinotQueryBuilder.isNull;
 import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
@@ -61,8 +63,12 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
             DEVICE_NAME, TARGET_TYPE, TARGET_ID, TARGET_NAME, REMOTE_SESSION_ID};
     private static final String[] DETAIL_COLUMNS = {"schemaVersion", "actorRoles", "userAgent", "sessionId",
             "tenantId", DETAILS, "changes"};
-    private static final List<String> SEARCHED_NAME_COLUMNS =
-            List.of(ACTOR_NAME, ACTOR_EMAIL, ON_BEHALF_OF_NAME, APPROVER_NAME, TARGET_NAME);
+    private static final List<String> SEARCHED_PERSON_COLUMNS =
+            List.of(ACTOR_NAME, ACTOR_EMAIL, ON_BEHALF_OF_NAME, APPROVER_NAME);
+    private static final List<String> CHATTING =
+            List.of(AuditAction.AI_DIALOG_CREATE.getName(), AuditAction.AI_MESSAGE_CREATE.getName());
+    private static final String NOT_WRITTEN_TO_MINGO = "(" + isNotIn(ACTION, CHATTING)
+            + " OR " + isIn(ACTOR_TYPE, List.of(AuditActorType.END_USER.name())) + ")";
     private static final List<String> FAILED_OR_REFUSED =
             List.of(AuditOutcome.FAILURE.name(), AuditOutcome.REFUSED.name());
     private static final int MAX_GROUPS = 10000;
@@ -211,13 +217,21 @@ public class PinotClientAuditEventRepository extends AbstractPinotRepository imp
 
     private static List<String> searchConditions(AuditEventSearch search) {
         String text = search.getText();
-        List<String> conditions = new ArrayList<>(haveWordsStartingWith(SEARCHED_NAME_COLUMNS, text));
+        List<String> conditions = new ArrayList<>(haveWordsStartingWith(SEARCHED_PERSON_COLUMNS, text));
+        List<String> targetNameConditions = haveWordsStartingWith(List.of(TARGET_NAME), text);
+        conditions.addAll(search.isWithoutMingoChatTitles()
+                ? notWrittenToMingo(targetNameConditions)
+                : targetNameConditions);
         conditions.add(isEqual(ID, text));
         conditions.add(isEqual(CORRELATION_ID, text));
         if (!isEmpty(search.getDeviceIds())) {
             conditions.add(isIn(DEVICE_ID, search.getDeviceIds()));
         }
         return conditions;
+    }
+
+    private static List<String> notWrittenToMingo(List<String> conditions) {
+        return conditions.stream().map(condition -> "(" + condition + " AND " + NOT_WRITTEN_TO_MINGO + ")").toList();
     }
 
     private Function<Integer, AuditEventProjection> projectionMapper(ResultSet resultSet) {

@@ -64,6 +64,22 @@ class AuditEventQueryFilterFactoryTest {
         verify(mapper).toQueryFilter(criteria, "tenant-1", THREE_MONTHS_AGO, search);
     }
 
+    @Test
+    void create_searchWithoutMingoChatTitles_passesItOn() {
+        // setup
+        AuditEventFilterCriteria criteria =
+                AuditEventFilterCriteria.builder().search("simon").withoutMingoChatTitles(true).build();
+        AuditEventSearch search =
+                AuditEventSearch.builder().text("simon").deviceIds(List.of()).withoutMingoChatTitles(true).build();
+        when(machineRepository.findMachineIdsByName("tenant-1", "simon")).thenReturn(List.of());
+
+        // execution
+        create(criteria);
+
+        // verifications
+        verify(mapper).toQueryFilter(criteria, "tenant-1", THREE_MONTHS_AGO, search);
+    }
+
     private AuditEventSearch searchMatchingNames(String text) {
         when(machineRepository.findMachineIdsByName("tenant-1", text)).thenReturn(List.of("device-1"));
         return AuditEventSearch.builder().text(text).deviceIds(List.of("device-1")).build();

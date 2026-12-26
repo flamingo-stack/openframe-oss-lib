@@ -225,7 +225,7 @@ public class PinotQueryBuilder {
 
     public PinotQueryBuilder whereNotIn(String field, List<String> values) {
         validateFieldName(field);
-        return where(field + SQL_NOT_IN + listOf(values));
+        return where(isNotIn(field, values));
     }
 
     public PinotQueryBuilder whereNull(String field) {
@@ -278,6 +278,10 @@ public class PinotQueryBuilder {
 
     public static String isIn(String field, List<String> values) {
         return IN_CONDITION.formatted(field, listOf(values));
+    }
+
+    public static String isNotIn(String field, List<String> values) {
+        return field + SQL_NOT_IN + listOf(values);
     }
 
     public static String isNull(String field) {

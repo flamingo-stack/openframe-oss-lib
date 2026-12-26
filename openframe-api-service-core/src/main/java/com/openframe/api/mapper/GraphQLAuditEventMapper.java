@@ -36,6 +36,7 @@ public abstract class GraphQLAuditEventMapper {
     @Mapping(target = "rootEventId", source = "filter.rootEventId", qualifiedByName = "eventId")
     @Mapping(target = "remoteSessionIds", source = "filter.remoteSessionIds", qualifiedByName = "idsOfAnyType")
     @Mapping(target = "search", source = "search")
+    @Mapping(target = "withoutMingoChatTitles", ignore = true)
     public abstract AuditEventFilterCriteria toFilterCriteria(AuditEventFilterInput filter, String search);
 
     public GenericConnection<GenericEdge<AuditEventSummary>> toConnection(GenericQueryResult<AuditEventSummary> result) {

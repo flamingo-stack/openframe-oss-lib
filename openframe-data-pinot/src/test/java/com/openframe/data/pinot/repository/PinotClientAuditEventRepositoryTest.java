@@ -149,6 +149,36 @@ class PinotClientAuditEventRepositoryTest {
     }
 
     @Test
+    void findEvents_searchWithoutMingoChatTitles_skipsWhatTechniciansWroteToMingo() {
+        // setup
+        AuditEventSearch search =
+                AuditEventSearch.builder().text("simon").deviceIds(List.of()).withoutMingoChatTitles(true).build();
+        AuditEventQueryFilter filter = filter().search(search).build();
+
+        // execution
+        findEvents(filter);
+
+        // verifications
+        assertThat(executedQuery())
+                .contains("((TEXT_MATCH(targetNameWords, 'simon*') AND targetName IS NOT NULL)"
+                        + " AND (action NOT IN ('ai.dialog.create', 'ai.message.create')"
+                        + " OR (actorType IN ('END_USER') AND actorType IS NOT NULL)))")
+                .contains(" OR (TEXT_MATCH(actorEmailWords, 'simon*') AND actorEmail IS NOT NULL) OR ");
+    }
+
+    @Test
+    void findEvents_searchWithChatTitles_findsChatsByTheirTitle() {
+        // setup
+        AuditEventQueryFilter filter = filter().search(search("simon")).build();
+
+        // execution
+        findEvents(filter);
+
+        // verifications
+        assertThat(executedQuery()).contains("targetNameWords").doesNotContain("ai.message.create");
+    }
+
+    @Test
     void findEvents_rolesWithoutAValue_readAsNoRoles() {
         answer();
         when(resultSet.getRowCount()).thenReturn(1);

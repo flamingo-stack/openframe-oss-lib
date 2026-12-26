@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class AuditEventFilterCriteria {
     Instant occurredFrom;
     Instant occurredTo;
@@ -28,4 +28,15 @@ public class AuditEventFilterCriteria {
     List<String> remoteSessionIds;
     boolean topLevelOnly;
     String search;
+    /**
+     * When true, {@link #search} leaves out what technicians wrote to Mingo in chats that only have the searched
+     * name in their title.
+     * <p>
+     * Every message of a chat is an audit event that carries the chat's title. After a few chats titled
+     * "Simon Achebe Sign-In", a search for Simon returns mostly those messages and not what Simon did.
+     * <p>
+     * Still found: messages Simon wrote himself, messages of end users to Fae, and other actions on a chat, such as
+     * archiving it.
+     */
+    boolean withoutMingoChatTitles;
 }
