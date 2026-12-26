@@ -13,7 +13,7 @@ import { SECURITY_STORY_KIND_ICON } from './security-story-icon';
  * Where a cover is drawn:
  * - `page`: the story page's 21:9 band (a block in the flow, its largest paint);
  * - `card`, `stage`, `story`: a SQUARE place (a cover is drawn square) at the top of a list's card (72px), on the home
- *   stage's card (150px) and beside a story page's title (up to 320px, narrower where its column is).
+ *   stage's card (150px, a list card's 72px where that card is narrow) and beside a story page's title (up to 320px, narrower where its column is).
  * None ever sits under text, and on a card it adds no height (it sits beside the title's reserved lines).
  */
 export type SecurityStoryCoverVariant = 'page' | 'card' | 'stage' | 'story';
@@ -23,7 +23,12 @@ const COVER_PLACE: Record<SecurityStoryCoverVariant, { box: string; sizes: strin
   // `lead`: the page's main picture and its largest paint, fetched first unless the caller says otherwise.
   page: { box: 'aspect-[21/9] w-full', sizes: IMAGE_SLOT.hero, corners: 'rounded-2xl', lead: true },
   story: { box: 'aspect-square w-full max-w-[320px]', sizes: IMAGE_SLOT.panel, corners: 'rounded-2xl', lead: true },
-  stage: { box: 'h-[150px] w-[150px] shrink-0', sizes: fixedImageSlot('preview'), corners: 'rounded-md', lead: false },
+  stage: {
+    box: 'h-[72px] w-[72px] shrink-0 @[720px]:h-[150px] @[720px]:w-[150px]',
+    sizes: fixedImageSlot('preview'),
+    corners: 'rounded-md',
+    lead: false,
+  },
   card: { box: 'h-[72px] w-[72px] shrink-0', sizes: fixedImageSlot('mark'), corners: 'rounded-md', lead: false },
 };
 

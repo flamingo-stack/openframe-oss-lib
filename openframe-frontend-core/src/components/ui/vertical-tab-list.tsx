@@ -1,7 +1,6 @@
 'use client';
 
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
-import Link from '../../embed-shims/next-link';
 import { cn } from '../../utils/cn';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from './button';
@@ -10,9 +9,6 @@ import type { TabItem } from './tab-navigation';
 
 /** The line the rows hang on; a row's own accent line is drawn over it. */
 const LIST_CLASS = 'flex w-full flex-col border-l border-ods-border';
-/** Where the rows are tabs and links by width (`href` on the tabs): links under the content's lg step, tabs from it. */
-const LINKS_ONLY_CLASS = 'content-lg:hidden';
-const TABS_ONLY_CLASS = 'hidden content-lg:flex';
 /** The lines a row draws while its label is read, a sentence: three in a narrow column, one where the list is wide. */
 const NARROW_LABEL_LINES = 3;
 
@@ -27,6 +23,12 @@ const KEY_TARGET: Record<string, (index: number, count: number) => number> = {
   End: (_, count) => count - 1,
 };
 
+/** A list that opens its rows one after another by itself: how long each stays open, and whether that time is running. */
+export interface TabAutoAdvance {
+  durationMs: number;
+  playing: boolean;
+}
+
 export interface VerticalTabListProps {
   tabs: TabItem[];
   activeTab: string;
@@ -35,6 +37,8 @@ export interface VerticalTabListProps {
   label?: string;
   /** The id of the ONE panel the tabs change (`role="tabpanel"`, `aria-labelledby={verticalTabId(panelId, tab)}`). */
   panelId?: string;
+  /** The list plays by itself: the open row shows its time as a line filling along its foot. */
+  autoAdvance?: TabAutoAdvance;
   /** The tabs are still read: the list draws its own rows (also in a loading scope). */
   loading?: boolean;
   /** The rows drawn while loading. Default: as many as `tabs`. */
@@ -60,9 +64,6 @@ function RowContent({ tab }: { tab: TabItem }): ReactNode {
  *
  * One stop for the keyboard: Tab enters on the open row and leaves to the panel; the up and down arrows, Home and End
  * move between the rows and open the one they reach.
- *
- * With `href` on the tabs the same rows are links on a screen with no room for a panel beside them: both forms are in
- * the page and its width shows one, so nothing moves once the page is running.
  */
 export function VerticalTabList({
   tabs,
@@ -70,6 +71,7 @@ export function VerticalTabList({
   onTabChange,
   label,
   panelId,
+  autoAdvance,
   loading: loadingProp = false,
   skeletonCount,
   skeletonAvatar,
@@ -77,7 +79,6 @@ export function VerticalTabList({
 }: VerticalTabListProps) {
   const loading = useLoadingScope() || loadingProp;
   const list = useRef<HTMLDivElement>(null);
-  const links = tabs.length > 0 && tabs.every(tab => tab.href);
   // A list whose open tab is not one of its rows still needs a way in.
   const entry = tabs.some(tab => tab.id === activeTab) ? activeTab : tabs[0]?.id;
 
@@ -96,54 +97,47 @@ export function VerticalTabList({
       <VerticalTabListSkeleton count={skeletonCount ?? tabs.length} avatar={skeletonAvatar} className={className} />
     );
   return (
-    <>
-      {links && (
-        <nav aria-label={label} className={cn(LIST_CLASS, LINKS_ONLY_CLASS, className)}>
-          {tabs.map((tab, index) => (
-            <Link
-              key={tab.id}
-              href={tab.href ?? ''}
-
-              // The first row leads the list, as the open one does where there is a panel.
-              data-state={index === 0 ? 'active' : undefined}
-              className={BUTTON_KIND_CLASS.tabRow}
-            >
-              <RowContent tab={tab} />
-            </Link>
-          ))}
-        </nav>
-      )}
-      <div
-        ref={list}
-        role="tablist"
-        aria-orientation="vertical"
-        aria-label={label}
-        onKeyDown={onKeyDown}
-        className={cn(LIST_CLASS, links && TABS_ONLY_CLASS, className)}
-      >
-        {tabs.map(tab => {
-          const isActive = tab.id === activeTab;
-          return (
-            <Button
-              key={tab.id}
-              variant="tabRow"
-              type="button"
-              role="tab"
-              id={panelId && verticalTabId(panelId, tab.id)}
-              aria-selected={isActive}
-              aria-controls={panelId}
-              tabIndex={tab.id === entry ? 0 : -1}
-
-              data-state={isActive ? 'active' : undefined}
-              data-loading-item
-              onClick={() => onTabChange(tab.id)}
-            >
-              <RowContent tab={tab} />
-            </Button>
-          );
-        })}
-      </div>
-    </>
+    <div
+      ref={list}
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={cn(LIST_CLASS, className)}
+    >
+      {tabs.map(tab => {
+        const isActive = tab.id === activeTab;
+        return (
+          <Button
+            key={tab.id}
+            variant="tabRow"
+            type="button"
+            role="tab"
+            id={panelId && verticalTabId(panelId, tab.id)}
+            aria-selected={isActive}
+            aria-controls={panelId}
+            tabIndex={tab.id === entry ? 0 : -1}
+            data-state={isActive ? 'active' : undefined}
+            data-loading-item
+            onClick={() => onTabChange(tab.id)}
+          >
+            <RowContent tab={tab} />
+            {isActive && autoAdvance && (
+              // Runs and pauses with the clock that opens the next row. Nothing to show where nothing moves.
+              <span
+                aria-hidden="true"
+                data-testid="auto-advance"
+                className="absolute inset-x-0 bottom-0 h-0.5 origin-left animate-fill-x bg-ods-accent motion-reduce:hidden"
+                style={{
+                  animationDuration: `${autoAdvance.durationMs}ms`,
+                  animationPlayState: autoAdvance.playing ? 'running' : 'paused',
+                }}
+              />
+            )}
+          </Button>
+        );
+      })}
+    </div>
   );
 }
 

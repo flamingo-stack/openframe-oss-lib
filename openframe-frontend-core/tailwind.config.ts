@@ -554,6 +554,24 @@ const config: Config = {
           '0%, 100%': { opacity: '1' },
           '50%': { opacity: '0.25' },
         },
+        // The time a self-playing list gives its open row, as a line that fills (its duration is set by the caller).
+        'fill-x': {
+          from: { transform: 'scaleX(0)' },
+          to: { transform: 'scaleX(1)' },
+        },
+        // A deck's front card goes to the back: it drops away over the others, then stands in its slot behind them
+        // (`--deck-slot`, its resting transform).
+        'deck-leave': {
+          '0%': {
+            transform: 'none',
+            opacity: '1',
+            zIndex: '40',
+            animationTimingFunction: 'cubic-bezier(0.3, 0, 0.8, 0.15)',
+          },
+          '40%': { transform: 'translateY(24px)', opacity: '0', zIndex: '40' },
+          '41%': { transform: 'var(--deck-slot)', opacity: '0', zIndex: '0' },
+          '100%': { transform: 'var(--deck-slot)', opacity: '1', zIndex: '0' },
+        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
@@ -562,6 +580,8 @@ const config: Config = {
         'cursor-blink': 'cursor-blink 1s steps(1) infinite',
         'dot-pulse': 'dot-pulse 1.4s ease-in-out infinite',
         'live-pulse': 'live-pulse 1.6s ease-in-out infinite',
+        'fill-x': 'fill-x linear both',
+        'deck-leave': 'deck-leave 0.5s linear',
       },
     },
   },

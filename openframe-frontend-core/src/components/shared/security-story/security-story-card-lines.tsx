@@ -21,6 +21,7 @@ const LINES_CLASS = {
 const WIDE_LINES_CLASS = {
   1: '@[720px]:line-clamp-1 @[720px]:min-h-[1lh]',
   2: '@[720px]:line-clamp-2 @[720px]:min-h-[2lh]',
+  3: '@[720px]:line-clamp-3 @[720px]:min-h-[3lh]',
 } as const;
 
 /** How many lines a run takes, and how many where the card is wide (`wide`; the same when left out). */

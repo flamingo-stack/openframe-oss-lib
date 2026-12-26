@@ -65,7 +65,7 @@ export * from './navigation-menu';
 export * from './crossfade-panels';
 export * from './tab-content';
 export * from './tab-navigation';
-export { verticalTabId } from './vertical-tab-list';
+export { type TabAutoAdvance, verticalTabId } from './vertical-tab-list';
 // Feedback components
 export * from './alert';
 export * from './badge';

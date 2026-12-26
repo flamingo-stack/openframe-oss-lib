@@ -8,7 +8,7 @@
  *
  * Its `digest` size is the email's row (the recap): the urgency, the headline, one line of what it means and one line
  * of the fix. The list (`SecurityStoryCardList`) and the grid (`SecurityStoryGrid`) are in files of their own, and so is
- * the home stage's card (`SecurityStoryStageCard`), which offers two actions and so is not one link.
+ * the home stage's card (`SecurityStoryDeck`), which offers two actions and so is not one link.
  *
  * Every run of text holds a FIXED number of lines, whole in its tooltip, so a card is one height whatever its story
  * says. `loading` (or a page's loading scope) draws the same frame, rows and line boxes.

@@ -58,6 +58,8 @@ export interface UseScenarioPlayerResult {
   started: boolean;
   /** The visitor is holding it still (pressing on it, the keyboard inside it, or a resting mouse where asked). */
   held: boolean;
+  /** The clock is running: on screen, not held, motion allowed. What a line that shows the wait runs on. */
+  playing: boolean;
   /** Spread on the stage's outer element: how a visitor stops it (`useAutoplay`). */
   holdProps: AutoplayHoldProps;
   /** Jump to a step in the current scenario (a visitor's tap, a stepper button). */
@@ -156,5 +158,5 @@ export function useScenarioPlayer({
     [release],
   );
 
-  return { scenario, step, started: started || reducedMotion, held, holdProps, setStep, go, reducedMotion };
+  return { scenario, step, started: started || reducedMotion, held, playing, holdProps, setStep, go, reducedMotion };
 }

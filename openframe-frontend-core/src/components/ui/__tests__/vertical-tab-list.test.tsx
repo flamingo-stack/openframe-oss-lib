@@ -56,11 +56,27 @@ describe('TabNavigation, vertical', () => {
     expect(press('Home')).toBe('The first story');
   });
 
-  it('is also a list of links where the tabs have pages of their own', () => {
-    render(<Stage tabs={TABS.map(tab => ({ ...tab, href: `/stories/${tab.id}` }))} />);
-    const links = within(screen.getByRole('navigation', { name: 'Top stories' })).getAllByRole('link');
-    expect(links.map(link => link.getAttribute('href'))).toEqual(['/stories/a', '/stories/b', '/stories/c']);
-    expect(links[0]).toHaveAttribute('data-state', 'active');
+  it('shows the time of the open row alone, paused with the clock it follows', () => {
+    const { rerender } = render(
+      <TabNavigation
+        orientation="vertical"
+        tabs={TABS}
+        activeTab="b"
+        autoAdvance={{ durationMs: 12000, playing: true }}
+      />,
+    );
+    const line = () => within(opened()).getByTestId('auto-advance');
+    expect(screen.getAllByTestId('auto-advance')).toHaveLength(1);
+    expect(line()).toHaveStyle({ animationDuration: '12000ms', animationPlayState: 'running' });
+    rerender(
+      <TabNavigation
+        orientation="vertical"
+        tabs={TABS}
+        activeTab="b"
+        autoAdvance={{ durationMs: 12000, playing: false }}
+      />,
+    );
+    expect(line()).toHaveStyle({ animationPlayState: 'paused' });
   });
 
   it('offers nothing to press while its tabs are read', () => {

@@ -290,7 +290,7 @@ export const BUTTON_KIND_CLASS = {
   // A tab drawn as a row of a vertical list (`VerticalTabList`): its whole label from the left, wrapping; the open one
   // stands on the card's ground with the accent line over the list's own line.
   tabRow: [
-    'flex w-full shrink-0 items-center gap-[var(--spacing-system-sf)] border-l-2 border-transparent p-[var(--spacing-system-mf)] text-left',
+    'relative flex w-full shrink-0 items-center gap-[var(--spacing-system-sf)] border-l-2 border-transparent p-[var(--spacing-system-mf)] text-left',
     'bg-transparent text-ods-text-secondary text-h4 transition-colors duration-200',
     'hover:text-ods-text-primary data-[state=active]:border-ods-accent data-[state=active]:bg-ods-card data-[state=active]:text-ods-text-primary',
     'disabled:cursor-not-allowed disabled:text-ods-text-disabled',

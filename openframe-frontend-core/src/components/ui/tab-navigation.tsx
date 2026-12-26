@@ -21,7 +21,7 @@ import { BUTTON_KIND_CLASS, Button } from './button';
 import { LOADING_NOOP, LoadingItems, useLoadingScope } from './loading-scope';
 import { Tag } from './tag';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip';
-import { VerticalTabList } from './vertical-tab-list';
+import { type TabAutoAdvance, VerticalTabList } from './vertical-tab-list';
 
 export interface TabItem {
   id: string;
@@ -81,11 +81,6 @@ export interface TabItem {
    * they are the platform's accent.
    */
   accent?: string;
-  /**
-   * Vertical lists only: where the tab's content is a page of its own. Given on every tab, the rows are links below the
-   * content's lg step, where no panel fits beside the list, and tabs from it.
-   */
-  href?: string;
 }
 
 /**
@@ -153,6 +148,8 @@ interface TabNavigationProps {
   label?: string;
   /** Vertical: the id of the panel the tabs change; its `aria-labelledby` is `verticalTabId(panelId, activeTab)`. */
   panelId?: string;
+  /** Vertical: the list plays by itself (`useScenarioPlayer`); the open row shows its time as a filling line. */
+  autoAdvance?: TabAutoAdvance;
   /** Vertical: what stands in for each row's `avatar` while the tabs are read. */
   skeletonRowAvatar?: React.ReactNode;
 
@@ -744,6 +741,7 @@ function TabNavigationBody({
   orientation = 'horizontal',
   label,
   panelId,
+  autoAdvance,
   skeletonRowAvatar,
   children,
   searchParams,
@@ -919,6 +917,7 @@ function TabNavigationBody({
           onTabChange={handleTabChange}
           label={label}
           panelId={panelId}
+          autoAdvance={autoAdvance}
           loading={loading}
           skeletonCount={skeletonCount}
           skeletonAvatar={skeletonRowAvatar}

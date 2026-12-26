@@ -2,7 +2,7 @@
 
 export { SecurityStoryCard, type SecurityStoryCardProps, type SecurityStoryCardSize } from './security-story-card';
 export { SecurityStoryCardList, type SecurityStoryCardListProps } from './security-story-card-list';
-export { SecurityStoryStageCard, type SecurityStoryStageCardProps } from './security-story-stage-card';
+export { SecurityStoryDeck, type SecurityStoryDeckProps } from './security-story-deck';
 export { SecurityStoryGrid, type SecurityStoryGridProps } from './security-story-grid';
 export { SecurityStoriesView, type SecurityStoriesViewProps } from './security-stories-view';
 export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from './security-story-detail-page';
