@@ -16,11 +16,11 @@ export default defineConfig(({ mode }) => {
     // Canonical namespace: /content/api/* → ${HUB_ORIGIN}/api/* .
     [CONTENT_PREFIX]: { ...inject, rewrite },
     // Dev-only fallback for the ONE surface whose lib hook still hardcodes a bare /api
-    // path (the onboarding catalog's in-view doc-search). Forwarded as-is; drop once
+    // path (the onboarding catalog's in-view search). Forwarded as-is; drop once
     // the catalog's optional searchEndpoint seam lands. (The tickets fallback that
     // used to sit beside it is GONE — all six ticket endpoints now flow through
     // `runtime.endpoints` → /content, see content-runtime.ts.)
-    '/api/docs/search': inject,
+    '/api/search': inject,
   }
   // Mingo's chat loop (proxy/agent.mjs) answers its one route on the dev and preview servers alike.
   // Returns nothing: a function returned from configureServer is run by Vite as a post-hook.

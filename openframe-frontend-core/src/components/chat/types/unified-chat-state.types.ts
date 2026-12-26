@@ -198,7 +198,7 @@ export interface UnifiedSendMessageOptions {
    * Image attachments uploaded via `useChatAttachments` to ride alongside
    * the user message, as `file` parts of it.
    *
-   * The hub's chat (SSE): forwarded to the hub's `/api/docs/chat` endpoint.
+   * The hub's chat (SSE): forwarded to the hub's `/api/chat` endpoint.
    * An agent's chat (NATS): ignored (agent backend does not currently accept
    * image attachments — adapter will silently drop).
    */

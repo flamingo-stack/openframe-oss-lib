@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * `useDocSearch` — debounced RAG-search hook against `/api/docs/search`.
+ * `useRecordSearch` — debounced RAG-search hook against `/api/search`.
  *
  * Pure fetch + navigation glue. Embedders can mount this directly
- * (any host with a reverse-proxy that exposes `/api/docs/search` will
- * work). Hub callers wire it into the lib `<DocSearchBar>` for the
+ * (any host with a reverse-proxy that exposes `/api/search` will
+ * work). Hub callers wire it into the lib `<RecordSearchBar>` for the
  * canonical typeahead dropdown.
  *
  * ## What moved from hub to lib
  *
- * Lifted from `multi-platform-hub/hooks/use-docs.ts:useDocSearch`. Two
+ * Lifted from `multi-platform-hub/hooks/use-docs.ts:useRecordSearch`. Two
  * hub-only concerns are now optional injection points instead of
  * direct imports:
  *
@@ -38,8 +38,8 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import type { DocSearchResult } from '../../../chat-protocol/doc-search';
-import { docSearchFieldsOf } from '../../../chat-protocol/message-decoder';
+import { recordSearchFieldsOf } from '../../../chat-protocol/message-decoder';
+import type { RecordSearchResult } from '../../../chat-protocol/record-search';
 import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { useDebounce } from '../../../hooks/ui/use-debounce';
 import type { ComposeContentUrl } from '../../../utils/content-href';
@@ -48,11 +48,11 @@ import { ASK_AI_OPEN_WITH_REF_EVENT } from '../../chat/utils/ask-ai-events';
 import { isModifierClick } from '../../chat/utils/chat-nav-resolution';
 import { executeNavigationImperative, executeNewTabNavigation } from '../../chat/utils/execute-navigation';
 import type { SearchResult } from '../../ui/search-input';
-import { mapDocSearchResults } from './map-doc-search-results';
+import { mapRecordSearchResults } from './map-record-search-results';
 import { resolveSearchResultAction } from './resolve-search-result-action';
 
-export interface UseDocSearchConfig {
-  /** Discriminator passed to `/api/docs/search?source=` (e.g.
+export interface UseRecordSearchConfig {
+  /** Discriminator passed to `/api/search?source=` (e.g.
    *  `'openframe'`). Embedders set it to whatever discriminator their
    *  reverse-proxy expects. */
   source: string;
@@ -63,7 +63,7 @@ export interface UseDocSearchConfig {
   baseRoute: string;
   /** Optional `RagTableConfig.id` list to narrow the search to specific
    *  tables (e.g. `['onboarding-guides']`). Forwarded to
-   *  `/api/docs/search?tableIds=…` which intersects with the source's
+   *  `/api/search?tableIds=…` which intersects with the source's
    *  standing set. */
   tableIds?: string[];
   /** Optional in-page swap callback. When the result's href is under
@@ -72,7 +72,7 @@ export interface UseDocSearchConfig {
    *  `<DocumentationSection>` wires this to
    *  `useDocNavigation().navigate(path)`. */
   onInPageSwap?: (path: string) => boolean;
-  /** Optional endpoint override. Defaults to `'/api/docs/search'`
+  /** Optional endpoint override. Defaults to `'/api/search'`
    *  (the hub's reverse-proxy route). Embedders with a different
    *  path can override. */
   searchEndpoint?: string;
@@ -102,23 +102,23 @@ function readString(source: Record<string, unknown>, key: string): string | unde
 }
 
 /**
- * Decode `/api/docs/search`'s `{ success, data }` envelope.
+ * Decode `/api/search`'s `{ success, data }` envelope.
  *
  * `Response.json()` is typed `any`, so the rows used to reach
- * `mapDocSearchResults` through an `as DocSearchResult[]` that asserted a
+ * `mapRecordSearchResults` through an `as RecordSearchResult[]` that asserted a
  * shape nothing had checked. `title` is the one that bites: a row with none
  * renders as a blank entry in the dropdown. Such rows are dropped; the rest of
  * the result set still lists.
  *
  * Returns null when the envelope itself is not a successful result set.
  */
-function toDocSearchResults(payload: unknown): DocSearchResult[] | null {
+function toRecordSearchResults(payload: unknown): RecordSearchResult[] | null {
   if (!isRecord(payload) || !payload.success || !isUnknownArray(payload.data)) return null;
 
-  const rows: DocSearchResult[] = [];
+  const rows: RecordSearchResult[] = [];
   for (const entry of payload.data) {
     if (!isRecord(entry)) continue;
-    const { sourceId, title, url } = docSearchFieldsOf(entry);
+    const { sourceId, title, url } = recordSearchFieldsOf(entry);
     if (!title) continue;
     rows.push({
       sourceId,
@@ -132,7 +132,7 @@ function toDocSearchResults(payload: unknown): DocSearchResult[] | null {
   return rows;
 }
 
-export function useDocSearch(config: UseDocSearchConfig) {
+export function useRecordSearch(config: UseRecordSearchConfig) {
   const { source, baseRoute, tableIds, onInPageSwap, searchEndpoint, composeContentUrl } = config;
   const tableIdsKey = tableIds && tableIds.length > 0 ? tableIds.join(',') : '';
 
@@ -142,7 +142,7 @@ export function useDocSearch(config: UseDocSearchConfig) {
   // Also used as the proxy-prefix fallback for `searchEndpoint`, matching
   // how tickets resolves `findTicketUrl`.
   const runtime = useChatRuntime();
-  const resolvedSearchEndpoint = searchEndpoint ?? runtime?.endpoints.docsSearchUrl ?? '/api/docs/search';
+  const resolvedSearchEndpoint = searchEndpoint ?? runtime?.endpoints.searchUrl ?? '/api/search';
   // Content-href seam, same prop → runtime → none chain. Threading it into
   // `resolveSearchResultAction` is what makes the dropdown obey the host's
   // route map; without it the row navigates to the RAG's canonical hub URL
@@ -196,11 +196,11 @@ export function useDocSearch(config: UseDocSearchConfig) {
           // carried `success: false` (or a non-array `data`) fell through
           // every branch, so the PREVIOUS query's matches stayed on screen
           // under the new query — the throw path already reset them.
-          const rows = toDocSearchResults(json);
-          setResults(rows ? mapDocSearchResults(rows) : NO_RESULTS);
+          const rows = toRecordSearchResults(json);
+          setResults(rows ? mapRecordSearchResults(rows) : NO_RESULTS);
         }
       } catch (error) {
-        console.error('Doc search error:', error);
+        console.error('Search error:', error);
         if (!cancelled) {
           setResults(NO_RESULTS);
         }

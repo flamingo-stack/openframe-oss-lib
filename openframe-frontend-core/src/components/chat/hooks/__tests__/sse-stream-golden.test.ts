@@ -48,8 +48,8 @@ const SOURCE = 'goldensrc';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -271,7 +271,7 @@ describe.skipIf(!WIRE)('the standard wire', () => {
     });
 
     const [first, second] = requests;
-    expect(first.url).toBe('/api/docs/chat');
+    expect(first.url).toBe('/api/chat');
     expect(first.body.id).toEqual(expect.stringMatching(/^chat-/));
     expect(Object.keys(first.body).sort()).toEqual(['id', 'messages']);
     expect(first.body.messages).toEqual([
@@ -339,7 +339,7 @@ describe.skipIf(!WIRE)('the approval round trip', () => {
     });
 
     const [, approval] = requests;
-    expect(approval.url).toBe('/api/docs/chat');
+    expect(approval.url).toBe('/api/chat');
     expect(approval.body).toEqual(APPROVAL_REQUEST_BODY);
 
     expect(result.current.messages).toHaveLength(countBefore);

@@ -700,7 +700,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 // =============================================================================
 
 /**
- * The message a row of `GET /api/docs/chat/history` draws, or null for a role the chat does not show. A user row the
+ * The message a row of `GET /api/chat/conversations/{id}/messages` draws, or null for a role the chat does not show. A user row the
  * chat never shows (the approval placeholder, the server's auto-continuation directive) is `hidden`, and a row with no
  * id is no message.
  */
@@ -727,11 +727,11 @@ export function messageOfStoredRow(row: unknown): ChatMessage | null {
 }
 
 // =============================================================================
-// `/api/docs/search`
+// `/api/search`
 // =============================================================================
 
 /** A search row's identity, title and address. */
-export function docSearchFieldsOf(row: Record<string, unknown>): {
+export function recordSearchFieldsOf(row: Record<string, unknown>): {
   sourceId: string | null;
   title: string;
   url: string | null;

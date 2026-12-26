@@ -1,5 +1,5 @@
 /**
- * Map RAG `/api/docs/search` wire results into the `<DocSearchBar>`
+ * Map RAG `/api/search` wire results into the `<RecordSearchBar>`
  * dropdown's row shape, collapsing entity-table rows into grouped
  * results so the dropdown lists ONE "Cap Table (12 records)" row
  * instead of 12 individual rows.
@@ -8,8 +8,8 @@
  * `resolveSearchResultAction`'s (the one record resolver).
  */
 
-import type { DocSearchResult } from '../../../chat-protocol/doc-search';
 import { parseRecordHref } from '../../../chat-protocol/record-link';
+import type { RecordSearchResult } from '../../../chat-protocol/record-search';
 import { recordCountLabel } from '../../../utils/source-grouping';
 import { defaultTableIdForDocumentType, getSourceLabel } from '../../../utils/source-icons';
 import type { SearchResult } from '../../ui/search-input';
@@ -28,15 +28,15 @@ const SEARCH_GROUP_TABLES = new Set([
 ]);
 
 /** A row's table, from its record URI. */
-function tableIdOf(doc: DocSearchResult): string | null {
+function tableIdOf(doc: RecordSearchResult): string | null {
   const record = parseRecordHref(doc.sourceId);
   return record ? defaultTableIdForDocumentType(record.type) : null;
 }
 
-export function mapDocSearchResults(docs: DocSearchResult[]): SearchResult[] {
-  const entityGroups = new Map<string, DocSearchResult[]>();
+export function mapRecordSearchResults(docs: RecordSearchResult[]): SearchResult[] {
+  const entityGroups = new Map<string, RecordSearchResult[]>();
   // Track insertion order: groups appear where the FIRST row of that table appeared in the response.
-  const order: Array<{ type: 'entity'; table: string } | { type: 'doc'; doc: DocSearchResult }> = [];
+  const order: Array<{ type: 'entity'; table: string } | { type: 'doc'; doc: RecordSearchResult }> = [];
 
   for (const doc of docs) {
     const table = tableIdOf(doc);

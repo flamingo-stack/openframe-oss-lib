@@ -30,9 +30,9 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: 'https://hub.test/api/docs/commands',
-    emptyStateUrl: 'https://hub.test/api/docs/empty-state',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: 'https://hub.test/api/chat/commands',
+    emptyStateUrl: 'https://hub.test/api/chat/empty-state',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',

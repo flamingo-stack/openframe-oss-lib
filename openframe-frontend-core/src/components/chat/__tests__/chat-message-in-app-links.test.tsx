@@ -48,7 +48,7 @@ const openExternal = vi.fn<(href: string) => void>();
 const windowOpen = vi.spyOn(window, 'open').mockImplementation(() => null);
 
 const runtime = {
-  endpoints: { chatStreamUrl: '/content/api/docs/chat' },
+  endpoints: { chatStreamUrl: '/content/api/chat' },
   navigation: {
     decideNewTab: ({ href }: { href: string }) =>
       decideNewTab({ currentSource: 'openframe', href, targetPlatform: null }),

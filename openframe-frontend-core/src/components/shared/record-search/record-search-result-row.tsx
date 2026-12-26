@@ -2,7 +2,7 @@
 
 /**
  * Single row in the `<SearchInput>` dropdown — the standard layout
- * used by every doc-search-backed surface (company-hub data-room
+ * used by every search surface (company-hub data-room
  * search bar, onboarding-guide catalog search, …). Single source of
  * truth for the row appearance so search dropdowns are visually
  * identical everywhere.
@@ -20,23 +20,23 @@ import { formatRelativePath } from './format-relative-path';
 
 /**
  * Minimal result shape this row renders. Compatible with any
- * doc-search hook whose result type exposes `{ title?, path?,
+ * search hook whose result type exposes `{ title?, path?,
  * metadata? }`. The two hub consumers (onboarding-guide catalog,
  * data-room sidebar) both satisfy this shape via their
- * `useDocSearch` hook result.
+ * `useRecordSearch` hook result.
  */
-export interface DocSearchResultRowEntry {
+export interface RecordSearchResultRowEntry {
   title?: string;
   path?: string;
   metadata?: Record<string, unknown>;
 }
 
-export interface DocSearchResultRowProps {
-  result: DocSearchResultRowEntry;
+export interface RecordSearchResultRowProps {
+  result: RecordSearchResultRowEntry;
   isHighlighted: boolean;
 }
 
-export function DocSearchResultRow({ result, isHighlighted }: DocSearchResultRowProps) {
+export function RecordSearchResultRow({ result, isHighlighted }: RecordSearchResultRowProps) {
   const docType = parseRecordHref(result.metadata?.sourceId)?.type;
   const { Icon: SourceIcon, label: iconLabel } = resolveSourceIcon({
     sourceRepo: docType ? defaultTableIdForDocumentType(docType) : null,
