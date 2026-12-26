@@ -3,7 +3,7 @@
 import type { SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
-import { typographyClass } from '../../ui/typography';
+import { Span } from '../../ui/typography';
 import { UrgencyBadge } from '../urgency/urgency-badge';
 import { storyCardDate, storyDate } from './security-story-figures';
 import { SecurityStoryKindTile } from './security-story-kind-tile';
@@ -49,14 +49,14 @@ export function SecurityStoryCardMeta({
       </span>
       {story.firstReportedAt && (
         // The server and the reader may stand in different years for a moment on New Year's Eve: the server's words stay.
-        <time
-          dateTime={story.firstReportedAt}
+        <Span
+          tone="secondary"
           title={storyDate(story.firstReportedAt) ?? undefined}
           suppressHydrationWarning
-          className={cn(PART_CLASS, 'whitespace-nowrap', typographyClass('h6', 'secondary'))}
+          className={cn(PART_CLASS, 'whitespace-nowrap')}
         >
           {storyCardDate(story.firstReportedAt)}
-        </time>
+        </Span>
       )}
     </div>
   );

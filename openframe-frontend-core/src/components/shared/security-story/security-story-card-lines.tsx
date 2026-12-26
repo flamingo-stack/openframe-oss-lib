@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../../../utils/cn';
 import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
-import { Span, typographyClass } from '../../ui/typography';
+import { P, Span } from '../../ui/typography';
 
 /**
  * A run of a story card's text in a FIXED number of lines, so a card is one height whatever its story says: the class
@@ -67,14 +67,14 @@ function StoryLine({
   lines: StoryLines;
 }): ReactNode {
   return (
-    <p className={cn(storyLinesClass(lines), typographyClass(size, tone))} title={text ?? undefined}>
+    <P size={size} tone={tone} className={storyLinesClass(lines)} title={text ?? undefined}>
       {text && label && (
         <Span size="inherit" tone="accent" className="font-bold">
           {label}{' '}
         </Span>
       )}
       {text}
-    </p>
+    </P>
   );
 }
 

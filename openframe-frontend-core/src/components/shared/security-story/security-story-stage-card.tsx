@@ -9,6 +9,7 @@ import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-ske
 import { MingoLink } from '../../mingo-link';
 import { Button } from '../../ui/button/button';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { Span } from '../../ui/typography';
 import { SecurityStoryCardLines, storyLinesClass } from './security-story-card-lines';
 import { SecurityStoryCardMeta } from './security-story-card-meta';
 import { SecurityStoryCheckers } from './security-story-checkers';
@@ -104,12 +105,12 @@ export function SecurityStoryStageCard({
               ))
             : story.highlights.slice(0, STAGE_POINTS_LIMIT).map((point, i) => (
                 <li key={i} data-loading-item className={POINT_CLASS}>
-                  <span aria-hidden="true" className="shrink-0 text-ods-accent">
+                  <Span size="inherit" tone="accent" aria-hidden="true" className="shrink-0">
                     •
-                  </span>
-                  <span className="line-clamp-2 min-w-0" title={point.text}>
+                  </Span>
+                  <Span size="inherit" tone="inherit" className="line-clamp-2 min-w-0" title={point.text}>
                     {point.text}
-                  </span>
+                  </Span>
                 </li>
               ))}
         </ul>
