@@ -178,7 +178,7 @@ fn a_failure_names_the_code_and_the_last_line() {
 }
 
 #[test]
-fn a_console_user_who_cannot_elevate_fails_instead_of_retrying() {
+fn an_elevated_launch_the_console_user_cannot_make_is_not_upgradable() {
     for stderr in [
         "no linked token for the interactive user: A specified logon session does not exist.",
         "linked token is not elevated; interactive user is not a local administrator",
@@ -195,6 +195,135 @@ fn a_console_user_who_cannot_elevate_fails_instead_of_retrying() {
             ))
         );
     }
+}
+
+const NOT_ADMINISTRATOR: &str =
+    "linked token is not elevated; interactive user is not a local administrator";
+
+fn cannot_elevate_launch() -> ExecResult {
+    ExecResult {
+        stderr: NOT_ADMINISTRATOR.to_string(),
+        ..exited(85)
+    }
+}
+
+#[test]
+fn an_upgrade_is_retried_as_the_user_when_winget_refuses_it_or_the_user_cannot_elevate() {
+    assert!(retry_as_user(&exited(0x8A15_007D)));
+    assert!(retry_as_user(&cannot_elevate_launch()));
+    let no_session = ExecResult {
+        stderr: "run_as_user requested but no active interactive session".to_string(),
+        ..exited(85)
+    };
+    for result in [
+        no_session,
+        exited(0),
+        exited(0x8A15_0068),
+        exited(0x8A15_0014),
+    ] {
+        assert!(
+            !retry_as_user(&result),
+            "{} {}",
+            result.retcode,
+            result.stderr
+        );
+    }
+}
+
+#[test]
+fn a_package_installed_for_all_users_keeps_the_elevated_outcome() {
+    assert_eq!(
+        settle(&cannot_elevate_launch(), &exited(0x8A15_0014)),
+        UpgradeOutcome::NotUpgradable(format!(
+            "the console user cannot run elevated: {NOT_ADMINISTRATOR}"
+        ))
+    );
+}
+
+#[test]
+fn a_standard_user_whose_own_copy_is_current_keeps_the_elevated_outcome() {
+    assert_eq!(
+        settle(&cannot_elevate_launch(), &exited(0x8A15_002B)),
+        UpgradeOutcome::NotUpgradable(format!(
+            "the console user cannot run elevated: {NOT_ADMINISTRATOR}"
+        ))
+    );
+    assert_eq!(
+        settle(&exited(0x8A15_007D), &exited(0x8A15_002B)),
+        UpgradeOutcome::AlreadyLatest
+    );
+}
+
+#[test]
+fn a_user_scope_package_takes_the_outcome_of_the_run_as_the_user() {
+    assert_eq!(
+        settle(&cannot_elevate_launch(), &exited(0)),
+        UpgradeOutcome::Upgraded {
+            reboot_required: false
+        }
+    );
+    let timed_out = ExecResult {
+        timed_out: true,
+        ..exited(0x8A15_0014)
+    };
+    assert_eq!(
+        settle(&exited(0x8A15_007D), &timed_out),
+        UpgradeOutcome::TimedOut
+    );
+}
+
+fn args(extra: &[&str]) -> Vec<String> {
+    ["--id", "Vendor.App", "-e"]
+        .iter()
+        .chain(extra)
+        .map(|arg| arg.to_string())
+        .collect()
+}
+
+async fn upgrade_recording(
+    elevated_retcode: u32,
+) -> (UpgradeOutcome, Vec<(Vec<String>, Privilege)>) {
+    let calls = std::sync::Mutex::new(Vec::new());
+    let outcome = upgrade_with("Vendor.App", |args, privilege| {
+        calls.lock().unwrap().push((args, privilege));
+        let result = match privilege {
+            Privilege::ElevatedUser => exited(elevated_retcode),
+            _ => exited(0),
+        };
+        async move { result }
+    })
+    .await;
+    (outcome, calls.into_inner().unwrap())
+}
+
+#[tokio::test]
+async fn a_refused_upgrade_runs_again_as_the_user_with_user_scope() {
+    let (outcome, calls) = upgrade_recording(0x8A15_007D).await;
+
+    assert_eq!(
+        outcome,
+        UpgradeOutcome::Upgraded {
+            reboot_required: false
+        }
+    );
+    assert_eq!(
+        calls,
+        vec![
+            (args(&[]), Privilege::ElevatedUser),
+            (args(&["--scope", "user"]), Privilege::User),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_elevated_upgrade_that_ran_is_not_repeated() {
+    let (outcome, calls) = upgrade_recording(0x8A15_0101).await;
+
+    assert_eq!(
+        outcome,
+        UpgradeOutcome::InUse("the package's files are in use".to_string())
+    );
+    assert_eq!(calls, vec![(args(&[]), Privilege::ElevatedUser)]);
 }
 
 #[tokio::test]

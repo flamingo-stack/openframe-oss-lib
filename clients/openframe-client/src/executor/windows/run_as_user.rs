@@ -383,7 +383,7 @@ const NO_LINKED_TOKEN: &str = "no linked token for the interactive user";
 const NOT_ADMINISTRATOR: &str =
     "linked token is not elevated; interactive user is not a local administrator";
 
-/// The elevated run failed because the console user is no administrator; a retry cannot change that.
+/// The elevated run failed because the console user is no administrator; only a run with the user's own token can start.
 pub(crate) fn cannot_elevate(stderr: &str) -> bool {
     stderr.contains(NO_LINKED_TOKEN) || stderr.contains(NOT_ADMINISTRATOR)
 }
