@@ -3,6 +3,7 @@ import { AgentIdentityProvider } from '../components/agent-identity';
 import { MingoLink } from '../components/mingo-link';
 import { seeHowAgentFixesLabel } from '../utils/security-story-copy';
 
+/** What a host's server answers for the assistant (`AgentIdentityProvider` reads it there); Storybook has no server. */
 const IDENTITIES = { mingo: { name: 'mingo', agentName: 'Mingo' } };
 
 /**

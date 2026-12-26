@@ -38,7 +38,7 @@ export function MingoLink({ children, loading: loadingProp, className, ...action
     return (
       <span
         aria-hidden="true"
-        className={cn('inline-flex items-center gap-[var(--spacing-system-xsf)] text-h6', className)}
+        className={cn('inline-flex w-fit items-center gap-[var(--spacing-system-xsf)] text-h6', className)}
       >
         <AgentAvatar agent={MINGO} size={MARK_PX} loading />
         <TextLineSkeleton type="h6" as="span" className="w-36" />
@@ -52,8 +52,8 @@ export function MingoLink({ children, loading: loadingProp, className, ...action
       size="wrap"
       data-accent="mingo"
       data-tone="accent"
-      // The line is 20px tall: the pointer's target reaches 2px past it on each side, the 24px a target needs.
-      className={cn('text-h6 after:absolute after:-inset-y-0.5 after:inset-x-0', className)}
+      // As wide as its words, also in a column that stretches its items. The line is 20px tall: the pointer's target reaches 2px past it on each side, the 24px a target needs.
+      className={cn('w-fit text-h6 after:absolute after:-inset-y-0.5 after:inset-x-0', className)}
       leftIcon={<AgentMark agent={MINGO} className="h-5 w-5" />}
     >
       {label}
