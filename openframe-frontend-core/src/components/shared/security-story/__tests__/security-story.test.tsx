@@ -46,6 +46,14 @@ describe('SecurityStoryCard', () => {
     expect(within(link).queryByText(/Fix with OpenFrame/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['default', true],
+    ['digest', false],
+  ] as const)('a %s card stands on its own ground: %s', (size, ground) => {
+    render(<SecurityStoryCard story={STORY} size={size} />);
+    expect(screen.getByRole('link').classList.contains('bg-ods-card')).toBe(ground);
+  });
+
   it.each(['default', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
     render(<SecurityStoryCard story={STORY} size={size} />);
     const checkers = screen.getByRole('group', {

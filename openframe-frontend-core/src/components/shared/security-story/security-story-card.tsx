@@ -49,6 +49,11 @@ const SIZE_BODY_CLASS: Record<SecurityStoryCardSize, string> = {
   default: 'gap-[var(--spacing-system-sf)] p-[var(--spacing-system-lf)]',
   digest: 'gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
 };
+/** A list's card stands on its own ground; a digest row is part of the page it is listed on. */
+const SIZE_FRAME_CLASS: Record<SecurityStoryCardSize, string> = {
+  default: 'flex flex-col bg-ods-card',
+  digest: 'flex flex-col',
+};
 /**
  * The card's foot, pinned to the bottom: where it was reported (`SecurityStorySourcesRow`, whose names truncate) and, at
  * its end, who fact checked it (`SecurityStoryCheckers`). One line at every width, so it is one height on every story; a
@@ -103,14 +108,14 @@ export function SecurityStoryCard({
   const Body = size === 'digest' ? DigestBody : CardBody;
   if (inScope || loading || !story)
     return (
-      <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'flex flex-col bg-ods-card', className)} aria-hidden="true">
+      <div className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, SIZE_FRAME_CLASS[size], className)} aria-hidden="true">
         <div className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
           <Body />
         </div>
       </div>
     );
   return (
-    <StoryLink story={story} basePath={basePath} className={className}>
+    <StoryLink story={story} basePath={basePath} className={cn(SIZE_FRAME_CLASS[size], className)}>
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
         <Body story={story} />
       </article>
@@ -132,7 +137,7 @@ function StoryLink({
 }) {
   const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
   return (
-    <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, 'flex flex-col bg-ods-card', NAV_FOCUS_CLASS, className)}>
+    <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, NAV_FOCUS_CLASS, className)}>
       {children}
     </Link>
   );
