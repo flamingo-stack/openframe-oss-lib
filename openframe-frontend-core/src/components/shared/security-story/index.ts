@@ -4,6 +4,7 @@ export { SecurityStoryCard, type SecurityStoryCardProps, type SecurityStoryCardS
 export { SecurityStoryCardList, type SecurityStoryCardListProps } from './security-story-card-list';
 export { SecurityStoryGrid, type SecurityStoryGridProps } from './security-story-grid';
 export { SecurityStoriesView, type SecurityStoriesViewProps } from './security-stories-view';
+export { SecurityStorySearchedFor } from './security-story-searched-for';
 export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from './security-story-detail-page';
 export {
   SecurityStoryCvePage,

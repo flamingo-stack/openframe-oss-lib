@@ -35,6 +35,7 @@ import { UnifiedPagination } from '../../unified-pagination';
 import { UrgencyCards } from '../urgency/urgency-cards';
 import { SecurityStoriesSearch } from './security-stories-search';
 import { SecurityStoryGrid } from './security-story-grid';
+import { SecurityStorySearchedFor } from './security-story-searched-for';
 
 /** What the list says when its filter finds nothing. */
 const NO_URGENCY_MATCH = {
@@ -104,9 +105,7 @@ export function SecurityStoriesView({
   const showFilter = isLoading || urgency !== null || narrowed || totalStories >= FILTER_MIN_STORIES;
 
   const correction = data?.searchedFor && !isLoading && (
-    <>
-      for <span className="text-ods-text-primary">{data.searchedFor}</span>. Nothing matches “{search}”.
-    </>
+    <SecurityStorySearchedFor searchedFor={data.searchedFor} search={search} />
   );
 
   const writeParams = (edit: (params: URLSearchParams) => void) => {
