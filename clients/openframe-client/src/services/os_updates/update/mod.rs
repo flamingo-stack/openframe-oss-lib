@@ -217,6 +217,7 @@ pub struct OsUpdater {
     hang: Arc<std::sync::Mutex<Option<Hang>>>,
     on_hung: OnHung,
     suspended: Arc<dyn Fn() -> bool + Send + Sync>,
+    take_over: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// A step ran past its limit and keeps its turn until Windows answers, which may be never.
@@ -250,6 +251,7 @@ impl OsUpdater {
             hang: Arc::default(),
             on_hung: Arc::new(|| false),
             suspended: Arc::new(|| false),
+            take_over: Arc::new(|| false),
         }
     }
 
@@ -257,6 +259,16 @@ impl OsUpdater {
     /// starts and no unattended restart is made.
     pub fn held_while(mut self, suspended: impl Fn() -> bool + Send + Sync + 'static) -> Self {
         self.suspended = Arc::new(suspended);
+        self
+    }
+
+    /// While `take_over` says so an install also turns Windows' own automatic updates off and ends a
+    /// user's pause.
+    pub fn taking_over_while(
+        mut self,
+        take_over: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.take_over = Arc::new(take_over);
         self
     }
 
@@ -319,6 +331,7 @@ impl OsUpdater {
         let installs = self.activity.installs.clone();
         let signals = self.signals.clone();
         let suspended = self.suspended.clone();
+        let take_over = self.take_over.clone();
         let held_until = Instant::now().checked_add(self.limits.install_hold);
         let limit = Instant::now() + self.limits.install;
         let deadline = start_before.map_or(limit, |bound| bound.min(limit));
@@ -327,7 +340,7 @@ impl OsUpdater {
                 let installing = installs.begin(held_until);
                 (!signals.pending() && !suspended()).then_some(installing)
             };
-            steps::install(session, &ids, accept_eula, &begin, deadline)
+            steps::install(session, &ids, accept_eula, &*take_over, &begin, deadline)
         })
         .await
     }

@@ -132,6 +132,28 @@ async fn install_and_states_ask_windows_and_answer_once_per_id() {
 }
 
 #[tokio::test]
+async fn an_install_ends_a_users_pause_only_while_a_policy_covers_the_device() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let mut agent = agent(with_offered_lcu());
+    let covered = Arc::new(AtomicBool::new(false));
+    let policy = covered.clone();
+    let updater = Arc::into_inner(agent.updater).unwrap();
+    agent.updater = Arc::new(updater.taking_over_while(move || policy.load(Ordering::Relaxed)));
+    agent.machine.session.world().paused = true;
+
+    for says in [false, true] {
+        covered.store(says, Ordering::Relaxed);
+        agent
+            .updater
+            .install(vec![id(LCU)], false, None)
+            .await
+            .unwrap();
+        assert_eq!(agent.machine.session.world().paused, !says);
+    }
+}
+
+#[tokio::test]
 async fn one_step_at_a_time_and_no_restart_meanwhile() {
     let (machine, release) = held(with_offered_lcu());
     let agent = agent(machine);

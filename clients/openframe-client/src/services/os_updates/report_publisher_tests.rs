@@ -73,7 +73,7 @@ impl Backend {
 }
 
 fn message(inventory: &WindowsInventory) -> MachineOsUpdatesMessage {
-    report(inventory, &Manageability::Manageable, None, true)
+    report(inventory, &Manageability::Manageable, None, true, true)
 }
 
 #[tokio::test]
@@ -148,6 +148,7 @@ async fn a_report_over_the_payload_limit_loses_its_stability_before_its_update_l
         &inventory,
         &Manageability::Manageable,
         Some(&stability),
+        true,
         true,
     );
     let state = sent.state.as_mut().unwrap();

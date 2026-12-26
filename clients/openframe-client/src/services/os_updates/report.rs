@@ -23,6 +23,7 @@ pub fn report(
     manageability: &Manageability,
     stability: Option<&StabilitySignals>,
     installs: bool,
+    by_policy: bool,
 ) -> MachineOsUpdatesMessage {
     let system = inventory.system.as_ref().ok();
     MachineOsUpdatesMessage {
@@ -36,6 +37,7 @@ pub fn report(
         os_update_authorization: OsUpdateAuthorization::NotRequired,
         manageability: manageability.clone(),
         os_update_install: installs,
+        auto_update_by_policy: by_policy,
         state: match (manageability, system) {
             (Manageability::Manageable, Some(system)) => {
                 Some(update_state(inventory, system, stability))
