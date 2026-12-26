@@ -17,11 +17,9 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.retry.OptimisticLockingRetryListener;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -47,8 +45,6 @@ import static org.mockito.Mockito.when;
         SoftwareScheduleMachineAssignedRepository.class,
         SoftwareScheduleRepository.class,
         SoftwareScheduleOnlineDispatchRepository.class,
-        DeviceSoftwareRepository.class,
-        SoftwareProjectionTrigger.class,
         MachineWriter.class,
         DeviceOsStateRepository.class,
         DeviceOsPendingUpdateRepository.class,

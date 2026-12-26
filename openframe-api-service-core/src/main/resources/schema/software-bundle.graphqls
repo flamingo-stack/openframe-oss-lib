@@ -38,7 +38,7 @@ extend type Mutation {
     """
     Assign every device matching filter + search, resolved on the server ("Add N Devices").
     Takes the same filter/search/softwareId as availableDevices. Already-assigned devices are skipped.
-    softwareId is applied only when the software read model is on; otherwise it is ignored.
+    softwareId is applied only when the Fleet software copy is on; otherwise it is ignored.
     """
     addAllDevicesToSoftwareBundle(bundleId: ID!, filter: DeviceFilterInput, search: String, softwareId: ID): SoftwareBundle!
 
@@ -114,14 +114,14 @@ type SoftwareBundle implements Node {
     """
     The picker's "Available Devices". Each edge carries assigned.
     softwareId: only the devices that have this Software (the Update and Auto-update forms). Null: every device.
-    It is applied only when the software read model is on (openframe.features.software-read-model.enabled);
+    It is applied only when the Fleet software copy is on (openframe.features.fleet-software-copy.enabled);
     otherwise it is ignored and every device is listed.
     The order is fixed: assigned devices first, then online before offline; sort is ignored.
     When both directions are sent, last/before wins. Only pageInfo.startCursor / endCursor are valid paging cursors.
     """
     availableDevices(filter: DeviceFilterInput, first: Int, after: String, last: Int, before: String, search: String, sort: SortInput, softwareId: ID): AvailableDeviceConnection!
     assignedDeviceFilters(filter: DeviceFilterInput, search: String): DeviceFilters!
-    "softwareId: as in availableDevices, applied only when the software read model is on and ignored otherwise."
+    "softwareId: as in availableDevices, applied only when the Fleet software copy is on and ignored otherwise."
     availableDeviceFilters(filter: DeviceFilterInput, search: String, softwareId: ID): DeviceFilters!
 
     "For SCHEDULED bundles: when the run fires (absolute instant, SERVER time). Null for NOW."
