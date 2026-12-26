@@ -71,6 +71,7 @@ import type { ChatMessageEnhancedProps } from './types';
 import type { ChatApprovalOptions, ChatMessageActions } from './types/message.types';
 import { chatFilePartMarkdown } from './utils/chat-attachment-markdown';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';
+import { commandWithoutRecord } from './utils/command-record';
 import {
   approvalBatchViewOf,
   failedBeforeRunning,
@@ -457,14 +458,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
         </span>
       );
 
-    // Which playbook the message started, for an operator: the words alone do not say it. Its name alone (what follows
-    // it is the record), and not where the message itself opens with it.
-    const playbookName = playbookCommand?.split(/\s/, 1)[0];
-    const startedPlaybook =
-      approvalVariant !== 'client' && textOfParts(parts).trimStart().split(/\s/, 1)[0] !== playbookName
-        ? playbookName
-        : undefined;
-    const sentAt = [timestamp && formatMessageTimestamp(timestamp), startedPlaybook].filter(Boolean).join(' · ');
+    // The playbook the message started, for an operator.
+    const startedPlaybook = approvalVariant === 'client' ? undefined : playbookCommand;
+    const sentAt = [
+      timestamp && formatMessageTimestamp(timestamp),
+      startedPlaybook && commandWithoutRecord(startedPlaybook),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
     const hasBody = !isSystem || bodyParts.length > 0;
     const files = bodyParts.filter((part): part is ChatFilePart => part.type === 'file');
@@ -545,7 +546,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                 {face}
                 {showName && nameLabel}
                 {showName && timestamp && (
-                  <span className="ml-auto shrink-0 whitespace-nowrap text-ods-text-secondary text-h6">{sentAt}</span>
+                  <span
+                    className={cn(
+                      'ml-auto text-ods-text-secondary text-h6',
+                      startedPlaybook ? 'min-w-0 truncate' : 'shrink-0 whitespace-nowrap',
+                    )}
+                  >
+                    {sentAt}
+                  </span>
                 )}
               </div>
             )}
@@ -727,7 +735,14 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
             )}
 
             {timestamp && !showName && (
-              <span className={cn('text-ods-text-secondary text-h6', isUser && 'justify-self-end')}>{sentAt}</span>
+              <span
+                className={cn(
+                  'min-w-0 max-w-full truncate text-ods-text-secondary text-h6',
+                  isUser && 'justify-self-end',
+                )}
+              >
+                {sentAt}
+              </span>
             )}
 
             {/* Attached entity-context chips (user bubbles). Read-only: no

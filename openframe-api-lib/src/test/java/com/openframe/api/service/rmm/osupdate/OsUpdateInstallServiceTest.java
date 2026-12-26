@@ -25,6 +25,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsUpdateType;
 import com.openframe.data.nats.delivery.OsUpdateInstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.model.MachineIdView;
@@ -122,6 +123,7 @@ class OsUpdateInstallServiceTest {
     private final OsUpdateResponseMapper osUpdateResponseMapper = new OsUpdateResponseMapper();
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Mock private NatsAudit natsAudit;
 
     @Captor private ArgumentCaptor<List<OsUpdateInstallRequestDevice>> osUpdateInstallRequestDevicesCaptor;
     @Captor private ArgumentCaptor<List<OsUpdateInstallDeliverySeed>> osUpdateInstallDeliverySeedsCaptor;
@@ -144,7 +146,7 @@ class OsUpdateInstallServiceTest {
         OsUpdateInstallDispatchService osUpdateInstallDispatchService = new OsUpdateInstallDispatchService(
                 osUpdateRepository, osUpdateInstallRequestDeviceRepository, deviceOsStateRepository,
                 osUpdatePolicyRepository, machineRepository, deliveryRouter, deliveryProperties, deliveryTracker,
-                tenantIdProvider);
+                tenantIdProvider, natsAudit);
         osUpdateInstallService = new OsUpdateInstallService(osUpdateService, osUpdateOnDeviceRepository, deviceService,
                 osUpdateInstallDispatchService, osUpdateResponseMapper, tenantIdProvider);
         everyDeviceAndUpdate = new OsUpdateInstallInput();
@@ -1132,11 +1134,11 @@ class OsUpdateInstallServiceTest {
         // verifications
         AuditCall auditCall = capturedAuditCall();
         assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_INSTALL);
-        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
-        assertThat(auditCall.targetIdBeforeCall().get()).isNull();
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.OS_UPDATE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(OS_UPDATE_ID);
+        assertThat(auditCall.deviceIdOf().apply(sent)).isNull();
         assertThat(auditCall.compare()).isFalse();
         assertThat(auditCall.detailsOf().apply(sent)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "osUpdateId", OS_UPDATE_ID,
                 "organizationIds", ORGANIZATION_IDS,
                 "requestId", LATER_REQUEST_ID,
                 "deviceCount", 2));
@@ -1150,8 +1152,9 @@ class OsUpdateInstallServiceTest {
         // verifications
         AuditCall auditCall = capturedAuditCall();
         assertThat(auditCall.action()).isEqualTo(AuditAction.OS_UPDATE_RETRY);
-        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.DEVICE);
-        assertThat(auditCall.targetIdBeforeCall().get()).isEqualTo(MACHINE_ID);
+        assertThat(auditCall.targetType()).isEqualTo(AuditTargetType.OS_UPDATE);
+        assertThat(auditCall.targetIdBeforeCall().get()).isNull();
+        assertThat(auditCall.deviceIdOf().apply(null)).isEqualTo(MACHINE_ID);
         assertThat(auditCall.compare()).isFalse();
     }
 

@@ -255,6 +255,8 @@ export interface BeginSseSendOptions {
   /** Attachments: the message's `file` parts, after its text. */
   files?: readonly ChatFilePart[];
   hidden?: boolean;
+  /** The playbook the message starts (`/name`): written beside its time, as a reloaded message's is. */
+  playbookCommand?: string;
 }
 
 // =============================================================================
@@ -278,12 +280,14 @@ export interface ChatStreamReducer {
   setMessages(messages: ChatMessage[]): void;
   prependMessages(messages: ChatMessage[]): void;
   /** Optimistic local send: user bubble (+ echo record) + assistant placeholder. `attachments`: the OpenFrame files the
-   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. Returns the bubble's id
-   *  (undefined for a send that draws none), for `retractOptimisticSend`. */
+   *  message carries, drawn under the bubble; a send of files alone draws its bubble too. `playbookCommand`: the
+   *  playbook it starts, written beside its time. Returns the bubble's id (undefined for a send that draws none), for
+   *  `retractOptimisticSend`. */
   pushOptimisticSend(
     text: string,
     hidden?: boolean,
     attachments?: readonly OpenFrameMessageAttachment[],
+    playbookCommand?: string,
   ): string | undefined;
   /**
    * Take back a send the server refused before storing it: its bubble (`userRowId`, from `pushOptimisticSend`), its
@@ -462,6 +466,14 @@ function signalsAgentBusy(chunks: readonly UiChunk[]): boolean {
     if (chunk.type === 'tool-input-available' && chunk.toolMetadata?.batchId === undefined) working = true;
   }
   return working;
+}
+
+/** What a sent row says about itself, on either transport. */
+function sentMetadata(
+  createdAt: string,
+  { hidden, playbookCommand }: { hidden?: boolean; playbookCommand?: string },
+): NonNullable<ChatMessage['metadata']> {
+  return { createdAt, ...(hidden ? { hidden: true } : {}), ...(playbookCommand ? { playbookCommand } : {}) };
 }
 
 function nowIso(): string {
@@ -755,6 +767,15 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
   // A turn opening and ending
   // ===========================================================================
 
+  /** An answer that opens by saying which playbook its question started, or that it started none: that is the
+   *  question's to show, not its own. */
+  function settleAskedPlaybook(chunk: Extract<UiChunk, { type: 'start' }>): Extract<UiChunk, { type: 'start' }> {
+    if (chunk.messageMetadata?.playbookCommand === undefined) return chunk;
+    const { playbookCommand, ...messageMetadata } = chunk.messageMetadata;
+    settlePlaybookCommand(() => true, playbookCommand);
+    return { ...chunk, messageMetadata };
+  }
+
   function applyStart(chunk: Extract<UiChunk, { type: 'start' }>): void {
     isInStream = true;
     // A backlog turn began before this tab subscribed: its arrival time says nothing about a send made since.
@@ -877,11 +898,14 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     return true;
   }
 
-  /** The server's word on which playbook a send started, put on the row the send drew: its echo draws none of its own. */
-  function keepPlaybookCommand(key: string, playbookCommand: string): void {
-    const sent = [...messages].reverse().find(m => m.role === 'user' && openFrameRowContentKey(m) === key);
-    if (!sent) return;
-    setMessagesInternal(messages.map(m => (m === sent ? { ...m, metadata: { ...m.metadata, playbookCommand } } : m)));
+  /** The server's word on the playbook a send started, or that it started none, put on the row the send drew: the last
+   *  of the person's that `isSent` names. A tap draws its own word until then. */
+  function settlePlaybookCommand(isSent: (row: ChatMessage) => boolean, started: string | null | undefined): void {
+    const sent = [...messages].reverse().find(m => m.role === 'user' && isSent(m));
+    if (!sent || (sent.metadata?.playbookCommand ?? null) === (started ?? null)) return;
+    const { playbookCommand: _tapped, ...metadata } = sent.metadata ?? {};
+    const settled = { ...sent, metadata: { ...metadata, ...(started ? { playbookCommand: started } : {}) } };
+    setMessagesInternal(messages.map(m => (m === sent ? settled : m)));
   }
 
   function applyUserMessage(data: ChatParticipantChunk['data'], seq: number | undefined, at: number | undefined): void {
@@ -916,7 +940,8 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     const dated = typeof seq === 'number' && at !== undefined;
     if (dated && isReplayOfTrailingPrompt(key, authorType, seq, at)) return;
     if (adminEchoAllowed && authorEchoAllowed && consumeOwnEcho(text, authorMatched)) {
-      if (data.playbookCommand) keepPlaybookCommand(key, data.playbookCommand);
+      // Its echo draws no row of its own.
+      settlePlaybookCommand(m => openFrameRowContentKey(m) === key, data.playbookCommand);
       return;
     }
     if (typeof seq === 'number' && !dated && isReplayOfTrailingPrompt(key, authorType, seq, undefined)) return;
@@ -1113,7 +1138,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
 
     switch (chunk.type) {
       case 'start':
-        applyStart(chunk);
+        applyStart(settleAskedPlaybook(chunk));
         break;
 
       case 'finish':
@@ -1331,7 +1356,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       messages = [...older, ...messages];
       invalidate();
     },
-    pushOptimisticSend(text, hidden, attachments) {
+    pushOptimisticSend(text, hidden, attachments, playbookCommand) {
       // Record the text so the backend's MESSAGE_REQUEST echo consumes this
       // send instead of rendering a duplicate row (cap keeps the list from
       // growing if a backend never echoes).
@@ -1350,7 +1375,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
               {
                 id: userRowId,
                 role: 'user',
-                metadata: { createdAt, ...(hidden ? { hidden: true } : {}), ...optimistic.files },
+                metadata: { ...sentMetadata(createdAt, { hidden, playbookCommand }), ...optimistic.files },
                 parts: optimistic.parts,
               },
             ] satisfies ChatMessage[])
@@ -1388,7 +1413,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     },
     resetForDialogSwitch,
 
-    beginSseSend({ text, files = [], hidden }) {
+    beginSseSend({ text, files = [], hidden, playbookCommand }) {
       const now = Date.now();
       const createdAt = new Date(now).toISOString();
       const placeholder = `assistant-${now}`;
@@ -1401,7 +1426,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
               {
                 id: `user-${now}`,
                 role: 'user',
-                metadata: { createdAt, ...(hidden ? { hidden: true } : {}) },
+                metadata: sentMetadata(createdAt, { hidden, playbookCommand }),
                 parts: [...(text.length > 0 ? [{ type: 'text' as const, text }] : []), ...files],
               },
             ] satisfies ChatMessage[])

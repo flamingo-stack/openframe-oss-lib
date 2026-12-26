@@ -17,6 +17,23 @@ export interface FieldRenderProps {
   'aria-describedby'?: string;
 }
 
+/** The same props on a control that draws its own input: they go on that input, so the label names it. */
+export interface FieldControlProps extends Partial<FieldRenderProps> {
+  /** The control's name where no visible label gives it one. */
+  'aria-label'?: string;
+}
+
+/** The part of a control's props its input takes: pick them once, spread them there. */
+export function fieldControlProps(props: FieldControlProps): FieldControlProps {
+  return {
+    id: props.id,
+    'aria-label': props['aria-label'],
+    'aria-required': props['aria-required'],
+    'aria-invalid': props['aria-invalid'],
+    'aria-describedby': props['aria-describedby'],
+  };
+}
+
 export interface FieldProps {
   label: string;
   /** Definition shown in a hover `InfoHint` next to the label. */

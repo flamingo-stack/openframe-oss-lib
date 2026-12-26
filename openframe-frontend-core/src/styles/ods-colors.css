@@ -103,6 +103,14 @@
   --ods-flamingo-orange-secondary-hover: #54341f;
   --ods-flamingo-orange-secondary-action: #5e3e29;
 
+  /* Flamingo Violet (the Investment Hub's accent) */
+  --ods-flamingo-violet-base: #a78bfa;
+  --ods-flamingo-violet-hover: #9d81f0;
+  --ods-flamingo-violet-action: #9377e6;
+  --ods-flamingo-violet-secondary: #2c2347;
+  --ods-flamingo-violet-secondary-hover: #362d51;
+  --ods-flamingo-violet-secondary-action: #40375b;
+
   /* Open Yellow */
   --ods-open-yellow-base: #ffc008;
   --ods-open-yellow-hover: #f5b600;
@@ -229,6 +237,14 @@
   --ods-flamingo-orange-secondary-hover: #f5ceb5;
   --ods-flamingo-orange-secondary-action: #ebc4ab;
 
+  /* Flamingo Violet (the Investment Hub's accent) */
+  --ods-flamingo-violet-base: #8f6ff0;
+  --ods-flamingo-violet-hover: #8565e6;
+  --ods-flamingo-violet-action: #7b5bdc;
+  --ods-flamingo-violet-secondary: #e2d9ff;
+  --ods-flamingo-violet-secondary-hover: #d8cff5;
+  --ods-flamingo-violet-secondary-action: #cec5eb;
+
   /* Open Yellow */
   --ods-open-yellow-base: #e4aa00;
   --ods-open-yellow-hover: #f5b600;
@@ -347,7 +363,6 @@
   --social-millionverifier: #2d9cdb;
   --social-hudson-rock: #ffca4a;
   --social-hudson-rock-mark: #0b0b0b;
-  --social-optery: #1972f5;
 }
 
 /* ===================================================================== */
@@ -759,6 +774,22 @@
   --color-link-hover: var(--ods-flamingo-orange-hover);
   --ods-current: var(--ods-flamingo-orange-base);
   --ods-accent: var(--ods-flamingo-orange-base);
+}
+
+[data-app-type='investment-hub'] {
+  --color-accent-primary: var(--ods-flamingo-violet-base);
+  --color-accent-hover: var(--ods-flamingo-violet-hover);
+  --color-accent-active: var(--ods-flamingo-violet-action);
+  --color-accent-secondary: var(--ods-flamingo-violet-secondary);
+  --color-accent-secondary-hover: var(--ods-flamingo-violet-secondary-hover);
+  --color-accent-secondary-active: var(--ods-flamingo-violet-secondary-action);
+  --color-accent-focus: var(--ods-flamingo-violet-base);
+  --color-focus-ring: var(--ods-flamingo-violet-base);
+  --color-focus-visible: var(--ods-flamingo-violet-base);
+  --color-link: var(--ods-flamingo-violet-base);
+  --color-link-hover: var(--ods-flamingo-violet-hover);
+  --ods-current: var(--ods-flamingo-violet-base);
+  --ods-accent: var(--ods-flamingo-violet-base);
 }
 
 [data-app-type='company-hub'] {

@@ -32,7 +32,7 @@ const FORM: ChatPlaybookInputsPart['data'] = {
 };
 
 describe('PlaybookInputsCard', () => {
-  it('starts only once every required answer is there, and sends the command with the record and the answers', () => {
+  it('starts only once every required answer is there, and sends its title and the answers in words', () => {
     const onStart = vi.fn();
     render(<PlaybookInputsCard data={FORM} onStart={onStart} />);
     expect(screen.getByText('From the command')).toBeInTheDocument();
@@ -43,9 +43,8 @@ describe('PlaybookInputsCard', () => {
     fireEvent.click(choice);
     expect(choice).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(start);
-    expect(onStart).toHaveBeenCalledWith('/release-email v1.9.0\nWho is it for? Customers', {
+    expect(onStart).toHaveBeenCalledWith('Release email\nWhich release? Version 1.9\nWho is it for? Customers', {
       ref: '/release-email v1.9.0',
-      start: 'record',
       inputs: { audience: 'customers' },
     });
   });
@@ -69,10 +68,28 @@ describe('PlaybookInputsCard', () => {
     expect(playbookStartOf({ ...data, fields: [note] }, { note: [] }).request).toEqual({ ref: '/x', start: 'chip' });
   });
 
+  it('writes a record of OpenFrame as its link, which the chat draws', () => {
+    const link = '[ACME-LT-042](record://device/d-1)';
+    const device = { ...FORM.fields[0], question: 'Which device?', value: undefined };
+    const { text, request } = playbookStartOf(
+      { ref: '/disk-scan', title: 'Disk scan', fields: [device] },
+      { $record: [{ value: link, label: 'ACME-LT-042' }] },
+    );
+    expect(text).toBe(`Disk scan\nWhich device? ${link}`);
+    expect(request.ref).toBe(`/disk-scan ${link}`);
+  });
+
+  it('answers under the command it was asked by, a playbook of a group included', () => {
+    const data = { ref: '/devices disk-scan', title: 'Disk scan', start: 'chip' as const, fields: [FORM.fields[0]] };
+    const picked = { $record: [{ value: 'v1.9.0', label: 'Version 1.9' }] };
+    expect(playbookStartOf(data, picked).request).toEqual({ ref: '/devices disk-scan v1.9.0', start: 'chip' });
+    expect(playbookStartOf({ ...data, fields: [] }, {}).request).toEqual({ ref: '/devices disk-scan', start: 'chip' });
+  });
+
   it("sends no record once the form's record was cleared", () => {
     const record = { ...FORM.fields[0], required: false };
-    const data = { ...FORM, ref: '/release-email v1.9.0', fields: [record] };
-    expect(playbookStartOf(data, { $record: [] }).request).toEqual({ ref: '/release-email', start: 'command' });
+    const data = { ...FORM, fields: [record] };
+    expect(playbookStartOf(data, { $record: [] }).request).toEqual({ ref: '/release-email' });
   });
 
   it('keeps the record typed after the command, and joins several picks', () => {
@@ -91,8 +108,8 @@ describe('PlaybookInputsCard', () => {
         },
       ),
     ).toEqual({
-      text: '/opensec sharepoint-toolshell\nWhich sites? A, B',
-      request: { ref: '/opensec sharepoint-toolshell', start: 'record', inputs: { sites: 'a, b' } },
+      text: 'T\nWhich sites? A, B',
+      request: { ref: '/opensec sharepoint-toolshell', inputs: { sites: 'a, b' } },
     });
   });
 });

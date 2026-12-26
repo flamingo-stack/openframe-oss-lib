@@ -18,17 +18,9 @@ export type SecurityStoryTrend = (typeof SECURITY_STORY_TRENDS)[number];
 export const SECURITY_STORY_KINDS = ['weakness', 'ransomware', 'supplier_breach', 'malicious_update', 'scam'] as const;
 export type SecurityStoryKind = (typeof SECURITY_STORY_KINDS)[number];
 
-/** An answer to a "Does this affect you?" question. */
-export const SECURITY_STORY_ANSWERS = ['yes', 'no', 'not_sure'] as const;
-export type SecurityStoryAnswer = (typeof SECURITY_STORY_ANSWERS)[number];
-
 /** The role a post plays in a story's evidence. */
 export const SECURITY_STORY_POST_ROLES = ['announcement', 'independent_check', 'how_to_check', 'news'] as const;
 export type SecurityStoryPostRole = (typeof SECURITY_STORY_POST_ROLES)[number];
-
-/** Who a ready-to-send message is for. */
-export const SECURITY_STORY_MESSAGE_AUDIENCES = ['it_provider', 'staff_checking', 'staff_fixed', 'customers'] as const;
-export type SecurityStoryMessageAudience = (typeof SECURITY_STORY_MESSAGE_AUDIENCES)[number];
 
 /** A study a figure is taken from (rule 3: never a figure without its source). */
 export interface SecurityStoryStudy {
@@ -69,34 +61,10 @@ export interface SecurityStoryHighlight {
   refs: number[];
 }
 
-/** A yes/no question. `showIf` hides it until another question has one of the listed answers. */
-export interface SecurityStoryQuestion {
-  id: string;
-  question: string;
-  howToFind: string;
-  showIf: { questionId: string; answers: SecurityStoryAnswer[] } | null;
-}
-
-/**
- * What the answers mean. Verdicts are tried in order; the first whose every condition holds is shown. A verdict with
- * no conditions is the fallback. `notAffected` folds the steps and messages away.
- */
-export interface SecurityStoryVerdict {
-  when: Partial<Record<string, SecurityStoryAnswer[]>>;
-  notAffected: boolean;
-  text: string;
-}
-
 /** A step: what to do, then who does it and how long it takes (rule 4). */
 export interface SecurityStoryStep {
   action: string;
   who: string;
-}
-
-export interface SecurityStoryMessage {
-  audience: SecurityStoryMessageAudience;
-  title: string;
-  body: string;
 }
 
 /** A piece of software the story is about, as the directory lists it. */
@@ -105,14 +73,6 @@ export interface SecurityStorySoftware {
   name: string;
   /** The directory page, absolute; null when the directory does not list it. */
   url: string | null;
-}
-
-/** An open-source tool from the directory that helps fix or spot the problem. */
-export interface SecurityStoryHelp {
-  name: string;
-  url: string | null;
-  why: string;
-  what: string | null;
 }
 
 /** A post, an official entry or a link the story rests on. `position` is what highlights cite. */
@@ -146,11 +106,19 @@ export interface SecurityStoryScript {
   example: string | null;
 }
 
-/** An editor who checked a story: their name, picture, author page (null when they have none) and job title. */
+/** A person who worked on a story: their name, picture, author page (null when they have none) and job title. */
 export interface SecurityStoryEditor {
   name: string;
   avatarUrl: string | null;
+  /** Their author page's address, as the server answers it (a record's `url`); the host decides where it opens. */
   href: string | null;
+  /** The slug of that page, for a host that has it itself. */
+  slug?: string | null;
+  /**
+   * The story's editor: the person who edited and approved it ("Edited by"). Everyone else checked its facts ("Fact
+   * checked by"), and so did everyone on a story from a host that does not say.
+   */
+  editor?: boolean;
   /** What they do ("Security editor"), said after the name as a byline states a reviewer's credentials. */
   jobTitle?: string | null;
 }
@@ -212,17 +180,16 @@ export interface SecurityStory extends SecurityStorySummary {
   whoAffected: string | null;
   notAffected: string | null;
   whatHappened: string | null;
-  whyHere: string | null;
-  questions: SecurityStoryQuestion[];
-  verdicts: SecurityStoryVerdict[];
+  /** How a reader finds out whether it affects them, in one sentence. */
+  howToFind: string | null;
   steps: SecurityStoryStep[];
-  messages: SecurityStoryMessage[];
+  /** The ready-to-send message for a reader's IT provider; `{link}` stands for the story's address. */
+  providerMessage: string | null;
   impact: SecurityStoryImpact;
   script: SecurityStoryScript | null;
   /** What fixing it may disrupt; null only on a story the writer has not answered it for yet. */
   fixDisruption: FixDisruption | null;
   software: SecurityStorySoftware[];
-  helps: SecurityStoryHelp[];
   evidence: SecurityStoryEvidence[];
   officialEvidence: { label: string; date: string | null; url: string } | null;
   stats: { voices: number; outlets: number };
@@ -369,11 +336,43 @@ export interface SecurityStoryCveEpss {
 }
 
 /**
+ * One CVE page's words, finished: the server reads the CVE's records, its stories and what an editor wrote, and says each
+ * part once. A page only draws them.
+ */
+export interface SecurityStoryCveWords {
+  /** The page's title for search and link previews, whole: a host adds no site name to it. */
+  title: string;
+  /** The page's description for search and link previews. */
+  description: string;
+  /** The H1. */
+  heading: string;
+  /** The line under the H1. */
+  lead: string;
+  /** The software the CVE is in; null when nothing names it. */
+  software: string | null;
+  /** Who assigned the CVE, short; null when its record does not say. */
+  assigner: string | null;
+  /** What to do about it, in one line; null until an editor writes it. */
+  fix: string | null;
+  /** What is affected, one line a product; empty when nothing says. */
+  affected: string[];
+  /** The versions it is fixed in, one a line; empty until an editor writes them. */
+  fixedIn: string[];
+  /** Who has nothing to do; null until an editor writes it. */
+  notAffected: string | null;
+  /** The advisories to link, the most useful first. */
+  advisories: SecurityStoryCveReference[];
+  /** When an editor last checked the text against its source; null until one has. */
+  lastChecked: string | null;
+}
+
+/**
  * A CVE's page (`GET <stories endpoint>/cves/<CVE id>`): what the exploited-flaws lists say about it and the published
  * stories that cite it. A CVE no published story cites has no page.
  */
 export interface SecurityStoryCve {
   cveId: string;
+  words: SecurityStoryCveWords;
   /** What the exploited-flaws lists say, the most trusted first; empty when none lists it. */
   listings: SecurityStoryCveListing[];
   /** The published stories that cite it, as every story list orders them, one page. */

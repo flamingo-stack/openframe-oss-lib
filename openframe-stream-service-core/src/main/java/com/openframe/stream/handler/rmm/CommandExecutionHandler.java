@@ -6,6 +6,7 @@ import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.MessageHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -49,6 +50,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
     private final CommandExecutionRepository commandExecutionRepository;
     private final RmmExecutionMetrics executionMetrics;
     private final ExecutionOutcomeClassifier outcomeClassifier;
+    private final StreamAudit streamAudit;
 
     @Override
     public EventHandlerType getType() {
@@ -122,6 +124,7 @@ public class CommandExecutionHandler implements MessageHandler<DeserializedDebez
         row.setStderrTruncated(truncStderr.truncated);
 
         commandExecutionRepository.save(row);
+        streamAudit.recordRunEnd(row);
         executionMetrics.recordCommandCompleted(outcome, row.getDispatchedAt(), now);
         log.info("Transitioned CommandExecution row: executionId={} machineId={} status={}→{} failureReason={} exitCode={} timedOut={}",
                 row.getExecutionId(), row.getMachineId(), previous, newStatus, outcome.failureReason(), exitCode, timedOut);

@@ -180,11 +180,17 @@ async function stylesheetCompiler({ root, input, config }) {
   const { APP_TAILWIND_CONFIG } = require('./style-sources.cjs');
   const loaded = loadConfig(resolve(root, config));
   const appConfig = loaded[APP_TAILWIND_CONFIG] ?? loaded;
+  // The app's config without its `content`, which is a getter that walks the app's imports: a spread would read it.
+  const settings = Object.fromEntries(
+    Object.keys(appConfig)
+      .filter(key => key !== 'content')
+      .map(key => [key, appConfig[key]]),
+  );
   const minify = minifier(root);
   const from = resolve(root, input);
   return async (content, extra = []) => {
     const tailwindConfig =
-      content === null ? appConfig : { ...appConfig, content: [{ raw: content, extension: 'html' }], safelist: [] };
+      content === null ? appConfig : { ...settings, content: [{ raw: content, extension: 'html' }], safelist: [] };
     const plugins = [...(await postcssPlugins(root, tailwindConfig)), ...extra, minify];
     const { css } = await postcss(plugins).process(source, { from });
     const at = css.indexOf(UTILITIES_MARK);
@@ -213,9 +219,13 @@ async function stylesheetBuilder({ root, input, config }) {
  * The app's base: its stylesheet before the utilities mark (fonts, design tokens, preflight, the design system's own
  * rules), the same for every route, with the files its `url()`s name copied into `assets.dir` and addressed under
  * `assets.url` (`copyAssets`).
+ *
+ * Built from NO content: Tailwind writes the base whatever classes the app names, and the utilities, the only part the
+ * content decides, are cut off here. Built from the app's own content it walked every route's imports and wrote every
+ * utility only to drop them: 29 s against 4 s on the hub, twice in each build, for the same bytes.
  */
 async function buildBase({ root, input, config, assets }) {
-  const { css, at } = await (await stylesheetCompiler({ root, input, config }))(null, [copyAssets(assets)]);
+  const { css, at } = await (await stylesheetCompiler({ root, input, config }))('', [copyAssets(assets)]);
   return css.slice(0, at);
 }
 

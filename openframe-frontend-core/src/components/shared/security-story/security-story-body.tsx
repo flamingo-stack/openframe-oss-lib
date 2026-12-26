@@ -19,7 +19,6 @@ import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { SecurityStoryHeader } from './security-story-header';
-import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
 import {
@@ -43,7 +42,7 @@ import { useSecurityStoryPhoneBar } from './use-security-story-phone-bar';
  * carries the stage's one action while neither the meta row nor the fix card is on screen.
  */
 export function SecurityStoryBody({
-  story: givenStory,
+  story,
   backButton,
   host,
   relatedContent,
@@ -54,11 +53,6 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
-  // On a host without the checkers' pages nobody has an address: the byline and the timeline then name them in plain text.
-  const story =
-    host.checkerPages === false
-      ? { ...givenStory, checkers: givenStory.checkers?.map(checker => ({ ...checker, href: null })) }
-      : givenStory;
   const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the meta row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);
@@ -154,14 +148,6 @@ export function SecurityStoryBody({
         </PageSection>
       )}
 
-      {!loading && story.helps.length > 0 && (
-        <PageSection title={SECURITY_STORY_SECTION_TITLES.helps}>
-          <div data-loading-optional>
-            <StoryHelps helps={story.helps} />
-          </div>
-        </PageSection>
-      )}
-
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
         <PageSection title={copy.itDetailsTitle}>
           <div data-loading-optional>
@@ -173,7 +159,7 @@ export function SecurityStoryBody({
       {!loading && (!!story.checkedBy || story.changes.length > 0) && (
         <PageSection title="How this story was made">
           <div data-loading-optional>
-            <StoryHistory story={story} />
+            <StoryHistory story={story} policyHref={host.factCheckPolicyHref} />
           </div>
         </PageSection>
       )}

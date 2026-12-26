@@ -49,7 +49,14 @@ export default {
   presets: [designSystemConfig],
   // The files your App Router routes import, yours and this library's: never this library's whole
   // `dist` or `src`, which puts every component's classes in the stylesheet every page blocks on.
-  content: appStyleSources({ root: __dirname, appDir: 'src/app' }),
+  // A getter: every CSS worker of a build loads this file, and only the one that uses the list should walk the imports.
+  get content() {
+    return appStyleSources({ root: __dirname, appDir: 'src/app' })
+  },
+  // Tools that load this config assign their own list (Prettier's Tailwind plugin): a getter alone refuses it.
+  set content(files) {
+    Object.defineProperty(this, 'content', { value: files, writable: true, enumerable: true })
+  },
 }
 ```
 

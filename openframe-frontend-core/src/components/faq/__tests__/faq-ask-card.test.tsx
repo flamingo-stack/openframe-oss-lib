@@ -194,7 +194,7 @@ describe('FaqSection ask card', () => {
     window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
   });
 
-  it('sends a question as its words and names the playbook it starts beside them', async () => {
+  it('sends the question tapped and names the playbook it starts beside them', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       json: () =>
@@ -216,8 +216,8 @@ describe('FaqSection ask card', () => {
     fireEvent.click(await screen.findByText('Is it open source?'));
     expect((siteChat.mock.calls[0][0] as CustomEvent).detail).toEqual({
       source: 'flamingo',
-      prompt: 'Is OpenFrame open source?',
-      playbook: '/is-openframe-open-source',
+      prompt: 'Is it open source?',
+      playbook: { ref: '/is-openframe-open-source', start: 'chip' },
     });
     window.removeEventListener(ASK_AI_OPEN_EVENT, siteChat);
   });
