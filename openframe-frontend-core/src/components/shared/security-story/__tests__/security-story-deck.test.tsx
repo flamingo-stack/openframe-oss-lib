@@ -18,8 +18,12 @@ const deck = (props: SecurityStoryDeckProps) => (
     <SecurityStoryDeck {...props} />
   </AgentIdentityProvider>
 );
-/** The short titles on the edges that show, the farthest card's included. */
-const edges = () => screen.queryAllByText(/in short$/).map(el => el.textContent);
+/** The short titles on the edges that show: every card's but the front one's. */
+const edges = () =>
+  screen
+    .getAllByRole('button', { hidden: true })
+    .filter(edge => !edge.className.includes('pointer-events-none'))
+    .map(edge => edge.textContent);
 
 describe('SecurityStoryDeck', () => {
   it('offers the story in front and how the assistant fixes it', () => {
@@ -42,6 +46,11 @@ describe('SecurityStoryDeck', () => {
     expect(onSelect).toHaveBeenCalledWith(2);
     rerender(deck({ stories: STORIES, index: 2, onSelect }));
     expect(edges()).toEqual(['One in short', 'Two in short']);
+  });
+
+  it('has every story in the page, so its links are there before it comes up', () => {
+    render(deck({ stories: STORIES, index: 0 }));
+    expect(screen.getAllByText('Read the story')).toHaveLength(3);
   });
 
   it('keeps the edges out of the keyboard order and unread: the tabs beside the deck are that way in', () => {

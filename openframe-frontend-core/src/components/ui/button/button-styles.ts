@@ -287,12 +287,12 @@ export const BUTTON_KIND_CLASS = {
     TAB_FOCUS_CLASS,
     '[&_svg]:shrink-0',
   ].join(' '),
-  // A tab drawn as a row of a vertical list (`VerticalTabList`): its whole label from the left, wrapping; the open one
-  // stands on the card's ground with the accent line over the list's own line.
+  // A tab drawn as a row of a vertical list (`VerticalTabList`, which draws the open row's ground and accent line as a
+  // layer of its own, so it can fade): its whole label from the left, wrapping.
   tabRow: [
-    'relative flex w-full shrink-0 items-center gap-[var(--spacing-system-sf)] border-l-2 border-transparent p-[var(--spacing-system-mf)] text-left',
-    'bg-transparent text-ods-text-secondary text-h4 transition-colors duration-200',
-    'hover:text-ods-text-primary data-[state=active]:border-ods-accent data-[state=active]:bg-ods-card data-[state=active]:text-ods-text-primary',
+    'group/row relative isolate flex w-full shrink-0 items-center gap-[var(--spacing-system-sf)] border-l-2 border-transparent p-[var(--spacing-system-mf)] text-left',
+    'bg-transparent text-ods-text-secondary text-h4 transition-colors duration-300',
+    'hover:text-ods-text-primary data-[state=active]:text-ods-text-primary',
     'disabled:cursor-not-allowed disabled:text-ods-text-disabled',
     TAB_FOCUS_CLASS,
     '[&_svg]:shrink-0',

@@ -505,6 +505,10 @@ const config: Config = {
       transitionTimingFunction: {
         bounce: 'var(--ease-bounce)',
         elastic: 'var(--ease-elastic)',
+        // A spring with no bounce (critically damped, 0.5s response), sampled over 600ms: for things that move from where
+        // they are to where they belong. It starts at once and settles softly; four fifths of the way is done in 240ms.
+        spring:
+          'linear(0, 0.055, 0.175, 0.312, 0.445, 0.562, 0.66, 0.74, 0.803, 0.852, 0.89, 0.919, 0.94, 0.956, 0.968, 0.977, 0.983, 0.988, 0.991, 0.994, 1)',
       },
 
       // =================================================
@@ -559,19 +563,6 @@ const config: Config = {
           from: { transform: 'scaleX(0)' },
           to: { transform: 'scaleX(1)' },
         },
-        // A deck's front card goes to the back: it drops away over the others, then stands in its slot behind them
-        // (`--deck-slot`, its resting transform).
-        'deck-leave': {
-          '0%': {
-            transform: 'none',
-            opacity: '1',
-            zIndex: '40',
-            animationTimingFunction: 'cubic-bezier(0.3, 0, 0.8, 0.15)',
-          },
-          '24%': { transform: 'translateY(16px)', opacity: '0', zIndex: '40' },
-          '25%': { transform: 'var(--deck-slot)', opacity: '0', zIndex: '0' },
-          '100%': { transform: 'var(--deck-slot)', opacity: '1', zIndex: '0' },
-        },
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
@@ -581,7 +572,6 @@ const config: Config = {
         'dot-pulse': 'dot-pulse 1.4s ease-in-out infinite',
         'live-pulse': 'live-pulse 1.6s ease-in-out infinite',
         'fill-x': 'fill-x linear both',
-        'deck-leave': 'deck-leave 0.5s linear',
       },
     },
   },

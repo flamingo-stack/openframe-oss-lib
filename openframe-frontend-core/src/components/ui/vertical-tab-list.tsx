@@ -1,6 +1,6 @@
 'use client';
 
-import { type KeyboardEvent, type ReactNode, useRef } from 'react';
+import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import Link from '../../embed-shims/next-link';
 import { cn } from '../../utils/cn';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
@@ -60,26 +60,45 @@ export interface VerticalTabListProps {
 }
 
 /**
- * A row's content: its icon or avatar, then its label, whole over as many lines as it takes; on the open row of a list
- * that plays, its time as a line that runs and pauses with the clock that opens the next one (nothing where nothing
- * moves).
+ * A row's content: its icon or avatar, then its label, whole over as many lines as it takes. Behind it the open row's
+ * ground and accent line, a layer that fades in and out (opacity alone, so the browser's compositor runs it), and on it,
+ * in a list that plays, the row's time: a line that runs and pauses with the clock that opens the next one, and fades
+ * with the layer from where it got to. `run` is a new value each time the row opens, which starts the line over.
  */
-function RowContent({ tab, autoAdvance }: { tab: TabItem; autoAdvance?: TabAutoAdvance | false }): ReactNode {
+function RowContent({
+  tab,
+  open,
+  run,
+  autoAdvance,
+}: {
+  tab: TabItem;
+  open: boolean;
+  run: number;
+  autoAdvance?: TabAutoAdvance;
+}): ReactNode {
   return (
     <>
+      <span
+        aria-hidden="true"
+        className={cn(
+          'absolute inset-y-0 -left-0.5 right-0 -z-10 border-l-2 border-ods-accent bg-ods-card transition-opacity duration-300 motion-reduce:transition-none',
+          open ? 'opacity-100' : 'opacity-0',
+        )}
+      >
+        {autoAdvance && run > 0 && (
+          <span
+            key={run}
+            data-testid={open ? 'auto-advance' : undefined}
+            className="absolute inset-x-0 bottom-0 h-0.5 origin-left animate-fill-x bg-ods-accent motion-reduce:hidden"
+            style={{
+              animationDuration: `${autoAdvance.durationMs}ms`,
+              animationPlayState: open && autoAdvance.playing ? 'running' : 'paused',
+            }}
+          />
+        )}
+      </span>
       {tab.avatar ?? (tab.icon && <tab.icon className="h-6 w-6" />)}
       <span className="min-w-0 flex-1">{tab.label}</span>
-      {autoAdvance && (
-        <span
-          aria-hidden="true"
-          data-testid="auto-advance"
-          className="absolute inset-x-0 bottom-0 h-0.5 origin-left animate-fill-x bg-ods-accent motion-reduce:hidden"
-          style={{
-            animationDuration: `${autoAdvance.durationMs}ms`,
-            animationPlayState: autoAdvance.playing ? 'running' : 'paused',
-          }}
-        />
-      )}
     </>
   );
 }
@@ -108,6 +127,14 @@ export function VerticalTabList({
 }: VerticalTabListProps) {
   const loading = useLoadingScope() || loadingProp;
   const list = useRef<HTMLDivElement>(null);
+  // How many times a row was opened, and at which of them each row was opened last (state derived during render).
+  const [runs, setRuns] = useState<{ open: string; count: number; of: Record<string, number> }>({
+    open: activeTab,
+    count: 1,
+    of: { [activeTab]: 1 },
+  });
+  if (runs.open !== activeTab)
+    setRuns({ open: activeTab, count: runs.count + 1, of: { ...runs.of, [activeTab]: runs.count + 1 } });
   const links = tabs.length > 0 && tabs.every(tab => tab.href);
   // A list whose open tab is not one of its rows still needs a way in.
   const entry = tabs.some(tab => tab.id === activeTab) ? activeTab : tabs[0]?.id;
@@ -137,7 +164,7 @@ export function VerticalTabList({
               data-state={tab.id === activeTab ? 'active' : undefined}
               className={BUTTON_KIND_CLASS.tabRow}
             >
-              <RowContent tab={tab} autoAdvance={tab.id === activeTab && autoAdvance} />
+              <RowContent tab={tab} open={tab.id === activeTab} run={runs.of[tab.id] ?? 0} autoAdvance={autoAdvance} />
             </Link>
           ))}
         </nav>
@@ -166,7 +193,7 @@ export function VerticalTabList({
               data-loading-item
               onClick={() => onTabChange(tab.id)}
             >
-              <RowContent tab={tab} autoAdvance={isActive && autoAdvance} />
+              <RowContent tab={tab} open={isActive} run={runs.of[tab.id] ?? 0} autoAdvance={autoAdvance} />
             </Button>
           );
         })}
