@@ -13,8 +13,8 @@ const LIST_CLASS = 'flex w-full flex-col border-l border-ods-border';
 /** Where the rows are tabs and links by width (`href` on the tabs): links under the content's lg step, tabs from it. */
 const LINKS_ONLY_CLASS = 'content-lg:hidden';
 const TABS_ONLY_CLASS = 'hidden content-lg:flex';
-/** The lines a row draws while its label is read: a sentence in a narrow column. */
-const LABEL_SKELETON_LINES = 3;
+/** The lines a row draws while its label is read, a sentence: three in a narrow column, one where the list is wide. */
+const NARROW_LABEL_LINES = 3;
 
 /** The id of a tab, for its panel's `aria-labelledby`; `panelId` is the panel's own id. */
 export const verticalTabId = (panelId: string, tabId: string) => `${panelId}-tab-${tabId}`;
@@ -137,12 +137,13 @@ export function VerticalTabListSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cn(LIST_CLASS, className)} aria-hidden>
+    <div className={cn(LIST_CLASS, '@container', className)} aria-hidden>
       <LoadingItems count={count}>
         {() => (
           <div data-loading-item data-orientation="vertical" className={BUTTON_KIND_CLASS.tab}>
             {avatar}
-            <TextLineSkeleton type="h4" lines={LABEL_SKELETON_LINES} className="min-w-0 flex-1" />
+            <TextLineSkeleton type="h4" lines={NARROW_LABEL_LINES} className="min-w-0 flex-1 @[720px]:hidden" />
+            <TextLineSkeleton type="h4" className="hidden min-w-0 flex-1 @[720px]:flex" />
           </div>
         )}
       </LoadingItems>
