@@ -1,7 +1,11 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import type { ChatAppliedRule, ChatApprovalInputValues } from '../../chat-protocol/chat-message';
+import type {
+  ChatAppliedRule,
+  ChatAppliedSessionNote,
+  ChatApprovalInputValues,
+} from '../../chat-protocol/chat-message';
 import type { ChatRef } from './chat-ref.types';
 import type { ChatApprovalRuleScope, PendingToolCallData } from './types/message.types';
 
@@ -76,9 +80,9 @@ export interface ChatHostExtensions {
   };
   /** The words of a standing approval in the card's Approve menu; the card's own when absent. */
   approvalRuleScopeLabel?: (scope: ChatApprovalRuleScope, call: PendingToolCallData) => string;
-  /** The saved rules an answer followed (`data-applied-rules`). */
+  /** The memory an answer used (`data-applied-rules`). */
   appliedRules?: {
-    /** The rules of a live answer, whose stream names its message only. Without it a live answer draws nothing. */
+    /** The rules of a live answer, whose stream names its message only. */
     load?: (messageId: string) => Promise<ChatAppliedRule[]>;
     /**
      * A rule's layer as the host names it ("Workspace", "Northwind"); the backend's kind when absent. A node, so the host
@@ -87,6 +91,8 @@ export interface ChatHostExtensions {
     scopeLabel?: (rule: ChatAppliedRule) => ReactNode;
     /** Open the rule where it is kept (a memory page). Without it a rule is text. */
     onOpen?: (rule: ChatAppliedRule) => void;
+    renderRuleActions?: (rule: ChatAppliedRule) => ReactNode;
+    renderSessionNoteActions?: (note: ChatAppliedSessionNote) => ReactNode;
   };
 }
 

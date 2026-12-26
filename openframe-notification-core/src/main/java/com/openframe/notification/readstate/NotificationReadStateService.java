@@ -24,10 +24,12 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
 import static java.util.stream.Collectors.toList;
+import static java.util.stream.Collectors.toUnmodifiableSet;
 
 /** Creates and updates each recipient's inbox state. */
 @Slf4j
@@ -68,6 +70,15 @@ public class NotificationReadStateService {
                                   @NotNull RecipientType recipientType,
                                   @NotEmpty Collection<String> recipientIds) {
         repository.bulkInsertUnordered(unreadRows(notification, entity, recipientType, recipientIds));
+    }
+
+    /** Claims live delivery for the recipients whose unread rows this call inserted. */
+    public Set<String> insertNewUnreadRecipients(@NotNull Notification notification,
+                                                 NotificationEntityRef entity,
+                                                 @NotNull RecipientType recipientType,
+                                                 @NotEmpty Collection<String> recipientIds) {
+        List<NotificationReadState> inserted = repository.insertNewRows(unreadRows(notification, entity, recipientType, recipientIds));
+        return inserted.stream().map(NotificationReadState::getRecipientId).collect(toUnmodifiableSet());
     }
 
     /** Stores new unread rows without suppressing write errors in the caller's transaction. */

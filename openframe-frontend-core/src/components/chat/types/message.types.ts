@@ -565,4 +565,6 @@ export interface HistoricalMessage {
   /** The saved rules the message followed (`Message.appliedMingoRules`, asked for only with applied rules on).
    *  Unvalidated wire data: `appliedRulesOf` reads it. */
   appliedMingoRules?: unknown;
+  /** The session notes used in the answer. Unvalidated wire data read by `appliedSessionNotesOf`. */
+  appliedMingoSessionNotes?: unknown;
 }

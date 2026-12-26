@@ -2,6 +2,7 @@ package com.openframe.data.repository.notification;
 
 import com.openframe.data.document.notification.NotificationSettings;
 import com.openframe.data.repository.TenantAwareRepository;
+import org.springframework.data.mongodb.repository.ReadPreference;
 import org.springframework.data.repository.Repository;
 
 import java.util.Collection;
@@ -17,4 +18,8 @@ public interface NotificationSettingsRepository
 
     /** Only users with a document come back — everyone else is on defaults (everything enabled). */
     List<NotificationSettings> findByUserIdIn(Collection<String> userIds);
+
+    /** Reads the latest preferences before publishing shared Memory content. */
+    @ReadPreference("primary")
+    List<NotificationSettings> findOnPrimaryByUserIdIn(Collection<String> userIds);
 }

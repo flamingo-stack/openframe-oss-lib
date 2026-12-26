@@ -77,6 +77,8 @@ export interface MingoGraphqlHistoryOptions {
    * backend with Mingo Memory: any other refuses the whole history. A function is asked on every page.
    */
   appliedRules?: boolean | (() => boolean);
+  /** The session notes each answer used. Only for compatible Mingo Memory backends. */
+  appliedSessionNotes?: boolean | (() => boolean);
   /** Pending approval capabilities for compatible backends. */
   approvalRuleScopes?: boolean | (() => boolean);
   /**
@@ -95,6 +97,7 @@ export function createMingoGraphqlHistory(
     email = false,
     attachments = false,
     appliedRules = false,
+    appliedSessionNotes = false,
     approvalRuleScopes = false,
     playbookCommand = false,
   }: MingoGraphqlHistoryOptions = {},
@@ -105,6 +108,7 @@ export function createMingoGraphqlHistory(
         email: asked(email),
         attachments: asked(attachments),
         appliedRules: asked(appliedRules),
+        appliedSessionNotes: asked(appliedSessionNotes),
         approvalRuleScopes: asked(approvalRuleScopes),
         playbookCommand: asked(playbookCommand),
       }),

@@ -18,7 +18,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.openframe.data.integration.support.NotificationFixtures.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -97,6 +102,35 @@ class CustomNotificationReadStateRepositoryIT extends BaseMongoIntegrationTest {
 
         repository.bulkInsertUnordered(List.of(row(ALICE, "notif-1"), row(BOB, "notif-1")));
 
+        assertThat(mongoTemplate.findAll(NotificationReadState.class)).hasSize(2);
+    }
+
+    @Test
+    void concurrentRetries_claimEachRecipientOnce() throws Exception {
+        // setup
+        int attempts = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        List<String> claims = new ArrayList<>();
+
+        // execution
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<List<NotificationReadState>>> results = new ArrayList<>();
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                List<NotificationReadState> rows = List.of(row(ALICE, "notif-1"), row(BOB, "notif-1"));
+                results.add(executor.submit(() -> {
+                    start.await();
+                    return repository.insertNewRows(rows);
+                }));
+            }
+
+            start.countDown();
+            for (Future<List<NotificationReadState>> result : results) {
+                result.get(10, TimeUnit.SECONDS).stream().map(NotificationReadState::getRecipientId).forEach(claims::add);
+            }
+        }
+
+        // verifications
+        assertThat(claims).containsExactlyInAnyOrder(ALICE, BOB);
         assertThat(mongoTemplate.findAll(NotificationReadState.class)).hasSize(2);
     }
 }
