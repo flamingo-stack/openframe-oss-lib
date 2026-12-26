@@ -333,7 +333,8 @@ public class SoftwareBundleService {
                     .filter(machineId -> deviceOsTypes.get(machineId) == packageOs)
                     .toList();
             String executionId = scheduled
-                    ? SoftwareExecutionId.forSchedule(bundle.getScheduleId(), pkg.getPackageManager(), pkg.getPackageName())
+                    ? SoftwareExecutionId.forScheduleRun(bundle.getScheduleId(), bundle.getStartAt(),
+                            pkg.getPackageManager(), pkg.getPackageName())
                     : SoftwareExecutionId.forBundle(bundle.getId(), pkg.getPackageManager(), pkg.getPackageName());
             results.add(SoftwareActionResult.builder()
                     .id(executionId)

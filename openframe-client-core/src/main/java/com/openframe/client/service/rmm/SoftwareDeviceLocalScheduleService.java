@@ -141,7 +141,7 @@ public class SoftwareDeviceLocalScheduleService {
         if (!record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.FIRED, sentinel)) {
             return;
         }
-        fireDispatcher.dispatch(schedule, List.of(machineId));
+        fireDispatcher.dispatch(schedule, occurrenceAt, List.of(machineId));
         log.info("Dispatched DEVICE_LOCAL software scheduleId={} machineId={} zone={} fireAt={}",
                 schedule.getId(), machineId, zone, fireAt);
     }
