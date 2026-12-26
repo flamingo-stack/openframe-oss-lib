@@ -38,15 +38,13 @@ class SoftwareProjectionTriggerTest {
 
     @Test
     void titlesChanged_projectsEveryTitleAndRecordsTimeAndDevices() {
-        when(softwareProjector.project("t1", 42L)).thenReturn(3);
-        when(softwareProjector.project("t1", 99L)).thenReturn(5);
+        when(softwareProjector.projectBatch("t1", List.of(42L, 99L))).thenReturn(List.of(3, 5));
 
         trigger.titlesChanged("t1", List.of(42L, 99L));
 
-        verify(softwareProjector).project("t1", 42L);
-        verify(softwareProjector).project("t1", 99L);
+        verify(softwareProjector).projectBatch("t1", List.of(42L, 99L));
         Timer timer = registry.get(SoftwareProjectionTrigger.TIMER).tag("kind", "title").timer();
-        assertThat(timer.count()).isEqualTo(2);
+        assertThat(timer.count()).isEqualTo(1);
         DistributionSummary devices = registry.get(SoftwareProjectionTrigger.DEVICES).tag("kind", "title").summary();
         assertThat(devices.count()).isEqualTo(2);
         assertThat(devices.totalAmount()).isEqualTo(8);
@@ -55,11 +53,11 @@ class SoftwareProjectionTriggerTest {
 
     @Test
     void cvesChanged_projectsEveryCveAndRecordsTimeAndDevices() {
-        when(vulnerabilityProjector.project("t1", "CVE-1")).thenReturn(4);
+        when(vulnerabilityProjector.projectBatch("t1", List.of("CVE-1"))).thenReturn(List.of(4));
 
         trigger.cvesChanged("t1", List.of("CVE-1"));
 
-        verify(vulnerabilityProjector).project("t1", "CVE-1");
+        verify(vulnerabilityProjector).projectBatch("t1", List.of("CVE-1"));
         assertThat(registry.get(SoftwareProjectionTrigger.TIMER).tag("kind", "cve").timer().count()).isEqualTo(1);
         assertThat(registry.get(SoftwareProjectionTrigger.DEVICES).tag("kind", "cve").summary().totalAmount()).isEqualTo(4);
         verifyNoInteractions(softwareProjector);
@@ -68,7 +66,7 @@ class SoftwareProjectionTriggerTest {
     @Test
     void failedProjection_isTimedAsErrorAndRecordsNoDevices() {
         IllegalStateException failure = new IllegalStateException("mongo down");
-        when(softwareProjector.project("t1", 42L)).thenThrow(failure);
+        when(softwareProjector.projectBatch("t1", List.of(42L))).thenThrow(failure);
 
         assertThatThrownBy(() -> trigger.titlesChanged("t1", List.of(42L))).isSameAs(failure);
 
@@ -81,7 +79,7 @@ class SoftwareProjectionTriggerTest {
 
     @Test
     void successfulProjection_isTimedAsSuccess() {
-        when(vulnerabilityProjector.project("t1", "CVE-1")).thenReturn(1);
+        when(vulnerabilityProjector.projectBatch("t1", List.of("CVE-1"))).thenReturn(List.of(1));
 
         trigger.cvesChanged("t1", List.of("CVE-1"));
 
@@ -105,6 +103,6 @@ class SoftwareProjectionTriggerTest {
 
         withoutRegistry.titlesChanged("t1", List.of(42L));
 
-        verify(softwareProjector).project("t1", 42L);
+        verify(softwareProjector).projectBatch("t1", List.of(42L));
     }
 }

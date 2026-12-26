@@ -10,6 +10,10 @@ public interface DeviceSoftwareAggregationRepository {
 
     Optional<CveRollup> rollUpCve(String tenantId, String cveId);
 
+    Map<Long, SoftwareTitleRollup> rollUpTitles(String tenantId, List<Long> titleIds);
+
+    Map<String, CveRollup> rollUpCves(String tenantId, List<String> cveIds);
+
     List<String> machineIdsWithCve(String tenantId, String cveId);
 
     Map<Long, List<String>> machineIdsByTitleWithCve(String tenantId, String cveId);

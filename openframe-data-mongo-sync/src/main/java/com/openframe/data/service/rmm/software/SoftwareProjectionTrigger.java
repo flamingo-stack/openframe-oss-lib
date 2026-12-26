@@ -4,11 +4,16 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.Timer;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
-import java.util.function.IntSupplier;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+
+import static java.util.stream.Gatherers.windowFixed;
 
 @Component
 public class SoftwareProjectionTrigger {
@@ -16,6 +21,7 @@ public class SoftwareProjectionTrigger {
     static final String TIMER = "openframe.software.projection";
     static final String DEVICES = "openframe.software.projection.devices";
 
+    private static final int BATCH_SIZE = 50;
     private static final String TAG_KIND = "kind";
     private static final String KIND_TITLE = "title";
     private static final String KIND_CVE = "cve";
@@ -36,30 +42,41 @@ public class SoftwareProjectionTrigger {
     }
 
     public void titlesChanged(String tenantId, Collection<Long> softwareTitleIds) {
-        if (tenantId == null) {
+        if (tenantId == null || softwareTitleIds.isEmpty()) {
             return;
         }
-        softwareTitleIds.forEach(titleId -> project(KIND_TITLE, () -> softwareProjector.project(tenantId, titleId)));
+        softwareTitleIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .gather(windowFixed(BATCH_SIZE))
+                .forEach(batch -> project(KIND_TITLE, () -> softwareProjector.projectBatch(tenantId, batch)));
     }
 
     public void cvesChanged(String tenantId, Collection<String> cveIds) {
-        if (tenantId == null) {
+        if (tenantId == null || cveIds.isEmpty()) {
             return;
         }
-        cveIds.forEach(cveId -> project(KIND_CVE, () -> vulnerabilityProjector.project(tenantId, cveId)));
+        cveIds.stream()
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .gather(windowFixed(BATCH_SIZE))
+                .forEach(batch -> project(KIND_CVE, () -> vulnerabilityProjector.projectBatch(tenantId, batch)));
     }
 
-    private void project(String kind, IntSupplier projection) {
+    private void project(String kind, Supplier<List<Integer>> projection) {
         Timer.Sample sample = Timer.start(meterRegistry);
         String outcome = OUTCOME_ERROR;
         try {
-            int devices = projection.getAsInt();
+            recordDevices(kind, projection.get());
             outcome = OUTCOME_SUCCESS;
-            DistributionSummary summary = meterRegistry.summary(DEVICES, TAG_KIND, kind);
-            summary.record(devices);
         } finally {
             Timer timer = meterRegistry.timer(TIMER, TAG_KIND, kind, TAG_OUTCOME, outcome);
             sample.stop(timer);
         }
+    }
+
+    private void recordDevices(String kind, List<Integer> devices) {
+        DistributionSummary summary = meterRegistry.summary(DEVICES, TAG_KIND, kind);
+        devices.forEach(summary::record);
     }
 }
