@@ -3,10 +3,12 @@
 /**
  * `<SecurityStoriesView>`: the Latest list of security stories, SELF-CONTAINED like `<ProductReleasesView>`. The host configures the
  * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
- * page is. The view reads `?urgency=` (spelled by `SECURITY_STORY_URGENCY_URL_VALUES`) and `?page=` from the URL,
- * asks the server for that page (`?urgency=&tags=&page=&pageSize=`: the server filters, counts and pages), and draws the
- * tags of its address (`?tags=`, a tag badge's link) as removable chips, the urgency cards as its filter (`UrgencyCards`: what each label means and how many stories it holds; shown
- * once there are two stories to choose between), the story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error and loading states.
+ * page is. The view reads its filters and page from the URL and asks the server for that page
+ * (`?search=&urgency=&tags=&page=&pageSize=`: the server filters, counts and pages). It draws the search bar
+ * (`SecurityStoriesSearch`: words, and tags from `<endpoint>/tags`) and the urgency cards as its filters (`UrgencyCards`:
+ * what each label means and how many stories it holds), both shown once there are two stories to choose between, the
+ * story grid (`SecurityStoryGrid`, the home page's), the pager when there is more than one page, and its empty, error
+ * and loading states.
  *
  * SSR: pass `initialData` to hydrate the first page without a client round trip.
  */
@@ -27,9 +29,9 @@ import { TAG_FILTER_PARAM, tagSlugsFromUrl, tagSlugsToUrl } from '../../../utils
 import { ListEmptyState } from '../../list-empty-state';
 import { LoadingRegion } from '../../loading/loading-region';
 import { LoadError } from '../../ui/error-state';
-import { Tag } from '../../ui/tag';
 import { UnifiedPagination } from '../../unified-pagination';
 import { UrgencyCards } from '../urgency/urgency-cards';
+import { SecurityStoriesSearch } from './security-stories-search';
 import { SecurityStoryGrid } from './security-story-grid';
 
 /** What the list says when its filter finds nothing. */
@@ -37,16 +39,15 @@ const NO_URGENCY_MATCH = {
   title: 'Nothing at this level',
   description: 'No story at this level of urgency right now.',
 };
-const NO_TAG_MATCH = { title: 'No stories found', description: 'No story matches these filters right now.' };
+const NO_MATCH = { title: 'No stories found', description: 'No story matches these filters right now.' };
 
 /** The filter shows once a reader has two stories to choose between. */
 const FILTER_MIN_STORIES = 2;
 
 const DEFAULT_ENDPOINT = '/api/stories';
 const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
+const SEARCH_PARAM_KEY = 'search';
 const PAGE_PARAM_KEY = 'page';
-/** The filter's "every urgency" value (never written to the URL). */
-const ALL = 'all';
 
 export interface SecurityStoriesViewProps {
   /** GET endpoint for the story list. Default `/api/stories`. */
@@ -72,13 +73,15 @@ export function SecurityStoriesView({
   const pathname = usePathname();
 
   const urgency = securityStoryUrgencyFromUrl(searchParams.get(URGENCY_PARAM_KEY));
-  const urgencyValue = urgency ? SECURITY_STORY_URGENCY_URL_VALUES[urgency] : ALL;
+  const search = searchParams.get(SEARCH_PARAM_KEY)?.trim() ?? '';
   const tags = tagSlugsFromUrl(searchParams.get(TAG_FILTER_PARAM));
+  const narrowed = search !== '' || tags.length > 0;
   const currentPage = positiveInt(searchParams.get(PAGE_PARAM_KEY), 1);
 
   // Every query param folded into the url, so the url IS the fetch key.
   const listParams = new URLSearchParams({ page: String(currentPage), pageSize: String(itemsPerPage) });
-  if (urgency) listParams.set(URGENCY_PARAM_KEY, urgencyValue);
+  if (search) listParams.set(SEARCH_PARAM_KEY, search);
+  if (urgency) listParams.set(URGENCY_PARAM_KEY, SECURITY_STORY_URGENCY_URL_VALUES[urgency]);
   if (tags.length > 0) listParams.set(TAG_FILTER_PARAM, tagSlugsToUrl(tags));
   // In a loading scope `useSelfFetch` fetches nothing and reports loading itself.
   const { data, isLoading, error, reload } = useSelfFetch<SecurityStoryListResponse>(
@@ -90,7 +93,7 @@ export function SecurityStoriesView({
   const totalPages = pageCount(data?.count ?? 0, itemsPerPage);
   const showEmpty = !isLoading && !error && stories.length === 0;
   const totalStories = data?.urgencyCounts ? urgencyTotal(data.urgencyCounts) : (data?.count ?? 0);
-  const showFilter = isLoading || urgency !== null || tags.length > 0 || totalStories >= FILTER_MIN_STORIES;
+  const showFilter = isLoading || urgency !== null || narrowed || totalStories >= FILTER_MIN_STORIES;
 
   const writeParams = (edit: (params: URLSearchParams) => void) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -98,18 +101,12 @@ export function SecurityStoriesView({
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
-  const chooseUrgency = (value: string) =>
+  /** Sets one filter ('' takes it off) and goes back to page 1. */
+  const filterBy = (key: string, value: string) =>
     writeParams(params => {
       params.delete(PAGE_PARAM_KEY);
-      if (value === ALL) params.delete(URGENCY_PARAM_KEY);
-      else params.set(URGENCY_PARAM_KEY, value);
-    });
-  const removeTag = (slug: string) =>
-    writeParams(params => {
-      params.delete(PAGE_PARAM_KEY);
-      const left = tags.filter(tag => tag !== slug);
-      if (left.length === 0) params.delete(TAG_FILTER_PARAM);
-      else params.set(TAG_FILTER_PARAM, tagSlugsToUrl(left));
+      if (value) params.set(key, value);
+      else params.delete(key);
     });
   // Page 1 is the list's own address (no `page`), as the pager's links spell it.
   const goToPage = (page: number) =>
@@ -119,38 +116,28 @@ export function SecurityStoriesView({
     });
   const resetFilters = () =>
     writeParams(params => {
-      for (const key of [PAGE_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);
+      for (const key of [PAGE_PARAM_KEY, SEARCH_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);
     });
 
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-[var(--spacing-system-lf)]', className)}>
-      {tags.length > 0 && (
-        <div role="group" aria-label="Filtered by tag" className="flex flex-wrap gap-[var(--spacing-system-xsf)]">
-          {tags.map(slug => {
-            const name = data?.tags?.find(tag => tag.slug === slug)?.name;
-            // A tag the host does not know is shown as the address spells it, so it can still be removed.
-            const label = name ?? slug;
-            return (
-              <Tag
-                key={slug}
-                // The skin and label width of a tag in every other list's filter (`SearchInput`'s tag chips).
-                variant="badge"
-                label={label}
-                labelClassName="max-w-[120px] truncate"
-                loading={isLoading && !name}
-                closeLabel={`Remove ${label}`}
-                onClose={() => removeTag(slug)}
-              />
-            );
-          })}
-        </div>
+      {showFilter && (
+        <SecurityStoriesSearch
+          tagsEndpoint={`${endpoint}/tags`}
+          search={search}
+          onSearch={words => filterBy(SEARCH_PARAM_KEY, words)}
+          tags={tags}
+          tagNames={data?.tags}
+          onTagsChange={slugs => filterBy(TAG_FILTER_PARAM, tagSlugsToUrl(slugs))}
+          loading={isLoading}
+        />
       )}
       {/* The filter is THE urgency cards (what each label means, with its count): the chosen one again shows all. */}
       {showFilter && (
         <UrgencyCards
           counts={data?.urgencyCounts}
           selected={urgency}
-          onSelect={u => chooseUrgency(u ? SECURITY_STORY_URGENCY_URL_VALUES[u] : ALL)}
+          onSelect={u => filterBy(URGENCY_PARAM_KEY, u ? SECURITY_STORY_URGENCY_URL_VALUES[u] : '')}
         />
       )}
 
@@ -173,9 +160,9 @@ export function SecurityStoriesView({
             {showEmpty && (
               <div className="absolute inset-x-0 top-0">
                 <ListEmptyState
-                  isFiltered={urgency !== null || tags.length > 0}
+                  isFiltered={urgency !== null || narrowed}
                   filtered={{
-                    ...(tags.length > 0 ? NO_TAG_MATCH : NO_URGENCY_MATCH),
+                    ...(narrowed ? NO_MATCH : NO_URGENCY_MATCH),
                     clearText: 'Show every story',
                   }}
                   onClearFilters={resetFilters}
