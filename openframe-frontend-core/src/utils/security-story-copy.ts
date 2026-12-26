@@ -59,6 +59,10 @@ export const SECURITY_STORY_AGENT = 'mingo';
 export function fixWithAgentLabel(agentName: string): string {
   return `Fix with OpenFrame ${agentName}`;
 }
+/** The link to how the assistant fixes a story (its address is `securityStoryAgentFixHref`), named by its identity. */
+export function seeHowAgentFixesLabel(agentName: string): string {
+  return `See how ${agentName} fixes it`;
+}
 /** The label of the email of a story's steps, wherever it is offered (the story's rail, the Fix dialog). */
 export const EMAIL_STEPS_LABEL = 'Email these steps to my IT person';
 /** The label of the free trial, wherever a story offers it. */
@@ -111,6 +115,9 @@ export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 /** The label over a story's fix wherever it is named (the story's action rail, the recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
+/** The anchors of a story's fix on its page: what a person does, and the assistant doing the same. */
+export const SECURITY_STORY_STEPS_SECTION_ID = 'story-steps';
+export const SECURITY_STORY_AGENT_SECTION_ID = 'story-agent';
 /** The heading over it, on the page and in the PDF; the short label is the level's. */
 /** The disruption section's anchor on the story page: the cost grid's disruption tile links to it. */
 export const SECURITY_STORY_DISRUPTION_SECTION_ID = 'story-disruption';

@@ -289,6 +289,9 @@ export default defineConfig([
       // A selector's loading rows are the height of its loaded ones: the contract is which boxes each aria-hidden row
       // holds (an icon, one line of words or two), which no `screen` query reaches.
       'src/components/features/__tests__/push-button-selector-loading.test.tsx',
+      // A story cover's square places: the contract is one box (its size classes) loading, with a picture, without one
+      // and with a failed one, on a decorative, aria-hidden box no `screen` query reaches.
+      'src/components/shared/security-story/__tests__/security-story-cover.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',
