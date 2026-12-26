@@ -9,7 +9,7 @@
  *              `readUiChunks`. The wire carries ONLY the newest message (the server re-reads `chat_messages` by
  *              conversation id on every turn); an approval is the standard's round trip on the same endpoint, the card's
  *              message going back holding the answered parts.
- *   history    `hubChatHistory`: the transcript the server keeps (`GET <chatStreamUrl>/conversations/<id>/messages`), and with
+ *   history    `hubChatHistory`: the transcript the server keeps (`GET <conversations>/<id>/messages`), and with
  *              `chatConversationsUrl` the conversation list (`createChatConversationsApi`).
  *   memory     the conversation id the SERVER minted and echoed in the stream, and nothing else
  *              (`chat-conversation-storage`): the engine opens it again on mount and reads its history.
@@ -165,15 +165,16 @@ export function hubChatHistory({
   chatUrl,
   conversationsUrl,
 }: {
-  /** The chat's own address: one conversation's messages are read under it. */
+  /** The chat's own address, which the conversations sit under when the host names no address for them. */
   chatUrl: string;
+  /** The host's conversations address: the list, and one conversation's messages under it. */
   conversationsUrl?: string;
 }): ChatHistoryBackend {
+  const conversations = (conversationsUrl ?? `${chatUrl.replace(/\/+$/, '')}/conversations`).replace(/\/+$/, '');
   const fetchDialogMessages = async ({ dialogId }: FetchDialogMessagesParams): Promise<FetchDialogMessagesResult> => {
-    const response = await embedAuthedFetch(
-      `${chatUrl.replace(/\/+$/, '')}/conversations/${encodeURIComponent(dialogId)}/messages`,
-      { method: 'GET' },
-    );
+    const response = await embedAuthedFetch(`${conversations}/${encodeURIComponent(dialogId)}/messages`, {
+      method: 'GET',
+    });
     if (!response.ok) throw new Error(`Messages request failed: ${response.status}`);
     // Untrusted wire: narrowed rather than asserted. A row that is not an object is dropped, the good ones kept.
     const body = unwrapEnvelope(await response.json().catch(() => null));
@@ -222,9 +223,11 @@ export function useSseEngineConfig(options?: UseSseChatAdapterOptions, active = 
   // The engine reads its transport when a turn starts, so a new one for new endpoints is taken by the next turn.
   const transport = useMemo(() => sseChatTransport(endpoints), [endpoints]);
 
-  const chatUrl = endpoints.chatStreamUrl;
-  const conversationsUrl = endpoints.chatConversationsUrl;
-  const history = useMemo(() => hubChatHistory({ chatUrl, conversationsUrl }), [chatUrl, conversationsUrl]);
+  const { chatStreamUrl, chatConversationsUrl } = endpoints;
+  const history = useMemo(
+    () => hubChatHistory({ chatUrl: chatStreamUrl, conversationsUrl: chatConversationsUrl }),
+    [chatStreamUrl, chatConversationsUrl],
+  );
 
   // The same react-query entry `EmbeddableChat`'s onboarding list reads, so the catalog is fetched once.
   const { commands: slashCommands } = useSlashCommandRegistry(endpoints.commandsUrl, { enabled: active });

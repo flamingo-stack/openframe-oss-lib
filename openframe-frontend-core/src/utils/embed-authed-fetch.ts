@@ -14,7 +14,7 @@
  * sessionStorage, otherwise the call falls through to the cookie-auth
  * path unchanged.
  *
- * Use this for any client-side fetch hitting `/api/chat/*`, `/api/chat/*`,
+ * Use this for any client-side fetch hitting `/api/chat/*`, `/api/search`,
  * or `/api/storage/generate-upload-url` (chat-attachment surface — shared
  * with the ticket center). Routes that do NOT need bearer-act-as
  * (e.g. `/api/profile/me`) keep using vanilla `fetch`.

@@ -351,7 +351,7 @@ function DocViewerContent({
               results={recordSearch.results}
               isLoading={recordSearch.isLoading}
               onResultSelect={recordSearch.handleResultSelect}
-              showDropdown={recordSearch.keepDropdownOpen}
+              keepDropdownOpen={recordSearch.keepDropdownOpen}
             />
           )}
 

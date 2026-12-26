@@ -224,7 +224,7 @@ export function OnboardingGuidesCatalogView({
         results={recordSearch.results}
         isLoading={recordSearch.isLoading}
         onResultSelect={recordSearch.handleResultSelect}
-        showDropdown={recordSearch.keepDropdownOpen}
+        keepDropdownOpen={recordSearch.keepDropdownOpen}
       />
       {(loading || sections.length > 0) && (
         <FilterPillRow

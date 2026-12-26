@@ -46,10 +46,9 @@ export interface RecordSearchBarProps {
       button?: number;
     },
   ) => void;
-  /** Lets the caller's hook force the dropdown open after a recent
-   *  internal action (e.g. result navigation). `undefined` falls back
-   *  to `<SearchInput>`'s built-in focus/hover heuristics. */
-  showDropdown?: boolean;
+  /** Holds the dropdown open after an internal action (a result opened in
+   *  the page). Otherwise `<SearchInput>` opens and closes it by itself. */
+  keepDropdownOpen?: boolean;
   /** Defaults to 2 — matches the existing data-room and onboarding-
    *  guide consumers. Override only if a surface needs different
    *  typeahead semantics. */
@@ -71,7 +70,7 @@ export function RecordSearchBar({
   results,
   isLoading,
   onResultSelect,
-  showDropdown,
+  keepDropdownOpen = false,
   minQueryLength = 2,
   debounceMs = 0,
   className = 'w-full',
@@ -85,7 +84,7 @@ export function RecordSearchBar({
       results={results}
       isLoading={isLoading}
       onResultSelect={onResultSelect}
-      showDropdown={showDropdown || undefined}
+      showDropdown={keepDropdownOpen || undefined}
       debounceMs={debounceMs}
       minQueryLength={minQueryLength}
       className={className}
