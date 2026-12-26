@@ -42,6 +42,11 @@ const FRAME_CLASS = cn(
 );
 /** Over every frame, whichever is in front. */
 const STORY_CLASS = cn(CELL_CLASS, 'z-40');
+/**
+ * Where a story that is not in front waits: a hint of its card's place behind, not the place itself. Two stories cross
+ * for a tenth of a second, and this close together they read as one changing, where 28px apart they read as two texts.
+ */
+const STORY_BEHIND = 'translateY(-8px) scale(0.985)';
 
 /** One card without its story: its ground, its border and the shade of its edge. */
 function DeckFrame({ depth, children }: { depth: number; children?: ReactNode }) {
@@ -151,7 +156,7 @@ export function SecurityStoryDeck({
             data-story
             inert={depth !== 0}
             className={cn(STORY_CLASS, MOVE_CLASS)}
-            style={{ transform: slotOf(depth).transform }}
+            style={{ transform: depth === 0 ? 'none' : STORY_BEHIND }}
           >
             <div className={cn('h-full', FADE_CLASS, depth === 0 ? 'opacity-100' : 'opacity-0')}>
               <SecurityStoryStageCard story={story} basePath={basePath} />
