@@ -107,15 +107,21 @@ describe('the list filtered by tag', () => {
 
 describe('the search bar', () => {
   const bar = () => screen.getByRole('textbox');
+  const magnifier = () => screen.queryByRole('button', { name: 'Search stories or pick a tag' });
   const offer = (...tags: unknown[]) => fetchMock.mockImplementation(async () => Response.json({ data: tags }));
 
   it('shows once there are two stories to choose between, and stays while a search finds none', () => {
     const { unmount } = render(<SecurityStoriesView initialData={listOf()} />);
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(magnifier()).not.toBeInTheDocument();
     unmount();
     setMockSearchParams(new URLSearchParams('search=nothing'));
     render(<SecurityStoriesView initialData={listOf({ data: [], count: 0, urgencyCounts: {} })} />);
     expect(bar()).toHaveValue('nothing');
+  });
+
+  it('is its magnifier until the reader uses it', () => {
+    render(<SecurityStoriesView initialData={TWO} />);
+    expect(magnifier()).toBeInTheDocument();
   });
 
   it('searches the words on Enter, from page 1, keeping the other filters, and clears them with the text', async () => {
@@ -156,6 +162,7 @@ describe('the search bar', () => {
   it('asks for the tags the typed letters are in', async () => {
     offer(EMAIL);
     render(<SecurityStoriesView initialData={TWO} />);
+    fireEvent.click(magnifier() as HTMLElement);
     fireEvent.change(bar(), { target: { value: 'ema' } });
     await waitFor(() => expect(String(fetchMock.mock.lastCall?.[0])).toBe('/api/stories/tags?search=ema'));
   });

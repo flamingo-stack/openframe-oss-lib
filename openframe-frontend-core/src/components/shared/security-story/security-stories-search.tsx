@@ -67,6 +67,7 @@ export function SecurityStoriesSearch({
   return (
     <div onFocus={comeBack}>
       <SearchInput
+        collapsible
         placeholder="Search stories or pick a tag"
         value={text}
         onChange={value => {
