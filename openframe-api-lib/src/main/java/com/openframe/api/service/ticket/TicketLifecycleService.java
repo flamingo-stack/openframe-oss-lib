@@ -10,6 +10,7 @@ import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ApiAudit.TicketTransition;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
@@ -30,6 +31,7 @@ import jakarta.validation.Valid;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,6 +76,14 @@ public class TicketLifecycleService {
     private final List<TicketEventListener> listeners;
     private final ApiAudit apiAudit;
 
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
+
     @Transactional
     public Ticket transition(AuthPrincipal principal, @Valid TransitionTicketInput input) {
         return doTransition(principal, input, TransitionSource.MANUAL);
@@ -108,7 +118,10 @@ public class TicketLifecycleService {
             clearResolutionTrace(context.ticket());
             retakeDedupKey(context.ticket());
         }
-        ticketRepository.save(context.ticket());
+        writeInterceptor.onStatusChange(principal, context.currentStatus(), () -> {
+            ticketRepository.save(ticket);
+            return Optional.of(ticket);
+        });
         String transitionReason = hasText(input.getReopenReason()) ? input.getReopenReason() : input.getReason();
         historyService.record(context.ticket(), context.currentStatus(), target, principal, transitionReason);
         for (TicketEventListener listener : listeners) {
@@ -267,7 +280,8 @@ public class TicketLifecycleService {
         List<Ticket> resolvedTickets = ticketRepository.findTicketsWithCursor(query, fromTheStart, false, 0, "order", "ASC");
 
         List<Ticket> archivedTickets = resolvedTickets.stream()
-                .map(ticket -> ticketRepository.moveFromStatus(ticket.getId(), resolvedId, archived.getId(), archived.getKind()))
+                .map(ticket -> writeInterceptor.onStatusChange(principal, resolved, () -> ticketRepository
+                        .moveFromStatus(ticket.getId(), resolvedId, archived.getId(), archived.getKind())))
                 .flatMap(Optional::stream)
                 .toList();
         log.info("Archived {} of {} resolved tickets (lifecycle)", archivedTickets.size(), resolvedTickets.size());
