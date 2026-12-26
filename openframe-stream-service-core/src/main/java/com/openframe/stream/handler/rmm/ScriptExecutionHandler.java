@@ -25,6 +25,10 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 
+/**
+ * Applies device results to saved script executions, storing the terminal status
+ * and available output and recording the outcome in the audit trail.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -36,6 +40,7 @@ public class ScriptExecutionHandler implements MessageHandler<DeserializedDebezi
     private static final String FIELD_EXIT_CODE = "exitCode";
     private static final String FIELD_EXECUTION_TIME_MS = "executionTimeMs";
     private static final String FIELD_TIMED_OUT = "timedOut";
+    private static final String FIELD_CANCELLED = "cancelled";
     private static final String FIELD_STDOUT = "stdout";
     private static final String FIELD_STDERR = "stderr";
     private static final String FIELD_ERROR = "error";
@@ -142,7 +147,8 @@ public class ScriptExecutionHandler implements MessageHandler<DeserializedDebezi
 
         Instant now = Instant.now();
         ExecutionOutcome outcome = outcomeClassifier.classify(
-                new AgentResultReport(exitCode, timedOut, error, agentFailureReason), isSystemOwned(row));
+                new AgentResultReport(exitCode, timedOut, error, agentFailureReason,
+                        after.path(FIELD_CANCELLED).asBoolean(false)), isSystemOwned(row));
         ExecutionStatus newStatus = outcome.status();
         row.setStatus(newStatus);
         row.setFailureReason(outcome.failureReason());

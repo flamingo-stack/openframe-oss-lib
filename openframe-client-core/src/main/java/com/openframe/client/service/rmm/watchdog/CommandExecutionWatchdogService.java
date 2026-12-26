@@ -14,10 +14,16 @@ import java.util.List;
 
 import static com.openframe.data.document.audit.AuditSystemActor.COMMAND_EXECUTION_WATCHDOG;
 
+/**
+ * Closes ad-hoc commands that exceed their deadline without a device result
+ * and links each expiry to the original dispatch audit event.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class CommandExecutionWatchdogService {
+
+    private static final List<ExecutionStatus> AWAITING_RESULT = List.of(ExecutionStatus.QUEUED, ExecutionStatus.RUNNING);
 
     private final CommandExecutionRepository commandExecutionRepository;
     private final ExecutionTimeLimit executionTimeLimit;
@@ -25,33 +31,27 @@ public class CommandExecutionWatchdogService {
 
     public void markStuckExecutionsAsFailed() {
         Instant now = Instant.now();
-        List<CommandExecution> stuck = findStuckRunning(now);
-        if (stuck.isEmpty()) {
-            log.debug("No stuck CommandExecution rows found");
-            return;
-        }
-        stuck.forEach(row -> markFailed(row, now));
-        commandExecutionRepository.saveAll(stuck);
-        stuck.forEach(this::auditExpired);
-        log.info("Marked {} CommandExecution row(s) as FAILED", stuck.size());
-    }
-
-    private List<CommandExecution> findStuckRunning(Instant now) {
         Instant dispatchedBefore = executionTimeLimit.latestDispatchToCheck(now);
-        return commandExecutionRepository.findByStatusAndDispatchedAtBefore(ExecutionStatus.RUNNING, dispatchedBefore)
+        commandExecutionRepository.findByStatusInAndDispatchedAtBefore(AWAITING_RESULT, dispatchedBefore)
                 .stream()
                 .filter(row -> executionTimeLimit.isExceeded(row.getDispatchedAt(), row.getTimeoutSeconds(), now))
-                .toList();
+                .forEach(row -> expire(row, now));
     }
 
-    private void markFailed(CommandExecution row, Instant now) {
+    private void expire(CommandExecution row, Instant now) {
         Integer timeoutSeconds = row.getTimeoutSeconds();
+        String error = executionTimeLimit.exceededError(timeoutSeconds);
+        if (commandExecutionRepository.expireWithoutAgentResult(row.getId(), now, error) == 0) {
+            return;
+        }
+
         row.setStatus(ExecutionStatus.FAILED);
         row.setFailureReason(ExecutionFailureReason.NO_AGENT_RESULT);
         row.setStatusChangedAt(now);
         row.setFinishedAt(now);
         row.setTimedOut(Boolean.TRUE);
-        row.setError(executionTimeLimit.exceededError(timeoutSeconds));
+        row.setError(error);
+        auditExpired(row);
         log.info("Closing stuck CommandExecution: executionId={} machineId={} dispatchedAt={} thresholdSeconds={}",
                 row.getExecutionId(), row.getMachineId(), row.getDispatchedAt(),
                 executionTimeLimit.secondsWithGrace(timeoutSeconds));

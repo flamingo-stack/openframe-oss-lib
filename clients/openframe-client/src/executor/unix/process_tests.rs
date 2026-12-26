@@ -10,7 +10,7 @@ fn sh(script: &str) -> Command {
 
 #[tokio::test]
 async fn timeout_yields_98() {
-    let r = execute_with_timeout(sh("sleep 5"), 1).await;
+    let r = execute_with_timeout(sh("sleep 5"), 1, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 98);
     assert!(r.timed_out);
     assert!(r.stderr.contains("timed out"));
@@ -18,21 +18,26 @@ async fn timeout_yields_98() {
 
 #[tokio::test]
 async fn instant_exit_zero() {
-    let r = execute_with_timeout(sh("exit 0"), 30).await;
+    let r = execute_with_timeout(sh("exit 0"), 30, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 0);
     assert!(!r.timed_out);
 }
 
 #[tokio::test]
 async fn large_timeout_ok() {
-    let r = execute_with_timeout(sh("echo hi"), 999_999).await;
+    let r = execute_with_timeout(sh("echo hi"), 999_999, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 0);
     assert_eq!(r.stdout, "hi\n");
 }
 
 #[tokio::test]
 async fn output_capped_and_no_hang() {
-    let r = execute_with_timeout(sh("yes | head -c 11534336"), 30).await;
+    let r = execute_with_timeout(
+        sh("yes | head -c 11534336"),
+        30,
+        ExecutionCancellation::default(),
+    )
+    .await;
     assert_eq!(r.stdout.len(), crate::executor::output::MAX_OUTPUT_SIZE);
     assert!(!r.timed_out);
 }
@@ -40,7 +45,13 @@ async fn output_capped_and_no_hang() {
 #[tokio::test]
 async fn backgrounded_child_does_not_hang() {
     let started = std::time::Instant::now();
-    let r = execute_with_grace(sh("sleep 30 & exit 0"), 30, Duration::from_millis(200)).await;
+    let r = execute_with_grace(
+        sh("sleep 30 & exit 0"),
+        30,
+        ExecutionCancellation::default(),
+        Duration::from_millis(200),
+    )
+    .await;
     assert_eq!(r.retcode, 0);
     assert!(!r.timed_out);
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -53,14 +64,14 @@ fn a_backgrounded_child_gets_five_seconds_to_close_its_output() {
 
 #[tokio::test]
 async fn signal_kill_yields_137() {
-    let r = execute_with_timeout(sh("kill -9 $$"), 30).await;
+    let r = execute_with_timeout(sh("kill -9 $$"), 30, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 137);
     assert!(!r.timed_out);
 }
 
 #[tokio::test]
 async fn signal_term_yields_143() {
-    let r = execute_with_timeout(sh("kill -15 $$"), 30).await;
+    let r = execute_with_timeout(sh("kill -15 $$"), 30, ExecutionCancellation::default()).await;
     assert_eq!(r.retcode, 143);
 }
 
@@ -73,5 +84,90 @@ async fn spawn_with_retry_returns_non_etxtbsy_error() {
 
 #[test]
 fn kill_process_group_zero_is_refused() {
-    kill_process_tree(0);
+    assert_eq!(
+        signal_process_group(0, libc::SIGKILL).unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+}
+
+#[tokio::test]
+async fn cancellation_stops_a_child_in_a_separate_process_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("child");
+    let mut cmd = Command::new("/bin/bash");
+    cmd.args([
+        "-c",
+        r#"
+        echo 'partial stdout'
+        echo 'partial stderr' >&2
+        set -m
+        /bin/sleep 15 >/dev/null 2>&1 &
+        printf '%s %s\n' "$$" "$!" > "$1"
+        wait "$!"
+        "#,
+        "bash",
+    ])
+    .arg(&marker);
+    configure_preexec(&mut cmd, &RunAs::Current).unwrap();
+    let (cancel, requested) = tokio::sync::watch::channel(false);
+    let run = tokio::spawn(execute_with_grace(
+        cmd,
+        10,
+        ExecutionCancellation::new(requested),
+        Duration::from_secs(2),
+    ));
+
+    let (root, child) = timeout(Duration::from_secs(3), async {
+        loop {
+            if let Ok(pids) = std::fs::read_to_string(&marker) {
+                if let Some((root, child)) = pids.trim().split_once(' ') {
+                    if let (Ok(root), Ok(child)) = (root.parse::<i32>(), child.parse::<i32>()) {
+                        break (root, child);
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("script did not report both processes");
+    let root_group = unsafe { libc::getpgid(root) };
+    let child_group = unsafe { libc::getpgid(child) };
+    let pid = sysinfo::Pid::from_u32(child as u32);
+    let mut system = sysinfo::System::new();
+    system.refresh_process(pid);
+    let started = system.process(pid).map(sysinfo::Process::start_time);
+    let _ = cancel.send(true);
+
+    let result = run.await;
+    let survived = system.refresh_process(pid)
+        && system.process(pid).is_some_and(|process| {
+            if started != Some(process.start_time())
+                || matches!(
+                    process.status(),
+                    sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+                )
+            {
+                return false;
+            }
+            // Clean up this fixture's child even if the cancellation assertion fails.
+            let _ = process.kill();
+            true
+        });
+
+    assert_eq!(root_group, root);
+    assert_eq!(child_group, child);
+    assert_ne!(root, child);
+    assert!(
+        started.is_some(),
+        "the fixture child was not observed alive"
+    );
+    let result = result.unwrap();
+    assert!(result.cancelled, "{}", result.stderr);
+    assert_eq!(result.stdout, "partial stdout\n");
+    assert_eq!(result.stderr, "partial stderr\n");
+    assert!(
+        !survived,
+        "the separate process group survived cancellation"
+    );
 }

@@ -30,6 +30,10 @@ import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
 import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
 
+/**
+ * Dispatches ad-hoc commands to eligible devices and sends cancellation requests
+ * for devices visible to the caller.
+ */
 @Slf4j
 @Service
 @ConditionalOnProperty("spring.cloud.stream.enabled")
@@ -77,7 +81,7 @@ public class CommandDispatchService {
 
     /**
      * Dispatch one ad-hoc command to several machines under a single shared
-     * {@code executionId}, persisting one RUNNING {@code CommandExecution} row per
+     * {@code executionId}, persisting one QUEUED {@code CommandExecution} row per
      * machine first ({@code initiatedBy} attributes the dispatch).
      */
     @Audited(action = COMMAND_RUN, compare = false,
@@ -97,8 +101,6 @@ public class CommandDispatchService {
 
         String executionId = UUID.randomUUID().toString();
 
-        // Persist one RUNNING row per machine (tenant-scoped, via the service) before
-        // anything hits the wire — the agent's result transitions each row later.
         commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
                 machineIds, input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
 
@@ -126,7 +128,10 @@ public class CommandDispatchService {
         String machineId = input.getMachineId();
         String executionId = input.getExecutionId();
         return apiAudit.cancelExecution(machineId, executionId, () -> executionRowId(machineId, executionId),
-                () -> publishCancel(input));
+                () -> {
+                    deviceService.verifyExists(machineId);
+                    return publishCancel(input);
+                });
     }
 
     private String executionRowId(String machineId, String executionId) {

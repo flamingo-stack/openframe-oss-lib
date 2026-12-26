@@ -1,5 +1,6 @@
 use core::ffi::c_void;
 
+use anyhow::{Context, Result};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::JobObjects::{
@@ -12,9 +13,9 @@ use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_
 pub(crate) struct JobHandle(Option<HANDLE>);
 
 impl JobHandle {
-    fn create() -> Option<HANDLE> {
+    fn create() -> windows::core::Result<HANDLE> {
         unsafe {
-            let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+            let job = CreateJobObjectW(None, PCWSTR::null())?;
             let info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
                 BasicLimitInformation: JOBOBJECT_BASIC_LIMIT_INFORMATION {
                     LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -30,7 +31,7 @@ impl JobHandle {
             ) {
                 tracing::warn!(error = %e, "SetInformationJobObject(KILL_ON_JOB_CLOSE) failed; kill-on-close disabled");
             }
-            Some(job)
+            Ok(job)
         }
     }
 
@@ -38,7 +39,7 @@ impl JobHandle {
         if pid == 0 {
             return JobHandle(None);
         }
-        let Some(job) = Self::create() else {
+        let Ok(job) = Self::create() else {
             return JobHandle(None);
         };
         unsafe {
@@ -56,15 +57,17 @@ impl JobHandle {
     }
 
     pub(crate) fn for_handle(process: HANDLE) -> Self {
-        let Some(job) = Self::create() else {
-            return JobHandle(None);
-        };
-        unsafe {
-            if let Err(e) = AssignProcessToJobObject(job, process) {
-                tracing::warn!(error = %e, "AssignProcessToJobObject failed; process not in job (tree-kill degraded to single process)");
-            }
-        }
-        JobHandle(Some(job))
+        Self::attach(process).unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "Could not contain process in a job");
+            Self(None)
+        })
+    }
+
+    pub(super) fn attach(process: HANDLE) -> windows::core::Result<Self> {
+        let handle = Self::create()?;
+        let job = Self(Some(handle));
+        unsafe { AssignProcessToJobObject(handle, process)? };
+        Ok(job)
     }
 
     pub(crate) fn terminate(&self) {
@@ -73,6 +76,11 @@ impl JobHandle {
                 let _ = TerminateJobObject(job, 1);
             }
         }
+    }
+
+    pub(super) fn try_terminate(&self) -> Result<()> {
+        let job = self.0.context("script did not have a process job")?;
+        unsafe { TerminateJobObject(job, 1) }.context("could not terminate the process job")
     }
 }
 

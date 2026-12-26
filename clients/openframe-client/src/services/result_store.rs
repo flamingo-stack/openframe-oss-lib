@@ -290,6 +290,7 @@ impl ResultStore {
                 exit_code: 85,
                 execution_time_ms: 0,
                 timed_out: false,
+                cancelled: false,
                 error: Some(error.to_string()),
                 failure_reason: flags
                     .is_enabled(Feature::ScriptFailureReason)

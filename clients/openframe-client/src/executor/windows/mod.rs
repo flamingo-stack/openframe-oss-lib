@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 
 use crate::executor::tempfile::{temp_script_name, write_temp_script, TempFileGuard};
-use crate::executor::{AgentFailure, ExecResult, ScriptParams};
+use crate::executor::{AgentFailure, ExecResult, ExecutionCancellation, ScriptParams};
 use crate::platform::directories::get_app_support_directory;
 use crate::platform::powershell::{get_powershell_path, resolve_system32_exe};
 
@@ -21,6 +21,17 @@ pub(crate) struct Interpreter {
 }
 
 pub async fn execute_script(params: ScriptParams<'_>) -> ExecResult {
+    execute_cancellable_script(params, ExecutionCancellation::default()).await
+}
+
+pub(crate) async fn execute_cancellable_script(
+    params: ScriptParams<'_>,
+    cancellation: ExecutionCancellation,
+) -> ExecResult {
+    if cancellation.is_cancelled() {
+        return ExecResult::cancelled_before_start();
+    }
+
     let interpreter = match resolve_interpreter(params.shell) {
         Some(interpreter) => interpreter,
         None => {
@@ -45,7 +56,7 @@ pub async fn execute_script(params: ScriptParams<'_>) -> ExecResult {
         path: tmp_file.clone(),
     };
 
-    launch(&interpreter, &tmp_file, &params, elevation).await
+    launch(&interpreter, &tmp_file, &params, elevation, cancellation).await
 }
 
 async fn launch(
@@ -53,6 +64,7 @@ async fn launch(
     tmp_file: &Path,
     params: &ScriptParams<'_>,
     elevation: Option<run_as_user::Elevation>,
+    cancellation: ExecutionCancellation,
 ) -> ExecResult {
     if let Err(e) = wait_until_readable(tmp_file).await {
         return ExecResult::not_launched(anyhow!("Script file not readable before launch: {e}"));
@@ -60,9 +72,10 @@ async fn launch(
 
     match elevation {
         Some(elevation) => {
-            run_as_user::run_as_interactive(interpreter, tmp_file, params, elevation).await
+            run_as_user::run_as_interactive(interpreter, tmp_file, params, elevation, cancellation)
+                .await
         }
-        None => process::run_normal(interpreter, tmp_file, params).await,
+        None => process::run_normal(interpreter, tmp_file, params, cancellation).await,
     }
 }
 

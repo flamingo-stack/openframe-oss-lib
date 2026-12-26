@@ -89,6 +89,8 @@ enum ScriptExecutionStatus {
     SCRIPT_ERROR
     "OpenFrame could not run the script to completion; failureReason says why."
     FAILED
+    "The agent confirmed the execution was cancelled."
+    CANCELLED
 }
 
 "Why OpenFrame could not run a script to completion. Set only when the status is FAILED."

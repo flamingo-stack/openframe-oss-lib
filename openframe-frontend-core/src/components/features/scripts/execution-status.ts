@@ -8,7 +8,7 @@
  * The statuses a script execution has (the product's `ScriptExecutionStatus`). SCRIPT_ERROR: the script ran and
  * exited non-zero, its own outcome. FAILED: OpenFrame could not run it to the end, and its failure reason says why.
  */
-export type ScriptExecutionStatus = 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'SCRIPT_ERROR' | 'FAILED';
+export type ScriptExecutionStatus = 'QUEUED' | 'RUNNING' | 'SUCCESS' | 'SCRIPT_ERROR' | 'FAILED' | 'CANCELLED';
 
 /** Why OpenFrame could not run a script to the end (the product's `ExecutionFailureReason`), set only with FAILED. */
 export type ScriptExecutionFailureReason =
@@ -47,6 +47,7 @@ export const SCRIPT_EXECUTION_STATUS_PRESENTATION = {
   // An error, as Failed is; the label is what tells the script's own outcome from OpenFrame's.
   SCRIPT_ERROR: { label: 'Script error', variant: 'error', inFlight: false },
   FAILED: { label: 'Failed', variant: 'error', inFlight: false },
+  CANCELLED: { label: 'Cancelled', variant: 'grey', inFlight: false },
 } as const satisfies Record<ScriptExecutionStatus, ScriptExecutionStatusPresentation>;
 
 /** The presentation of a status, or undefined for a value the table does not know. */

@@ -4,6 +4,7 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.nats.rmm.model.ScriptExecutionAcknowledgeMessage;
+import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.data.repository.rmm.ScriptExecutionRepository;
 import com.openframe.delivery.track.DeliveryTracker;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,9 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.List;
 
+import static org.springframework.util.StringUtils.hasText;
+
+/** Records agent acknowledgments for native commands and scripts. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -20,11 +24,20 @@ public class ScriptExecutionAcknowledgeService {
 
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final DeliveryTracker deliveryTracker;
+    private final CommandExecutionRepository commandExecutionRepository;
 
     public void acknowledge(ScriptExecutionAcknowledgeMessage ack) {
         if (isIncomplete(ack)) {
             log.warn("Execution ack missing ids: executionId={} machineId={} scriptIds={} — ignoring",
                     ack.getExecutionId(), ack.getMachineId(), ack.getScriptIds());
+            return;
+        }
+
+        if (ack.getScriptIds().isEmpty()) {
+            long updated = commandExecutionRepository.acknowledgeQueuedCommand(
+                    ack.getMachineId(), ack.getExecutionId(), Instant.now());
+            log.debug("Command acknowledgment: executionId={} machineId={} updated={}",
+                    ack.getExecutionId(), ack.getMachineId(), updated);
             return;
         }
 
@@ -57,8 +70,8 @@ public class ScriptExecutionAcknowledgeService {
     }
 
     private boolean isIncomplete(ScriptExecutionAcknowledgeMessage ack) {
-        return ack.getExecutionId() == null || ack.getMachineId() == null
-                || ack.getScriptIds() == null || ack.getScriptIds().isEmpty();
+        return !hasText(ack.getExecutionId()) || !hasText(ack.getMachineId()) || ack.getScriptIds() == null
+                || (ack.getScriptIds().isEmpty() && hasText(ack.getScheduleId()));
     }
 
     private void flipToRunning(ScriptExecution row, Instant now) {

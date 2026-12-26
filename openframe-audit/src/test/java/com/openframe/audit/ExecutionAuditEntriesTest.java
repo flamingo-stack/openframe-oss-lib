@@ -62,6 +62,17 @@ class ExecutionAuditEntriesTest {
     }
 
     @Test
+    void endOf_cancelledRun_recordsCancellationReason() {
+        CommandExecution run = CommandExecution.builder()
+                .status(ExecutionStatus.CANCELLED)
+                .build();
+
+        AuditEntry entry = ExecutionAuditEntries.endOf(run);
+
+        assertThat(entry.getReason()).isEqualTo("the run was cancelled");
+    }
+
+    @Test
     void endOf_packageRun_storesItsRunNotTheScriptBehindIt() {
         // setup
         ScriptExecution run = ScriptExecution.builder()

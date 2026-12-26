@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm.command;
 
+import com.openframe.api.dto.command.CommandExecutionResponse;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.rmm.TestRunPolicy;
 import com.openframe.data.document.rmm.command.CommandExecution;
@@ -11,6 +12,7 @@ import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -35,7 +37,7 @@ public class CommandExecutionService {
     private final MachineRepository machineRepository;
 
     /**
-     * Bulk-persist one {@link ExecutionStatus#RUNNING} row per target machine under a
+     * Bulk-persist one {@link ExecutionStatus#QUEUED} row per target machine under a
      * shared {@code executionId} — backs batch command dispatch. Unique constraint is
      * {@code (tenantId, executionId, machineId)}.
      */
@@ -53,11 +55,11 @@ public class CommandExecutionService {
         Map<String, String> organizationByMachine =
                 machineRepository.findCurrentOrganizationIds(tenantIdProvider.getTenantId(), machineIds);
         List<CommandExecution> rows = machineIds.stream()
-                .map(machineId -> buildRunningRow(executionId, command, shell, machineId,
+                .map(machineId -> buildQueuedRow(executionId, command, shell, machineId,
                         organizationByMachine.get(machineId), privilegeLevel, timeoutSeconds, initiatedBy, now, testRun))
                 .toList();
         List<CommandExecution> saved = commandExecutionRepository.saveAll(rows);
-        log.info("Persisted batch command execution rows: executionId={} machineCount={} initiatedBy={} testRun={} status=RUNNING",
+        log.info("Persisted batch command execution rows: executionId={} machineCount={} initiatedBy={} testRun={} status=QUEUED",
                 executionId, machineIds.size(), initiatedBy, testRun);
         return saved;
     }
@@ -77,7 +79,16 @@ public class CommandExecutionService {
                 .toList();
     }
 
-    private CommandExecution buildRunningRow(String executionId,
+    /** Returns the result visible within the current tenant and customer scope. */
+    public @Nullable CommandExecutionResponse findResult(String machineId, String executionId) {
+        return commandExecutionRepository.findByTenantIdAndExecutionIdAndMachineId(
+                        tenantIdProvider.getTenantId(), executionId, machineId)
+                .map(row -> new CommandExecutionResponse(row.getStatus(), row.getStdout(), row.getStderr(),
+                        row.getError(), row.getExitCode()))
+                .orElse(null);
+    }
+
+    private CommandExecution buildQueuedRow(String executionId,
                                              String command,
                                              ScriptShell shell,
                                              String machineId,
@@ -99,7 +110,7 @@ public class CommandExecutionService {
                 .initiatedBy(initiatedBy)
                 .parentEventId(apiAudit.parentEventId())
                 .rootEventId(apiAudit.rootEventId())
-                .status(ExecutionStatus.RUNNING)
+                .status(ExecutionStatus.QUEUED)
                 .dispatchedAt(now)
                 .statusChangedAt(now)
                 .testRun(testRun)

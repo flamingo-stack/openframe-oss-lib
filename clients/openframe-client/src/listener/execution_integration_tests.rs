@@ -32,7 +32,9 @@ const BOUND: Duration = Duration::from_secs(20);
 const READY: Duration = Duration::from_secs(60);
 const QUIET: Duration = Duration::from_secs(3);
 
-static ONE_AGENT_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+// Cap concurrent brokers and agents so the Windows runner has time to start their listeners.
+const MAX_ACTIVE_AGENTS: usize = 2;
+static AGENT_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(MAX_ACTIVE_AGENTS);
 const SCHEDULE: &str = "sch-1";
 
 /// Keys of the result the backends before `failure_reason` read (`RmmResultMessage` + `ScriptResultMessage`).
@@ -63,6 +65,12 @@ mod script {
     pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
         format!("#!/bin/sh\ntouch '{}'\nsleep 30\n", marker.display())
     }
+    pub fn writes_output_then_sleeps(marker: &std::path::Path) -> String {
+        format!(
+            "#!/bin/sh\necho before-cancel\necho diagnostic >&2\nsleep 30 &\nchild=$!\necho \"$child\" > '{}'\nwait \"$child\"\n",
+            marker.display()
+        )
+    }
     pub const CANNOT_LAUNCH_EXIT: i64 = 85;
 }
 
@@ -80,6 +88,12 @@ mod script {
     pub fn marks_then_sleeps(marker: &std::path::Path) -> String {
         format!(
             "@echo started>\"{}\"\r\n@ping -n 31 127.0.0.1 >nul\r\n",
+            marker.display()
+        )
+    }
+    pub fn writes_output_then_sleeps(marker: &std::path::Path) -> String {
+        format!(
+            "@echo before-cancel\r\n@echo diagnostic>&2\r\n@powershell.exe -NoProfile -NonInteractive -Command \"Set-Content -LiteralPath '{}' -Value $PID -Encoding ascii; Start-Sleep -Seconds 30\"\r\n",
             marker.display()
         )
     }
@@ -144,7 +158,7 @@ struct Agent {
     store: Arc<ResultStore>,
     flush: Arc<Notify>,
     flags: FeatureFlags,
-    _turn: tokio::sync::MutexGuard<'static, ()>,
+    _slot: tokio::sync::SemaphorePermit<'static>,
 }
 
 impl Agent {
@@ -160,7 +174,10 @@ impl Agent {
 
     /// What `Client::start` brings up before the execution listeners: NATS, the store, the flusher.
     async fn boot(flags: FeatureFlags) -> Option<Self> {
-        let turn = ONE_AGENT_AT_A_TIME.lock().await;
+        let slot = AGENT_SLOTS
+            .acquire()
+            .await
+            .expect("agent slots are never closed");
         let server = NatsServer::start()?;
         let dir = tempfile::tempdir().unwrap();
         let directories = DirectoryManager::with_custom_dirs(
@@ -235,7 +252,7 @@ impl Agent {
             store,
             flush,
             flags,
-            _turn: turn,
+            _slot: slot,
         })
     }
 
@@ -429,6 +446,94 @@ fn assert_wire_shape(result: &Value, allow_reason: bool) {
 
 fn result_subject(kind: &str) -> String {
     format!("machine.{MACHINE}.{kind}.result")
+}
+
+async fn child_process_reported_by(marker: &Path) -> sysinfo::Pid {
+    let pid = timeout(BOUND, async {
+        loop {
+            if let Some(pid) = std::fs::read_to_string(marker)
+                .ok()
+                .and_then(|contents| contents.trim().parse::<u32>().ok())
+            {
+                return pid;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("command never reported the child process ID");
+    sysinfo::Pid::from_u32(pid)
+}
+
+async fn assert_child_stopped(pid: sysinfo::Pid) {
+    timeout(Duration::from_secs(2), async {
+        let mut system = sysinfo::System::new();
+        while child_is_running(&mut system, pid) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("child process {pid} survived cancellation"));
+}
+
+fn child_is_running(system: &mut sysinfo::System, pid: sysinfo::Pid) -> bool {
+    system.refresh_process(pid)
+        && system.process(pid).is_some_and(|process| {
+            !matches!(
+                process.status(),
+                sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+            )
+        })
+}
+
+#[tokio::test]
+async fn cancel_stops_the_matching_command_or_script_and_keeps_partial_output() {
+    let Some(mut agent) = Agent::start().await else {
+        return;
+    };
+    let markers = tempfile::tempdir().unwrap();
+    let mut running = Vec::new();
+    for kind in [Kind::Command, Kind::Script] {
+        let id = format!("cancel-{}", kind.name());
+        let marker = markers.path().join(&id);
+        agent
+            .send(
+                kind.name(),
+                kind.request(&id, &writes_output_then_sleeps(&marker), 15),
+            )
+            .await;
+        running.push((kind, id, marker));
+    }
+
+    let mut active = Vec::new();
+    for (kind, id, marker) in running {
+        active.push((kind, id, child_process_reported_by(&marker).await));
+    }
+    let mut system = sysinfo::System::new();
+    for (index, (kind, id, child_pid)) in active.iter().enumerate() {
+        assert!(child_is_running(&mut system, *child_pid));
+
+        for execution_id in ["unrelated", id, id] {
+            agent
+                .send("command-cancel", json!({ "executionId": execution_id }))
+                .await;
+        }
+
+        let (subject, result) = agent.result(id, None).await;
+        assert_eq!(subject, result_subject(kind.name()));
+        assert_eq!(result["cancelled"], true, "{result}");
+        assert_eq!(result["timed_out"], false, "{result}");
+        assert!(result["stdout"].as_str().unwrap().contains("before-cancel"));
+        assert!(result["stderr"].as_str().unwrap().contains("diagnostic"));
+        assert!(result.get("failure_reason").is_none(), "{result}");
+        assert_child_stopped(*child_pid).await;
+        for (_, other_id, other_child) in &active[index + 1..] {
+            assert!(
+                child_is_running(&mut system, *other_child),
+                "canceling {id} stopped {other_id}",
+            );
+        }
+    }
 }
 
 #[tokio::test]

@@ -65,6 +65,7 @@ public class RmmResultService {
         data.setExitCode(message.getExitCode());
         data.setExecutionTimeMs(message.getExecutionTimeMs());
         data.setTimedOut(message.getTimedOut());
+        data.setCancelled(message.getCancelled());
         data.setError(message.getError());
         data.setFailureReason(message.getFailureReason());
         data.setEventTimestamp(now);

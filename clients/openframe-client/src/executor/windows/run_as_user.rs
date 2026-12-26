@@ -1,11 +1,13 @@
 use std::collections::HashSet;
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, TRUE, WAIT_TIMEOUT,
+    CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, TRUE, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
 };
 use windows::Win32::Security::{
     DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, TokenElevation, TokenLinkedToken,
@@ -17,9 +19,9 @@ use windows::Win32::System::RemoteDesktop::{
     WTSQueryUserToken, WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW,
 };
 use windows::Win32::System::Threading::{
-    CreateProcessAsUserW, GetExitCodeProcess, ResumeThread, WaitForSingleObject, CREATE_NO_WINDOW,
-    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTF_USESHOWWINDOW,
-    STARTF_USESTDHANDLES, STARTUPINFOW,
+    CreateProcessAsUserW, GetExitCodeProcess, ResumeThread, TerminateProcess, WaitForSingleObject,
+    CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION,
+    STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
@@ -28,7 +30,7 @@ use super::Interpreter;
 use crate::executor::env::split_env;
 use crate::executor::output::{clean_string, MAX_OUTPUT_SIZE};
 use crate::executor::tempfile::{temp_script_name, TempFileGuard};
-use crate::executor::{ExecResult, NoInteractiveUser, ScriptParams};
+use crate::executor::{ExecResult, ExecutionCancellation, NoInteractiveUser, ScriptParams};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Elevation {
@@ -41,6 +43,7 @@ pub(super) async fn run_as_interactive(
     tmp_file: &Path,
     params: &ScriptParams<'_>,
     elevation: Elevation,
+    cancellation: ExecutionCancellation,
 ) -> ExecResult {
     let command_line = build_command_line(interpreter, tmp_file, params.args);
     let dir = match tmp_file.parent() {
@@ -60,6 +63,7 @@ pub(super) async fn run_as_interactive(
             err_path,
             timeout_secs,
             elevation,
+            cancellation,
         )
     })
     .await;
@@ -118,6 +122,7 @@ fn run_as_blocking(
     err_path: PathBuf,
     timeout_secs: u32,
     elevation: Elevation,
+    cancellation: ExecutionCancellation,
 ) -> Result<ExecResult> {
     let token = InteractiveToken::acquire(elevation)?;
 
@@ -160,6 +165,10 @@ fn run_as_blocking(
         .collect();
     let mut process_info = PROCESS_INFORMATION::default();
 
+    if cancellation.is_cancelled() {
+        return Ok(ExecResult::cancelled_before_start());
+    }
+
     let spawn = unsafe {
         CreateProcessAsUserW(
             token.0,
@@ -177,49 +186,128 @@ fn run_as_blocking(
     };
     spawn.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
 
-    let job = JobHandle::for_handle(process_info.hProcess);
-    unsafe {
-        ResumeThread(process_info.hThread);
-    }
-
-    let wait_ms = ((timeout_secs as u64).saturating_mul(1000)).min(u32::MAX as u64 - 1) as u32;
-    let timed_out = unsafe { WaitForSingleObject(process_info.hProcess, wait_ms) == WAIT_TIMEOUT };
-
-    let exit_code = if timed_out {
-        job.terminate();
-        98
-    } else {
-        let mut code: u32 = 1;
-        unsafe {
-            let _ = GetExitCodeProcess(process_info.hProcess, &mut code);
+    let process = process_info.hProcess;
+    let thread = process_info.hThread;
+    let _owned_process = unsafe { OwnedHandle::from_raw_handle(process.0 as _) };
+    let _owned_thread = unsafe { OwnedHandle::from_raw_handle(thread.0 as _) };
+    let job = if cancellation.is_enabled() {
+        match JobHandle::attach(process)
+            .context("could not contain the interactive script in a Windows job")
+        {
+            Ok(job) => job,
+            Err(error) => {
+                unsafe {
+                    let _ = TerminateProcess(process, 1);
+                }
+                return Err(error);
+            }
         }
-        code as i32
+    } else {
+        JobHandle::for_handle(process)
     };
 
-    unsafe {
-        let _ = CloseHandle(process_info.hThread);
-        let _ = CloseHandle(process_info.hProcess);
-    }
+    let outcome = if cancellation.is_cancelled() {
+        WaitOutcome::Cancelled
+    } else {
+        if unsafe { ResumeThread(thread) } == u32::MAX {
+            let error = std::io::Error::last_os_error();
+            unsafe {
+                let _ = TerminateProcess(process, 1);
+            }
+            return Err(error).context("could not resume the interactive script");
+        }
+        wait_for_execution(process, timeout_secs, &cancellation)
+    };
+    let termination = match &outcome {
+        WaitOutcome::Cancelled => terminate_for_cancellation(&job, process),
+        WaitOutcome::TimedOut | WaitOutcome::Lost(_) => {
+            job.terminate();
+            Ok(())
+        }
+        WaitOutcome::Exited => Ok(()),
+    };
     drop(in_file);
     drop(out_file);
     drop(err_file);
 
     let stdout = read_capped_file(&out_path);
-    let mut stderr = read_capped_file(&err_path);
-    if timed_out {
-        stderr.push_str(&format!(
-            "\nScript timed out after {} seconds",
-            timeout_secs
-        ));
+    let stderr = read_capped_file(&err_path);
+    match outcome {
+        WaitOutcome::Exited => {
+            let mut exit_code = 1;
+            unsafe {
+                let _ = GetExitCodeProcess(process, &mut exit_code);
+            }
+            Ok(super::classify_exit(ExecResult {
+                stdout,
+                stderr,
+                retcode: exit_code as i32,
+                timed_out: false,
+                cancelled: false,
+                agent_failure: None,
+            }))
+        }
+        WaitOutcome::TimedOut => Ok(ExecResult::interrupted(stdout, stderr, timeout_secs, false)),
+        WaitOutcome::Cancelled => Ok(ExecResult::after_cancellation(stdout, stderr, termination)),
+        WaitOutcome::Lost(error) => Ok(ExecResult::lost_process(stdout, stderr, error)),
     }
+}
 
-    Ok(super::classify_exit(ExecResult {
-        stdout,
-        stderr,
-        retcode: exit_code,
-        timed_out,
-        agent_failure: None,
-    }))
+fn terminate_for_cancellation(job: &JobHandle, process: HANDLE) -> Result<()> {
+    let terminated = job.try_terminate();
+    if terminated.is_err() {
+        unsafe {
+            let _ = TerminateProcess(process, 130);
+        }
+    }
+    let exited = match unsafe { WaitForSingleObject(process, 5_000) } {
+        WAIT_OBJECT_0 => Ok(()),
+        WAIT_TIMEOUT => Err(anyhow!("timed out waiting for the process to exit")),
+        _ => Err(std::io::Error::last_os_error()).context("could not wait for the process"),
+    };
+    terminated.and(exited)
+}
+
+enum WaitOutcome {
+    Exited,
+    TimedOut,
+    Cancelled,
+    Lost(std::io::Error),
+}
+
+fn wait_for_execution(
+    process: HANDLE,
+    timeout_secs: u32,
+    cancellation: &ExecutionCancellation,
+) -> WaitOutcome {
+    let wait_ms = (u64::from(timeout_secs) * 1_000).min(u64::from(u32::MAX) - 1);
+    if !cancellation.is_enabled() {
+        return if unsafe { WaitForSingleObject(process, wait_ms as u32) } == WAIT_TIMEOUT {
+            WaitOutcome::TimedOut
+        } else {
+            WaitOutcome::Exited
+        };
+    }
+    let deadline = Instant::now() + Duration::from_millis(wait_ms);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let wait_ms = if cancellation.is_cancelled() {
+            0
+        } else {
+            remaining.as_millis().min(100) as u32
+        };
+        match unsafe { WaitForSingleObject(process, wait_ms) } {
+            WAIT_OBJECT_0 => return WaitOutcome::Exited,
+            WAIT_TIMEOUT => {}
+            _ => return WaitOutcome::Lost(std::io::Error::last_os_error()),
+        }
+        if cancellation.is_cancelled() {
+            return WaitOutcome::Cancelled;
+        }
+        if remaining.is_zero() {
+            return WaitOutcome::TimedOut;
+        }
+    }
 }
 
 unsafe fn make_inheritable(handle: HANDLE) -> Result<()> {

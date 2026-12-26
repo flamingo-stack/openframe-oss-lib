@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,22 +37,22 @@ class CommandExecutionWatchdogServiceTest {
 
     @Test
     void markStuckExecutionsAsFailed_oneOverItsLimit_onlyThatOneFailedAndStoredAsNoAnswer() {
-        // setup
-        CommandExecution stuck = running("machine-1", LONG_AGO);
-        CommandExecution stillInTime = running("machine-2", RECENTLY);
+        CommandExecution stuck = command("machine-1", ExecutionStatus.QUEUED, LONG_AGO);
+        CommandExecution stillInTime = command("machine-2", ExecutionStatus.RUNNING, RECENTLY);
         when(executionTimeLimit.latestDispatchToCheck(any())).thenReturn(CHECK_BEFORE);
-        when(commandExecutionRepository.findByStatusAndDispatchedAtBefore(ExecutionStatus.RUNNING, CHECK_BEFORE))
+        when(commandExecutionRepository.findByStatusInAndDispatchedAtBefore(
+                List.of(ExecutionStatus.QUEUED, ExecutionStatus.RUNNING), CHECK_BEFORE))
                 .thenReturn(List.of(stuck, stillInTime));
         when(executionTimeLimit.isExceeded(eq(LONG_AGO), eq(300), any())).thenReturn(true);
         when(executionTimeLimit.isExceeded(eq(RECENTLY), eq(300), any())).thenReturn(false);
         when(executionTimeLimit.exceededError(300)).thenReturn("No result received");
         when(executionTimeLimit.noAnswerReason(300)).thenReturn("No answer in 5 minutes");
+        when(commandExecutionRepository.expireWithoutAgentResult(eq(stuck.getId()), any(), eq("No result received")))
+                .thenReturn(1L);
 
-        // execution
         commandExecutionWatchdogService.markStuckExecutionsAsFailed();
 
-        // verifications
-        verify(commandExecutionRepository).saveAll(List.of(stuck));
+        assertThat(stillInTime.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
         assertThat(stuck)
                 .extracting(CommandExecution::getStatus, CommandExecution::getFailureReason,
                         CommandExecution::getTimedOut, CommandExecution::getError)
@@ -62,11 +63,30 @@ class CommandExecutionWatchdogServiceTest {
                 "No answer in 5 minutes");
     }
 
-    private static CommandExecution running(String machineId, Instant dispatchedAt) {
+    @Test
+    void markStuckExecutionsAsFailed_resultAlreadyPersisted_skipsExpiryAudit() {
+        CommandExecution stuck = command("machine-1", ExecutionStatus.RUNNING, LONG_AGO);
+        when(executionTimeLimit.latestDispatchToCheck(any())).thenReturn(CHECK_BEFORE);
+        when(commandExecutionRepository.findByStatusInAndDispatchedAtBefore(
+                List.of(ExecutionStatus.QUEUED, ExecutionStatus.RUNNING), CHECK_BEFORE))
+                .thenReturn(List.of(stuck));
+        when(executionTimeLimit.isExceeded(eq(LONG_AGO), eq(300), any())).thenReturn(true);
+        when(executionTimeLimit.exceededError(300)).thenReturn("No result received");
+        when(commandExecutionRepository.expireWithoutAgentResult(eq(stuck.getId()), any(), eq("No result received")))
+                .thenReturn(0L);
+
+        commandExecutionWatchdogService.markStuckExecutionsAsFailed();
+
+        assertThat(stuck.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+        verifyNoInteractions(agentAudit);
+    }
+
+    private static CommandExecution command(String machineId, ExecutionStatus status, Instant dispatchedAt) {
         return CommandExecution.builder()
+                .id(machineId + "-row")
                 .executionId("execution-1")
                 .machineId(machineId)
-                .status(ExecutionStatus.RUNNING)
+                .status(status)
                 .timeoutSeconds(300)
                 .dispatchedAt(dispatchedAt)
                 .build();

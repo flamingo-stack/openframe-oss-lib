@@ -32,6 +32,7 @@ fn result(execution_id: &str, script_id: &str) -> RmmResult {
         exit_code: 0,
         execution_time_ms: 1,
         timed_out: false,
+        cancelled: false,
         error: None,
         failure_reason: None,
         script_id: Some(script_id.to_string()),

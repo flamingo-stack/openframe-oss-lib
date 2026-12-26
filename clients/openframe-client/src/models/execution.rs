@@ -140,6 +140,14 @@ pub struct CommandMessage {
     pub timeout: u64,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CancelExecutionMessage {
+    pub execution_id: String,
+}
+
+pub(crate) const EXECUTION_CANCEL_KIND: &str = "command-cancel";
+
 fn default_timeout() -> u64 {
     900
 }
@@ -153,6 +161,8 @@ pub struct RmmResult {
     pub exit_code: i32,
     pub execution_time_ms: u64,
     pub timed_out: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cancelled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -224,6 +234,7 @@ pub trait ExecutionMessage: Sized + Send {
     const KIND: &'static str;
     const RESULT_KIND: &'static str = Self::KIND;
     const PRIVILEGE_POLICY: PrivilegePolicy = PrivilegePolicy::AsRequested;
+    const CANCELLABLE: bool = false;
 
     fn from_payload(payload: &str) -> Result<Self>;
     fn execution_id(&self) -> &str;
@@ -236,6 +247,7 @@ pub trait ExecutionMessage: Sized + Send {
 
 impl ExecutionMessage for CommandMessage {
     const KIND: &'static str = "command-execution";
+    const CANCELLABLE: bool = true;
 
     fn from_payload(payload: &str) -> Result<Self> {
         Ok(serde_json::from_str(payload)?)
@@ -263,6 +275,7 @@ impl ExecutionMessage for CommandMessage {
 
 impl ExecutionMessage for ScriptMessage {
     const KIND: &'static str = "script-execution";
+    const CANCELLABLE: bool = true;
 
     fn from_payload(payload: &str) -> Result<Self> {
         Ok(serde_json::from_str(payload)?)

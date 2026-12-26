@@ -1,7 +1,11 @@
+use std::collections::{hash_map::Entry, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use tokio::sync::watch;
+
+use crate::executor::ExecutionCancellation;
 use crate::models::{ExecutionRequest, FailureReason, Feature, FeatureFlags, RmmResult};
 
 #[cfg(windows)]
@@ -12,7 +16,20 @@ use crate::{executor::Privilege, models::PrivilegeLevel};
 #[derive(Clone, Default)]
 pub struct ExecutionService {
     running: Arc<AtomicUsize>,
+    cancellable: Arc<Mutex<HashMap<String, watch::Sender<bool>>>>,
     failure_reasons: bool,
+}
+
+pub(crate) struct InFlightExecution<'a> {
+    registry: &'a Mutex<HashMap<String, watch::Sender<bool>>>,
+    execution_id: &'a str,
+    pub(crate) cancellation: ExecutionCancellation,
+}
+
+impl Drop for InFlightExecution<'_> {
+    fn drop(&mut self) {
+        self.registry.lock().unwrap().remove(self.execution_id);
+    }
 }
 
 struct Running(Arc<AtomicUsize>);
@@ -36,12 +53,38 @@ impl ExecutionService {
     pub fn new(flags: &FeatureFlags) -> Self {
         Self {
             running: Arc::default(),
+            cancellable: Arc::default(),
             failure_reasons: flags.is_enabled(Feature::ScriptFailureReason),
         }
     }
 
     pub fn running_scripts(&self) -> RunningScripts {
         RunningScripts(self.running.clone())
+    }
+
+    pub(crate) fn register_cancellable<'a>(
+        &'a self,
+        execution_id: &'a str,
+    ) -> Option<InFlightExecution<'a>> {
+        let mut registry = self.cancellable.lock().unwrap();
+        let Entry::Vacant(entry) = registry.entry(execution_id.to_owned()) else {
+            return None;
+        };
+        let (sender, receiver) = watch::channel(false);
+        entry.insert(sender);
+        Some(InFlightExecution {
+            registry: &self.cancellable,
+            execution_id,
+            cancellation: ExecutionCancellation::new(receiver),
+        })
+    }
+
+    pub(crate) fn cancel(&self, execution_id: &str) -> bool {
+        self.cancellable
+            .lock()
+            .unwrap()
+            .get(execution_id)
+            .is_some_and(|sender| !sender.send_replace(true))
     }
 
     fn track(&self) -> Running {
@@ -55,12 +98,22 @@ impl ExecutionService {
     }
 
     pub async fn execute(&self, req: &ExecutionRequest<'_>, machine_id: &str) -> RmmResult {
+        self.execute_cancellable(req, machine_id, ExecutionCancellation::default())
+            .await
+    }
+
+    pub(crate) async fn execute_cancellable(
+        &self,
+        req: &ExecutionRequest<'_>,
+        machine_id: &str,
+        cancellation: ExecutionCancellation,
+    ) -> RmmResult {
         let _running = self.track();
         let start = Instant::now();
 
         #[cfg(any(unix, windows))]
         {
-            use crate::executor::{execute_script, AgentFailure, ScriptParams};
+            use crate::executor::{execute_cancellable_script, AgentFailure, ScriptParams};
             use tracing::{info, warn};
 
             let timeout_secs = match req.timeout_secs {
@@ -75,14 +128,17 @@ impl ExecutionService {
                 "Executing script"
             );
 
-            let result = execute_script(ScriptParams {
-                code: req.code,
-                shell: req.shell.as_param(),
-                args: req.args,
-                timeout_secs,
-                privilege,
-                env_vars: &req.env_vars,
-            })
+            let result = execute_cancellable_script(
+                ScriptParams {
+                    code: req.code,
+                    shell: req.shell.as_param(),
+                    args: req.args,
+                    timeout_secs,
+                    privilege,
+                    env_vars: &req.env_vars,
+                },
+                cancellation,
+            )
             .await;
 
             let failure_reason = failure_reason(&result);
@@ -118,6 +174,7 @@ impl ExecutionService {
                 exit_code: result.retcode,
                 execution_time_ms: start.elapsed().as_millis() as u64,
                 timed_out: result.timed_out,
+                cancelled: result.cancelled,
                 error,
                 failure_reason,
                 script_id: req.script_id.map(str::to_string),
@@ -135,6 +192,7 @@ impl ExecutionService {
                 exit_code: 85,
                 execution_time_ms: start.elapsed().as_millis() as u64,
                 timed_out: false,
+                cancelled: cancellation.is_cancelled(),
                 error: Some("unsupported platform".to_string()),
                 failure_reason: Some(FailureReason::CouldNotLaunch),
                 script_id: req.script_id.map(str::to_string),

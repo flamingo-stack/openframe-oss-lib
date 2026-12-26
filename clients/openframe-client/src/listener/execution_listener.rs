@@ -2,7 +2,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
-use async_nats::Message;
+use async_nats::{Message, Subscriber};
 use futures::StreamExt;
 use tokio::sync::Notify;
 use tokio::time::Duration;
@@ -12,11 +12,12 @@ use crate::config::update_config::{
     FALLBACK_PUBLISH_INITIAL_RETRY_DELAY_MS, FALLBACK_PUBLISH_MAX_RETRIES,
     FALLBACK_PUBLISH_MAX_RETRY_DELAY_MS, RECONNECTION_DELAY_MS,
 };
+use crate::models::execution::{CancelExecutionMessage, EXECUTION_CANCEL_KIND};
 use crate::models::{
-    requires_stream_ack, ExecutionAck, ExecutionMessage, ExecutionRequest, FailureReason,
-    RmmResult, EXECUTION_ACK_KIND,
+    requires_stream_ack, CommandMessage, ExecutionAck, ExecutionMessage, ExecutionRequest,
+    FailureReason, RmmResult, EXECUTION_ACK_KIND,
 };
-use crate::services::execution_service::ExecutionService;
+use crate::services::execution_service::{ExecutionService, InFlightExecution};
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use crate::services::nats_message_publisher::NatsMessagePublisher;
 use crate::services::result_store::{
@@ -113,6 +114,12 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         let client = self.nats_connection_manager.get_client().await?;
         let machine_id = self.config_service.get_machine_id()?;
 
+        let cancel_subscriber = if M::KIND == CommandMessage::KIND {
+            let subject = format!("machine.{machine_id}.{EXECUTION_CANCEL_KIND}");
+            Some(client.subscribe(subject).await?)
+        } else {
+            None
+        };
         let subject = format!("machine.{}.{}", machine_id, M::KIND);
         let subscriber = client
             .subscribe(subject.clone())
@@ -139,10 +146,27 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
 
         let exit = tokio::select! {
             _ = run => ListenExit::StreamEnded,
+            _ = self.listen_for_cancellations(cancel_subscriber) => ListenExit::StreamEnded,
             _ = client_rx.changed() => ListenExit::ClientReplaced,
         };
 
         Ok(exit)
+    }
+
+    async fn listen_for_cancellations(&self, subscriber: Option<Subscriber>) {
+        let Some(mut subscriber) = subscriber else {
+            return std::future::pending::<()>().await;
+        };
+        while let Some(message) = subscriber.next().await {
+            match serde_json::from_slice::<CancelExecutionMessage>(&message.payload) {
+                Ok(cancel) => {
+                    if self.execution_service.cancel(&cancel.execution_id) {
+                        info!(execution_id = %cancel.execution_id, "Execution cancellation requested");
+                    }
+                }
+                Err(e) => warn!(error = %e, "Failed to parse cancellation request"),
+            }
+        }
     }
 
     async fn handle_message(&self, message: Message, machine_id: &str) -> Result<()> {
@@ -155,6 +179,9 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             }
         };
         let execution_id = parsed.execution_id().to_string();
+        let in_flight = M::CANCELLABLE
+            .then(|| self.execution_service.register_cancellable(&execution_id))
+            .flatten();
         let schedule_id = parsed.schedule_id().unwrap_or("-").to_string();
         let requests: Vec<ExecutionRequest<'_>> = parsed
             .to_requests()
@@ -169,6 +196,11 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         self.acknowledge_receipt(machine_id, &execution_id, parsed.schedule_id(), &requests)
             .await;
 
+        if M::CANCELLABLE && in_flight.is_none() {
+            info!(kind = M::KIND, execution_id = %execution_id, "Execution already in flight");
+            return Ok(());
+        }
+
         let result_subject = format!("machine.{}.{}.result", machine_id, M::RESULT_KIND);
 
         if self.result_store.enabled() {
@@ -178,6 +210,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
                 &result_subject,
                 &execution_id,
                 &schedule_id,
+                in_flight.as_ref(),
             )
             .await;
         } else {
@@ -187,6 +220,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
                 &result_subject,
                 &execution_id,
                 &schedule_id,
+                in_flight.as_ref(),
             )
             .await;
         }
@@ -287,6 +321,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         result_subject: &str,
         execution_id: &str,
         schedule_id: &str,
+        in_flight: Option<&InFlightExecution<'_>>,
     ) {
         let now = now_secs();
         let records: Vec<(String, JournalRecord)> = requests
@@ -325,6 +360,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
                     result_subject,
                     execution_id,
                     schedule_id,
+                    in_flight,
                 )
                 .await;
                 return;
@@ -338,7 +374,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
             if let Err(e) = self.result_store.journal_mark_started(key.clone()).await {
                 warn!(kind = M::KIND, execution_id = %execution_id, script_id = %script_id, error = %e, "Failed to mark script started");
             }
-            let result = self.execution_service.execute(&request, machine_id).await;
+            let result = self.execute(&request, machine_id, in_flight).await;
             log_finished(execution_id, schedule_id, &script_id, &result);
 
             let bytes = self.encode_for_publish(&result).await;
@@ -372,14 +408,31 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         result_subject: &str,
         execution_id: &str,
         schedule_id: &str,
+        in_flight: Option<&InFlightExecution<'_>>,
     ) {
         for request in requests {
             let script_id = request.script_id.unwrap_or("-").to_string();
-            let result = self.execution_service.execute(&request, machine_id).await;
+            let result = self.execute(&request, machine_id, in_flight).await;
             log_finished(execution_id, schedule_id, &script_id, &result);
             let key = entry_key(request.execution_id, request.script_id);
             let bytes = self.encode_for_publish(&result).await;
             self.deliver(key, result_subject, bytes).await;
+        }
+    }
+
+    async fn execute(
+        &self,
+        request: &ExecutionRequest<'_>,
+        machine_id: &str,
+        in_flight: Option<&InFlightExecution<'_>>,
+    ) -> RmmResult {
+        match in_flight {
+            Some(execution) => {
+                self.execution_service
+                    .execute_cancellable(request, machine_id, execution.cancellation.clone())
+                    .await
+            }
+            None => self.execution_service.execute(request, machine_id).await,
         }
     }
 }
@@ -391,6 +444,7 @@ fn log_finished(execution_id: &str, schedule_id: &str, script_id: &str, result: 
         script_id = %script_id,
         exit_code = result.exit_code,
         timed_out = result.timed_out,
+        cancelled = result.cancelled,
         failure_reason = result.failure_reason.map_or("-", FailureReason::as_str),
         execution_time_ms = result.execution_time_ms,
         "Execution finished"

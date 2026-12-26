@@ -66,8 +66,8 @@ class CommandExecutionServiceTest {
     }
 
     @Test
-    @DisplayName("createBatch: persists one RUNNING row per machine under a shared executionId — tenant-scoped, carrying command/shell/privilege/timeout/initiatedBy")
-    void createBatch_persistsOneRunningRowPerMachine() {
+    @DisplayName("createBatch: persists one QUEUED row per device with its audit lineage")
+    void createBatch_persistsOneQueuedRowPerMachine() {
         when(apiAudit.parentEventId()).thenReturn("event-parent");
         when(apiAudit.rootEventId()).thenReturn("event-root");
         when(commandExecutionRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
@@ -88,7 +88,7 @@ class CommandExecutionServiceTest {
             assertThat(r.getPrivilegeLevel()).isEqualTo(PrivilegeLevel.ADMIN);
             assertThat(r.getTimeoutSeconds()).isEqualTo(30);
             assertThat(r.getInitiatedBy()).isEqualTo("alice");
-            assertThat(r.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+            assertThat(r.getStatus()).isEqualTo(ExecutionStatus.QUEUED);
             assertThat(r.getDispatchedAt()).isNotNull();
             assertThat(r.getStatusChangedAt()).isEqualTo(r.getDispatchedAt());
             assertThat(r.isTestRun()).isFalse();
