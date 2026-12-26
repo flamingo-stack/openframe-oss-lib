@@ -1,9 +1,11 @@
 package com.openframe.stream.mapping;
 
 import com.openframe.data.document.fleet.FleetHostSoftware;
+import com.openframe.data.document.fleet.FleetHostSoftwarePath;
 import com.openframe.data.document.fleet.FleetHostSoftwareWindowsDetails;
 import com.openframe.data.document.fleet.FleetSoftware;
 import com.openframe.data.document.fleet.FleetSoftwareTitle;
+import com.openframe.stream.model.fleet.FleetHostSoftwarePathRow;
 import com.openframe.stream.model.fleet.FleetHostSoftwareRow;
 import com.openframe.stream.model.fleet.FleetSoftwareRow;
 import com.openframe.stream.model.fleet.FleetSoftwareTitleRow;
@@ -35,6 +37,15 @@ public class FleetSoftwareDocumentMapper {
                 .installScope(row.getInstallScope())
                 .installArch(row.getInstallArch())
                 .wingetId(row.getWingetId())
+                .build();
+    }
+
+    public FleetHostSoftwarePath toDocument(FleetHostSoftwarePathRow row) {
+        return FleetHostSoftwarePath.builder()
+                .id(row.getId())
+                .hostId(row.getHostId())
+                .softwareId(row.getSoftwareId())
+                .installedPath(row.getInstalledPath())
                 .build();
     }
 

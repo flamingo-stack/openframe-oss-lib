@@ -38,7 +38,6 @@ import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
-import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -85,7 +84,6 @@ public class DeviceService {
     private final MachineRepository machineRepository;
     private final DeletedMachineCleanup deletedMachineCleanup;
     private final ApiAudit apiAudit;
-    private final DeviceSoftwareConnectivitySync deviceSoftwareConnectivitySync;
     private final MachineWriter machineWriter;
     private final TagRepository tagRepository;
     private final TagAssignmentRepository tagAssignmentRepository;
@@ -488,11 +486,6 @@ public class DeviceService {
             return deleted.machine();
         }
 
-        boolean inFleet = !DeviceStatus.FROZEN.contains(status);
-        boolean wasInFleet = !DeviceStatus.FROZEN.contains(machine.getStatus());
-        if (wasInFleet != inFleet) {
-            deviceSoftwareConnectivitySync.onConnectivityChanged(machine.getTenantId(), machineId, inFleet);
-        }
         return machineWriter.update(machineId, machineUpdate().set(STATUS, status))
                 .map(MachineWriteResult::after)
                 .orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));

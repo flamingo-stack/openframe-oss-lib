@@ -4,6 +4,7 @@ import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.stream.handler.MessageHandler;
 import com.openframe.stream.mapping.FleetRowEventMapper;
+import com.openframe.stream.model.fleet.FleetHostSoftwarePathRow;
 import com.openframe.stream.model.fleet.FleetHostSoftwareRow;
 import com.openframe.stream.model.fleet.FleetRowEvent;
 import com.openframe.stream.model.fleet.FleetSoftwareTable;
@@ -41,6 +42,7 @@ public class FleetSoftwareSyncHandler implements MessageHandler<DeserializedDebe
         switch (table) {
             case HOST_SOFTWARE -> syncHostSoftware(message);
             case HOST_SOFTWARE_WINDOWS_DETAILS -> syncWindowsDetails(message);
+            case HOST_SOFTWARE_INSTALLED_PATHS -> syncInstalledPath(message);
             case SOFTWARE -> syncSoftware(message);
             case SOFTWARE_TITLES -> syncSoftwareTitle(message);
         }
@@ -54,6 +56,11 @@ public class FleetSoftwareSyncHandler implements MessageHandler<DeserializedDebe
     private void syncWindowsDetails(DeserializedDebeziumMessage message) {
         FleetRowEvent<FleetWindowsDetailsRow> event = eventMapper.toEvent(message, FleetWindowsDetailsRow.class);
         fleetSoftwareService.syncWindowsDetails(event);
+    }
+
+    private void syncInstalledPath(DeserializedDebeziumMessage message) {
+        FleetRowEvent<FleetHostSoftwarePathRow> event = eventMapper.toEvent(message, FleetHostSoftwarePathRow.class);
+        fleetSoftwareService.syncInstalledPath(event);
     }
 
     private void syncSoftware(DeserializedDebeziumMessage message) {

@@ -12,7 +12,8 @@ public enum FleetSoftwareTable {
     SOFTWARE("software"),
     SOFTWARE_TITLES("software_titles"),
     HOST_SOFTWARE("host_software"),
-    HOST_SOFTWARE_WINDOWS_DETAILS("host_software_windows_details");
+    HOST_SOFTWARE_WINDOWS_DETAILS("host_software_windows_details"),
+    HOST_SOFTWARE_INSTALLED_PATHS("host_software_installed_paths");
 
     private final String tableName;
 

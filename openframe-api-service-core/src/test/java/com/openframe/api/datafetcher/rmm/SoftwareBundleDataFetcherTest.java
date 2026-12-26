@@ -159,7 +159,7 @@ class SoftwareBundleDataFetcherTest {
     }
 
     @Test
-    void availableDevices_softwareIdAndReadModelOn_onlyTheDevicesThatHaveTheSoftwareListed() {
+    void availableDevices_softwareIdAndCopyOn_onlyTheDevicesThatHaveTheSoftwareListed() {
         // setup
         stubPicker();
         List<String> softwareMachineIds = List.of(ASSIGNED_MACHINE_ID, OTHER_MACHINE_ID);
@@ -200,7 +200,7 @@ class SoftwareBundleDataFetcherTest {
     }
 
     @Test
-    void availableDevices_softwareIdAndReadModelOff_softwareIdIgnoredAndEveryDeviceListed() {
+    void availableDevices_softwareIdAndCopyOff_softwareIdIgnoredAndEveryDeviceListed() {
         // setup
         stubPicker();
         CountedGenericQueryResult<Machine> page = page(machine(ASSIGNED_MACHINE_ID), machine(OTHER_MACHINE_ID));
@@ -239,7 +239,7 @@ class SoftwareBundleDataFetcherTest {
     }
 
     @Test
-    void availableDeviceFilters_softwareIdAndReadModelOn_countedOverTheDevicesThatHaveTheSoftware() {
+    void availableDeviceFilters_softwareIdAndCopyOn_countedOverTheDevicesThatHaveTheSoftware() {
         // setup
         List<String> softwareMachineIds = List.of(OTHER_MACHINE_ID);
         DeviceFilters filters = DeviceFilters.builder().filteredCount(1).build();
@@ -257,7 +257,7 @@ class SoftwareBundleDataFetcherTest {
     }
 
     @Test
-    void availableDeviceFilters_softwareIdAndReadModelOff_softwareIdIgnoredAndEveryDeviceCounted() {
+    void availableDeviceFilters_softwareIdAndCopyOff_softwareIdIgnoredAndEveryDeviceCounted() {
         // setup
         DeviceFilters filters = DeviceFilters.builder().filteredCount(2).build();
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
@@ -288,7 +288,7 @@ class SoftwareBundleDataFetcherTest {
     }
 
     @Test
-    void addAllDevicesToSoftwareBundle_softwareIdAndReadModelOn_onlyTheDevicesThatHaveTheSoftwareAdded() {
+    void addAllDevicesToSoftwareBundle_softwareIdAndCopyOn_onlyTheDevicesThatHaveTheSoftwareAdded() {
         // setup
         List<String> softwareMachineIds = List.of(ASSIGNED_MACHINE_ID, OTHER_MACHINE_ID);
         List<String> matchingMachineIds = List.of(OTHER_MACHINE_ID);
@@ -326,7 +326,7 @@ class SoftwareBundleDataFetcherTest {
     }
 
     @Test
-    void addAllDevicesToSoftwareBundle_softwareIdAndReadModelOff_softwareIdIgnoredAndEveryMatchingDeviceAdded() {
+    void addAllDevicesToSoftwareBundle_softwareIdAndCopyOff_softwareIdIgnoredAndEveryMatchingDeviceAdded() {
         // setup
         List<String> matchingMachineIds = List.of(ASSIGNED_MACHINE_ID, OTHER_MACHINE_ID);
         when(packageManagerAvailability.enabledManagers()).thenReturn(ENABLED_MANAGERS);
