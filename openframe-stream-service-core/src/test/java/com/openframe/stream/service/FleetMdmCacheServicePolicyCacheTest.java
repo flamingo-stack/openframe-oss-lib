@@ -78,6 +78,18 @@ class FleetMdmCacheServicePolicyCacheTest {
     }
 
     @Test
+    void reproducesBug_CU_17tkuw6gd93_cacheMissWithPresentPolicy_policyReturned() {
+        // setup
+        when(fleetMdmClient.getPolicyById(POLICY_ID)).thenReturn(policy);
+
+        // execution
+        Optional<Policy> result = service.getPolicyById(POLICY_ID, TENANT_ID);
+
+        // verifications
+        assertThat(result).containsSame(policy);
+    }
+
+    @Test
     void getPolicyById_secondLookup_servedFromCache() {
         // setup
         when(fleetMdmClient.getPolicyById(POLICY_ID)).thenReturn(policy);
