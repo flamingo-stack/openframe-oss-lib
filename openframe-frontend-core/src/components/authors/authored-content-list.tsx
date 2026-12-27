@@ -124,14 +124,14 @@ function AuthoredRow({ item }: { item: AuthoredContentItem }) {
 /** One group while its items are read: a heading bar and a full page of rows. */
 function AuthoredGroupSkeleton() {
   return (
-    <div className={GROUP_CLASS} aria-hidden>
+    <section className={GROUP_CLASS} aria-hidden>
       <h2 className={SECTION_HEADING_CLASS}>
         <TextLineSkeleton type="inherit" as="span" className="w-72 max-w-full" />
       </h2>
       <ul>
         <AuthoredRowSkeletons count={GROUP_PAGE_SIZE} />
       </ul>
-    </div>
+    </section>
   );
 }
 

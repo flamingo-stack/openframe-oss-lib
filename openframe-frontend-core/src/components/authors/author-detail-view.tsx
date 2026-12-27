@@ -37,7 +37,7 @@ const IDENTITY_ROW_CLASS = 'flex items-center gap-[var(--spacing-system-m)]';
 /** Links a loading profile draws: a profile's typical row. */
 const AUTHOR_SKELETON_SOCIALS = 5;
 /** The usual length of the line that says who the author is, for its loading form. */
-const LINE_LINES: TextLinesByBreakpoint = { phone: 5, md: 3, lg: 2 };
+const LINE_LINES: TextLinesByBreakpoint = { phone: 6, md: 3, lg: 2 };
 
 /** "Founder and CEO @ Flamingo. Built Vicarius…": the role and company, then the bio, as one line. */
 function authorLine({ jobTitle, company, about }: AuthorProfile): string {

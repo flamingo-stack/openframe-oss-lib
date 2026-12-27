@@ -135,6 +135,7 @@ describe('ContactForm when a send fails', () => {
     const alert = screen.getByRole('alert');
     expect(await within(alert).findByText('Too many messages. Try again in a minute.')).toBeInTheDocument();
     expect(field(/Your message/)).toHaveValue('A story has a mistake in it.');
+    expect(screen.getByRole('button', { name: 'Send message' })).toHaveFocus();
     send();
     expect(await screen.findByRole('heading', { name: 'Thanks, we got your message.' })).toBeInTheDocument();
   });

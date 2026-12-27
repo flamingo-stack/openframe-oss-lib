@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '../../utils/cn';
 import { ChatAttachmentAddButton, ChatAttachmentChipStrip, useChatAttachmentPicker } from '../chat/chat-attachment-bar';
 import { PlusCircleIcon } from '../icons-v2-generated/signs-and-symbols/plus-circle-icon';
@@ -109,14 +109,20 @@ export function ContactFormCardActions(props: ContactFormActionsProps) {
 }
 
 function SubmitButton({
-  state: { submitting, waiting },
+  state: { submitting, waiting, failure },
   submitLabel,
   buttonVariant,
   buttonClassName,
   className,
 }: ContactFormActionsProps & { className: string }) {
+  const button = useRef<HTMLButtonElement>(null);
+  // The button is disabled while the message is sent, which drops its focus: after a failed send it has it again.
+  useEffect(() => {
+    if (failure) button.current?.focus();
+  }, [failure]);
   return (
     <Button
+      ref={button}
       type="submit"
       loading={submitting}
       disabled={submitting || waiting}
