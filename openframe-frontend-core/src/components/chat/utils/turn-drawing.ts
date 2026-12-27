@@ -8,6 +8,7 @@ import {
   isSourcePart,
   isToolPart,
 } from '../../../chat-protocol/chat-message';
+import { isActiveStep, isPlaybookPlan } from '../../../chat-protocol/playbook-run';
 import { chatProgressLabel } from '../../../chat-protocol/progress';
 import type { ApprovalBlockVariant } from '../types';
 import { toolPartsWaitingOnAnotherTier } from './tool-part-display';
@@ -46,9 +47,11 @@ export function holdsOnlyCardsOfAnotherTier(
 
 /**
  * The last part of a turn still working, when it does not say so. A single card that was approved and whose tool has not
- * answered: unlike a batch's row it has no icon of its own. A tool that has answered: its row is done, and what follows it has not come yet.
+ * answered: unlike a batch's row it has no icon of its own. A plan with no step under way: the first has not begun, or the
+ * last is done. A tool that has answered: its row is done, and what follows it has not come yet.
  */
 function leavesTurnUnsaid(part: ChatPart | undefined): boolean {
+  if (part && isPlaybookPlan(part)) return !part.data.steps.some(isActiveStep);
   if (!part || !isToolPart(part)) return false;
   if (part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied') return true;
   return part.state === 'approval-responded' && part.approval.approved && approvalBatchIdOf(part) === undefined;

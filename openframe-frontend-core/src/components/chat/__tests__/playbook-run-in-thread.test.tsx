@@ -126,6 +126,16 @@ describe('a playbook run in the thread', () => {
     expect(pin()).toBeNull();
   });
 
+  it('watches the first step from the moment it begins, though the run was at step 1 before', () => {
+    const { rerender } = render(
+      <ChatMessageList dialogId="d" messages={[message('a', [plan('todo', 'todo')])]} isTyping />,
+    );
+    expect(sight).toBeNull();
+    rerender(<ChatMessageList dialogId="d" messages={[message('a', [plan('doing', 'todo')])]} isTyping />);
+    act(() => sight?.(false));
+    expect(screen.getByRole('button', { name: /step 1 of 2, Measure/ })).toBeTruthy();
+  });
+
   it("keeps the assistant's reasoning out of the end client's thread, whose turn still says it works", () => {
     const thinking: ChatPart = { type: 'reasoning', text: 'secret thought' };
     show([message('m1', [thinking])], { isTyping: true, approvalVariant: 'client' });

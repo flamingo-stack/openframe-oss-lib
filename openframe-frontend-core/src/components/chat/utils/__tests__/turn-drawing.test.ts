@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ChatMessage, ChatPart, ChatProgressRow } from '../../../../chat-protocol/chat-message';
+import type { PlaybookStepState } from '../../../../chat-protocol/playbook';
 import { turnNeedsLoader, workingLineOf } from '../turn-drawing';
 
 const stage = (state: ChatProgressRow['state']): ChatProgressRow => ({ id: 's', stage: 'reading', count: 3, state });
@@ -18,6 +19,25 @@ describe('whether a turn at work needs the thread to say so', () => {
   it('does not while a row says it: thinking, or the answer', () => {
     expect(turnNeedsLoader(turn([{ type: 'reasoning', text: 'Hm' }]), 0, undefined)).toBe(false);
     expect(turnNeedsLoader(turn([{ type: 'text', text: 'Yes' }], [stage('done')]), 0, undefined)).toBe(false);
+  });
+
+  it('does under a plan with no step under way: before its first one, and after its last', () => {
+    const plan = (...states: PlaybookStepState[]): ChatPart => ({
+      type: 'data-playbook-steps',
+      id: 'run',
+      data: {
+        ref: '/x',
+        title: 'X',
+        runId: 'run',
+        playbookId: 'p',
+        version: 1,
+        steps: states.map(state => ({ text: state, state })),
+      },
+    });
+    expect(turnNeedsLoader(turn([plan('todo', 'todo')]), 0, undefined)).toBe(true);
+    expect(turnNeedsLoader(turn([plan('done', 'done')]), 0, undefined)).toBe(true);
+    expect(turnNeedsLoader(turn([plan('doing', 'todo')]), 0, undefined)).toBe(false);
+    expect(turnNeedsLoader(turn([plan('done', 'waiting')]), 0, undefined)).toBe(false);
   });
 
   it('does where the only row is reasoning the end client is not shown', () => {
