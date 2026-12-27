@@ -34,7 +34,7 @@ const NAME_ROW_CLASS = 'flex min-w-0 items-baseline gap-[var(--spacing-system-xs
  * The name and the time on one line, and the meta under both, on the turn's whole width. The meta is one line whatever it
  * says, so a card is as tall for one person as for another.
  */
-const NAME_GROUP_CLASS = 'flex min-w-0 flex-col';
+const NAME_GROUP_CLASS = 'grid min-w-0 grid-cols-1';
 const META_CLASS = 'min-w-0 truncate text-ods-text-secondary text-h6';
 const NAME_TYPE = { default: 'h4', quiet: 'h6' } as const;
 const NAME_CLASS = { default: 'text-ods-text-primary text-h4', quiet: 'text-ods-text-secondary text-h6' } as const;
