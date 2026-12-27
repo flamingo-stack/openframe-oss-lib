@@ -26,6 +26,7 @@ export interface AuthoredContentListProps {
 /** The list's layout, read by the list and by its loading form. */
 const GROUPS_CLASS = 'flex flex-col gap-[var(--spacing-system-xl)]';
 const GROUP_CLASS = 'flex flex-col gap-[var(--spacing-system-m)]';
+const LIST_CLASS = 'flex flex-col gap-2 content-md:gap-6';
 /** A title on the left, its date on the right, a line under both; on a phone the date goes under the title. */
 const ROW_CLASS =
   'flex flex-col gap-1 border-b border-ods-border py-4 content-md:flex-row content-md:items-baseline content-md:justify-between content-md:gap-6';
@@ -85,7 +86,7 @@ function AuthoredGroup({
       {rows === 'failed' ? (
         <LoadError message="This page could not be loaded." onRetry={() => show(page)} />
       ) : (
-        <ul aria-busy={rows === null || undefined}>
+        <ul className={LIST_CLASS} aria-busy={rows === null || undefined}>
           {rows === null ? (
             <AuthoredRowSkeletons count={GROUP_PAGE_SIZE} />
           ) : (
@@ -128,7 +129,7 @@ function AuthoredGroupSkeleton() {
       <h2 className={SECTION_HEADING_CLASS}>
         <TextLineSkeleton type="inherit" as="span" className="w-72 max-w-full" />
       </h2>
-      <ul>
+      <ul className={LIST_CLASS}>
         <AuthoredRowSkeletons count={GROUP_PAGE_SIZE} />
       </ul>
     </section>
