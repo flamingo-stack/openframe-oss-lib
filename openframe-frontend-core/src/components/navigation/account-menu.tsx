@@ -22,7 +22,8 @@ export function AccountMenu({ name, email, avatarUrl, items, className }: Accoun
     <ActionsMenuDropdown
       variant="overlay"
       align="end"
-      sideOffset={8}
+      // Right under the 72px header, in whose middle the 32px avatar stands.
+      sideOffset={20}
       className="w-[280px]"
       header={
         <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xxs)] px-[var(--spacing-system-mf)] py-[var(--spacing-system-sf)] text-h6">
