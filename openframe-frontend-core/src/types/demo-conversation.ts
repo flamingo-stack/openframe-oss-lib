@@ -1,12 +1,9 @@
 /**
  * A demo conversation: one request to an AI agent, played the way the product runs a playbook. The agent answers, its
  * steps run in order, the step that waits asks a person ONCE, and the agent says how it ended. Data only: the drawing is
- * `DemoConversation`. Server-safe.
+ * `DemoConversation`, which plays it through
+ * the product's own chat. Server-safe.
  */
-
-/** How far a demo conversation has come, in the order it plays. */
-export const DEMO_CONVERSATION_PHASES = ['asked', 'answered', 'asking', 'settled', 'closed'] as const;
-export type DemoConversationPhase = (typeof DEMO_CONVERSATION_PHASES)[number];
 
 /** How a demo conversation ends. */
 export const DEMO_CONVERSATION_RESULTS = ['fixed', 'not_affected', 'scheduled'] as const;

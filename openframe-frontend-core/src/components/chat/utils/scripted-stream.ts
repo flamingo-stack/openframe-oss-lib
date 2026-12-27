@@ -8,7 +8,7 @@
  * with {@link useScriptedStream} (the playback clock).
  */
 
-import { isSourcePart, type ChatMessage, type ChatPart } from '../../../chat-protocol/chat-message';
+import { isSourcePart, isToolPart, type ChatMessage, type ChatPart } from '../../../chat-protocol/chat-message';
 import type { StreamingPhase } from '../types';
 
 /** One rendered step of the mocked stream. */
@@ -30,6 +30,20 @@ const USER_MS = 480; // dwell on a user turn before the reply starts thinking
 const PART_MS = 340; // a tool / approval card pops in
 const POST_MS = 240; // dwell after a completed assistant turn
 
+export interface StreamFramesOptions {
+  /** How long a part that is not text holds before the next one (ms). Undefined: a card's usual pace. */
+  partHoldMs?: (part: ChatPart) => number | undefined;
+}
+
+/**
+ * What a part that can change in place is known by: a tool's call, or a data part's own id. A script that names one again
+ * moves the card where it stands (a step that finishes, a card that is approved), as the live stream does.
+ */
+function identityOf(part: ChatPart): string | null {
+  if (isToolPart(part)) return `tool:${part.toolCallId}`;
+  return 'id' in part && typeof part.id === 'string' ? `${part.type}:${part.id}` : null;
+}
+
 /** Split text into tokens that KEEP surrounding whitespace, so re-joining a
  *  prefix reproduces the original spacing exactly (`"a b"` → `["a ", "b"]`). */
 function tokenize(text: string): string[] {
@@ -40,9 +54,9 @@ function tokenize(text: string): string[] {
  * Expand a thread into ordered playback frames reproducing the live stream: each user turn lands whole; each assistant
  * turn first shows a `thinking` indicator, then streams its text token-by-token, then pops any tool / approval parts.
  * Frame COUNT for a given prefix is deterministic, so a host that appends a continuation (e.g. after an Approve) resumes
- * seamlessly from where it paused: the shared prefix's frames are unchanged.
+ * seamlessly from where it paused: the shared prefix's frames are unchanged. A card named a second time changes in place.
  */
-export function buildStreamFrames(messages: ChatMessage[]): StreamFrame[] {
+export function buildStreamFrames(messages: ChatMessage[], { partHoldMs }: StreamFramesOptions = {}): StreamFrame[] {
   const frames: StreamFrame[] = [];
   const revealed: ChatMessage[] = [];
   const push = (msgs: ChatMessage[], phase: StreamingPhase, typing: boolean, delayMs: number) =>
@@ -77,13 +91,16 @@ export function buildStreamFrames(messages: ChatMessage[]): StreamFrame[] {
         }
         built[built.length - 1] = part;
       } else {
-        // Tool / approval part: pops in fully.
-        built.push(part);
-        push(frameOf(), 'streaming', false, PART_MS);
+        // Tool / approval part: pops in fully, or takes the place of what it was.
+        const identity = identityOf(part);
+        const at = identity === null ? -1 : built.findIndex(shown => identityOf(shown) === identity);
+        if (at === -1) built.push(part);
+        else built[at] = part;
+        push(frameOf(), 'streaming', false, partHoldMs?.(part) ?? PART_MS);
       }
     }
 
-    revealed.push(message);
+    revealed.push({ ...message, parts: built });
     push(revealed, 'idle', false, POST_MS);
   });
 

@@ -138,6 +138,8 @@ export function agentLine(agentName: string): string {
 export function agentActsLine(subject: string): string {
   return `${subject} acts on a threat at once: it finds and checks your affected computers on its own, then fixes them as soon as you say OK.`;
 }
+/** What the assistant asks before the steps that change something, on its approval card. */
+export const AGENT_ASKS_BEFORE_CHANGES = 'Make these changes now?';
 /** What OpenFrame and its assistant are, the first words of the Fix dialog (the host's price line follows it). */
 export function fixWithAgentIntro(agentName: string): string {
   return `OpenFrame is ${BRAND_NAME}'s IT app; ${agentName} is its assistant.`;

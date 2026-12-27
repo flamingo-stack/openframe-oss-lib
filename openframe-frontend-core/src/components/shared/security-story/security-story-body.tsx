@@ -124,6 +124,7 @@ export function SecurityStoryBody({
             >
               <SecurityStoryMingoRun
                 script={story.script}
+                title={story.title}
                 mcp={host.mcpUrl ? { url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
                 loading={loading}
               />

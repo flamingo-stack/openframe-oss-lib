@@ -1,7 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import type { DemoConversationData, DemoConversationPhase } from '../../../types/demo-conversation';
-import { DemoConversation, demoConversationSteps } from '../demo-conversation';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatPart } from '../../../chat-protocol/chat-message';
+import type { DemoConversationData } from '../../../types/demo-conversation';
+import { LoadingScope } from '../../ui/loading-scope';
+import { DemoConversation } from '../demo-conversation';
+import { DemoConversationPlayer } from '../demo-conversation-player';
+import { demoConversationFrames } from '../utils/demo-conversation-script';
+
+let motion: { reduced: boolean };
+vi.mock('../../../hooks/ui/use-in-view', () => ({ useInView: () => ({ ref: () => undefined, inView: true }) }));
 
 const CONVERSATION: DemoConversationData = {
   id: 'one',
@@ -11,99 +18,137 @@ const CONVERSATION: DemoConversationData = {
     title: 'Fix a security story',
     steps: [
       { text: 'Find every server', waitsForOk: false },
-      { text: 'Check each version', waitsForOk: false },
       { text: 'Update them', waitsForOk: true },
+      { text: 'Check each one again', waitsForOk: false },
     ],
   },
   approval: { question: 'Update 2 servers?', approvedBy: 'IT lead' },
   outcome: 'Both are updated.',
 };
-const states = (phase: DemoConversationPhase, scheduled = false) =>
-  demoConversationSteps({ run: CONVERSATION.run, scheduled }, phase).map(step => step.state);
-const draw = (props: Partial<React.ComponentProps<typeof DemoConversation>> = {}) => (
-  <DemoConversation
-    conversation={CONVERSATION}
-    agent={{ slug: 'mingo', name: 'Mingo' }}
-    asker={{ name: 'Office manager' }}
-    {...props}
-  />
-);
+const ASKER = { name: 'Office manager' };
 
-describe('demoConversationSteps', () => {
-  it('runs the checks, waits once, then finishes', () => {
-    expect(states('answered')).toEqual(['done', 'doing', 'todo']);
-    expect(states('asking')).toEqual(['done', 'done', 'waiting']);
-    expect(states('settled')).toEqual(['done', 'done', 'done']);
-    expect(states('closed')).toEqual(['done', 'done', 'done']);
+/** The answer as each frame shows it, in one line: "text | steps:done,waiting,todo | asks". */
+function told(conversation: DemoConversationData): string[] {
+  const say = (part: ChatPart): string => {
+    if (part.type === 'text') return part.text.trim();
+    if (part.type === 'data-playbook-steps') return `steps:${part.data.steps.map(step => step.state).join(',')}`;
+    return part.type === 'dynamic-tool' ? part.state : part.type;
+  };
+  const lines = demoConversationFrames(conversation, ASKER).map(frame =>
+    (frame.messages.find(message => message.role === 'assistant')?.parts ?? []).map(say).join(' | '),
+  );
+  return lines.filter((line, i) => line !== lines[i - 1]);
+}
+
+describe('demoConversationFrames', () => {
+  it('starts with the request alone, then types, then streams the answer word by word', () => {
+    const frames = demoConversationFrames(CONVERSATION, ASKER);
+    expect(frames[0].messages.map(message => message.role)).toEqual(['user']);
+    expect(frames[1]).toMatchObject({ phase: 'thinking', typing: true });
+    expect(told(CONVERSATION).slice(0, 5)).toEqual([
+      '',
+      'Checking',
+      'Checking every',
+      'Checking every computer',
+      'Checking every computer now.',
+    ]);
   });
-  it('runs what comes after the question only once somebody said yes', () => {
-    const run = {
-      title: 'Install an app',
-      steps: [
-        { text: 'Install it', waitsForOk: true },
-        { text: 'Confirm it works', waitsForOk: false },
-      ],
-    };
-    const at = (phase: DemoConversationPhase, scheduled = false) =>
-      demoConversationSteps({ run, scheduled }, phase).map(step => step.state);
-    expect(at('answered')).toEqual(['todo', 'todo']);
-    expect(at('asking')).toEqual(['waiting', 'todo']);
-    expect(at('settled')).toEqual(['done', 'doing']);
-    expect(at('closed')).toEqual(['done', 'done']);
-    expect(at('closed', true)).toEqual(['todo', 'todo']);
+  it('moves ONE step card in place, asks once, and goes on only after the yes', () => {
+    const answer = 'Checking every computer now.';
+    expect(told(CONVERSATION).filter(line => line.includes('steps'))).toEqual([
+      `${answer} | steps:doing,todo,todo`,
+      `${answer} | steps:done,waiting,todo`,
+      `${answer} | steps:done,waiting,todo | approval-requested`,
+      `${answer} | steps:done,waiting,todo | approval-responded`,
+      `${answer} | steps:done,doing,todo | approval-responded`,
+      `${answer} | steps:done,done,doing | approval-responded`,
+      `${answer} | steps:done,done,done | approval-responded`,
+      `${answer} | steps:done,done,done | approval-responded | Both`,
+      `${answer} | steps:done,done,done | approval-responded | Both are`,
+      `${answer} | steps:done,done,done | approval-responded | Both are updated.`,
+    ]);
   });
   it('leaves the change to do when it is for later', () => {
-    expect(states('closed', true)).toEqual(['done', 'done', 'todo']);
+    expect(told({ ...CONVERSATION, scheduled: true }).slice(-1)[0]).toBe(
+      'Checking every computer now. | steps:done,todo,todo | approval-responded | Both are updated.',
+    );
   });
 });
 
 describe('DemoConversation', () => {
-  it('makes room for the question in a small window: the steps show only while they run', () => {
-    const { rerender } = render(draw({ compact: true, phase: 'answered' }));
-    expect(screen.getByText('Check each version')).toBeInTheDocument();
-    rerender(draw({ compact: true, phase: 'asking' }));
-    expect(screen.queryByText('Check each version')).not.toBeInTheDocument();
-    expect(screen.getByText('Update 2 servers?')).toBeInTheDocument();
-    rerender(draw({ phase: 'asking' }));
-    expect(screen.getByText('Check each version')).toBeInTheDocument();
+  beforeEach(() => {
+    motion = { reduced: false };
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: motion.reduced && query.includes('reduce'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    }));
   });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const play = (ms: number) => {
+    // One timer schedules the next, so the clock moves in small steps, as a browser's does.
+    for (let at = 0; at < ms; at += 50) act(() => void vi.advanceTimersByTime(50));
+  };
+  const draw = (props: Partial<React.ComponentProps<typeof DemoConversationPlayer>> = {}) => (
+    <DemoConversationPlayer conversation={CONVERSATION} agent="mingo" asker={ASKER} {...props} />
+  );
 
-  it('arrives in order: the request, the answer with its steps, the question, the last word', () => {
-    const { rerender } = render(draw({ phase: 'asked' }));
+  it('plays: the request first, the steps while they run, the question, then the last word', () => {
+    render(draw());
     expect(screen.getByText('Fix it tonight')).toBeInTheDocument();
-    expect(screen.queryByText('Checking every computer now.')).not.toBeInTheDocument();
-    rerender(draw({ phase: 'answered' }));
+    expect(screen.queryByText('Find every server')).not.toBeInTheDocument();
+    play(2500);
     expect(screen.getByText('Find every server')).toBeInTheDocument();
     expect(screen.queryByText('Update 2 servers?')).not.toBeInTheDocument();
-    rerender(draw({ phase: 'asking' }));
+    play(2000);
     expect(screen.getByText('Update 2 servers?')).toBeInTheDocument();
-    expect(screen.queryByText('Both are updated.')).not.toBeInTheDocument();
-    rerender(draw());
+    play(12_000);
     expect(screen.getByText('Both are updated.')).toBeInTheDocument();
-    expect(screen.getByText(/by IT lead/)).toBeInTheDocument();
   });
-
-  it('hands the yes to the surface that plays it', () => {
-    const onApprove = vi.fn();
-    render(draw({ phase: 'asking', onApprove }));
+  it('goes on at once when the visitor approves', () => {
+    render(draw());
+    play(4500);
     fireEvent.click(screen.getByRole('button', { name: /approve/i }));
-    expect(onApprove).toHaveBeenCalledOnce();
-  });
-
-  it('asks nobody when nothing waits', () => {
-    render(draw({ conversation: { ...CONVERSATION, approval: null } }));
-    expect(screen.queryByText('Update 2 servers?')).not.toBeInTheDocument();
+    play(200);
     expect(screen.queryByRole('button', { name: /approve/i })).not.toBeInTheDocument();
   });
-
-  it('shows what was done as one box when the run has no steps', () => {
+  it('stops the step and changes nothing when the visitor says no', () => {
+    render(draw());
+    play(4500);
+    fireEvent.click(screen.getByRole('button', { name: /reject/i }));
+    play(5000);
+    expect(screen.getByText('OK, I did not change anything.')).toBeInTheDocument();
+    expect(screen.queryByText('Both are updated.')).not.toBeInTheDocument();
+  });
+  it('hands over once it has finished, or stays to be read', () => {
+    const next = vi.fn();
+    const { unmount } = render(draw({ onFinished: next }));
+    play(25_000);
+    expect(next).toHaveBeenCalledTimes(1);
+    unmount();
+    render(draw({ onFinished: null }));
+    play(40_000);
+    expect(screen.getByText('Both are updated.')).toBeInTheDocument();
+  });
+  it('is the finished conversation under reduced motion', () => {
+    motion.reduced = true;
+    render(draw());
+    act(() => void vi.advanceTimersByTime(50));
+    expect(screen.getByText('Both are updated.')).toBeInTheDocument();
+  });
+  it('draws no words while it is read', () => {
     render(
-      draw({
-        conversation: { ...CONVERSATION, run: null, approval: null },
-        done: { title: 'Printer', label: 'Fixed' },
-      }),
+      <LoadingScope>
+        <DemoConversation conversation={CONVERSATION} agent="mingo" asker={ASKER} />
+      </LoadingScope>,
     );
-    expect(screen.getByText('Printer')).toBeInTheDocument();
-    expect(screen.getByText('Fixed')).toBeInTheDocument();
+    expect(screen.queryByText('Fix it tonight')).not.toBeInTheDocument();
   });
 });

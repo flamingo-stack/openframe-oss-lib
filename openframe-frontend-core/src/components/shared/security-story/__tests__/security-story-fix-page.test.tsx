@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SecurityStoryFixExample } from '../../../../types/security-story';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoryFixPage } from '../security-story-fix-page';
 import { FIX_EXAMPLES, STORY } from './fixtures';
+
+// The chat plays only on screen; a test's page has no screen.
+vi.mock('../../../../hooks/ui/use-in-view', () => ({ useInView: () => ({ ref: () => undefined, inView: true }) }));
 
 const draw = (examples: readonly SecurityStoryFixExample[] = FIX_EXAMPLES) =>
   render(
@@ -18,6 +21,9 @@ const draw = (examples: readonly SecurityStoryFixExample[] = FIX_EXAMPLES) =>
   );
 
 describe('SecurityStoryFixPage', () => {
+  // The chat's own code loads on demand: fetched here, so no test waits on it.
+  beforeAll(async () => void (await import('../../../chat/demo-conversation-player')));
+
   it('names the story’s first product, says the examples are examples, and leads back to the story', () => {
     draw();
     const [product] = STORY.softwareNames;
@@ -50,15 +56,15 @@ describe('SecurityStoryFixPage', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tabs()[0].id);
   });
 
-  it('keeps every conversation in the page, the closed ones out of reach', () => {
+  it('plays only the open example, and says who asked and who said yes by their role', async () => {
     draw();
-    const conversations = within(screen.getByRole('tabpanel')).getAllByTestId('fix-example');
-    expect(conversations.map(conversation => conversation.hasAttribute('inert'))).toEqual([false, true, true]);
-  });
-
-  it('says who asked and who said yes by their role, and nobody when nobody was asked', () => {
-    draw();
-    expect(screen.getByText('6 minutes. Asked by the office manager, approved by the IT lead')).toBeInTheDocument();
-    expect(screen.getByText('2 minutes. Asked by the practice manager')).toBeInTheDocument();
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByText('6 minutes. Asked by the office manager, approved by the IT lead')).toBeInTheDocument();
+    expect(await panel.findByText(FIX_EXAMPLES[0].conversation.request ?? '')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    // Nobody was asked, so nobody said yes.
+    expect(panel.getByText('2 minutes. Asked by the practice manager')).toBeInTheDocument();
+    expect(panel.queryByText(FIX_EXAMPLES[0].conversation.request ?? '')).not.toBeInTheDocument();
+    expect(await panel.findByText(FIX_EXAMPLES[1].conversation.request ?? '')).toBeInTheDocument();
   });
 });

@@ -44,7 +44,7 @@ export {
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';
 export { SecurityStoryMingoRun, type SecurityStoryMingoRunProps } from './security-story-mingo-run';
-export { mingoRunLastStep, MINGO_RUN_STEP_MS, type SecurityStoryMingoMcp } from './security-story-mingo-script';
+export type { SecurityStoryMingoMcp } from './security-story-mingo-script';
 export {
   SecurityStoryEvidenceStrip,
   type SecurityStoryEvidenceStripItem,

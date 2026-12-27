@@ -3,9 +3,8 @@
 import { useId, useState } from 'react';
 
 import type { SecurityStoryFixExample } from '../../../types/security-story';
-import { cn } from '../../../utils/cn';
 import { FIX_EXAMPLE_RESULTS, FIX_EXAMPLES_DISCLAIMER, SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
-import { useAgentIdentityName } from '../../agent-identity';
+import { DemoChatWindow } from '../../chat/demo-chat-window';
 import { DemoConversation } from '../../chat/demo-conversation';
 import { TextLinesByBreakpointSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -28,6 +27,9 @@ function headLine({ minutes, askedBy, approvedBy }: SecurityStoryFixExample): st
   const people = `Asked by ${roleInSentence(askedBy)}${approvedBy ? `, approved by ${roleInSentence(approvedBy)}` : ''}`;
   return minutes ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${people}` : people;
 }
+
+/** Who asks, by their role: an example names no person. */
+const askerOf = ({ askedBy }: SecurityStoryFixExample) => ({ name: askedBy });
 
 function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
   const { label, colorScheme } = FIX_EXAMPLE_RESULTS[result];
@@ -61,46 +63,44 @@ function ExampleRow({ example }: { example?: SecurityStoryFixExample }) {
   );
 }
 
-/** What the open example draws while it is read. */
-const NO_CONVERSATION = { id: '', request: null, reply: null, run: null, approval: null, outcome: null };
+/** The chat's one height, whichever example plays and while it is read: it scrolls inside, so nothing under it moves. */
+const CHAT_HEIGHT_CLASS = 'h-[520px] content-md:h-[600px]';
 
-/** The open example: who it is about and how it ended, over the conversation. */
-function ExampleConversation({ example, agentName }: { example?: SecurityStoryFixExample; agentName: string }) {
+/** Who the open example is about, over its chat: the kind of company, how long it took, who asked, how it ended. */
+function ExampleHead({ example }: { example?: SecurityStoryFixExample }) {
   return (
-    <div className="flex min-w-0 flex-col gap-[var(--spacing-system-lf)]">
-      <div className="flex items-start justify-between gap-[var(--spacing-system-mf)]">
-        <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
-          <P size="h3" loading={!example}>
-            {example && companyLine(example)}
-          </P>
-          <P tone="secondary" loading={!example}>
-            {example && headLine(example)}
-          </P>
-        </div>
-        {example ? <ResultTag result={example.result} /> : <StatusBadge text="" loading className="w-24" />}
+    <div className="flex items-start justify-between gap-[var(--spacing-system-mf)]">
+      <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
+        <P size="h3" loading={!example}>
+          {example && companyLine(example)}
+        </P>
+        <P tone="secondary" loading={!example}>
+          {example && headLine(example)}
+        </P>
       </div>
-      <DemoConversation
-        conversation={example?.conversation ?? NO_CONVERSATION}
-        agent={{ slug: SECURITY_STORY_AGENT, name: agentName }}
-        asker={example ? { name: example.askedBy } : null}
-        names
-      />
+      {example ? <ResultTag result={example.result} /> : <StatusBadge text="" loading className="w-24" />}
     </div>
   );
 }
 
 /**
- * The examples of "How Mingo fixes it": the list, and beside it (under it in a narrow column) the open one's
- * conversation. Every conversation stands in ONE grid cell, as tall as the tallest, so opening another moves nothing.
+ * The examples of "How Mingo fixes it": the list, and beside it (under it in a narrow column) the open one, played as a
+ * live chat. They play one after another until a visitor picks one: that one plays to its end and stays, to be read.
  */
 export function SecurityStoryFixExamples({ examples }: { examples: readonly SecurityStoryFixExample[] }) {
   const loading = useLoadingScope();
   const panelId = useId();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const agentName = useAgentIdentityName(SECURITY_STORY_AGENT) ?? '';
-  const open = examples.find(example => example.id === openId) ?? examples[0];
+  const [openIndex, setOpenIndex] = useState(0);
+  const [picked, setPicked] = useState(false);
+  const open = examples[openIndex] ?? examples[0];
   const count = loading ? FIX_EXAMPLES_SKELETON_COUNT : examples.length;
   if (!loading && !open) return null;
+  const pick = (id: string) => {
+    setPicked(true);
+    setOpenIndex(examples.findIndex(example => example.id === id));
+  };
+  // One example alone plays again by itself.
+  const playNext = examples.length > 1 ? () => setOpenIndex((openIndex + 1) % examples.length) : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xlf)] content-lg:flex-row content-lg:items-start">
       <div className="flex min-w-0 shrink-0 flex-col gap-[var(--spacing-system-mf)] content-lg:sticky content-lg:top-24 content-lg:w-[340px]">
@@ -112,7 +112,7 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
           panelId={panelId}
           tabs={examples.map(example => ({ id: example.id, label: companyLine(example) }))}
           activeTab={open?.id ?? ''}
-          onTabChange={setOpenId}
+          onTabChange={pick}
           loading={loading}
           skeletonCount={FIX_EXAMPLES_SKELETON_COUNT}
           renderRow={tab => <ExampleRow example={tab && examples.find(example => example.id === tab.id)} />}
@@ -123,24 +123,21 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
         id={panelId}
         role="tabpanel"
         aria-labelledby={open && verticalTabId(panelId, open.id)}
-        tabIndex={0}
-        className="grid min-w-0 flex-1 rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-mf)] content-md:p-[var(--spacing-system-lf)]"
+        className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-mf)]"
       >
-        {loading ? (
-          <ExampleConversation agentName={agentName} />
-        ) : (
-          examples.map(example => (
-            <div
-              key={example.id}
-              data-testid="fix-example"
-              // Out of sight, out of reach and unread, but still holding its height.
-              inert={example.id !== open?.id}
-              className={cn('min-w-0 [grid-area:1/1]', example.id !== open?.id && 'invisible')}
-            >
-              <ExampleConversation example={example} agentName={agentName} />
-            </div>
-          ))
-        )}
+        <ExampleHead example={open} />
+        <DemoChatWindow
+          agent={SECURITY_STORY_AGENT}
+          className={CHAT_HEIGHT_CLASS}
+          aside={open && <Span tone="secondary">{open.askedBy}</Span>}
+        >
+          <DemoConversation
+            agent={SECURITY_STORY_AGENT}
+            conversation={open?.conversation}
+            asker={open && askerOf(open)}
+            onFinished={picked ? null : playNext}
+          />
+        </DemoChatWindow>
       </div>
     </div>
   );
