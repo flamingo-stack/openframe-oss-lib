@@ -17,17 +17,18 @@ export function useElapsed(
     if (!ticking) return undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
     const tick = () => setNow(Date.now());
-    const onVisibility = () => {
+    const follow = () => {
       clearInterval(timer);
       if (document.hidden) return;
       tick();
       timer = setInterval(tick, 1000);
     };
-    if (!document.hidden) timer = setInterval(tick, 1000);
-    document.addEventListener('visibilitychange', onVisibility);
+    // At once, too: the row may have been on screen long before its work began.
+    follow();
+    document.addEventListener('visibilitychange', follow);
     return () => {
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', follow);
     };
   }, [ticking]);
   if (!startedAt || (!running && !endedAt)) return null;

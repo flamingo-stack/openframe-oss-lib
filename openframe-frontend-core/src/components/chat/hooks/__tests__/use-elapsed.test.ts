@@ -44,4 +44,15 @@ describe('useElapsed', () => {
     expect(result.current).toBe('1m 0s');
     expect(vi.getTimerCount()).toBe(1);
   });
+
+  it('is right at once for work that starts long after the row was drawn', () => {
+    const { result, rerender } = renderHook(({ start }: { start?: string }) => useElapsed(start, undefined, true), {
+      initialProps: {},
+    });
+    act(() => {
+      vi.advanceTimersByTime(300_000);
+    });
+    rerender({ start: '2026-12-27T10:04:55.000Z' });
+    expect(result.current).toBe('5s');
+  });
 });

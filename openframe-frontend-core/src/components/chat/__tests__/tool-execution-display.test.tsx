@@ -41,6 +41,17 @@ describe('ToolExecutionDisplay', () => {
     expect(expander()).toBeNull();
   });
 
+  it("says the run's own words after the command", () => {
+    const done: ToolExecutionData = {
+      ...remoteRead,
+      type: 'EXECUTED_TOOL',
+      success: true,
+      statusLabel: 'Fixed on its own',
+    };
+    render(<ToolExecutionDisplay message={done} assistantType="mingo" />);
+    expect(screen.getByText('Searching OpenFrame resources · Fixed on its own')).toBeInTheDocument();
+  });
+
   it('keeps the expander when a remote tool does have a result', () => {
     render(
       <ToolExecutionDisplay

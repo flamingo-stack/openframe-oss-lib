@@ -79,8 +79,8 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
     // The static row's status line. The run's own wording (`statusLabel`) wins;
     // without one it says what the row's icon says.
     const statusTone: StatusLineTone = isExecuting ? 'working' : message.success === false ? 'error' : 'success';
-    const statusLabel =
-      message.statusLabel?.trim() || (isExecuting ? 'Working on it' : message.success === false ? 'Failed' : 'Done');
+    const ownWords = message.statusLabel?.trim();
+    const statusLabel = ownWords || (isExecuting ? 'Working on it' : message.success === false ? 'Failed' : 'Done');
 
     if (isClientView) {
       return (
@@ -102,7 +102,7 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
       <div ref={ref} className={cn('w-full min-w-0', className)} {...props}>
         <ActivityRow
           state={state}
-          label={previewText}
+          label={ownWords ? `${previewText} · ${ownWords}` : previewText}
           // The mark is the grey `currentColor` cut: it takes the row's own colour.
           icon={isClient ? undefined : <ToolIcon toolType={integratedToolType} size={16} />}
           startedAt={message.startedAt}
