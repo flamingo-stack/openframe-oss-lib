@@ -128,7 +128,7 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
   const playNext = examples.length > 1 ? () => setOpenIndex((openIndex + 1) % examples.length) : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xlf)] content-lg:flex-row content-lg:items-start">
-      <div className="flex min-w-0 shrink-0 flex-col gap-[var(--spacing-system-mf)] content-lg:sticky content-lg:top-24 content-lg:w-[360px]">
+      <div className="flex min-w-0 shrink-0 flex-col gap-[var(--spacing-system-mf)] content-lg:w-[360px]">
         <Span size="h5" tone="secondary">
           {count} {count === 1 ? 'example' : 'examples'}
         </Span>
