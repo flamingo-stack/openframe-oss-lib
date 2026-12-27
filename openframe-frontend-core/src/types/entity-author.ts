@@ -48,8 +48,11 @@ export interface AuthorProfile {
   socialLinks: AuthorSocialLink[];
 }
 
-/** One published item on a person's page: the record it opens and the day it was published. */
-export type AuthoredContentItem = Pick<ContentRef, 'type' | 'id' | 'slug' | 'url' | 'title' | 'targetPlatform'> & {
+/** One published item on a person's page: the record it opens, its cover and the day it was published. */
+export type AuthoredContentItem = Pick<
+  ContentRef,
+  'type' | 'id' | 'slug' | 'url' | 'title' | 'image_url' | 'targetPlatform'
+> & {
   publishedAt: string | null;
 };
 

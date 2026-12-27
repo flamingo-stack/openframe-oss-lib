@@ -19,7 +19,7 @@ export interface AuthoredContentListProps extends Pick<AuthoredGroupProps, 'load
 /** The list's layout, read by the list and by its loading form. */
 const GROUPS_CLASS = 'flex flex-col gap-[var(--spacing-system-xl)]';
 
-/** What a person published, kind by kind: a plain list of titles and dates, in pages. */
+/** What a person published, kind by kind: one plain list of covers, titles and dates for every kind, in pages. */
 export function AuthoredContentList({ groups, loadPage, loading: loadingProp }: AuthoredContentListProps) {
   const loading = useLoadingScope() || !!loadingProp;
   return (

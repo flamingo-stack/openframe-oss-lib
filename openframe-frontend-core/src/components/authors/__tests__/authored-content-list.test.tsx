@@ -38,6 +38,26 @@ describe('AuthoredContentList', () => {
     expect(screen.queryByRole('navigation', { name: 'pagination' })).not.toBeInTheDocument();
   });
 
+  const covers = () => screen.queryAllByRole('presentation', { hidden: true }).map(image => image.getAttribute('src'));
+
+  it('shows the cover of any kind that has one, and a row without one stays the same list', () => {
+    const items = [
+      { ...item(1), image_url: '/covers/1.jpg' },
+      { ...item(2), type: 'blog_post_existing' },
+    ];
+    render(<AuthoredContentList groups={[{ ...group(2), items }]} loadPage={vi.fn()} />);
+    expect(covers()).toEqual([expect.stringContaining('1.jpg')]);
+    expect(titles()).toEqual(['Story 1', 'Story 2']);
+  });
+
+  it('leaves out a cover that does not load', () => {
+    const items = [{ ...item(1), image_url: '/covers/gone.jpg' }];
+    render(<AuthoredContentList groups={[{ ...group(1), items }]} loadPage={vi.fn()} />);
+    fireEvent.error(screen.getByRole('presentation', { hidden: true }));
+    expect(covers()).toEqual([]);
+    expect(titles()).toEqual(['Story 1']);
+  });
+
   it('keeps a title as plain text when its address is not a page', () => {
     const unsafe = { ...item(1), url: 'javascript:alert(1)' };
     render(<AuthoredContentList groups={[{ ...group(1), items: [unsafe] }]} loadPage={vi.fn()} />);

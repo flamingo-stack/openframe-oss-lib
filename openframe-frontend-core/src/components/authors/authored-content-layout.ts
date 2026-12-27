@@ -3,8 +3,7 @@ import { cn } from '../../utils/cn';
 
 /** The layout of what a person published, read by the loaded list and by its loading form. */
 export const AUTHORED_GROUP_CLASS = 'flex flex-col gap-[var(--spacing-system-m)]';
-export const AUTHORED_LIST_CLASS =
-  'flex flex-col gap-[var(--spacing-system-xsf)] content-md:gap-[var(--spacing-system-lf)]';
+export const AUTHORED_LIST_CLASS = 'flex flex-col';
 /** A title keeps its room (two lines on a phone, one from `content-md`), so every page of the list is one height. */
 export const AUTHORED_TITLE_CLASS = cn(
   TEXT_LINES_MIN[2],

@@ -8,6 +8,7 @@ import { SECTION_HEADING_CLASS } from '../layout/page-heading';
 import { Pagination } from '../pagination';
 import { LoadError } from '../ui/error-state';
 import { AUTHORED_GROUP_CLASS, AUTHORED_LIST_CLASS, AUTHORED_TITLE_CLASS } from './authored-content-layout';
+import { AuthoredCover } from './authored-cover';
 import { AuthoredRow } from './authored-row';
 import { AuthoredRowSkeletons } from './authored-row-skeletons';
 import { AuthoredTitleLink } from './authored-title-link';
@@ -57,6 +58,7 @@ export function AuthoredGroup({ group, loadPage }: AuthoredGroupProps) {
               <AuthoredRow
                 key={`${item.type}:${item.id}`}
                 data-loading-item
+                cover={<AuthoredCover src={item.image_url} />}
                 title={<AuthoredTitleLink item={item} />}
                 date={
                   item.publishedAt && <time dateTime={item.publishedAt}>{formatAbsoluteDate(item.publishedAt)}</time>
@@ -70,6 +72,7 @@ export function AuthoredGroup({ group, loadPage }: AuthoredGroupProps) {
               key={`blank-${index}`}
               aria-hidden
               className="invisible"
+              cover={<AuthoredCover />}
               title={<span className={AUTHORED_TITLE_CLASS} />}
             />
           ))}
