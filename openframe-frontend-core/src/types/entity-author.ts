@@ -1,5 +1,3 @@
-import type { ContentRef } from './content-ref';
-
 /**
  * Hydrated content author — THE shared author shape attached to detail rows
  * by the hub's `hydrateAuthor` (product releases, onboarding guides) and the
@@ -46,21 +44,4 @@ export interface AuthorProfile {
   knowsAbout: string[];
   /** Ordered by display_order. */
   socialLinks: AuthorSocialLink[];
-}
-
-/** One published item on a person's page: the record it opens, its cover and the day it was published. */
-export type AuthoredContentItem = Pick<
-  ContentRef,
-  'type' | 'id' | 'slug' | 'url' | 'title' | 'image_url' | 'targetPlatform'
-> & {
-  publishedAt: string | null;
-};
-
-/** Everything of one kind a person published: how many there are, and the first page of them. */
-export interface AuthoredContentGroup {
-  type: string;
-  /** The heading over the group ("Stories checked", "Blog posts"). */
-  label: string;
-  total: number;
-  items: AuthoredContentItem[];
 }

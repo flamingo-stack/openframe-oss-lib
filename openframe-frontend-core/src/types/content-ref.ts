@@ -21,6 +21,8 @@ export interface ContentRef {
   summary?: string;
   image_url?: string;
   image_bg_color?: string;
+  /** The day the record is listed under (published, released, or when an event starts). */
+  publishedAt?: string | null;
   visibility: 'public' | 'internal';
   display_order: number;
 }

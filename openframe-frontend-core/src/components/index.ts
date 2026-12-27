@@ -119,7 +119,7 @@ export {
 // children) — the one implementation behind /authors/[slug] and embedded
 // author pages.
 export { AuthorDetailView, type AuthorDetailViewProps } from './authors/author-detail-view';
-export { AuthoredContentList, type AuthoredContentListProps } from './authors/authored-content-list';
+export { EntityList, type EntityListProps } from './entity-list/entity-list';
 
 // Priority UI components that exist in main components directory
 // Note: These are re-exported from ./ui already, no need to duplicate

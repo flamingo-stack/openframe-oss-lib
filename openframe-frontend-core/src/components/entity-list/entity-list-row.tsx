@@ -9,16 +9,16 @@ const TEXT_CLASS =
   'flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)] content-md:flex-row content-md:items-baseline content-md:justify-between content-md:gap-[var(--spacing-system-lf)]';
 const DATE_CLASS = cn(TEXT_LINES_MIN[1], 'shrink-0 text-ods-text-secondary text-h6');
 
-export interface AuthoredRowProps extends Omit<HTMLAttributes<HTMLLIElement>, 'title'> {
-  /** The record's `AuthoredCover`. */
+export interface EntityListRowProps extends Omit<HTMLAttributes<HTMLLIElement>, 'title'> {
+  /** The record's `EntityListCover`. */
   cover: ReactNode;
-  /** The row's title, in `AUTHORED_TITLE_CLASS`. */
+  /** The row's title, in `ENTITY_LIST_TITLE_CLASS`. */
   title: ReactNode;
   date?: ReactNode;
 }
 
-/** The box of one row of what a person published: a record's, its loading form's and a blank one's. */
-export function AuthoredRow({ cover, title, date, className, ...props }: AuthoredRowProps) {
+/** The box of one row: a record's, its loading form's and a blank one's. */
+export function EntityListRow({ cover, title, date, className, ...props }: EntityListRowProps) {
   return (
     <li {...props} className={cn(ROW_CLASS, className)}>
       {cover}

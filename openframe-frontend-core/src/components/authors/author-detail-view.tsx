@@ -26,7 +26,7 @@ export interface AuthorDetailViewProps {
   parents?: readonly PageBreadcrumbParent[];
   /** Host-injected avatar-URL mapper — wins over the ambient runtime. */
   proxyImageUrl?: (url: string) => string;
-  /** What the author published (`AuthoredContentList`), or anything else, below the profile. */
+  /** What the author published (`EntityList`), or anything else, below the profile. */
   children?: React.ReactNode;
   className?: string;
 }
