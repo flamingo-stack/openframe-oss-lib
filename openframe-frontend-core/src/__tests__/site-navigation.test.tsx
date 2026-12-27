@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { MobileNavSheet } from '../components/navigation/mobile-nav-sheet';
 import { MOBILE_NAV_SHEET_ID } from '../components/navigation/mobile-nav-sheet-id';
@@ -272,6 +272,11 @@ describe('MobileNavSheet', () => {
 
     it('opens with the focus on the account when it was opened from the avatar', async () => {
       const scrollIntoView = vi.fn();
+      // jsdom has none; taken back so no later test finds one.
+      const original = Element.prototype.scrollIntoView;
+      onTestFinished(() => {
+        Element.prototype.scrollIntoView = original;
+      });
       Element.prototype.scrollIntoView = scrollIntoView;
       renderSheet({ account: { ...account, focusOnOpen: true } });
       await waitFor(() => expect(screen.getByRole('group', { name: 'Account' })).toHaveFocus());
