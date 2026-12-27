@@ -74,11 +74,21 @@ describe('SiteHeader', () => {
     expect(screen.getByText('9+')).toBeInTheDocument();
     unmount();
 
-    render(
-      <SiteHeader nav={adminNav} pathname="/admin" logo={<span>Logo</span>} cta={<button type="button">x</button>} />,
-    );
+    render(<SiteHeader nav={adminNav} pathname="/admin" logo={<span>Logo</span>} />);
     expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'x' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('draws the cta a host passes on a site that states none, as the mobile sheet does', () => {
+    render(
+      <SiteHeader
+        nav={{ ...siteNav, primaryCta: 'none' }}
+        pathname="/"
+        logo={<span>Logo</span>}
+        cta={<button type="button">Sign up free</button>}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Sign up free' })).toBeInTheDocument();
   });
 
   it('shows the Mingo launcher before the host cells and the burger only when asked', () => {

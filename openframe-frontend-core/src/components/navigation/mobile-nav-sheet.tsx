@@ -122,7 +122,7 @@ function MobileNavSheetBody({
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         <div
           className={cn(
-            'flex flex-col gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] pt-[var(--spacing-system-lf)]',
+            'grid grid-cols-1 gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] pt-[var(--spacing-system-lf)]',
             !hasEnd && END_INSET_CLASS,
           )}
         >
@@ -136,7 +136,7 @@ function MobileNavSheetBody({
             />
           )}
 
-          <nav aria-label="Main" className="flex flex-col gap-[var(--spacing-system-mf)] empty:hidden">
+          <nav aria-label="Main" className="grid grid-cols-1 gap-[var(--spacing-system-mf)] empty:hidden">
             {plain.map(row)}
             {sections.map(section => (
               <MobileNavGroup key={section.id} title={section.title}>

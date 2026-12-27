@@ -29,7 +29,7 @@ export interface SiteHeaderProps {
   leading?: React.ReactNode;
   /** Host actions at the right (the account menu, custom buttons). Shown at every width. */
   actions?: React.ReactNode;
-  /** The primary CTA node when `nav.primaryCta` is `'trial'` or `'waitlist'`. */
+  /** The primary CTA node, when `nav.primaryCta` does not state it itself. */
   cta?: React.ReactNode;
   /** Trailing cells (ticket alerts). Each cell owns its divider. */
   sideActions?: React.ReactNode;
@@ -56,9 +56,9 @@ export interface SiteHeaderProps {
 }
 
 // A top-level item (prototype `.nv-l`): 40px tall, quiet until hovered, open
-// or current. Its 10px sides and the row's 4px gap put 24px between two labels.
+// or current. Its 8px sides and the row's 8px gap put 24px between two labels.
 const TOP_ITEM_CLASS =
-  'relative inline-flex h-10 items-center gap-[var(--spacing-system-xxs)] whitespace-nowrap rounded-md px-2.5 text-ods-text-secondary transition-colors text-h6 hover:bg-ods-bg-hover hover:text-ods-text-primary';
+  'relative inline-flex h-10 items-center gap-[var(--spacing-system-xxs)] whitespace-nowrap rounded-md px-[var(--spacing-system-xsf)] text-ods-text-secondary transition-colors text-h6 hover:bg-ods-bg-hover hover:text-ods-text-primary';
 // The current section: a 2px accent underline and an accent wash.
 const TOP_ITEM_CURRENT_CLASS =
   'rounded-b-none bg-gradient-to-b from-transparent to-ods-accent/10 text-ods-text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-ods-accent';
@@ -215,8 +215,8 @@ export function SiteHeader({
       <Button variant="accent" href={nav.primaryCta.href}>
         {nav.primaryCta.label}
       </Button>
-    ) : nav.primaryCta === 'none' ? null : (
-      (cta ?? null)
+    ) : (
+      cta
     );
   const hasRight = !!mingo || !!nav.signIn || !!actions || !!primaryCta;
 
@@ -276,13 +276,13 @@ export function SiteHeader({
         )}
         center={
           nav.menus.length > 0 ? (
-            <nav aria-label="Main" className="flex items-center gap-[var(--spacing-system-xxs)]">
+            <nav aria-label="Main" className="flex items-center gap-[var(--spacing-system-xsf)]">
               {nav.menus.map(renderMenu)}
             </nav>
           ) : undefined
         }
-        // 40px from the logo to the first label, whose own side is 10px.
-        centerClassName="justify-start pl-[calc(var(--spacing-system-xlf)-0.625rem)]"
+        // 40px from the logo to the first label, less the item's own side.
+        centerClassName="justify-start pl-[calc(var(--spacing-system-xlf)-var(--spacing-system-xsf))]"
         cta={
           hasRight ? (
             <>

@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '../../providers/theme-provider';
 import { AccountAvatarButton } from '../account-avatar-button';
 import { AccountMenu } from '../account-menu';
+import { useThemeAccountItem } from '../use-theme-account-item';
 
 describe('AccountMenu', () => {
   const renderMenu = () => {
@@ -38,6 +40,31 @@ describe('AccountMenu', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+  });
+});
+
+describe('useThemeAccountItem', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('switches the theme from the menu, says which one, and names the way back', async () => {
+    const onThemeChange = vi.fn();
+    function Menu() {
+      return <AccountMenu name="Ada Lovelace" items={[useThemeAccountItem(onThemeChange)]} />;
+    }
+    render(<Menu />, { wrapper: ThemeProvider });
+    const trigger = screen.getByRole('button', { name: 'Account: Ada Lovelace' });
+
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Switch to light mode' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(onThemeChange).toHaveBeenCalledExactlyOnceWith('light');
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: 'Switch to dark mode' })).toBeInTheDocument();
   });
 });
 
