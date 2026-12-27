@@ -411,8 +411,6 @@
   --color-text-on-accent: #1a1a1a;
   /* On a ground that is dark in BOTH themes (a scrim over a picture), so a fixed shade. */
   --color-text-on-dark: var(--ods-system-greys-light);
-  /* The tile a company's own logo needs, light in BOTH themes: sign-in providers ask for their colours on white. */
-  --color-bg-logo-tile: var(--ods-system-greys-light);
   --color-text-inverted: var(--ods-system-greys-background);
   --color-text-placeholder: rgba(136, 136, 136, 0.6);
 

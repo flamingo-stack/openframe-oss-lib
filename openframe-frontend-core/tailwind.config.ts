@@ -257,8 +257,6 @@ const config: Config = {
           'bg-surface-active': 'var(--color-bg-surface-active)',
           // Light surface on a dark UI — the semantic token existed with no utility.
           'bg-inverted': 'var(--color-bg-inverted)',
-          // The tile under a company's own logo: light in both themes.
-          'logo-tile': 'var(--color-bg-logo-tile)',
           'card-hover': 'var(--color-bg-hover)',
           divider: 'var(--color-divider)',
           // The three-column shell's sidebars (ODS v2 backgrounds/panel).
