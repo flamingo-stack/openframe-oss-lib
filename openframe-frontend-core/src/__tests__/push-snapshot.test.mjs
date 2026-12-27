@@ -113,7 +113,8 @@ describe('syncInPlace', () => {
   });
 });
 
-describe('several library checkouts at once', () => {
+// Real git checkouts: seconds each on a busy machine.
+describe('several library checkouts at once', { timeout: 60_000 }, () => {
   it('gives each app only the build of its own library, whatever store it is registered in', async () => {
     const main = library(repository(join(root, 'openframe-oss-lib')));
     const hub = repository(join(root, 'hub'));
@@ -127,8 +128,8 @@ describe('several library checkouts at once', () => {
     publish(storeA, 'A', everyApp);
     publish(storeB, 'B', everyApp);
 
-    const pushA = await pushSnapshot({ packageRoot: packageOf(libA), publish: false });
-    const pushB = await pushSnapshot({ packageRoot: packageOf(libB), publish: false });
+    const pushA = await pushSnapshot({ packageRoot: packageOf(libA), publish: false, globalStore: storeB });
+    const pushB = await pushSnapshot({ packageRoot: packageOf(libB), publish: false, globalStore: storeA });
     expect(pushA.updated).toEqual([hubA]);
     expect(pushA.skipped).toEqual([hub, hubB, hubNoLibrary]);
     expect(pushB.updated).toEqual([hubB]);
@@ -136,6 +137,20 @@ describe('several library checkouts at once', () => {
 
     const mainClone = thisLibrary(packageOf(main), undefined);
     expect(everyApp.slice(0, 4).filter(app => belongsTo(app, mainClone))).toEqual([hub, hubNoLibrary]);
+  });
+
+  it('reaches an app of its change set that a plain `yalc add` registered in the global store', async () => {
+    const main = library(repository(join(root, 'openframe-oss-lib')));
+    const lib = library(worktree(main, join(root, 'set-a/lib'), 'set-a'));
+    const frontend = repository(join(root, 'frontend'));
+    const app = worktree(frontend, join(root, 'set-a/frontend'), 'set-a');
+    const globalStore = join(root, 'home/.yalc');
+    publish(changeSet('set-a', [lib, app], lib), 'new', []);
+    publish(globalStore, 'old', [frontend, app]);
+
+    const push = await pushSnapshot({ packageRoot: packageOf(lib), publish: false, globalStore });
+    expect(push).toEqual({ updated: [app], skipped: [frontend], linked: true });
+    expect(built(app)).toBe('new');
   });
 
   it('publishes into its own store when the shell carries another change set', () => {
@@ -152,7 +167,7 @@ describe('several library checkouts at once', () => {
   });
 });
 
-describe('what the app has installed', () => {
+describe('what the app has installed', { timeout: 60_000 }, () => {
   let app;
   let lib;
   let store;
@@ -162,8 +177,8 @@ describe('what the app has installed', () => {
     app = worktree(repository(join(root, 'hub')), join(root, 'set-a/hub'), 'set-a');
     store = changeSet('set-a', [lib, app], lib);
     publish(store, 'built', [app]);
-  });
-  const push = () => pushSnapshot({ packageRoot: packageOf(lib), only: app });
+  }, 60_000);
+  const push = () => pushSnapshot({ packageRoot: packageOf(lib), only: app, globalStore: join(root, 'home/.yalc') });
   const installed = () => join(app, 'node_modules', NAME);
 
   it('leaves a link that is already right untouched', async () => {

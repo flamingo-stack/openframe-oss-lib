@@ -42,6 +42,8 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** Written by the coding plugin's change-set tool into the manifest of a set that holds its own library worktree. */
 const LIBRARY_ENV = 'CHANGE_SET_WT_OPENFRAME_OSS_LIB';
 const STORE_ENV = 'YALC_STORE_FOLDER';
+/** Where a plain `yalc add` or `yalc link` registers an app, whatever change set the app is in. */
+const GLOBAL_STORE = join(homedir(), '.yalc');
 const FILES_AT_ONCE = 32;
 /** `--to` an app that was never linked: only `yalc link` can add it. */
 export const NOT_LINKED = 3;
@@ -95,7 +97,7 @@ export function thisLibrary(packageRoot = PACKAGE_ROOT, inheritedStore = process
       `${root} is in no change set, so no app is developed against it. Open one with /coding:change-set.`,
     );
   }
-  const store = inSet ? env[STORE_ENV] : join(homedir(), '.yalc');
+  const store = inSet ? env[STORE_ENV] : GLOBAL_STORE;
   if (inheritedStore && real(inheritedStore) !== real(store)) {
     console.warn(`[push-snapshot] ${STORE_ENV} names another change set's store; using this checkout's: ${store}`);
   }
@@ -225,7 +227,19 @@ async function updateApp(dir, name, snapshot) {
   return result;
 }
 
-export async function pushSnapshot({ packageRoot = PACKAGE_ROOT, only = null, publish = !only, inheritedStore } = {}) {
+/** Every app linked to the package from one of `stores`, each once. */
+function appsLinkedFrom(stores, name) {
+  const apps = stores.flatMap(store => readJson(join(store, 'installations.json'))?.[name] ?? []);
+  return [...new Set(apps.filter(dir => existsSync(dir)).map(real))];
+}
+
+export async function pushSnapshot({
+  packageRoot = PACKAGE_ROOT,
+  only = null,
+  publish = !only,
+  inheritedStore,
+  globalStore = GLOBAL_STORE,
+} = {}) {
   const library = thisLibrary(packageRoot, inheritedStore);
   const { name, version } = readJson(join(packageRoot, 'package.json'));
   if (publish) {
@@ -233,8 +247,9 @@ export async function pushSnapshot({ packageRoot = PACKAGE_ROOT, only = null, pu
     execFileSync('yalc', args, { cwd: packageRoot, stdio: 'inherit' });
   }
   const snapshot = join(library.store, 'packages', name, version);
-  const linked = (readJson(join(library.store, 'installations.json'))?.[name] ?? []).filter(dir => existsSync(dir));
-  const apps = only ? linked.filter(dir => real(dir) === real(only)) : linked;
+  // An app of this change set that was linked in a plain terminal is registered in the global store only.
+  const linked = appsLinkedFrom([library.store, globalStore], name);
+  const apps = only ? linked.filter(dir => dir === real(only)) : linked;
   if (!existsSync(snapshot) || (only && apps.length === 0)) return { updated: [], skipped: [], linked: false };
   await withoutSignature(snapshot);
 
@@ -250,6 +265,7 @@ export async function pushSnapshot({ packageRoot = PACKAGE_ROOT, only = null, pu
     updated.push(dir);
     console.log(`[push-snapshot] ${added} new, ${changed} changed, ${gone} removed: ${dir}`);
   }
+  if (updated.length === 0) console.warn(`[push-snapshot] no app uses this library checkout: ${library.root}`);
   return { updated, skipped, linked: true };
 }
 
