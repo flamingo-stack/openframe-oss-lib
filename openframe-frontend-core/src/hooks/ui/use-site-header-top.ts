@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from 'react';
 
+import { SITE_HEADER_SELECTOR } from './use-header-height';
+
 /** The page moved under the header: a bar over it was dismissed or wrapped, or the window changed size. */
 function subscribe(onChange: () => void) {
   const observer = new ResizeObserver(onChange);
@@ -14,7 +16,7 @@ function subscribe(onChange: () => void) {
 }
 
 const readTop = () =>
-  Math.max(0, Math.round(document.querySelector('[data-site-header]')?.getBoundingClientRect().top ?? 0));
+  Math.max(0, Math.round(document.querySelector(SITE_HEADER_SELECTOR)?.getBoundingClientRect().top ?? 0));
 
 /**
  * Where the site header's top edge is on the screen, in px: 0 once the page has scrolled, the announcement bar's height
