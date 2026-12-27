@@ -51,6 +51,17 @@ describe('ToolExecutionDisplay', () => {
     expect(screen.getByText('Searching OpenFrame resources · Fixed on its own')).toBeInTheDocument();
   });
 
+  it.each([
+    ['its explanation', { toolExplanation: 'Clears the update cache.' }, 'Clears the update cache.'],
+    ['the first line of what it ran', {}, 'Stop-Service wuauserv'],
+  ])('a run with no title is called by %s, never by its whole script', (_name, words, label) => {
+    const { toolTitle: _title, ...untitled } = remoteRead;
+    const parameters = { script: '\nStop-Service wuauserv\nRemove-Item C:\\Cache -Recurse' };
+    render(<ToolExecutionDisplay message={{ ...untitled, ...words, parameters }} assistantType="mingo" />);
+    expect(expander()).toHaveTextContent(label);
+    expect(expander()).not.toHaveTextContent('Remove-Item');
+  });
+
   it('keeps the expander when a remote tool does have a result', () => {
     render(
       <ToolExecutionDisplay

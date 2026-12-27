@@ -3,6 +3,7 @@
  * Pure: reads the parts, draws nothing.
  */
 import { type ChatPart, type ChatToolPart, approvalStatusOf, isToolPart } from '../../../chat-protocol/chat-message';
+import { isCallOfRun } from '../../../chat-protocol/playbook-run';
 import { getToolCallTitle } from './tool-call-helpers';
 import { failedBeforeRunning } from './tool-part-display';
 
@@ -73,7 +74,7 @@ export const awaitsApprovalIn = (parts: readonly ChatPart[], indexes: readonly n
 
 /** The places of everything a run ran: its calls are in the message of its plan, whatever message it went on in. */
 export const callsOfRun = (parts: readonly ChatPart[], runId: string): number[] =>
-  parts.flatMap((part, index) => (isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId ? [index] : []));
+  parts.flatMap((part, index) => (isCallOfRun(part, runId) ? [index] : []));
 
 /**
  * The layout of a message's parts. A call goes under the step it carries; a thought goes with the call it led to. Text is

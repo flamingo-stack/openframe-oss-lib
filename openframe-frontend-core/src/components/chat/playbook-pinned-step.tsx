@@ -7,7 +7,7 @@ import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { LIVE_PULSE_CLASS } from '../ui/skeleton-surface';
-import { STEP_MARK, STEP_WORDS, drawnStateOf } from './playbook-step-state';
+import { STEP_WORDS, StepMark, drawnStateOf } from './playbook-step-state';
 import { currentStepNumber } from './playbook-steps-card';
 
 /** The step at work, where the thread draws it. */
@@ -72,7 +72,7 @@ export function PlaybookPinnedStep({
           {state === 'doing' ? (
             <span className={cn('h-2 w-2 rounded-full bg-ods-flamingo-cyan', LIVE_PULSE_CLASS)} />
           ) : (
-            STEP_MARK[state]
+            <StepMark state={state} />
           )}
         </span>
         <span className="min-w-0 flex-1 truncate">

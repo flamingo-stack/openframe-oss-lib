@@ -49,7 +49,7 @@ import {
   openFrameMessageContentKey,
   openFrameRowContentKey,
 } from '../../../chat-protocol/openframe-message-attachments';
-import { withOnePlanPerRun } from '../../../chat-protocol/playbook-run';
+import { withEarlierPage, withOnePlanPerRun } from '../../../chat-protocol/playbook-run';
 import {
   approvalStatusOfResponse,
   isOwnRowGrant,
@@ -1363,7 +1363,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       invalidate();
     },
     prependMessages(older) {
-      messages = withOnePlanPerRun([...older, ...messages], wire.messageId);
+      messages = withEarlierPage(older, messages, wire.messageId);
       invalidate();
     },
     pushOptimisticSend(text, hidden, attachments, playbookCommand) {

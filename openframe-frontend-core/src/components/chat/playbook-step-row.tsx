@@ -5,7 +5,7 @@ import { Chevron02RightIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { ActivityRail } from './activity-rail';
 import { useCollapsible } from './hooks/use-collapsible';
-import { type DrawnState, STEP_MARK, STEP_WORDS } from './playbook-step-state';
+import { type DrawnState, STEP_WORDS, StepMark } from './playbook-step-state';
 
 /** The states a step stands open in: at work, or ended in a way the reader has to look at. */
 const OPEN_STATES: ReadonlySet<DrawnState> = new Set([
@@ -36,7 +36,9 @@ export function PlaybookStepRow({ number, text, state, failed, children }: Playb
   const words = STEP_WORDS[state];
   const line = (
     <>
-      <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">{STEP_MARK[state]}</span>
+      <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">
+        <StepMark state={state} />
+      </span>
       <span className="min-w-0 break-words">
         <span aria-hidden="true" className="tabular-nums">
           {number}.{' '}

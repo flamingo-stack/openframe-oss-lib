@@ -15,6 +15,10 @@ import { COMMAND_BODY_ARG_KEYS, getToolCallTitle } from './utils/tool-call-helpe
 
 const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
 
+/** What a run with no words of its own is called: the first line of what it ran (the row opens onto the rest), else its name. */
+const firstLineOf = (args: Record<string, unknown> | undefined, name: string): string =>
+  getToolCallTitle({ args, name }).trim().split('\n', 1)[0];
+
 const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProps>(
   ({ className, message, assistantType, variant = 'admin', ...props }, ref) => {
     const isClient = assistantType === 'fae';
@@ -53,7 +57,7 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
       // An older backend, or a run whose words never came: what ran, never a blank line. The end client sees no command.
       (isClientView
         ? message.toolTitle?.trim() || 'Working on your request'
-        : getToolCallTitle({ args: message.parameters, name: message.toolFunction }));
+        : message.toolExplanation?.trim() || firstLineOf(message.parameters, message.toolFunction));
 
     const hostDraws = hostView !== undefined;
     const argEntries = useMemo<Array<[string, unknown]>>(() => {

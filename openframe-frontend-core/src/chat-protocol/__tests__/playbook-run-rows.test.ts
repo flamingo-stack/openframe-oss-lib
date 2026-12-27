@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createWireState } from '../apply-chunk';
 import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import { type ChatMessage, parseStoredParts } from '../chat-message';
-import { currentPlanOf, plansOf, standingOf, withOnePlanPerRun } from '../playbook-run';
+import { currentPlanOf, plansOf, standingOf, withEarlierPage, withOnePlanPerRun } from '../playbook-run';
 import { type UiChunk, readUiChunks } from '../ui-chunks';
 
 const steps = (...states: string[]): UiChunk => ({
@@ -214,6 +214,41 @@ describe('a playbook run over several messages', () => {
       ['a', 0],
       ['b', 1],
     ]);
+  });
+
+  describe('when a page of history ends inside a step', () => {
+    const later = (...turns: UiChunk[][]) => thread(...turns).map(message => ({ ...message, id: `n-${message.id}` }));
+    const earlier = () => thread([steps('doing', 'todo'), call('a')]);
+
+    it('files what the step went on to run under it, before what the next one ran', () => {
+      const joined = withEarlierPage(
+        earlier(),
+        later([call('b')], [call('c'), steps('done', 'doing'), call('d')]),
+        null,
+      );
+      expect(joined).toHaveLength(1);
+      expect(callsIn(joined[0])).toEqual([
+        ['a', 0],
+        ['b', 0],
+        ['c', 0],
+        ['d', 1],
+      ]);
+    });
+
+    it('leaves out what came after another question, and after a run that has no step under way', () => {
+      const asked = [question('u2', 'What time is it?'), ...later([call('clock')])];
+      expect(callsIn(withEarlierPage(earlier(), asked, null)[2])).toEqual([['clock', undefined]]);
+      const ended = thread([steps('done', 'done')]);
+      expect(callsIn(withEarlierPage(ended, later([call('clock')]), null)[1])).toEqual([['clock', undefined]]);
+    });
+
+    it('keeps the answer still being written, though its calls moved', () => {
+      const joined = withEarlierPage(earlier(), later([call('b')]), 'n-m1');
+      expect(joined.map(({ id, parts }) => [id, parts.length])).toEqual([
+        ['m1', 3],
+        ['n-m1', 0],
+      ]);
+    });
   });
 
   it('leaves a thread with no run twice as it is', () => {

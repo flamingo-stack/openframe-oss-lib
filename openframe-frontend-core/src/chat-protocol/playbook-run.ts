@@ -60,8 +60,12 @@ export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, r
   );
 }
 
+/** Whether a part is a call that run made: THE rule, for the thread's folding and for its layout. */
+export const isCallOfRun = (part: ChatPart, runId: string): boolean =>
+  isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId;
+
 const isOfRun = (part: ChatPart, runId: string): boolean =>
-  isPlaybookPlan(part) ? part.id === runId : isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId;
+  isPlaybookPlan(part) ? part.id === runId : isCallOfRun(part, runId);
 
 /** The thread with a run's news in message `from` moved to the message that holds its plan. */
 function withNewsMoved(
@@ -73,7 +77,7 @@ function withNewsMoved(
   const held = messages[holder].parts.find(
     (part): part is ChatPlaybookStepsPart => isPlaybookPlan(part) && part.id === news.id,
   );
-  const calls = messages[from].parts.filter(part => !isPlaybookPlan(part) && isOfRun(part, news.id));
+  const calls = messages[from].parts.filter(part => isCallOfRun(part, news.id));
   const moved = messages.map((message, index) => {
     if (index === from) return { ...message, parts: message.parts.filter(part => !isOfRun(part, news.id)) };
     if (index !== holder) return message;
@@ -107,4 +111,33 @@ export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | n
   return thread.filter(
     ({ id, parts }, index) => parts.length > 0 || id === writingId || messages[index].parts.length === 0,
   );
+}
+
+/**
+ * Two pages of a history as one thread. The later page was read without the plan, so what a step cut by the page's edge
+ * went on to run carries no step: those calls, up to the next plan or question, are filed under the step the earlier page
+ * left under way, as they are live.
+ */
+export function withEarlierPage(earlier: ChatMessage[], later: ChatMessage[], writingId: string | null): ChatMessage[] {
+  const found = currentPlanOf(earlier);
+  const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
+  if (!found || step === -1) return withOnePlanPerRun([...earlier, ...later], writingId);
+
+  const parts = later.flatMap<ChatPart | 'question'>(({ role, parts: read }) =>
+    role === 'user' ? ['question'] : read,
+  );
+  const end = parts.findIndex(part => part === 'question' || isPlaybookPlan(part));
+  const cut = new Map<ChatPart, ChatPart>();
+  for (const part of end === -1 ? parts : parts.slice(0, end)) {
+    if (part === 'question' || !isToolPart(part) || part.toolMetadata?.playbookStep) continue;
+    cut.set(part, { ...part, toolMetadata: { ...part.toolMetadata, playbookStep: { runId: found.plan.id, step } } });
+  }
+  const holder = (message: ChatMessage, index: number): ChatMessage =>
+    index === found.index ? { ...message, parts: [...message.parts, ...cut.values()] } : message;
+  const rest = later.flatMap(message => {
+    const kept = message.parts.filter(part => !cut.has(part));
+    if (kept.length === message.parts.length) return [message];
+    return kept.length > 0 || message.id === writingId ? [{ ...message, parts: kept }] : [];
+  });
+  return withOnePlanPerRun([...(cut.size > 0 ? earlier.map(holder) : earlier), ...rest], writingId);
 }
