@@ -1,3 +1,5 @@
+import { Loader2 } from 'lucide-react';
+
 import { type ChatPlaybookStep, PLAYBOOK_SETTLED_STATES, type PlaybookStepState } from '../../chat-protocol/playbook';
 import type { PlaybookRunLiveness } from './types/message.types';
 import { type IconRef, NamedIcon } from './utils/icon-loading';
@@ -17,12 +19,9 @@ export const STEP_WORDS: Partial<Record<DrawnState, { label: string; className: 
 };
 
 /** A state's mark: its icon by name, and its own words where `STEP_WORDS` has none for it. */
-const STEP_MARK: Record<Exclude<DrawnState, 'todo'>, { icon: IconRef; className?: string; label?: string }> = {
-  doing: {
-    icon: { lucide: 'loader-circle' },
-    className: 'animate-spin text-ods-flamingo-cyan motion-reduce:animate-none',
-    label: 'Working on it',
-  },
+const STEP_MARK: Record<DrawnState, { icon?: IconRef; className?: string; label?: string }> = {
+  todo: { label: 'To do' },
+  doing: { label: 'Working on it' },
   waiting: { icon: { set: 'ClockIcon' }, className: 'text-ods-warning' },
   approval: { icon: { set: 'ClockIcon' }, className: 'text-ods-warning' },
   done: { icon: { set: 'CheckIcon' }, className: 'text-ods-success', label: 'Done' },
@@ -32,14 +31,16 @@ const STEP_MARK: Record<Exclude<DrawnState, 'todo'>, { icon: IconRef; className?
   unfinished: { icon: { set: 'MinusCircleIcon' } },
 };
 
-/** The mark a step stands under, in the first column of its row. */
+/** The mark a step stands under, in the first column of its row: an empty ring to do, the progress icon at work. */
 export function StepMark({ state }: { state: DrawnState }) {
-  if (state === 'todo')
-    return <span role="img" aria-label="To do" className="h-3 w-3 rounded-full border border-ods-text-secondary" />;
   const { icon, className, label } = STEP_MARK[state];
   return (
     <span {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className="flex">
-      <NamedIcon icon={icon} size={16} className={className} />
+      {icon && <NamedIcon icon={icon} size={16} className={className} />}
+      {state === 'doing' && (
+        <Loader2 size={16} className="animate-spin text-ods-flamingo-cyan motion-reduce:animate-none" />
+      )}
+      {state === 'todo' && <span className="h-3 w-3 rounded-full border border-ods-text-secondary" />}
     </span>
   );
 }
