@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../providers/theme-provider';
+import { LoadingScope } from '../../ui/loading-scope';
 import { AccountAvatarButton } from '../account-avatar-button';
 import { AccountMenu } from '../account-menu';
 import { useThemeAccountItem } from '../use-theme-account-item';
@@ -32,6 +33,13 @@ describe('AccountMenu', () => {
     expect(menu).toHaveTextContent('Ada Lovelace');
     expect(menu).toHaveTextContent('ada@example.com');
     expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+  });
+
+  it('is the avatar alone and does not open while who is signed in is being read', () => {
+    render(<AccountMenu loading items={[{ id: 'profile', label: 'Profile', href: '/profile' }]} />);
+    const trigger = screen.getByRole('button', { name: 'Account', hidden: true });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('runs Sign out and closes', async () => {
@@ -74,5 +82,19 @@ describe('AccountAvatarButton', () => {
     const link = screen.getByRole('link', { name: 'Account' });
     expect(link).toHaveAttribute('href', '/profile');
     expect(link).toHaveTextContent('');
+  });
+
+  it('is its skeleton while loading, also with a name at hand, and in a loading scope', () => {
+    const { rerender } = render(<AccountAvatarButton name="Ada Lovelace" loading />);
+    expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('AL')).toBeNull();
+    rerender(<AccountAvatarButton name="Ada Lovelace" />);
+    expect(screen.getByRole('button', { name: 'Account: Ada Lovelace' })).toHaveTextContent('AL');
+    rerender(
+      <LoadingScope>
+        <AccountAvatarButton name="Ada Lovelace" />
+      </LoadingScope>,
+    );
+    expect(screen.queryByText('AL')).toBeNull();
   });
 });

@@ -2,7 +2,9 @@
 
 import { type RefObject, useEffect, useRef } from 'react';
 import { cn } from '../../utils/cn';
+import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
+import { useLoadingScope } from '../ui/loading-scope';
 import { SquareAvatar } from '../ui/square-avatar';
 import type { AccountPopoverEntry, AccountPopoverItem } from './account-menu-items';
 import { MobileNavGroup } from './mobile-nav-group';
@@ -12,10 +14,13 @@ import { UnreadCountBadge } from './unread-dot';
 
 /** Who is signed in, as the mobile sheet lists them. */
 export interface MobileNavAccount {
-  /** Omitted: someone is signed in and the host could not read who. Their places are listed, with no person. */
+  /** Omitted, and not `loading`: the host could not read who is signed in. Their places are listed, with no person. */
   name?: string;
   email?: string;
   avatarUrl?: string | null;
+  /** Who is signed in is still being read: their row is its skeleton, so nothing below it moves when it answers. The
+   *  places are the site's own and need no reading. A loading scope does the same. */
+  loading?: boolean;
   /** The same entries as the header's `AccountMenu`; dividers are left out. */
   items: AccountPopoverEntry[];
   /** The sheet was opened from the avatar: it opens scrolled to this group, with the focus on it. */
@@ -40,6 +45,34 @@ function useOpenOn(ref: RefObject<HTMLElement | null>, wanted: boolean) {
   }, [ref]);
 }
 
+/** Who is signed in: the picture, the name and the email. */
+function AccountPerson({ name, email, avatarUrl, loading: loadingProp = false }: Omit<MobileNavAccount, 'items'>) {
+  const loading = useLoadingScope() || loadingProp;
+  if (!loading && !name) return null;
+  return (
+    <div className={cn(MOBILE_NAV_ROW_CLASS, 'items-center')} aria-busy={loading || undefined}>
+      <SquareAvatar
+        src={avatarUrl ?? undefined}
+        alt=""
+        fallback={name}
+        sizePx={40}
+        variant="round"
+        initialsClassName="text-ods-text-secondary"
+        loading={loading}
+        aria-hidden="true"
+      />
+      <span className="flex min-w-0 flex-1 flex-col text-h6">
+        <span className="truncate">{loading ? <UnifiedSkeleton as="span" className="w-28" /> : name}</span>
+        {(loading || email) && (
+          <span className="truncate text-ods-text-secondary">
+            {loading ? <UnifiedSkeleton as="span" className="w-44" /> : email}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export interface MobileNavAccountGroupProps {
   account: MobileNavAccount;
   renderLink: SiteNavLinkRenderer;
@@ -53,23 +86,12 @@ export function MobileNavAccountGroup({ account, renderLink, onNavigate }: Mobil
 
   return (
     <MobileNavGroup ref={groupRef} title="Account">
-      {account.name && (
-        <div className={cn(MOBILE_NAV_ROW_CLASS, 'items-center')}>
-          <SquareAvatar
-            src={account.avatarUrl ?? undefined}
-            alt=""
-            fallback={account.name}
-            sizePx={40}
-            variant="round"
-            initialsClassName="text-ods-text-secondary"
-            aria-hidden="true"
-          />
-          <span className="flex min-w-0 flex-1 flex-col text-h6">
-            <span className="truncate">{account.name}</span>
-            {account.email && <span className="truncate text-ods-text-secondary">{account.email}</span>}
-          </span>
-        </div>
-      )}
+      <AccountPerson
+        name={account.name}
+        email={account.email}
+        avatarUrl={account.avatarUrl}
+        loading={account.loading}
+      />
       {accountRows(account).map(item => {
         const content = (
           <>

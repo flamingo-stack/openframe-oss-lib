@@ -238,6 +238,14 @@ describe('MobileNavSheet', () => {
       expect(within(group).getByRole('link', { name: 'Questions' })).toBeInTheDocument();
     });
 
+    it("keeps the person's row while who it is is being read, with the places ready to use", () => {
+      renderSheet({ account: { items: account.items, loading: true } });
+      const group = screen.getByRole('group', { name: 'Account' });
+      expect(group).toContainHTML('aria-busy="true"');
+      expect(group).not.toHaveTextContent('ada@example.com');
+      expect(within(group).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+    });
+
     it('lists the places without a person when the host could not read who it is', () => {
       renderSheet({ account: { items: account.items } });
       const group = screen.getByRole('group', { name: 'Account' });

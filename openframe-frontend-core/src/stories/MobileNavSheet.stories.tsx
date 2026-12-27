@@ -64,3 +64,11 @@ export const SignedIn: Story = {
     },
   },
 };
+
+/** Signed in, while who it is is still being read: the person's row is its skeleton, the places are ready. */
+export const SignedInLoading: Story = {
+  args: {
+    ...SignedIn.args,
+    account: { loading: true, items: SignedIn.args?.account?.items ?? [] },
+  },
+};
