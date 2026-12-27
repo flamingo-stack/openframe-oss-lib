@@ -250,3 +250,36 @@ export const Dropdown: StoryObj<typeof ActionsMenuDropdown> = {
     onItemClick: fn(),
   },
 };
+
+const longHintGroups: ActionsMenuGroup[] = [
+  {
+    items: [
+      { id: 'spare', label: 'Mark as Spare', description: 'Nobody uses it now.', onClick: fn() },
+      {
+        id: 'shared',
+        label: 'Mark as Shared',
+        description: 'On new tickets, nobody is suggested as the requester for this device.',
+        onClick: fn(),
+      },
+      { id: 'tag', label: 'customer_environment_production_region_europe_west_3', onClick: fn() },
+    ],
+  },
+];
+
+/**
+ * A long hint makes the menu wider only while there is room. On a phone the menu stops 16px from the screen's edges and
+ * the text wraps, a name with no spaces too. The second menu scrolls its rows inside the frame (`scrollFade`).
+ */
+export const LongHint: StoryObj<typeof ActionsMenuDropdown> = {
+  globals: { viewport: { value: 'mobile' } },
+  render: args => (
+    <div className="flex gap-[var(--spacing-system-mf)]">
+      <ActionsMenuDropdown {...args} />
+      <ActionsMenuDropdown {...args} scrollFade triggerAriaLabel="More actions, scrolling rows" />
+    </div>
+  ),
+  args: {
+    groups: longHintGroups,
+    onItemClick: fn(),
+  },
+};
