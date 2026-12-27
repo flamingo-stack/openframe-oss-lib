@@ -75,7 +75,6 @@ async function until(check: () => boolean) {
   await waitFor(() => expect(check()).toBe(true));
 }
 
-/** Right after a disconnect, with nothing awaited between, it is missed: the resumed consumer cannot exist yet. */
 function publish(text: string) {
   return server.current.publish(SUBJECT, { type: 'TEXT', text });
 }
@@ -123,6 +122,7 @@ describe('useJetStreamDialogSubscription caughtUpCount', () => {
 
     server.current.consumeDelayMs = 50;
     server.current.disconnectAll();
+    // Nothing is awaited before this: the resumed consumer cannot exist yet, so it is missed on any machine.
     const missed = [publish('missed-1'), publish('missed-2')];
 
     await until(() => latest.caughtUpCount === 1);
@@ -178,6 +178,7 @@ describe('useJetStreamDialogSubscription caughtUpCount', () => {
 
     server.current.failConsume = true;
     server.current.disconnectAll();
+    // Nothing is awaited before this: the resumed consumer cannot exist yet, so it is missed on any machine.
     publish('missed');
 
     await until(() => latest.caughtUpCount === 1);
@@ -209,6 +210,7 @@ describe('useJetStreamDialogSubscription caughtUpCount', () => {
 
     server.current.consumeDelayMs = 50;
     server.current.disconnectAll();
+    // Nothing is awaited before this: the resumed consumer cannot exist yet, so it is missed on any machine.
     const missed = publish('missed');
 
     await until(() => latest.caughtUpCount === 1);
