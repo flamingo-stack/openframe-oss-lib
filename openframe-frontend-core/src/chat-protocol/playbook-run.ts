@@ -7,6 +7,7 @@
  * Server-safe: no React, no browser APIs.
  */
 import { type ChatMessage, type ChatPart, isToolPart } from './chat-message';
+import { sameValue } from './copy-on-write';
 import type { ChatPlaybookStep, ChatPlaybookStepsPart } from './playbook';
 
 /** A plan and where it is in the thread. */
@@ -86,8 +87,7 @@ function withNewsMoved(
       parts: [...message.parts.map(part => (part === held ? { ...held, data: news.data } : part)), ...calls],
     };
   });
-  const wentOn = JSON.stringify(held?.data.steps) !== JSON.stringify(news.data.steps);
-  return wentOn ? withRunOfLastQuestion(moved, holder, news.id) : moved;
+  return sameValue(held?.data.steps, news.data.steps) ? moved : withRunOfLastQuestion(moved, holder, news.id);
 }
 
 /**
