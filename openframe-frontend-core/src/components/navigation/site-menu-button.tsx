@@ -32,7 +32,7 @@ export function SiteMenuButton({ isOpen, onClick, controlsId = MOBILE_NAV_SHEET_
       // Conditional: the sheet unmounts when closed, so an unconditional reference would dangle (axe
       // aria-valid-attr-value).
       aria-controls={isOpen ? controlsId : undefined}
-      className={cn('-mr-[var(--spacing-system-xsf)] h-10 w-10 shrink-0', NAV_FOCUS_CLASS)}
+      className={cn('-mr-[var(--spacing-system-xsf)] h-10 w-10 shrink-0 [&_svg]:h-6 [&_svg]:w-6', NAV_FOCUS_CLASS)}
     >
       <Icon aria-hidden="true" />
     </Button>
