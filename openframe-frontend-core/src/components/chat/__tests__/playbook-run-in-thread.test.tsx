@@ -44,18 +44,17 @@ const plan = (...states: PlaybookStepState[]): ChatPart => ({
     steps: states.map((state, i) => ({ text: ['Measure', 'Clean', 'Check'][i], state })),
   },
 });
-const call = (id: string, step: number, over: object = {}): ChatPart =>
-  ({
-    type: 'dynamic-tool',
-    toolName: 'run',
-    toolCallId: id,
-    title: id,
-    state: 'output-available',
-    input: { command: `cmd ${id}` },
-    output: 'ok',
-    toolMetadata: { integratedToolType: 'FLEET', playbookStep: { runId: 'run-1', step } },
-    ...over,
-  }) as ChatPart;
+const call = (id: string, step: number, over: object = {}): ChatPart => ({
+  type: 'dynamic-tool',
+  toolName: 'run',
+  toolCallId: id,
+  title: id,
+  state: 'output-available',
+  input: { command: `cmd ${id}` },
+  output: 'ok',
+  toolMetadata: { integratedToolType: 'FLEET', playbookStep: { runId: 'run-1', step } },
+  ...over,
+});
 const message = (id: string, parts: ChatPart[], metadata: ChatMessage['metadata'] = {}): ChatMessage => ({
   id,
   role: 'assistant',
@@ -133,5 +132,27 @@ describe('a playbook run in the thread', () => {
     expect(screen.queryByText('Thinking')).toBeNull();
     expect(document.body.textContent).not.toContain('secret thought');
     expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('leaves an abandoned run alone while the assistant answers something else', () => {
+    const question: ChatMessage = { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'What time is it?' }] };
+    show([message('m1', [plan('done', 'doing', 'todo')]), question, message('m3', [])], { isTyping: true });
+    expect(within(steps()[1]).getByText('Not finished')).toBeInTheDocument();
+    act(() => sight?.(false));
+    expect(screen.queryByRole('button', { name: /Show the plan/ })).toBeNull();
+  });
+
+  it('is at work again once the answer to a later question goes on with it', () => {
+    const answered: ChatMessage = {
+      id: 'u2',
+      role: 'user',
+      metadata: { playbookRun: 'run-1' },
+      parts: [{ type: 'text', text: 'Yes' }],
+    };
+    show([message('m1', [plan('done', 'doing', 'todo'), call('rm', 1)]), answered, message('m3', [])], {
+      isTyping: true,
+    });
+    expect(within(steps()[1]).getByRole('img', { name: 'Working on it' })).toBeInTheDocument();
+    expect(within(steps()[1]).getByText('rm')).toBeInTheDocument();
   });
 });

@@ -47,7 +47,7 @@ import {
   type ChatToolMetadata,
   type ChatToolPart,
 } from './chat-message';
-import type { ChatPlaybookStepsPart } from './playbook';
+import { currentPlanOf, withRunOfLastQuestion } from './playbook-run';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
 import type { ChatProgressChunk, UiChunk, UiDataPartChunk, UiTransientChunk } from './ui-chunks';
 import { isRecord } from './wire-narrow';
@@ -675,6 +675,7 @@ export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiC
   switch (chunk.type) {
     case 'tool-approval-response':
       return messageHolding(messages, parts => holdsToolPart(parts, chunk.approvalId));
+    case 'tool-approval-request':
     case 'tool-input-available':
     case 'tool-input-error':
     case 'tool-output-available':
@@ -709,22 +710,17 @@ export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiC
   }
 }
 
-/** The call with the playbook step it runs under: the newest plan's running step. A call outside a run is unchanged. */
-function withRunningStep(
+/** A call that enters the thread, with the playbook step it runs under and the message of that step's plan. A call
+ *  outside the run at work is unchanged, and goes to the message being built. */
+function enteringCall(
   messages: readonly ChatMessage[],
   chunk: Extract<UiChunk, { type: 'tool-input-available' }>,
-): UiChunk {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const plans = messages[i].parts.filter(
-      (part): part is ChatPlaybookStepsPart => part.type === 'data-playbook-steps',
-    );
-    if (plans.length === 0) continue;
-    const plan = plans[plans.length - 1];
-    const step = plan.data.steps.findIndex(({ state }) => state === 'doing');
-    if (step === -1) return chunk;
-    return { ...chunk, toolMetadata: { ...chunk.toolMetadata, playbookStep: { runId: plan.id, step } } };
-  }
-  return chunk;
+): { chunk: UiChunk; holder: number } {
+  const found = currentPlanOf(messages);
+  const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
+  if (!found || step === -1) return { chunk, holder: -1 };
+  const toolMetadata = { ...chunk.toolMetadata, playbookStep: { runId: found.plan.id, step } };
+  return { chunk: { ...chunk, toolMetadata }, holder: found.index };
 }
 
 /** Index of the message being built, or -1. */
@@ -798,6 +794,20 @@ function applyToCurrent(messages: ChatMessage[], chunk: UiChunk, wire: WireState
   const id = wire.newMessageId();
   wire.setMessageId(id);
   return [...messages, { id, role: 'assistant', parts }];
+}
+
+/** One chunk into the message that holds what it is about, often one above the message being built. */
+function applyToHolder(messages: ChatMessage[], holder: number, chunk: UiChunk, wire: WireState): ChatMessage[] {
+  const message = messages[holder];
+  const parts = applyChunk(message.parts, chunk, wire);
+  const applied = parts === message.parts ? messages : replaceAt(messages, holder, { ...message, parts });
+  const isPlan = chunk.type === 'data-playbook-steps';
+  // A run's news lands with its plan, but it cut the text being written: what follows is a new paragraph.
+  if (isPlan || chunk.type === 'tool-input-available') {
+    const current = messages[currentMessageIndex(messages, wire)];
+    if (current !== message && current?.parts[current.parts.length - 1]?.type === 'text') wire.setStartsParagraph(true);
+  }
+  return isPlan && chunk.id !== undefined ? withRunOfLastQuestion(applied, holder, chunk.id) : applied;
 }
 
 function applyStart(
@@ -876,15 +886,14 @@ export function applyChunkToMessages(messages: ChatMessage[], chunk: UiChunk, wi
       wire.onTransient?.(chunk);
       return messages;
     default: {
-      const holder = messageHoldingChunk(messages, chunk);
-      if (holder === -1) {
-        if (chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined) return messages;
-        const entering = chunk.type === 'tool-input-available' ? withRunningStep(messages, chunk) : chunk;
-        return applyToCurrent(messages, entering, wire);
-      }
-      const message = messages[holder];
-      const parts = applyChunk(message.parts, chunk, wire);
-      return parts === message.parts ? messages : replaceAt(messages, holder, { ...message, parts });
+      const held = messageHoldingChunk(messages, chunk);
+      if (held === -1 && chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined)
+        return messages;
+      const entering =
+        held === -1 && chunk.type === 'tool-input-available' ? enteringCall(messages, chunk) : { chunk, holder: held };
+      return entering.holder === -1
+        ? applyToCurrent(messages, entering.chunk, wire)
+        : applyToHolder(messages, entering.holder, entering.chunk, wire);
     }
   }
 }

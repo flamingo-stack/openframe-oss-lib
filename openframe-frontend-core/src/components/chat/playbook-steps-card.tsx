@@ -19,6 +19,7 @@ import {
   PLAYBOOK_SETTLED_STATES,
   type PlaybookStepState,
 } from '../../chat-protocol/playbook';
+import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
 import { OPENFRAME_APP_SCHEME } from '../../utils/openframe-app-link';
@@ -32,7 +33,7 @@ import {
   XmarkCircleIcon,
 } from '../icons-v2-generated';
 import { Button } from '../ui/button';
-import { ActivityRail } from './activity-row';
+import { ActivityRail } from './activity-rail';
 import { useCollapsible } from './hooks/use-collapsible';
 import type { PlaybookRunLiveness } from './types/message.types';
 
@@ -84,12 +85,11 @@ function openLabelOf(openUrl: string): string {
 }
 
 const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
-const isActive = (step: ChatPlaybookStep) => step.state === 'doing' || step.state === 'waiting';
 
 /** The step the run is on, from 1: the one working or waiting, else where it was stopped, else the first still to come, else the
  *  last. */
 export function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
-  const active = steps.findIndex(isActive);
+  const active = steps.findIndex(isActiveStep);
   if (active !== -1) return active + 1;
   const stopped = steps.findIndex(step => step.state === 'stopped');
   if (stopped !== -1) return stopped + 1;

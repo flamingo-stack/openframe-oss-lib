@@ -62,7 +62,7 @@ describe('where a message draws its work', () => {
   });
 
   it('never folds text, an approval or a run still going', () => {
-    const approved = call('ok', { approval: { id: 'ok', approved: true } } as unknown as Partial<ChatPart>);
+    const approved = call('ok', { approval: { id: 'ok', approved: true } });
     const running = call('r', { state: 'input-available', output: undefined } as unknown as Partial<ChatPart>);
     expect(
       activityLayoutOf([call('a'), call('b'), approved, call('c'), text('x'), call('d'), running], false).folds.size,

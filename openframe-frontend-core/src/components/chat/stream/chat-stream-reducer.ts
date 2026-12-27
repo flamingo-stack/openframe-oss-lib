@@ -492,7 +492,13 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     ...(options.approvalStatuses ?? {}),
   };
 
-  const wire = createWireState({ newMessageId: () => nextId('assistant'), now: nowIso });
+  /** When the server stored the event being applied (epoch ms): a replay after a reconnect tells the time things happened,
+   *  not the time they arrived again. Undefined on a transport that does not say: then a call's time is its arrival. */
+  let eventAt: number | undefined;
+  const wire = createWireState({
+    newMessageId: () => nextId('assistant'),
+    now: () => (eventAt === undefined ? nowIso() : new Date(eventAt).toISOString()),
+  });
 
   let isInStream = false;
 
@@ -1221,8 +1227,10 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       if (entry.seq <= lastAppliedSeq) return;
       lastAppliedSeq = entry.seq;
     }
+    eventAt = entry.at;
     for (const chunk of entry.chunks) applyOne(chunk, entry);
     resolveKnownAnswers(entry);
+    eventAt = undefined;
     if (!directModeFlag && !sawDirectMessage && signalsAgentBusy(entry.chunks)) agentBusyState();
   }
 

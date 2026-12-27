@@ -71,6 +71,10 @@ export const awaitsApprovalIn = (parts: readonly ChatPart[], indexes: readonly n
     return isToolPart(part) && approvalStatusOf(part) === 'pending';
   });
 
+/** The places of everything a run ran: its calls are in the message of its plan, whatever message it went on in. */
+export const callsOfRun = (parts: readonly ChatPart[], runId: string): number[] =>
+  parts.flatMap((part, index) => (isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId ? [index] : []));
+
 /**
  * The layout of a message's parts. A call goes under the step it carries; a thought goes with the call it led to. Text is
  * always the reader's, so it stays where it is and ends a fold. A message still being written folds nothing: a fold that

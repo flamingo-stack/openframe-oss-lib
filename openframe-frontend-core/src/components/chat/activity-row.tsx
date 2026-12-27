@@ -1,13 +1,14 @@
 'use client';
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { cn } from '../../utils/cn';
 import { Chevron02RightIcon, XmarkCircleIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { LIVE_PULSE_CLASS } from '../ui/skeleton-surface';
+import { ActivityRail } from './activity-rail';
 import { useCollapsible } from './hooks/use-collapsible';
-import { formatElapsed } from './utils/activity-time';
+import { useElapsed } from './hooks/use-elapsed';
 
 /** Where the work a row names is. `done` says nothing: a line of finished work is what a row is. */
 export type ActivityState = 'running' | 'done' | 'failed';
@@ -24,19 +25,6 @@ export interface ActivityRowProps {
   /** What the row opens onto. None: a line of text, with no chevron and nothing to press. */
   children?: ReactNode;
   className?: string;
-}
-
-/** The seconds a running row has been at it, ticking; the whole time once it ended. Null until it is worth saying. */
-function useElapsed(startedAt: string | undefined, endedAt: string | undefined, running: boolean): string | null {
-  const [now, setNow] = useState(() => Date.now());
-  const ticking = running && startedAt !== undefined;
-  useEffect(() => {
-    if (!ticking) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [ticking]);
-  if (!startedAt || (!running && !endedAt)) return null;
-  return formatElapsed((endedAt ? Date.parse(endedAt) : now) - Date.parse(startedAt));
 }
 
 /**
@@ -128,15 +116,6 @@ export function ActivityRow({
           <ActivityRail>{children}</ActivityRail>
         </div>
       </div>
-    </div>
-  );
-}
-
-/** What a row or a step holds: under its mark, on a hairline. */
-export function ActivityRail({ children }: { children: ReactNode }) {
-  return (
-    <div className="ml-[7px] grid min-w-0 grid-cols-1 gap-[var(--spacing-system-xxs)] border-l border-ods-border pb-[var(--spacing-system-xxs)] pl-[var(--spacing-system-sf)]">
-      {children}
     </div>
   );
 }

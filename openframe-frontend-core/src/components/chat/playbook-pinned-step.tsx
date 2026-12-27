@@ -2,44 +2,13 @@
 
 import { type RefObject, useEffect, useState } from 'react';
 
-import type { ChatMessage, ChatPart } from '../../chat-protocol/chat-message';
-import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
+import type { ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
+import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { cn } from '../../utils/cn';
 import { ClockIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { LIVE_PULSE_CLASS } from '../ui/skeleton-surface';
 import { currentStepNumber } from './playbook-steps-card';
-import type { PlaybookRunLiveness } from './types/message.types';
-
-const isPlan = (part: ChatPart): part is ChatPlaybookStepsPart => part.type === 'data-playbook-steps';
-const isActive = ({ state }: ChatPlaybookStep) => state === 'doing' || state === 'waiting';
-
-/** The newest plan of the thread, with the message that holds it; null when the thread has none. */
-export function newestPlanOf(
-  messages: readonly ChatMessage[],
-): { messageId: string; plan: ChatPlaybookStepsPart } | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const plans = messages[i].parts.filter(isPlan);
-    if (plans.length > 0) return { messageId: messages[i].id, plan: plans[plans.length - 1] };
-  }
-  return null;
-}
-
-/**
- * How a plan's run stands. Only the newest plan can still be worked on, and only while the assistant is: a step an
- * assistant left on "doing" when its turn ended is not being done. `stopped`: the turn after it was ended by hand.
- */
-export function playbookLivenessOf(
-  messages: readonly ChatMessage[],
-  messageId: string,
-  newestPlanMessageId: string | undefined,
-  busy: boolean,
-): PlaybookRunLiveness {
-  if (messageId === newestPlanMessageId && busy) return 'running';
-  const from = messages.findIndex(message => message.id === messageId);
-  const turn = messages.slice(from).filter(message => message.role === 'assistant');
-  return turn.some(message => message.metadata?.aborted) ? 'stopped' : 'ended';
-}
 
 /** The step at work, where the thread draws it. */
 const stepElement = (thread: HTMLElement | null, runId: string) =>
@@ -65,7 +34,7 @@ export function PlaybookPinnedStep({
   className?: string;
 }) {
   const { steps, title } = plan.data;
-  const step = steps.find(isActive);
+  const step = steps.find(isActiveStep);
   const number = currentStepNumber(steps);
   const [outOfSight, setOutOfSight] = useState(false);
 

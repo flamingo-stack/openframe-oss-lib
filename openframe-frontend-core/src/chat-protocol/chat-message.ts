@@ -457,6 +457,8 @@ export interface ChatMessageMetadata {
    *  the time. An answer's `start` chunk carries its question's, and null when the one its question named started
    *  nothing (a chip of a playbook that is gone). */
   playbookCommand?: string | null;
+  /** The playbook run the answer to this question went on with, when it began under an earlier one (`playbook-run.ts`). */
+  playbookRun?: string;
   /** The files an OpenFrame (Mingo, Fae) user message carries, as the host maps its backend parts into them. */
   openframeAttachments?: OpenFrameMessageAttachment[];
   /** A system row that is a ticket receipt: the thread draws it as one centred chip ("2 FILES ADDED TO TICKET #1003"). */
