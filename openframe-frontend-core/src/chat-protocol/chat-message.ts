@@ -379,7 +379,7 @@ export interface ChatRouting {
   thinkingBudget?: number | null;
 }
 
-/** A stage of the turn in memory: what the row draws. Never stored. */
+/** A stage of the turn in memory: what the chat's working line says. Never stored. */
 export type ChatProgressRow = ChatProgress & { id: string; state: 'running' | 'done' | 'failed' };
 
 export interface ChatMessageAuthor {

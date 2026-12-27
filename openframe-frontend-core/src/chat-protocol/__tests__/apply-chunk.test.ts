@@ -929,8 +929,8 @@ describe('applyChunkToMessages: a stage left running ends with its turn', () => 
     role: 'assistant',
     metadata: {
       progress: [
-        { id: 't:understanding', stage: 'understanding', state: 'done' },
-        { id: 't:searching', stage: 'searching', count: 2, state: 'running' },
+        { id: 't:searching', stage: 'searching', count: 2, state: 'done' },
+        { id: 't:reading', stage: 'reading', count: 2, state: 'running' },
       ],
     },
     parts: [],

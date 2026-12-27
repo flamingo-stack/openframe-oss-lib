@@ -32,7 +32,13 @@ import { PlaybookPinnedStep } from './playbook-pinned-step';
 import { PlaybookRunsProvider } from './playbook-runs-context';
 import type { ChatMessageListProps } from './types';
 import { SCROLL_ANCHOR } from './types/message.types';
-import { hasDrawnNothing, hasVisibleText, holdsOnlyCardsOfAnotherTier, turnNeedsLoader } from './utils/turn-drawing';
+import {
+  hasDrawnNothing,
+  hasVisibleText,
+  holdsOnlyCardsOfAnotherTier,
+  turnNeedsLoader,
+  workingLineOf,
+} from './utils/turn-drawing';
 
 // Flamingo-themed cycling words shown next to the streaming indicator
 // (Claude-Code-style activity hint). Mix of classic AI verbs, flamingo
@@ -971,6 +977,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
     const writingIndex = writingMessageIndex(messages, writingMessageId);
     const showStreamingLoader =
       isTyping && !playbooks.pinned?.awaitsApproval && turnNeedsLoader(messages, writingIndex, approvalVariant);
+    const workingLine = typingMessage ?? workingLineOf(messages[writingIndex], approvalVariant);
 
     return (
       <>
@@ -1037,7 +1044,8 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                       // region, not merely hidden. Mirrors `endSseTurn`, which prunes
                       // an empty trailing assistant AFTER a turn; this closes the same
                       // window BEFORE the first token. Any non-text part (tool
-                      // execution, approval card, thinking) counts as visible, and so does a stage.
+                      // execution, approval card, thinking) counts as visible. A stage of the turn is
+                      // the loader's own line, so it does not.
                       const isEmptyPendingTurn =
                         index === writingIndex &&
                         isTyping &&
@@ -1078,7 +1086,6 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                             renderEntityCard={renderEntityCard}
                             actions={index > lastUserMessageIndex ? actions : actionsWithoutAsk}
                             displayApprovalTypes={displayApprovalTypes}
-                            progress={metadata?.progress}
                             interrupted={metadata?.finishReason === 'interrupted'}
                             NavLinkAnchor={NavLinkAnchor}
                             openframeAttachments={metadata?.openframeAttachments}
@@ -1156,11 +1163,12 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                   aria-live="polite"
                 >
                   <DotsLoaderIcon className="h-6 w-6" />
-                  {/* What the turn is actually doing, when the host knows; the
-                    cycling phrase when it does not. One line, updated in place. */}
-                  {typingMessage ? (
-                    <span className="text-h6" aria-atomic="true">
-                      {typingMessage}
+                  {/* What the turn is actually doing, when the host or the turn's own
+                    stages say; the cycling phrase when neither does. One line,
+                    updated in place. */}
+                  {workingLine ? (
+                    <span className="min-w-0 truncate text-h6" aria-atomic="true">
+                      {workingLine}
                     </span>
                   ) : (
                     <CyclingPhrase words={STREAMING_WORDS} className="text-h6" />

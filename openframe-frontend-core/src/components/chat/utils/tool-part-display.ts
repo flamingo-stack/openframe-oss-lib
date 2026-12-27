@@ -12,11 +12,8 @@ import {
   approvalStatusOf,
   isToolPart,
   type ChatPart,
-  type ChatProgressRow,
   type ChatToolPart,
 } from '../../../chat-protocol/chat-message';
-import { chatProgressLabel } from '../../../chat-protocol/progress';
-import { ToolTypeValues } from '../../../types/tool.types';
 import type { ChatApprovalPartStatus } from '../types/chat.types';
 import type {
   ApprovalBatchData,
@@ -59,19 +56,6 @@ export function toolExecutionDataOf(part: ChatToolPart): ToolExecutionData {
   }
   if (part.state === 'output-error') return { ...row, success: false, result: part.errorText };
   return row;
-}
-
-/** The row a stage of the turn draws: its one line, with the OpenFrame mark the hub's own tools carry. */
-export function progressExecutionDataOf(row: ChatProgressRow): ToolExecutionData {
-  const base = {
-    integratedToolType: ToolTypeValues.OPENFRAME,
-    toolFunction: row.stage,
-    toolTitle: chatProgressLabel(row),
-    toolExecutionRequestId: row.id,
-  };
-  return row.state === 'running'
-    ? { type: 'EXECUTING_TOOL', ...base }
-    : { type: 'EXECUTED_TOOL', ...base, success: row.state === 'done' };
 }
 
 /**

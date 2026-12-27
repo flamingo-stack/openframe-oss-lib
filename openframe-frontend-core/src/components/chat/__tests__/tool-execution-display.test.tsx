@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 
 import { ToolExecutionDisplay } from '../tool-execution-display';
 import type { ToolExecutionData } from '../types/message.types';
-import { progressExecutionDataOf } from '../utils/tool-part-display';
 
 /**
  * The `EXECUTING_TOOL` shape the backend sends for a remote read-only tool: a
@@ -71,15 +70,6 @@ describe('ToolExecutionDisplay', () => {
     render(<ToolExecutionDisplay message={{ ...remoteRead, integratedToolType: 'FLEET' }} assistantType="mingo" />);
     expect(expander()).toBeNull();
     expect(screen.getByRole('img', { name: 'Working on it' })).toBeTruthy();
-  });
-
-  it("draws a hub turn's closed stage as the one-line row Mingo's tool rows use, not a card", () => {
-    const row = { id: 't1:searching', stage: 'searching', count: 16, state: 'done' } as const;
-    render(<ToolExecutionDisplay message={progressExecutionDataOf(row)} assistantType="mingo" />);
-    expect(screen.getByText('Searching 16 sources')).toBeTruthy();
-    // The card layout writes its state as a "Done" line; the one-line row shows only the check mark.
-    expect(screen.queryByText('Done')).toBeNull();
-    expect(expander()).toBeNull();
   });
 
   it('drops the expander once a local run ends with no arguments and no result', () => {

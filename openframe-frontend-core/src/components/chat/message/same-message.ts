@@ -26,7 +26,6 @@ const COMPARED: ReadonlyArray<keyof ChatMessageEnhancedProps> = [
   'renderEntityCard',
   'actions',
   'displayApprovalTypes',
-  'progress',
   'interrupted',
   'NavLinkAnchor',
   'openframeAttachments',

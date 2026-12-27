@@ -1456,18 +1456,9 @@ describe('ChatMessageEnhanced — tool and approval parts', () => {
     expect(screen.getByText('Close p1')).toBeTruthy();
   });
 
-  it('draws the turn’s stages as rows above its parts, and the notice of a cut stream under its text', () => {
-    render(
-      <ChatMessageEnhanced
-        role="assistant"
-        progress={[{ id: 't:searching', stage: 'searching', count: 3, state: 'done' }]}
-        interrupted
-        parts={[{ type: 'text', text: 'Half an answer' }]}
-      />,
-    );
-    const stage = screen.getByText('Searching 3 sources');
-    const body = screen.getByText('Half an answer');
-    expect(stage.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('draws the notice of a cut stream under its text', () => {
+    render(<ChatMessageEnhanced role="assistant" interrupted parts={[{ type: 'text', text: 'Half an answer' }]} />);
+    expect(screen.getByText('Half an answer')).toBeTruthy();
     expect(screen.getByText(/The answer was interrupted before it finished/)).toBeTruthy();
   });
 

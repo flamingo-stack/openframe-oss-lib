@@ -188,22 +188,43 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
     expect(screen.queryAllByRole('status')).toHaveLength(1);
   });
 
-  it('renders the assistant row when it carries a stage of the turn', () => {
-    const withStage: ChatMessage[] = [
+  describe('a stage of the turn is the working line', () => {
+    const stage = (state: 'running' | 'done' | 'failed', parts: ChatMessage['parts'] = []): ChatMessage[] => [
       pending[0],
       {
         id: 'a1',
         role: 'assistant',
         metadata: {
           author: { name: 'Mingo' },
-          progress: [{ id: 't:searching', stage: 'searching', count: 3, state: 'running' }],
+          progress: [
+            { id: 't:searching', stage: 'searching', count: 3, state: 'done' },
+            { id: 't:reading', stage: 'reading', count: 12, sources: ['Design Docs'], state },
+          ],
         },
-        parts: [],
+        parts,
       },
     ];
-    render(<ChatMessageList dialogId="d" messages={withStage} isTyping />);
-    expect(names()).toEqual(['Michael Assraf', 'Mingo']);
-    expect(screen.queryAllByRole('status')).toHaveLength(0);
+
+    it.each(['running', 'done'] as const)('(%s) says the newest one, once, and draws no row for it', state => {
+      render(<ChatMessageList dialogId="d" messages={stage(state)} isTyping />);
+      expect(names()).toEqual(['Michael Assraf']);
+      expect(screen.getByRole('status').textContent).toBe('Reading 12 results from Design Docs');
+      expect(screen.queryByText('Searching 3 sources')).toBeNull();
+    });
+
+    it('is gone at the first words', () => {
+      render(<ChatMessageList dialogId="d" messages={stage('done', [{ type: 'text', text: 'Two' }])} isTyping />);
+      expect(names()).toEqual(['Michael Assraf', 'Mingo']);
+      expect(screen.queryAllByRole('status')).toHaveLength(0);
+      expect(screen.queryByText(/Reading 12 results/)).toBeNull();
+    });
+
+    it('that failed is not said, and the host’s own line wins over a stage', () => {
+      const { rerender } = render(<ChatMessageList dialogId="d" messages={stage('failed')} isTyping />);
+      expect(screen.getByRole('status').textContent).not.toContain('Reading');
+      rerender(<ChatMessageList dialogId="d" messages={stage('running')} isTyping typingMessage="Connecting" />);
+      expect(screen.getByRole('status').textContent).toBe('Connecting');
+    });
   });
 
   it('renders the assistant row when it carries a NON-text part (tool call)', () => {

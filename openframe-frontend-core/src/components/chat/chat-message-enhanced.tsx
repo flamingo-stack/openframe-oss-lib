@@ -52,7 +52,6 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
     renderEntityCard: _renderEntityCard,
     actions: _actions,
     displayApprovalTypes: _displayApprovalTypes,
-    progress,
     interrupted,
     NavLinkAnchor: _NavLinkAnchor,
     openframeAttachments,
@@ -126,9 +125,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
             sentAt={sentAt}
             sentAtMayCut={!!startedPlaybook}
           />
-          {(!isSystem || view.parts.length > 0) && (
-            <MessageBody view={view} progress={progress} interrupted={interrupted} />
-          )}
+          {(!isSystem || view.parts.length > 0) && <MessageBody view={view} interrupted={interrupted} />}
           {/* OpenFrame files (Figma `chat/user-message`): under the bubble, before the time. Hub file parts are drawn
             inside the bubble and never here. */}
           {openframeAttachments && openframeAttachments.length > 0 && (

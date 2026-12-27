@@ -41,7 +41,7 @@ import {
   parsePlaybookSteps,
   playbookPlanId,
 } from './playbook';
-import type { ChatProgressStage } from './progress';
+import type { ChatProgress } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
 import { isRecord } from './wire-narrow';
 
@@ -49,13 +49,13 @@ import { isRecord } from './wire-narrow';
 // The chunk union
 // =============================================================================
 
-/** What a stage reports: `running` opens its row, `done` or `failed` closes it. Copy stays in `chatProgressLabel`. */
+/** What a stage reports: `running` when it starts, `done` or `failed` when it ends. Copy stays in `chatProgressLabel`. */
 export interface ChatProgressChunk {
   type: 'data-chat-progress';
   /** `<turn>:<stage>`. */
   id: string;
   transient: true;
-  data: { stage: ChatProgressStage; count?: number; state: 'running' | 'done' | 'failed' };
+  data: ChatProgress & { state: 'running' | 'done' | 'failed' };
 }
 
 /** A message the stream carries that is not the assistant's (Mingo): the reducer gives it a `ChatMessage` of its own. */
@@ -368,6 +368,8 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
     case 'data-chat-progress':
       return (
         (CHAT_PROGRESS_STAGES as readonly unknown[]).includes(data.stage) &&
+        (data.sources === undefined ||
+          (Array.isArray(data.sources) && data.sources.every(name => typeof name === 'string'))) &&
         (data.state === 'running' || data.state === 'done' || data.state === 'failed')
       );
     case 'data-chat-participant':
