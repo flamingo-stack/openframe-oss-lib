@@ -8,6 +8,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EntityListGroupData, EntityListItem } from '../../../types/entity-list';
 import { EntityList } from '../entity-list';
 
+const edgeColor = vi.hoisted(() =>
+  vi.fn((url: string | null, fallback: string) => (url ? 'rgb(16, 16, 20)' : fallback)),
+);
+vi.mock('../../../hooks/ui/use-image-edge-color', () => ({ useImageEdgeColor: edgeColor }));
+
 const item = (n: number): EntityListItem => ({
   type: 'security_advisory',
   id: String(n),
@@ -48,6 +53,22 @@ describe('EntityList', () => {
     render(<EntityList groups={[{ ...group(2), items }]} loadPage={vi.fn()} />);
     expect(covers()).toEqual([expect.stringContaining('1.jpg')]);
     expect(titles()).toEqual(['Story 1', 'Story 2']);
+  });
+
+  it.each([
+    ['a square one', 600, 600, 'rgb(16, 16, 20)'],
+    ['one of the box’s own shape', 1200, 630, ''],
+  ])('fills the room beside a cover with the colour of its edge: %s', (_, naturalWidth, naturalHeight, color) => {
+    edgeColor.mockClear();
+    render(
+      <EntityList groups={[{ ...group(1), items: [{ ...item(1), image_url: '/covers/1.jpg' }] }]} loadPage={vi.fn()} />,
+    );
+    const cover = screen.getByRole('presentation', { hidden: true });
+    Object.defineProperties(cover, { naturalWidth: { value: naturalWidth }, naturalHeight: { value: naturalHeight } });
+    fireEvent.load(cover);
+    expect(cover.parentElement?.style.backgroundColor).toBe(color);
+    // A cover that leaves no room is never read a second time for its colour.
+    expect(edgeColor.mock.calls.some(([url]) => url === '/covers/1.jpg')).toBe(color !== '');
   });
 
   it('leaves out a cover that does not load', () => {
