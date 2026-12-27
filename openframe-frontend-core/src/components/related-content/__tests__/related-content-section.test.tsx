@@ -87,6 +87,16 @@ describe('RelatedContentSection', () => {
     expect(rows()).toBe(13);
   });
 
+  it('holds a page of rows under its title while the host reads the records, then shows them, or that there are none', () => {
+    const { rerender } = render(<RelatedContentSection contentRefs={[]} title="My work" showWhenEmpty loading />);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('My work');
+    expect(rows()).toBe(12);
+    rerender(<RelatedContentSection contentRefs={[ref('podcast', 1)]} title="My work" showWhenEmpty />);
+    expect(links()).toEqual(['podcast 1']);
+    rerender(<RelatedContentSection contentRefs={[]} title="My work" showWhenEmpty />);
+    expect(screen.getByText('No related content yet.')).toBeInTheDocument();
+  });
+
   it('draws its loading form in a loading scope, whatever it was handed, and reads nothing', () => {
     render(
       <LoadingScope>

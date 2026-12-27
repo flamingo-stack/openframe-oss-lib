@@ -11,6 +11,8 @@ import { type RelatedRefsSource, useRelatedRefs } from './use-related-refs';
 
 export interface RelatedContentSectionProps extends RelatedRefsSource {
   title?: string;
+  /** The host is still reading `contentRefs`: the section draws its loading form. A loading scope does the same. */
+  loading?: boolean;
   /** Keep the section, with its title and `emptyState`, when there is nothing to list. Default: no section. */
   showWhenEmpty?: boolean;
   emptyState?: ReactNode;
@@ -26,13 +28,14 @@ const SECTION_CLASS = 'flex flex-col gap-[var(--spacing-system-lf)]';
  */
 export function RelatedContentSection({
   title = 'Related Content',
+  loading: loadingProp,
   showWhenEmpty = false,
   emptyState = <p className="text-ods-text-secondary text-h4">No related content yet.</p>,
   ...source
 }: RelatedContentSectionProps) {
   const { entityType, includeTypes, excludeTypes, apiBaseUrl = '' } = source;
   const { refs, isLoading } = useRelatedRefs(source);
-  const loading = useLoadingScope() || (isLoading && refs.length === 0);
+  const loading = useLoadingScope() || !!loadingProp || (isLoading && refs.length === 0);
   if (!loading && refs.length === 0 && !showWhenEmpty) return null;
 
   const groups = groupRefs(refs, { entityType, apiBaseUrl });
