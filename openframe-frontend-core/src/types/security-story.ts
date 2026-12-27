@@ -106,12 +106,13 @@ export interface SecurityStoryScript {
   asksFor: string;
   steps: { text: string; waitsForOk: boolean }[];
   example: string | null;
+  /** The conversation written for this story, which its page's window plays; null or left out until there is one. */
+  demo?: SecurityStoryFixExample | null;
 }
 
 /**
  * One example of the assistant fixing a story ("How Mingo fixes it"): a kind of company, what it asked, how it ended and
- * the conversation itself. Example data, the same for every story but for the story's own software and steps: it never
- * names a real company, person or computer.
+ * the conversation itself, written for the story. Example data: it never names a real company, person or computer.
  */
 export interface SecurityStoryFixExample {
   id: string;

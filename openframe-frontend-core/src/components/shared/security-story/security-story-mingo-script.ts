@@ -21,9 +21,10 @@ export interface SecurityStoryMingoMcp {
 
 /**
  * The run as the chat shows it: a person sends the story's own command, and its playbook's steps run, asking once before
- * the ones that change something.
+ * the ones that change something. A story with a conversation of its own (`demo`) plays that one.
  */
 export function mingoRunConversation(script: SecurityStoryScript, title: string): DemoConversationData {
+  if (script.demo) return { ...script.demo.conversation, request: script.command || script.demo.conversation.request };
   const asks = script.steps.some(step => step.waitsForOk);
   return {
     id: script.command || title,

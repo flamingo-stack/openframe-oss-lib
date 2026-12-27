@@ -19,7 +19,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryMcpView } from './security-story-mcp-view';
 import { MINGO, mingoRunConversation, type SecurityStoryMingoMcp } from './security-story-mingo-script';
 
-/** Whoever watches is the one who asks. */
+/** Whoever watches is the one who asks, unless the story has a conversation of its own. */
 const READER = { name: 'You' };
 
 /** The window's one height, in both views and while the story is read: the chat scrolls inside it. */
@@ -63,7 +63,12 @@ export function SecurityStoryMingoRun({ script, title, mcp, loading: loadingProp
       {mcp && script && showMcp ? (
         <SecurityStoryMcpView script={script} mcp={mcp} />
       ) : (
-        <DemoConversation agent={MINGO} conversation={conversation ?? undefined} asker={READER} loading={loading} />
+        <DemoConversation
+          agent={MINGO}
+          conversation={conversation ?? undefined}
+          asker={script?.demo?.askedBy ?? READER}
+          loading={loading}
+        />
       )}
     </DemoChatWindow>
   );
