@@ -11,8 +11,8 @@ import { PageError } from '../components/page-state'
 /**
  * Authors demo — the two author surfaces an embedder can host:
  *
- *   1. `<AuthorDetailView>` — the FULL author page body (identity + socials
- *      + bio + expertise) with the rail as children — exactly what the hub's
+ *   1. `<AuthorDetailView>` — the FULL author page body (breadcrumb, name,
+ *      role and bio, picture and links) with the rail as children — exactly what the hub's
  *      /authors/[slug] renders.
  *   1b. `<ArticleAuthorByline>` — the end-of-article author-description card
  *      (avatar + linked name + job title + BIO). Fully embeddable: Link/Image
@@ -112,12 +112,13 @@ export function AuthorsPage() {
         ))}
       </div>
 
-      {/* 1. The FULL embedded author page — `<AuthorDetailView>` (identity +
-            socials + bio + expertise) with the AUTHOR-mode rail as children:
+      {/* 1. The FULL embedded author page — `<AuthorDetailView>` (breadcrumb,
+            name, role and bio, picture and links) with the AUTHOR-mode rail as children:
             the exact composition the hub's /authors/[slug] renders. The
-            release payload's author lacks socials/expertise (no public
-            authors API yet), so those sections collapse gracefully. */}
+            release payload's author lacks social links (no public
+            authors API yet), so its row shows the picture alone. */}
       <AuthorDetailView
+        parents={[{ label: 'Home', href: '/' }]}
         author={{
           id: selected.id ?? '',
           slug: selected.slug ?? '',

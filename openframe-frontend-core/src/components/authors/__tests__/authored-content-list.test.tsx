@@ -1,0 +1,75 @@
+/**
+ * What a person published: a heading with the exact count, plain rows of title and date, and pages past twelve. The
+ * list keeps one height from page to page and while a page is read.
+ */
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { AuthoredContentGroup, AuthoredContentItem } from '../../../types/entity-author';
+import { AuthoredContentList } from '../authored-content-list';
+
+const item = (n: number): AuthoredContentItem => ({
+  type: 'security_advisory',
+  id: String(n),
+  slug: `story-${n}`,
+  url: `https://www.example.test/stories/story-${n}`,
+  title: `Story ${n}`,
+  publishedAt: '2026-12-18T09:00:00Z',
+});
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => item(from + i));
+const group = (total: number): AuthoredContentGroup => ({
+  type: 'security_advisory',
+  label: 'Stories checked',
+  total,
+  items: range(1, Math.min(total, 12)),
+});
+const titles = () => screen.queryAllByRole('link', { name: /^Story/ }).map(link => link.textContent);
+
+describe('AuthoredContentList', () => {
+  it('says how many there are, and lists each with its date and its page', () => {
+    render(<AuthoredContentList groups={[group(7)]} loadPage={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Stories checked (7)' })).toBeInTheDocument();
+    expect(titles()).toHaveLength(7);
+    expect(screen.getAllByText('Dec 18, 2026')).toHaveLength(7);
+    expect(screen.getByRole('link', { name: 'Story 1' })).toHaveAttribute(
+      'href',
+      'https://www.example.test/stories/story-1',
+    );
+    expect(screen.queryByRole('navigation', { name: 'pagination' })).not.toBeInTheDocument();
+  });
+
+  it('reads the next page when asked for it, and the first page is the one it was given', async () => {
+    const loadPage = vi.fn(() => Promise.resolve(range(13, 19)));
+    render(<AuthoredContentList groups={[group(19)]} loadPage={loadPage} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    await waitFor(() => expect(titles()).toEqual(range(13, 19).map(i => i.title)));
+    expect(loadPage).toHaveBeenCalledWith('security_advisory', 2);
+    fireEvent.click(screen.getByRole('button', { name: 'Page 1' }));
+    expect(titles()).toHaveLength(12);
+    expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps twelve rows of room while a page is read and on a short last page', async () => {
+    let answer: (items: AuthoredContentItem[]) => void = () => undefined;
+    const loadPage = () => new Promise<AuthoredContentItem[]>(resolve => (answer = resolve));
+    render(<AuthoredContentList groups={[group(19)]} loadPage={loadPage} />);
+    const list = () => screen.getAllByRole('list')[0];
+    const count = () => within(list()).queryAllByRole('listitem', { hidden: true }).length;
+    expect(count()).toBe(12);
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(titles()).toHaveLength(0);
+    expect(count()).toBe(12);
+    answer(range(13, 19));
+    await waitFor(() => expect(titles()).toHaveLength(7));
+    expect(count()).toBe(12);
+  });
+
+  it('says a page could not be read, and tries again', async () => {
+    const loadPage = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(range(13, 19));
+    render(<AuthoredContentList groups={[group(19)]} loadPage={loadPage} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(await screen.findByText('This page could not be loaded.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }));
+    await waitFor(() => expect(titles()).toHaveLength(7));
+  });
+});

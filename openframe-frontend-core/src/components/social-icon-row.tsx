@@ -17,6 +17,9 @@ interface SocialIconRowProps {
    *  Default false: 44/48px buttons stretching across the container —
    *  the original card-width behavior (TMCG member cards, footers). */
   compact?: boolean;
+  /** Bordered 40px buttons with 20px glyphs, 12px apart, as wide as they are: a person's links under their name.
+   *  Wins over `compact`. */
+  bordered?: boolean;
   /** Render the `external` links and the `internal` links as two groups split
    *  by a thin divider (only when BOTH groups are non-empty). Visibility is
    *  presentation-only here — the caller must still gate which links it passes
@@ -84,15 +87,27 @@ function renderSocialIcon(platform: string) {
   return icon ? createElement(icon, { className: 'h-5 w-5' }) : null;
 }
 
+const STRETCHED_LOOK = { row: 'gap-3 w-full', button: { size: 'icon', className: 'flex-1' } } as const;
+const COMPACT_LOOK = { row: 'gap-2 w-fit', button: { size: 'icon-sm' } } as const;
+const BORDERED_LOOK = {
+  row: 'gap-3 w-fit',
+  button: { size: 'icon', className: '!h-10 !w-10 !p-0 [&_svg]:!h-5 [&_svg]:!w-5' },
+} as const;
+const lookOf = (compact: boolean, bordered: boolean) =>
+  bordered ? BORDERED_LOOK : compact ? COMPACT_LOOK : STRETCHED_LOOK;
+
 /** The row's box: what a caller's loading state draws its skeleton buttons in, so they sit where the row's buttons do. */
-export function socialIconRowClass(compact = false): string {
-  return `flex flex-row items-center ${compact ? 'gap-2 w-fit' : 'gap-3 w-full'}`;
+export function socialIconRowClass(compact = false, bordered = false): string {
+  return `flex flex-row items-center ${lookOf(compact, bordered).row}`;
 }
 
-/** One button's size and stretch in the row (compact: the quiet 32px icon; else the full-width 44/48px one): read by
- *  the row and by a caller's skeleton buttons. */
-export function socialIconButtonProps(compact = false): { size: 'icon-sm' | 'icon'; className?: string } {
-  return compact ? { size: 'icon-sm' } : { size: 'icon', className: 'flex-1' };
+/** One button's size and stretch in the row (compact: the quiet 32px icon; bordered: the 40px one; else the full-width
+ *  44/48px one): read by the row and by a caller's skeleton buttons. */
+export function socialIconButtonProps(
+  compact = false,
+  bordered = false,
+): { size: 'icon-sm' | 'icon'; className?: string } {
+  return lookOf(compact, bordered).button;
 }
 
 export function SocialIconRow({
@@ -100,6 +115,7 @@ export function SocialIconRow({
   links,
   variant,
   compact = false,
+  bordered = false,
   groupByVisibility = false,
   listItems = false,
 }: SocialIconRowProps) {
@@ -117,7 +133,7 @@ export function SocialIconRow({
   // currentColor. An explicit `variant` prop still wins (e.g. outline
   // chips). Non-compact keeps the legacy outline default + full-width
   // stretch untouched.
-  const resolvedVariant = variant !== undefined ? variant : compact ? 'transparent' : 'outline';
+  const resolvedVariant = variant !== undefined ? variant : compact && !bordered ? 'transparent' : 'outline';
 
   const marker = { 'data-loading-item': listItems || undefined };
   const renderButton = (link: SocialIconLink, index: number) => {
@@ -127,7 +143,7 @@ export function SocialIconRow({
         key={index}
         type="button"
         variant={resolvedVariant}
-        {...socialIconButtonProps(compact)}
+        {...socialIconButtonProps(compact, bordered)}
         aria-label={ariaLabel}
         onClick={link.onClick}
         {...marker}
@@ -141,7 +157,7 @@ export function SocialIconRow({
       <Button
         key={index}
         variant={resolvedVariant}
-        {...socialIconButtonProps(compact)}
+        {...socialIconButtonProps(compact, bordered)}
         href={link.href}
         openInNewTab
         aria-label={ariaLabel}
@@ -152,7 +168,7 @@ export function SocialIconRow({
     );
   };
 
-  const rowClass = `${socialIconRowClass(compact)} ${className}`;
+  const rowClass = `${socialIconRowClass(compact, bordered)} ${className}`;
 
   // Two-group mode: external links, a thin divider, then internal links — but only
   // when both groups are present (otherwise it's just a flat row, no stray divider).
