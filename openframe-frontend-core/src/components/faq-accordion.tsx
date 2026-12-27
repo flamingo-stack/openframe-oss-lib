@@ -38,7 +38,10 @@ const LIST_CLASS = 'flex flex-col gap-3';
 const CARD_CLASS = 'scroll-mt-24 overflow-hidden rounded-lg border border-ods-border bg-ods-card';
 /** An open row's question sits closer to its answer than to the card's edge. */
 const ROW_CLASS =
-  'flex w-full items-center gap-6 px-6 py-4 text-left transition-[padding] duration-300 data-[state=open]:pb-2 motion-reduce:transition-none';
+  'flex w-full items-center gap-6 px-6 py-4 text-left transition-[padding] duration-300 ease-in-out data-[state=open]:pb-2 motion-reduce:transition-none';
+/** The answer's collapse, in step with the question's padding above it: same time, same curve. */
+const COLLAPSE_CLASS =
+  'grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-300 ease-in-out group-data-[state=open]/faq:grid-rows-[1fr] group-data-[state=open]/faq:opacity-100 motion-reduce:transition-none';
 const QUESTION_CLASS = 'text-ods-text-primary text-h3';
 const QUESTION_TEXT_CLASS = 'min-w-0 flex-1 break-words';
 const CHEVRON_CLASS = 'shrink-0 text-ods-text-secondary';
@@ -103,18 +106,17 @@ export function FaqAccordion({
               />
             </AccordionPrimitive.Trigger>
           </AccordionPrimitive.Header>
-          {/* Mounted while closed (`forceMount`), so every answer is in the page's HTML. It collapses with the grid
-              1fr->0fr transition the rest of the design system uses (see AnnouncementBar): no measurement, and it
-              animates correctly when an answer's height changes after mount. */}
-          <AccordionPrimitive.Content
-            forceMount
-            className="grid transition-[grid-template-rows,opacity] duration-300 ease-in-out data-[state=closed]:grid-rows-[0fr] data-[state=open]:grid-rows-[1fr] data-[state=closed]:opacity-0 motion-reduce:transition-none"
-          >
-            {/* `inert` while closed: a link in an answer nobody sees takes no keyboard focus. break-words: a long URL has
-                no wrap opportunity, and the card would clip it on a phone. */}
-            <div className="overflow-hidden" inert={!openIds.includes(String(item.id))}>
-              <div className="break-words px-6 pb-4 text-ods-text-secondary text-h6">
-                <FaqAnswer answer={item.answer} />
+          {/* Mounted while closed (`forceMount`), so every answer is in the page's HTML. The grid 1fr->0fr collapse sits
+              INSIDE the Radix part: Radix turns that element's own transitions off to measure it on every toggle, which
+              made the answer appear at once and the card jump. */}
+          <AccordionPrimitive.Content forceMount>
+            <div className={COLLAPSE_CLASS}>
+              {/* `inert` while closed: a link in an answer nobody sees takes no keyboard focus. break-words: a long URL
+                  has no wrap opportunity, and the card would clip it on a phone. */}
+              <div className="min-h-0 overflow-hidden" inert={!openIds.includes(String(item.id))}>
+                <div className="break-words px-6 pb-4 text-ods-text-secondary text-h6">
+                  <FaqAnswer answer={item.answer} />
+                </div>
               </div>
             </div>
           </AccordionPrimitive.Content>

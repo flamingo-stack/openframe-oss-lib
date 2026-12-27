@@ -54,6 +54,13 @@ describe('FaqAccordion', () => {
     );
   });
 
+  it('never animates the element Radix measures, whose own transitions it turns off on every toggle', () => {
+    render(<FaqAccordion items={ITEMS} defaultOpenIds={[1]} />);
+    const answer = screen.getByRole('region', { name: 'Do I pay per technician?' });
+    expect(answer.className).not.toContain('transition');
+    expect(answer.firstElementChild?.className).toContain('transition-[grid-template-rows,opacity]');
+  });
+
   it('draws the loading form from the same cards', () => {
     // Read from the markup: the card's own classes, however many cards there are.
     const cards = () => document.body.innerHTML.split('rounded-lg border border-ods-border bg-ods-card').length - 1;
