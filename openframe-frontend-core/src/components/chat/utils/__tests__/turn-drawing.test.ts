@@ -8,6 +8,18 @@ const stage = (state: ChatProgressRow['state']): ChatProgressRow => ({ id: 's', 
 const turn = (parts: ChatPart[], progress?: ChatProgressRow[]): ChatMessage[] => [
   { id: 'm', role: 'assistant', parts, ...(progress ? { metadata: { progress } } : {}) },
 ];
+const plan = (...states: PlaybookStepState[]): ChatPart => ({
+  type: 'data-playbook-steps',
+  id: 'run',
+  data: {
+    ref: '/x',
+    title: 'X',
+    runId: 'run',
+    playbookId: 'p',
+    version: 1,
+    steps: states.map(state => ({ text: state, state })),
+  },
+});
 
 describe('whether a turn at work needs the thread to say so', () => {
   it('does before it drew anything, whatever its stages say', () => {
@@ -22,18 +34,6 @@ describe('whether a turn at work needs the thread to say so', () => {
   });
 
   it('does under a plan with no step under way: before its first one, and after its last', () => {
-    const plan = (...states: PlaybookStepState[]): ChatPart => ({
-      type: 'data-playbook-steps',
-      id: 'run',
-      data: {
-        ref: '/x',
-        title: 'X',
-        runId: 'run',
-        playbookId: 'p',
-        version: 1,
-        steps: states.map(state => ({ text: state, state })),
-      },
-    });
     expect(turnNeedsLoader(turn([plan('todo', 'todo')]), 0, undefined)).toBe(true);
     expect(turnNeedsLoader(turn([plan('done', 'done')]), 0, undefined)).toBe(true);
     expect(turnNeedsLoader(turn([plan('doing', 'todo')]), 0, undefined)).toBe(false);
@@ -51,6 +51,15 @@ describe('workingLineOf: what the working line says', () => {
     expect(workingLineOf(turn([], [searching])[0], undefined)).toBe('Searching 36 sources');
     expect(workingLineOf(turn([], [searching, stage('running')])[0], undefined)).toBe('Reading 3 results');
     expect(workingLineOf(turn([], [searching, stage('done')])[0], undefined)).toBe('Reading 3 results');
+  });
+
+  it('is the stage under a plan too, until one of its steps moves', () => {
+    const said = (...states: PlaybookStepState[]) =>
+      workingLineOf(turn([plan(...states)], [stage('running')])[0], undefined);
+    expect(said('todo', 'todo')).toBe('Reading 3 results');
+    expect(said('explained', 'todo')).toBe('Reading 3 results');
+    expect(said('doing', 'todo')).toBeUndefined();
+    expect(said('done', 'todo')).toBeUndefined();
   });
 
   it('is nothing without a stage, after a failed one, once the turn draws and for the person’s own message', () => {

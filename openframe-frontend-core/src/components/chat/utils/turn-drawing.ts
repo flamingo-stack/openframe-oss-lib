@@ -68,15 +68,22 @@ function isPausedOnApproval(part: ChatPart | undefined): boolean {
   return !!part && isToolPart(part) && approvalStatusOf(part) === 'pending';
 }
 
+/** A plan nothing has moved yet: it says what will be done, so what the turn is doing now is still the stage's to say. */
+const isUntouchedPlan = (part: ChatPart): boolean =>
+  isPlaybookPlan(part) && part.data.steps.every(({ state }) => state === 'todo' || state === 'explained');
+
 /**
- * What the thread's working line says about a turn that has drawn nothing yet: its newest stage, which stays until the
- * first words take its place. Undefined before the first stage, once the turn draws and after a stage failed.
+ * What the thread's working line says about a turn that has drawn nothing yet, or only the plan it is about to follow: its
+ * newest stage, which stays until the first words or the plan's first step take its place. Undefined before the first
+ * stage, once the turn draws and after a stage failed.
  */
 export function workingLineOf(
   message: ChatMessage | undefined,
   variant: ApprovalBlockVariant | undefined,
 ): string | undefined {
-  if (message?.role !== 'assistant' || !hasDrawnNothing(message, variant)) return undefined;
+  if (message?.role !== 'assistant') return undefined;
+  const drawn = { ...message, parts: message.parts.filter(part => !isUntouchedPlan(part)) };
+  if (!hasDrawnNothing(drawn, variant)) return undefined;
   const stage = message.metadata?.progress?.slice(-1)[0];
   return stage && stage.state !== 'failed' ? chatProgressLabel(stage) : undefined;
 }
