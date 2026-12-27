@@ -14,7 +14,11 @@ export interface DemoConversationPerson {
   name: string;
   /** "Office manager". */
   role?: string | null;
+  /** The kind of business they work for ("Winery"): never its name. */
+  business?: string | null;
   avatarUrl?: string | null;
+  /** They look after the computers (an admin, a technician), rather than use one. */
+  staff?: boolean;
 }
 
 export interface DemoConversationStep {

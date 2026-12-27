@@ -2,14 +2,15 @@
 
 import { useId, useState } from 'react';
 
-import type { DemoConversationPerson } from '../../../types/demo-conversation';
 import type { SecurityStoryFixExample } from '../../../types/security-story';
+import { demoPersonInSentence } from '../../../utils/demo-person';
 import { FIX_EXAMPLE_RESULTS, FIX_EXAMPLES_DISCLAIMER, SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
 import { DemoChatWindow } from '../../chat/demo-chat-window';
 import { DemoConversation } from '../../chat/demo-conversation';
+import { DemoPerson } from '../../chat/demo-person';
+import { DemoPersonFace } from '../../chat/demo-person-face';
 import { TextLinesByBreakpointSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { SquareAvatar } from '../../ui/square-avatar';
 import { StatusBadge } from '../../ui/status-badge';
 import { P, Span } from '../../ui/typography';
 import { VerticalTabList, verticalTabId } from '../../ui/vertical-tab-list';
@@ -20,33 +21,10 @@ export const FIX_EXAMPLES_SKELETON_COUNT = Object.keys(FIX_EXAMPLE_RESULTS).leng
 const companyLine = ({ company, size }: Pick<SecurityStoryFixExample, 'company' | 'size'>): string =>
   [company, size].filter(Boolean).join(', ');
 
-/** A role inside a sentence: "office manager", "IT lead" (letters that stand for words keep their case). */
-const roleInSentence = (role: string): string =>
-  /^[A-Z][a-z]/.test(role) ? role.charAt(0).toLowerCase() + role.slice(1) : role;
-
-/** "Nora Quill, office manager" */
-const personInSentence = ({ name, role }: DemoConversationPerson): string =>
-  role ? `${name}, ${roleInSentence(role)}` : name;
-
 /** "6 minutes. Asked by Nora Quill, office manager. Approved by Theo Marsh, IT lead." */
 function headLine({ minutes, askedBy, approvedBy }: SecurityStoryFixExample): string {
-  const people = `Asked by ${personInSentence(askedBy)}.${approvedBy ? ` Approved by ${personInSentence(approvedBy)}.` : ''}`;
+  const people = `Asked by ${demoPersonInSentence(askedBy)}.${approvedBy ? ` Approved by ${demoPersonInSentence(approvedBy)}.` : ''}`;
   return minutes ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${people}` : people;
-}
-
-/** The face of whoever asks, in the list and in the window's header. */
-function AskerFace({ person, sizePx }: { person?: DemoConversationPerson; sizePx: number }) {
-  return (
-    <SquareAvatar
-      variant="round"
-      sizePx={sizePx}
-      src={person?.avatarUrl ?? undefined}
-      alt={person?.name}
-      fallback={person?.name}
-      loading={!person}
-      className="shrink-0"
-    />
-  );
 }
 
 function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
@@ -61,7 +39,7 @@ const REQUEST_LINES = { phone: 2, md: 1, lg: 2 } as const;
 function ExampleRow({ example }: { example?: SecurityStoryFixExample }) {
   return (
     <span className="flex min-w-0 items-start gap-[var(--spacing-system-sf)]">
-      <AskerFace person={example?.askedBy} sizePx={32} />
+      <DemoPersonFace person={example?.askedBy} agent={SECURITY_STORY_AGENT} sizePx={32} />
       {example ? (
         <span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
           <Span tone="inherit">{companyLine(example)}</Span>
@@ -154,14 +132,7 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
         <DemoChatWindow
           agent={SECURITY_STORY_AGENT}
           className={CHAT_HEIGHT_CLASS}
-          aside={
-            open && (
-              <span className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
-                <AskerFace person={open.askedBy} sizePx={24} />
-                <Span className="truncate">{open.askedBy.name}</Span>
-              </span>
-            )
-          }
+          aside={open && <DemoPerson person={open.askedBy} agent={SECURITY_STORY_AGENT} />}
         >
           <DemoConversation
             agent={SECURITY_STORY_AGENT}
