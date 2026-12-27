@@ -56,15 +56,18 @@ describe('SecurityStoryFixPage', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tabs()[0].id);
   });
 
-  it('plays only the open example, and says who asked and who said yes by their role', async () => {
+  it('plays only the open example, and says by name who asked and who said yes', async () => {
     draw();
     const panel = within(screen.getByRole('tabpanel'));
-    expect(panel.getByText('6 minutes. Asked by the office manager, approved by the IT lead')).toBeInTheDocument();
-    expect(await panel.findByText(FIX_EXAMPLES[0].conversation.request ?? '')).toBeInTheDocument();
+    expect(
+      panel.getByText('6 minutes. Asked by Nora Quill, office manager. Approved by Theo Marsh, IT lead.'),
+    ).toBeInTheDocument();
+    // Mingo opens, then the person asks.
+    expect(await panel.findByText('Hi Nora, I am Mingo.')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('tab')[1]);
     // Nobody was asked, so nobody said yes.
-    expect(panel.getByText('2 minutes. Asked by the practice manager')).toBeInTheDocument();
-    expect(panel.queryByText(FIX_EXAMPLES[0].conversation.request ?? '')).not.toBeInTheDocument();
+    expect(panel.getByText('2 minutes. Asked by Ines Calder, practice manager.')).toBeInTheDocument();
+    expect(panel.queryByText('Hi Nora, I am Mingo.')).not.toBeInTheDocument();
     expect(await panel.findByText(FIX_EXAMPLES[1].conversation.request ?? '')).toBeInTheDocument();
   });
 });

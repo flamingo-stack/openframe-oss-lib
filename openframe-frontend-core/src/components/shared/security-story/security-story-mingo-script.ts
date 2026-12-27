@@ -2,7 +2,12 @@
 
 import type { DemoConversationData } from '../../../types/demo-conversation';
 import type { SecurityStoryScript } from '../../../types/security-story';
-import { AGENT_ASKS_BEFORE_CHANGES, SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
+import {
+  AGENT_ASKS_BEFORE_CHANGES,
+  AGENT_CHECKS_FIRST,
+  SAMPLE_REPORT_INTRO,
+  SECURITY_STORY_AGENT,
+} from '../../../utils/security-story-copy';
 
 /** The agent the run is Mingo's: its slug in avatar management. */
 export const MINGO = SECURITY_STORY_AGENT;
@@ -23,9 +28,10 @@ export function mingoRunConversation(script: SecurityStoryScript, title: string)
   return {
     id: script.command || title,
     request: script.command || title,
-    reply: null,
+    reply: AGENT_CHECKS_FIRST,
     run: { title, steps: script.steps },
     approval: asks ? { question: AGENT_ASKS_BEFORE_CHANGES, approvedBy: 'you' } : null,
-    outcome: null,
+    // The playbook's own sample run, from an office that does not exist.
+    outcome: script.example ? `${SAMPLE_REPORT_INTRO}\n\n${script.example}` : null,
   };
 }

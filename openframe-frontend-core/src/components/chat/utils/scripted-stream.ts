@@ -33,6 +33,8 @@ const POST_MS = 240; // dwell after a completed assistant turn
 export interface StreamFramesOptions {
   /** How long a part that is not text holds before the next one (ms). Undefined: a card's usual pace. */
   partHoldMs?: (part: ChatPart) => number | undefined;
+  /** How long a finished answer stands before the next message (ms): time to read it. Default: the replay's quick pace. */
+  answerHoldMs?: number;
 }
 
 /**
@@ -56,7 +58,10 @@ function tokenize(text: string): string[] {
  * Frame COUNT for a given prefix is deterministic, so a host that appends a continuation (e.g. after an Approve) resumes
  * seamlessly from where it paused: the shared prefix's frames are unchanged. A card named a second time changes in place.
  */
-export function buildStreamFrames(messages: ChatMessage[], { partHoldMs }: StreamFramesOptions = {}): StreamFrame[] {
+export function buildStreamFrames(
+  messages: ChatMessage[],
+  { partHoldMs, answerHoldMs = POST_MS }: StreamFramesOptions = {},
+): StreamFrame[] {
   const frames: StreamFrame[] = [];
   const revealed: ChatMessage[] = [];
   const push = (msgs: ChatMessage[], phase: StreamingPhase, typing: boolean, delayMs: number) =>
@@ -101,7 +106,7 @@ export function buildStreamFrames(messages: ChatMessage[], { partHoldMs }: Strea
     }
 
     revealed.push({ ...message, parts: built });
-    push(revealed, 'idle', false, POST_MS);
+    push(revealed, 'idle', false, answerHoldMs);
   });
 
   if (frames.length === 0) push(revealed, 'idle', false, 0);

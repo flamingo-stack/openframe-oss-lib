@@ -18,6 +18,8 @@ const WAITING_MS = 500;
 /** How long the question stands before somebody says yes. */
 const ASKED_MS = 3000;
 const SETTLED_MS = 700;
+/** Time to read an answer before the next question. */
+const ANSWER_READ_MS = 2000;
 
 const workMs = (text: string): number =>
   Math.min(STEP_MAX_MS, Math.max(STEP_MIN_MS, text.split(/\s+/).length * STEP_WORD_MS));
@@ -61,71 +63,96 @@ function approvalPart(
   };
 }
 
+const say = (text: string): ChatPart => ({ type: 'text', text });
+
 /** The agent's turn, part by part. It asks once, before the first step that waits, for all that follow. */
 function answerParts(conversation: DemoConversationData, answer: DemoAnswer): ChatPart[] {
-  const { id, reply, run, approval, outcome, scheduled } = conversation;
+  const { id, reply, run, findings, approval, outcome, scheduled } = conversation;
   const steps = run?.steps ?? [];
   const asksAt = approval ? steps.findIndex(step => step.waitsForOk) : -1;
   // Refused, the step stops there. Approved for later, it stays to do, and the last word says when.
   const endsAt = asksAt !== -1 && (answer === 'rejected' || scheduled) ? asksAt : steps.length;
 
-  const parts: ChatPart[] = reply ? [{ type: 'text', text: reply }] : [];
+  const parts: ChatPart[] = reply ? [say(reply)] : [];
   for (let at = 0; at <= Math.min(endsAt, steps.length - 1); at++) {
-    if (at === asksAt && approval)
-      parts.push(
-        stepsPart(conversation, at, 'waiting'),
-        approvalPart(id, approval, null),
-        approvalPart(id, approval, answer),
-      );
+    if (at === asksAt && approval) {
+      parts.push(stepsPart(conversation, at, 'waiting'));
+      if (findings) parts.push(say(findings));
+      parts.push(approvalPart(id, approval, null), approvalPart(id, approval, answer));
+      // The step moves with the yes, then the agent says so.
+      if (approval.approved && answer === 'approved')
+        parts.push(stepsPart(conversation, at, at < endsAt ? 'doing' : 'todo'), say(approval.approved));
+    }
     if (at < endsAt) parts.push(stepsPart(conversation, at, 'doing'));
   }
   if (steps.length > 0) parts.push(stepsPart(conversation, endsAt, answer === 'rejected' ? 'stopped' : 'todo'));
+  if (findings && asksAt === -1) parts.push(say(findings));
   const lastWord = answer === 'rejected' ? REJECTED_TEXT : outcome;
-  if (lastWord) parts.push({ type: 'text', text: lastWord });
+  if (lastWord) parts.push(say(lastWord));
   return parts;
 }
 
-/** The whole thread, as a script. */
+export interface DemoThreadOptions {
+  asker?: DemoConversationPerson | null;
+  /** What a visitor answered; the demo's own answer is yes. */
+  answer?: DemoAnswer | null;
+  /** When the conversation takes place, which every message says (ISO). */
+  at?: string;
+}
+
+/** The whole thread, as a script. A refused run ends with its last word: what follows is about the change that was made. */
 export function demoConversationThread(
   conversation: DemoConversationData,
-  asker: DemoConversationPerson | null,
-  answered: DemoAnswer = 'approved',
+  { asker, answer, at }: DemoThreadOptions = {},
 ): ChatMessage[] {
-  const answer = answerParts(conversation, answered);
+  const { id, greeting, request, followUps = [] } = conversation;
+  const asked = (key: string, text: string): ChatMessage => ({
+    id: `${id}-${key}`,
+    role: 'user',
+    metadata: { createdAt: at, author: { name: asker?.name, avatar: asker?.avatarUrl } },
+    parts: [say(text)],
+  });
+  const answered = (key: string, parts: ChatPart[]): ChatMessage => ({
+    id: `${id}-${key}`,
+    role: 'assistant',
+    metadata: { createdAt: at },
+    parts,
+  });
+  const answers = answerParts(conversation, answer ?? 'approved');
   return [
-    ...(conversation.request
-      ? [
-          {
-            id: `${conversation.id}-asked`,
-            role: 'user' as const,
-            metadata: { author: { name: asker?.name, avatar: asker?.avatarUrl } },
-            parts: [{ type: 'text' as const, text: conversation.request }],
-          },
-        ]
-      : []),
-    ...(answer.length > 0 ? [{ id: `${conversation.id}-answer`, role: 'assistant' as const, parts: answer }] : []),
+    ...(greeting ? [answered('greeting', [say(greeting)])] : []),
+    ...(request ? [asked('asked', request)] : []),
+    ...(answers.length > 0 ? [answered('answer', answers)] : []),
+    ...(answer === 'rejected' ? [] : followUps).flatMap((followUp, i) => [
+      asked(`asked-${i}`, followUp.request),
+      answered(`answer-${i}`, [say(followUp.reply)]),
+    ]),
   ];
 }
 
-/** How long each card holds: a step while it works, a question until it is answered (`answered`: a visitor just did). */
-function holdOf(part: ChatPart, answered: boolean): number | undefined {
+/** How long each card holds: a step while it works, a question until it is answered (`answered`: a visitor just did).
+ *  It speaks while it works: a card with words right after it (`next`) holds nothing up. */
+function holdOf(part: ChatPart, next: ChatPart | undefined, answered: boolean): number | undefined {
   if (part.type === 'data-playbook-steps') {
     const active = part.data.steps.find(step => step.state === 'doing' || step.state === 'waiting');
     if (!active) return SETTLED_MS;
-    return active.state === 'waiting' ? WAITING_MS : workMs(active.text);
+    if (active.state === 'waiting') return WAITING_MS;
+    return next?.type === 'text' ? 0 : workMs(active.text);
   }
   if (part.type !== 'dynamic-tool') return undefined;
   // The card says how it was answered and the step moves with it, at once.
   return part.state === 'approval-requested' && !answered ? ASKED_MS : 0;
 }
 
-/** The conversation, ready to play. `answer`: the visitor pressed Approve or Reject, so the question stops waiting. */
+/** The conversation, ready to play. An `answer` the visitor gave stops the question from waiting. */
 export function demoConversationFrames(
   conversation: DemoConversationData,
-  asker: DemoConversationPerson | null,
-  answer: DemoAnswer | null = null,
+  options: DemoThreadOptions = {},
 ): StreamFrame[] {
-  return buildStreamFrames(demoConversationThread(conversation, asker, answer ?? undefined), {
-    partHoldMs: part => holdOf(part, answer !== null),
+  const thread = demoConversationThread(conversation, options);
+  const parts = thread.flatMap(message => message.parts);
+  return buildStreamFrames(thread, {
+    partHoldMs: part => holdOf(part, parts[parts.indexOf(part) + 1], !!options.answer),
+    answerHoldMs: ANSWER_READ_MS,
   });
 }

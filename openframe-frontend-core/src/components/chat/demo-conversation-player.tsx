@@ -37,10 +37,12 @@ export function DemoConversationPlayer({
   const auto = useAutoplay(inView);
 
   const answer = answered?.round === round ? answered.answer : null;
+  // The conversation takes place when it is watched, as its messages say.
+  const [at] = useState(() => new Date().toISOString());
   const { name, avatarUrl } = asker ?? {};
   const frames = useMemo(
-    () => demoConversationFrames(conversation, name ? { name, avatarUrl } : null, answer),
-    [conversation, name, avatarUrl, answer],
+    () => demoConversationFrames(conversation, { asker: name ? { name, avatarUrl } : null, answer, at }),
+    [conversation, name, avatarUrl, answer, at],
   );
   const frame = useScriptedStream(frames, round, true, !auto.playing);
   const finished = frame === frames[frames.length - 1];
@@ -74,6 +76,8 @@ export function DemoConversationPlayer({
         actions={actions}
         // The page keeps scrolling over a demo, as over anything else on it.
         overscrollContain={false}
+        // Who says what, by name: a visitor meets these people here for the first time.
+        nameEveryTurn
         fullWidth
       />
     </div>

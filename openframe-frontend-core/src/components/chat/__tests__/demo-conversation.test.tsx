@@ -5,7 +5,7 @@ import type { DemoConversationData } from '../../../types/demo-conversation';
 import { LoadingScope } from '../../ui/loading-scope';
 import { DemoConversation } from '../demo-conversation';
 import { DemoConversationPlayer } from '../demo-conversation-player';
-import { demoConversationFrames } from '../utils/demo-conversation-script';
+import { demoConversationFrames, demoConversationThread } from '../utils/demo-conversation-script';
 
 let motion: { reduced: boolean };
 vi.mock('../../../hooks/ui/use-in-view', () => ({ useInView: () => ({ ref: () => undefined, inView: true }) }));
@@ -34,7 +34,7 @@ function told(conversation: DemoConversationData): string[] {
     if (part.type === 'data-playbook-steps') return `steps:${part.data.steps.map(step => step.state).join(',')}`;
     return part.type === 'dynamic-tool' ? part.state : part.type;
   };
-  const lines = demoConversationFrames(conversation, ASKER).map(frame =>
+  const lines = demoConversationFrames(conversation, { asker: ASKER }).map(frame =>
     (frame.messages.find(message => message.role === 'assistant')?.parts ?? []).map(say).join(' | '),
   );
   return lines.filter((line, i) => line !== lines[i - 1]);
@@ -42,7 +42,7 @@ function told(conversation: DemoConversationData): string[] {
 
 describe('demoConversationFrames', () => {
   it('starts with the request alone, then types, then streams the answer word by word', () => {
-    const frames = demoConversationFrames(CONVERSATION, ASKER);
+    const frames = demoConversationFrames(CONVERSATION, { asker: ASKER });
     expect(frames[0].messages.map(message => message.role)).toEqual(['user']);
     expect(frames[1]).toMatchObject({ phase: 'thinking', typing: true });
     expect(told(CONVERSATION).slice(0, 5)).toEqual([
@@ -67,6 +67,37 @@ describe('demoConversationFrames', () => {
       `${answer} | steps:done,done,done | approval-responded | Both are`,
       `${answer} | steps:done,done,done | approval-responded | Both are updated.`,
     ]);
+  });
+  it('opens before anyone asks, says what it found before its question, and answers what comes after', () => {
+    const long: DemoConversationData = {
+      ...CONVERSATION,
+      greeting: 'Hi, I am Mingo.',
+      findings: 'Two need it.',
+      approval: { question: 'Update 2 servers?', approvedBy: 'IT lead', approved: 'Thanks.' },
+      followUps: [{ request: 'Can I get a summary?', reply: 'Two updated.' }],
+    };
+    const words = (answer?: 'rejected') =>
+      demoConversationThread(long, { answer }).map(message =>
+        message.parts.flatMap(part =>
+          part.type === 'text' ? [part.text] : part.type === 'dynamic-tool' ? [part.state] : [],
+        ),
+      );
+    expect(words()).toEqual([
+      ['Hi, I am Mingo.'],
+      ['Fix it tonight'],
+      [
+        'Checking every computer now.',
+        'Two need it.',
+        'approval-requested',
+        'approval-responded',
+        'Thanks.',
+        'Both are updated.',
+      ],
+      ['Can I get a summary?'],
+      ['Two updated.'],
+    ]);
+    // Refused, nothing was changed, so nothing is asked about the change.
+    expect(words('rejected')).toHaveLength(3);
   });
   it('leaves the change to do when it is for later', () => {
     expect(told({ ...CONVERSATION, scheduled: true }).slice(-1)[0]).toBe(

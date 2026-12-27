@@ -5,7 +5,7 @@
  */
 
 import type { TagAssoc } from './blog';
-import type { DemoConversationData, DemoConversationResult } from './demo-conversation';
+import type { DemoConversationData, DemoConversationPerson, DemoConversationResult } from './demo-conversation';
 /** How soon to act. Three levels only (writing rule 5). */
 import type { DisruptionLevel, FixDisruption } from './fix-disruption';
 
@@ -118,9 +118,9 @@ export interface SecurityStoryFixExample {
   /** The kind of company ("Logistics company") and its size ("40 to 60 computers"); null when not stated. */
   company: string | null;
   size: string | null;
-  /** Who asked and who said yes, by their role ("Office manager"). `approvedBy` is null when nobody was asked. */
-  askedBy: string;
-  approvedBy: string | null;
+  /** Who asked and who said yes: people of the demo's cast. `approvedBy` is null when nobody was asked. */
+  askedBy: DemoConversationPerson;
+  approvedBy: DemoConversationPerson | null;
   minutes: number | null;
   result: DemoConversationResult;
   conversation: DemoConversationData;

@@ -140,6 +140,11 @@ export function agentActsLine(subject: string): string {
 }
 /** What the assistant asks before the steps that change something, on its approval card. */
 export const AGENT_ASKS_BEFORE_CHANGES = 'Make these changes now?';
+/** Its first answer to a story's command. */
+export const AGENT_CHECKS_FIRST =
+  'Checking your computers now. I will show you what I find and ask before I change anything.';
+/** Said over the sample run a story's playbook holds. */
+export const SAMPLE_REPORT_INTRO = 'This is what the report looks like, from a made-up office:';
 /** What OpenFrame and its assistant are, the first words of the Fix dialog (the host's price line follows it). */
 export function fixWithAgentIntro(agentName: string): string {
   return `OpenFrame is ${BRAND_NAME}'s IT app; ${agentName} is its assistant.`;

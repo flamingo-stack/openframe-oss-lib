@@ -2,12 +2,14 @@
 
 import { useId, useState } from 'react';
 
+import type { DemoConversationPerson } from '../../../types/demo-conversation';
 import type { SecurityStoryFixExample } from '../../../types/security-story';
 import { FIX_EXAMPLE_RESULTS, FIX_EXAMPLES_DISCLAIMER, SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
 import { DemoChatWindow } from '../../chat/demo-chat-window';
 import { DemoConversation } from '../../chat/demo-conversation';
 import { TextLinesByBreakpointSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { SquareAvatar } from '../../ui/square-avatar';
 import { StatusBadge } from '../../ui/status-badge';
 import { P, Span } from '../../ui/typography';
 import { VerticalTabList, verticalTabId } from '../../ui/vertical-tab-list';
@@ -18,18 +20,34 @@ export const FIX_EXAMPLES_SKELETON_COUNT = Object.keys(FIX_EXAMPLE_RESULTS).leng
 const companyLine = ({ company, size }: Pick<SecurityStoryFixExample, 'company' | 'size'>): string =>
   [company, size].filter(Boolean).join(', ');
 
-/** A role inside a sentence: "the office manager", "the IT lead" (letters that stand for words keep their case). */
+/** A role inside a sentence: "office manager", "IT lead" (letters that stand for words keep their case). */
 const roleInSentence = (role: string): string =>
-  `the ${/^[A-Z][a-z]/.test(role) ? role.charAt(0).toLowerCase() + role.slice(1) : role}`;
+  /^[A-Z][a-z]/.test(role) ? role.charAt(0).toLowerCase() + role.slice(1) : role;
 
-/** "6 minutes. Asked by the office manager, approved by the IT lead" */
+/** "Nora Quill, office manager" */
+const personInSentence = ({ name, role }: DemoConversationPerson): string =>
+  role ? `${name}, ${roleInSentence(role)}` : name;
+
+/** "6 minutes. Asked by Nora Quill, office manager. Approved by Theo Marsh, IT lead." */
 function headLine({ minutes, askedBy, approvedBy }: SecurityStoryFixExample): string {
-  const people = `Asked by ${roleInSentence(askedBy)}${approvedBy ? `, approved by ${roleInSentence(approvedBy)}` : ''}`;
+  const people = `Asked by ${personInSentence(askedBy)}.${approvedBy ? ` Approved by ${personInSentence(approvedBy)}.` : ''}`;
   return minutes ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${people}` : people;
 }
 
-/** Who asks, by their role: an example names no person. */
-const askerOf = ({ askedBy }: SecurityStoryFixExample) => ({ name: askedBy });
+/** The face of whoever asks, in the list and in the window's header. */
+function AskerFace({ person, sizePx }: { person?: DemoConversationPerson; sizePx: number }) {
+  return (
+    <SquareAvatar
+      variant="round"
+      sizePx={sizePx}
+      src={person?.avatarUrl ?? undefined}
+      alt={person?.name}
+      fallback={person?.name}
+      loading={!person}
+      className="shrink-0"
+    />
+  );
+}
 
 function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
   const { label, colorScheme } = FIX_EXAMPLE_RESULTS[result];
@@ -39,26 +57,29 @@ function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
 /** The lines a request usually takes in the list: it wraps where the list is the narrow column beside the conversation. */
 const REQUEST_LINES = { phone: 1, md: 1, lg: 2 } as const;
 
-/** One example in the list: the kind of company, what it asked, how it ended and how long it took. */
+/** One example in the list: who asks, the kind of company, what it asked, how it ended and how long it took. */
 function ExampleRow({ example }: { example?: SecurityStoryFixExample }) {
-  if (!example)
-    return (
-      <span className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
-        <TextLineSkeleton type="h6" as="span" className="w-3/4" />
-        <TextLinesByBreakpointSkeleton type="h4" as="span" lines={REQUEST_LINES} />
-        <StatusBadge text="" loading className="w-24" />
-      </span>
-    );
   return (
-    <span className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
-      <Span tone="inherit">{companyLine(example)}</Span>
-      <Span tone="inherit" size="h4">
-        &ldquo;{example.conversation.request}&rdquo;
-      </Span>
-      <span className="flex items-center gap-[var(--spacing-system-xsf)]">
-        <ResultTag result={example.result} />
-        {example.minutes !== null && <Span tone="secondary">{example.minutes} min</Span>}
-      </span>
+    <span className="flex min-w-0 items-start gap-[var(--spacing-system-sf)]">
+      <AskerFace person={example?.askedBy} sizePx={32} />
+      {example ? (
+        <span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
+          <Span tone="inherit">{companyLine(example)}</Span>
+          <Span tone="inherit" size="h4">
+            &ldquo;{example.conversation.request}&rdquo;
+          </Span>
+          <span className="flex items-center gap-[var(--spacing-system-xsf)]">
+            <ResultTag result={example.result} />
+            {example.minutes !== null && <Span tone="secondary">{example.minutes} min</Span>}
+          </span>
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
+          <TextLineSkeleton type="h6" as="span" className="w-3/4" />
+          <TextLinesByBreakpointSkeleton type="h4" as="span" lines={REQUEST_LINES} />
+          <StatusBadge text="" loading className="w-24" />
+        </span>
+      )}
     </span>
   );
 }
@@ -103,7 +124,7 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
   const playNext = examples.length > 1 ? () => setOpenIndex((openIndex + 1) % examples.length) : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xlf)] content-lg:flex-row content-lg:items-start">
-      <div className="flex min-w-0 shrink-0 flex-col gap-[var(--spacing-system-mf)] content-lg:sticky content-lg:top-24 content-lg:w-[340px]">
+      <div className="flex min-w-0 shrink-0 flex-col gap-[var(--spacing-system-mf)] content-lg:sticky content-lg:top-24 content-lg:w-[360px]">
         <Span size="h5" tone="secondary">
           {count} {count === 1 ? 'example' : 'examples'}
         </Span>
@@ -129,12 +150,19 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
         <DemoChatWindow
           agent={SECURITY_STORY_AGENT}
           className={CHAT_HEIGHT_CLASS}
-          aside={open && <Span tone="secondary">{open.askedBy}</Span>}
+          aside={
+            open && (
+              <span className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
+                <AskerFace person={open.askedBy} sizePx={24} />
+                <Span className="truncate">{open.askedBy.name}</Span>
+              </span>
+            )
+          }
         >
           <DemoConversation
             agent={SECURITY_STORY_AGENT}
             conversation={open?.conversation}
-            asker={open && askerOf(open)}
+            asker={open?.askedBy}
             onFinished={picked ? null : playNext}
           />
         </DemoChatWindow>
