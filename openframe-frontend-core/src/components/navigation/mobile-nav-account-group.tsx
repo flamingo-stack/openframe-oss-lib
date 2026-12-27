@@ -11,7 +11,8 @@ import { NAV_FOCUS_CLASS, type SiteNavLinkRenderer } from './site-nav-link';
 
 /** Who is signed in, as the mobile sheet lists them. */
 export interface MobileNavAccount {
-  name: string;
+  /** Omitted: someone is signed in and the host could not read who. Their places are listed, with no person. */
+  name?: string;
   email?: string;
   avatarUrl?: string | null;
   /** The same entries as the header's `AccountMenu`; dividers are left out. */
@@ -51,21 +52,23 @@ export function MobileNavAccountGroup({ account, renderLink, onNavigate }: Mobil
 
   return (
     <MobileNavGroup ref={groupRef} title="Account">
-      <div className={cn(MOBILE_NAV_ROW_CLASS, 'items-center')}>
-        <SquareAvatar
-          src={account.avatarUrl ?? undefined}
-          alt=""
-          fallback={account.name}
-          sizePx={40}
-          variant="round"
-          initialsClassName="text-ods-text-secondary"
-          aria-hidden="true"
-        />
-        <span className="flex min-w-0 flex-1 flex-col text-h6">
-          <span className="truncate">{account.name}</span>
-          {account.email && <span className="truncate text-ods-text-secondary">{account.email}</span>}
-        </span>
-      </div>
+      {account.name && (
+        <div className={cn(MOBILE_NAV_ROW_CLASS, 'items-center')}>
+          <SquareAvatar
+            src={account.avatarUrl ?? undefined}
+            alt=""
+            fallback={account.name}
+            sizePx={40}
+            variant="round"
+            initialsClassName="text-ods-text-secondary"
+            aria-hidden="true"
+          />
+          <span className="flex min-w-0 flex-1 flex-col text-h6">
+            <span className="truncate">{account.name}</span>
+            {account.email && <span className="truncate text-ods-text-secondary">{account.email}</span>}
+          </span>
+        </div>
+      )}
       {accountRows(account).map(item => {
         const content = (
           <>

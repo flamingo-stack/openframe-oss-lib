@@ -172,6 +172,12 @@ describe('MobileNavSheet', () => {
     expect(links[0]).toHaveTextContent('Pricing');
   });
 
+  it('shows the main button a host gives a site that states none', () => {
+    renderSheet({ nav: { ...siteNav, primaryCta: 'none' }, cta: <button type="button">Sign up free</button> });
+    expect(screen.getByRole('button', { name: 'Sign up free' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Start free trial' })).toBeNull();
+  });
+
   it('closes on a choice', () => {
     const onClose = renderSheet();
     fireEvent.click(screen.getByRole('link', { name: /All 21 customer stories/ }));
@@ -220,6 +226,13 @@ describe('MobileNavSheet', () => {
       expect(within(group).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
       expect(screen.getAllByRole('link').filter(link => link.getAttribute('href') === '/faqs')).toHaveLength(1);
       expect(within(group).getByRole('link', { name: 'Questions' })).toBeInTheDocument();
+    });
+
+    it('lists the places without a person when the host could not read who it is', () => {
+      renderSheet({ account: { items: account.items } });
+      const group = screen.getByRole('group', { name: 'Account' });
+      expect(within(group).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+      expect(group).not.toHaveTextContent('?');
     });
 
     it('runs Sign out and closes', () => {

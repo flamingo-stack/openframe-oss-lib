@@ -23,9 +23,9 @@ export interface MobileNavSheetProps {
   onClose: () => void;
   logo: React.ReactNode;
   renderLink?: SiteNavLinkRenderer;
-  /** The primary CTA node when `nav.primaryCta` is `'trial'` or `'waitlist'`. */
+  /** The main button, when `nav.primaryCta` does not state it itself (a trial, a sign-up). */
   cta?: React.ReactNode;
-  /** Host nodes over the CTA (the theme switch, a sign-up button). */
+  /** Host nodes at the end of the list (the theme switch). */
   actions?: React.ReactNode;
   /** The Mingo row at the top (`MingoAiButton variant="field"`): the assistant's
    *  name and icon; `source` scopes the `ask-ai:open` event. Omitted: no row. */
@@ -39,6 +39,9 @@ export interface MobileNavSheetProps {
   /** Opaque ODS background class. Default `bg-ods-bg`. */
   backgroundClassName?: string;
 }
+
+/** Under the last thing in the sheet: 16px, clear of the iOS home indicator. */
+const END_INSET_CLASS = 'pb-[max(var(--spacing-system-mf),env(safe-area-inset-bottom))]';
 
 /**
  * The site navigation below `lg`: a full-screen sheet drawn from the same `SiteNav` as the header, every link in view
@@ -81,10 +84,10 @@ function MobileNavSheetBody({
       <Button variant="accent" href={nav.primaryCta.href} onClick={onClose} className="w-full">
         {nav.primaryCta.label}
       </Button>
-    ) : nav.primaryCta === 'none' ? null : (
-      (cta ?? null)
+    ) : (
+      cta
     );
-  const hasEnd = !!actions || !!primaryCta || !!nav.signIn;
+  const hasEnd = !!primaryCta || !!nav.signIn;
 
   const row = (link: NavLink) => (
     <NavItemRow
@@ -117,7 +120,12 @@ function MobileNavSheetBody({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="flex flex-col gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] py-[var(--spacing-system-lf)]">
+        <div
+          className={cn(
+            'flex flex-col gap-[var(--spacing-system-mf)] px-[var(--spacing-system-mf)] pt-[var(--spacing-system-lf)]',
+            !hasEnd && END_INSET_CLASS,
+          )}
+        >
           {askAI && (
             <MingoAiButton
               variant="field"
@@ -139,17 +147,18 @@ function MobileNavSheetBody({
           </nav>
 
           {account && <MobileNavAccountGroup account={account} renderLink={renderLink} onNavigate={onClose} />}
+          {actions}
         </div>
 
         {hasEnd && (
           <div
-            // Right after a short list; over a long one it stays in view, clear of the iOS home indicator.
+            // Right after a short list; over a long one it stays in view.
             className={cn(
-              'sticky bottom-0 flex flex-col gap-[var(--spacing-system-xxs)] px-[var(--spacing-system-mf)] pb-[max(var(--spacing-system-mf),env(safe-area-inset-bottom))] pt-[var(--spacing-system-xsf)] [&_a]:w-full [&_button]:w-full',
+              'sticky bottom-0 flex flex-col gap-[var(--spacing-system-xxs)] px-[var(--spacing-system-mf)] pt-[var(--spacing-system-mf)] [&_a]:w-full [&_button]:w-full',
+              END_INSET_CLASS,
               backgroundClassName,
             )}
           >
-            {actions}
             {primaryCta}
             {nav.signIn &&
               renderLink({
