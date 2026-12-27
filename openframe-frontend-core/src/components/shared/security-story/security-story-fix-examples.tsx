@@ -7,7 +7,7 @@ import { cn } from '../../../utils/cn';
 import { FIX_EXAMPLE_RESULTS, FIX_EXAMPLES_DISCLAIMER, SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
 import { useAgentIdentityName } from '../../agent-identity';
 import { DemoConversation } from '../../chat/demo-conversation';
-import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { TextLinesByBreakpointSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StatusBadge } from '../../ui/status-badge';
 import { P, Span } from '../../ui/typography';
@@ -34,13 +34,16 @@ function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
   return <StatusBadge text={label} colorScheme={colorScheme} className="shrink-0" />;
 }
 
+/** The lines a request usually takes in the list: it wraps where the list is the narrow column beside the conversation. */
+const REQUEST_LINES = { phone: 1, md: 1, lg: 2 } as const;
+
 /** One example in the list: the kind of company, what it asked, how it ended and how long it took. */
 function ExampleRow({ example }: { example?: SecurityStoryFixExample }) {
   if (!example)
     return (
       <span className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
         <TextLineSkeleton type="h6" as="span" className="w-3/4" />
-        <TextLineSkeleton type="h4" as="span" lines={2} />
+        <TextLinesByBreakpointSkeleton type="h4" as="span" lines={REQUEST_LINES} />
         <StatusBadge text="" loading className="w-24" />
       </span>
     );
