@@ -259,7 +259,7 @@ describe('MobileNavSheet', () => {
       const group = within(screen.getByRole('group', { name: 'Account' }));
       expect(group.queryByRole('link', { name: 'Billing' })).toBeNull();
       expect(group.getByRole('button', { name: 'Billing' })).toBeDisabled();
-      expect(group.getByRole('link', { name: /Support/ })).toHaveTextContent('3');
+      expect(group.getByRole('link', { name: 'Support, 3 unread' })).toBeInTheDocument();
       expect(group.getByRole('button', { name: 'Leave' })).toHaveClass('text-ods-error');
     });
 

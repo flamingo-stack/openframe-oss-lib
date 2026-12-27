@@ -79,7 +79,11 @@ export function MobileNavAccountGroup({ account, renderLink, onNavigate }: Mobil
                 <UnreadCountBadge count={item.count ?? 0} />
               </span>
             </NavIconTile>
-            <span className="min-w-0 flex-1 text-h6">{item.label}</span>
+            <span className="min-w-0 flex-1 text-h6">
+              {item.label}
+              {/* The badge sits on the glyph, which a screen reader skips. */}
+              {!!item.count && <span className="sr-only">, {item.count} unread</span>}
+            </span>
           </>
         );
         const className = cn(

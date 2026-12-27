@@ -80,6 +80,7 @@ export function ProviderButton({
       type="button"
       onClick={handleClick}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       variant="outline"
       size={size}
       leftIcon={isLoading ? null : createElement(requireIcon(config.icon), { className: 'h-5 w-5' })}
