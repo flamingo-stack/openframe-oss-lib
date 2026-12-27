@@ -39,25 +39,37 @@ const FACE_PX = 24;
 const reached = (phase: DemoConversationPhase, at: DemoConversationPhase): boolean =>
   DEMO_CONVERSATION_PHASES.indexOf(phase) >= DEMO_CONVERSATION_PHASES.indexOf(at);
 
-/** The state of the step that waits, by phase: asked for, then done, or still to do when the change is for later. */
-function waitingStepState(phase: DemoConversationPhase, scheduled: boolean): PlaybookStepState {
+/** How a run of steps with nothing to ask reads: all done but the last, which still works until the run moves on. */
+const runningSteps = (count: number, over: boolean): PlaybookStepState[] =>
+  Array.from({ length: count }, (_, i) => (over || i < count - 1 ? 'done' : 'doing'));
+
+/** The step that asks, by phase: asked for, then done, or still to do when the change is for later. */
+function askingStepState(phase: DemoConversationPhase, scheduled: boolean): PlaybookStepState {
   if (reached(phase, 'settled')) return scheduled ? 'todo' : 'done';
   return phase === 'asking' ? 'waiting' : 'todo';
 }
 
-/** The run's steps at this phase: the checks run after the answer, the last of them still working until the run moves on. */
+/**
+ * The run's steps at this phase, in the order they happen: those before the question run after the answer, the one that
+ * waits is asked about, and those after it run only once somebody said yes (never, while the change is for later).
+ */
 export function demoConversationSteps(
   conversation: Pick<DemoConversationData, 'run' | 'scheduled'>,
   phase: DemoConversationPhase,
 ): ChatPlaybookStep[] {
   const steps = conversation.run?.steps ?? [];
-  const checks = steps.filter(step => !step.waitsForOk).length;
-  let check = 0;
-  return steps.map(({ text, waitsForOk }) => {
-    if (waitsForOk) return { text, state: waitingStepState(phase, !!conversation.scheduled) };
-    check += 1;
-    return { text, state: phase === 'answered' && check === checks ? 'doing' : 'done' };
-  });
+  const scheduled = !!conversation.scheduled;
+  const asks = steps.findIndex(step => step.waitsForOk);
+  const before = asks < 0 ? steps.length : asks;
+  const after = asks < 0 ? 0 : steps.length - asks - 1;
+  const states: PlaybookStepState[] = [
+    ...runningSteps(before, phase !== 'answered'),
+    ...(asks < 0 ? [] : [askingStepState(phase, scheduled)]),
+    ...(reached(phase, 'settled') && !scheduled
+      ? runningSteps(after, phase === 'closed')
+      : Array.from({ length: after }, (): PlaybookStepState => 'todo')),
+  ];
+  return steps.map(({ text }, i) => ({ text, state: states[i] }));
 }
 
 /** The approval card's part: it waits, then says who said yes. */
@@ -114,6 +126,8 @@ export interface DemoConversationProps {
   onApprove?: () => void;
   /** Each person's name beside their face (a conversation read on its own). */
   names?: boolean;
+  /** A window with no room for the whole run: its steps make way for the question, or for what was done, once there is one. */
+  compact?: boolean;
   /** Said first, above the request ("How can I help?"). */
   greeting?: string | null;
   /** The class each message arrives with (a fade, on a surface that plays). */
@@ -129,6 +143,7 @@ export function DemoConversation({
   done,
   onApprove,
   names = false,
+  compact = false,
   greeting,
   messageClassName,
   className,
@@ -147,9 +162,11 @@ export function DemoConversation({
       </div>
     );
 
+  const asked = !!approval && reached(phase, 'asking');
+  const finished = !!done && reached(phase, 'settled');
   const answer: ChatPart[] = [];
   if (reply) answer.push({ type: 'text', text: reply });
-  if (run && run.steps.length > 0)
+  if (run && run.steps.length > 0 && !(compact && (asked || finished)))
     answer.push({
       type: 'data-playbook-steps',
       id: `${id}-steps`,
@@ -161,8 +178,8 @@ export function DemoConversation({
         steps: demoConversationSteps(conversation, phase),
       },
     });
-  if (approval && reached(phase, 'asking')) answer.push(approvalPart(id, approval, reached(phase, 'settled')));
-  if (done && reached(phase, 'settled')) answer.push(donePart(id, done));
+  if (asked) answer.push(approvalPart(id, approval, reached(phase, 'settled')));
+  if (finished) answer.push(donePart(id, done));
 
   // A turn that follows the agent's own is the same speaker carrying on: no second face.
   const agentTurn = (key: string, parts: ChatPart[], continues = false): ReactNode => (

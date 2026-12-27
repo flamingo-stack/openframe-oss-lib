@@ -36,12 +36,38 @@ describe('demoConversationSteps', () => {
     expect(states('settled')).toEqual(['done', 'done', 'done']);
     expect(states('closed')).toEqual(['done', 'done', 'done']);
   });
+  it('runs what comes after the question only once somebody said yes', () => {
+    const run = {
+      title: 'Install an app',
+      steps: [
+        { text: 'Install it', waitsForOk: true },
+        { text: 'Confirm it works', waitsForOk: false },
+      ],
+    };
+    const at = (phase: DemoConversationPhase, scheduled = false) =>
+      demoConversationSteps({ run, scheduled }, phase).map(step => step.state);
+    expect(at('answered')).toEqual(['todo', 'todo']);
+    expect(at('asking')).toEqual(['waiting', 'todo']);
+    expect(at('settled')).toEqual(['done', 'doing']);
+    expect(at('closed')).toEqual(['done', 'done']);
+    expect(at('closed', true)).toEqual(['todo', 'todo']);
+  });
   it('leaves the change to do when it is for later', () => {
     expect(states('closed', true)).toEqual(['done', 'done', 'todo']);
   });
 });
 
 describe('DemoConversation', () => {
+  it('makes room for the question in a small window: the steps show only while they run', () => {
+    const { rerender } = render(draw({ compact: true, phase: 'answered' }));
+    expect(screen.getByText('Check each version')).toBeInTheDocument();
+    rerender(draw({ compact: true, phase: 'asking' }));
+    expect(screen.queryByText('Check each version')).not.toBeInTheDocument();
+    expect(screen.getByText('Update 2 servers?')).toBeInTheDocument();
+    rerender(draw({ phase: 'asking' }));
+    expect(screen.getByText('Check each version')).toBeInTheDocument();
+  });
+
   it('arrives in order: the request, the answer with its steps, the question, the last word', () => {
     const { rerender } = render(draw({ phase: 'asked' }));
     expect(screen.getByText('Fix it tonight')).toBeInTheDocument();

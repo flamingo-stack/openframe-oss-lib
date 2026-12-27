@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
 import { useAgentIdentityName } from '../../agent-identity';
-import { AgentAvatar } from '../../agent-mark';
+import { AgentMark } from '../../agent-mark';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
@@ -51,8 +51,8 @@ export function FixWithMingoButton({
         size={size}
         fullWidth={fullWidth}
         className={className}
-        // Mingo's own avatar (its identity icon in avatar management), as everywhere Mingo is named.
-        leftIcon={<AgentAvatar agent={MINGO} size={20} />}
+        // Mingo's own mark (its identity's icon), in the button's text colour: it has to be seen on the accent too.
+        leftIcon={<AgentMark agent={MINGO} className="h-5 w-5" color="currentColor" />}
         onClick={() => (host.runInMingo ? host.runInMingo(script.command) : setOpen(true))}
       >
         {agentName ? (

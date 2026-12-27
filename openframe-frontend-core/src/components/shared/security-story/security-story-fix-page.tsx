@@ -95,7 +95,11 @@ export function SecurityStoryFixPage({ story, storyHref, examples, host, related
             label={tryAgentLabel}
             className={PHONE_FULL_WIDTH_CLASS}
           />
-          {host.disclosure && <P tone="secondary">{host.disclosure}</P>}
+          {host.disclosure && (
+            <P tone="secondary" data-loading-optional>
+              {host.disclosure}
+            </P>
+          )}
         </div>
         {relatedContent}
       </div>
