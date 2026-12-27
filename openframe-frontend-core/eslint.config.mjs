@@ -400,28 +400,17 @@ export default defineConfig([
   },
 
   {
-    // Two host-injection slots: the lib holds an unvalidated row and only the
-    // EMBEDDER can name its type. Every alternative was compiled against the real
-    // consumers, not argued:
-    //   - related-content-section `AdminCampaignCardSlot.Card`, vs the hub's
-    //     `CampaignCardAdmin`: `unknown` blocks host injection (TS2322); `never`
-    //     blocks the rail from handing it a row (TS2769); a generic on the slot's
-    //     owner infers from the host's card but still cannot render (TS2769,
-    //     "'TCampaign' could be instantiated with an arbitrary type").
-    //   - tab-navigation `TabItem.component`, vs two live openframe-oss-frontend
-    //     patterns that demand OPPOSITE defaults for a generic `TabItem<P>`:
-    //     `ComponentType<{scheduleId: string}>` in a `TabItem[]` needs `P = never`,
-    //     while `<TabComponent />` with no props needs `P = Record<string, never>`.
-    //     Each default rejects the other call site (TS2322 / TS2769+TS2786).
-    // Typing either one means changing the injection contract and breaking every
-    // embedder — a product decision, not a lint fix. The reasoning is also in each
-    // declaration's docblock.
-    //
-    // The runtime-keyed card dispatch that used to be exempted here is GONE: it
-    // moved to src/components/related-content/card-registry.tsx (2026-08-25),
-    // which carries each type's own row type and needs no exemption.
+    // A host-injection slot: only the EMBEDDER can name its type. Every alternative
+    // was compiled against the real consumers, not argued: tab-navigation
+    // `TabItem.component`, vs two live openframe-oss-frontend patterns that demand
+    // OPPOSITE defaults for a generic `TabItem<P>`:
+    //   - `ComponentType<{scheduleId: string}>` in a `TabItem[]` needs `P = never`;
+    //   - `<TabComponent />` with no props needs `P = Record<string, never>`.
+    // Each default rejects the other call site (TS2322 / TS2769+TS2786). Typing it
+    // means changing the injection contract and breaking every embedder — a product
+    // decision, not a lint fix. The reasoning is also in the declaration's docblock.
     name: 'openframe-frontend-core/host-injection-slots',
-    files: ['src/components/related-content/related-content-section.tsx', 'src/components/ui/tab-navigation.tsx'],
+    files: ['src/components/ui/tab-navigation.tsx'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
 
