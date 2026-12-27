@@ -69,9 +69,19 @@ export interface HelpCenterListProps {
    *  `DevSectionPage`). Default true. Pass false when the host layout already
    *  provides the page container (avoids a nested `<main>`). */
   shell?: boolean;
+  /** The "Open a new ticket" form's look (`<ContactForm layout>`). Default
+   *  `default`, the contact form's; OpenFrame passes `card`, its Help Center
+   *  design's form card. */
+  formLayout?: 'default' | 'card';
 }
 
-export function HelpCenterList({ toast = defaultToast, backButton, title, shell }: HelpCenterListProps = {}) {
+export function HelpCenterList({
+  toast = defaultToast,
+  backButton,
+  title,
+  shell,
+  formLayout,
+}: HelpCenterListProps = {}) {
   const identity = useChatIdentity();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -103,7 +113,7 @@ export function HelpCenterList({ toast = defaultToast, backButton, title, shell 
         backButton={backButton}
         title={title}
         shell={shell}
-        preControls={<HelpCenterCreateForm loading />}
+        preControls={<HelpCenterCreateForm loading layout={formLayout} />}
       >
         <HelpCenterRowsFrame>
           <LoadingItems count={TICKETS_PAGE_SIZE}>
@@ -153,6 +163,7 @@ export function HelpCenterList({ toast = defaultToast, backButton, title, shell 
       backButton={backButton}
       title={title}
       shell={shell}
+      formLayout={formLayout}
     />
   );
 }
@@ -172,6 +183,7 @@ interface AuthedProps {
   backButton?: { label?: string; href?: string } | false;
   title?: string;
   shell?: boolean;
+  formLayout?: 'default' | 'card';
 }
 
 function HelpCenterListAuthed({
@@ -188,6 +200,7 @@ function HelpCenterListAuthed({
   backButton,
   title,
   shell,
+  formLayout,
 }: AuthedProps) {
   const queryClient = useQueryClient();
   const [optimisticTickets, setOptimisticTickets] = useState<OptimisticTicket[]>([]);
@@ -313,6 +326,7 @@ function HelpCenterListAuthed({
   // every other primary form in the app.
   const form = (
     <HelpCenterCreateForm
+      layout={formLayout}
       actions={actions}
       sessionName={sessionName}
       sessionEmail={sessionEmail}
