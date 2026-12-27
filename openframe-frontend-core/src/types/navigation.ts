@@ -86,6 +86,7 @@ export interface NavMenu {
   showSocial?: boolean;
 }
 
+/** A link states the button whole; for the others the host hands over a `cta` where it wants one, `'none'` included. */
 export type SiteNavPrimaryCta = 'trial' | 'waitlist' | 'none' | { label: string; href: string };
 
 export interface SiteNav {

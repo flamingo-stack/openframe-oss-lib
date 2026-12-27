@@ -8,12 +8,13 @@ export type TopNavigationCenterBreakpoint = 'md' | 'lg';
 export type TopNavigationSize = 'small' | 'big';
 
 // Bar height + square-cell width per size (Figma 2797-5978 `size` axis).
-// Heights are FIXED across breakpoints. `--top-nav-cell` is consumed by
+// `small` is one height at every width; `big` is 64px below `lg`, where the bar
+// holds the logo and buttons only, and 72px with the menus. `--top-nav-cell` is consumed by
 // `HeaderButton` (and any custom cell) so cell widths follow the size without
 // each cell knowing about it.
 const SIZE_CLASSES: Record<TopNavigationSize, string> = {
   small: 'h-14 [--top-nav-cell:3.5rem]',
-  big: 'h-[72px] [--top-nav-cell:4.5rem]',
+  big: 'h-16 [--top-nav-cell:4rem] lg:h-[72px] lg:[--top-nav-cell:4.5rem]',
 };
 
 // Literal class maps — Tailwind's scanner needs the full class strings.
@@ -63,8 +64,8 @@ export interface TopNavigationProps extends React.HTMLAttributes<HTMLElement> {
   backgroundClassName?: string;
   /** Top border on mobile (the ODS spec bar shows it below md). Default true. */
   mobileTopBorder?: boolean;
-  /** Bar size (Figma 2797-5978 `size` axis): `small` = 56px (console),
-   *  `big` = 72px (marketing/hub sites). Fixed across breakpoints. */
+  /** Bar size (Figma 2797-5978 `size` axis): `small` = 56px (console) at every width,
+   *  `big` = 64px, 72px from `lg` (marketing/hub sites). */
   size?: TopNavigationSize;
 }
 

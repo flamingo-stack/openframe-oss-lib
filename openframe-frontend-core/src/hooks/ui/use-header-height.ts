@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 
 /** The site header's own element (`SiteHeader`'s hook point). */
-const SITE_HEADER_SELECTOR = '[data-site-header]';
+export const SITE_HEADER_SELECTOR = '[data-site-header]';
 
 /**
  * Returns the combined height (px) of the sticky page header and announcement
@@ -18,7 +18,7 @@ const SITE_HEADER_SELECTOR = '[data-site-header]';
  * through), and 0 while the header has slid itself out of view.
  */
 export function useHeaderHeight(
-  // First-paint fallback = the unified top-navigation `big` bar (72px), the
+  // First-paint fallback = the site header from `lg` (72px; 64px below it), the
   // size every hub/marketing site renders; replaced by the live measurement.
   defaultHeight = 72,
   options: {
