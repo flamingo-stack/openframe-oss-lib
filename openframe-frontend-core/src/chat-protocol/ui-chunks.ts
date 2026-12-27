@@ -39,6 +39,7 @@ import {
   type ChatPlaybookStepsPart,
   parsePlaybookInputs,
   parsePlaybookSteps,
+  playbookPlanId,
 } from './playbook';
 import type { ChatProgressStage } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
@@ -329,9 +330,15 @@ const REQUIRED_STRINGS: ReadonlyMap<string, readonly string[]> = new Map([
 
 /** The payloads read by a parser of their own: the part keeps what the parser returns, never the chunk as sent (a run's
  *  link is model output that becomes an href, and its parser drops an unsafe one). The stored-message reader does the same. */
-const PARSED_PAYLOADS: Partial<Record<string, (data: Record<string, unknown>) => object | null>> = {
-  'data-playbook-inputs': parsePlaybookInputs,
-  'data-playbook-steps': parsePlaybookSteps,
+const PARSED_PAYLOADS: Partial<Record<string, (chunk: Record<string, unknown>) => object | null>> = {
+  'data-playbook-inputs': ({ data }) => {
+    const form = parsePlaybookInputs(data);
+    return form && { data: form };
+  },
+  'data-playbook-steps': ({ id, data }) => {
+    const steps = parsePlaybookSteps(data);
+    return steps && { id: playbookPlanId(String(id), steps), data: steps };
+  },
 };
 
 /** Data parts a later chunk replaces in place, found by their `id`: one without an id cannot be read. */
@@ -385,8 +392,8 @@ function parseUiChunk(value: unknown): UiChunk | null {
     if (DATA_PARTS_KEYED_BY_ID.has(type) && typeof value.id !== 'string') return null;
     const parse = PARSED_PAYLOADS[type];
     if (parse) {
-      const data = parse(value.data);
-      return data ? ({ ...value, data } as unknown as UiChunk) : null;
+      const read = parse(value);
+      return read ? ({ ...value, ...read } as unknown as UiChunk) : null;
     }
     return isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
   }

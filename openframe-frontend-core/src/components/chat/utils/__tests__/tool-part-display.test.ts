@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyChunkToMessages, createWireState } from '../../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../../chat-protocol/apply-chunk-to-messages';
 import type { ChatMessage, ChatToolPart } from '../../../../chat-protocol/chat-message';
 import { APPROVAL_CANCELLED, isToolPart } from '../../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../../chat-protocol/message-decoder';

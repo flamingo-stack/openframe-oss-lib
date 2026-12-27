@@ -44,7 +44,7 @@ export function MessageFace({
         variant="round"
         size="xs"
         sizePx={CHAT_MESSAGE_FACE_PX}
-        initialsClassName="text-[9px] text-ods-text-secondary"
+        initialsClassName="text-ods-text-secondary text-badge"
       />
     </span>
   );

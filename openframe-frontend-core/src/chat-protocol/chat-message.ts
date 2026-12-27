@@ -29,7 +29,7 @@ import type {
 } from '../components/chat/types/message.types';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from './playbook';
-import { parsePlaybookInputs, parsePlaybookSteps } from './playbook';
+import { parsePlaybookInputs, parsePlaybookSteps, playbookPlanId } from './playbook';
 import type { ChatProgress } from './progress';
 import { normalizeRecordUris, normalizeSourceId, parseRecordHref } from './record-link';
 import { isRecord } from './wire-narrow';
@@ -826,7 +826,8 @@ const STORED_PART_READERS: { [T in StoredPartType]: StoredPartReader<T> } = {
   },
   'data-playbook-steps': raw => {
     const data = parsePlaybookSteps(raw.data);
-    return data && typeof raw.id === 'string' ? { type: 'data-playbook-steps', id: raw.id, data } : null;
+    if (!data || typeof raw.id !== 'string') return null;
+    return { type: 'data-playbook-steps', id: playbookPlanId(raw.id, data), data };
   },
 };
 

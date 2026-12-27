@@ -6,7 +6,7 @@
  *
  * Server-safe: no React, no browser APIs.
  */
-import type { ChatMessage, ChatPart } from './chat-message';
+import { type ChatMessage, type ChatPart, isToolPart } from './chat-message';
 import type { ChatPlaybookStep, ChatPlaybookStepsPart } from './playbook';
 
 /** A plan and where it is in the thread. */
@@ -35,7 +35,11 @@ export function plansOf(messages: readonly ChatMessage[]): ThreadPlan[] {
 export function standingOf(messages: readonly ChatMessage[], { index, plan }: ThreadPlan): PlaybookRunStanding {
   return messages.slice(index).reduce<PlaybookRunStanding>(
     (standing, { role, metadata }) => {
-      if (role === 'user') return { ...standing, current: metadata?.playbookRun === plan.id };
+      if (role === 'user') {
+        const current = metadata?.playbookRun === plan.id;
+        // Taken up again, it is no longer stopped.
+        return { current, stopped: standing.stopped && !current };
+      }
       return standing.current && metadata?.aborted ? { ...standing, stopped: true } : standing;
     },
     { current: true, stopped: false },
@@ -53,5 +57,54 @@ export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, r
   if (asked <= holder || messages[asked].metadata?.playbookRun === runId) return messages;
   return messages.map((message, index) =>
     index === asked ? { ...message, metadata: { ...message.metadata, playbookRun: runId } } : message,
+  );
+}
+
+const isOfRun = (part: ChatPart, runId: string): boolean =>
+  isPlaybookPlan(part) ? part.id === runId : isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId;
+
+/** The thread with a run's news in message `from` moved to the message that holds its plan. */
+function withNewsMoved(
+  messages: ChatMessage[],
+  holder: number,
+  from: number,
+  news: ChatPlaybookStepsPart,
+): ChatMessage[] {
+  const held = messages[holder].parts.find(
+    (part): part is ChatPlaybookStepsPart => isPlaybookPlan(part) && part.id === news.id,
+  );
+  const calls = messages[from].parts.filter(part => !isPlaybookPlan(part) && isOfRun(part, news.id));
+  const moved = messages.map((message, index) => {
+    if (index === from) return { ...message, parts: message.parts.filter(part => !isOfRun(part, news.id)) };
+    if (index !== holder) return message;
+    return {
+      ...message,
+      parts: [...message.parts.map(part => (part === held ? { ...held, data: news.data } : part)), ...calls],
+    };
+  });
+  const wentOn = JSON.stringify(held?.data.steps) !== JSON.stringify(news.data.steps);
+  return wentOn ? withRunOfLastQuestion(moved, holder, news.id) : moved;
+}
+
+/**
+ * A thread put together from what was stored, with one plan per run. A stored row holds the plan as its own answer left it,
+ * and a page of history knows nothing of the page before it, so a run that went on is there several times: the first one
+ * stands, moved on by the later ones. An answer that held nothing else goes, unless it is still being written (`writingId`).
+ * The same thread is returned when no run is there twice.
+ */
+export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | null = null): ChatMessage[] {
+  const thread = messages.reduce<ChatMessage[]>((read, message) => {
+    const from = read.length;
+    return message.parts.filter(isPlaybookPlan).reduce(
+      (list, plan) => {
+        const holder = read.findIndex(({ parts }) => parts.some(part => isPlaybookPlan(part) && part.id === plan.id));
+        return holder === -1 ? list : withNewsMoved(list, holder, from, plan);
+      },
+      [...read, message],
+    );
+  }, []);
+  if (thread.every((message, index) => message === messages[index])) return messages;
+  return thread.filter(
+    ({ id, parts }, index) => parts.length > 0 || id === writingId || messages[index].parts.length === 0,
   );
 }

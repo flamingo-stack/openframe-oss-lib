@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { applyChunkToMessages, createWireState } from '../apply-chunk';
+import { createWireState } from '../apply-chunk';
+import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import type { ChatMessage } from '../chat-message';
 import { RECORD_CARDS_MAX, recordCardsPart } from '../record-cards';
 import type { UiChunk } from '../ui-chunks';

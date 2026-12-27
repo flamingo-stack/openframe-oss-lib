@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { applyChunkToMessages, createWireState } from '../apply-chunk';
-import type { ChatMessage } from '../chat-message';
-import { currentPlanOf, plansOf, standingOf } from '../playbook-run';
-import type { UiChunk } from '../ui-chunks';
+import { createWireState } from '../apply-chunk';
+import { applyChunkToMessages } from '../apply-chunk-to-messages';
+import { type ChatMessage, parseStoredParts } from '../chat-message';
+import { currentPlanOf, plansOf, standingOf, withOnePlanPerRun } from '../playbook-run';
+import { type UiChunk, readUiChunks } from '../ui-chunks';
 
 const steps = (...states: string[]): UiChunk => ({
   type: 'data-playbook-steps',
@@ -16,6 +17,13 @@ const steps = (...states: string[]): UiChunk => ({
     steps: states.map((state, i) => ({ text: `Step ${i + 1}`, state: state as never })),
   },
 });
+/** What a client reads of one event a server sent. */
+async function chunksOf(event: Record<string, unknown>): Promise<UiChunk[]> {
+  const body = new Response(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`).body;
+  const read: UiChunk[] = [];
+  if (body) for await (const chunk of readUiChunks(body)) read.push(chunk);
+  return read.filter(({ type }) => type === event.type);
+}
 const call = (id: string): UiChunk => ({
   type: 'tool-input-available',
   toolCallId: id,
@@ -94,6 +102,12 @@ describe('a playbook run over several messages', () => {
   const callsIn = ({ parts }: ChatMessage) =>
     parts.flatMap(p => (p.type === 'dynamic-tool' ? [[p.toolCallId, p.toolMetadata?.playbookStep?.step]] : []));
 
+  it('is no longer stopped once a later question takes it up again', () => {
+    const stopped = thread([steps('doing', 'todo')]).map(message => ({ ...message, metadata: { aborted: true } }));
+    const resumed = answer([...stopped, question('u2', 'Go on')], steps('done', 'doing'));
+    expect(standingOf(resumed, plansOf(resumed)[0])).toEqual({ current: true, stopped: false });
+  });
+
   it('files what a run does after an answer with its plan, its approval included', () => {
     const asked = [question('u1', '/disk-cleanup'), ...thread([steps('waiting', 'todo')]), question('u2', 'Yes')];
     const messages = answer(
@@ -139,5 +153,71 @@ describe('a playbook run over several messages', () => {
     const standing = (messages: ChatMessage[]) => standingOf(messages, plansOf(messages)[0]);
     expect(standing([...run, aborted('m2')])).toEqual({ current: true, stopped: true });
     expect(standing([...run, question('u2', 'Other'), aborted('m3')])).toEqual({ current: false, stopped: false });
+  });
+
+  describe("on a server that names each answer's plan on its own", () => {
+    /** The hub's plan, as it streams it and as it stores it: the run is `runId`, the id is the answer's. */
+    const planOf = (answerId: string, ...states: string[]): Record<string, unknown> => ({
+      ...(steps(...states) as unknown as Record<string, unknown>),
+      id: `${answerId}:playbook`,
+    });
+    const stored = (id: string, plan: Record<string, unknown>, text: string): ChatMessage => ({
+      id,
+      role: 'assistant',
+      parts: parseStoredParts([plan, { type: 'text', text }]),
+    });
+    const statesIn = (messages: ChatMessage[]) =>
+      plansOf(messages).map(({ index, plan }) => [index, ...plan.data.steps.map(({ state }) => state)]);
+
+    it('moves the one plan as the run goes on, live', async () => {
+      const asked = [
+        question('u1', '/disk-cleanup'),
+        stored('a1', planOf('a1', 'waiting', 'todo'), 'Which disk?'),
+        question('u2', 'C'),
+      ];
+      const messages = answer(asked, ...(await chunksOf(planOf('a2', 'done', 'doing'))), call('c1'));
+      expect(statesIn(messages)).toEqual([[1, 'done', 'doing']]);
+      expect(callsIn(messages[1])).toEqual([['c1', 1]]);
+    });
+
+    it('reads one plan back from what it stored, and knows which question went on with it', () => {
+      const read = withOnePlanPerRun([
+        question('u1', '/disk-cleanup'),
+        stored('a1', planOf('a1', 'waiting', 'todo'), 'Which disk?'),
+        question('u2', 'C'),
+        stored('a2', planOf('a2', 'done', 'done'), 'Freed 4 GB.'),
+      ]);
+      expect(statesIn(read)).toEqual([[1, 'done', 'done']]);
+      expect(read[3].parts).toMatchObject([{ type: 'text', text: 'Freed 4 GB.' }]);
+      expect(read[2].metadata?.playbookRun).toBe('run-1');
+    });
+
+    it('does not take an answer about something else for the run, though the plan comes with it', async () => {
+      const left = [
+        question('u1', '/disk-cleanup'),
+        stored('a1', planOf('a1', 'doing', 'todo'), 'Measuring.'),
+        question('u2', 'What time is it?'),
+      ];
+      const messages = answer(left, ...(await chunksOf(planOf('a2', 'doing', 'todo'))), call('clock'));
+      expect(statesIn(messages)).toHaveLength(1);
+      expect(currentPlanOf(messages)).toBeUndefined();
+      expect(callsIn(messages[1])).toEqual([]);
+    });
+  });
+
+  it('joins two pages of a history that cut a run, its commands with it', () => {
+    const older = thread([steps('doing', 'todo'), call('a')]);
+    const newer = thread([steps('done', 'doing'), call('b')]).map(message => ({ ...message, id: `n-${message.id}` }));
+    const joined = withOnePlanPerRun([...older, question('u2', 'Go on'), ...newer]);
+    expect(joined).toHaveLength(2);
+    expect(callsIn(joined[0])).toEqual([
+      ['a', 0],
+      ['b', 1],
+    ]);
+  });
+
+  it('leaves a thread with no run twice as it is', () => {
+    const messages = thread([steps('doing', 'todo'), call('a')]);
+    expect(withOnePlanPerRun(messages)).toBe(messages);
   });
 });

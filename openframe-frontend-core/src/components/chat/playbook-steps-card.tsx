@@ -12,66 +12,17 @@
  * step this chat has no tool for is EXPLAINED, never shown as done, and the plan offers the same command in OpenFrame.
  */
 
-import { type ReactNode, useState } from 'react';
-import {
-  type ChatPlaybookStep,
-  type ChatPlaybookStepsPart,
-  PLAYBOOK_SETTLED_STATES,
-  type PlaybookStepState,
-} from '../../chat-protocol/playbook';
+import type { ReactNode } from 'react';
+import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
 import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
 import { OPENFRAME_APP_SCHEME } from '../../utils/openframe-app-link';
 import { platformDisplayNames } from '../../utils/platform-identity';
-import {
-  CheckIcon,
-  Chevron02RightIcon,
-  ClockIcon,
-  MinusCircleIcon,
-  StopCircleIcon,
-  XmarkCircleIcon,
-} from '../icons-v2-generated';
 import { Button } from '../ui/button';
-import { ActivityRail } from './activity-rail';
-import { useCollapsible } from './hooks/use-collapsible';
+import { PlaybookStepRow } from './playbook-step-row';
+import { drawnStateOf, isBehind } from './playbook-step-state';
 import type { PlaybookRunLiveness } from './types/message.types';
-
-/** A step as it is drawn: its own state, `approval` while an action in it waits for an OK, or `unfinished` for one the run
- *  left without a word. */
-type DrawnState = PlaybookStepState | 'approval' | 'unfinished';
-
-/** What a state says in words (never colour alone). A step to do and one done are said by their mark's name alone. */
-const STEP_WORDS: Partial<Record<DrawnState, { label: string; className: string }>> = {
-  waiting: { label: 'Waits for an answer', className: 'text-ods-warning' },
-  approval: { label: 'Waits for approval', className: 'text-ods-warning' },
-  explained: { label: 'Explained, not done here', className: '' },
-  stopped: { label: 'Stopped', className: '' },
-  failed: { label: 'Failed', className: 'text-ods-error' },
-  unfinished: { label: 'Not finished', className: '' },
-};
-
-const RING = 'h-3.5 w-3.5 rounded-full border-2';
-const STEP_MARK: Record<DrawnState, ReactNode> = {
-  todo: <span role="img" aria-label="To do" className="h-3 w-3 rounded-full border border-ods-text-secondary" />,
-  doing: (
-    <span
-      role="img"
-      aria-label="Working on it"
-      className={cn(
-        RING,
-        'animate-spin border-ods-flamingo-cyan border-r-transparent motion-reduce:animate-none motion-reduce:border-r-ods-flamingo-cyan',
-      )}
-    />
-  ),
-  waiting: <ClockIcon size={16} className="text-ods-warning" aria-hidden />,
-  approval: <ClockIcon size={16} className="text-ods-warning" aria-hidden />,
-  done: <CheckIcon role="img" aria-label="Done" size={16} className="text-ods-success" />,
-  explained: <MinusCircleIcon size={16} aria-hidden />,
-  stopped: <StopCircleIcon size={16} aria-hidden />,
-  failed: <XmarkCircleIcon size={16} className="text-ods-error" aria-hidden />,
-  unfinished: <MinusCircleIcon size={16} aria-hidden />,
-};
 
 /** The addresses that open OpenFrame: its site and its product app (the app's own scheme is checked apart). */
 const OPENFRAME_ADDRESSES: ReadonlySet<string> = new Set(['openframe', 'openframe-dashboard']);
@@ -83,8 +34,6 @@ function openLabelOf(openUrl: string): string {
     openUrl.startsWith(`${OPENFRAME_APP_SCHEME}:`) || OPENFRAME_ADDRESSES.has(platformOfUrl(openUrl) ?? '');
   return opensOpenFrame ? `Open it in ${platformDisplayNames.openframe}` : 'Open it';
 }
-
-const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
 
 /** The step the run is on, from 1: the one working or waiting, else where it was stopped, else the first still to come, else the
  *  last. */
@@ -107,13 +56,9 @@ function progressOf(steps: readonly ChatPlaybookStep[], liveness: PlaybookRunLiv
   return failed === 0 ? 'Finished' : `Finished, ${failed} of ${steps.length} failed`;
 }
 
-function drawnStateOf(step: ChatPlaybookStep, liveness: PlaybookRunLiveness, awaitsApproval: boolean): DrawnState {
-  if (awaitsApproval && !isBehind(step)) return 'approval';
-  if (step.state !== 'doing' || liveness === 'running') return step.state;
-  return liveness === 'stopped' ? 'stopped' : 'unfinished';
-}
-
 export interface PlaybookStepsCardProps {
+  /** The plan's id: what the thread finds it by. */
+  id?: string;
   data: ChatPlaybookStepsPart['data'];
   /** Absent: the steps say all there is. */
   liveness?: PlaybookRunLiveness;
@@ -127,6 +72,7 @@ export interface PlaybookStepsCardProps {
 }
 
 export function PlaybookStepsCard({
+  id,
   data,
   liveness = 'running',
   renderStep,
@@ -138,7 +84,7 @@ export function PlaybookStepsCard({
   return (
     <section
       aria-label={title}
-      data-playbook-run={data.runId}
+      data-playbook-run={id}
       className={cn('grid w-full min-w-0 grid-cols-1 gap-[var(--spacing-system-xxs)]', className)}
     >
       <div className="flex min-w-0 items-baseline justify-between gap-[var(--spacing-system-sf)]">
@@ -171,90 +117,5 @@ export function PlaybookStepsCard({
         </div>
       )}
     </section>
-  );
-}
-
-/** The states a step stands open in: at work, or ended in a way the reader has to look at. */
-const OPEN_STATES: ReadonlySet<DrawnState> = new Set([
-  'doing',
-  'waiting',
-  'approval',
-  'stopped',
-  'failed',
-  'unfinished',
-]);
-
-interface PlaybookStepRowProps {
-  number: number;
-  text: string;
-  state: DrawnState;
-  failed: number;
-  children?: ReactNode;
-}
-
-function PlaybookStepRow({ number, text, state, failed, children }: PlaybookStepRowProps) {
-  // Null until the reader opens or closes it: then it is theirs.
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const opens = children !== undefined && children !== null && children !== false;
-  const expanded = opens && (chosen ?? OPEN_STATES.has(state));
-  const { innerRef, containerStyle } = useCollapsible({ expanded });
-  const active = state === 'doing' || state === 'waiting' || state === 'approval';
-  const words = STEP_WORDS[state];
-  const line = (
-    <>
-      <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">{STEP_MARK[state]}</span>
-      <span className="min-w-0 break-words">
-        <span aria-hidden="true" className="tabular-nums">
-          {number}.{' '}
-        </span>
-        <span className={cn(active && 'font-bold text-ods-text-primary')}>{text}</span>
-        {words && (
-          <>
-            <span aria-hidden="true"> · </span>
-            <span className={words.className}>{words.label}</span>
-          </>
-        )}
-        {failed > 0 && state !== 'failed' && (
-          <>
-            <span aria-hidden="true"> · </span>
-            <span className="text-ods-error">{failed} failed</span>
-          </>
-        )}
-      </span>
-      {opens && (
-        <span className="flex h-[1lh] shrink-0 items-center">
-          <Chevron02RightIcon
-            size={16}
-            className={cn('transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-90')}
-          />
-        </span>
-      )}
-    </>
-  );
-  return (
-    <li aria-current={active ? 'step' : undefined} className="min-w-0">
-      {opens ? (
-        <Button
-          variant="row"
-          data-tone="inline"
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setChosen(!expanded)}
-        >
-          {line}
-        </Button>
-      ) : (
-        <div className="flex min-w-0 items-start gap-[var(--spacing-system-xs)] py-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6">
-          {line}
-        </div>
-      )}
-      {opens && (
-        <div style={containerStyle} inert={!expanded}>
-          <div ref={innerRef}>
-            <ActivityRail>{children}</ActivityRail>
-          </div>
-        </div>
-      )}
-    </li>
   );
 }

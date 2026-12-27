@@ -5,14 +5,14 @@ import { type RefObject, useEffect, useState } from 'react';
 import type { ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
 import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { cn } from '../../utils/cn';
-import { ClockIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { LIVE_PULSE_CLASS } from '../ui/skeleton-surface';
+import { STEP_MARK, STEP_WORDS, drawnStateOf } from './playbook-step-state';
 import { currentStepNumber } from './playbook-steps-card';
 
 /** The step at work, where the thread draws it. */
-const stepElement = (thread: HTMLElement | null, runId: string) =>
-  thread?.querySelector<HTMLElement>(`[data-playbook-run="${CSS.escape(runId)}"] [aria-current="step"]`);
+const stepElement = (thread: HTMLElement | null, planId: string) =>
+  thread?.querySelector<HTMLElement>(`[data-playbook-run="${CSS.escape(planId)}"] [aria-current="step"]`);
 
 /**
  * The step at work, in one line under the thread, while its plan is out of sight: the reader never scrolls to learn where
@@ -53,6 +53,8 @@ export function PlaybookPinnedStep({
   }, [plan.id, number, scrollRef]);
 
   if (!step || !outOfSight) return null;
+  const state = drawnStateOf(step, 'running', awaitsApproval);
+  const words = STEP_WORDS[state];
   return (
     <div className={cn('border-t border-ods-border py-[var(--spacing-system-xxs)]', className)}>
       <Button
@@ -66,15 +68,15 @@ export function PlaybookPinnedStep({
         }}
       >
         <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center" aria-hidden>
-          {step.state === 'waiting' || awaitsApproval ? (
-            <ClockIcon size={16} className="text-ods-warning" />
-          ) : (
+          {state === 'doing' ? (
             <span className={cn('h-2 w-2 rounded-full bg-ods-flamingo-cyan', LIVE_PULSE_CLASS)} />
+          ) : (
+            STEP_MARK[state]
           )}
         </span>
         <span className="min-w-0 flex-1 truncate">
           Step {number} of {steps.length} · {step.text}
-          {awaitsApproval && ' · Waits for approval'}
+          {words && ` · ${words.label}`}
         </span>
         <span className="shrink-0 font-bold text-ods-text-primary">Show</span>
       </Button>

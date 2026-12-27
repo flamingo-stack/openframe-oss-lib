@@ -9,6 +9,7 @@ export * from './chat-message';
 export * from './applied-rules';
 export * from './ui-chunks';
 export * from './apply-chunk';
+export * from './apply-chunk-to-messages';
 export * from './ui-writer';
 export * from './citations';
 // Approvals a server reads: the parts a turn left asking, and the answers a request carries.

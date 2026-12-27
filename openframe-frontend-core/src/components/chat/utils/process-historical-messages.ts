@@ -12,7 +12,8 @@
  */
 
 import { appliedRulesOf } from '../../../chat-protocol/applied-rules';
-import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../chat-protocol/apply-chunk-to-messages';
 import {
   isSourcePart,
   type ChatEmailEnvelope,

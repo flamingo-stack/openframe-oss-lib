@@ -162,6 +162,68 @@ function mockFetchResponses(responses: Array<Array<string | Uint8Array> | { stat
   return requests;
 }
 
+describe('an approval a playbook run asks for after a later question', () => {
+  /** The hub's plan: one card per answer, the run named inside it. */
+  const plan = (answerId: string, first: string, second: string): UiChunk => ({
+    type: 'data-playbook-steps',
+    id: `${answerId}:playbook`,
+    data: {
+      ref: 'close',
+      title: 'Close the ticket',
+      runId: 'run-1',
+      playbookId: 'p',
+      version: 1,
+      steps: [
+        { text: 'Ask why', state: first as 'done' },
+        { text: 'Close it', state: second as 'todo' },
+      ],
+    },
+  });
+  const CARD: UiChunk[] = [
+    { type: 'tool-input-available', toolCallId: 'c1', toolName: 'close', input: {}, dynamic: true, title: 'Close' },
+    { type: 'tool-approval-request', approvalId: 'c1', toolCallId: 'c1' },
+  ];
+  const says = (id: string, text: string): UiChunk[] => [
+    { type: 'text-start', id },
+    { type: 'text-delta', id, delta: text },
+    { type: 'text-end', id },
+  ];
+  const FINISH: UiChunk = { type: 'finish', finishReason: 'stop' };
+
+  it.each([
+    ['in the answer that asked for it', says('t2', 'Closing it now.'), 'Closing it now.Ticket closed.'],
+    ['in an answer of its own when that one said nothing else', [], 'Ticket closed.'],
+  ])('is answered under that question: %s', async (_where, words, answerText) => {
+    let now = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+    mockFetchResponses([
+      onUiWire([{ type: 'start', messageId: 'a1' }, plan('a1', 'waiting', 'todo'), ...says('t1', 'Why?'), FINISH]),
+      onUiWire([{ type: 'start', messageId: 'a2' }, plan('a2', 'done', 'doing'), ...words, ...CARD, FINISH]),
+      onUiWire([
+        { type: 'start' },
+        { type: 'tool-output-available', toolCallId: 'c1', output: {} },
+        ...says('t3', 'Ticket closed.'),
+        FINISH,
+      ]),
+    ]);
+    const { result } = renderAdapter();
+    for (const text of ['/close', 'It is solved']) {
+      await act(async () => {
+        await result.current.sendMessage(text);
+      });
+    }
+    await act(async () => {
+      await result.current.actions.approve?.('c1');
+    });
+
+    const { messages } = result.current;
+    expect(messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(messages[1].parts.map(({ type }) => type)).toEqual(['data-playbook-steps', 'text', 'dynamic-tool']);
+    expect(messages[1].parts[2]).toMatchObject({ state: 'output-available' });
+    expect(messages[3].parts.flatMap(part => (part.type === 'text' ? [part.text] : [])).join('')).toBe(answerText);
+  });
+});
+
 describe('a live message shows the sources of the stream that drew it', () => {
   let turnNumber = 0;
   const turn = (name: string | null, text: string, extra: UiChunk[] = []) => {

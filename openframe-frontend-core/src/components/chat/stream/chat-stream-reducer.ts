@@ -34,7 +34,8 @@
  * `ChatMessageActions` at render time.
  */
 
-import { applyChunkToMessages, createWireState, messageHoldingChunk } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages, messageHoldingChunk } from '../../../chat-protocol/apply-chunk-to-messages';
 import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import {
   isSourcePart,
@@ -48,6 +49,7 @@ import {
   openFrameMessageContentKey,
   openFrameRowContentKey,
 } from '../../../chat-protocol/openframe-message-attachments';
+import { withOnePlanPerRun } from '../../../chat-protocol/playbook-run';
 import {
   approvalStatusOfResponse,
   isOwnRowGrant,
@@ -1317,7 +1319,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
 
   function initializeWithState(nextMessages: ChatMessage[] | null, extras?: InitializeExtras): void {
     if (nextMessages !== null) {
-      messages = nextMessages;
+      messages = withOnePlanPerRun(nextMessages, wire.messageId);
       // A new history: its trailing prompt has not been replayed yet. A parked flag (below) restores an evicted one.
       trailingReplayMatched = false;
     }
@@ -1357,11 +1359,11 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     initializeWithState,
 
     setMessages(next) {
-      messages = next;
+      messages = withOnePlanPerRun(next, wire.messageId);
       invalidate();
     },
     prependMessages(older) {
-      messages = [...older, ...messages];
+      messages = withOnePlanPerRun([...older, ...messages], wire.messageId);
       invalidate();
     },
     pushOptimisticSend(text, hidden, attachments, playbookCommand) {

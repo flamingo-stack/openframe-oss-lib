@@ -62,6 +62,20 @@ function isAbort(err: unknown, ctrl: AbortController): boolean {
   return (err as { name?: string } | null)?.name === 'AbortError' || ctrl.signal.aborted;
 }
 
+/**
+ * The message the answer to a card goes on in: the card's own. A card a playbook run asked for is with the run's plan, which
+ * can be above later questions, so its answer goes on in the thread's last answer, or in a new one (null) under a question
+ * that has none.
+ */
+function continuedMessageOf(
+  messages: readonly ChatMessage[],
+  card: { message: ChatMessage; parts: readonly ChatToolPart[] },
+): ChatMessage | null {
+  if (!card.parts.some(part => part.toolMetadata?.playbookStep)) return card.message;
+  const last = messages[messages.length - 1];
+  return last?.role === 'assistant' ? last : null;
+}
+
 export interface StreamTurnSend extends UnifiedSendMessageOptions {
   /** Narrows retrieval to one record: a card's "Discuss". */
   commandOverride?: WireCommandOverride;
@@ -238,7 +252,8 @@ export function useStreamTurns({
           ],
         });
       }
-      store.mutate(key, r => r.continueMessage(message.id));
+      const continued = continuedMessageOf(store.snapshotOf(key).messages, card);
+      store.mutate(key, r => (continued ? r.continueMessage(continued.id) : r.beginSseSend({ text: '' })));
 
       const ctrl = new AbortController();
       openStream(ctrl);

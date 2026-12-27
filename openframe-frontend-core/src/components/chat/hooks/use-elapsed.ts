@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { formatElapsed } from '../utils/activity-time';
+import { formatElapsed } from '../../../utils/format';
 
 /**
  * The seconds a running row has been at it, ticking; the whole time once it ended. Null until it is worth saying. It is

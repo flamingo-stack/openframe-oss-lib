@@ -10,6 +10,7 @@ export function PlaybookPartView({ part, index, view }: PartViewProps<'data-play
   const ranIn = (step: number): number[] => steps?.get(step) ?? [];
   return (
     <PlaybookStepsCard
+      id={part.id}
       data={part.data}
       liveness={liveness}
       renderStep={step => steps?.get(step)?.map(view.renderPart)}

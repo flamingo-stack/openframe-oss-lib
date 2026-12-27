@@ -5,7 +5,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CHAT_WIRE, readChatWire } from '../__fixtures__/hub-contracts';
-import { applyChunk, applyChunkToMessages, createWireState } from '../apply-chunk';
+import { applyChunk, createWireState } from '../apply-chunk';
+import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import {
   approvalStatusOf,
   isSourcePart,
