@@ -32,6 +32,7 @@ import type { MdRenderProps } from '../ui/markdown/base-components';
 import { SimpleMarkdownRenderer } from '../ui/markdown/simple-markdown-renderer';
 import { SquareAvatar } from '../ui/square-avatar';
 import { StatusBadge } from '../ui/status-badge';
+import { ActivityRow } from './activity-row';
 import { AppliedRulesNote } from './applied-rules-note';
 import { ApprovalBatchMessage } from './approval-batch-message';
 import { AskDisplay } from './ask-display';
@@ -69,6 +70,7 @@ import { TicketEventMessage } from './ticket-event-message';
 import { ToolExecutionDisplay } from './tool-execution-display';
 import type { ChatMessageEnhancedProps } from './types';
 import type { ChatApprovalOptions, ChatMessageActions } from './types/message.types';
+import { activityLayoutOf, failedCallsOf, foldLabelOf } from './utils/activity-layout';
 import { chatFilePartMarkdown } from './utils/chat-attachment-markdown';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';
 import { commandWithoutRecord } from './utils/command-record';
@@ -213,6 +215,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       resolveAttachmentPreview,
       openframeTicketFiles,
       playbookCommand,
+      playbookLiveness,
       ...props
     },
     ref,
@@ -243,6 +246,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
 
     const askRuns = useMemo(() => groupAskRuns(bodyParts), [bodyParts]);
     const batches = useMemo(() => groupBatches(bodyParts), [bodyParts]);
+    const layout = useMemo(() => activityLayoutOf(bodyParts, !!isTyping), [bodyParts, isTyping]);
 
     // Records the body links (`[name](record://type/id)`) are drawn inline, so they are left off the chip strip below.
     const inlineRecordIds = useMemo(() => new Set(recordLinksInParts(bodyParts).map(record => record.id)), [bodyParts]);
@@ -522,6 +526,169 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
       );
     }
 
+    /** One part where it belongs: in the body, in its step, or in a fold. */
+    const renderPart = (part: ChatPart, index: number): ReactNode => {
+      // The engine's streaming path (atomic-block memoization +
+      // fence tail-completion + aria-live) applies ONLY to the
+      // actively streaming part: the last part of a message that
+      // is still typing. On completion `isTyping` flips false and
+      // the engine does one authoritative whole-document parse.
+      const partIsStreaming = index === bodyParts.length - 1 && !!isTyping;
+      switch (part.type) {
+        case 'text': {
+          // An email draws as one card, its envelope over its whole body, whatever the body holds.
+          if (email) {
+            if (index !== firstTextIndex) return null;
+            return <EmailMessageCard key={index} email={email} body={emailBody} self={isUser} />;
+          }
+          // Whitespace between two cards draws nothing, not an empty block with its gap.
+          if (part.text.trim() === '') return null;
+          // The layout of Claude and ChatGPT: what the USER said is a
+          // bubble on the right; what anyone else says is plain text
+          // across the thread's full width, with no bubble. Nothing
+          // takes a column, so every line gets the whole width (the
+          // speaker's face is the short line above).
+          if (isUser) {
+            return (
+              <div key={index} className={CHAT_MESSAGE_USER_ROW_CLASS}>
+                <div className={CHAT_MESSAGE_USER_BUBBLE_CLASS}>
+                  {renderTextBody(part.text, partIsStreaming)}
+                  {index === lastTextIndex && files.length > 0 && (
+                    <ChatFileParts files={files} componentOverrides={cardComponentOverrides} />
+                  )}
+                </div>
+              </div>
+            );
+          }
+          const answer = textWithCitationChips(part, numbers);
+          return (
+            <div key={index} className={cn(CHAT_MESSAGE_TEXT_CLASS, 'text-ods-text-primary')}>
+              {renderTextBody(answer, partIsStreaming)}
+              {index === lastTextIndex && files.length > 0 && (
+                <ChatFileParts files={files} componentOverrides={cardComponentOverrides} />
+              )}
+            </div>
+          );
+        }
+        case 'data-email':
+          // Drawn with the body, in the text part's place.
+          return null;
+        case 'file':
+          // In the bubble of the text beside it. A message of attachments alone has a bubble of its own.
+          if (lastTextIndex !== -1 || part !== files[0]) return null;
+          return (
+            <div key={index} className={CHAT_MESSAGE_USER_ROW_CLASS}>
+              <div className={CHAT_MESSAGE_USER_BUBBLE_CLASS}>
+                <ChatFileParts files={files} componentOverrides={cardComponentOverrides} />
+              </div>
+            </div>
+          );
+        case 'data-ask': {
+          // Only the run's head draws: the tail parts are pages of the card already drawn above them.
+          const run = askRuns.get(index);
+          if (!run) return null;
+          return <AskDisplay key={index} cards={run} onSelect={actions?.selectAsk} />;
+        }
+        case 'data-suggestions':
+          return <SuggestionsDisplay key={index} data={part.data} onPick={actions?.pickSuggestion} />;
+        case 'data-applied-rules':
+          return <AppliedRulesNote key={index} messageId={part.data.messageId} rules={part.data.rules} />;
+        case 'data-playbook-inputs':
+          return <PlaybookInputsCard key={index} data={part.data} onStart={actions?.continuePlaybook} />;
+        case 'data-playbook-steps': {
+          const steps = layout.steps.get(index);
+          return (
+            <PlaybookStepsCard
+              key={part.id}
+              data={part.data}
+              liveness={playbookLiveness}
+              renderStep={step => steps?.get(step)?.map(place => renderPart(bodyParts[place], place))}
+              failedCalls={step => failedCallsOf(bodyParts, steps?.get(step) ?? [])}
+            />
+          );
+        }
+        case 'dynamic-tool': {
+          // ONE approval card: a run of parts with one `batchId`, or a single gated part as a batch of one.
+          const batched = approvalBatchIdOf(part) !== undefined;
+          const approvalRows = batched ? batches.get(index) : approvalStatusOf(part) ? [part] : undefined;
+          if (batched && !approvalRows) return null;
+          if (!approvalRows && failedBeforeRunning(part) && part.state === 'output-error') {
+            return <ErrorMessageDisplay key={index} title={part.errorText} />;
+          }
+          if (!approvalRows) {
+            return (
+              <ToolExecutionDisplay
+                key={index}
+                message={toolExecutionDataOf(part)}
+                assistantType={assistantType}
+                variant={approvalVariant}
+              />
+            );
+          }
+          if (approvalRows.some(row => waitsOnAnotherTier(row, displayApprovalTypes))) return null;
+          const view = approvalBatchViewOf(approvalRows);
+          return (
+            <ApprovalBatchMessage
+              key={index}
+              data={view.data}
+              status={view.status}
+              answerPending={view.answerPending}
+              resolvedByName={view.resolvedByName}
+              approvedRuleScope={view.approvedRuleScope}
+              {...approvalHandlers(actions, view.data.approvalRequestId)}
+              assistantType={assistantType}
+              variant={approvalVariant}
+            />
+          );
+        }
+        case 'data-escalation-offer':
+          return (
+            <EscalationOfferMessage
+              key={index}
+              data={{ offerId: part.id, text: part.data.text ?? '', origin: part.data.origin }}
+              status={part.data.status}
+              resolvedByName={part.data.resolvedByName}
+              onApprove={bound(actions?.approveEscalation, part.id)}
+              onReject={bound(actions?.rejectEscalation, part.id)}
+            />
+          );
+        case 'data-ticket-escalated':
+          return <TicketEscalatedMessage key={index} data={part.data} timestamp={timestamp} />;
+        case 'data-ticket-event':
+          // The card's own event time; the bubble timestamp is the
+          // turn's FIRST row and lags every later lifecycle event.
+          return (
+            <TicketEventMessage
+              key={index}
+              data={part.data}
+              timestamp={part.data.occurredAt ? new Date(part.data.occurredAt) : timestamp}
+            />
+          );
+        case 'data-error':
+          return <ErrorMessageDisplay key={index} title={part.data.title} details={part.data.details} />;
+        case 'data-context-compaction':
+          return <ContextCompactionDisplay key={index} status={part.data.status} />;
+        case 'reasoning':
+          // How the assistant reasons is the operator's to read, never the end client's.
+          if (approvalVariant === 'client') return null;
+          return <ThinkingDisplay key={index} text={part.text} isStreaming={partIsStreaming} />;
+        case 'data-record-cards': {
+          // A record-cards part, drawn where it sits: between the text around the call.
+          const cards = recordCards.get(index);
+          if (!cards) return null;
+          return (
+            <div key={index} className={CHAT_MESSAGE_SEGMENTS_CLASS} data-testid="chat-record-cards">
+              {cards.map(card => (
+                <div key={`r-${card.key}`}>{card.node}</div>
+              ))}
+            </div>
+          );
+        }
+        default:
+          return null;
+      }
+    };
+
     return (
       <MessageCitationsProvider value={citations}>
         <div ref={ref} className={cn('relative', CHAT_MESSAGE_ROW_PADDING_CLASS, className)} {...props}>
@@ -571,153 +738,18 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                   />
                 ))}
                 {bodyParts.map((part, index) => {
-                  // The engine's streaming path (atomic-block memoization +
-                  // fence tail-completion + aria-live) applies ONLY to the
-                  // actively streaming part: the last part of a message that
-                  // is still typing. On completion `isTyping` flips false and
-                  // the engine does one authoritative whole-document parse.
-                  const partIsStreaming = index === bodyParts.length - 1 && !!isTyping;
-                  switch (part.type) {
-                    case 'text': {
-                      // An email draws as one card, its envelope over its whole body, whatever the body holds.
-                      if (email) {
-                        if (index !== firstTextIndex) return null;
-                        return <EmailMessageCard key={index} email={email} body={emailBody} self={isUser} />;
-                      }
-                      // Whitespace between two cards draws nothing, not an empty block with its gap.
-                      if (part.text.trim() === '') return null;
-                      // The layout of Claude and ChatGPT: what the USER said is a
-                      // bubble on the right; what anyone else says is plain text
-                      // across the thread's full width, with no bubble. Nothing
-                      // takes a column, so every line gets the whole width (the
-                      // speaker's face is the short line above).
-                      if (isUser) {
-                        return (
-                          <div key={index} className={CHAT_MESSAGE_USER_ROW_CLASS}>
-                            <div className={CHAT_MESSAGE_USER_BUBBLE_CLASS}>
-                              {renderTextBody(part.text, partIsStreaming)}
-                              {index === lastTextIndex && files.length > 0 && (
-                                <ChatFileParts files={files} componentOverrides={cardComponentOverrides} />
-                              )}
-                            </div>
-                          </div>
-                        );
-                      }
-                      const answer = textWithCitationChips(part, numbers);
-                      return (
-                        <div key={index} className={cn(CHAT_MESSAGE_TEXT_CLASS, 'text-ods-text-primary')}>
-                          {renderTextBody(answer, partIsStreaming)}
-                          {index === lastTextIndex && files.length > 0 && (
-                            <ChatFileParts files={files} componentOverrides={cardComponentOverrides} />
-                          )}
-                        </div>
-                      );
-                    }
-                    case 'data-email':
-                      // Drawn with the body, in the text part's place.
-                      return null;
-                    case 'file':
-                      // In the bubble of the text beside it. A message of attachments alone has a bubble of its own.
-                      if (lastTextIndex !== -1 || part !== files[0]) return null;
-                      return (
-                        <div key={index} className={CHAT_MESSAGE_USER_ROW_CLASS}>
-                          <div className={CHAT_MESSAGE_USER_BUBBLE_CLASS}>
-                            <ChatFileParts files={files} componentOverrides={cardComponentOverrides} />
-                          </div>
-                        </div>
-                      );
-                    case 'data-ask': {
-                      // Only the run's head draws: the tail parts are pages of the card already drawn above them.
-                      const run = askRuns.get(index);
-                      if (!run) return null;
-                      return <AskDisplay key={index} cards={run} onSelect={actions?.selectAsk} />;
-                    }
-                    case 'data-suggestions':
-                      return <SuggestionsDisplay key={index} data={part.data} onPick={actions?.pickSuggestion} />;
-                    case 'data-applied-rules':
-                      return <AppliedRulesNote key={index} messageId={part.data.messageId} rules={part.data.rules} />;
-                    case 'data-playbook-inputs':
-                      return <PlaybookInputsCard key={index} data={part.data} onStart={actions?.continuePlaybook} />;
-                    case 'data-playbook-steps':
-                      return <PlaybookStepsCard key={part.id} data={part.data} />;
-                    case 'dynamic-tool': {
-                      // ONE approval card: a run of parts with one `batchId`, or a single gated part as a batch of one.
-                      const batched = approvalBatchIdOf(part) !== undefined;
-                      const approvalRows = batched ? batches.get(index) : approvalStatusOf(part) ? [part] : undefined;
-                      if (batched && !approvalRows) return null;
-                      if (!approvalRows && failedBeforeRunning(part) && part.state === 'output-error') {
-                        return <ErrorMessageDisplay key={index} title={part.errorText} />;
-                      }
-                      if (!approvalRows) {
-                        return (
-                          <ToolExecutionDisplay
-                            key={index}
-                            message={toolExecutionDataOf(part)}
-                            assistantType={assistantType}
-                            variant={approvalVariant}
-                          />
-                        );
-                      }
-                      if (approvalRows.some(row => waitsOnAnotherTier(row, displayApprovalTypes))) return null;
-                      const view = approvalBatchViewOf(approvalRows);
-                      return (
-                        <ApprovalBatchMessage
-                          key={index}
-                          data={view.data}
-                          status={view.status}
-                          answerPending={view.answerPending}
-                          resolvedByName={view.resolvedByName}
-                          approvedRuleScope={view.approvedRuleScope}
-                          {...approvalHandlers(actions, view.data.approvalRequestId)}
-                          assistantType={assistantType}
-                          variant={approvalVariant}
-                        />
-                      );
-                    }
-                    case 'data-escalation-offer':
-                      return (
-                        <EscalationOfferMessage
-                          key={index}
-                          data={{ offerId: part.id, text: part.data.text ?? '', origin: part.data.origin }}
-                          status={part.data.status}
-                          resolvedByName={part.data.resolvedByName}
-                          onApprove={bound(actions?.approveEscalation, part.id)}
-                          onReject={bound(actions?.rejectEscalation, part.id)}
-                        />
-                      );
-                    case 'data-ticket-escalated':
-                      return <TicketEscalatedMessage key={index} data={part.data} timestamp={timestamp} />;
-                    case 'data-ticket-event':
-                      // The card's own event time; the bubble timestamp is the
-                      // turn's FIRST row and lags every later lifecycle event.
-                      return (
-                        <TicketEventMessage
-                          key={index}
-                          data={part.data}
-                          timestamp={part.data.occurredAt ? new Date(part.data.occurredAt) : timestamp}
-                        />
-                      );
-                    case 'data-error':
-                      return <ErrorMessageDisplay key={index} title={part.data.title} details={part.data.details} />;
-                    case 'data-context-compaction':
-                      return <ContextCompactionDisplay key={index} status={part.data.status} />;
-                    case 'reasoning':
-                      return <ThinkingDisplay key={index} text={part.text} isStreaming={partIsStreaming} />;
-                    case 'data-record-cards': {
-                      // A record-cards part, drawn where it sits: between the text around the call.
-                      const cards = recordCards.get(index);
-                      if (!cards) return null;
-                      return (
-                        <div key={index} className={CHAT_MESSAGE_SEGMENTS_CLASS} data-testid="chat-record-cards">
-                          {cards.map(card => (
-                            <div key={`r-${card.key}`}>{card.node}</div>
-                          ))}
-                        </div>
-                      );
-                    }
-                    default:
-                      return null;
-                  }
+                  if (layout.placed.has(index)) return null;
+                  const fold = layout.folds.get(index);
+                  if (!fold) return renderPart(part, index);
+                  return (
+                    <ActivityRow
+                      key={`fold-${index}`}
+                      label={foldLabelOf(fold)}
+                      note={fold.failed > 0 ? `${fold.failed} failed` : undefined}
+                    >
+                      {fold.indexes.map(place => renderPart(bodyParts[place], place))}
+                    </ActivityRow>
+                  );
                 })}
                 {interruptedNotice && <p className="text-ods-text-secondary text-h6">{interruptedNotice}</p>}
               </div>
@@ -777,6 +809,7 @@ const MemoizedChatMessageEnhanced = memo(ChatMessageEnhanced, (prevProps, nextPr
     prevProps.assistantType === nextProps.assistantType &&
     prevProps.approvalVariant === nextProps.approvalVariant &&
     prevProps.playbookCommand === nextProps.playbookCommand &&
+    prevProps.playbookLiveness === nextProps.playbookLiveness &&
     prevProps.authorType === nextProps.authorType &&
     prevProps.selfAuthorType === nextProps.selfAuthorType &&
     prevProps.nameEveryTurn === nextProps.nameEveryTurn &&

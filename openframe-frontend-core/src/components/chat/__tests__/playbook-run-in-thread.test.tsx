@@ -1,0 +1,124 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ChatMessage, ChatPart } from '../../../chat-protocol/chat-message';
+import type { PlaybookStepState } from '../../../chat-protocol/playbook';
+import { ChatMessageList } from '../chat-message-list';
+
+/** What the pinned line watches: told by the test whether the step is on screen. */
+let sight: ((visible: boolean) => void) | null = null;
+class SightObserver {
+  constructor(private readonly tell: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+  observe(target: Element) {
+    if (target.getAttribute('aria-current') === 'step') sight = visible => this.tell([{ isIntersecting: visible }]);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+class QuietObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+const scrolledTo = vi.fn();
+beforeEach(() => {
+  sight = null;
+  vi.stubGlobal('IntersectionObserver', SightObserver);
+  vi.stubGlobal('ResizeObserver', QuietObserver);
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
+  Element.prototype.scrollIntoView = scrolledTo;
+  scrolledTo.mockReset();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const plan = (...states: PlaybookStepState[]): ChatPart => ({
+  type: 'data-playbook-steps',
+  id: 'run-1',
+  data: {
+    ref: '/disk-cleanup',
+    title: 'Clean up a disk',
+    summary: 'Frees space without touching documents.',
+    runId: 'run-1',
+    playbookId: 'p',
+    version: 1,
+    steps: states.map((state, i) => ({ text: ['Measure', 'Clean', 'Check'][i], state })),
+  },
+});
+const call = (id: string, step: number, over: object = {}): ChatPart =>
+  ({
+    type: 'dynamic-tool',
+    toolName: 'run',
+    toolCallId: id,
+    title: id,
+    state: 'output-available',
+    input: { command: `cmd ${id}` },
+    output: 'ok',
+    toolMetadata: { integratedToolType: 'FLEET', playbookStep: { runId: 'run-1', step } },
+    ...over,
+  }) as ChatPart;
+const message = (id: string, parts: ChatPart[], metadata: ChatMessage['metadata'] = {}): ChatMessage => ({
+  id,
+  role: 'assistant',
+  metadata,
+  parts,
+});
+const show = (messages: ChatMessage[], props: object = {}) =>
+  render(<ChatMessageList messages={messages} assistantType="mingo" {...props} />);
+const steps = () => screen.getAllByRole('listitem');
+
+describe('a playbook run in the thread', () => {
+  it('shows each command under its step: the step at work is open, a finished one folds and still says what failed', () => {
+    const failed = { state: 'output-error', errorText: 'no', output: undefined };
+    show([message('m1', [plan('done', 'doing', 'todo'), call('df', 0, failed), call('rm', 1)])], { isTyping: true });
+    const [measure, clean, check] = steps();
+    const fold = within(measure).getByRole('button', { name: /Measure/ });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(fold).toHaveTextContent('1 failed');
+    expect(within(clean).getByRole('button', { name: /Clean/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(clean).getByText('rm')).toBeInTheDocument();
+    expect(within(check).queryByRole('button')).toBeNull();
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('keeps a step as the reader left it once the run moves on', () => {
+    const parts = (...states: PlaybookStepState[]) => [message('m1', [plan(...states), call('df', 0), call('rm', 1)])];
+    const { rerender } = show(parts('doing', 'todo'), { isTyping: true });
+    const button = () => within(steps()[0]).getByRole('button', { name: /Measure/ });
+    fireEvent.click(button());
+    fireEvent.click(button());
+    rerender(<ChatMessageList messages={parts('done', 'doing')} assistantType="mingo" isTyping />);
+    expect(button()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('says a step left on "doing" is not finished once nobody works on it, and stopped when it was stopped', () => {
+    const { unmount } = show([message('m1', [plan('done', 'doing', 'todo')])]);
+    expect(screen.getByText('Not finished')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Working on it' })).toBeNull();
+    unmount();
+    show([message('m1', [plan('done', 'doing', 'todo')], { aborted: true })]);
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByText('Stopped at step 2 of 3')).toBeInTheDocument();
+  });
+
+  it('says the step at work under the thread while the plan is out of sight, and goes to it', () => {
+    show([message('m1', [plan('done', 'doing', 'todo')])], { isTyping: true });
+    const name = /step 2 of 3, Clean\. Show the plan/;
+    const pin = () => screen.queryByRole('button', { name });
+    expect(pin()).toBeNull();
+    act(() => sight?.(false));
+    expect(pin()).toHaveTextContent('Step 2 of 3 · Clean');
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(scrolledTo).toHaveBeenCalled();
+    act(() => sight?.(true));
+    expect(pin()).toBeNull();
+  });
+
+  it("keeps the assistant's reasoning out of the end client's thread, whose turn still says it works", () => {
+    const thinking: ChatPart = { type: 'reasoning', text: 'secret thought' };
+    show([message('m1', [thinking])], { isTyping: true, approvalVariant: 'client' });
+    expect(screen.queryByText('Thinking')).toBeNull();
+    expect(document.body.textContent).not.toContain('secret thought');
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+});

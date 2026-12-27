@@ -133,7 +133,7 @@ describe('PlaybookStepsCard', () => {
     );
     expect(screen.getAllByText('Stopped')).toHaveLength(2);
     expect(screen.queryByText('Failed')).toBeNull();
-    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Stopped at step 2 of 3')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
 

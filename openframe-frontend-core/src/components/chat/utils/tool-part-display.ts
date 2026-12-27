@@ -48,6 +48,8 @@ export function toolExecutionDataOf(part: ChatToolPart): ToolExecutionData {
     ...(metadata?.toolExplanation !== undefined ? { toolExplanation: metadata.toolExplanation } : {}),
     ...(metadata?.statusLabel !== undefined ? { statusLabel: metadata.statusLabel } : {}),
     ...(metadata?.policyReview !== undefined ? { policyReview: metadata.policyReview } : {}),
+    ...(metadata?.startedAt !== undefined ? { startedAt: metadata.startedAt } : {}),
+    ...(metadata?.endedAt !== undefined ? { endedAt: metadata.endedAt } : {}),
   };
   const parameters = argsOf(part.input);
   if (parameters) row.parameters = parameters;

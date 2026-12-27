@@ -266,6 +266,15 @@ export type ChatToolMetadata = {
    * nothing about waiting. See {@link approvalAnswerInFlight}.
    */
   answerSent?: boolean;
+  /**
+   * The playbook step the call ran under: its run, and the step's place in the list (from 0). Stamped as the call enters
+   * the thread, from the step that was running then: neither the model nor the server says it, and a stored thread is read
+   * back in the same order, so an old chat has it too.
+   */
+  playbookStep?: { runId: string; step: number };
+  /** When the call began to run and when it ended (ISO), as this thread saw it: live, the arrival; stored, its row's time. */
+  startedAt?: string;
+  endedAt?: string;
 };
 
 /** The standard's opaque `approval.descriptor`: what the card draws. */

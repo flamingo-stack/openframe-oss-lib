@@ -137,7 +137,9 @@ export function processHistoricalMessages(
   } = options;
 
   const decoder = createMingoDecoder();
-  const wire = createWireState();
+  /** The time of the row being read. */
+  let rowTime = '';
+  const wire = createWireState({ now: () => rowTime });
   let messages: ChatMessage[] = [];
   /** The assistant turn being read: its message, and the id of the last row it took. */
   let turnId: string | null = null;
@@ -279,6 +281,7 @@ export function processHistoricalMessages(
 
     openTurn(row);
     const createdAt = isoOf(row.createdAt);
+    rowTime = createdAt;
     for (const data of entries) {
       // A TICKET_EVENT is standalone, one per row, so the row's seq IS the event's identity, the only join between this
       // row and a catch-up replay of the same chunk. But vouch for that only when the row holds exactly one entry: a

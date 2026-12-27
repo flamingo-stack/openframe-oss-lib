@@ -56,11 +56,10 @@ describe('ToolExecutionDisplay', () => {
     expect(expander()).toBeTruthy();
   });
 
-  it('keeps the expander for a local tool, whose empty body still shows progress', () => {
-    // `integratedToolType` is what marks a tool as one of ours; those rows show
-    // a live "Result:" placeholder while executing, so the body is not empty.
+  it('opens nothing while a run has nothing to show yet, and says that it works', () => {
     render(<ToolExecutionDisplay message={{ ...remoteRead, integratedToolType: 'FLEET' }} assistantType="mingo" />);
-    expect(expander()).toBeTruthy();
+    expect(expander()).toBeNull();
+    expect(screen.getByRole('img', { name: 'Working on it' })).toBeTruthy();
   });
 
   it("draws a hub turn's closed stage as the one-line row Mingo's tool rows use, not a card", () => {
@@ -84,20 +83,54 @@ describe('ToolExecutionDisplay', () => {
     expect(expander()).toBeNull();
   });
 
-  it('keeps the old behaviour when the backend sent no title', () => {
-    // Collapsing to a static row here would render a blank line.
-    render(<ToolExecutionDisplay message={{ ...remoteRead, toolTitle: undefined }} assistantType="mingo" />);
-    expect(expander()).toBeTruthy();
+  it('names what ran when the backend sent no title, never a blank line', () => {
+    const untitled = { ...remoteRead, toolTitle: undefined };
+    const { rerender } = render(<ToolExecutionDisplay message={untitled} assistantType="mingo" />);
+    expect(screen.getByText('search_docs')).toBeTruthy();
+    rerender(
+      <ToolExecutionDisplay message={{ ...untitled, parameters: { command: 'Get-Service' } }} assistantType="mingo" />,
+    );
+    expect(expander()).toHaveTextContent('Get-Service');
   });
 
-  it("squares the expander's corners: the frame clips them, and the open body meets it flat", () => {
+  it('never tells the end client the command, even when no words came for the run', () => {
     render(
       <ToolExecutionDisplay
-        message={{ ...remoteRead, type: 'EXECUTED_TOOL', success: true, result: '{"tickets":[]}' }}
+        message={{ ...remoteRead, toolTitle: undefined, parameters: { command: 'Remove-Item C:/Temp' } }}
+        assistantType="fae"
+        variant="client"
+      />,
+    );
+    expect(screen.getByText('Working on your request')).toBeTruthy();
+    expect(screen.queryByText(/Remove-Item/)).toBeNull();
+    expect(expander()).toBeNull();
+  });
+
+  it('is a line of text, not a box, and says a failure without being opened', () => {
+    render(
+      <ToolExecutionDisplay
+        message={{ ...remoteRead, type: 'EXECUTED_TOOL', success: false, result: 'No answer from the device' }}
         assistantType="mingo"
       />,
     );
-    expect(expander()).toHaveClass('rounded-none');
-    expect(expander()).not.toHaveClass('rounded-md');
+    expect(expander()).toHaveAttribute('data-tone', 'inline');
+    expect(screen.getByRole('img', { name: 'Failed' })).toBeTruthy();
+    expect(expander()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('says how long a run took', () => {
+    render(
+      <ToolExecutionDisplay
+        message={{
+          ...remoteRead,
+          type: 'EXECUTED_TOOL',
+          success: true,
+          startedAt: '2026-12-26T10:00:00.000Z',
+          endedAt: '2026-12-26T10:01:12.400Z',
+        }}
+        assistantType="mingo"
+      />,
+    );
+    expect(screen.getByText('1m 12s')).toBeTruthy();
   });
 });

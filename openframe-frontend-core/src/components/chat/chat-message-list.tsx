@@ -36,6 +36,7 @@ import {
 } from './chat-message-layout';
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
 import { CyclingPhrase } from './cycling-phrase';
+import { PlaybookPinnedStep, newestPlanOf, playbookLivenessOf } from './playbook-pinned-step';
 import type { ChatMessageListProps } from './types';
 import { SCROLL_ANCHOR } from './types/message.types';
 import { toolPartsWaitingOnAnotherTier } from './utils/tool-part-display';
@@ -118,11 +119,16 @@ function hasVisibleText(parts: readonly ChatPart[]): boolean {
   return parts.some(part => part.type === 'text' && part.text.length > 0);
 }
 
-/** A turn that has drawn nothing of its own yet: no stage, and no part but sources (which the body does not draw) and
- *  text with nothing to show. */
-function hasDrawnNothing(message: ChatMessage): boolean {
+/** A turn that has drawn nothing of its own yet: no stage, and no part but sources (which the body does not draw), text
+ *  with nothing to show and, in the end client's chat, the assistant's reasoning. */
+function hasDrawnNothing(message: ChatMessage, variant: ChatMessageListProps['approvalVariant']): boolean {
   if ((message.metadata?.progress?.length ?? 0) > 0) return false;
-  return message.parts.every(part => isSourcePart(part) || (part.type === 'text' && part.text.trim() === ''));
+  return message.parts.every(
+    part =>
+      isSourcePart(part) ||
+      (part.type === 'text' && part.text.trim() === '') ||
+      (part.type === 'reasoning' && variant === 'client'),
+  );
 }
 
 /** A turn whose only cards wait on another tier: this side draws none of them, so a row would be a name with no body. */
@@ -1035,12 +1041,16 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       (writingPart.type === 'data-escalation-offer'
         ? writingPart.data.status === 'pending'
         : isToolPart(writingPart) && approvalStatusOf(writingPart) === 'pending');
-    const turnHasDrawn = writingMessage?.role === 'assistant' && !hasDrawnNothing(writingMessage);
+    const turnHasDrawn = writingMessage?.role === 'assistant' && !hasDrawnNothing(writingMessage, approvalVariant);
     const showStreamingLoader =
       isTyping &&
-      (!turnHasDrawn || leavesTurnUnsaid(writingPart)) &&
+      (!turnHasDrawn ||
+        leavesTurnUnsaid(writingPart) ||
+        (approvalVariant === 'client' && writingPart?.type === 'reasoning')) &&
       !isPausedOnApproval &&
       !holdsAnswerInFlight(messages);
+    const newestPlan = newestPlanOf(messages);
+    const planAwaitsReader = newestPlan?.plan.data.steps.some(step => step.state === 'waiting') ?? false;
 
     return (
       <>
@@ -1108,7 +1118,10 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                     // window BEFORE the first token. Any non-text part (tool
                     // execution, approval card, thinking) counts as visible, and so does a stage.
                     const isEmptyPendingTurn =
-                      index === writingIndex && isTyping && message.role === 'assistant' && hasDrawnNothing(message);
+                      index === writingIndex &&
+                      isTyping &&
+                      message.role === 'assistant' &&
+                      hasDrawnNothing(message, approvalVariant);
                     if (isEmptyPendingTurn) return null;
                     if (message.role === 'assistant' && holdsOnlyCardsOfAnotherTier(message, displayApprovalTypes)) {
                       return null;
@@ -1138,6 +1151,11 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                           assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
                           contextItems={metadata?.contextItems}
                           playbookCommand={metadata?.playbookCommand ?? undefined}
+                          playbookLiveness={
+                            message.parts.some(part => part.type === 'data-playbook-steps')
+                              ? playbookLivenessOf(messages, message.id, newestPlan?.messageId, isTyping)
+                              : undefined
+                          }
                           resolveContextIcon={resolveContextIcon}
                           renderContextItem={renderContextItem}
                           renderRecordChip={renderRecordChip}
@@ -1188,6 +1206,22 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                 </Button>
               )}
             </div>
+
+            {newestPlan && (isTyping || planAwaitsReader) && (
+              <PlaybookPinnedStep
+                plan={newestPlan.plan}
+                scrollRef={scrollRef}
+                onShow={() => {
+                  // Going up to the plan IS the intent to leave the live end.
+                  followBottomRef.current = false;
+                  stopScroll();
+                }}
+                className={cn(
+                  !fullWidth && 'mx-auto w-full max-w-ods-content-narrow',
+                  contentClassName ?? CHAT_MESSAGE_LIST_CONTENT_PADDING_CLASS,
+                )}
+              />
+            )}
 
             {/* Footer-pinned streaming loader — outside the scroller so it
             doesn't jitter as the streaming message grows. Color is set

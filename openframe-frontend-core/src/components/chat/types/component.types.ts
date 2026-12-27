@@ -22,7 +22,7 @@ import type { MspOrganizationCardProps } from '../msp-organization-card';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
 import type { ApprovalBlockVariant, AssistantType, AuthorType, ConnectionStatus } from './chat.types';
 import type { ChatContextItem, PickedRecord } from './context-item.types';
-import type { AskOptionData, ChatMessageActions, ToolExecutionData } from './message.types';
+import type { AskOptionData, ChatMessageActions, PlaybookRunLiveness, ToolExecutionData } from './message.types';
 
 /**
  * Anchor component supplied by the host (or the lib's
@@ -242,6 +242,8 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   /** The playbook the message started, as the server says it (`metadata.playbookCommand`): written beside its time, and
    *  never to the end user (`approvalVariant` `client`). */
   playbookCommand?: string;
+  /** How the run of this message's plan stands (`playbookLivenessOf`). Absent: as its steps say. */
+  playbookLiveness?: PlaybookRunLiveness;
 }
 
 // ========== Chat Message List Props ==========

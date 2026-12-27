@@ -47,6 +47,7 @@ import {
   type ChatToolMetadata,
   type ChatToolPart,
 } from './chat-message';
+import type { ChatPlaybookStepsPart } from './playbook';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
 import type { ChatProgressChunk, UiChunk, UiDataPartChunk, UiTransientChunk } from './ui-chunks';
 import { isRecord } from './wire-narrow';
@@ -70,13 +71,17 @@ export interface WireState {
   onTransient?: (chunk: UiTransientChunk) => void;
   /** The id of a message a chunk had to create. */
   newMessageId: () => string;
+  /** The time of the chunk being applied (ISO), for how long a call ran. Absent: calls carry no times. */
+  now?: () => string;
 }
 
 function defaultMessageId(): string {
   return `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function createWireState(options: Partial<Pick<WireState, 'onTransient' | 'newMessageId'>> = {}): WireState {
+export function createWireState(
+  options: Partial<Pick<WireState, 'onTransient' | 'newMessageId' | 'now'>> = {},
+): WireState {
   const wire: WireState = {
     textOffsets: new Map(),
     startsParagraph: false,
@@ -89,6 +94,7 @@ export function createWireState(options: Partial<Pick<WireState, 'onTransient' |
     },
     onTransient: options.onTransient,
     newMessageId: options.newMessageId ?? defaultMessageId,
+    ...(options.now ? { now: options.now } : {}),
   };
   return wire;
 }
@@ -446,6 +452,22 @@ function applyToolInput(parts: ChatPart[], chunk: Extract<UiChunk, { type: 'tool
   return sameValue(part, next) ? parts : replaceAt<ChatPart>(parts, index, next);
 }
 
+/** The call's start, once it runs, and its end, once it has a result: each written once, when it first happens. */
+function withCallTime(before: ChatPart[], parts: ChatPart[], toolCallId: string, wire: WireState): ChatPart[] {
+  if (!wire.now || parts === before) return parts;
+  const index = parts.findIndex(part => isToolPart(part) && part.toolCallId === toolCallId);
+  if (index === -1) return parts;
+  const part = parts[index] as ChatToolPart;
+  const { started, startedAt, endedAt } = part.toolMetadata ?? {};
+  const ended = part.state === 'output-available' || part.state === 'output-error';
+  const times: ChatToolMetadata = {
+    ...(started && !ended && !startedAt ? { startedAt: wire.now() } : {}),
+    ...(ended && startedAt && !endedAt ? { endedAt: wire.now() } : {}),
+  };
+  if (Object.keys(times).length === 0) return parts;
+  return replaceAt<ChatPart>(parts, index, { ...part, toolMetadata: { ...part.toolMetadata, ...times } });
+}
+
 function applyToolInputError(parts: ChatPart[], chunk: Extract<UiChunk, { type: 'tool-input-error' }>): ChatPart[] {
   const index = parts.findIndex(part => isToolPart(part) && part.toolCallId === chunk.toolCallId);
   const title = chunk.title !== undefined ? { title: chunk.title } : {};
@@ -598,7 +620,7 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
         ...(chunk.filename !== undefined ? { filename: chunk.filename } : {}),
       });
     case 'tool-input-available':
-      return applyToolInput(parts, chunk);
+      return withCallTime(parts, applyToolInput(parts, chunk), chunk.toolCallId, wire);
     case 'tool-input-error':
       return applyToolInputError(parts, chunk);
     case 'tool-approval-request':
@@ -606,9 +628,9 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
     case 'tool-approval-response':
       return applyApprovalResponse(parts, chunk);
     case 'tool-output-available':
-      return applyOutput(parts, chunk);
+      return withCallTime(parts, applyOutput(parts, chunk), chunk.toolCallId, wire);
     case 'tool-output-error':
-      return applyOutputError(parts, chunk);
+      return withCallTime(parts, applyOutputError(parts, chunk), chunk.toolCallId, wire);
     case 'tool-output-denied':
       return applyOutputDenied(parts, chunk.toolCallId);
     case 'finish':
@@ -672,6 +694,8 @@ export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiC
         message => message.role === 'assistant' && message.metadata?.streamSeq === lastChunkStreamSeq,
       );
     }
+    // One run is one plan: after an answer it goes on in a new message, and its plan moves where it stands.
+    case 'data-playbook-steps':
     case 'data-escalation-offer':
     case 'data-ticket-event': {
       const { id } = chunk;
@@ -683,6 +707,24 @@ export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiC
     default:
       return -1;
   }
+}
+
+/** The call with the playbook step it runs under: the newest plan's running step. A call outside a run is unchanged. */
+function withRunningStep(
+  messages: readonly ChatMessage[],
+  chunk: Extract<UiChunk, { type: 'tool-input-available' }>,
+): UiChunk {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const plans = messages[i].parts.filter(
+      (part): part is ChatPlaybookStepsPart => part.type === 'data-playbook-steps',
+    );
+    if (plans.length === 0) continue;
+    const plan = plans[plans.length - 1];
+    const step = plan.data.steps.findIndex(({ state }) => state === 'doing');
+    if (step === -1) return chunk;
+    return { ...chunk, toolMetadata: { ...chunk.toolMetadata, playbookStep: { runId: plan.id, step } } };
+  }
+  return chunk;
 }
 
 /** Index of the message being built, or -1. */
@@ -837,7 +879,8 @@ export function applyChunkToMessages(messages: ChatMessage[], chunk: UiChunk, wi
       const holder = messageHoldingChunk(messages, chunk);
       if (holder === -1) {
         if (chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined) return messages;
-        return applyToCurrent(messages, chunk, wire);
+        const entering = chunk.type === 'tool-input-available' ? withRunningStep(messages, chunk) : chunk;
+        return applyToCurrent(messages, entering, wire);
       }
       const message = messages[holder];
       const parts = applyChunk(message.parts, chunk, wire);

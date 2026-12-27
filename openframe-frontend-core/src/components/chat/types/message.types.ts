@@ -92,6 +92,9 @@ export type PolicyReviewData = {
 
 // ========== Tool Execution Types ==========
 
+/** How a playbook's run stands, as the thread knows it: a step still "doing" when nothing works on it any more says so. */
+export type PlaybookRunLiveness = 'running' | 'stopped' | 'ended';
+
 export interface ToolExecutionData {
   type: 'EXECUTING_TOOL' | 'EXECUTED_TOOL';
   integratedToolType: string;
@@ -122,6 +125,9 @@ export interface ToolExecutionData {
    * a row of its own.
    */
   toolExecutionRequestId?: string;
+  /** When the call began and ended (ISO), for how long it took. */
+  startedAt?: string;
+  endedAt?: string;
 }
 
 // ========== Approval Request Types ==========

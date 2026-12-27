@@ -492,7 +492,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     ...(options.approvalStatuses ?? {}),
   };
 
-  const wire = createWireState({ newMessageId: () => nextId('assistant') });
+  const wire = createWireState({ newMessageId: () => nextId('assistant'), now: nowIso });
 
   let isInStream = false;
 

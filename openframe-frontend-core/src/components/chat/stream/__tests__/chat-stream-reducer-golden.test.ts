@@ -56,7 +56,7 @@ function thread(reducer: ChatStreamReducer): unknown {
     approvalStatuses,
   })
     // A time inside a part (an execution's, a card's): the clock's, never the wire's.
-    .replace(/"(startedAt|finishedAt|createdAt)":"\d{4}-\d{2}-\d{2}T[^"]+"/g, '"$1":"<time>"');
+    .replace(/"(startedAt|endedAt|finishedAt|createdAt)":"\d{4}-\d{2}-\d{2}T[^"]+"/g, '"$1":"<time>"');
   return JSON.parse(body);
 }
 

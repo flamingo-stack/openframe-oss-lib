@@ -241,6 +241,8 @@ export const BUTTON_KIND_CLASS = {
   //  - `surface`: the raised surface, the hover still showing over it (a filter dropdown's checked option);
   //  - `muted`: the border-grey fill, held under the cursor (a timeline's current event, a docs tree's open page);
   //  - `card`: a card with its border, no hover over it; idle rows keep a transparent border (a capability list);
+  //  - `inline`: a line of a thread, with no box, padding or surface; the text brightens under the cursor (a chat's
+  //    command row);
   //  - `framed`: every row a bordered card, the selected one with the accent border (the mobile menu's entries).
   row: [
     'flex w-full items-center gap-[var(--spacing-system-s)] rounded-md px-[var(--spacing-system-m)] py-[var(--spacing-system-s)] text-left',
@@ -249,6 +251,7 @@ export const BUTTON_KIND_CLASS = {
     'data-[tone=accent]:hover:bg-transparent data-[tone=accent]:active:bg-transparent',
     'data-[tone=accent]:data-[state=active]:bg-ods-accent-secondary data-[tone=accent]:data-[state=active]:hover:bg-ods-accent-secondary data-[tone=accent]:data-[state=active]:active:bg-ods-accent-secondary',
     'data-[tone=link]:hover:bg-transparent data-[tone=link]:active:bg-transparent data-[tone=link]:data-[state=active]:bg-transparent data-[tone=link]:data-[state=active]:text-ods-accent',
+    'data-[tone=inline]:items-start data-[tone=inline]:gap-[var(--spacing-system-xs)] data-[tone=inline]:px-0 data-[tone=inline]:py-[var(--spacing-system-xxs)] data-[tone=inline]:text-h6 data-[tone=inline]:text-ods-text-secondary data-[tone=inline]:hover:bg-transparent data-[tone=inline]:active:bg-transparent data-[tone=inline]:enabled:hover:text-ods-text-primary data-[tone=inline]:aria-expanded:text-ods-text-primary',
     'data-[tone=surface]:data-[state=active]:bg-ods-bg-surface data-[tone=surface]:data-[state=active]:hover:bg-ods-bg-hover',
     'data-[tone=muted]:data-[state=active]:bg-ods-border',
     'data-[tone=card]:border data-[tone=card]:border-transparent data-[tone=card]:data-[state=active]:border-ods-border data-[tone=card]:data-[state=active]:bg-ods-card',
