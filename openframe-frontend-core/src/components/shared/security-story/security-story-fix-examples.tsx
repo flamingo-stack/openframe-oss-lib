@@ -55,7 +55,7 @@ function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
 }
 
 /** The lines a request usually takes in the list: it wraps where the list is the narrow column beside the conversation. */
-const REQUEST_LINES = { phone: 1, md: 1, lg: 2 } as const;
+const REQUEST_LINES = { phone: 2, md: 1, lg: 2 } as const;
 
 /** One example in the list: who asks, the kind of company, what it asked, how it ended and how long it took. */
 function ExampleRow({ example }: { example?: SecurityStoryFixExample }) {
@@ -95,11 +95,15 @@ function ExampleHead({ example }: { example?: SecurityStoryFixExample }) {
         <P size="h3" loading={!example}>
           {example && companyLine(example)}
         </P>
-        <P tone="secondary" loading={!example}>
+        {/* On a phone the line takes two, or one when nobody was asked: always two, so another example moves nothing. */}
+        <P tone="secondary" loading={!example} className="min-h-[2lh] content-md:min-h-0">
           {example && headLine(example)}
         </P>
       </div>
-      {example ? <ResultTag result={example.result} /> : <StatusBadge text="" loading className="w-24" />}
+      {/* On a phone the list right above says it, and the kind of company needs the whole line. */}
+      <span className="hidden shrink-0 content-md:block">
+        {example ? <ResultTag result={example.result} /> : <StatusBadge text="" loading className="w-24" />}
+      </span>
     </div>
   );
 }
