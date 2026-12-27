@@ -136,6 +136,9 @@ export type ButtonSurfaceVariant = keyof typeof buttonSurfaceClasses;
  */
 export const BUTTON_SIZE_CLASS = {
   default: 'h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12',
+  // A quieter `default` for a run of equal choices in a narrow card (a sign-in window's providers): 40px with the 14px
+  // label. A phone keeps the 44px tap height, where `default`'s own label is 14px already.
+  medium: 'h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-h3 md:h-10 md:text-h6',
   small: 'h-6 p-[var(--spacing-system-xs)] text-h5 md:h-8',
   // The CHILD is the affordance (a badge, a chip, a thumbnail): the button
   // contributes the hit target, the focus ring and the keyboard/ARIA

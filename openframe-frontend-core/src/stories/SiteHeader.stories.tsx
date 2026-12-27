@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { useState } from 'react';
 import { fn } from 'storybook/test';
+import { Logout02Icon, UserIcon } from '../components/icons-v2-generated';
 import { Menu01Icon } from '../components/icons-v2-generated/interface/menu-01-icon';
 import { OpenframeLogoIcon } from '../components/icons-v2-generated/logos/openframe-logo-icon';
 import { OpenframeTextIcon } from '../components/icons-v2-generated/logos/openframe-text-icon';
+import { AccountMenu } from '../components/navigation/account-menu';
 import { HeaderButton } from '../components/navigation/header-button';
 import { SiteHeader, type SiteHeaderProps } from '../components/navigation/site-header';
 import { SocialIconRow, siteNavSocialLinks } from '../components/social-icon-row';
@@ -78,6 +80,26 @@ export const SimplePlatformWithBadges: Story = {
     badges: { messages: 3, requests: 12 },
     social: <SocialIconRow compact links={siteNavSocialLinks(siteNav.brand.social)} />,
     cta: <Button onClick={fn()}>Join the waitlist</Button>,
+  },
+};
+
+/** Signed in: the account menu under the avatar. */
+export const SignedIn: Story = {
+  args: {
+    nav: { ...simpleNav, primaryCta: 'none' },
+    pathname: '/events',
+    withMobile: true,
+    actions: (
+      <AccountMenu
+        name="Ada Lovelace"
+        email="ada@example.com"
+        items={[
+          { id: 'profile', label: 'Profile', href: '/profile', icon: <UserIcon /> },
+          { type: 'divider', id: 'end' },
+          { id: 'sign-out', label: 'Sign out', onSelect: fn(), icon: <Logout02Icon /> },
+        ]}
+      />
+    ),
   },
 };
 

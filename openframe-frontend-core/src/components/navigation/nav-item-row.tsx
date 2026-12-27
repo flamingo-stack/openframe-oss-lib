@@ -4,6 +4,7 @@ import type React from 'react';
 import type { NavLink } from '../../types/navigation';
 import { cn } from '../../utils/cn';
 import { EntityIcon } from '../icon-display';
+import { MOBILE_NAV_ROW_CLASS, NavIconTile, type NavIconTileSize } from './nav-icon-tile';
 import { defaultRenderSiteNavLink, NAV_FOCUS_CLASS, navLinkLabel, type SiteNavLinkRenderer } from './site-nav-link';
 import { UnreadCountBadge } from './unread-dot';
 
@@ -13,7 +14,7 @@ export interface NavItemRowProps {
   link: NavLink;
   /**
    * - `panel` (default): a desktop menu row, 36px icon tile, label, description.
-   * - `sheet`: the mobile sheet's row, 32px tile, at least 52px tall.
+   * - `sheet`: the mobile sheet's row, 40px tile, label, description.
    * - `side`: a mega menu's side list, a small bare icon and the label.
    * - `label`: the label only (footer columns).
    */
@@ -30,35 +31,26 @@ export interface NavItemRowProps {
 const ROW_CLASSES: Record<NavItemRowVariant, string> = {
   panel:
     'flex items-start gap-[var(--spacing-system-sf)] rounded-lg p-[var(--spacing-system-sf)] text-ods-text-primary transition-colors hover:bg-ods-bg-hover',
-  sheet: 'flex min-h-[52px] items-center gap-[var(--spacing-system-sf)] py-1.5 text-ods-text-primary',
+  sheet: MOBILE_NAV_ROW_CLASS,
   side: 'flex items-center gap-[var(--spacing-system-xsf)] rounded-md px-[var(--spacing-system-sf)] py-2.5 text-ods-text-secondary transition-colors text-h6 hover:bg-ods-bg-hover hover:text-ods-text-primary',
   label:
     'inline-flex items-center gap-[var(--spacing-system-xsf)] text-ods-text-secondary transition-colors text-h6 hover:text-ods-text-primary',
 };
 
-function RowGlyph({ link, box, glyph }: { link: NavLink; box: string; glyph: number }) {
+function RowGlyph({ link, size }: { link: NavLink; size: NavIconTileSize }) {
   // A server-configured icon (an agent's avatar) is drawn round and whole.
   if (link.icon) {
     return (
-      <span
-        aria-hidden="true"
-        className={cn('flex shrink-0 items-center justify-center overflow-hidden rounded-full', box)}
-      >
+      <NavIconTile size={size} round>
         <EntityIcon icon={link.icon} className="h-full w-full" />
-      </span>
+      </NavIconTile>
     );
   }
   if (!link.iconName) return null;
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-lg border border-ods-border bg-ods-bg text-ods-text-primary',
-        box,
-      )}
-    >
-      <EntityIcon icon={{ name: link.iconName }} size={glyph} />
-    </span>
+    <NavIconTile size={size}>
+      <EntityIcon icon={{ name: link.iconName }} size={20} />
+    </NavIconTile>
   );
 }
 
@@ -82,7 +74,7 @@ export function NavItemRow({
   const singleLine = !link.description && !link.builtOn;
   const rowClassName = cn(
     ROW_CLASSES[variant],
-    variant === 'panel' && singleLine && 'items-center',
+    (variant === 'panel' || variant === 'sheet') && singleLine && 'items-center',
     NAV_FOCUS_CLASS,
     className,
   );
@@ -109,16 +101,19 @@ export function NavItemRow({
       </>
     );
   } else {
-    const sheet = variant === 'sheet';
     children = (
       <>
-        <RowGlyph link={link} box={sheet ? 'h-8 w-8' : 'h-9 w-9'} glyph={sheet ? 18 : 20} />
+        <RowGlyph link={link} size={variant} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-center gap-[var(--spacing-system-xsf)] text-h6">
             <span className="min-w-0">{label}</span>
             {counter}
           </span>
-          {link.description && <span className="text-ods-text-muted text-h6">{link.description}</span>}
+          {link.description && (
+            <span className={cn('text-h6', variant === 'sheet' ? 'text-ods-text-secondary' : 'text-ods-text-muted')}>
+              {link.description}
+            </span>
+          )}
           {link.builtOn && <span className="text-ods-text-muted text-h6">Built on {link.builtOn}</span>}
         </span>
       </>
