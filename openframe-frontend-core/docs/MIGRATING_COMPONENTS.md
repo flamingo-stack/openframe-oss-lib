@@ -214,7 +214,7 @@ Then delete the now-unused hub files.
 ```bash
 # In oss-lib:
 npm run build         # full tsup build
-yalc push             # ship to local consumers
+npm run yalc:push     # ship to local consumers
 
 # In hub:
 npx tsc --noEmit      # type-check
@@ -244,7 +244,7 @@ correctly with ODS tokens.
 - [ ] (Optional) New subpath export — `tsup.config.ts` entry + `package.json`
       `exports` block.
 - [ ] Switch hub call sites to lib imports; delete the hub copies.
-- [ ] `npm run build` in oss-lib, then `yalc push`.
+- [ ] `npm run build` in oss-lib, then `npm run yalc:push`.
 - [ ] `npx tsc --noEmit` + `npm run build` in hub.
 - [ ] Manual smoke test in dev for the touched feature.
 - [ ] Smoke-test on a non-chat page too (to ensure no SSR `createContext`

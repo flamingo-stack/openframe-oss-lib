@@ -16,7 +16,8 @@ It is a **built package**: `src/` compiles into `dist/` (tsup the CommonJS bundl
 - `npm run build` — full build (`tsup`, the ESM modules, the export map, the source stamp, then `tsc -p tsconfig.declarations.json`); the script sets its own 8 GB heap
 - `npm run build:fast` — build without d.ts
 - `npm run dev` — `tsup --watch`, the CommonJS bundle only: a consumer imports the ESM build, so for one run `yalc:watch`
-- `npm run yalc:watch` — rebuild + `yalc push --changed` on every change (the dev loop against consumers)
+- `npm run yalc:watch` — rebuild + `npm run yalc:push` on every change (the dev loop against consumers)
+- `npm run yalc:push` — `scripts/push-snapshot.mjs`: puts the build into the apps developed against THIS checkout, whole files swapped in place. Never run `yalc push` itself: it deletes files before it copies them (each time a dev server sees that, it keeps 14 more worker processes) and writes into apps that use another checkout of this library
 - `npm run type-check` — TypeScript type checking (strict, zero-errors policy)
 - `npm run test` / `test:run` / `test:coverage` — vitest (jsdom)
 - `npm run generate:icons <category> <icon>` — generate one icon into `icons-v2-generated/` from its raw SVG in `src/components/icons-v2/` (never hand-edit generated files). Without arguments it rewrites every icon, which buries the diff
@@ -399,7 +400,7 @@ The rules, with their ids and exemptions, are the header of `src/loading-standar
 
 ## Development Workflow
 
-- **Consumers only see built output** — after every change run `npm run build && yalc push` (or keep `npm run yalc:watch` running). Editing `src/` alone does nothing for linked apps. The styles and the Tailwind preset ship as source: they need the `yalc push`, not the build.
+- **Consumers only see built output** — after every change run `npm run build && npm run yalc:push` (or keep `npm run yalc:watch` running). Editing `src/` alone does nothing for linked apps. The styles and the Tailwind preset ship as source: they need the push, not the build.
 - The consumer must be yalc-linked first (`npm run core:link` in `openframe-oss-frontend/apps/web`); apps periodically get de-yalc'd back to a pinned release — check the consumer's `package.json` before assuming a push reaches it.
 - Type-check before shipping (`npm run type-check`, zero errors).
 - Test across all platforms before releasing a breaking change — this package has many consumers and no semver discipline (0.0.x).
