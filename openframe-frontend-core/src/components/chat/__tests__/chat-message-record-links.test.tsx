@@ -67,6 +67,20 @@ describe('ChatMessageEnhanced — record links', () => {
     expect(screen.getByText(/See the Mac first\./)).toBeTruthy();
   });
 
+  it.each([
+    ['through the host', (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />],
+    ['with no host', undefined],
+  ])(
+    "never takes the answer's word for the tab a link opens in, or for what that tab may reach: %s",
+    (_how, anchor) => {
+      const text = 'Go to <a href="https://example.com/x" target="_blank" rel="opener">the page</a>.';
+      render(<ChatMessageEnhanced role="assistant" parts={[{ type: 'text', text }]} NavLinkAnchor={anchor} />);
+      const link = screen.getByRole('link', { name: 'the page' });
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    },
+  );
+
   it('draws a record address in raw HTML as no link at all', () => {
     show('Open <a href="record://script/6aad91a3b776f95ad7491bd9">this script</a> now.');
     expect(screen.queryByTestId('inline-chip')).toBeNull();

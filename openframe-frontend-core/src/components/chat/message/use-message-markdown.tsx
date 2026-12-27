@@ -28,8 +28,9 @@ export function useMessageMarkdown({
 >['componentOverrides'] {
   return useMemo(() => {
     return {
-      // Override `<a>`: a record link becomes its chip; every other link goes through the host's navigation.
-      a: ({ href, children, className: linkClassName, ...rest }: MdRenderProps<'a'>) => {
+      // Override `<a>`: a record link becomes its chip; every other link goes through the host's navigation. The answer's
+      // own `target` and `rel` are dropped: which tab opens, and that it cannot reach back, is never the answer's to say.
+      a: ({ href, children, className: linkClassName, target: _target, rel: _rel, ...rest }: MdRenderProps<'a'>) => {
         // A citation's chip (`[3](#citation-3)`, written into a render-only copy of the text). Before the
         // anchor-only branch below, which would take it for a place on the page.
         const citationNumber = parseCitationHref(href);
