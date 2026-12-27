@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { fn } from 'storybook/test';
+import { Logout02Icon, UserIcon } from '../components/icons-v2-generated';
 import { OpenframeLogoIcon } from '../components/icons-v2-generated/logos/openframe-logo-icon';
 import { MobileNavSheet } from '../components/navigation/mobile-nav-sheet';
 import { SocialIconRow, siteNavSocialLinks } from '../components/social-icon-row';
@@ -23,8 +24,8 @@ const meta = {
     docs: {
       description: {
         component:
-          'The site navigation below `lg`: a full-screen sheet from the same `SiteNav` as the header. Menus with links ' +
-          'are accordions (the one holding the current page starts open); the CTA and Sign in stay pinned.',
+          'The site navigation below `lg`: a full-screen sheet from the same `SiteNav` as the header, every link in view ' +
+          'in named groups. The CTA and Sign in follow a short list and stay at the bottom of the screen over a long one.',
       },
     },
   },
@@ -34,33 +35,32 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The marketing site: the ask field, accordions, a pinned CTA and Sign in. */
+/** The marketing site: the ask field, a long list, the CTA and Sign in in view. */
 export const Site: Story = {
-  args: { nav: siteNav, pathname: '/openframe', askAI: { source: 'flamingo', label: 'Ask Mingo anything…' } },
+  args: { nav: siteNav, askAI: { source: 'flamingo', label: 'Ask Mingo anything…' } },
 };
 
-/** A simple platform with live counters, the host's CTA node and a host-added group. */
+/** A simple platform with live counters and the host's CTA node: the button follows the short list. */
 export const SimplePlatform: Story = {
   args: {
     nav: simpleNav,
-    pathname: '/members',
     badges: { messages: 3, requests: 12 },
     social: <SocialIconRow compact links={siteNavSocialLinks(siteNav.brand.social)} />,
     cta: <Button onClick={fn()}>Join the waitlist</Button>,
-    extraMenus: [
-      {
-        id: 'profile',
-        label: 'Profile',
-        columns: [
-          {
-            id: 'profile',
-            links: [
-              { id: 'settings', label: 'Settings', href: '/profile' },
-              { id: 'sign-out', label: 'Sign out', href: '/auth/sign-out' },
-            ],
-          },
-        ],
-      },
-    ],
+  },
+};
+
+/** Signed in: the Account group is last, where the button was. */
+export const SignedIn: Story = {
+  args: {
+    nav: { ...simpleNav, primaryCta: 'none' },
+    account: {
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      items: [
+        { id: 'profile', label: 'Profile', href: '/profile', icon: <UserIcon /> },
+        { id: 'sign-out', label: 'Sign out', onSelect: fn(), icon: <Logout02Icon /> },
+      ],
+    },
   },
 };

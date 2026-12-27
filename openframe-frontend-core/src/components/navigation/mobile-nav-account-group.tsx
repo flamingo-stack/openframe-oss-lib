@@ -1,0 +1,107 @@
+'use client';
+
+import { type RefObject, useEffect, useRef } from 'react';
+import { cn } from '../../utils/cn';
+import { Button } from '../ui/button';
+import { SquareAvatar } from '../ui/square-avatar';
+import type { AccountPopoverEntry, AccountPopoverItem } from './account-menu-items';
+import { MobileNavGroup } from './mobile-nav-group';
+import { MOBILE_NAV_ROW_CLASS, NavIconTile } from './nav-icon-tile';
+import { NAV_FOCUS_CLASS, type SiteNavLinkRenderer } from './site-nav-link';
+
+/** Who is signed in, as the mobile sheet lists them. */
+export interface MobileNavAccount {
+  name: string;
+  email?: string;
+  avatarUrl?: string | null;
+  /** The same entries as the header's `AccountMenu`; dividers are left out. */
+  items: AccountPopoverEntry[];
+  /** The sheet was opened from the avatar: it opens scrolled to this group, with the focus on it. */
+  focusOnOpen?: boolean;
+}
+
+/** The account's rows, without the dividers. */
+export const accountRows = (account: MobileNavAccount): AccountPopoverItem[] =>
+  account.items.filter((entry): entry is AccountPopoverItem => entry.type !== 'divider');
+
+/** Runs once, as the sheet opens, after its focus trap has put the focus on the close button. */
+function useOpenOn(ref: RefObject<HTMLElement | null>, wanted: boolean) {
+  const wantedOnOpen = useRef(wanted);
+  useEffect(() => {
+    // A frame later: the trap belongs to the sheet around this group, so its own first focus comes after this effect.
+    if (!wantedOnOpen.current) return undefined;
+    const frame = requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ block: 'start' });
+      ref.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ref]);
+}
+
+export interface MobileNavAccountGroupProps {
+  account: MobileNavAccount;
+  renderLink: SiteNavLinkRenderer;
+  onNavigate: () => void;
+}
+
+/** The mobile sheet's Account group: who is signed in, then the account's places and Sign out. */
+export function MobileNavAccountGroup({ account, renderLink, onNavigate }: MobileNavAccountGroupProps) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  useOpenOn(groupRef, !!account.focusOnOpen);
+
+  return (
+    <MobileNavGroup ref={groupRef} title="Account">
+      <div className={cn(MOBILE_NAV_ROW_CLASS, 'items-center')}>
+        <SquareAvatar
+          src={account.avatarUrl ?? undefined}
+          alt=""
+          fallback={account.name}
+          sizePx={40}
+          variant="round"
+          initialsClassName="text-ods-text-secondary"
+          aria-hidden="true"
+        />
+        <span className="flex min-w-0 flex-1 flex-col text-h6">
+          <span className="truncate">{account.name}</span>
+          {account.email && <span className="truncate text-ods-text-secondary">{account.email}</span>}
+        </span>
+      </div>
+      {accountRows(account).map(item => {
+        const content = (
+          <>
+            <NavIconTile size="sheet">
+              <span className="flex size-5 items-center justify-center [&>svg]:size-full">{item.icon}</span>
+            </NavIconTile>
+            <span className="min-w-0 flex-1 text-h6">{item.label}</span>
+          </>
+        );
+        const className = cn(MOBILE_NAV_ROW_CLASS, NAV_FOCUS_CLASS, 'items-center');
+        const onSelect = () => {
+          item.onSelect?.();
+          onNavigate();
+        };
+        if (item.href) {
+          return (
+            <div key={item.id}>
+              {renderLink({ link: { href: item.href }, className, onClick: onSelect, children: content })}
+            </div>
+          );
+        }
+        return (
+          <Button
+            key={item.id}
+            type="button"
+            variant="glyph"
+            size="wrap"
+            font="regular"
+            disabled={item.disabled}
+            onClick={onSelect}
+            className={className}
+          >
+            {content}
+          </Button>
+        );
+      })}
+    </MobileNavGroup>
+  );
+}
