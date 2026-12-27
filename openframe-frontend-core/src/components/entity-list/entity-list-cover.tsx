@@ -1,8 +1,8 @@
 'use client';
 
-import { type SyntheticEvent, useState } from 'react';
 import Image from '../../embed-shims/next-image';
 import { useImageEdgeColor } from '../../hooks/ui/use-image-edge-color';
+import { useImageRatio } from '../../hooks/ui/use-image-ratio';
 import { useImageFallback } from '../../hooks/use-image-fallback';
 import { MEDIA_ASPECT } from '../../styles/component-sizes';
 import { fixedImageSlot } from '../../styles/image-sizes';
@@ -30,15 +30,10 @@ export interface EntityListCoverProps {
 export function EntityListCover({ src, loading: loadingProp }: EntityListCoverProps) {
   const loading = useLoadingScope() || !!loadingProp;
   const cover = useImageFallback(src);
-  // Named with the picture it was measured on, so another picture starts unmeasured.
-  const [leavesRoom, setLeavesRoom] = useState<string | null>(null);
-  const hasRoom = !!cover.src && leavesRoom === cover.src;
+  const { ratio, onLoad } = useImageRatio(cover.src);
+  const hasRoom = ratio !== null && Math.abs(ratio / COVER_RATIO - 1) > RATIO_TOLERANCE;
   // Only a picture that leaves room is read for its colour: that is a second request.
   const edgeColor = useImageEdgeColor(hasRoom ? cover.src : null, 'var(--color-bg-card)');
-  const measure = ({ currentTarget: { naturalWidth, naturalHeight } }: SyntheticEvent<HTMLImageElement>) => {
-    const fills = Math.abs(naturalWidth / naturalHeight / COVER_RATIO - 1) <= RATIO_TOLERANCE;
-    setLeavesRoom(naturalHeight > 0 && !fills ? cover.src : null);
-  };
   if (loading) return <UnifiedSkeleton as="span" variant="rectangular" className={COVER_CLASS} />;
   return (
     <span
@@ -50,7 +45,7 @@ export function EntityListCover({ src, loading: loadingProp }: EntityListCoverPr
         // Decorative: the title beside it says what the record is.
         <Image
           src={cover.src}
-          onLoad={measure}
+          onLoad={onLoad}
           onError={cover.onError}
           unoptimized={skipsImageOptimizer(cover.src)}
           alt=""
