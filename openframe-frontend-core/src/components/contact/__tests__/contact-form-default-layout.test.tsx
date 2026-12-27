@@ -1,7 +1,6 @@
 /**
- * The DEFAULT layout of `<ContactForm>` is the marketing contact form every public surface renders. These snapshots
- * were written from the form as it was before the `layout` prop existed, so a change to the app's `card` look that
- * leaks into the default (a class, a wrapper, the attach row) fails here. Both shapes the lib renders are pinned: the
+ * The DEFAULT layout of `<ContactForm>` is the contact form every public surface renders. Its markup is pinned, so a
+ * change to the app's `card` look that leaks into the default (a class, a wrapper, the attach row) fails here. Both shapes the lib renders are pinned: the
  * full contact form and the ticket form's (contact fields hidden, a Subject field on top), each with and without the
  * attachments bar.
  */

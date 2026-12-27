@@ -1,7 +1,6 @@
 /**
  * `<HelpCenterCreateForm layout>` forwards the look to `<ContactForm layout>` and draws its own Subject field to
- * match: body-size label (Label variant="large", text-h4) in the app's `card`, the contact form's small label in
- * `default`.
+ * match: a body-size label (text-h4), as every field of the form has.
  */
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -53,15 +52,15 @@ describe('HelpCenterCreateForm layout', () => {
       ),
     );
     expect(screen.getByText('Subject')).toHaveClass('text-h4');
-    expect(screen.getByText('Your Message')).toHaveClass('text-h4');
+    expect(screen.getByText('Your message')).toHaveClass('text-h4');
     expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open ticket' })).toBeInTheDocument();
   });
 
-  it('default: the Subject label keeps the small size (text-h6) and the form keeps its "+"', () => {
+  it("default: the Subject label is the size of the form's own labels, and attaching files keeps its + button", () => {
     render(withRuntimes(<HelpCenterCreateForm actions={ACTIONS} sessionName="Ada" sessionEmail="ada@example.test" />));
-    expect(screen.getByText('Subject')).toHaveClass('text-h6');
-    expect(screen.getByText('Subject')).not.toHaveClass('text-h4');
+    expect(screen.getByText('Subject')).toHaveClass('text-h4');
+    expect(screen.getByText('Your message')).toHaveClass('text-h4');
     expect(screen.getByRole('button', { name: 'Add attachments' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
   });

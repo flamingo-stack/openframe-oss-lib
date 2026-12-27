@@ -2,7 +2,7 @@
  * `<ContactForm layout="card">` is the app's form card (OpenFrame's Help Center, Support Tickets): a 6px-radius
  * bordered card on the base background, body-size labels, and an actions row whose outlined "Attach files" button
  * opens the same hidden file picker the default layout's `+` opens. The default layout keeps its `+` and its
- * "Attach files (optional)" caption (its markup is pinned in `contact-form.test.tsx`).
+ * "Attach files (optional)" caption (its markup is pinned in `contact-form-default-layout.test.tsx`).
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -57,8 +57,8 @@ describe('ContactForm layout="card"', () => {
 
   it('labels its fields at body size (Label variant="large", text-h4)', () => {
     render(withRuntimes(<ContactForm layout="card" />));
-    expect(screen.getByText('Your Message')).toHaveClass('text-h4');
-    expect(screen.getByText('Your Name')).toHaveClass('text-h4');
+    expect(screen.getByText('Your message')).toHaveClass('text-h4');
+    expect(screen.getByText('Your name')).toHaveClass('text-h4');
   });
 
   it('opens the hidden file picker from its outlined "Attach files" button', () => {
@@ -83,7 +83,7 @@ describe('ContactForm layout="card"', () => {
   it('draws no "Attach files" button when attachments are off', () => {
     render(withRuntimes(<ContactForm layout="card" />));
     expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Send Message' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument();
   });
 });
 
@@ -96,11 +96,12 @@ describe('ContactForm default layout', () => {
     expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
   });
 
-  it('keeps the large rounded border and the small labels', () => {
+  it('is a card on the card background, unless it stands inside another box', () => {
     const classes = renderRootClasses({});
-    expect(classes).toEqual(expect.arrayContaining(['rounded-2xl', 'border', 'border-ods-border']));
+    expect(classes).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-ods-border', 'bg-ods-card']));
     expect(classes).not.toContain('bg-ods-bg-base');
-    expect(screen.getByText('Your Message')).toHaveClass('text-h6');
-    expect(screen.getByText('Your Message')).not.toHaveClass('text-h4');
+    const inside = renderRootClasses({ noBorder: true, noPadding: true });
+    expect(inside).not.toContain('border');
+    expect(inside).not.toContain('bg-ods-card');
   });
 });

@@ -26,19 +26,17 @@ function setup(props: ContactFormProps = {}) {
   );
 }
 
-const messageBox = () => screen.getByRole('textbox', { name: /Your Message/ });
+const messageBox = () => screen.getByRole('textbox', { name: /Your message/ });
 
 describe('ContactForm wording', () => {
-  it('keeps its own hint and draws no extra line when the host states neither', () => {
+  it('keeps its own hint when the host states none', () => {
     setup();
-    expect(messageBox()).toHaveAttribute('placeholder', expect.stringContaining('open-source alternatives'));
-    // The footer text is the form's one paragraph.
-    expect(screen.getAllByRole('paragraph')).toHaveLength(1);
+    expect(messageBox()).toHaveAttribute('placeholder', 'Tell us what you need');
   });
 
   it('shows the host’s hint in the empty message box', () => {
-    setup({ messagePlaceholder: 'Tell us what you need' });
-    expect(messageBox()).toHaveAttribute('placeholder', 'Tell us what you need');
+    setup({ messagePlaceholder: 'Describe the problem' });
+    expect(messageBox()).toHaveAttribute('placeholder', 'Describe the problem');
   });
 
   it('puts the host’s line, links included, between the message box and the button', () => {
@@ -52,7 +50,7 @@ describe('ContactForm wording', () => {
     const link = screen.getByRole('link', { name: 'Security policy' });
     expect(link).toHaveAttribute('href', '/security-policy');
     expect(messageBox().compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(link.compareDocumentPosition(screen.getByRole('button', { name: 'Send Message' }))).toBe(
+    expect(link.compareDocumentPosition(screen.getByRole('button', { name: 'Send message' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });

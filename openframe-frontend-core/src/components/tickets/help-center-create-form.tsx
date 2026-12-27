@@ -26,10 +26,9 @@
  */
 
 import { useState, type ChangeEvent } from 'react';
-import { ContactForm } from '../contact';
-import { Input, Label } from '../ui';
+import { ContactField, ContactForm } from '../contact';
+import { Input } from '../ui';
 import { AnnouncedLoadingScope, useLoadingScope } from '../ui/loading-scope';
-import { RequiredMark } from '../ui/required-mark';
 import type { UseTicketActionsReturn } from './hooks/use-ticket-actions';
 
 const SUBJECT_MAX_CHARS = 200;
@@ -101,38 +100,25 @@ function HelpCenterCreateFormBody({
   const [subject, setSubject] = useState('');
   const [subjectError, setSubjectError] = useState<string | null>(null);
 
-  // Subject input — slotted into `<ContactForm>`'s new `extraTopField`
-  // position. Local state + error so the input behaves like the
-  // schema-driven siblings.
-  const card = layout === 'card';
+  // Subject: `ContactSchema` has none, so its value and its error are kept here; drawn as every field of the form is.
   const subjectField = (
-    <div className={card ? 'flex flex-col gap-[var(--spacing-system-xxs)]' : 'flex flex-col'}>
-      <Label variant={card ? 'large' : undefined} htmlFor="help-center-subject">
-        Subject
-        <RequiredMark />
-      </Label>
-      <Input
-        id="help-center-subject"
-        type="text"
-        value={subject}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => {
-          setSubject(e.target.value);
-          if (subjectError) setSubjectError(null);
-        }}
-        placeholder="Briefly describe what's going on"
-        maxLength={SUBJECT_MAX_CHARS}
-        aria-invalid={!!subjectError}
-        aria-required
-        aria-describedby={subjectError ? 'help-center-subject-error' : undefined}
-        disabled={supportSystemDown}
-        className="h-12 border-ods-border bg-ods-card px-3 text-ods-text-primary placeholder-ods-text-secondary"
-      />
-      {subjectError && (
-        <span id="help-center-subject-error" className="mt-1 text-ods-error text-h6">
-          {subjectError}
-        </span>
+    <ContactField id="help-center-subject" label="Subject" required error={subjectError ?? undefined}>
+      {control => (
+        <Input
+          {...control}
+          type="text"
+          value={subject}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+            setSubject(e.target.value);
+            if (subjectError) setSubjectError(null);
+          }}
+          placeholder="Briefly describe what's going on"
+          maxLength={SUBJECT_MAX_CHARS}
+          invalid={control['aria-invalid']}
+          disabled={supportSystemDown}
+        />
       )}
-    </div>
+    </ContactField>
   );
 
   return (

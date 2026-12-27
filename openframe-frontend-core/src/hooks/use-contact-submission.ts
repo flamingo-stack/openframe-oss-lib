@@ -23,7 +23,7 @@ interface ContactSubmissionOptions {
  * persisted by the API; they don't need to be declared on the form, but
  * the index signature below preserves any extra keys callers spread in.
  */
-interface ContactFormData {
+export interface ContactMessage {
   name: string;
   email: string;
   helpCategory: string;
@@ -38,11 +38,38 @@ interface ContactFormData {
   [key: string]: unknown;
 }
 
+/** What a visitor is told when their message did not reach us and the server gave no reason of its own. */
+const NOT_SENT = 'We could not send your message. Please try again.';
+const NO_CONNECTION = 'We could not send your message. Check your connection and try again.';
+
+/**
+ * THE request that sends a contact message. Resolves once it is delivered; else throws with what to tell the visitor.
+ * The body is read ONLY on failure: nothing consumes the success payload, and parsing it meant a 2xx with an empty
+ * body read as a failure for a message that was delivered.
+ */
+export async function postContactMessage(contactUrl: string, formData: ContactMessage, userId?: string) {
+  let response: Response;
+  try {
+    response = await contentFetch(contactUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...formData, user_id: userId }),
+    });
+  } catch {
+    throw new Error(NO_CONNECTION);
+  }
+  if (!response.ok) {
+    const failure: unknown = await response.json().catch(() => null);
+    throw new Error(apiErrorMessage(failure, NOT_SENT));
+  }
+}
+
 /**
  * useContactSubmission
  * --------------------
  * Provides a helper for submitting contact form data to `/api/contact`.
- * Handles loading state, success detection, toast notifications, and redirect.
+ * Handles loading state, success detection, toast notifications, and redirect (`<ContactForm>` shows its result in
+ * place instead: `useContactForm`).
  * Follows the same pattern as useWaitlistRegistration for consistency.
  */
 export function useContactSubmission(options: ContactSubmissionOptions = {}) {
@@ -56,28 +83,13 @@ export function useContactSubmission(options: ContactSubmissionOptions = {}) {
   const [isSuccess, setIsSuccess] = useState(false);
 
   const submit = useCallback(
-    async (formData: ContactFormData) => {
+    async (formData: ContactMessage) => {
       if (isSubmitting) return;
 
       setIsSubmitting(true);
 
       try {
-        const response = await contentFetch(contactUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...formData,
-            user_id: userId,
-          }),
-        });
-
-        // Read the body ONLY on failure — nothing here consumes the success
-        // payload, and parsing it meant a 2xx with an empty (or non-JSON)
-        // body threw and toasted a failure for a message that was delivered.
-        if (!response.ok) {
-          const failure: unknown = await response.json().catch(() => null);
-          throw new Error(apiErrorMessage(failure, 'Failed to submit contact form'));
-        }
+        await postContactMessage(contactUrl, formData, userId);
 
         // Success
         setIsSuccess(true);
@@ -108,9 +120,7 @@ export function useContactSubmission(options: ContactSubmissionOptions = {}) {
   // Handle redirect after success
   useEffect(() => {
     if (!isSuccess || !successRedirectUrl) return undefined;
-    console.log('🚀 Contact submission successful, redirecting to:', successRedirectUrl);
     const timer = setTimeout(() => {
-      console.log('🎯 Performing redirect now to:', successRedirectUrl);
       // A relative redirect is the host's own page (`hostRoute`): it replaces this page in every mode, an embedded
       // form's included. An absolute one follows the navigation rule.
       executeNavigationImperative({

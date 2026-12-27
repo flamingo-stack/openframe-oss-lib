@@ -30,14 +30,14 @@ vi.mock('../../contact/contact-form', () => ({
   ContactForm: (props: {
     defaultValues?: { helpCategory?: string; message?: string };
     hideFields?: readonly string[];
-    successRedirectUrl?: string;
+    successText?: string;
     onSubmitSuccess?: () => void;
   }) => (
     <div data-testid="contact-form">
       <span data-testid="reason">{props.defaultValues?.helpCategory}</span>
       <span data-testid="message">{props.defaultValues?.message}</span>
       <span data-testid="hidden">{(props.hideFields ?? []).join('|')}</span>
-      <span data-testid="redirect">{JSON.stringify(props.successRedirectUrl)}</span>
+      <span data-testid="success">{props.successText}</span>
       <button type="button" onClick={props.onSubmitSuccess}>
         stub-submit
       </button>
@@ -223,8 +223,11 @@ describe('TrustCenterPage', () => {
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByTestId('reason')).toHaveTextContent('Security documents request');
     expect(within(dialog).getByTestId('hidden')).toHaveTextContent('companySize|referralSource|helpCategory');
-    expect(within(dialog).getByTestId('redirect')).toHaveTextContent('""');
+    // Once sent, the window stays open and the form says who answers; the visitor closes it.
+    expect(within(dialog).getByTestId('success')).toHaveTextContent('Our security team will follow up by email.');
     fireEvent.click(within(dialog).getByText('stub-submit'));
+    expect(screen.getByTestId('contact-form')).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('contact-form')).toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: 'Request SOC 2 report' }));
