@@ -8,6 +8,7 @@ import type { AccountPopoverEntry, AccountPopoverItem } from './account-menu-ite
 import { MobileNavGroup } from './mobile-nav-group';
 import { MOBILE_NAV_ROW_CLASS, NavIconTile } from './nav-icon-tile';
 import { NAV_FOCUS_CLASS, type SiteNavLinkRenderer } from './site-nav-link';
+import { UnreadCountBadge } from './unread-dot';
 
 /** Who is signed in, as the mobile sheet lists them. */
 export interface MobileNavAccount {
@@ -73,17 +74,26 @@ export function MobileNavAccountGroup({ account, renderLink, onNavigate }: Mobil
         const content = (
           <>
             <NavIconTile size="sheet">
-              <span className="flex size-5 items-center justify-center [&>svg]:size-full">{item.icon}</span>
+              <span className="relative flex size-5 items-center justify-center [&>svg]:size-full">
+                {item.icon}
+                <UnreadCountBadge count={item.count ?? 0} />
+              </span>
             </NavIconTile>
             <span className="min-w-0 flex-1 text-h6">{item.label}</span>
           </>
         );
-        const className = cn(MOBILE_NAV_ROW_CLASS, NAV_FOCUS_CLASS, 'items-center');
+        const className = cn(
+          MOBILE_NAV_ROW_CLASS,
+          NAV_FOCUS_CLASS,
+          'items-center',
+          item.tone === 'danger' && 'text-ods-error',
+        );
         const onSelect = () => {
           item.onSelect?.();
           onNavigate();
         };
-        if (item.href) {
+        // A link cannot be disabled: a disabled place is a button that does nothing.
+        if (item.href && !item.disabled) {
           return (
             <div key={item.id}>
               {renderLink({ link: { href: item.href }, className, onClick: onSelect, children: content })}

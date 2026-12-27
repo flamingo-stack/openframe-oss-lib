@@ -41,7 +41,7 @@ export interface SiteHeaderProps {
    */
   mingo?: { source?: string; icon?: React.ReactNode; label?: string; shortcutHint?: boolean };
   /** The button that opens the mobile sheet, last in the bar below `lg`. Omitted: no button. */
-  mobile?: { isOpen: boolean; onToggle: () => void; controlsId?: string };
+  mobile?: { isOpen: boolean; onToggle: () => void };
   /** Values for `NavLink.badgeKey`. */
   badges?: Record<string, number>;
   /** Rendered under a menu with `showSocial`. */
@@ -322,7 +322,7 @@ export function SiteHeader({
       >
         {mobile && (
           <div className="flex shrink-0 pl-[var(--spacing-system-xsf)] pr-[var(--spacing-system-mf)] lg:hidden">
-            <SiteMenuButton isOpen={mobile.isOpen} onClick={mobile.onToggle} controlsId={mobile.controlsId} />
+            <SiteMenuButton isOpen={mobile.isOpen} onClick={mobile.onToggle} />
           </div>
         )}
       </TopNavigation>

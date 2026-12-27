@@ -245,6 +245,24 @@ describe('MobileNavSheet', () => {
       expect(group).not.toHaveTextContent('?');
     });
 
+    it('honours what an entry says of itself: disabled, a count, danger', () => {
+      renderSheet({
+        account: {
+          ...account,
+          items: [
+            { id: 'billing', label: 'Billing', href: '/billing', disabled: true },
+            { id: 'support', label: 'Support', href: '/support', icon: <svg />, count: 3 },
+            { id: 'leave', label: 'Leave', onSelect: onSignOut, tone: 'danger' },
+          ],
+        },
+      });
+      const group = within(screen.getByRole('group', { name: 'Account' }));
+      expect(group.queryByRole('link', { name: 'Billing' })).toBeNull();
+      expect(group.getByRole('button', { name: 'Billing' })).toBeDisabled();
+      expect(group.getByRole('link', { name: /Support/ })).toHaveTextContent('3');
+      expect(group.getByRole('button', { name: 'Leave' })).toHaveClass('text-ods-error');
+    });
+
     it('runs Sign out and closes', () => {
       const onClose = renderSheet({ account });
       fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
