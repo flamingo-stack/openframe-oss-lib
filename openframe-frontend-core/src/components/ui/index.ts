@@ -36,6 +36,7 @@ export * from './match-highlight';
 export * from './key-hints';
 export * from './select';
 export * from './switch';
+export * from './switch-block';
 export * from './tag-select-dropdown';
 export * from './tags-input';
 export * from './tags-manager';
