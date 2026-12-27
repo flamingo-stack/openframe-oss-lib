@@ -5,21 +5,35 @@
  *   node scripts/push-snapshot.mjs                    publish into this checkout's yalc store, then update every app of it
  *   node scripts/push-snapshot.mjs --to <app folder>  update that one app from the store (exit 3: `yalc link` it first)
  *
- * It replaces `yalc push`, for two reasons:
+ * It replaces `yalc push`, for three reasons:
  *
- * 1. `yalc push` DELETES each changed file and then copies it, thousands at a time. A dev server that reads the package
- *    in between sees a broken package. Turbopack then starts a new set of PostCSS worker processes, one per core, and
- *    never ends the old set (Next 16.5.3): two dev servers held 200 of them, 10 GB. Here a file is written beside the
- *    package and renamed over the old one, so every path always holds a whole file, and a file the build no longer has
- *    is deleted last.
- * 2. `yalc push` writes to every app ever linked from the store. Several checkouts of this library are open at once,
+ * 1. `yalc push` writes a new signature into the package's `package.json` every time. Every import of the package is
+ *    resolved through that file, so Turbopack (Next 16.5.3) compiled the hub again, 37 seconds, and started a new set
+ *    of PostCSS workers, 14 on a laptop, without ending the old set: two dev servers held 200 of them, 10 GB. The
+ *    snapshot here carries no signature (`withoutSignature`), so `package.json` changes only when it really does.
+ * 2. `yalc push` DELETES each changed file and then copies it. A dev server that looks in between finds a broken
+ *    package, with the same result. Here a file is written beside the package and renamed over the old one, so every
+ *    path always holds a whole file, and a file the build no longer has is deleted last.
+ * 3. `yalc push` writes to every app ever linked from the store. Several checkouts of this library are open at once,
  *    one per change set, and an app that got its own stayed registered in the shared store, so another checkout's build
  *    replaced its library. Here an app takes a build only from its own library checkout (`libraryOf`).
  */
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, rmdir, stat, symlink } from 'node:fs/promises';
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -181,6 +195,16 @@ export async function syncInPlace(from, to) {
   return { added: added.length, changed: changed.length, gone: gone.length };
 }
 
+/** Takes yalc's per-publish signature out of a stored snapshot; yalc itself compares its own `yalc.sig` file. */
+async function withoutSignature(snapshot) {
+  const path = join(snapshot, 'package.json');
+  const { yalcSig, ...manifest } = readJson(path) ?? {};
+  if (!yalcSig) return;
+  const temporary = join(dirname(snapshot), `.push-${randomUUID()}`);
+  await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
+  await rename(temporary, path);
+}
+
 /** Updates the app at `dir`: its `.yalc` copy, and what its `node_modules` holds when that is not already a link to it. */
 async function updateApp(dir, name, snapshot) {
   const copy = join(dir, '.yalc', name);
@@ -212,6 +236,7 @@ export async function pushSnapshot({ packageRoot = PACKAGE_ROOT, only = null, pu
   const linked = (readJson(join(library.store, 'installations.json'))?.[name] ?? []).filter(dir => existsSync(dir));
   const apps = only ? linked.filter(dir => real(dir) === real(only)) : linked;
   if (!existsSync(snapshot) || (only && apps.length === 0)) return { updated: [], skipped: [], linked: false };
+  await withoutSignature(snapshot);
 
   const updated = [];
   const skipped = [];

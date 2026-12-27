@@ -191,6 +191,22 @@ describe('what the app has installed', () => {
     expect(built(app)).toBe('built');
   });
 
+  it('leaves package.json untouched when a publish only gave it a new yalc signature', async () => {
+    const sign = yalcSig =>
+      write(
+        join(store, 'packages', NAME, '1.0.0/package.json'),
+        JSON.stringify({ name: NAME, version: '1.0.0', yalcSig }),
+      );
+    const manifest = join(app, '.yalc', NAME, 'package.json');
+    sign('first');
+    await push();
+    const { ino } = lstatSync(manifest);
+    sign('second');
+    await push();
+    expect(lstatSync(manifest).ino).toBe(ino);
+    expect(JSON.parse(readFileSync(manifest, 'utf8'))).toEqual({ name: NAME, version: '1.0.0' });
+  });
+
   it('says so when the app was never linked from this store', async () => {
     publish(store, 'built', []);
     expect(await push()).toEqual({ updated: [], skipped: [], linked: false });
