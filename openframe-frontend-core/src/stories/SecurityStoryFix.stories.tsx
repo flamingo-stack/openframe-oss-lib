@@ -5,6 +5,7 @@ import { FixWithMingoDialog } from '../components/shared/security-story/fix-with
 import { SecurityStoryDetailPage } from '../components/shared/security-story/security-story-detail-page';
 import { SecurityStoryFixPage } from '../components/shared/security-story/security-story-fix-page';
 import { LoadingScope } from '../components/ui/loading-scope';
+import { LAUNCH_OPENFRAME_LABEL } from '../utils/security-story-copy';
 
 const HOST = {
   downloadUrl: 'https://www.flamingo.run/download',
@@ -89,3 +90,15 @@ export const FixPageLoading: Story = { render: () => <LoadingScope>{FixPage.rend
 export const Window: Story = { render: () => dialog(STORY) };
 export const WindowPhone: Story = { ...Window, ...phone };
 export const WindowManySteps: Story = { render: () => dialog(LONG_STORY ?? STORY) };
+/** Presses "Launch OpenFrame" as a person does, without leaving Storybook for the app. */
+const launch: Story['play'] = () => {
+  const link = [...document.querySelectorAll<HTMLElement>('[role="dialog"] a, [role="dialog"] button')].find(
+    el => el.textContent?.trim() === LAUNCH_OPENFRAME_LABEL,
+  );
+  link?.addEventListener('click', event => event.preventDefault(), { once: true });
+  link?.click();
+};
+/** The app was asked to open; a moment later, with nothing opened, the window offers the ways that are left. */
+export const WindowOpening: Story = { ...Window, play: launch };
+/** A phone has no app to open, so it is told at once. */
+export const WindowFallbackPhone: Story = { ...WindowPhone, play: launch };

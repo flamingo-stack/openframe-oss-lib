@@ -24,6 +24,7 @@ import { useAgentIdentityName } from '../../agent-identity';
 import { Arrow01LeftIcon } from '../../icons-v2-generated/arrows/arrow-01-left-icon';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { PageTitleHeader } from '../../layout/page-title-header';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
@@ -42,6 +43,12 @@ export interface SecurityStoryFixPageProps {
   relatedContent?: ReactNode;
 }
 
+/** The lines the title ("How Mingo fixes <product>") and the sentence under it usually take. */
+const TITLE_LINES = { phone: 2, md: 1, lg: 1 } as const;
+const LINE_LINES = { phone: 3, md: 1, lg: 1 } as const;
+/** The lines a step's text usually takes in its card, at every width. */
+const STEP_TEXT_LINES = 2;
+
 function StepCards({ agentName, subject }: { agentName: string; subject: string }) {
   const loading = useLoadingScope() || !agentName;
   return (
@@ -58,9 +65,11 @@ function StepCards({ agentName, subject }: { agentName: string; subject: string 
           <P size="h3" loading={loading}>
             {title}
           </P>
-          <P tone="secondary" loading={loading}>
-            {text}
-          </P>
+          {loading ? (
+            <TextLineSkeleton type="h6" lines={STEP_TEXT_LINES} className="w-full" />
+          ) : (
+            <P tone="secondary">{text}</P>
+          )}
         </li>
       ))}
     </ol>
@@ -81,6 +90,8 @@ export function SecurityStoryFixPage({ story, storyHref, examples, host, related
           title={howAgentFixesLabel(agentName, subject)}
           line={howAgentFixesLine(agentName, count)}
           loading={!agentName}
+          titleLines={TITLE_LINES}
+          lineLines={LINE_LINES}
         />
         <StepCards agentName={agentName} subject={subject} />
         <SecurityStoryFixExamples examples={examples} />
