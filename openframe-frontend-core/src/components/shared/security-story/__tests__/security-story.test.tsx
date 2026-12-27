@@ -110,20 +110,37 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
     expect(headings.slice(0, 7)).toEqual([
+      'How to fix it.',
+      'Or let Mingo AI act on it now.',
       'Who this affects.',
       'What happened.',
       'What it could cost a company like yours.',
-      'What to do.',
       'What fixing it may disrupt.',
-      'Or let Mingo AI act on it now.',
-      'What people are saying.',
+      'What the sources say.',
     ]);
     // No accordion: nothing on the page is folded.
     expect(screen.queryByRole('button', { name: 'The software with the problem' })).not.toBeInTheDocument();
-    // The action rail: the steps by email and Mingo, equal secondaries.
+    // The fix card: the assistant doing it, or the steps by email. This host has no page for how it does it.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See how Mingo AI fixes it' })).not.toBeInTheDocument();
+  });
+
+  it('links to "How Mingo fixes it" from the fix card and the run, only on a host that has the page', () => {
+    const view = (story: typeof STORY, fixPage?: boolean) => (
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={story} host={{ ...HOST, fixPage }} />
+      </AgentIdentityProvider>
+    );
+    const links = () => screen.queryAllByRole('link', { name: 'See how Mingo AI fixes it' });
+    const { rerender } = render(view(STORY, true));
+    expect(links()).toHaveLength(2);
+    for (const link of links()) expect(link.getAttribute('href')).toMatch(new RegExp(`/${STORY.slug}/fix$`));
+    rerender(view({ ...STORY, withdrawn: true }, true));
+    expect(links()).toHaveLength(0);
+    rerender(view(STORY));
+    expect(links()).toHaveLength(0);
   });
 
   it('hands the command to a host with its own Mingo, with no window, download or trial', () => {
@@ -274,7 +291,7 @@ describe('SecurityStoryDetailPage', () => {
     );
     const byline = screen.getByText(bylineText);
     expect(byline).toHaveTextContent(
-      'Edited by Ada Lovelace · Fact checked by Lin Chen · Dec 8, 2026 · How we check stories',
+      'Edited by Ada Lovelace · Fact checked by Lin Chen, on Dec 8, 2026. How we fact check',
     );
     // Several reviewers: each title is in their face's tooltip, not the line.
     expect(
@@ -284,7 +301,7 @@ describe('SecurityStoryDetailPage', () => {
       'href',
       '/authors/ada-lovelace',
     );
-    expect(within(byline).getByRole('link', { name: 'How we check stories' })).toHaveAttribute(
+    expect(within(byline).getByRole('link', { name: 'How we fact check' })).toHaveAttribute(
       'href',
       '/editorial-guidelines',
     );
@@ -293,13 +310,13 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText('edited this story')).toBeInTheDocument();
     expect(screen.getByText('fact checked this story')).toBeInTheDocument();
     // Its page on how stories are checked is also in "How this story was made".
-    expect(screen.getAllByRole('link', { name: 'How we check stories' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'How we fact check' })).toHaveLength(2);
   });
 
   it("names a single person's title after their name", () => {
     const [ada] = STORY.checkers ?? [];
     render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers: [ada] }} host={HOST} />);
-    expect(screen.getByText(bylineText)).toHaveTextContent('Edited by Ada Lovelace, Security editor · Dec 8, 2026');
+    expect(screen.getByText(bylineText)).toHaveTextContent('Edited by Ada Lovelace, Security editor, on Dec 8, 2026.');
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {
@@ -309,7 +326,7 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText('Not affected')).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.getByText('Take the server off the internet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /All stories/ })).toHaveAttribute('href', '/stories');
+    expect(screen.getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/stories');
   });
 
   it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {

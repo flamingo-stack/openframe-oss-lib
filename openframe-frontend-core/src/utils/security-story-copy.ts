@@ -4,17 +4,23 @@
  * `types/security-story`.
  */
 
+import type { DemoConversationResult } from '../types/demo-conversation';
 import {
   SECURITY_STORY_URGENCIES,
   type SecurityStoryFigure,
   type SecurityStoryImpact,
   type SecurityStoryKind,
   type SecurityStoryPostRole,
+  type SecurityStorySummary,
   type SecurityStoryTrend,
   type SecurityStoryUrgency,
 } from '../types/security-story';
 import { formatCompactMetric } from './format';
 import { BRAND_NAME } from './platform-identity';
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+/** A small count as a sentence opens with it ("Three"); a larger one in digits. */
+const capitalizedCount = (n: number): string => COUNT_WORDS[n] ?? String(n);
 
 /** How each urgency reads, and what it means (OpenSec's editorial guidelines, section 5). THE labels: the site, the desk, RSS and email read them. */
 export const SECURITY_STORY_URGENCY_LABELS: Record<SecurityStoryUrgency, string> = {
@@ -49,7 +55,7 @@ export const INLINE_LINK_CLASS = 'text-ods-text-primary underline underline-offs
 export const QUIET_LINK_CLASS =
   'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
 /** The link to the site's page on how its stories are edited and checked. */
-export const HOW_WE_CHECK = 'How we check stories';
+export const HOW_WE_CHECK = 'How we fact check';
 /** The agent a story's fix runs in: its identity (name, icon) is read by this slug. */
 export const SECURITY_STORY_AGENT = 'mingo';
 /**
@@ -63,10 +69,60 @@ export function fixWithAgentLabel(agentName: string): string {
 export function seeHowAgentFixesLabel(agentName: string): string {
   return `See how ${agentName} fixes it`;
 }
+/** The name and title of the page that shows it, by the assistant's name and what the story is about. */
+export function howAgentFixesLabel(agentName: string, subject = 'it'): string {
+  return `How ${agentName} fixes ${subject}`;
+}
+/** What a story is about when it names no product. */
+const NO_PRODUCT = 'this problem';
+/** What a story is about, in a few words: its first product, else "this problem". */
+export function securityStorySubject(story: Pick<SecurityStorySummary, 'softwareNames'>): string {
+  return story.softwareNames[0] ?? NO_PRODUCT;
+}
+/** A story's name in a trail of links: its first product, else its short title, else its title. */
+export function securityStoryCrumb(
+  story: Pick<SecurityStorySummary, 'softwareNames' | 'shortTitle' | 'title'>,
+): string {
+  return story.softwareNames[0] ?? story.shortTitle ?? story.title;
+}
+/** The three steps every example follows, over the examples; the first quotes a question about the story's subject. */
+export function howAgentFixesSteps(agentName: string, subject: string): { title: string; text: string }[] {
+  const problem = subject === NO_PRODUCT ? subject : `the ${subject} problem`;
+  return [
+    { title: 'Ask in plain words', text: `\u201cAre we affected by ${problem}?\u201d` },
+    {
+      title: `${agentName} checks every computer`,
+      text: 'It lists what it found and what it would change, before changing anything.',
+    },
+    { title: 'A person approves', text: 'Nothing is updated, blocked or restarted until someone says yes.' },
+  ];
+}
+/** The line under that page's title. */
+export function howAgentFixesLine(agentName: string, examples: number): string {
+  return `${examples === 1 ? 'An example' : `${capitalizedCount(examples)} examples`} of what you can ask and what ${agentName} does. It checks first and changes nothing without a person's OK.`;
+}
+/** Said under the examples, always: they are written, not records of customers. */
+export const FIX_EXAMPLES_DISCLAIMER = 'These are examples, not real customers.';
+export const BACK_TO_STORY_LABEL = 'Back to the story';
+/** The button of that page that opens the Fix window. */
+export function tryAgentLabel(agentName: string): string {
+  return `Try ${agentName} in OpenFrame`;
+}
+/** How an example ends, as its tag says it, and the tag's `StatusBadge` colour. */
+export const FIX_EXAMPLE_RESULTS: Record<
+  DemoConversationResult,
+  { label: string; colorScheme: 'success' | 'default' | 'warning' }
+> = {
+  fixed: { label: 'Fixed', colorScheme: 'success' },
+  not_affected: { label: 'Not affected', colorScheme: 'default' },
+  scheduled: { label: 'Scheduled', colorScheme: 'warning' },
+};
 /** The label of the email of a story's steps, wherever it is offered (the story's rail, the Fix dialog). */
 export const EMAIL_STEPS_LABEL = 'Email these steps to my IT person';
 /** The label of the free trial, wherever a story offers it. */
 export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
+/** The label of opening OpenFrame with a story's command ready, for a reader who has it. */
+export const LAUNCH_OPENFRAME_LABEL = 'Launch OpenFrame';
 /**
  * What the assistant is, said beside every Fix button (the reader has never heard of it), named by its identity. The
  * host's price line follows it (`FixWithMingoNote`).
@@ -133,10 +189,11 @@ export const SECURITY_STORY_SECTION_TITLES = {
   affects: 'Who this affects',
   happened: 'What happened',
   cost: 'What it could cost a company like yours',
-  steps: 'What to do',
+  steps: 'How to fix it',
   software: 'The software with the problem',
   itDetails: 'For your IT person',
-  sources: 'Sources',
+  history: 'How this story was made',
+  sources: 'What the sources say',
 } as const;
 
 /** The cost box's figure tiles, in order, on the page and in its PDF. */

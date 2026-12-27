@@ -6,6 +6,7 @@ export { SecurityStoryDeck, type SecurityStoryDeckProps } from './security-story
 export { SecurityStoryGrid, type SecurityStoryGridProps } from './security-story-grid';
 export { SecurityStoriesView, type SecurityStoriesViewProps } from './security-stories-view';
 export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from './security-story-detail-page';
+export { SecurityStoryFixPage, type SecurityStoryFixPageProps } from './security-story-fix-page';
 export {
   SecurityStoryCvePage,
   SECURITY_STORY_CVE_FACTS_SKELETON_ROWS,

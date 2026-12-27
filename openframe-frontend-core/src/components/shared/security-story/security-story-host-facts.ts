@@ -31,6 +31,8 @@ export type SecurityStoryFixHost =
       sourceTag: string;
       /** The host's price line for the Fix button ("Free for 30 days, then …"); the lib types no number. */
       priceLine?: string | null;
+      /** How many days OpenFrame is free for, said beside "Try OpenFrame free". */
+      trialDays?: number | null;
       runInMingo?: undefined;
     }
   | {
@@ -39,6 +41,7 @@ export type SecurityStoryFixHost =
       downloadUrl?: undefined;
       sourceTag?: undefined;
       priceLine?: undefined;
+      trialDays?: undefined;
     };
 
 /**
@@ -63,6 +66,11 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   cveBasePath?: string;
   /** The address of a CVE's page on a host whose pages are not `<base>/<CVE id>`; wins over `cveBasePath`. */
   cveHref?: (cveId: string) => string;
+  /**
+   * The host serves a "How Mingo fixes it" page under each story (`<story>/fix`): the links to it then open that page.
+   * Left out, as in OpenFrame and the desk's preview, they lead to the same part of the story's own page.
+   */
+  fixPage?: boolean;
   /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the byline and "How this story was made". */
   factCheckPolicyHref?: string;
 };

@@ -56,6 +56,11 @@ export interface VerticalTabListProps {
   skeletonCount?: number;
   /** What stands in for each row's `avatar` while loading. */
   skeletonAvatar?: ReactNode;
+  /**
+   * What a row shows in place of its label: for a row of several lines. Its words are the tab's name. Called with no tab
+   * while the tabs are read: the same row, as its loading form.
+   */
+  renderRow?: (tab?: TabItem) => ReactNode;
   className?: string;
 }
 
@@ -70,11 +75,13 @@ function RowContent({
   open,
   run,
   autoAdvance,
+  renderRow,
 }: {
   tab: TabItem;
   open: boolean;
   run: number;
   autoAdvance?: TabAutoAdvance;
+  renderRow?: VerticalTabListProps['renderRow'];
 }): ReactNode {
   return (
     <>
@@ -98,7 +105,7 @@ function RowContent({
         )}
       </span>
       {tab.avatar ?? (tab.icon && <tab.icon className="h-6 w-6" />)}
-      <span className="min-w-0 flex-1">{tab.label}</span>
+      <span className="min-w-0 flex-1">{renderRow ? renderRow(tab) : tab.label}</span>
     </>
   );
 }
@@ -123,6 +130,7 @@ export function VerticalTabList({
   loading: loadingProp = false,
   skeletonCount,
   skeletonAvatar,
+  renderRow,
   className,
 }: VerticalTabListProps) {
   const loading = useLoadingScope() || loadingProp;
@@ -151,7 +159,12 @@ export function VerticalTabList({
 
   if (loading)
     return (
-      <VerticalTabListSkeleton count={skeletonCount ?? tabs.length} avatar={skeletonAvatar} className={className} />
+      <VerticalTabListSkeleton
+        count={skeletonCount ?? tabs.length}
+        avatar={skeletonAvatar}
+        renderRow={renderRow}
+        className={className}
+      />
     );
   return (
     <>
@@ -164,7 +177,13 @@ export function VerticalTabList({
               data-state={tab.id === activeTab ? 'active' : undefined}
               className={BUTTON_KIND_CLASS.tabRow}
             >
-              <RowContent tab={tab} open={tab.id === activeTab} run={runs.of[tab.id] ?? 0} autoAdvance={autoAdvance} />
+              <RowContent
+                tab={tab}
+                open={tab.id === activeTab}
+                run={runs.of[tab.id] ?? 0}
+                autoAdvance={autoAdvance}
+                renderRow={renderRow}
+              />
             </Link>
           ))}
         </nav>
@@ -193,7 +212,13 @@ export function VerticalTabList({
               data-loading-item
               onClick={() => onTabChange(tab.id)}
             >
-              <RowContent tab={tab} open={isActive} run={runs.of[tab.id] ?? 0} autoAdvance={autoAdvance} />
+              <RowContent
+                tab={tab}
+                open={isActive}
+                run={runs.of[tab.id] ?? 0}
+                autoAdvance={autoAdvance}
+                renderRow={renderRow}
+              />
             </Button>
           );
         })}
@@ -206,10 +231,12 @@ export function VerticalTabList({
 function VerticalTabListSkeleton({
   count,
   avatar,
+  renderRow,
   className,
 }: {
   count: number;
   avatar?: ReactNode;
+  renderRow?: VerticalTabListProps['renderRow'];
   className?: string;
 }) {
   return (
@@ -218,9 +245,13 @@ function VerticalTabListSkeleton({
         {() => (
           <div data-loading-item className={BUTTON_KIND_CLASS.tabRow}>
             {avatar}
-            {LABEL_SKELETONS.map(({ lines, className: step }) => (
-              <TextLineSkeleton key={lines} type="h4" lines={lines} className={cn('min-w-0 flex-1', step)} />
-            ))}
+            {renderRow ? (
+              <span className="min-w-0 flex-1">{renderRow()}</span>
+            ) : (
+              LABEL_SKELETONS.map(({ lines, className: step }) => (
+                <TextLineSkeleton key={lines} type="h4" lines={lines} className={cn('min-w-0 flex-1', step)} />
+              ))
+            )}
           </div>
         )}
       </LoadingItems>

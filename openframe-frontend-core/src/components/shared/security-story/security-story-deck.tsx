@@ -80,6 +80,8 @@ export interface SecurityStoryDeckProps {
   loading?: boolean;
   /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
   basePath?: string;
+  /** The host serves a "How Mingo fixes it" page under each story: the link on its card opens that page. */
+  fixPages?: boolean;
   className?: string;
   onPointerEnter?: PointerEventHandler<HTMLElement>;
   onPointerLeave?: PointerEventHandler<HTMLElement>;
@@ -99,6 +101,7 @@ export function SecurityStoryDeck({
   onSelect,
   loading: loadingProp,
   basePath,
+  fixPages,
   className,
   ...hover
 }: SecurityStoryDeckProps) {
@@ -159,7 +162,7 @@ export function SecurityStoryDeck({
             style={{ transform: depth === 0 ? 'none' : STORY_BEHIND }}
           >
             <div className={cn('h-full', FADE_CLASS, depth === 0 ? 'opacity-100' : 'opacity-0')}>
-              <SecurityStoryStageCard story={story} basePath={basePath} />
+              <SecurityStoryStageCard story={story} basePath={basePath} fixPage={fixPages} />
             </div>
           </div>
         );

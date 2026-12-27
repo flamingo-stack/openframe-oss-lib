@@ -63,11 +63,14 @@ export function SecurityStoryStageCard({
   story,
   loading: loadingProp,
   basePath = SECURITY_STORY_BASE_PATH,
+  fixPage,
 }: {
   /** The story, in full (its fix decides where "See how Mingo fixes it" leads). Not needed while `loading`. */
   story?: SecurityStory;
   loading?: boolean;
   basePath?: string;
+  /** The host serves a "How Mingo fixes it" page under each story, which the link then opens. */
+  fixPage?: boolean;
 }) {
   const loading = useLoadingScope() || !!loadingProp || !story;
   return (
@@ -133,7 +136,7 @@ export function SecurityStoryStageCard({
               <InteractiveSkeleton.Button className="w-full @[720px]:w-36" />
             </>
           ) : (
-            <StageActions story={story} basePath={basePath} />
+            <StageActions story={story} basePath={basePath} fixPage={fixPage} />
           )}
         </div>
       </div>
@@ -142,9 +145,9 @@ export function SecurityStoryStageCard({
 }
 
 /** The two actions. A story with nothing to fix offers only itself. */
-function StageActions({ story, basePath }: { story: SecurityStory; basePath: string }) {
+function StageActions({ story, basePath, fixPage }: { story: SecurityStory; basePath: string; fixPage?: boolean }) {
   const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
-  const fixHref = securityStoryAgentFixHref(story, link.href);
+  const fixHref = securityStoryAgentFixHref(story, link.href, { fixPage });
   return (
     <>
       {fixHref && (

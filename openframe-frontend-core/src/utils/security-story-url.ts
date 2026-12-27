@@ -32,15 +32,34 @@ export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStor
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 
+/** The last part of a story's "How Mingo fixes it" page, on a site that has it: `<story>/fix`. */
+export const SECURITY_STORY_FIX_SEGMENT = 'fix';
+
+/** THE address of a story's "How Mingo fixes it" page, from the address of its page (its query and anchor left out). */
+export function securityStoryFixPageHref(storyHref: string): string {
+  return `${storyHref.split(/[?#]/, 1)[0]}/${SECURITY_STORY_FIX_SEGMENT}`;
+}
+
+/** Whether a story has a "How Mingo fixes it" page: the assistant has steps to run for it, and it was not withdrawn. */
+export function hasSecurityStoryFixPage(
+  story: Pick<SecurityStory, 'script'> & Partial<Pick<SecurityStory, 'withdrawn'>>,
+): boolean {
+  return !story.withdrawn && !!story.script && story.script.steps.length > 0;
+}
+
 /**
  * THE address "See how Mingo fixes it" opens, from the story and the address of its page (`storyHref`, as the host's
- * link rule gives it): the part of that page where the assistant runs the fix, else the steps a person takes. Null for
- * a story with nothing to fix, which offers no such link.
+ * link rule gives it): the story's own "How Mingo fixes it" page on a host that says it has those (`fixPage`), else the
+ * part of the story's page where the assistant runs the fix, else the steps a person takes. Null for a story with
+ * nothing to fix, which offers no such link.
  */
 export function securityStoryAgentFixHref(
-  story: Pick<SecurityStory, 'script' | 'steps'>,
+  story: Pick<SecurityStory, 'script' | 'steps'> & Partial<Pick<SecurityStory, 'withdrawn'>>,
   storyHref: string,
+  { fixPage = false }: { fixPage?: boolean } = {},
 ): string | null {
+  if (story.withdrawn) return null;
+  if (fixPage && hasSecurityStoryFixPage(story)) return securityStoryFixPageHref(storyHref);
   const section = story.script
     ? SECURITY_STORY_AGENT_SECTION_ID
     : story.steps.length > 0

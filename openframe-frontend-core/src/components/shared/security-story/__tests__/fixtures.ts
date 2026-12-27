@@ -1,4 +1,4 @@
-import type { SecurityStory } from '../../../../types/security-story';
+import type { SecurityStory, SecurityStoryFixExample } from '../../../../types/security-story';
 
 export const STORY: SecurityStory = {
   id: 'st-1',
@@ -145,3 +145,67 @@ export const STORY: SecurityStory = {
   correctedAt: null,
   checkedBy: 'Drafted with AI from the sources below, checked by an OpenSec editor.',
 };
+
+const RUN = {
+  title: 'Fix a security story',
+  steps: [
+    { text: 'Find every server that runs it.', waitsForOk: false },
+    { text: 'Check each version.', waitsForOk: false },
+    { text: 'Propose the update and wait for my OK.', waitsForOk: true },
+  ],
+};
+/** The three examples of "How Mingo fixes it", one per way it can end. */
+export const FIX_EXAMPLES: SecurityStoryFixExample[] = [
+  {
+    id: 'fixed',
+    company: 'Logistics company',
+    size: '40 to 60 computers',
+    askedBy: 'Office manager',
+    approvedBy: 'IT lead',
+    minutes: 6,
+    result: 'fixed',
+    conversation: {
+      id: 'fixed',
+      request: 'Find every computer running SharePoint.',
+      reply: 'Two of 48 computers run it. Both need the fix.',
+      run: RUN,
+      approval: { question: 'Apply the fix on 2 computers?', approvedBy: 'IT lead' },
+      outcome: 'Both computers have the fix.',
+    },
+  },
+  {
+    id: 'not-affected',
+    company: 'Dental clinic group',
+    size: '10 to 20 computers',
+    askedBy: 'Practice manager',
+    approvedBy: null,
+    minutes: 2,
+    result: 'not_affected',
+    conversation: {
+      id: 'not-affected',
+      request: 'Are we affected by the SharePoint problem?',
+      reply: 'Checking all 14 computers.',
+      run: { ...RUN, steps: RUN.steps.filter(step => !step.waitsForOk) },
+      approval: null,
+      outcome: 'No. None of your 14 computers runs it.',
+    },
+  },
+  {
+    id: 'scheduled',
+    company: 'Law firm',
+    size: '100+ computers',
+    askedBy: 'IT manager',
+    approvedBy: 'Managing partner',
+    minutes: 9,
+    result: 'scheduled',
+    conversation: {
+      id: 'scheduled',
+      request: 'Fix SharePoint tonight, after we close.',
+      reply: 'One server of 112 computers runs it.',
+      run: RUN,
+      approval: { question: 'Apply the fix at 9 PM?', approvedBy: 'Managing partner' },
+      outcome: 'It is set for 9 PM. I will check it after and tell you.',
+      scheduled: true,
+    },
+  },
+];

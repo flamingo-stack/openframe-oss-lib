@@ -5,6 +5,7 @@
  */
 
 import type { TagAssoc } from './blog';
+import type { DemoConversationData, DemoConversationResult } from './demo-conversation';
 /** How soon to act. Three levels only (writing rule 5). */
 import type { DisruptionLevel, FixDisruption } from './fix-disruption';
 
@@ -105,6 +106,24 @@ export interface SecurityStoryScript {
   asksFor: string;
   steps: { text: string; waitsForOk: boolean }[];
   example: string | null;
+}
+
+/**
+ * One example of the assistant fixing a story ("How Mingo fixes it"): a kind of company, what it asked, how it ended and
+ * the conversation itself. Example data, the same for every story but for the story's own software and steps: it never
+ * names a real company, person or computer.
+ */
+export interface SecurityStoryFixExample {
+  id: string;
+  /** The kind of company ("Logistics company") and its size ("40 to 60 computers"); null when not stated. */
+  company: string | null;
+  size: string | null;
+  /** Who asked and who said yes, by their role ("Office manager"). `approvedBy` is null when nobody was asked. */
+  askedBy: string;
+  approvedBy: string | null;
+  minutes: number | null;
+  result: DemoConversationResult;
+  conversation: DemoConversationData;
 }
 
 /** A person who worked on a story: their name, picture, author page (null when they have none) and job title. */

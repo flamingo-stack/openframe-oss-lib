@@ -5,6 +5,7 @@ import { useState } from 'react';
 import Link from '../../../embed-shims/next-link';
 import { DISRUPTION_LEVELS, type FixDisruption } from '../../../types/fix-disruption';
 import type { SecurityStory } from '../../../types/security-story';
+import { cn } from '../../../utils/cn';
 import { DISRUPTION_LABEL, DISRUPTION_LEVEL_LABELS, FIX_RESTART_LABELS } from '../../../utils/fix-disruption-copy';
 import {
   SECURITY_STORY_AT_RISK_LABEL,
@@ -34,6 +35,15 @@ const IMPACT_TILE_LABELS = [
  */
 export const IMPACT_GRID_CLASS =
   'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3 content-lg:grid-flow-col content-lg:auto-cols-fr content-lg:grid-cols-none';
+/**
+ * The story page's own tiles: its article is a column beside the fix card, never wide enough for four in a row, so three
+ * a row, and two when there are four.
+ */
+const STORY_GRID_CLASS = cn(
+  IMPACT_GRID_CLASS,
+  'content-lg:auto-cols-auto content-lg:grid-flow-row content-lg:grid-cols-3',
+);
+const FOUR_TILES_CLASS = 'content-md:grid-cols-2 content-lg:grid-cols-2';
 /** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
 const FIX_COST_CAPTION = 'Cost of fixing it';
 
@@ -97,7 +107,7 @@ export function StoryImpact({
           </Span>
           <TextLineSkeleton type="h3" className="w-3/4" />
         </ContentCardFrame>
-        <div className={IMPACT_GRID_CLASS}>
+        <div className={STORY_GRID_CLASS}>
           {/* Money, time and disruption: what most stories carry (a law tile is the exception). */}
           {[IMPACT_TILE_LABELS[0], IMPACT_TILE_LABELS[1]].map(label => (
             <SecurityStoryFigureTile key={label} caption={label} loading />
@@ -144,7 +154,7 @@ export function StoryImpact({
         </div>
       )}
       {(tiles.length > 0 || disruption) && (
-        <div className={IMPACT_GRID_CLASS}>
+        <div className={cn(STORY_GRID_CLASS, tiles.length + (disruption ? 1 : 0) === 4 && FOUR_TILES_CLASS)}>
           {tiles.map(tile => (
             <SecurityStoryFigureTile key={tile.label} caption={tile.label} figure={tile.figure} />
           ))}

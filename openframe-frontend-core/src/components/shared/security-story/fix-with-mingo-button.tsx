@@ -24,6 +24,10 @@ export type FixWithMingoButtonProps = SecurityStoryFixHost & {
   /** The button spans its container (a rail). */
   fullWidth?: boolean;
   className?: string;
+  /** Default `accent`: the story's one main action. */
+  variant?: 'accent' | 'outline';
+  /** Its words, by the assistant's name. Default: the host's own (`securityStoryReaderCopy`). */
+  label?: (agentName: string) => string;
 };
 
 export function FixWithMingoButton({
@@ -31,6 +35,8 @@ export function FixWithMingoButton({
   size = 'default',
   fullWidth,
   className,
+  variant = 'accent',
+  label,
   ...host
 }: FixWithMingoButtonProps) {
   const [open, setOpen] = useState(false);
@@ -41,8 +47,7 @@ export function FixWithMingoButton({
   return (
     <>
       <Button
-        // Secondary, as every story action is: the brand's yellow is the site's one call to action (sign up).
-        variant="outline"
+        variant={variant}
         size={size}
         fullWidth={fullWidth}
         className={className}
@@ -51,7 +56,7 @@ export function FixWithMingoButton({
         onClick={() => (host.runInMingo ? host.runInMingo(script.command) : setOpen(true))}
       >
         {agentName ? (
-          securityStoryReaderCopy(host).fixWith(agentName)
+          (label ?? securityStoryReaderCopy(host).fixWith)(agentName)
         ) : (
           <TextLineSkeleton type="h6" as="span" className="inline-block w-40" />
         )}
@@ -62,6 +67,7 @@ export function FixWithMingoButton({
           onClose={() => setOpen(false)}
           story={story}
           priceLine={host.priceLine}
+          trialDays={host.trialDays}
           downloadUrl={host.downloadUrl}
           sourceTag={host.sourceTag}
         />
