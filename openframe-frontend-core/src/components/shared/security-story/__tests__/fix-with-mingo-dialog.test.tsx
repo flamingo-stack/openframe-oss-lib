@@ -66,6 +66,15 @@ describe('FixWithMingoDialog', () => {
     expect(screen.getByRole('status')).toHaveTextContent('OpenFrame opens on your work computer.');
   });
 
+  it('shows its close button on a phone, where nothing else in it closes it', () => {
+    width(false);
+    const onClose = draw();
+    const button = screen.getByRole('button', { name: 'Close' });
+    expect(button).not.toHaveClass('hidden');
+    fireEvent.click(button);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('closes on Escape', () => {
     width(true);
     const onClose = draw();

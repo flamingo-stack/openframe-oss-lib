@@ -3,88 +3,26 @@
 import { useId, useState } from 'react';
 
 import type { SecurityStoryFixExample } from '../../../types/security-story';
-import { demoPersonInSentence } from '../../../utils/demo-person';
-import { FIX_EXAMPLE_RESULTS, FIX_EXAMPLES_DISCLAIMER, SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
+import {
+  FIX_EXAMPLE_RESULTS,
+  FIX_EXAMPLES_DISCLAIMER,
+  fixExampleCompanyLine,
+  SECURITY_STORY_AGENT,
+} from '../../../utils/security-story-copy';
 import { DemoChatWindow } from '../../chat/demo-chat-window';
 import { DemoConversation } from '../../chat/demo-conversation';
 import { DemoPerson } from '../../chat/demo-person';
-import { DemoPersonFace } from '../../chat/demo-person-face';
-import { TextLinesByBreakpointSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { StatusBadge } from '../../ui/status-badge';
 import { P, Span } from '../../ui/typography';
 import { VerticalTabList, verticalTabId } from '../../ui/vertical-tab-list';
+import { SecurityStoryFixExampleHead } from './security-story-fix-example-head';
+import { SecurityStoryFixExampleRow } from './security-story-fix-example-row';
 
 /** The examples drawn while they are read: one per way it can end. */
 export const FIX_EXAMPLES_SKELETON_COUNT = Object.keys(FIX_EXAMPLE_RESULTS).length;
 
-const companyLine = ({ company, size }: Pick<SecurityStoryFixExample, 'company' | 'size'>): string =>
-  [company, size].filter(Boolean).join(', ');
-
-/** "6 minutes. Asked by Nora Quill, office manager. Approved by Theo Marsh, IT lead." */
-function headLine({ minutes, askedBy, approvedBy }: SecurityStoryFixExample): string {
-  const people = `Asked by ${demoPersonInSentence(askedBy)}.${approvedBy ? ` Approved by ${demoPersonInSentence(approvedBy)}.` : ''}`;
-  return minutes ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}. ${people}` : people;
-}
-
-function ResultTag({ result }: Pick<SecurityStoryFixExample, 'result'>) {
-  const { label, colorScheme } = FIX_EXAMPLE_RESULTS[result];
-  return <StatusBadge text={label} colorScheme={colorScheme} className="shrink-0" />;
-}
-
-/** The lines a request usually takes in the list: it wraps where the list is the narrow column beside the conversation. */
-const REQUEST_LINES = { phone: 2, md: 1, lg: 2 } as const;
-
-/** One example in the list: who asks, the kind of company, what it asked, how it ended and how long it took. */
-function ExampleRow({ example }: { example?: SecurityStoryFixExample }) {
-  return (
-    <span className="flex min-w-0 items-start gap-[var(--spacing-system-sf)]">
-      <DemoPersonFace person={example?.askedBy} agent={SECURITY_STORY_AGENT} sizePx={32} />
-      {example ? (
-        <span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
-          <Span tone="inherit">{companyLine(example)}</Span>
-          <Span tone="inherit" size="h4">
-            &ldquo;{example.conversation.request}&rdquo;
-          </Span>
-          <span className="flex items-center gap-[var(--spacing-system-xsf)]">
-            <ResultTag result={example.result} />
-            {example.minutes !== null && <Span tone="secondary">{example.minutes} min</Span>}
-          </span>
-        </span>
-      ) : (
-        <span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xsf)]">
-          <TextLineSkeleton type="h6" as="span" className="w-3/4" />
-          <TextLinesByBreakpointSkeleton type="h4" as="span" lines={REQUEST_LINES} />
-          <StatusBadge text="" loading className="w-24" />
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** The chat's one height, whichever example plays and while it is read: it scrolls inside, so nothing under it moves. */
 const CHAT_HEIGHT_CLASS = 'h-[520px] content-md:h-[600px]';
-
-/** Who the open example is about, over its chat: the kind of company, how long it took, who asked, how it ended. */
-function ExampleHead({ example }: { example?: SecurityStoryFixExample }) {
-  return (
-    <div className="flex items-start justify-between gap-[var(--spacing-system-mf)]">
-      <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-xxs)]">
-        <P size="h3" loading={!example}>
-          {example && companyLine(example)}
-        </P>
-        {/* On a phone the line takes two, or one when nobody was asked: always two, so another example moves nothing. */}
-        <P tone="secondary" loading={!example} className="min-h-[2lh] content-md:min-h-0">
-          {example && headLine(example)}
-        </P>
-      </div>
-      {/* On a phone the list right above says it, and the kind of company needs the whole line. */}
-      <span className="hidden shrink-0 content-md:block">
-        {example ? <ResultTag result={example.result} /> : <StatusBadge text="" loading className="w-24" />}
-      </span>
-    </div>
-  );
-}
 
 /**
  * The examples of "How Mingo fixes it": the list, and beside it (under it in a narrow column) the open one, played as a
@@ -113,12 +51,16 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
         <VerticalTabList
           label="Examples"
           panelId={panelId}
-          tabs={examples.map(example => ({ id: example.id, label: companyLine(example) }))}
+          tabs={examples.map(example => ({ id: example.id, label: fixExampleCompanyLine(example) }))}
           activeTab={open?.id ?? ''}
           onTabChange={pick}
           loading={loading}
-          skeletonCount={FIX_EXAMPLES_SKELETON_COUNT}
-          renderRow={tab => <ExampleRow example={tab && examples.find(example => example.id === tab.id)} />}
+          rows={{
+            skeletonCount: FIX_EXAMPLES_SKELETON_COUNT,
+            render: tab => (
+              <SecurityStoryFixExampleRow example={tab && examples.find(example => example.id === tab.id)} />
+            ),
+          }}
         />
         <P tone="secondary">{FIX_EXAMPLES_DISCLAIMER}</P>
       </div>
@@ -128,7 +70,7 @@ export function SecurityStoryFixExamples({ examples }: { examples: readonly Secu
         aria-labelledby={open && verticalTabId(panelId, open.id)}
         className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-mf)]"
       >
-        <ExampleHead example={open} />
+        <SecurityStoryFixExampleHead example={open} />
         <DemoChatWindow
           agent={SECURITY_STORY_AGENT}
           className={CHAT_HEIGHT_CLASS}

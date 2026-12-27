@@ -5,7 +5,12 @@
  */
 
 import type { TagAssoc } from './blog';
-import type { DemoConversationData, DemoConversationPerson, DemoConversationResult } from './demo-conversation';
+import type {
+  DemoConversationData,
+  DemoConversationPerson,
+  DemoConversationResult,
+  DemoConversationStep,
+} from './demo-conversation';
 /** How soon to act. Three levels only (writing rule 5). */
 import type { DisruptionLevel, FixDisruption } from './fix-disruption';
 
@@ -104,7 +109,7 @@ export interface SecurityStoryScript {
   command: string;
   prompt: string;
   asksFor: string;
-  steps: { text: string; waitsForOk: boolean }[];
+  steps: DemoConversationStep[];
   example: string | null;
   /** The conversation written for this story, which its page's window plays; null or left out until there is one. */
   demo?: SecurityStoryFixExample | null;

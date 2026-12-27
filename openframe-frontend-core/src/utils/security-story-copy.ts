@@ -8,6 +8,7 @@ import type { DemoConversationResult } from '../types/demo-conversation';
 import {
   SECURITY_STORY_URGENCIES,
   type SecurityStoryFigure,
+  type SecurityStoryFixExample,
   type SecurityStoryImpact,
   type SecurityStoryKind,
   type SecurityStoryPostRole,
@@ -108,6 +109,9 @@ export const BACK_TO_STORY_LABEL = 'Back to the story';
 export function tryAgentLabel(agentName: string): string {
   return `Try ${agentName} in OpenFrame`;
 }
+/** The kind of company an example is about, and its size: "Winery, 10 to 20 computers". */
+export const fixExampleCompanyLine = ({ company, size }: Pick<SecurityStoryFixExample, 'company' | 'size'>): string =>
+  [company, size].filter(Boolean).join(', ');
 /** How an example ends, as its tag says it, and the tag's `StatusBadge` colour. */
 export const FIX_EXAMPLE_RESULTS: Record<
   DemoConversationResult,

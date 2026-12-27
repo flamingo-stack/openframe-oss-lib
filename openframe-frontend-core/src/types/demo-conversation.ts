@@ -21,6 +21,7 @@ export interface DemoConversationPerson {
   staff?: boolean;
 }
 
+/** One step the agent takes, in a demo and in a story's own playbook. */
 export interface DemoConversationStep {
   text: string;
   /** The agent asks before it does this one. */

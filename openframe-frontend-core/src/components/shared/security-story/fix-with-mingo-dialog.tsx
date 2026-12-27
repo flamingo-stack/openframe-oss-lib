@@ -114,7 +114,7 @@ export function FixWithMingoDialog({
 
   return (
     <ModalV2 isOpen={open} onClose={close} size="medium">
-      <ModalV2Header>
+      <ModalV2Header closeOnPhone>
         <ModalV2Title>{fixWithAgentLabel(agentName)}</ModalV2Title>
       </ModalV2Header>
       <ModalV2Content className="flex flex-col gap-[var(--spacing-system-lf)]">

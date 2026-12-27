@@ -16,10 +16,8 @@ import { CHAT_MESSAGE_FACE_PX } from './chat-message-layout';
 import { ChatMessageList } from './chat-message-list';
 import type { DemoConversationProps } from './demo-conversation';
 import { useScriptedStream } from './hooks/use-scripted-stream';
+import { ASSISTANT_TYPE } from './types/chat.types';
 import { demoConversationFrames, type DemoAnswer } from './utils/demo-conversation-script';
-
-/** The agents the chat draws by name; any other draws its own identity's picture. */
-const CHAT_ASSISTANTS = ['fae', 'mingo'] as const;
 
 /** How long the finished conversation stands before the next one: time to read its end. */
 const FINISHED_MS = 7000;
@@ -62,7 +60,8 @@ export function DemoConversationPlayer({
     };
     return { approve: say('approved'), reject: say('rejected') };
   }, [round, release]);
-  const assistantType = CHAT_ASSISTANTS.find(known => known === agent);
+  // The chat draws these by name; any other agent draws its own identity's picture.
+  const assistantType = Object.values(ASSISTANT_TYPE).find(known => known === agent);
 
   return (
     <div ref={ref} {...auto.holdProps} className="flex min-h-0 flex-1 flex-col">
