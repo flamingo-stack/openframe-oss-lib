@@ -26,9 +26,10 @@ import { useRouter } from '../../embed-shims/next-navigation';
 import type { Faq } from '../../types/faq';
 import { PageShell, PageLayout } from '../ui';
 import { FaqSection, type FaqSectionProps } from './faq-section';
+import { FAQ_TITLE } from './json-ld';
 
 export interface FaqDocumentPageProps {
-  /** Page title (frozen `PageLayout` `TitleBlock`). Default "Frequently Asked Questions". */
+  /** Page title (frozen `PageLayout` `TitleBlock`). Default "Frequently asked questions". */
   title?: string;
   /** Subtitle under the title. */
   subtitle?: string;
@@ -60,7 +61,7 @@ export interface FaqDocumentPageProps {
 }
 
 export function FaqDocumentPage({
-  title = 'Frequently Asked Questions',
+  title = FAQ_TITLE,
   subtitle,
   backButton,
   initialFaqs,
@@ -88,7 +89,7 @@ export function FaqDocumentPage({
         };
 
   const inner = (
-    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize={titleSize} titleWrap>
+    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize={titleSize} titleMark="." titleWrap>
       <FaqSection
         initialFaqs={initialFaqs}
         heading={null}

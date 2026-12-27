@@ -25,14 +25,14 @@ const page = () => (
 describe("FaqDocumentPage title size (the host's HelpCenterTitleSizeProvider)", () => {
   it("draws the hub's text-h1 header where the host mounts no provider", () => {
     render(page());
-    const title = screen.getByRole('heading', { level: 1, name: 'Questions' });
+    const title = screen.getByRole('heading', { level: 1, name: 'Questions.' });
     expect(title).toHaveClass('text-h1');
     expect(title).not.toHaveClass('text-h2');
   });
 
   it('draws text-h2 under <HelpCenterTitleSizeProvider size="h2">', () => {
     render(<HelpCenterTitleSizeProvider size="h2">{page()}</HelpCenterTitleSizeProvider>);
-    const title = screen.getByRole('heading', { level: 1, name: 'Questions' });
+    const title = screen.getByRole('heading', { level: 1, name: 'Questions.' });
     expect(title).toHaveClass('text-h2');
     expect(title).not.toHaveClass('text-h1');
   });

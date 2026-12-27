@@ -145,6 +145,8 @@ export interface TitleBlockProps {
    */
   variant?: 'plain' | 'card';
   className?: string;
+  /** The mark that closes the title, in the accent colour (`.`): a page whose heading has one elsewhere too. Default none. */
+  titleMark?: string;
   /** Title typography size. Default `'h2'` (the frozen baseline). Pass `'h1'` to
    *  opt the title up to `text-h1` (the unified Help Center pages). Subtitle stays
    *  `text-h6` either way. */
@@ -229,6 +231,7 @@ export function TitleBlock({
   variant = 'plain',
   className,
   titleSize = 'h2',
+  titleMark,
   titleAdornment,
   loading,
   loadingActions,
@@ -264,6 +267,14 @@ export function TitleBlock({
   const { ref: subtitleRef, isTruncated: subtitleTruncated } = useIsTruncated<HTMLParagraphElement>(
     subtitleLoading ? null : subtitle,
   );
+  const titleText = titleMark ? (
+    <>
+      {title}
+      <span className="text-ods-accent">{titleMark}</span>
+    </>
+  ) : (
+    title
+  );
   const titleNode =
     titleLoading && titleSkeletonLines && titleWrap ? (
       <TextLinesByBreakpointSkeleton as="span" lines={titleSkeletonLines} />
@@ -291,7 +302,7 @@ export function TitleBlock({
         className={cn(TITLE_TEXT_SKELETON_CLASS, skeletonSize.width, skeletonSize.height)}
       />
     ) : (
-      title
+      titleText
     );
 
   return (
@@ -395,7 +406,7 @@ export function TitleBlock({
                   ref={titleRef}
                   className={cn(titleClass, 'min-w-0 text-ods-text-primary', titleOverflowClass)}
                 >
-                  {title}
+                  {titleText}
                 </PageTitle>
               </FloatingTooltip>
               <span className="shrink-0">{titleAdornment}</span>
@@ -406,7 +417,7 @@ export function TitleBlock({
                  unbroken tokens. No class change when the prop is unset —
                  the frozen baseline stays byte-identical. */
             <PageTitle className={cn(titleClass, 'text-ods-text-primary', titleWrap && 'break-words')}>
-              {title}
+              {titleText}
             </PageTitle>
           ))
         )}

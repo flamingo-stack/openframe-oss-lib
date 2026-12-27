@@ -29,7 +29,7 @@ const ENDPOINTS: EndpointsRuntime = {
 const ACTIONS: UseTicketActionsReturn = {
   submitTicket: vi.fn(() => Promise.resolve(true)),
   sendMessage: vi.fn(() => Promise.resolve(true)),
-  closeTicket: vi.fn(() => Promise.resolve(true)),
+  closeTicket: vi.fn(() => Promise.resolve({ closed: true, noteSent: true })),
   reopenTicket: vi.fn(() => Promise.resolve(true)),
   isSubmittingForm: false,
   isRowBusy: () => false,
