@@ -52,11 +52,14 @@ const stepElement = (thread: HTMLElement | null, runId: string) =>
 export function PlaybookPinnedStep({
   plan,
   scrollRef,
+  awaitsApproval = false,
   onShow,
   className,
 }: {
   plan: ChatPlaybookStepsPart;
   scrollRef: RefObject<HTMLElement | null>;
+  /** An action of the step waits for the reader's OK. */
+  awaitsApproval?: boolean;
   /** Told before the thread moves, so that whoever follows its end stops. */
   onShow: () => void;
   className?: string;
@@ -93,8 +96,8 @@ export function PlaybookPinnedStep({
           stepElement(scrollRef.current, plan.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
         }}
       >
-        <span className="flex h-5 w-4 shrink-0 items-center justify-center" aria-hidden>
-          {step.state === 'waiting' ? (
+        <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center" aria-hidden>
+          {step.state === 'waiting' || awaitsApproval ? (
             <ClockIcon size={16} className="text-ods-warning" />
           ) : (
             <span className={cn('h-2 w-2 rounded-full bg-ods-flamingo-cyan', LIVE_PULSE_CLASS)} />
@@ -102,6 +105,7 @@ export function PlaybookPinnedStep({
         </span>
         <span className="min-w-0 flex-1 truncate">
           Step {number} of {steps.length} · {step.text}
+          {awaitsApproval && ' · Waits for approval'}
         </span>
         <span className="shrink-0 font-bold text-ods-text-primary">Show</span>
       </Button>

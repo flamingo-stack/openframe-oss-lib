@@ -65,6 +65,7 @@ const mingo = (id: string, parts: ChatPart[], metadata: ChatMessage['metadata'] 
   metadata: { createdAt: new Date(T0).toISOString(), ...metadata },
   parts,
 });
+const ACTIONS = { approve: () => {}, reject: () => {} };
 const Thread = ({
   messages,
   ...props
@@ -74,7 +75,7 @@ const Thread = ({
   approvalVariant?: 'client';
 }) => (
   <div className="flex h-screen flex-col bg-ods-bg">
-    <ChatMessageList messages={messages} assistantType="mingo" autoScroll={false} {...props} />
+    <ChatMessageList messages={messages} assistantType="mingo" autoScroll={false} actions={ACTIONS} {...props} />
   </div>
 );
 const ask = user('Fix stuck print queues', '/devices fix-print-queues');

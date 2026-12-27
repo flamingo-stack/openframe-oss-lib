@@ -60,7 +60,7 @@ export function ActivityRow({
   const opens = children !== undefined && children !== null && children !== false;
   const line = (
     <>
-      <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+      <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">
         {state === 'running' ? (
           <span
             role="img"
@@ -90,7 +90,7 @@ export function ActivityRow({
         </span>
       )}
       {opens && (
-        <span className="flex h-5 shrink-0 items-center">
+        <span className="flex h-[1lh] shrink-0 items-center">
           <Chevron02RightIcon
             size={16}
             className={cn('transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-90')}

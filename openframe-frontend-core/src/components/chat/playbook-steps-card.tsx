@@ -36,12 +36,14 @@ import { ActivityRail } from './activity-row';
 import { useCollapsible } from './hooks/use-collapsible';
 import type { PlaybookRunLiveness } from './types/message.types';
 
-/** A step as it is drawn: its own state, or `unfinished` for one the run left without a word. */
-type DrawnState = PlaybookStepState | 'unfinished';
+/** A step as it is drawn: its own state, `approval` while an action in it waits for an OK, or `unfinished` for one the run
+ *  left without a word. */
+type DrawnState = PlaybookStepState | 'approval' | 'unfinished';
 
 /** What a state says in words (never colour alone). A step to do and one done are said by their mark's name alone. */
 const STEP_WORDS: Partial<Record<DrawnState, { label: string; className: string }>> = {
   waiting: { label: 'Waits for an answer', className: 'text-ods-warning' },
+  approval: { label: 'Waits for approval', className: 'text-ods-warning' },
   explained: { label: 'Explained, not done here', className: '' },
   stopped: { label: 'Stopped', className: '' },
   failed: { label: 'Failed', className: 'text-ods-error' },
@@ -62,6 +64,7 @@ const STEP_MARK: Record<DrawnState, ReactNode> = {
     />
   ),
   waiting: <ClockIcon size={16} className="text-ods-warning" aria-hidden />,
+  approval: <ClockIcon size={16} className="text-ods-warning" aria-hidden />,
   done: <CheckIcon role="img" aria-label="Done" size={16} className="text-ods-success" />,
   explained: <MinusCircleIcon size={16} aria-hidden />,
   stopped: <StopCircleIcon size={16} aria-hidden />,
@@ -104,7 +107,8 @@ function progressOf(steps: readonly ChatPlaybookStep[], liveness: PlaybookRunLiv
   return failed === 0 ? 'Finished' : `Finished, ${failed} of ${steps.length} failed`;
 }
 
-function drawnStateOf(step: ChatPlaybookStep, liveness: PlaybookRunLiveness): DrawnState {
+function drawnStateOf(step: ChatPlaybookStep, liveness: PlaybookRunLiveness, awaitsApproval: boolean): DrawnState {
+  if (awaitsApproval && !isBehind(step)) return 'approval';
   if (step.state !== 'doing' || liveness === 'running') return step.state;
   return liveness === 'stopped' ? 'stopped' : 'unfinished';
 }
@@ -117,6 +121,8 @@ export interface PlaybookStepsCardProps {
   renderStep?: (step: number) => ReactNode;
   /** How many calls of a step failed. */
   failedCalls?: (step: number) => number;
+  /** Whether an action of a step waits for someone's OK. */
+  awaitsApproval?: (step: number) => boolean;
   className?: string;
 }
 
@@ -125,6 +131,7 @@ export function PlaybookStepsCard({
   liveness = 'running',
   renderStep,
   failedCalls,
+  awaitsApproval,
   className,
 }: PlaybookStepsCardProps) {
   const { title, summary, steps, openUrl } = data;
@@ -149,7 +156,7 @@ export function PlaybookStepsCard({
             key={`${index}-${step.text}`}
             number={index + 1}
             text={step.text}
-            state={drawnStateOf(step, liveness)}
+            state={drawnStateOf(step, liveness, awaitsApproval?.(index) ?? false)}
             failed={failedCalls?.(index) ?? 0}
           >
             {renderStep?.(index)}
@@ -168,7 +175,14 @@ export function PlaybookStepsCard({
 }
 
 /** The states a step stands open in: at work, or ended in a way the reader has to look at. */
-const OPEN_STATES: ReadonlySet<DrawnState> = new Set(['doing', 'waiting', 'stopped', 'failed', 'unfinished']);
+const OPEN_STATES: ReadonlySet<DrawnState> = new Set([
+  'doing',
+  'waiting',
+  'approval',
+  'stopped',
+  'failed',
+  'unfinished',
+]);
 
 interface PlaybookStepRowProps {
   number: number;
@@ -184,12 +198,12 @@ function PlaybookStepRow({ number, text, state, failed, children }: PlaybookStep
   const opens = children !== undefined && children !== null && children !== false;
   const expanded = opens && (chosen ?? OPEN_STATES.has(state));
   const { innerRef, containerStyle } = useCollapsible({ expanded });
-  const active = state === 'doing' || state === 'waiting';
+  const active = state === 'doing' || state === 'waiting' || state === 'approval';
   const words = STEP_WORDS[state];
   const line = (
     <>
-      <span className="flex h-5 w-4 shrink-0 items-center justify-center">{STEP_MARK[state]}</span>
-      <span className="min-w-0 flex-1 break-words">
+      <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">{STEP_MARK[state]}</span>
+      <span className="min-w-0 break-words">
         <span aria-hidden="true" className="tabular-nums">
           {number}.{' '}
         </span>
@@ -208,7 +222,7 @@ function PlaybookStepRow({ number, text, state, failed, children }: PlaybookStep
         )}
       </span>
       {opens && (
-        <span className="flex h-5 shrink-0 items-center">
+        <span className="flex h-[1lh] shrink-0 items-center">
           <Chevron02RightIcon
             size={16}
             className={cn('transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-90')}

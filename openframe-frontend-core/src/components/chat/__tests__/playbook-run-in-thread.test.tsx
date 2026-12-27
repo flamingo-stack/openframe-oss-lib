@@ -101,6 +101,19 @@ describe('a playbook run in the thread', () => {
     expect(screen.getByText('Stopped at step 2 of 3')).toBeInTheDocument();
   });
 
+  it('says a step waits for approval while an action in it does, never that it was left unfinished', () => {
+    const asked = {
+      state: 'approval-requested',
+      output: undefined,
+      approval: { id: 'rm', descriptor: { approvalType: 'ADMIN', batchId: 'b' } },
+    };
+    show([message('m1', [plan('done', 'doing', 'todo'), call('rm', 1, asked)])]);
+    expect(within(steps()[1]).getByRole('button', { name: /Clean.*Waits for approval/ })).toBeInTheDocument();
+    expect(screen.queryByText('Not finished')).toBeNull();
+    act(() => sight?.(false));
+    expect(screen.getByRole('button', { name: /Show the plan/ })).toHaveTextContent('Clean · Waits for approval');
+  });
+
   it('says the step at work under the thread while the plan is out of sight, and goes to it', () => {
     show([message('m1', [plan('done', 'doing', 'todo')])], { isTyping: true });
     const name = /step 2 of 3, Clean\. Show the plan/;

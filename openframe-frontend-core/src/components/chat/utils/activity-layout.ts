@@ -64,6 +64,13 @@ export const foldLabelOf = ({ calls, first }: ActivityFold): string =>
 export const failedCallsOf = (parts: readonly ChatPart[], indexes: readonly number[]): number =>
   indexes.filter(index => isFailedCall(parts[index])).length;
 
+/** Whether a call of these waits for someone's OK. */
+export const awaitsApprovalIn = (parts: readonly ChatPart[], indexes: readonly number[]): boolean =>
+  indexes.some(index => {
+    const part = parts[index];
+    return isToolPart(part) && approvalStatusOf(part) === 'pending';
+  });
+
 /**
  * The layout of a message's parts. A call goes under the step it carries; a thought goes with the call it led to. Text is
  * always the reader's, so it stays where it is and ends a fold. A message still being written folds nothing: a fold that

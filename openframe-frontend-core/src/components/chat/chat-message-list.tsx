@@ -1050,7 +1050,18 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       !isPausedOnApproval &&
       !holdsAnswerInFlight(messages);
     const newestPlan = newestPlanOf(messages);
-    const planAwaitsReader = newestPlan?.plan.data.steps.some(step => step.state === 'waiting') ?? false;
+    const planAwaitsApproval =
+      !!newestPlan &&
+      messages.some(({ parts }) =>
+        parts.some(
+          part =>
+            isToolPart(part) &&
+            part.toolMetadata?.playbookStep?.runId === newestPlan.plan.id &&
+            approvalStatusOf(part) === 'pending',
+        ),
+      );
+    const planAwaitsReader =
+      planAwaitsApproval || (newestPlan?.plan.data.steps.some(step => step.state === 'waiting') ?? false);
 
     return (
       <>
@@ -1211,6 +1222,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
               <PlaybookPinnedStep
                 plan={newestPlan.plan}
                 scrollRef={scrollRef}
+                awaitsApproval={planAwaitsApproval}
                 onShow={() => {
                   // Going up to the plan IS the intent to leave the live end.
                   followBottomRef.current = false;

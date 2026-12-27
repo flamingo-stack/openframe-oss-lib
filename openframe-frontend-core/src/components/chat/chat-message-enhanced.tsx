@@ -28,6 +28,7 @@ import { cn } from '../../utils/cn';
 import { isToday } from '../../utils/date-utils';
 import { formatDate, formatTime } from '../../utils/format-date';
 import { AgentMark } from '../agent-mark';
+import { TerminalIcon } from '../icons-v2-generated';
 import type { MdRenderProps } from '../ui/markdown/base-components';
 import { SimpleMarkdownRenderer } from '../ui/markdown/simple-markdown-renderer';
 import { SquareAvatar } from '../ui/square-avatar';
@@ -70,7 +71,7 @@ import { TicketEventMessage } from './ticket-event-message';
 import { ToolExecutionDisplay } from './tool-execution-display';
 import type { ChatMessageEnhancedProps } from './types';
 import type { ChatApprovalOptions, ChatMessageActions } from './types/message.types';
-import { activityLayoutOf, failedCallsOf, foldLabelOf } from './utils/activity-layout';
+import { activityLayoutOf, awaitsApprovalIn, failedCallsOf, foldLabelOf } from './utils/activity-layout';
 import { chatFilePartMarkdown } from './utils/chat-attachment-markdown';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';
 import { commandWithoutRecord } from './utils/command-record';
@@ -604,6 +605,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
               liveness={playbookLiveness}
               renderStep={step => steps?.get(step)?.map(place => renderPart(bodyParts[place], place))}
               failedCalls={step => failedCallsOf(bodyParts, steps?.get(step) ?? [])}
+              awaitsApproval={step => awaitsApprovalIn(bodyParts, steps?.get(step) ?? [])}
             />
           );
         }
@@ -745,6 +747,7 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
                     <ActivityRow
                       key={`fold-${index}`}
                       label={foldLabelOf(fold)}
+                      icon={<TerminalIcon size={16} />}
                       note={fold.failed > 0 ? `${fold.failed} failed` : undefined}
                     >
                       {fold.indexes.map(place => renderPart(bodyParts[place], place))}
