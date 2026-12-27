@@ -70,8 +70,6 @@ export interface PageLayoutProps {
   /** Title typography size, forwarded to `TitleBlock`. Default `'h2'` (frozen
    *  baseline). Pass `'h1'` for the unified Help Center pages. */
   titleSize?: 'h1' | 'h2';
-  /** The accent mark that closes the title (`.`), forwarded to `TitleBlock`. Default none. */
-  titleMark?: string;
   /** Optional node rendered inline next to the title (e.g. a status `Tag`), forwarded to `TitleBlock`. */
   titleAdornment?: React.ReactNode;
   /** When true, the title/subtitle render as line-box-accurate skeleton bars (forwarded to
@@ -111,7 +109,6 @@ export function PageLayout({
   contentClassName,
   showHeader = true,
   titleSize,
-  titleMark,
   titleAdornment,
   loading,
   loadingActions,
@@ -137,7 +134,6 @@ export function PageLayout({
           selector={selector}
           variant={headerVariant}
           titleSize={titleSize}
-          titleMark={titleMark}
           titleAdornment={titleAdornment}
           loading={loading}
           loadingActions={loadingActions}

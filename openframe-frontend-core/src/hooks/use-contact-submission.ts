@@ -64,18 +64,46 @@ export async function postContactMessage(contactUrl: string, formData: ContactMe
   }
 }
 
+/** The toast that says a contact message was sent, with the host's own words after it. */
+export function contactSentToast(more?: string) {
+  return {
+    title: 'Message sent!',
+    description: more
+      ? `Thank you! Your message has been sent. ${more}`
+      : 'Thank you! Your message has been sent successfully.',
+    variant: 'success' as const,
+  };
+}
+
+/** Time to read that the message was sent, before the page changes. */
+const REDIRECT_DELAY_MS = 1500;
+
+/** Opens `href` shortly after `sent` turns true. No `href`: the visitor stays. */
+export function useRedirectOnceSent(sent: boolean, href?: string) {
+  const runtime = useChatRuntime();
+  useEffect(() => {
+    if (!sent || !href) return undefined;
+    // A relative address is the host's own page (`hostRoute`): it replaces this page in every mode, an embedded form's
+    // included. An absolute one follows the navigation rule.
+    const timer = setTimeout(
+      () => executeNavigationImperative({ runtime, href, openIn: 'same-tab', hostRoute: isRelativeHref(href) }),
+      REDIRECT_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [sent, href, runtime]);
+}
+
 /**
  * useContactSubmission
  * --------------------
  * Provides a helper for submitting contact form data to `/api/contact`.
  * Handles loading state, success detection, toast notifications, and redirect (`<ContactForm>` shows its result in
- * place instead: `useContactForm`).
+ * place, and does either only when its host asks: `useContactForm`).
  * Follows the same pattern as useWaitlistRegistration for consistency.
  */
 export function useContactSubmission(options: ContactSubmissionOptions = {}) {
   const { userId, successRedirectUrl, successToastMessage, onSuccess } = options;
   const { toast } = useToast();
-  const runtime = useChatRuntime();
   // Endpoint URL injected via context — hub provides hub default, embedded
   // app provides its proxied path. Throws if no provider is mounted.
   const { contactUrl } = useRequiredEndpointsRuntime();
@@ -91,17 +119,8 @@ export function useContactSubmission(options: ContactSubmissionOptions = {}) {
       try {
         await postContactMessage(contactUrl, formData, userId);
 
-        // Success
         setIsSuccess(true);
-        const message = successToastMessage
-          ? `Thank you! Your message has been sent. ${successToastMessage}`
-          : 'Thank you! Your message has been sent successfully.';
-
-        toast({
-          title: 'Message sent!',
-          description: message,
-          variant: 'success',
-        });
+        toast(contactSentToast(successToastMessage));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong. Please try again.';
         toast({
@@ -117,22 +136,7 @@ export function useContactSubmission(options: ContactSubmissionOptions = {}) {
     [isSubmitting, toast, userId, successToastMessage, contactUrl],
   );
 
-  // Handle redirect after success
-  useEffect(() => {
-    if (!isSuccess || !successRedirectUrl) return undefined;
-    const timer = setTimeout(() => {
-      // A relative redirect is the host's own page (`hostRoute`): it replaces this page in every mode, an embedded
-      // form's included. An absolute one follows the navigation rule.
-      executeNavigationImperative({
-        runtime,
-        href: successRedirectUrl,
-        openIn: 'same-tab',
-        hostRoute: isRelativeHref(successRedirectUrl),
-      });
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, [isSuccess, successRedirectUrl, runtime]);
+  useRedirectOnceSent(isSuccess, successRedirectUrl);
 
   // Call onSuccess callback if provided
   useEffect(() => {

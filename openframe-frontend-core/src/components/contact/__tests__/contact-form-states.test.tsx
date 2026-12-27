@@ -16,9 +16,22 @@ const RUNTIME = {
 } as ChatRuntime;
 const ENDPOINTS = { contactUrl: '/api/contact' } as EndpointsRuntime;
 
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('../../chat/utils/execute-navigation', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  executeNavigationImperative: navigate,
+}));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('../../../hooks/use-toast', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  useToast: () => ({ toast }),
+}));
+
 const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
+  navigate.mockReset();
+  toast.mockReset();
   fetchMock.mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -103,7 +116,7 @@ describe('ContactForm once sent', () => {
   });
 
   it('keeps the form under the message, out of sight and out of reach, so the card is as tall as it was', async () => {
-    setup({ prefilledReason: 'Other' });
+    setup({ prefilledReason: 'Other', title: '' });
     fill();
     send();
     await screen.findByRole('heading', { name: 'Thanks, we got your message.' });
@@ -119,6 +132,80 @@ describe('ContactForm once sent', () => {
     await waitFor(() => expect(field(/Your name/)).toHaveValue(''));
     expect(screen.queryByRole('heading', { name: 'Thanks, we got your message.' })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContactForm once sent, as its host words it', () => {
+  const DONE = { name: 'Message received' };
+
+  it("says it in the host's words, in a toast too, and then opens the host's page", async () => {
+    setup({
+      prefilledReason: 'Other',
+      submitSuccessLabel: DONE.name,
+      successToastMessage: 'Taking you to our events.',
+      successRedirectUrl: '/events',
+    });
+    fill();
+    send();
+    expect(await screen.findByRole('heading', DONE)).toHaveFocus();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: 'Thank you! Your message has been sent. Taking you to our events.',
+        variant: 'success',
+      }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    await waitFor(
+      () => expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/events', openIn: 'same-tab' })),
+      { timeout: 3000 },
+    );
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('neither shows a toast nor leaves the page when the host asks for neither', async () => {
+    setup({ prefilledReason: 'Other' });
+    fill();
+    send();
+    await screen.findByRole('heading', { name: 'Thanks, we got your message.' });
+    await new Promise(resolve => setTimeout(resolve, 1700));
+    expect(toast).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('leaves both to a host that sends the message itself', async () => {
+    const onCustomSubmit = vi.fn(() => Promise.resolve());
+    setup({ prefilledReason: 'Other', onCustomSubmit, successToastMessage: 'Bye.', successRedirectUrl: '/events' });
+    fill();
+    send();
+    await waitFor(() => expect(field(/Your name/)).toHaveValue(''));
+    expect(onCustomSubmit).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContactForm hidden fields', () => {
+  it('sends the default value of a field it does not show, and draws nothing for it', async () => {
+    setup({
+      hideFields: ['name', 'email', 'helpCategory'],
+      defaultValues: { name: 'Ada Author', email: 'ada@example.test', helpCategory: 'Support Request' },
+    });
+    expect(document.body.innerHTML).not.toContain('name="name"');
+    type(/Your message/, 'A story has a mistake in it.');
+    send();
+    await screen.findByRole('heading', { name: 'Thanks, we got your message.' });
+    const sent: unknown = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    expect(sent).toMatchObject({ name: 'Ada Author', email: 'ada@example.test', helpCategory: 'Support Request' });
+  });
+
+  it('sends nothing when a hidden field has no valid default value', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    setup({ hideFields: ['email'], prefilledReason: 'Other' });
+    type(/Your name/, 'Ada Author');
+    type(/Your message/, 'A story has a mistake in it.');
+    send();
+    await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('hidden fields'), ['email']));
+    expect(fetchMock).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

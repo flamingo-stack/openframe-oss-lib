@@ -1,2 +1,3 @@
 export { ContactForm, type ContactFormProps } from './contact-form';
-export { ContactField, type ContactFormHideableField } from './contact-form-fields';
+export { ContactField, type ContactFieldProps } from './contact-field';
+export type { ContactFormHideableField } from './contact-form-fields';

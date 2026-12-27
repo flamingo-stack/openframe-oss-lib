@@ -22,8 +22,8 @@ import { SquareAvatar } from '../ui/square-avatar';
 
 export interface AuthorDetailViewProps {
   author: AuthorProfile;
-  /** The levels above the page in its breadcrumb, outermost first ("Home", "Authors"). */
-  parents: readonly PageBreadcrumbParent[];
+  /** The levels above the page in its breadcrumb, outermost first ("Home", "Authors"). Omitted: the name alone. */
+  parents?: readonly PageBreadcrumbParent[];
   /** Host-injected avatar-URL mapper — wins over the ambient runtime. */
   proxyImageUrl?: (url: string) => string;
   /** What the author published (`AuthoredContentList`), or anything else, below the profile. */
@@ -31,6 +31,7 @@ export interface AuthorDetailViewProps {
   className?: string;
 }
 
+const NO_PARENTS: readonly PageBreadcrumbParent[] = [];
 /** The view's layout, read by the view and by its loading form. */
 const VIEW_CLASS = 'flex flex-col gap-[var(--spacing-system-xl)]';
 const IDENTITY_ROW_CLASS = 'flex items-center gap-[var(--spacing-system-m)]';
@@ -46,7 +47,13 @@ function authorLine({ jobTitle, company, about }: AuthorProfile): string {
   return role && bio ? `${role}. ${bio}` : role || bio;
 }
 
-export function AuthorDetailView({ author, parents, proxyImageUrl, children, className }: AuthorDetailViewProps) {
+export function AuthorDetailView({
+  author,
+  parents = NO_PARENTS,
+  proxyImageUrl,
+  children,
+  className,
+}: AuthorDetailViewProps) {
   // In a loading scope the host passes an empty profile: each part draws its own loading form, `children` its own.
   const loading = useLoadingScope();
   const picture = useProxiedImageUrl(loading ? null : author.avatarUrl, { proxyImageUrl }) || undefined;

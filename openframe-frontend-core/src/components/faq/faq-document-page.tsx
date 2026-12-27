@@ -60,6 +60,9 @@ export interface FaqDocumentPageProps {
   skeletonNav?: boolean;
 }
 
+/** The accent full stop that closes the title, as every page title has: drawn on the header's `<h1>`, whose component is frozen. */
+const TITLE_MARK_CLASS = "[&>:first-child_h1]:after:text-ods-accent [&>:first-child_h1]:after:content-['.']";
+
 export function FaqDocumentPage({
   title = FAQ_TITLE,
   subtitle,
@@ -89,7 +92,14 @@ export function FaqDocumentPage({
         };
 
   const inner = (
-    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize={titleSize} titleMark="." titleWrap>
+    <PageLayout
+      title={title}
+      subtitle={subtitle}
+      backButton={backCfg}
+      titleSize={titleSize}
+      titleWrap
+      className={TITLE_MARK_CLASS}
+    >
       <FaqSection
         initialFaqs={initialFaqs}
         heading={null}

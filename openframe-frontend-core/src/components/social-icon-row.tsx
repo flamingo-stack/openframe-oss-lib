@@ -89,10 +89,7 @@ function renderSocialIcon(platform: string) {
 
 const STRETCHED_LOOK = { row: 'gap-3 w-full', button: { size: 'icon', className: 'flex-1' } } as const;
 const COMPACT_LOOK = { row: 'gap-2 w-fit', button: { size: 'icon-sm' } } as const;
-const BORDERED_LOOK = {
-  row: 'gap-3 w-fit',
-  button: { size: 'icon', className: '!h-10 !w-10 !p-0 [&_svg]:!h-5 [&_svg]:!w-5' },
-} as const;
+const BORDERED_LOOK = { row: 'gap-[var(--spacing-system-sf)] w-fit', button: { size: 'icon-md' } } as const;
 const lookOf = (compact: boolean, bordered: boolean) =>
   bordered ? BORDERED_LOOK : compact ? COMPACT_LOOK : STRETCHED_LOOK;
 
@@ -106,7 +103,7 @@ export function socialIconRowClass(compact = false, bordered = false): string {
 export function socialIconButtonProps(
   compact = false,
   bordered = false,
-): { size: 'icon-sm' | 'icon'; className?: string } {
+): { size: 'icon-sm' | 'icon-md' | 'icon'; className?: string } {
   return lookOf(compact, bordered).button;
 }
 

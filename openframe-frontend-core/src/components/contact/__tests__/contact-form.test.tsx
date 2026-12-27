@@ -17,7 +17,7 @@ const RUNTIME = {
 const ENDPOINTS = { contactUrl: '/api/contact' } as EndpointsRuntime;
 
 function setup(props: ContactFormProps = {}) {
-  render(
+  return render(
     <EndpointsRuntimeContext.Provider value={ENDPOINTS}>
       <ChatRuntimeContext.Provider value={RUNTIME}>
         <ContactForm {...props} />
@@ -29,6 +29,16 @@ function setup(props: ContactFormProps = {}) {
 const messageBox = () => screen.getByRole('textbox', { name: /Your message/ });
 
 describe('ContactForm wording', () => {
+  it('has a title and a line beside the button of its own, and neither when the host says so', () => {
+    const { unmount } = setup();
+    expect(screen.getByRole('heading', { name: 'Hit Us Up' })).toBeInTheDocument();
+    expect(screen.getByText(/We typically respond within 24 hours/)).toBeInTheDocument();
+    unmount();
+    setup({ title: '', footerText: '' });
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.queryByText(/We typically respond within 24 hours/)).not.toBeInTheDocument();
+  });
+
   it('keeps its own hint when the host states none', () => {
     setup();
     expect(messageBox()).toHaveAttribute('placeholder', 'Tell us what you need');

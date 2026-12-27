@@ -47,6 +47,7 @@ import { LoadingItems } from '../ui/loading-scope';
 import { UnifiedPagination } from '../unified-pagination';
 import { HelpCenterCard } from './help-center-card';
 import { HelpCenterCreateForm } from './help-center-create-form';
+import { type HelpCenterFormLayout, HelpCenterFormLayoutContext } from './help-center-form-layout-context';
 import { useTicketActions } from './hooks/use-ticket-actions';
 import { TICKETS_PAGE_SIZE, useTicketsList } from './hooks/use-tickets-list';
 import type { AnyTicket, OptimisticTicket, TicketsCacheSlot } from './types';
@@ -69,19 +70,25 @@ export interface HelpCenterListProps {
    *  `DevSectionPage`). Default true. Pass false when the host layout already
    *  provides the page container (avoids a nested `<main>`). */
   shell?: boolean;
-  /** The "Open a new ticket" form's look (`<ContactForm layout>`). Default
-   *  `default`, the contact form's; OpenFrame passes `card`, its Help Center
-   *  design's form card. */
-  formLayout?: 'default' | 'card';
+  /** The "Open a new ticket" form's look, one of `<ContactForm layout>`'s. Default `default`. */
+  formLayout?: HelpCenterFormLayout;
 }
 
-export function HelpCenterList({
+export function HelpCenterList({ formLayout = 'default', ...props }: HelpCenterListProps = {}) {
+  return (
+    <HelpCenterFormLayoutContext.Provider value={formLayout}>
+      <HelpCenterListForViewer {...props} />
+    </HelpCenterFormLayoutContext.Provider>
+  );
+}
+
+/** The list for whoever is looking: its loading form until that is known, the sign-in line, or their tickets. */
+function HelpCenterListForViewer({
   toast = defaultToast,
   backButton,
   title,
   shell,
-  formLayout,
-}: HelpCenterListProps = {}) {
+}: Omit<HelpCenterListProps, 'formLayout'>) {
   const identity = useChatIdentity();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -113,7 +120,7 @@ export function HelpCenterList({
         backButton={backButton}
         title={title}
         shell={shell}
-        preControls={<HelpCenterCreateForm loading layout={formLayout} />}
+        preControls={<HelpCenterCreateForm loading />}
       >
         <HelpCenterRowsFrame>
           <LoadingItems count={TICKETS_PAGE_SIZE}>
@@ -163,7 +170,6 @@ export function HelpCenterList({
       backButton={backButton}
       title={title}
       shell={shell}
-      formLayout={formLayout}
     />
   );
 }
@@ -183,7 +189,6 @@ interface AuthedProps {
   backButton?: { label?: string; href?: string } | false;
   title?: string;
   shell?: boolean;
-  formLayout?: 'default' | 'card';
 }
 
 function HelpCenterListAuthed({
@@ -200,7 +205,6 @@ function HelpCenterListAuthed({
   backButton,
   title,
   shell,
-  formLayout,
 }: AuthedProps) {
   const queryClient = useQueryClient();
   const [optimisticTickets, setOptimisticTickets] = useState<OptimisticTicket[]>([]);
@@ -326,7 +330,6 @@ function HelpCenterListAuthed({
   // every other primary form in the app.
   const form = (
     <HelpCenterCreateForm
-      layout={formLayout}
       actions={actions}
       sessionName={sessionName}
       sessionEmail={sessionEmail}

@@ -5,9 +5,10 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { ChatAttachment } from '../../chat-protocol/attachment';
 import { useRequiredEndpointsRuntime } from '../../contexts/endpoints-runtime-context';
-import { postContactMessage } from '../../hooks/use-contact-submission';
+import { contactSentToast, postContactMessage, useRedirectOnceSent } from '../../hooks/use-contact-submission';
 import { useHumanitySignals } from '../../hooks/use-humanity-signals';
 import { useRescuedForm } from '../../hooks/use-rescued-form';
+import { useToast } from '../../hooks/use-toast';
 import { type ContactFormData, ContactSchema } from '../../schemas/contact-schema';
 import type { FormRescueDefinition } from '../../utils/form-rescue';
 import { useChatAttachments } from '../chat/hooks/use-chat-attachments';
@@ -23,6 +24,8 @@ export interface UseContactFormOptions {
   hideFields: readonly ContactFormHideableField[];
   onCustomSubmit?: (data: ContactFormData, attachments: ChatAttachment[]) => Promise<void>;
   attachmentsEnabled: boolean;
+  successToastMessage?: string;
+  successRedirectUrl?: string;
   rescue: FormRescueDefinition | null;
 }
 
@@ -39,6 +42,8 @@ export function useContactForm({
   hideFields,
   onCustomSubmit,
   attachmentsEnabled,
+  successToastMessage,
+  successRedirectUrl,
   rescue: rescueForm,
 }: UseContactFormOptions) {
   // The endpoint comes from the host (the hub's own path, or an embedder's proxied one).
@@ -49,6 +54,10 @@ export function useContactForm({
   const [sent, setSent] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const form = useForm<ContactFormData>({ resolver: zodResolver(ContactSchema), defaultValues });
+  // A hidden field is part of the form all the same: its default value is checked and sent.
+  for (const field of hideFields) form.register(field);
+  const { toast } = useToast();
+  useRedirectOnceSent(sent, successRedirectUrl);
 
   // Form rescue: only the fields the visitor can see are tracked, so a hidden
   // prefilled value (a signed-in email, a fixed category) is never sent.
@@ -77,7 +86,9 @@ export function useContactForm({
     form.reset();
     resetSignals();
     if (attachmentsEnabled) attachments.clear();
-    if (!onCustomSubmit) setSent(true);
+    if (onCustomSubmit) return;
+    setSent(true);
+    if (successToastMessage) toast(contactSentToast(successToastMessage));
   };
 
   const submit = form.handleSubmit(send, invalid => {

@@ -1,5 +1,5 @@
 /**
- * `<HelpCenterCreateForm layout>` forwards the look to `<ContactForm layout>` and draws its own Subject field to
+ * `<HelpCenterCreateForm>` draws the look its list states (`HelpCenterFormLayoutContext`) through `<ContactForm layout>`, and draws its own Subject field to
  * match: a body-size label (text-h4), as every field of the form has.
  */
 import { render, screen } from '@testing-library/react';
@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { EndpointsRuntimeContext, type EndpointsRuntime } from '../../../contexts/endpoints-runtime-context';
 import { HelpCenterCreateForm } from '../help-center-create-form';
+import { HelpCenterFormLayoutContext } from '../help-center-form-layout-context';
 import type { UseTicketActionsReturn } from '../hooks/use-ticket-actions';
 
 /** The attachment bag reads its upload endpoint from the runtime; nothing here uploads. */
@@ -48,7 +49,9 @@ describe('HelpCenterCreateForm layout', () => {
   it('card: the Subject label is body size (text-h4), like the message label, and the actions row attaches files', () => {
     render(
       withRuntimes(
-        <HelpCenterCreateForm layout="card" actions={ACTIONS} sessionName="Ada" sessionEmail="ada@example.test" />,
+        <HelpCenterFormLayoutContext.Provider value="card">
+          <HelpCenterCreateForm actions={ACTIONS} sessionName="Ada" sessionEmail="ada@example.test" />
+        </HelpCenterFormLayoutContext.Provider>,
       ),
     );
     expect(screen.getByText('Subject')).toHaveClass('text-h4');
@@ -66,7 +69,13 @@ describe('HelpCenterCreateForm layout', () => {
   });
 
   it('the loading form wears the same layout', () => {
-    render(withRuntimes(<HelpCenterCreateForm loading layout="card" />));
+    render(
+      withRuntimes(
+        <HelpCenterFormLayoutContext.Provider value="card">
+          <HelpCenterCreateForm loading />
+        </HelpCenterFormLayoutContext.Provider>,
+      ),
+    );
     expect(screen.getByText('Subject')).toHaveClass('text-h4');
   });
 });

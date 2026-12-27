@@ -3,11 +3,20 @@
 exports[`ContactForm default layout snapshot > full contact form, attachments off 1`] = `
 <DocumentFragment>
   <div
-    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-6 content-md:p-[var(--spacing-system-xlf)]"
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
   >
     <div
       class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
     >
+      <div
+        class="flex flex-col gap-[var(--spacing-system-m)]"
+      >
+        <h2
+          class="text-h2 text-ods-text-primary"
+        >
+          Hit Us Up
+        </h2>
+      </div>
       <form
         class="flex flex-grow flex-col gap-[var(--spacing-system-xlf)]"
         data-hs-do-not-collect="true"
@@ -30,7 +39,7 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
           />
         </div>
         <div
-          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-4 gap-[var(--spacing-system-xlf)]"
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
         >
           <div
             class="relative flex w-full flex-col"
@@ -94,7 +103,7 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
           </div>
         </div>
         <div
-          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-4 gap-[var(--spacing-system-xlf)]"
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
         >
           <div
             class="relative flex w-full flex-col"
@@ -380,14 +389,14 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
           />
         </div>
         <div
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
           <p
             class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
             role="alert"
           />
           <div
-            class="flex flex-col items-start gap-4 content-md:flex-row content-md:items-center content-md:gap-6"
+            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
@@ -399,6 +408,11 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
                 Send message
               </span>
             </button>
+            <p
+              class="text-ods-text-secondary text-h6"
+            >
+              We typically respond within 24 hours. We respect your privacy: no spam, ever.
+            </p>
           </div>
         </div>
       </form>
@@ -410,11 +424,20 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
 exports[`ContactForm default layout snapshot > full contact form, attachments on 1`] = `
 <DocumentFragment>
   <div
-    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-6 content-md:p-[var(--spacing-system-xlf)]"
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
   >
     <div
       class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
     >
+      <div
+        class="flex flex-col gap-[var(--spacing-system-m)]"
+      >
+        <h2
+          class="text-h2 text-ods-text-primary"
+        >
+          Hit Us Up
+        </h2>
+      </div>
       <form
         class="flex flex-grow flex-col gap-[var(--spacing-system-xlf)]"
         data-hs-do-not-collect="true"
@@ -437,7 +460,7 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
           />
         </div>
         <div
-          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-4 gap-[var(--spacing-system-xlf)]"
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
         >
           <div
             class="relative flex w-full flex-col"
@@ -501,7 +524,7 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
           </div>
         </div>
         <div
-          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-4 gap-[var(--spacing-system-xlf)]"
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
         >
           <div
             class="relative flex w-full flex-col"
@@ -787,10 +810,10 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
           />
         </div>
         <div
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
           <div
-            class="flex items-center gap-2"
+            class="flex items-center gap-[var(--spacing-system-xsf)]"
           >
             <input
               accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
@@ -834,14 +857,14 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
           </div>
         </div>
         <div
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
           <p
             class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
             role="alert"
           />
           <div
-            class="flex flex-col items-start gap-4 content-md:flex-row content-md:items-center content-md:gap-6"
+            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
@@ -853,6 +876,11 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
                 Send message
               </span>
             </button>
+            <p
+              class="text-ods-text-secondary text-h6"
+            >
+              We typically respond within 24 hours. We respect your privacy: no spam, ever.
+            </p>
           </div>
         </div>
       </form>
@@ -864,7 +892,7 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
 exports[`ContactForm default layout snapshot > ticket form shape, attachments off 1`] = `
 <DocumentFragment>
   <div
-    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-6 content-md:p-[var(--spacing-system-xlf)]"
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
   >
     <div
       class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
@@ -902,21 +930,6 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments of
         <input
           aria-label="Subject"
         />
-        <input
-          name="name"
-          type="hidden"
-          value="Ada"
-        />
-        <input
-          name="email"
-          type="hidden"
-          value="ada@example.test"
-        />
-        <input
-          name="helpCategory"
-          type="hidden"
-          value="Support Request"
-        />
         <div
           class="relative flex w-full flex-col flex-grow"
         >
@@ -944,14 +957,14 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments of
           />
         </div>
         <div
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
           <p
             class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
             role="alert"
           />
           <div
-            class="flex flex-col items-start gap-4 content-md:flex-row content-md:items-center content-md:gap-6"
+            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
@@ -979,7 +992,7 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments of
 exports[`ContactForm default layout snapshot > ticket form shape, attachments on 1`] = `
 <DocumentFragment>
   <div
-    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-6 content-md:p-[var(--spacing-system-xlf)]"
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
   >
     <div
       class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
@@ -1017,21 +1030,6 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments on
         <input
           aria-label="Subject"
         />
-        <input
-          name="name"
-          type="hidden"
-          value="Ada"
-        />
-        <input
-          name="email"
-          type="hidden"
-          value="ada@example.test"
-        />
-        <input
-          name="helpCategory"
-          type="hidden"
-          value="Support Request"
-        />
         <div
           class="relative flex w-full flex-col flex-grow"
         >
@@ -1059,10 +1057,10 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments on
           />
         </div>
         <div
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
           <div
-            class="flex items-center gap-2"
+            class="flex items-center gap-[var(--spacing-system-xsf)]"
           >
             <input
               accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
@@ -1106,14 +1104,14 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments on
           </div>
         </div>
         <div
-          class="flex flex-col gap-2"
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
           <p
             class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
             role="alert"
           />
           <div
-            class="flex flex-col items-start gap-4 content-md:flex-row content-md:items-center content-md:gap-6"
+            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"

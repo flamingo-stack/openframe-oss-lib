@@ -1,12 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Controller, type UseFormReturn } from 'react-hook-form';
+import type { UseFormReturn } from 'react-hook-form';
 import { type ContactFormData, companySizeOptions, referralSourceOptions } from '../../schemas/contact-schema';
-import { fieldErrorId, FieldWrapper } from '../ui/field-wrapper';
 import { Input } from '../ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Textarea } from '../ui/textarea';
+import { ContactField } from './contact-field';
+import { ContactSelectField } from './contact-select-field';
 
 /**
  * Fields the caller can suppress: every one. Hiding `name`, `email`, `helpCategory` or `message` needs a value for it in
@@ -16,92 +15,6 @@ export type ContactFormHideableField = 'name' | 'email' | 'companySize' | 'refer
 
 /** The rows of the message box: what most messages need, before it is dragged larger. */
 const MESSAGE_ROWS = 4;
-
-/**
- * One field: its label, its control, and room for one line of error that never moves what is below. `children` draws
- * the control with the props that tie it to its label and its error.
- */
-export function ContactField({
-  id,
-  label,
-  required = false,
-  error,
-  className,
-  children,
-}: {
-  id: string;
-  label: string;
-  required?: boolean;
-  error?: string;
-  className?: string;
-  children: (control: {
-    id: string;
-    'aria-invalid': boolean;
-    'aria-required': boolean | undefined;
-    'aria-describedby': string | undefined;
-  }) => ReactNode;
-}) {
-  return (
-    <FieldWrapper
-      label={label}
-      htmlFor={id}
-      labelVariant="large"
-      required={required}
-      error={error}
-      errorSlot
-      className={className}
-    >
-      {children({
-        id,
-        'aria-invalid': !!error,
-        'aria-required': required || undefined,
-        'aria-describedby': error ? fieldErrorId(id) : undefined,
-      })}
-    </FieldWrapper>
-  );
-}
-
-function SelectField({
-  form,
-  name,
-  label,
-  placeholder,
-  options,
-  required,
-}: {
-  form: UseFormReturn<ContactFormData>;
-  name: 'companySize' | 'referralSource' | 'helpCategory';
-  label: string;
-  placeholder: string;
-  options: readonly string[];
-  required?: boolean;
-}) {
-  return (
-    <Controller
-      control={form.control}
-      name={name}
-      render={({ field, fieldState }) => (
-        <ContactField id={name} label={label} required={required} error={fieldState.error?.message}>
-          {control => (
-            <Select onValueChange={field.onChange} value={field.value ?? ''}>
-              {/* The ref is what a failed submit moves the focus to. */}
-              <SelectTrigger {...control} ref={field.ref} invalid={control['aria-invalid']}>
-                <SelectValue placeholder={placeholder} />
-              </SelectTrigger>
-              <SelectContent>
-                {options.map(option => (
-                  <SelectItem key={option} value={option}>
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </ContactField>
-      )}
-    />
-  );
-}
 
 export interface ContactFormFieldsProps {
   form: UseFormReturn<ContactFormData>;
@@ -127,11 +40,6 @@ export function ContactFormFields({
   const shows = (field: ContactFormHideableField) => !hideFields.includes(field);
   return (
     <>
-      {/* A hidden required field is still registered: without it react-hook-form leaves its default value out of the
-          submit, the check fails and nothing visible happens. */}
-      {(['name', 'email', 'helpCategory', 'message'] as const).map(
-        field => !shows(field) && <input key={field} type="hidden" {...register(field)} />,
-      )}
       {(shows('name') || shows('email')) && (
         <div className={pairClass}>
           {shows('name') && (
@@ -161,7 +69,7 @@ export function ContactFormFields({
       {(shows('companySize') || shows('referralSource')) && (
         <div className={pairClass}>
           {shows('companySize') && (
-            <SelectField
+            <ContactSelectField
               form={form}
               name="companySize"
               label="Company size"
@@ -170,7 +78,7 @@ export function ContactFormFields({
             />
           )}
           {shows('referralSource') && (
-            <SelectField
+            <ContactSelectField
               form={form}
               name="referralSource"
               label="How did you hear about us?"
@@ -181,7 +89,7 @@ export function ContactFormFields({
         </div>
       )}
       {shows('helpCategory') && (
-        <SelectField
+        <ContactSelectField
           form={form}
           name="helpCategory"
           label="Choose your main interest"

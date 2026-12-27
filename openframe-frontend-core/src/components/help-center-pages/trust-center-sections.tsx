@@ -494,6 +494,7 @@ export function DocumentRequestModal({
             <ContactForm
               rescue={RESCUE_FORMS.trustCenterRequest}
               title=""
+              footerText=""
               noBorder
               noPadding
               hideFields={['companySize', 'referralSource', 'helpCategory']}

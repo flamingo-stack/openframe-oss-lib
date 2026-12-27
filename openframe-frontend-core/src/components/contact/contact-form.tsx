@@ -32,7 +32,8 @@ import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected
 import { accentSentenceMarks, SECTION_HEADING_CLASS } from '../layout/page-heading';
 import type { ButtonProps } from '../ui/button';
 import { HoneypotField } from '../ui/honeypot-field';
-import { ContactFormActions, ContactFormCardActions } from './contact-form-actions';
+import { ContactFormActions } from './contact-form-actions';
+import { ContactFormCardActions } from './contact-form-card-actions';
 import { ContactFormFields, type ContactFormHideableField } from './contact-form-fields';
 import { ContactFormSuccess } from './contact-form-success';
 import { useContactForm } from './use-contact-form';
@@ -90,14 +91,16 @@ export interface ContactFormProps {
 
   /** The form's look. `default` (the default): the contact form, a card with
    *  roomy padding, the attach row under the message and the button on the
-   *  left. `card`: the app's form card (Figma Help Center, Support Tickets): a
+   *  left. `card`: a form card for a page of an app, a
    *  6px-radius bordered card on the base background, one `--spacing-system-l`
    *  rhythm between title, fields and actions, and an actions row with an
    *  outlined "Attach files" button, the footer line and the submit button in
    *  the last quarter. `noBorder` / `noPadding` apply to `default` only. */
   layout?: 'default' | 'card';
+  /** Default "Hit Us Up"; `''` for a form whose page has said it. */
   title?: string;
   subtitle?: string;
+  /** The line beside the button. Default: how fast we answer and that nothing is sold; `''` for none. */
   footerText?: string;
   /** The empty message box's hint. Default "Tell us what you need". */
   messagePlaceholder?: string;
@@ -115,6 +118,13 @@ export interface ContactFormProps {
   successText?: string;
   /** The button under it: where the visitor may go from here. Omitted: no button. */
   successAction?: { label: string; href: string };
+  /** What says the message arrived, in place of "Thanks, we got your message." */
+  submitSuccessLabel?: string;
+  /** Also say it in a toast, with this after it ("Redirecting you to…"). Omitted: no toast, the message in the form's
+   *  place says it. */
+  successToastMessage?: string;
+  /** Open this page shortly after the message is sent. Omitted: the visitor stays, with the message in the form's place. */
+  successRedirectUrl?: string;
   /** Form rescue (a half-filled form is saved so the team can follow up): the
    *  form's definition (`RESCUE_FORMS.contact`, or the host's own
    *  `defineRescueForm`). OPT-IN: omitted or `null` saves nothing, so a host that
@@ -147,9 +157,9 @@ export function ContactForm({
   extraTopField,
   attachmentsEnabled = false,
   layout = 'default',
-  title,
+  title = 'Hit Us Up',
   subtitle,
-  footerText,
+  footerText = 'We typically respond within 24 hours. We respect your privacy: no spam, ever.',
   messagePlaceholder = 'Tell us what you need',
   submitNote,
   noBorder = false,
@@ -159,6 +169,9 @@ export function ContactForm({
   submitLabel = 'Send message',
   successText = 'We usually answer within 24 hours on working days.',
   successAction,
+  submitSuccessLabel,
+  successToastMessage,
+  successRedirectUrl,
   rescue = null,
 }: ContactFormProps = {}) {
   const state = useContactForm({
@@ -174,6 +187,8 @@ export function ContactForm({
     hideFields,
     onCustomSubmit,
     attachmentsEnabled,
+    successToastMessage,
+    successRedirectUrl,
     rescue,
   });
   const { sent } = state;
@@ -183,7 +198,7 @@ export function ContactForm({
     ? CARD_BOX_CLASS
     : cn(
         !noBorder && 'rounded-lg border border-ods-border bg-ods-card',
-        !noPadding && 'p-6 content-md:p-[var(--spacing-system-xlf)]',
+        !noPadding && 'p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]',
       );
   const Actions = card ? ContactFormCardActions : ContactFormActions;
   return (
@@ -210,7 +225,7 @@ export function ContactForm({
             hideFields={hideFields}
             helpCategoryOptions={helpCategoryOptions}
             messagePlaceholder={messagePlaceholder}
-            pairClass={cn('grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-4', rows)}
+            pairClass={cn('grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)]', rows)}
           />
           <Actions
             state={state}
@@ -225,7 +240,7 @@ export function ContactForm({
       </div>
       {sent && (
         <div className={CELL_CLASS}>
-          <ContactFormSuccess text={successText} action={successAction} />
+          <ContactFormSuccess title={submitSuccessLabel} text={successText} action={successAction} />
         </div>
       )}
     </div>

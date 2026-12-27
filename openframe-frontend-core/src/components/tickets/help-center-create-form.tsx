@@ -29,6 +29,7 @@ import { useState, type ChangeEvent } from 'react';
 import { ContactField, ContactForm } from '../contact';
 import { Input } from '../ui';
 import { AnnouncedLoadingScope, useLoadingScope } from '../ui/loading-scope';
+import { useHelpCenterFormLayout } from './help-center-form-layout-context';
 import type { UseTicketActionsReturn } from './hooks/use-ticket-actions';
 
 const SUBJECT_MAX_CHARS = 200;
@@ -56,9 +57,6 @@ interface HelpCenterCreateFormLoadedProps {
    *  is down. Wired from the parent's
    *  `useTicketActions.onSupportSystemDown` flag. */
   supportSystemDown?: boolean;
-  /** The form's look, forwarded to `<ContactForm layout>`. `default`: the
-   *  contact form's. `card`: the app's form card (OpenFrame's Help Center). */
-  layout?: 'default' | 'card';
   /** Not loading: the form. */
   loading?: false;
 }
@@ -80,7 +78,7 @@ export function HelpCenterCreateForm(props: HelpCenterCreateFormProps) {
   if (props.loading || scoped) {
     return (
       <AnnouncedLoadingScope label="Loading the form" className="contents">
-        <HelpCenterCreateFormBody sessionName="" sessionEmail="" layout={props.layout} />
+        <HelpCenterCreateFormBody sessionName="" sessionEmail="" />
       </AnnouncedLoadingScope>
     );
   }
@@ -92,11 +90,11 @@ function HelpCenterCreateFormBody({
   sessionName,
   sessionEmail,
   supportSystemDown = false,
-  layout = 'default',
 }: Omit<HelpCenterCreateFormLoadedProps, 'actions' | 'loading'> & {
   /** Absent in the loading form, where nothing submits. */
   actions?: UseTicketActionsReturn;
 }) {
+  const layout = useHelpCenterFormLayout();
   const [subject, setSubject] = useState('');
   const [subjectError, setSubjectError] = useState<string | null>(null);
 

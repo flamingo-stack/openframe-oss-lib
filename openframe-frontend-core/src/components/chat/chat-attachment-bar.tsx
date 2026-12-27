@@ -1,7 +1,7 @@
 'use client';
 // compact-size support added for the ticket-drawer reply composer.
 
-import { type ChangeEvent, useEffect, useMemo, useRef } from 'react';
+import { type ChangeEvent, type ComponentPropsWithRef, useEffect, useMemo, useRef } from 'react';
 
 /**
  * Chat-attachment UI primitives.
@@ -78,7 +78,7 @@ export interface ChatAttachmentPickerOptions {
 /**
  * The file picker behind every "add attachments" control: the hidden
  * `<input type="file">` (MIME allow-list, multiple), the concurrent-upload
- * slot limit and the open action. A control renders `<input {...inputProps} />`
+ * slot limit and the open action. A control renders `<ChatAttachmentFileInput {...inputProps} />`
  * anywhere and calls `openPicker` from its own button, so the icon-only `+`
  * (`ChatAttachmentAddButton`) and a labelled button (the ticket form's
  * "Attach files") pick files the same way.
@@ -118,6 +118,11 @@ export function useChatAttachmentPicker({
   return { canAddMore, openPicker, inputProps };
 }
 
+/** The hidden file field a picker opens (`useChatAttachmentPicker`'s `inputProps`): never seen, so it has no look. */
+export function ChatAttachmentFileInput(props: ComponentPropsWithRef<'input'>) {
+  return <input {...props} />;
+}
+
 /**
  * Settled `+` icon-only button for the bottom-controls row.
  *
@@ -153,7 +158,7 @@ export function ChatAttachmentAddButton({
 
   return (
     <>
-      <input {...inputProps} />
+      <ChatAttachmentFileInput {...inputProps} />
       <Button
         type="button"
         variant="transparent"

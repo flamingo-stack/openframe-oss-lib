@@ -94,6 +94,8 @@ const DEFAULT_CONTACT_FORM_PROPS = {
   prefilledReason: 'I want to do a case study',
   prefilledMessage: 'I want to do a case study',
   hideFields: ['companySize', 'referralSource', 'helpCategory', 'message'] as ContactFormProps['hideFields'],
+  title: '',
+  footerText: '',
   noBorder: true,
   noPadding: true,
   buttonVariant: 'outline' as ContactFormProps['buttonVariant'],

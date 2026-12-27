@@ -33,12 +33,12 @@ interface FaqAccordionProps {
 }
 
 /** The list's layout, read by the accordion and by its skeleton, so the skeleton is the accordion's size. */
-const LIST_CLASS = 'flex flex-col gap-3';
+const LIST_CLASS = 'flex flex-col gap-[var(--spacing-system-sf)]';
 /** A question's own card (its anchor offset under the sticky nav), read by the rows and by the loading rows. */
 const CARD_CLASS = 'scroll-mt-24 overflow-hidden rounded-lg border border-ods-border bg-ods-card';
 /** An open row's question sits closer to its answer than to the card's edge. */
 const ROW_CLASS =
-  'flex w-full items-center gap-6 px-6 py-4 text-left transition-[padding] duration-300 ease-in-out data-[state=open]:pb-2 motion-reduce:transition-none';
+  'flex w-full items-center gap-[var(--spacing-system-lf)] px-[var(--spacing-system-lf)] py-[var(--spacing-system-mf)] text-left transition-[padding] duration-300 ease-in-out data-[state=open]:pb-[var(--spacing-system-xsf)] motion-reduce:transition-none';
 /** The answer's collapse, in step with the question's padding above it: same time, same curve. */
 const COLLAPSE_CLASS =
   'grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-300 ease-in-out group-data-[state=open]/faq:grid-rows-[1fr] group-data-[state=open]/faq:opacity-100 motion-reduce:transition-none';

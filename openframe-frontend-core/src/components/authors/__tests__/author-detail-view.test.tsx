@@ -28,6 +28,13 @@ describe('AuthorDetailView', () => {
     expect(screen.getByRole('link', { name: 'Authors' })).toHaveAttribute('href', '/authors');
   });
 
+  it('shows the name alone in the trail when the host states no levels above it', () => {
+    render(<AuthorDetailView author={AUTHOR} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ada Author.');
+    expect(screen.queryByRole('link', { name: 'Authors' })).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toHaveTextContent('Ada Author');
+  });
+
   it('says role, company and bio in one line, and no longer lists topics', () => {
     render(<AuthorDetailView author={AUTHOR} parents={PARENTS} />);
     expect(screen.getByText('Engineer @ Example. Builds tools for IT teams.')).toBeInTheDocument();

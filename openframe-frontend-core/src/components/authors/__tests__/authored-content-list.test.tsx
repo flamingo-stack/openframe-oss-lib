@@ -38,6 +38,13 @@ describe('AuthoredContentList', () => {
     expect(screen.queryByRole('navigation', { name: 'pagination' })).not.toBeInTheDocument();
   });
 
+  it('keeps a title as plain text when its address is not a page', () => {
+    const unsafe = { ...item(1), url: 'javascript:alert(1)' };
+    render(<AuthoredContentList groups={[{ ...group(1), items: [unsafe] }]} loadPage={vi.fn()} />);
+    expect(screen.getByText('Story 1')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('reads the next page when asked for it, and the first page is the one it was given', async () => {
     const loadPage = vi.fn(() => Promise.resolve(range(13, 19)));
     render(<AuthoredContentList groups={[group(19)]} loadPage={loadPage} />);
