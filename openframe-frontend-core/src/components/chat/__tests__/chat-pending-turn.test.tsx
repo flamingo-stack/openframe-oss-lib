@@ -17,7 +17,7 @@
  * never rendering, and the SYSTEM name-only row still renders.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ChatPart } from '../../../chat-protocol/chat-message';
 import { createChatStreamReducer } from '../stream/chat-stream-reducer';
@@ -217,6 +217,15 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
       expect(names()).toEqual(['Michael Assraf', 'Mingo']);
       expect(screen.queryAllByRole('status')).toHaveLength(0);
       expect(screen.queryByText(/Reading 12 results/)).toBeNull();
+    });
+
+    it('before the first one it is the dots alone: no word is shown, and a screen reader is told once', () => {
+      const [asked, answer] = stage('running');
+      const starting = [asked, { ...answer, metadata: { author: { name: 'Mingo' } } }];
+      render(<ChatMessageList dialogId="d" messages={starting} isTyping />);
+      const said = within(screen.getByRole('status')).getByText('Working on the answer');
+      expect(said).toHaveClass('sr-only');
+      expect(screen.getByRole('status').textContent).toBe('Working on the answer');
     });
 
     it('that failed is not said, and the host’s own line wins over a stage', () => {

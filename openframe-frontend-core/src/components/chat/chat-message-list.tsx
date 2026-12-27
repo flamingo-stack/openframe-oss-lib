@@ -26,7 +26,6 @@ import {
   CHAT_MESSAGE_LIST_SCROLLER_CLASS,
 } from './chat-message-layout';
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
-import { CyclingPhrase } from './cycling-phrase';
 import { useThreadPlaybooks } from './hooks/use-thread-playbooks';
 import { PlaybookPinnedStep } from './playbook-pinned-step';
 import { PlaybookRunsProvider } from './playbook-runs-context';
@@ -39,22 +38,6 @@ import {
   turnNeedsLoader,
   workingLineOf,
 } from './utils/turn-drawing';
-
-// Flamingo-themed cycling words shown next to the streaming indicator
-// (Claude-Code-style activity hint). Mix of classic AI verbs, flamingo
-// behaviours (strut/wade/preen/flock), and one Mingo neologism.
-const STREAMING_WORDS = [
-  'Thinking',
-  'Vibing',
-  'Mingoing',
-  'Strutting',
-  'Pondering',
-  'Wading',
-  'Hatching',
-  'Preening',
-  'Conjuring',
-  'Riffing',
-] as const;
 
 /** Distance from the bottom (px) still counted as "at the bottom".
  *  Mirrors `use-stick-to-bottom`'s internal `STICK_TO_BOTTOM_OFFSET_PX`
@@ -1163,16 +1146,11 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                   aria-live="polite"
                 >
                   <DotsLoaderIcon className="h-6 w-6" />
-                  {/* What the turn is actually doing, when the host or the turn's own
-                    stages say; the cycling phrase when neither does. One line,
-                    updated in place. */}
-                  {workingLine ? (
-                    <span className="min-w-0 truncate text-h6" aria-atomic="true">
-                      {workingLine}
-                    </span>
-                  ) : (
-                    <CyclingPhrase words={STREAMING_WORDS} className="text-h6" />
-                  )}
+                  {/* What the turn is doing, when the host or the turn's own stages say. Until then the dots alone: a
+                    word that says nothing is only read out. One line, updated in place. */}
+                  <span className={workingLine ? 'min-w-0 truncate text-h6' : 'sr-only'} aria-atomic="true">
+                    {workingLine ?? 'Working on the answer'}
+                  </span>
                 </div>
               )}
             </div>

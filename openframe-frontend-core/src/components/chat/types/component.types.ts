@@ -256,7 +256,7 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
    *  newer answer may have followed. Unset or null, the last message. */
   writingMessageId?: string | null;
   /** The line shown beside the pending-turn loader: what the turn is doing right now, when the host knows. Omitted, it is
-   *  the turn's own newest stage ("Reading 12 results from Design Docs"), and before the first one a cycling phrase. */
+   *  the turn's own newest stage ("Reading 12 results from Design Docs"), and before the first one the dots alone. */
   typingMessage?: string;
   smoothScroll?: boolean;
   autoScroll?: boolean;

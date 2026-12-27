@@ -102,6 +102,28 @@ const waiting = (id: string, title: string, command: string, step: number): Chat
 
 const QUERY = 'SELECT name, status, COUNT(*) AS jobs FROM print_jobs WHERE age_minutes > 10 GROUP BY name;';
 
+/** The first seconds: the plan is known and nothing else is, so the line under it is the dots alone. */
+export const Starting: Story = {
+  render: () => <Thread isTyping messages={[ask, mingo('m', [plan('todo', 'todo')])]} />,
+};
+
+/** Then the line says what the turn is doing, until the plan's first step moves. */
+export const Searching: Story = {
+  render: () => (
+    <Thread
+      isTyping
+      messages={[
+        ask,
+        mingo('m', [plan('todo', 'todo')], {
+          progress: [
+            { id: 's', stage: 'searching', count: 3, sources: ['Website', 'OpenFrame Docs'], state: 'running' },
+          ],
+        }),
+      ]}
+    />
+  ),
+};
+
 /** The second step at work: the first is folded onto its line. */
 export const Running: Story = {
   render: () => (
