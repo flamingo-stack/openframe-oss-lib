@@ -22,6 +22,9 @@
  * baked into this URL — the `/api/og-placeholder` route resolves them
  * server-side from the platform. Most hosts leave `ogPlaceholderUrl` unset and
  * let the base derive from `imageProxyUrlPrefix`.
+ *
+ * `next/image` draws it like any picture: a Next host that states
+ * `images.localPatterns` lists this path there, beside its image proxy's.
  */
 
 /** The slice of `ChatRuntime.endpoints` this module needs. */

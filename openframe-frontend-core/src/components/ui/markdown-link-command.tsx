@@ -9,6 +9,7 @@ import {
   type MarkdownLinkFields,
 } from '../../utils/markdown-link';
 import { Button } from './button';
+import { Form } from './form';
 import { Input } from './input';
 import { ModalV2, ModalV2Footer, ModalV2Header, ModalV2Title } from './modal-v2';
 import { TabSelector } from './tab-selector';
@@ -89,7 +90,7 @@ export function MarkdownLinkDialog({ isOpen, initial, editing, onSubmit, onRemov
         <ModalV2Title>{editing ? 'Edit link' : 'Add link'}</ModalV2Title>
       </ModalV2Header>
 
-      <form
+      <Form
         id={formId}
         className="flex w-full flex-col gap-[var(--spacing-system-l)]"
         onSubmit={event => {
@@ -121,7 +122,7 @@ export function MarkdownLinkDialog({ isOpen, initial, editing, onSubmit, onRemov
             {LINK_REL_CHOICES.find(option => option.id === choice)?.hint}
           </p>
         </div>
-      </form>
+      </Form>
 
       <ModalV2Footer>
         {editing ? (

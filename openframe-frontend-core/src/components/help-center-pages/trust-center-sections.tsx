@@ -494,14 +494,13 @@ export function DocumentRequestModal({
             <ContactForm
               rescue={RESCUE_FORMS.trustCenterRequest}
               title=""
+              footerText=""
               noBorder
               noPadding
               hideFields={['companySize', 'referralSource', 'helpCategory']}
               defaultValues={{ helpCategory: category, message }}
               submitLabel="Request access"
-              successRedirectUrl=""
-              successToastMessage="Thanks — our security team will follow up by email."
-              onSubmitSuccess={onClose}
+              successText="Our security team will follow up by email."
             />
           </div>
         ) : null}

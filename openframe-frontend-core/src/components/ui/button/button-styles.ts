@@ -164,6 +164,8 @@ export const BUTTON_SIZE_CLASS = {
   // Pair with variant="transparent" for the ghost treatment.
   // `BUTTON_ICON_SM_SIZE` states the same 32px for a layout that must clear one.
   'icon-sm': 'h-8 w-8 p-[var(--spacing-system-xxs)] [&_svg]:h-4 [&_svg]:w-4',
+  // A 40px icon button with a 20px glyph (the base's), at every breakpoint: a bordered row of links under a name.
+  'icon-md': 'h-10 w-10 p-0',
   // 20px inline glyph for affordances that sit INSIDE a line of text —
   // an info hint beside a badge, a copy glyph after an id. `icon-sm`'s
   // 32px target is correct for a metadata row but visually swamps a

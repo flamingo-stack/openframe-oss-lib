@@ -25,9 +25,34 @@ const BODY_TEXT_SIZE: TextSizeConfig = {
   },
 };
 
+/** The same map one step down and in the quiet grey: an FAQ's answer under its question. */
+const NOTE_LINE = 'leading-[var(--font-line-space-h6-caption)]';
+const NOTE_TEXT = cn('text-ods-text-secondary text-h6', NOTE_LINE);
+const NOTE_TEXT_SIZE: TextSizeConfig = {
+  preset: 'compact',
+  overrides: {
+    h1: 'text-h4',
+    h2: 'text-h4',
+    h3: 'text-h4',
+    h4: 'text-h6',
+    h5: 'text-h6',
+    h6: 'text-h6',
+    p: cn('mb-2', NOTE_TEXT),
+    li: NOTE_TEXT,
+    blockquote: 'text-h6',
+  },
+};
+
+const BODY_MARKDOWN_SIZE = {
+  body: { textSize: BODY_TEXT_SIZE, className: 'text-ods-text-primary text-h4' },
+  note: { textSize: NOTE_TEXT_SIZE, className: 'text-ods-text-secondary text-h6' },
+} as const;
+
 export interface BodyMarkdownProps {
   /** The markdown, as typed in its editor. */
   content: string;
+  /** `body` (default): the interface's body text. `note`: small grey text under a title of its own. */
+  size?: keyof typeof BODY_MARKDOWN_SIZE;
   className?: string;
 }
 
@@ -36,12 +61,7 @@ export interface BodyMarkdownProps {
  * and an FAQ answer. Drawn by the one markdown engine, its sanitizer included. The editor of such a text previews with
  * it too, so what is typed is what is shown.
  */
-export function BodyMarkdown({ content, className }: BodyMarkdownProps) {
-  return (
-    <SimpleMarkdownRenderer
-      content={content}
-      textSize={BODY_TEXT_SIZE}
-      className={cn('text-ods-text-primary text-h4', className)}
-    />
-  );
+export function BodyMarkdown({ content, size = 'body', className }: BodyMarkdownProps) {
+  const { textSize, className: sizeClass } = BODY_MARKDOWN_SIZE[size];
+  return <SimpleMarkdownRenderer content={content} textSize={textSize} className={cn(sizeClass, className)} />;
 }
