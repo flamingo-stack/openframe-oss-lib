@@ -9,6 +9,7 @@ import com.openframe.api.service.mdm.DeviceLockService;
 import com.openframe.api.service.mdm.UnlockPinService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.featureflags.MacMdmFlag;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -21,7 +22,7 @@ import org.springframework.validation.annotation.Validated;
 import static com.openframe.api.support.CurrentPrincipalSupport.requireHumanUserId;
 
 @RequiresPermission(Permissions.DEVICES_MANAGE)
-@ConditionalOnProperty(prefix = MacMdmFlag.PREFIX, name = MacMdmFlag.KEY, havingValue = "true")
+@ConditionalOnProperty(prefix = MacMdmFlag.PREFIX, name = {MacMdmFlag.KEY, WindowsMdmProfilesFlag.KEY}, havingValue = "true")
 @DgsComponent
 @Validated
 @RequiredArgsConstructor

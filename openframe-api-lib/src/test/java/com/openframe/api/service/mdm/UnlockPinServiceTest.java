@@ -10,7 +10,6 @@ import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.mdm.MdmDeviceEventEntry;
 import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
@@ -29,6 +28,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -48,7 +48,8 @@ class UnlockPinServiceTest {
     @Mock private FleetMdmClient fleet;
     @Mock private MdmDeviceEventRecorder mdmDeviceEventRecorder;
 
-    @Captor private ArgumentCaptor<MdmDeviceEventEntry> viewed;
+    @Captor private ArgumentCaptor<Machine> viewed;
+    @Captor private ArgumentCaptor<Instant> viewedAt;
 
     @InjectMocks
     private UnlockPinService service;
@@ -69,7 +70,7 @@ class UnlockPinServiceTest {
     }
 
     @Test
-    void revealUnlockPin_lockedMac_recordsWhoViewedItWithoutThePin() {
+    void revealUnlockPin_lockedMac_recordsWhoViewedItAndWhen() {
         // setup
         givenMacOnHost();
         when(fleet.getHostUnlockPin(HOST_ID)).thenReturn(new HostUnlockPin(HOST_ID, PIN));
@@ -79,15 +80,10 @@ class UnlockPinServiceTest {
         service.revealUnlockPin(MACHINE_ID, USER_ID);
 
         // verifications
-        verify(mdmDeviceEventRecorder).record(viewed.capture());
-        MdmDeviceEventEntry event = viewed.getValue();
-        assertThat(event.getId()).isNotBlank();
-        assertThat(event.getTenantId()).isEqualTo(TENANT_ID);
-        assertThat(event.getMachineId()).isEqualTo(MACHINE_ID);
-        assertThat(event.getType()).isEqualTo(MdmDeviceEventType.UNLOCK_PIN_VIEWED);
-        assertThat(event.getAt()).isBetween(before, Instant.now());
-        assertThat(event.getByUserId()).isEqualTo(USER_ID);
-        assertThat(event.getDetail()).isNull();
+        verify(mdmDeviceEventRecorder).recordView(viewed.capture(), eq(MdmDeviceEventType.UNLOCK_PIN_VIEWED), eq(USER_ID),
+                viewedAt.capture());
+        assertThat(viewed.getValue().getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(viewedAt.getValue()).isBetween(before, Instant.now());
     }
 
     @Test

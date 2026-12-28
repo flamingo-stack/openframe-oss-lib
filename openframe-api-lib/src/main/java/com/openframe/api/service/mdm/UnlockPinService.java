@@ -7,7 +7,6 @@ import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.mdm.MdmDeviceEventEntry;
 import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.service.mdm.MdmDeviceEventRecorder;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
@@ -19,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import static com.openframe.data.document.audit.AuditAction.DEVICE_UNLOCK_PIN_VIEW;
 
@@ -46,25 +44,12 @@ public class UnlockPinService {
         long hostId = fleetHostIdResolver.resolve(machineId);
         FleetMdmClient fleet = fleetMdmClientProvider.client();
         HostUnlockPin unlockPin = fleet.getHostUnlockPin(hostId);
-        recordViewed(machine, viewedBy);
+        Instant viewedAt = Instant.now();
+        mdmDeviceEventRecorder.recordView(machine, MdmDeviceEventType.UNLOCK_PIN_VIEWED, viewedBy, viewedAt);
         log.info("Unlock PIN revealed for machineId={}, Fleet host {}", machineId, hostId);
         return UnlockPin.builder()
                 .machineId(machineId)
                 .pin(unlockPin.getPin())
                 .build();
-    }
-
-    private void recordViewed(Machine machine, String viewedBy) {
-        String eventId = UUID.randomUUID().toString();
-        Instant viewedAt = Instant.now();
-        MdmDeviceEventEntry viewed = MdmDeviceEventEntry.builder()
-                .id(eventId)
-                .tenantId(machine.getTenantId())
-                .machineId(machine.getMachineId())
-                .type(MdmDeviceEventType.UNLOCK_PIN_VIEWED)
-                .at(viewedAt)
-                .byUserId(viewedBy)
-                .build();
-        mdmDeviceEventRecorder.record(viewed);
     }
 }

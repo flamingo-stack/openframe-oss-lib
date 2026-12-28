@@ -1,6 +1,8 @@
 package com.openframe.data.service.mdm;
 
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.mdm.MdmDeviceEventEntry;
+import com.openframe.data.document.mdm.MdmDeviceEventType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
@@ -9,6 +11,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -19,6 +24,19 @@ public class MdmDeviceEventRecorder {
     private static final String TENANT_ID_FIELD = "tenantId";
 
     private final MongoTemplate mongoTemplate;
+
+    public void recordView(Machine machine, MdmDeviceEventType viewed, String viewedBy, Instant viewedAt) {
+        String eventId = UUID.randomUUID().toString();
+        MdmDeviceEventEntry view = MdmDeviceEventEntry.builder()
+                .id(eventId)
+                .tenantId(machine.getTenantId())
+                .machineId(machine.getMachineId())
+                .type(viewed)
+                .at(viewedAt)
+                .byUserId(viewedBy)
+                .build();
+        record(view);
+    }
 
     public void record(MdmDeviceEventEntry event) {
         try {
