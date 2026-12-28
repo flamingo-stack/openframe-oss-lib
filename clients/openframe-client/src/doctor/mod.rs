@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::platform::DirectoryManager;
 use crate::service::Service;
-use crate::services::MachineIdService;
+use crate::services::{InitialConfigurationService, MachineIdService};
 
 pub use report::DoctorReport;
 
@@ -216,14 +216,17 @@ async fn run_checks(
             let (finding, saved_host) = checks::check_config(
                 &directories
                     .secured_dir()
-                    .join(crate::services::InitialConfigurationService::FILE_NAME),
+                    .join(InitialConfigurationService::FILE_NAME),
                 Service::is_installed(),
             );
             host = saved_host;
             vec![finding]
         }
         Step::Network => match &host {
-            Some(host) => checks::check_network(host, &local_machine_id(directories)).await,
+            Some(host) => {
+                let local_mode = is_local_mode(mode, directories);
+                checks::check_network(host, &local_machine_id(directories), local_mode).await
+            }
             None => Vec::new(),
         },
     })
@@ -245,6 +248,17 @@ async fn run_steps(
         }
     }
     findings
+}
+
+/// Dev builds only: the agent then accepts the server's own certificate, and so do the checks.
+fn is_local_mode(mode: Mode<'_>, directories: &DirectoryManager) -> bool {
+    cfg!(feature = "local-mode")
+        && match mode.params() {
+            Some(params) => params.local_mode,
+            None => InitialConfigurationService::new(directories.clone())
+                .and_then(|config| config.is_local_mode())
+                .unwrap_or(false),
+        }
 }
 
 /// Same id the agent will send; created here if missing so the install reuses it. Best effort.

@@ -124,6 +124,29 @@ async fn a_host_that_does_not_resolve_ends_the_network_checks() {
 }
 
 #[test]
+fn the_checks_follow_the_agents_local_mode_and_a_release_build_has_none() {
+    for local_mode in [true, false] {
+        let expected = local_mode && cfg!(feature = "local-mode");
+        let params = InstallConfigParams {
+            local_mode,
+            ..Default::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let directories = crate::test_support::directories(&dir);
+        directories.ensure_directories().unwrap();
+        std::fs::write(
+            directories.secured_dir().join("initial_config.json"),
+            format!(r#"{{"server_host":"localhost","initial_key":"","local_mode":{local_mode}}}"#),
+        )
+        .unwrap();
+        for mode in [Mode::Install(&params), Mode::Auth(&params), Mode::Doctor] {
+            let command = mode.command();
+            assert_eq!(is_local_mode(mode, &directories), expected, "{command}");
+        }
+    }
+}
+
+#[test]
 fn each_command_checks_what_it_needs() {
     use Step::*;
     let params = InstallConfigParams::default();

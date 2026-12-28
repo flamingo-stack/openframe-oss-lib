@@ -245,7 +245,7 @@ pub(super) fn check_config(path: &Path, installed: bool) -> (Finding, Option<Str
     }
 }
 
-pub(super) async fn check_network(host: &str, machine_id: &str) -> Vec<Finding> {
+pub(super) async fn check_network(host: &str, machine_id: &str, local_mode: bool) -> Vec<Finding> {
     let dns = check_dns_resolve(host);
     if dns.status == Status::Fail {
         return vec![dns];
@@ -253,7 +253,7 @@ pub(super) async fn check_network(host: &str, machine_id: &str) -> Vec<Finding> 
 
     let mut findings = vec![dns, check_tcp_connect(host)];
     // The agent's own client, so the probes go the way the agent goes: past any proxy, with the header the firewall wants.
-    match build_agent_http_client(machine_id, PROBE_TIMEOUT, false) {
+    match build_agent_http_client(machine_id, PROBE_TIMEOUT, local_mode) {
         Ok(client) => {
             findings.push(check_tls_handshake(&client, host).await);
             findings.push(check_websocket_upgrade(&client, host).await);

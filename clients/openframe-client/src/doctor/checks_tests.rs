@@ -162,3 +162,16 @@ fn macos_12_and_older_get_a_warning_about_inventory() {
         );
     }
 }
+
+#[tokio::test]
+async fn the_platform_check_covers_what_only_this_os_has() {
+    let expected: &[Code] = if cfg!(target_os = "windows") {
+        &[Code::PowershellLanguageMode]
+    } else if cfg!(target_os = "macos") {
+        &[Code::MacosVersion]
+    } else {
+        &[]
+    };
+    let found: Vec<_> = check_platform().await.iter().map(|f| f.code).collect();
+    assert_eq!(found, expected);
+}
