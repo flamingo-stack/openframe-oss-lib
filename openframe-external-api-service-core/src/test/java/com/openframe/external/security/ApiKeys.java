@@ -6,6 +6,8 @@ import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.PrincipalType;
 
+import java.util.Set;
+
 /** API keys as the resolver returns them. */
 final class ApiKeys {
 
@@ -19,6 +21,13 @@ final class ApiKeys {
     static AccessResolver.ApiKeyAccess holding(BuiltInRole role) {
         Access.WithRole access = new Access.WithRole(PrincipalType.API_KEY, role.getId(), role.getTemplateLevels(),
                 CustomerScope.allCustomers());
+        return new AccessResolver.ApiKeyAccess(KEY_ID, OWNER, access);
+    }
+
+    /** A key of {@code role} limited to {@code organizationIds}. */
+    static AccessResolver.ApiKeyAccess holding(BuiltInRole role, String... organizationIds) {
+        Access.WithRole access = new Access.WithRole(PrincipalType.API_KEY, role.getId(), role.getTemplateLevels(),
+                CustomerScope.of(Set.of(organizationIds)));
         return new AccessResolver.ApiKeyAccess(KEY_ID, OWNER, access);
     }
 }

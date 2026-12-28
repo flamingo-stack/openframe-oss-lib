@@ -83,7 +83,7 @@ public class ApiKeyApi {
                 .post(REGENERATE);
     }
 
-    /** Deletes the key and its statistics document. */
+    /** Deletes the key and its statistics document. Only a disabled or expired key can be deleted. */
     public static void deleteApiKey(String keyId) {
         deleteApiKeyRaw(keyId).then().statusCode(204);
     }
@@ -93,5 +93,17 @@ public class ApiKeyApi {
         return given(getAuthorizedSpec())
                 .pathParam("keyId", keyId)
                 .delete(BY_ID);
+    }
+
+    /**
+     * Disables the key, then deletes it: an active key cannot be deleted (409 {@code API_KEY_ACTIVE}). Raw, for
+     * teardown paths; a failed disable still tries the delete, and the delete's response is returned.
+     */
+    public static Response disableAndDeleteApiKeyRaw(String keyId) {
+        given(getAuthorizedSpec())
+                .pathParam("keyId", keyId)
+                .body(UpdateApiKeyRequest.builder().enabled(false).build())
+                .put(BY_ID);
+        return deleteApiKeyRaw(keyId);
     }
 }

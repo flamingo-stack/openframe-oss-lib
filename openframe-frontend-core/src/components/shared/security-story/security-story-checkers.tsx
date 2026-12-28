@@ -4,7 +4,7 @@ import { Fragment } from 'react';
 import Link from '../../../embed-shims/next-link';
 import type { SecurityStory, SecurityStoryEditor } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { HOW_WE_CHECK, QUIET_LINK_CLASS } from '../../../utils/security-story-copy';
+import { HOW_WE_CHECK, INLINE_LINK_CLASS } from '../../../utils/security-story-copy';
 import { safeHref } from '../../chat/utils/compact-card-classes';
 import { CheckCircleIcon } from '../../icons-v2-generated/signs-and-symbols/check-circle-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
@@ -129,11 +129,11 @@ export function SecurityStoryByline({
           </Fragment>
         ))}
         {only?.jobTitle && `, ${only.jobTitle}`}
-        {date && ` · ${date}`}
+        {date && `, on ${date}`}.
         {policy && (
           <>
-            {' · '}
-            <Link className={QUIET_LINK_CLASS} href={policy}>
+            {' '}
+            <Link className={INLINE_LINK_CLASS} href={policy}>
               {HOW_WE_CHECK}
             </Link>
           </>

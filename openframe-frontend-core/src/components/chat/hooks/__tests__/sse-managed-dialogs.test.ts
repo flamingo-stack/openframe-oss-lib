@@ -208,6 +208,134 @@ describe('useSseChatAdapter — managed conversation list', () => {
     expect(result.current.messages.map(m => m.role)).toEqual(['user', 'assistant']);
   });
 
+  describe('Stop before the server has named the chat', () => {
+    /** A chat whose first request answers only when told to; every later one answers at once. */
+    async function stoppedEarly(firstAnswer = wireTurn('conv-new', 'Never read.')) {
+      const { calls } = mockFetch({ streams: [wireTurn('conv-new', 'Second answer.')] });
+      const answered = globalThis.fetch;
+      let signal: AbortSignal | undefined;
+      let respond = () => {};
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+        if (url !== baseEndpoints.chatStreamUrl || signal) return answered(url, init);
+        calls.push({ url, init: init ?? {} });
+        signal = init?.signal ?? undefined;
+        return new Promise<Response>((resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          respond = () =>
+            resolve({
+              ok: true,
+              status: 200,
+              body: streamOf(firstAnswer),
+            } as unknown as Response);
+        });
+      });
+      const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(managedRuntime) });
+      let first: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        first = result.current.sendMessage('first question');
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(signal).toBeDefined());
+      act(() => result.current.stopMessage());
+      const settle = () =>
+        act(async () => {
+          respond();
+          await first;
+        });
+      const idsSent = () =>
+        calls
+          .filter(c => c.url === baseEndpoints.chatStreamUrl)
+          .map(c => (JSON.parse(String(c.init.body)) as { id: string }).id);
+      return { result, settle, idsSent, requestEnded: () => signal?.aborted === true };
+    }
+
+    it('stops at once, and the chat still learns its id', async () => {
+      const { result, settle, requestEnded } = await stoppedEarly();
+      expect(result.current.streamingPhase).toBe('idle');
+      await settle();
+      expect(result.current.activeDialogId).toBe('conv-new');
+      expect(result.current.messages.map(m => textOfParts(m.parts)).join('')).not.toContain('Never read.');
+      expect(requestEnded()).toBe(true);
+    });
+
+    it('learns the id from a later chunk: a fixed answer opens with a bare `start`', async () => {
+      const [, ...rest] = wireTurn('conv-new', 'Never read.');
+      const { result, settle, requestEnded } = await stoppedEarly([
+        `data: ${JSON.stringify({ type: 'start', messageId: 'a-1' })}\n\n`,
+        `data: ${JSON.stringify({ type: 'message-metadata', messageMetadata: { conversationId: 'conv-new' } })}\n\n`,
+        ...rest,
+      ]);
+      await settle();
+      expect(result.current.activeDialogId).toBe('conv-new');
+      expect(result.current.messages.map(m => textOfParts(m.parts)).join('')).not.toContain('Never read.');
+      expect(requestEnded()).toBe(true);
+    });
+
+    it('a message stopped while it waits for the id is not sent, and says so', async () => {
+      const { result, settle, idsSent } = await stoppedEarly();
+      let second: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        second = result.current.sendMessage('second question');
+        await Promise.resolve();
+      });
+      act(() => result.current.stopMessage());
+      await settle();
+      await act(async () => {
+        expect(await second).toBe(false);
+      });
+      expect(idsSent()).toHaveLength(1);
+      expect(result.current.activeDialogId).toBe('conv-new');
+    });
+
+    it.each([
+      ['left', false],
+      ['stopped, then left', true],
+    ])('a waiting message whose chat is %s does not come back as unsent', async (_name, stopsFirst) => {
+      const { result, settle, idsSent } = await stoppedEarly();
+      let second: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        second = result.current.sendMessage('second question');
+        await Promise.resolve();
+      });
+      if (stopsFirst) act(() => result.current.stopMessage());
+      act(() => result.current.clearMessages());
+      await settle();
+      await act(async () => {
+        expect(await second).toBe(true);
+      });
+      expect(idsSent()).toHaveLength(1);
+      expect(result.current.activeDialogId ?? null).toBeNull();
+    });
+
+    it('a message sent before the id is here waits for it, and goes into the same chat', async () => {
+      const { result, settle, idsSent } = await stoppedEarly();
+      let second: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        second = result.current.sendMessage('second question');
+        await Promise.resolve();
+      });
+      expect(idsSent()).toHaveLength(1);
+      await settle();
+      await act(async () => {
+        await second;
+      });
+      expect(idsSent()[1]).toBe('conv-new');
+      expect(result.current.messages.filter(m => m.role === 'user').map(m => textOfParts(m.parts))).toEqual([
+        'first question',
+        'second question',
+      ]);
+      expect(textOfParts(result.current.messages[result.current.messages.length - 1].parts)).toBe('Second answer.');
+    });
+
+    it('a chat left before its id is here stays left', async () => {
+      const { result, settle, requestEnded } = await stoppedEarly();
+      act(() => result.current.clearMessages());
+      expect(requestEnded()).toBe(true);
+      await settle();
+      expect(result.current.activeDialogId ?? null).toBeNull();
+    });
+  });
+
   it('a started playbook goes beside the text a person reads, and a plain message carries none', async () => {
     const { calls } = mockFetch({ streams: [wireTurn('c', 'One.'), wireTurn('c', 'Two.')] });
     const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(plainRuntime) });

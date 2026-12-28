@@ -78,7 +78,7 @@ export interface ConversationCardSpeaker {
   /** Rendered as given (an avatar, an agent mark). */
   avatar: ReactNode;
   name: string;
-  /** A quieter word after the name ("on her laptop", "this computer"). */
+  /** A quieter line under the name ("Office manager, winery", "this computer"). */
   meta?: string;
   /** When they spoke, as shown ("2:47 PM"). */
   time?: string;

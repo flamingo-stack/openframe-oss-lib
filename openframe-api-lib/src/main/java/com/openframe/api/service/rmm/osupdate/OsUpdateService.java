@@ -25,6 +25,7 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateProductNamesOfIdentifi
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -137,6 +138,7 @@ public class OsUpdateService {
 
     @Audited(action = OS_UPDATE_SKIP, targetId = "#osUpdateId")
     public OsUpdateResponse skipOsUpdate(String osUpdateId, String skippedBy) {
+        CallerCustomers.requireEveryCustomer();
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
         List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
         Instant skippedAt = Instant.now();
@@ -159,6 +161,7 @@ public class OsUpdateService {
 
     @Audited(action = OS_UPDATE_UNSKIP, targetId = "#osUpdateId")
     public OsUpdateResponse unskipOsUpdate(String osUpdateId) {
+        CallerCustomers.requireEveryCustomer();
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
         List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
         for (OsUpdate unskippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
@@ -266,10 +269,10 @@ public class OsUpdateService {
         return new OsUpdateSort(field, ascending);
     }
 
-    // Null = every update.
+    // Null = every update. A person limited to some customers who names none gets the updates of their customers.
     private Collection<String> findOsUpdateIdsOfScope(OsUpdateFilter osUpdateFilter,
                                                       OsUpdateDeviceScope osUpdateDeviceScope) {
-        List<String> organizationIds = osUpdateDeviceScope.getOrganizationIds();
+        List<String> organizationIds = CallerCustomers.narrow(osUpdateDeviceScope.getOrganizationIds());
         return isEmpty(organizationIds)
                 ? osUpdateFilter.getOsUpdateIds()
                 : findOsUpdateIdsOfOrganizations(organizationIds);

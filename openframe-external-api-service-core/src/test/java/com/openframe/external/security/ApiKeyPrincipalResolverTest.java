@@ -20,6 +20,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.List;
 import java.util.Optional;
@@ -90,6 +93,31 @@ class ApiKeyPrincipalResolverTest {
         assertThrows(ForbiddenException.class, () -> resolver.resolve(USER_ID));
 
         verifyNoInteractions(tenantIdProvider);
+    }
+
+    @Test
+    void theKeyOfTheRequestIsKeptOnThePrincipal() {
+        givenActiveOwner();
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-API-Key-Id", "ak_1");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            assertEquals("ak_1", resolver.resolve(USER_ID).getApiKeyId());
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void outsideARequestThePrincipalHasNoKey() {
+        givenActiveOwner();
+
+        assertNull(resolver.resolve(USER_ID).getApiKeyId());
+    }
+
+    private void givenActiveOwner() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(UserStatus.ACTIVE, List.of(UserRole.ADMIN))));
+        when(tenantIdProvider.getTenantId()).thenReturn(POD_TENANT);
     }
 
     @Test

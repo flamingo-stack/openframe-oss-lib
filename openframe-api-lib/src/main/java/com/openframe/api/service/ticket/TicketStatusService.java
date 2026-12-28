@@ -13,6 +13,7 @@ import com.openframe.api.exception.ticket.TicketStatusInUseException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusOperation;
 import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.ticket.Ticket;
@@ -25,6 +26,7 @@ import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -61,6 +63,14 @@ public class TicketStatusService {
     private final ApiAudit apiAudit;
     private final TicketRepository ticketRepository;
     private final TicketTransitionPolicyValidator transitionPolicy;
+
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
 
     public List<TicketStatusDefinition> list() {
         return statusRepository.findAllByOrderByPositionAsc();
@@ -120,7 +130,7 @@ public class TicketStatusService {
         // Statuses are tenant-wide, so a delete counts and moves every customer's tickets, not only the caller's.
         long inUseCount = CallerCustomers.asSystem(() -> ticketRepository.countByStatusId(status.getId()));
         if (inUseCount > 0) {
-            deleteWithReplacement(status, input.getReplacementStatusId(), inUseCount);
+            deleteWithReplacement(principal, status, input.getReplacementStatusId(), inUseCount);
             return inUseCount;
         }
 
@@ -276,7 +286,8 @@ public class TicketStatusService {
         }
     }
 
-    private void deleteWithReplacement(TicketStatusDefinition status,
+    private void deleteWithReplacement(AuthPrincipal principal,
+                                       TicketStatusDefinition status,
                                        String replacementStatusId,
                                        long inUseCount) {
         if (replacementStatusId == null) {
@@ -289,12 +300,17 @@ public class TicketStatusService {
         ensureValidReplacement(status, replacement);
 
         List<Ticket> moved = CallerCustomers.asSystem(() -> ticketRepository.findAuditFieldsByStatusId(status.getId()));
+        int movedOneByOne = writeInterceptor.needsEachStatusChange()
+                ? CallerCustomers.asSystem(() -> new BulkStatusMove(
+                        ticketRepository, writeInterceptor, principal, status, replacement).move(moved).size())
+                : 0;
+        // Also takes the tickets the step above could not move and the ones that came into the status meanwhile.
         int reassigned = CallerCustomers.asSystem(() -> ticketRepository.reassignTicketsToStatus(
                 status.getId(), replacement.getId(), replacement.getKind()));
         statusRepository.delete(status);
         apiAudit.recordTicketsMovedToStatus(moved, replacement);
         log.info("Deleted custom status {} with {} tickets reassigned to {}",
-                status.getId(), reassigned, replacement.getId());
+                status.getId(), movedOneByOne + reassigned, replacement.getId());
     }
 
     /**

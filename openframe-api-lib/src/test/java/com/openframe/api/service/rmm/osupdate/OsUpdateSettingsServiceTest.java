@@ -10,6 +10,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -18,6 +19,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.openframe.api.service.ScopedTestCallers.signInScopedTo;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.AdditionalAnswers.returnsFirstArg;
@@ -295,5 +299,25 @@ class OsUpdateSettingsServiceTest {
                 .createdAt(CREATED_AT)
                 .updatedAt(UPDATED_AT)
                 .build();
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void updateSettings_personLimitedToSomeCustomers_refusedBeforeAnythingIsReadOrSaved() {
+        // setup
+        signInScopedTo("org-a");
+        OsUpdateSettingsInput input = new OsUpdateSettingsInput();
+        input.setAddNewDevicesAutomatically(false);
+
+        // execution
+        Throwable refusal = catchThrowable(() -> osUpdateSettingsService.updateSettings(input));
+
+        // verifications
+        assertThat(refusal).isExactlyInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(osUpdateSettingsRepository, osUpdatePolicyValidator);
     }
 }

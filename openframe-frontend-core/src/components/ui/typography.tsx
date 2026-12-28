@@ -1,7 +1,11 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
 import { cn } from '../../utils/cn';
-import { TextLineSkeleton } from '../loading/unified-skeleton';
+import {
+  type TextLinesByBreakpoint,
+  TextLinesByBreakpointSkeleton,
+  TextLineSkeleton,
+} from '../loading/unified-skeleton';
 
 /**
  * THE text of a page: an ODS type step and an ODS tone, never a raw `<p className="text-h6 text-ods-…">` or
@@ -49,6 +53,13 @@ export interface TypographyProps extends Omit<HTMLAttributes<HTMLElement>, 'chil
    * fixed and reads the same in a loading scope.
    */
   loading?: boolean;
+  /** The lines the text usually takes, for its loading form: one count, or one per width. Default one short line. */
+  lines?: number | TextLinesByBreakpoint;
+}
+
+export interface ParagraphProps extends TypographyProps {
+  /** The element: a heading whose text is a record's own words (a story's title) stays a heading. Default `p`. */
+  as?: 'p' | 'h1' | 'h2' | 'h3';
 }
 
 /** The classes of a `P` or a `Span` at this size and tone, for an element that must stay another tag (a `dd`, a link). */
@@ -56,31 +67,37 @@ export function typographyClass(size: TypographySize = 'h6', tone: TypographyTon
   return cn(TYPOGRAPHY_SIZE_CLASS[size], TYPOGRAPHY_TONE_CLASS[tone]);
 }
 
-function lineSkeleton(size: TypographySize) {
+function lineSkeleton(size: TypographySize, lines: TypographyProps['lines']) {
+  const type = size === 'badge' ? 'h6' : size;
   // Spans, not divs: a <div> inside a <p> is invalid HTML, and React reports it as a hydration error.
-  return (
-    <TextLineSkeleton
-      type={size === 'badge' ? 'h6' : size}
-      as="span"
-      className={size === 'inherit' ? 'w-24' : 'w-2/3'}
-    />
-  );
+  if (typeof lines === 'object') return <TextLinesByBreakpointSkeleton type={type} as="span" lines={lines} />;
+  if (lines !== undefined) return <TextLineSkeleton type={type} as="span" lines={lines} className="w-full" />;
+  return <TextLineSkeleton type={type} as="span" className={size === 'inherit' ? 'w-24' : 'w-2/3'} />;
 }
 
 /** A paragraph of copy. */
-export function P({ children, tone = 'primary', size = 'h6', className, loading, ...rest }: TypographyProps) {
+export function P({
+  as: Tag = 'p',
+  children,
+  tone = 'primary',
+  size = 'h6',
+  className,
+  loading,
+  lines,
+  ...rest
+}: ParagraphProps) {
   return (
-    <p {...rest} className={cn(typographyClass(size, tone), className)}>
-      {loading ? lineSkeleton(size) : children}
-    </p>
+    <Tag {...rest} className={cn(typographyClass(size, tone), className)}>
+      {loading ? lineSkeleton(size, lines) : children}
+    </Tag>
   );
 }
 
 /** A run of text inside a line (a label, a count, a date). */
-export function Span({ children, tone = 'primary', size = 'h6', className, loading, ...rest }: TypographyProps) {
+export function Span({ children, tone = 'primary', size = 'h6', className, loading, lines, ...rest }: TypographyProps) {
   return (
     <span {...rest} className={cn(typographyClass(size, tone), className)}>
-      {loading ? lineSkeleton(size) : children}
+      {loading ? lineSkeleton(size, lines) : children}
     </span>
   );
 }

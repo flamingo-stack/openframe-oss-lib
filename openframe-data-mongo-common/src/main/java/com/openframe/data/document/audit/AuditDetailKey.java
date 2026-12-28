@@ -17,6 +17,7 @@ public enum AuditDetailKey {
     AMOUNT_USD("amountUsd"),
     ANSWER("answer"),
     ANSWER_STYLE("answerStyle"),
+    API_KEY_ID("apiKeyId"),
     API_KEY_IDS("apiKeyIds"),
     API_KEY_SAVED("apiKeySaved"),
     APPLICATIONS("applications"),

@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.Instant;
 import java.util.List;
@@ -491,6 +492,62 @@ class TagServiceTest {
 
         assertThat(tagService.searchTagValues("site", null, null)).containsExactly("hq", "branch");
         verifyNoInteractions(machineRepository);
+    }
+
+    @Test
+    void tagLists_personLimitedToA_keysOfTheTenantWithTheValuesOfTheirDevicesOnly() {
+        signInScopedTo("org-a");
+        Tag site = Tag.builder().id("tag-site").key("site").entityType(DEVICE).values(List.of("hq", "branch")).build();
+        Tag label = Tag.builder().id("tag-label").key("label").entityType(DEVICE).build();
+        when(tagRepository.findByEntityType(DEVICE)).thenReturn(List.of(site, label));
+        when(tagRepository.findByEntityTypeAndKeyContainingIgnoreCase(DEVICE, "si")).thenReturn(List.of(site));
+        when(tagAssignmentRepository.findByTagIdInAndEntityType(anyList(), any())).thenReturn(List.of(
+                deviceAssignment("as-a", "m-a", "tag-site", List.of("hq"), FIRST_TAGGED_AT, "alice"),
+                deviceAssignment("as-b", "m-b", "tag-site", List.of("branch"), FIRST_TAGGED_AT, "bob")));
+        sees("m-a");
+
+        List<Tag> listed = tagService.listTags();
+        List<Tag> ofDevices = tagService.findByEntityType(DEVICE);
+        List<Tag> suggested = tagService.searchTagKeys("si", null);
+
+        assertThat(listed).extracting(Tag::getKey).containsExactly("site", "label");
+        assertThat(listed).extracting(Tag::getValues).containsExactly(List.of("hq"), null);
+        assertThat(ofDevices).extracting(Tag::getValues).containsExactly(List.of("hq"), null);
+        assertThat(suggested).extracting(Tag::getValues).containsExactly(List.of("hq"));
+        assertThat(site.getValues()).containsExactly("hq", "branch");
+    }
+
+    @Test
+    void tagLists_personLimitedToA_tagOfAnotherEntityTypeKeepsItsValues() {
+        signInScopedTo("org-a");
+        Tag topic = Tag.builder().id("tag-topic").key("topic").entityType(KNOWLEDGE_ARTICLE)
+                .values(List.of("vpn")).build();
+        when(tagRepository.findByEntityType(KNOWLEDGE_ARTICLE)).thenReturn(List.of(topic));
+
+        assertThat(tagService.findByEntityType(KNOWLEDGE_ARTICLE)).containsExactly(topic);
+        verifyNoInteractions(tagAssignmentRepository, machineRepository);
+    }
+
+    @Test
+    void tagLists_callerNotLimited_storedTagsWithoutAnAssignmentOrDeviceLookup() {
+        Tag site = Tag.builder().id("tag-site").key("site").entityType(DEVICE).values(List.of("hq", "branch")).build();
+        when(tagRepository.findByEntityType(DEVICE)).thenReturn(List.of(site));
+
+        assertThat(tagService.listTags()).containsExactly(site);
+        assertThat(tagService.findByEntityType(DEVICE)).containsExactly(site);
+        assertThat(tagService.searchTagKeys(null, null)).containsExactly(site);
+        verifyNoInteractions(tagAssignmentRepository, machineRepository);
+    }
+
+    @Test
+    void updateAndDeleteTag_personLimitedToSomeCustomers_refusedAndNothingChanged() {
+        signInScopedTo("org-a");
+
+        assertThatThrownBy(() -> tagService.updateTag("tag-site", "renamed", null, null))
+                .isExactlyInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> tagService.deleteTag("tag-site"))
+                .isExactlyInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(tagRepository, tagAssignmentRepository, apiAudit);
     }
 
     @AfterEach
