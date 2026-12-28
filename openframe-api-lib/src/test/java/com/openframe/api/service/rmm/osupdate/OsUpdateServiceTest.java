@@ -25,6 +25,8 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateProductNamesOfIdentifi
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.access.CallerCustomers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +39,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Instant;
 import java.util.List;
@@ -45,6 +49,7 @@ import java.util.Optional;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateWithDeviceCountsResponse;
 
+import static com.openframe.api.service.ScopedTestCallers.signInScopedTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.never;
@@ -740,5 +745,81 @@ class OsUpdateServiceTest {
                 .containsExactly(windowsResponse, otherWindowsResponse);
         assertThat(result.getItems()).extracting(OsUpdateWithDeviceCountsResponse::getDeviceCounts)
                 .containsExactly(windowsCounts, OsUpdateDeviceCounts.NONE);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void listOsUpdates_personLimitedToOneCustomerNamingNone_theUpdatesOfTheirCustomerOnly() {
+        // setup
+        signInScopedTo("org-1");
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(2).build();
+        List<String> windowsIdentifiers = List.of(WINDOWS_IDENTIFIER);
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateRepository.getDefaultSort()).thenReturn(NEWEST_SEEN_FIRST);
+        when(osUpdateOnDeviceRepository.findIdentifiersByPlatformInOrganizations(ORGANIZATIONS, TENANT_ID))
+                .thenReturn(List.of(new OsUpdateIdentifiersOfPlatform(OsPlatform.WINDOWS, windowsIdentifiers)));
+        when(osUpdateRepository.findByTenantIdAndPlatformAndIdentifierIn(
+                TENANT_ID, OsPlatform.WINDOWS, windowsIdentifiers)).thenReturn(List.of(windowsUpdate));
+        OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of(WINDOWS_ID)).build();
+        when(osUpdateRepository.findPage(TENANT_ID, expectedFilter, NEWEST_SEEN_FIRST, null, 3)).thenReturn(List.of());
+
+        // execution
+        osUpdateService.listOsUpdates(FILTER, OsUpdateDeviceScope.EVERY_DEVICE, NO_SORT, pagination);
+
+        // verifications
+        verify(osUpdateRepository).findPage(TENANT_ID, expectedFilter, NEWEST_SEEN_FIRST, null, 3);
+    }
+
+    @Test
+    void getOsUpdateFilters_personLimitedToOneCustomerNamingNone_countsTheUpdatesOfTheirCustomerOnly() {
+        // setup
+        signInScopedTo("org-1");
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(osUpdateOnDeviceRepository.findIdentifiersByPlatformInOrganizations(ORGANIZATIONS, TENANT_ID))
+                .thenReturn(List.of());
+        OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of()).build();
+
+        // execution
+        osUpdateService.getOsUpdateFilters(FILTER, OsUpdateDeviceScope.EVERY_DEVICE);
+
+        // verifications
+        verify(osUpdateRepository).count(TENANT_ID, expectedFilter);
+    }
+
+    @Test
+    void getOsUpdateFilters_personLimitedNamingAnotherCustomer_noUpdate() {
+        // setup
+        signInScopedTo("org-1");
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        OsUpdateFilter expectedFilter = FILTER.toBuilder().osUpdateIds(List.of()).build();
+
+        // execution
+        osUpdateService.getOsUpdateFilters(FILTER, new OsUpdateDeviceScope(List.of("org-2")));
+
+        // verifications
+        verify(osUpdateOnDeviceRepository).findIdentifiersByPlatformInOrganizations(
+                List.of(CallerCustomers.NO_CUSTOMER), TENANT_ID);
+        verify(osUpdateRepository).count(TENANT_ID, expectedFilter);
+    }
+
+    @Test
+    void skipAndUnskipOsUpdate_personLimitedToSomeCustomers_refusedBeforeAnythingIsReadOrSaved() {
+        // setup
+        signInScopedTo("org-1");
+
+        // execution
+        AccessDeniedException skip =
+                assertThrows(AccessDeniedException.class, () -> osUpdateService.skipOsUpdate(WINDOWS_ID, USER_ID));
+        AccessDeniedException unskip =
+                assertThrows(AccessDeniedException.class, () -> osUpdateService.unskipOsUpdate(WINDOWS_ID));
+
+        // verifications
+        assertThat(skip).isExactlyInstanceOf(AccessDeniedException.class);
+        assertThat(unskip).isExactlyInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(osUpdateRepository, osUpdateDeliveryRefresher);
     }
 }
