@@ -295,7 +295,9 @@ pub async fn run_healthcheck() -> DoctorReport {
     results.extend(runtimes::checks());
 
     let dir_manager = DirectoryManager::new();
-    let config_path = dir_manager.secured_dir().join("initial_config.json");
+    let config_path = dir_manager
+        .secured_dir()
+        .join(crate::services::InitialConfigurationService::FILE_NAME);
 
     let server_url = match std::fs::read_to_string(&config_path) {
         Ok(json) => match serde_json::from_str::<serde_json::Value>(&json) {
