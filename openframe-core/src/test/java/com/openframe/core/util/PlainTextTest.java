@@ -105,13 +105,15 @@ class PlainTextTest {
         void shouldStripTagsWithAttributesOfEveryKind() {
             assertThat(PlainText.sanitize("<a title=\"a>b\" href='c'>link</a> <input type=text disabled/> <td nowrap colspan=2>cell</td>"))
                     .isEqualTo("link cell");
+            assertThat(PlainText.sanitize("<a href=\"/f\" download>file</a> <img src=x alt crossorigin> <hr noshade/>"
+                    + "<p data-v-7ba5bd90 aria-hidden _ngcontent-ng-c12>text</p>")).isEqualTo("file text");
         }
 
         @Test
-        void shouldTakeATagWithAThousandAttributes() {
+        void shouldStripATagWithAThousandAttributes() {
             String manyAttributes = "<a" + " x=1".repeat(990) + "> disk full";
 
-            assertThat(PlainText.sanitize(manyAttributes)).endsWith("disk full");
+            assertThat(PlainText.sanitize(manyAttributes)).isEqualTo("disk full");
         }
 
         @Test
