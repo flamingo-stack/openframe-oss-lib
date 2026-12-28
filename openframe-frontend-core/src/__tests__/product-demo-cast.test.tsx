@@ -51,6 +51,14 @@ describe('the cast of a product screen', () => {
     }
   });
 
+  it('gives a laptop a real computer’s name whatever its user is called', () => {
+    const named = (name: string) =>
+      resolveProductDemoCast('devices', { companies: companies.map(company => ({ ...company, user: { name } })) });
+    expect(named('Юрій Коваль').device('laptop0').hostname).toMatch(/^LAPTOP-[A-Z0-9]+$/);
+    for (const key of ['laptop0', 'laptop1', 'mac3'] as const)
+      expect(named('Maximiliana-Alexandra Webb').device(key).hostname).toMatch(/^MAXIMILIANA-.{2,3}$/);
+  });
+
   it('draws the same devices again for the same company, and others for another', () => {
     const names = (from: ProductDemoCompany[]) =>
       buildDevicesFixture(resolveProductDemoCast('devices', { companies: from })).devices.map(

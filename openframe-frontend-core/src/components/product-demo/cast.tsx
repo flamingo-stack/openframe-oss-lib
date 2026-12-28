@@ -98,12 +98,16 @@ function pickFor<T>(key: string, options: readonly T[]): T {
   return options[hash % options.length];
 }
 
-/** A first name as a computer's name spells it: "Hye-jin" is HYEJIN, "Zoë" is ZOE. */
+/**
+ * A first name as a computer's name spells it: "Hye-jin" is HYEJIN, "Zoë" is ZOE. Cut to the room a three-letter model
+ * leaves; a name with no Latin letter gives a plain LAPTOP.
+ */
 const hostnamePart = (name: string) =>
   name
     .normalize('NFD')
     .replace(/[^a-z0-9]/gi, '')
-    .toUpperCase();
+    .toUpperCase()
+    .slice(0, HOSTNAME_MAX - '-T14'.length) || 'LAPTOP';
 
 function deviceOf(key: DemoDeviceKey, organization: DemoOrganization): DemoDevice {
   const place = DEMO_DEVICES[key];
