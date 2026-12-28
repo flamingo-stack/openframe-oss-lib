@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -73,6 +74,23 @@ class TicketStatusServiceWriteInterceptorTest {
         order.verify(ticketRepository).moveFromStatus("t-2", "st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED);
         order.verify(ticketRepository).reassignTicketsToStatus("st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED);
         order.verify(statusRepository).delete(onHold);
+    }
+
+    @Test
+    void delete_aTicketStaysBusy_theCommonUpdateTakesItAndTheStatusIsStillDeleted() {
+        when(ticketRepository.moveFromStatus("t-1", "st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED))
+                .thenThrow(new OptimisticLockingFailureException("write conflict"));
+        when(ticketRepository.moveFromStatus("t-2", "st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED))
+                .thenReturn(Optional.of(Ticket.builder().id("t-2").build()));
+        service.setWriteInterceptor(interceptor(true));
+
+        service.delete(ADMIN, DeleteTicketStatusInput.builder().id("st-hold").replacementStatusId("st-tech").build());
+
+        assertThat(intercepted).containsExactly("admin-1:st-hold:t-2");
+        InOrder order = inOrder(ticketRepository, statusRepository, apiAudit);
+        order.verify(ticketRepository).reassignTicketsToStatus("st-hold", "st-tech", TicketStatusKind.TECH_REQUIRED);
+        order.verify(statusRepository).delete(onHold);
+        order.verify(apiAudit).recordTicketsMovedToStatus(any(), any());
     }
 
     @Test

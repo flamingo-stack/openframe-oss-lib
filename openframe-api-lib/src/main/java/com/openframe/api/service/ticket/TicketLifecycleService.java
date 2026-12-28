@@ -279,11 +279,8 @@ public class TicketLifecycleService {
         CursorPosition fromTheStart = new CursorPosition.None();
         List<Ticket> resolvedTickets = ticketRepository.findTicketsWithCursor(query, fromTheStart, false, 0, "order", "ASC");
 
-        List<Ticket> archivedTickets = resolvedTickets.stream()
-                .map(ticket -> writeInterceptor.onStatusChange(principal, resolved, () -> ticketRepository
-                        .moveFromStatus(ticket.getId(), resolvedId, archived.getId(), archived.getKind())))
-                .flatMap(Optional::stream)
-                .toList();
+        List<Ticket> archivedTickets =
+                new BulkStatusMove(ticketRepository, writeInterceptor, principal, resolved, archived).move(resolvedTickets);
         log.info("Archived {} of {} resolved tickets (lifecycle)", archivedTickets.size(), resolvedTickets.size());
         apiAudit.recordTicketsArchived(archivedTickets, archived);
         List<String> archivedIds = archivedTickets.stream().map(Ticket::getId).toList();

@@ -298,16 +298,16 @@ public class TicketStatusService {
         ensureValidReplacement(status, replacement);
 
         List<Ticket> moved = ticketRepository.findAuditFieldsByStatusId(status.getId());
-        if (writeInterceptor.needsEachStatusChange()) {
-            moved.forEach(ticket -> writeInterceptor.onStatusChange(principal, status, () -> ticketRepository
-                    .moveFromStatus(ticket.getId(), status.getId(), replacement.getId(), replacement.getKind())));
-        }
-        ticketRepository.reassignTicketsToStatus(
+        int movedOneByOne = writeInterceptor.needsEachStatusChange()
+                ? new BulkStatusMove(ticketRepository, writeInterceptor, principal, status, replacement).move(moved).size()
+                : 0;
+        // Also takes the tickets the step above could not move and the ones that came into the status meanwhile.
+        int reassigned = ticketRepository.reassignTicketsToStatus(
                 status.getId(), replacement.getId(), replacement.getKind());
         statusRepository.delete(status);
         apiAudit.recordTicketsMovedToStatus(moved, replacement);
         log.info("Deleted custom status {} with {} tickets reassigned to {}",
-                status.getId(), moved.size(), replacement.getId());
+                status.getId(), movedOneByOne + reassigned, replacement.getId());
     }
 
     private TicketStatusDefinition requireStatus(String id) {

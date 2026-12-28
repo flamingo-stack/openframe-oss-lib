@@ -9,8 +9,8 @@ import java.util.function.Supplier;
 
 /**
  * Runs around the database write of a ticket, for work that must commit or roll back with it. A
- * {@link TicketEventListener} is called after the write and cannot do that. An implementation calls the write
- * exactly once and returns its result.
+ * {@link TicketEventListener} is called after the write and cannot do that. An implementation returns the write's
+ * result and calls it exactly once, except in {@link #onStatusMove}.
  */
 public interface TicketWriteInterceptor {
 
@@ -23,7 +23,7 @@ public interface TicketWriteInterceptor {
     }
 
     /**
-     * Whether a bulk change of statuses has to go ticket by ticket through {@link #onStatusChange}; one update of all of
+     * Whether a bulk change of statuses has to go ticket by ticket through {@link #onStatusMove}; one update of all of
      * them is cheaper when nobody needs that.
      */
     default boolean needsEachStatusChange() {
@@ -37,5 +37,14 @@ public interface TicketWriteInterceptor {
     default Optional<Ticket> onStatusChange(AuthPrincipal principal, TicketStatusDefinition from,
                                             Supplier<Optional<Ticket>> write) {
         return write.get();
+    }
+
+    /**
+     * One ticket of a bulk status change. The write moves the ticket only while it is still in the {@code from} status,
+     * so an implementation may run it again after a conflict with another write.
+     */
+    default Optional<Ticket> onStatusMove(AuthPrincipal principal, TicketStatusDefinition from,
+                                          Supplier<Optional<Ticket>> write) {
+        return onStatusChange(principal, from, write);
     }
 }

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -144,6 +145,28 @@ class TicketLifecycleServiceWriteInterceptorTest {
         assertThat(interceptor.written).containsExactly(Optional.of(first), Optional.empty());
         assertThat(archivedIds).containsExactly("t-1");
         verify(listener).onTicketsArchived(List.of("t-1"), admin);
+    }
+
+    @Test
+    void archiveResolvedTickets_aTicketStaysBusy_theOthersAreArchivedAuditedAndAnnounced() {
+        Ticket first = Ticket.builder().id("t-1").statusId("st-resolved").build();
+        Ticket busy = Ticket.builder().id("t-2").statusId("st-resolved").build();
+        Ticket third = Ticket.builder().id("t-3").statusId("st-resolved").build();
+        when(ticketQueryFilterMapper.toQueryFilter(any())).thenReturn(new TicketQueryFilter());
+        when(ticketRepository.findTicketsWithCursor(any(), any(), anyBoolean(), anyInt(), anyString(), anyString()))
+                .thenReturn(List.of(first, busy, third));
+        when(ticketRepository.moveFromStatus("t-1", "st-resolved", "st-archived", TicketStatusKind.ARCHIVED))
+                .thenReturn(Optional.of(first));
+        when(ticketRepository.moveFromStatus("t-2", "st-resolved", "st-archived", TicketStatusKind.ARCHIVED))
+                .thenThrow(new OptimisticLockingFailureException("write conflict"));
+        when(ticketRepository.moveFromStatus("t-3", "st-resolved", "st-archived", TicketStatusKind.ARCHIVED))
+                .thenReturn(Optional.of(third));
+
+        List<String> archivedIds = service.archiveResolvedTickets(admin, null);
+
+        assertThat(archivedIds).containsExactly("t-1", "t-3");
+        verify(apiAudit).recordTicketsArchived(eq(List.of(first, third)), any());
+        verify(listener).onTicketsArchived(List.of("t-1", "t-3"), admin);
     }
 
     private void givenTicket(TicketStatusDefinition status) {
