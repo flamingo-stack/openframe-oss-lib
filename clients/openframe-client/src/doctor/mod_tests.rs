@@ -89,19 +89,19 @@ fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
             Code::Dns,
             Code::Tcp,
             Code::Tls,
-            Code::Websocket,
+            Code::Nats,
             Code::Proxy
         ]
     );
     assert_eq!(
         findings[4].status,
         Status::Fail,
-        "a blocked WebSocket ends install and auth"
+        "a blocked NATS connection ends install and auth"
     );
     assert_eq!(
         connections.try_iter().count(),
         3,
-        "TCP, TLS and WebSocket reach the host itself"
+        "TCP, TLS and NATS reach the host itself"
     );
 }
 
@@ -144,6 +144,36 @@ fn the_checks_follow_the_agents_local_mode_and_a_release_build_has_none() {
             assert_eq!(is_local_mode(mode, &directories), expected, "{command}");
         }
     }
+}
+
+#[tokio::test]
+async fn the_nats_check_trusts_the_saved_certificate_authority_only_in_local_mode() {
+    use crate::test_support::{tls_server, After, SERVER_CERTIFICATE, TEST_CA_PATH};
+    let host = tls_server(SERVER_CERTIFICATE, After::Status(401)).await;
+    let dir = tempfile::tempdir().unwrap();
+    let directories = crate::test_support::directories(&dir);
+    directories.ensure_directories().unwrap();
+    let config = serde_json::json!({
+        "server_host": host,
+        "initial_key": "",
+        "local_mode": true,
+        "local_ca_cert_path": TEST_CA_PATH,
+    });
+    std::fs::write(
+        directories.secured_dir().join("initial_config.json"),
+        config.to_string(),
+    )
+    .unwrap();
+
+    let findings = run_checks(Mode::Doctor, &[Step::Config, Step::Network], &directories).await;
+
+    let nats = findings.iter().find(|f| f.code == Code::Nats).unwrap();
+    let expected = if cfg!(feature = "local-mode") {
+        Status::Pass
+    } else {
+        Status::Fail
+    };
+    assert_eq!(nats.status, expected, "{:?}", nats.advice);
 }
 
 #[test]
@@ -201,7 +231,7 @@ fn the_names_of_the_codes_stay() {
         (Code::Dns, "dns"),
         (Code::Tcp, "tcp"),
         (Code::Tls, "tls"),
-        (Code::Websocket, "websocket"),
+        (Code::Nats, "nats"),
         (Code::Proxy, "proxy"),
     ] {
         assert_eq!(code.to_string(), name);

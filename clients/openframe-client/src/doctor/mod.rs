@@ -6,12 +6,15 @@ pub mod runtimes;
 
 use std::fmt;
 
+use async_nats::rustls::ClientConfig;
 use serde::Serialize;
 
-use crate::installation_initial_config_service::InstallConfigParams;
+use crate::installation_initial_config_service::{
+    InstallConfigParams, InstallationInitialConfigService,
+};
 use crate::platform::DirectoryManager;
 use crate::service::Service;
-use crate::services::{InitialConfigurationService, MachineIdService};
+use crate::services::{InitialConfigurationService, LocalTlsConfigProvider, MachineIdService};
 
 pub use report::DoctorReport;
 
@@ -31,7 +34,7 @@ pub enum Code {
     Dns,
     Tcp,
     Tls,
-    Websocket,
+    Nats,
     Proxy,
 }
 
@@ -225,8 +228,9 @@ async fn run_checks(
         }
         Step::Network => match &host {
             Some(host) => {
-                let local_mode = is_local_mode(mode, directories);
-                network::check_network(host, &local_machine_id(directories), local_mode).await
+                let local_tls =
+                    is_local_mode(mode, directories).then(|| local_tls_config(mode, directories));
+                network::check_network(host, &local_machine_id(directories), local_tls).await
             }
             None => Vec::new(),
         },
@@ -260,6 +264,22 @@ fn is_local_mode(mode: Mode<'_>, directories: &DirectoryManager) -> bool {
                 .and_then(|config| config.is_local_mode())
                 .unwrap_or(false),
         }
+}
+
+/// The TLS settings the agent has, or will have after the install, in local mode.
+fn local_tls_config(
+    mode: Mode<'_>,
+    directories: &DirectoryManager,
+) -> anyhow::Result<ClientConfig> {
+    match mode.params() {
+        Some(_) => LocalTlsConfigProvider::trusting(
+            &InstallationInitialConfigService::local_ca_cert_path()?,
+        ),
+        None => {
+            let config = InitialConfigurationService::new(directories.clone())?;
+            LocalTlsConfigProvider::new(config).create_tls_config()
+        }
+    }
 }
 
 /// Same id the agent will send; created here if missing so the install reuses it. Best effort.

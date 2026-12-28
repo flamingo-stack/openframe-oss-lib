@@ -26,7 +26,12 @@ impl LocalTlsConfigProvider {
 
         info!("Using development certificate: {}", cert_path);
 
-        let cert_data = fs::read(&cert_path)
+        Self::trusting(&cert_path)
+    }
+
+    /// Trusts only the certificate authorities in the PEM file.
+    pub(crate) fn trusting(cert_path: &str) -> Result<ClientConfig> {
+        let cert_data = fs::read(cert_path)
             .with_context(|| format!("Failed to read CA certificate from {}", cert_path))?;
 
         let mut cursor = Cursor::new(cert_data);

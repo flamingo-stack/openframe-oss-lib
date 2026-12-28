@@ -1,43 +1,64 @@
-use std::net::{TcpStream, ToSocketAddrs};
+use std::future::Future;
+use std::io;
+use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
+
+use anyhow::Result;
+use async_nats::rustls::{CertificateError, ClientConfig};
+use tokio::time::timeout;
 
 use super::{Code, Finding, Status};
 use crate::clients::build_agent_http_client;
+use crate::services::nats_connection_manager::{NatsConnectionManager, ProbeError};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+// Longer than a resolver needs to pass by a dead DNS server.
+const DNS_TIMEOUT: Duration = Duration::from_secs(30);
 
-pub(super) async fn check_network(host: &str, machine_id: &str, local_mode: bool) -> Vec<Finding> {
-    let dns = check_dns_resolve(host);
+/// `local_tls`: the agent's TLS settings when it runs in local mode.
+pub(super) async fn check_network(
+    host: &str,
+    machine_id: &str,
+    local_tls: Option<Result<ClientConfig>>,
+) -> Vec<Finding> {
+    let lookup = tokio::net::lookup_host(address(host));
+    let (dns, addresses) = check_dns_resolve(host, lookup).await;
     if dns.status == Status::Fail {
         return vec![dns];
     }
 
-    let mut findings = vec![dns, check_tcp_connect(host)];
-    // The agent's own client, so the probes go the way the agent goes: past any proxy, with the header the firewall wants.
-    match build_agent_http_client(machine_id, PROBE_TIMEOUT, local_mode) {
-        Ok(client) => {
-            findings.push(check_tls_handshake(&client, host).await);
-            findings.push(check_websocket_upgrade(&client, host).await);
-        }
+    let mut findings = vec![dns, check_tcp_connect(host, &addresses)];
+    // The agent's own client, so the probe goes the way the agent goes: past any proxy, with the header the firewall wants.
+    match build_agent_http_client(machine_id, PROBE_TIMEOUT, local_tls.is_some()) {
+        Ok(client) => findings.push(check_tls_handshake(&client, host).await),
         Err(e) => findings.push(Finding::warn(
             Code::Tls,
             "Network: TLS handshake",
-            format!("Failed to create the HTTP client for the TLS and WebSocket checks: {e:#}"),
+            format!("Failed to create the HTTP client for the TLS check: {e:#}"),
         )),
     }
+    let connected = match local_tls.transpose() {
+        Ok(local_tls) => {
+            let url = format!("wss://{host}");
+            NatsConnectionManager::probe(&url, machine_id, local_tls, PROBE_TIMEOUT).await
+        }
+        Err(e) => Err(ProbeError::RootCertificates(format!("{e:#}"))),
+    };
+    findings.push(nats_finding(host, connected));
     findings.extend(check_proxy_env());
     findings
 }
 
-fn check_dns_resolve(host: &str) -> Finding {
-    let resolved = address(host)
-        .to_socket_addrs()
-        .map(|mut a| a.next().is_some())
-        .unwrap_or(false);
+async fn check_dns_resolve(
+    host: &str,
+    lookup: impl Future<Output = io::Result<impl Iterator<Item = SocketAddr>>>,
+) -> (Finding, Vec<SocketAddr>) {
+    let addresses: Vec<_> = match timeout(DNS_TIMEOUT, lookup).await {
+        Ok(Ok(addresses)) => addresses.collect(),
+        _ => Vec::new(),
+    };
 
-    if resolved {
-        Finding::pass(Code::Dns, format!("Network: DNS resolves {}", host))
-    } else {
+    let finding = if addresses.is_empty() {
         Finding::fail(
             Code::Dns,
             format!("Network: DNS resolve {}", host),
@@ -46,36 +67,29 @@ fn check_dns_resolve(host: &str) -> Finding {
                 host
             ),
         )
-    }
+    } else {
+        Finding::pass(Code::Dns, format!("Network: DNS resolves {}", host))
+    };
+    (finding, addresses)
 }
 
-fn check_tcp_connect(host: &str) -> Finding {
+fn check_tcp_connect(host: &str, addresses: &[SocketAddr]) -> Finding {
     let addr = address(host);
+    let connected = addresses
+        .iter()
+        .any(|a| TcpStream::connect_timeout(a, Duration::from_secs(5)).is_ok());
 
-    match addr.to_socket_addrs() {
-        Ok(addrs) => {
-            let connected = addrs
-                .into_iter()
-                .any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(5)).is_ok());
-
-            if connected {
-                Finding::pass(Code::Tcp, format!("Network: TCP {} reachable", addr))
-            } else {
-                Finding::warn(
-                    Code::Tcp,
-                    format!("Network: TCP {}", addr),
-                    format!(
-                        "Cannot reach {}. Please check that your firewall allows outbound connections on this port.",
-                        addr
-                    ),
-                )
-            }
-        }
-        Err(_) => Finding::warn(
+    if connected {
+        Finding::pass(Code::Tcp, format!("Network: TCP {} reachable", addr))
+    } else {
+        Finding::warn(
             Code::Tcp,
             format!("Network: TCP {}", addr),
-            format!("Cannot resolve '{}' for TCP connection.", host),
-        ),
+            format!(
+                "Cannot reach {}. Please check that your firewall allows outbound connections on this port.",
+                addr
+            ),
+        )
     }
 }
 
@@ -101,43 +115,46 @@ async fn check_tls_handshake(client: &reqwest::Client, host: &str) -> Finding {
     }
 }
 
-/// We send a WebSocket upgrade request to /ws/nats without auth.
-/// Any HTTP response (even 401/403) means the path is reachable.
-/// A connection error means a proxy or firewall is blocking WebSocket.
-async fn check_websocket_upgrade(client: &reqwest::Client, host: &str) -> Finding {
-    match client
-        .get(format!("https://{}/ws/nats", host))
-        .header("Upgrade", "websocket")
-        .header("Connection", "Upgrade")
-        .header("Sec-WebSocket-Version", "13")
-        .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-        .send()
-        .await
-    {
-        Ok(resp) => {
-            let status = resp.status().as_u16();
-            if matches!(status, 101 | 400 | 401 | 403 | 426) {
-                Finding::pass(Code::Websocket, "Network: WebSocket upgrade supported")
-            } else {
-                Finding::warn(
-                    Code::Websocket,
-                    "Network: WebSocket upgrade",
-                    format!(
-                        "WebSocket endpoint returned unexpected status {}. A firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through.",
-                        status
-                    ),
-                )
-            }
+/// A server that answers and only misses the token is what a device that can connect sees.
+fn nats_finding(host: &str, connected: std::result::Result<(), ProbeError>) -> Finding {
+    let title = "Network: NATS connection";
+    let direct = "The agent does not use a proxy: allow direct HTTPS and WebSocket to this host.";
+    let advice = match connected {
+        Ok(()) => return Finding::pass(Code::Nats, "Network: NATS connection ok"),
+        Err(ProbeError::Upgrade(Some(status))) => {
+            return Finding::warn(
+                Code::Nats,
+                title,
+                format!("The server answered the WebSocket upgrade with HTTP {status}. This can be temporary: try again in a few minutes. If it stays, a firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through."),
+            )
         }
-        Err(_) => Finding::fail(
-            Code::Websocket,
-            "Network: WebSocket upgrade",
-            format!(
-                "WebSocket connection to {} was blocked. The agent does not use a proxy: allow direct HTTPS and WebSocket to this host.",
-                host
-            ),
-        ),
+        Err(ProbeError::Upgrade(None)) => format!("The connection to {host} was cut during the WebSocket upgrade. A firewall or proxy in between has to let WebSocket through to this host."),
+        Err(ProbeError::Timeout) => format!("{host} did not answer the agent in time. {direct}"),
+        Err(ProbeError::Unreachable(reason)) => format!("The agent cannot connect to {host} ({reason}). {direct}"),
+        Err(ProbeError::Certificate(error)) => certificate_advice(host, &error),
+        Err(ProbeError::Tls(error)) => format!("TLS with {host} failed ({error}). The agent needs TLS 1.3 to this host: a firewall or antivirus that inspects TLS has to allow it or exclude this host from inspection."),
+        Err(ProbeError::RootCertificates(reason)) => format!("The root certificates of this device cannot be read ({reason}), so the agent cannot verify the server. Repair the certificate store of this device."),
+    };
+    // The installer reads the advice as one line, and an error can hold several.
+    Finding::fail(
+        Code::Nats,
+        title,
+        advice.split_whitespace().collect::<Vec<_>>().join(" "),
+    )
+}
+
+fn certificate_advice(host: &str, error: &CertificateError) -> String {
+    use CertificateError::*;
+    match error {
+        NotValidForName | NotValidForNameContext { .. } => format!("Another server answers for {host}: its certificate is for a different name. Check the DNS settings of this device, and whether a Wi-Fi or guest network wants you to sign in on a web page first."),
+        Expired | ExpiredContext { .. } => dates_advice(host, "has expired"),
+        NotValidYet | NotValidYetContext { .. } => dates_advice(host, "is not valid yet"),
+        _ => format!("This device does not trust the certificate of {host}. If a firewall or antivirus inspects TLS, exclude this host from inspection. If none does, install the missing root certificate on this device."),
     }
+}
+
+fn dates_advice(host: &str, state: &str) -> String {
+    format!("The certificate of {host} {state}. Check the date and time of this device first.")
 }
 
 fn check_proxy_env() -> Option<Finding> {
@@ -167,3 +184,7 @@ fn address(host: &str) -> String {
         format!("{}:443", host)
     }
 }
+
+#[cfg(test)]
+#[path = "network_tests.rs"]
+mod tests;

@@ -6,7 +6,10 @@ use crate::services::{
 };
 use anyhow::{Context, Result};
 use async_nats::http::{header::AUTHORIZATION, HeaderMap, HeaderValue};
-use async_nats::{Client, Event};
+use async_nats::rustls::{self, CertificateError, ClientConfig};
+use async_nats::{Client, ConnectError, ConnectErrorKind, ConnectOptions, Event};
+use std::error::Error;
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -29,6 +32,20 @@ fn note_activity(last_activity: &Mutex<Instant>) {
 
 fn since_activity(last_activity: &Mutex<Instant>) -> Duration {
     last_activity.lock().unwrap().elapsed()
+}
+
+/// Why [`NatsConnectionManager::probe`] could not connect.
+#[derive(Debug, PartialEq)]
+pub(crate) enum ProbeError {
+    Timeout,
+    /// Before TLS was done, for the reason given.
+    Unreachable(String),
+    Certificate(CertificateError),
+    Tls(rustls::Error),
+    /// The certificates this device trusts could not be read.
+    RootCertificates(String),
+    /// After TLS: the HTTP status that answered the WebSocket upgrade, or none when it was cut.
+    Upgrade(Option<u16>),
 }
 
 #[derive(Clone)]
@@ -100,7 +117,7 @@ impl NatsConnectionManager {
             "Connecting to NATS server"
         );
 
-        let connection_url = format!("{}/ws/nats", self.nats_server_url);
+        let connection_url = Self::connection_url(&self.nats_server_url);
 
         // Cloned dependencies for the auth and header callbacks
         let auth_service = self.auth_service.clone();
@@ -114,13 +131,20 @@ impl NatsConnectionManager {
         let connected_once = Arc::new(AtomicBool::new(false));
         let reconnect_delay = self.reconnect_delay;
 
-        // TODO: token fallback and connection retry
-        let mut connect_options = async_nats::ConnectOptions::new()
-            .name(machine_id.clone())
-            .user_and_password(
-                Self::NATS_DEVICE_USER.to_string(),
-                Self::NATS_DEVICE_PASSWORD.to_string(),
+        // Only add TLS config in development mode
+        let dev_tls = if self.initial_configuration_service.is_local_mode()? {
+            Some(
+                self.tls_config_provider
+                    .create_tls_config()
+                    .context("Failed to create development TLS configuration")?,
             )
+        } else {
+            None
+        };
+
+        // TODO: token fallback and connection retry
+        let client = Self::shared_options(&local_machine_id, dev_tls)
+            .name(machine_id.clone())
             .retry_on_initial_connect()
             .max_reconnects(None)
             .reconnect_delay_callback(move |attempt| {
@@ -160,23 +184,11 @@ impl NatsConnectionManager {
                     Self::reauthenticate_for_nats(auth_service, deactivation, reauth_url).await
                 }
             })
-            .custom_header(MACHINE_ID_HEADER, &local_machine_id)
             // No header rather than Err: an Err never reaches auth_url_callback, a gateway 401 can.
             .websocket_headers_callback(move || {
                 let config_service = config_service.clone();
                 async move { Ok(Self::nats_auth_headers(config_service).await) }
-            });
-
-        // Only add TLS config in development mode
-        if self.initial_configuration_service.is_local_mode()? {
-            let tls_config = self
-                .tls_config_provider
-                .create_tls_config()
-                .context("Failed to create development TLS configuration")?;
-            connect_options = connect_options.tls_client_config(tls_config);
-        }
-
-        let client = connect_options
+            })
             .connect(&connection_url)
             .await
             .context("Failed to connect to NATS server")?;
@@ -185,6 +197,47 @@ impl NatsConnectionManager {
         note_activity(&self.last_activity);
 
         Ok(())
+    }
+
+    /// Connects once like [`Self::connect`] but without a token, so a server that only misses the token is reached.
+    pub(crate) async fn probe(
+        nats_server_url: &str,
+        local_machine_id: &str,
+        dev_tls: Option<ClientConfig>,
+        limit: Duration,
+    ) -> std::result::Result<(), ProbeError> {
+        let tls_done = Arc::new(AtomicBool::new(false));
+        let mark_tls_done = tls_done.clone();
+        let connecting = Self::shared_options(local_machine_id, dev_tls)
+            // async-nats asks for these headers after the TLS handshake and before the upgrade.
+            .websocket_headers_callback(move || {
+                mark_tls_done.store(true, Ordering::SeqCst);
+                async { Ok(HeaderMap::new()) }
+            })
+            .connect(Self::connection_url(nats_server_url));
+        match timeout(limit, connecting).await {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(error)) => probe_result(&error, tls_done.load(Ordering::SeqCst)),
+            Err(_) => Err(ProbeError::Timeout),
+        }
+    }
+
+    fn connection_url(nats_server_url: &str) -> String {
+        format!("{nats_server_url}/ws/nats")
+    }
+
+    /// What every connection of this device to the NATS server has in common.
+    fn shared_options(local_machine_id: &str, dev_tls: Option<ClientConfig>) -> ConnectOptions {
+        let options = ConnectOptions::new()
+            .user_and_password(
+                Self::NATS_DEVICE_USER.to_string(),
+                Self::NATS_DEVICE_PASSWORD.to_string(),
+            )
+            .custom_header(MACHINE_ID_HEADER, local_machine_id);
+        match dev_tls {
+            Some(tls_config) => options.tls_client_config(tls_config),
+            None => options,
+        }
     }
 
     pub fn start_connection_watchdog(&self) {
@@ -337,6 +390,42 @@ impl NatsConnectionManager {
             .clone()
             .context("NATS client is not initialized. Call connect() first.")
     }
+}
+
+/// What a failed attempt without a token says about the way to the server.
+fn probe_result(error: &ConnectError, tls_done: bool) -> std::result::Result<(), ProbeError> {
+    let source = error.source();
+    let reason = || source.map_or_else(|| error.to_string(), ToString::to_string);
+    match error.kind() {
+        ConnectErrorKind::AuthorizationViolation => Ok(()),
+        ConnectErrorKind::TimedOut => Err(ProbeError::Timeout),
+        _ if tls_done => {
+            use tokio_websockets::{upgrade::Error::DidNotSwitchProtocols, Error::Upgrade};
+            match source.and_then(|source| source.downcast_ref()) {
+                Some(Upgrade(DidNotSwitchProtocols(status))) => {
+                    Err(ProbeError::Upgrade(Some(*status)))
+                }
+                Some(_) => Err(ProbeError::Upgrade(None)),
+                // Not a WebSocket error: the upgrade went through and the server closed, for want of a token.
+                None => Ok(()),
+            }
+        }
+        kind => Err(match rustls_error(error) {
+            Some(rustls::Error::InvalidCertificate(error)) => {
+                ProbeError::Certificate(error.clone())
+            }
+            Some(error) => ProbeError::Tls(error.clone()),
+            None if kind == ConnectErrorKind::Tls => ProbeError::RootCertificates(reason()),
+            None => ProbeError::Unreachable(reason()),
+        }),
+    }
+}
+
+fn rustls_error<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a rustls::Error> {
+    // `source()` of an io::Error skips the error it holds, so this looks inside each one.
+    std::iter::successors(Some(error), |&error| error.source())
+        .filter_map(|error| error.downcast_ref::<io::Error>()?.get_ref())
+        .find_map(|held| held.downcast_ref())
 }
 
 #[cfg(test)]
