@@ -53,19 +53,22 @@ public class TagService {
     }
 
     /**
-     * List all device tags available across the tenant.
+     * List all device tags available across the tenant. A person limited to some customers gets the values used on
+     * the devices they can see.
      */
     public List<Tag> listTags() {
         log.debug("Listing device tags (tenant-wide)");
-        return tagRepository.findByEntityType(TagEntityType.DEVICE);
+        return withValuesOnVisibleDevices(tagRepository.findByEntityType(TagEntityType.DEVICE));
     }
 
     /**
-     * List all tags for a given entity type (tenant-wide).
+     * List all tags for a given entity type (tenant-wide). A person limited to some customers gets the values of a
+     * device tag used on the devices they can see.
      */
     public List<Tag> findByEntityType(TagEntityType entityType) {
         log.debug("Listing tags for entity type: {}", entityType);
-        return tagRepository.findByEntityType(entityType);
+        List<Tag> tags = tagRepository.findByEntityType(entityType);
+        return entityType == TagEntityType.DEVICE ? withValuesOnVisibleDevices(tags) : tags;
     }
 
     /**
@@ -82,9 +85,9 @@ public class TagService {
             allMatches = tagRepository.findByEntityTypeAndKeyContainingIgnoreCase(TagEntityType.DEVICE, search);
         }
 
-        return allMatches.stream()
+        return withValuesOnVisibleDevices(allMatches.stream()
                 .limit(normalizeLimit(limit))
-                .toList();
+                .toList());
     }
 
     /**
@@ -293,6 +296,7 @@ public class TagService {
                     @AuditDetail(key = DESCRIPTION, value = "#description", onlyWhenNoResult = true),
                     @AuditDetail(key = COLOR, value = "#color", onlyWhenNoResult = true)})
     public Tag updateTag(String tagId, String key, String description, String color) {
+        CallerCustomers.requireEveryCustomer();
         log.info("Updating tag: {}", tagId);
         Tag tag = requireTag(tagId);
         if (key != null) {
@@ -319,6 +323,7 @@ public class TagService {
                     @AuditDetail(key = ENTITY_TYPE, value = "#result.entityType"),
                     @AuditDetail(key = REMOVED_ASSIGNMENTS, value = "#result.removedAssignments")})
     public DeletedTag deleteTag(String tagId) {
+        CallerCustomers.requireEveryCustomer();
         log.info("Deleting tag: {}", tagId);
         Tag tag = requireTag(tagId);
         List<String> entityIds = tagAssignmentRepository.findByTagId(tagId).stream()
@@ -360,6 +365,42 @@ public class TagService {
                 .flatMap(List::stream)
                 .collect(Collectors.toSet());
         return tag.getValues().stream().filter(used::contains).toList();
+    }
+
+    /**
+     * The device tags with, for a person limited to some customers, only the values used on the devices they can
+     * see (copies; the keys stay tenant-wide). A caller who is not limited gets the tags as stored.
+     */
+    private List<Tag> withValuesOnVisibleDevices(List<Tag> tags) {
+        if (CallerCustomers.restriction().isEmpty() || tags.isEmpty()) {
+            return tags;
+        }
+        List<String> tagIds = tags.stream().map(Tag::getId).toList();
+        Map<String, Set<String>> usedValuesByTagId = onVisibleDevices(tagAssignmentRepository
+                .findByTagIdInAndEntityType(tagIds, TagEntityType.DEVICE)).stream()
+                .filter(assignment -> assignment.getValues() != null)
+                .collect(Collectors.groupingBy(TagAssignment::getTagId,
+                        Collectors.flatMapping(assignment -> assignment.getValues().stream(), Collectors.toSet())));
+        return tags.stream()
+                .map(tag -> withValues(tag, usedValuesByTagId.getOrDefault(tag.getId(), Set.of())))
+                .toList();
+    }
+
+    private static Tag withValues(Tag tag, Set<String> usedValues) {
+        List<String> values = tag.getValues() == null
+                ? null
+                : tag.getValues().stream().filter(usedValues::contains).toList();
+        return Tag.builder()
+                .id(tag.getId())
+                .tenantId(tag.getTenantId())
+                .key(tag.getKey())
+                .description(tag.getDescription())
+                .color(tag.getColor())
+                .values(values)
+                .entityType(tag.getEntityType())
+                .createdAt(tag.getCreatedAt())
+                .createdBy(tag.getCreatedBy())
+                .build();
     }
 
     private MachineTag buildMachineTag(TagAssignment assignment, Tag tag) {

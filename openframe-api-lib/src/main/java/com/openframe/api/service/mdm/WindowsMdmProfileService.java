@@ -18,6 +18,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.FleetMdmClient.WindowsProfileHostStatus;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -360,6 +361,7 @@ public class WindowsMdmProfileService {
                     @AuditDetail(key = INCIDENT_RULE, value = "#rule"),
                     @AuditDetail(key = APPLY_TO_EXISTING, value = "#applyToExisting ? true : null")})
     public MdmProfileIncidentRule updateDefaults(MdmProfileIncidentRule rule, boolean applyToExisting) {
+        CallerCustomers.requireEveryCustomer();
         validateRule(rule);
         String tenant = tenants.getTenantId();
         store.saveTenantFailurePolicy(tenant, rule);
