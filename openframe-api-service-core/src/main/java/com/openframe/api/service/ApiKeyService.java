@@ -118,10 +118,17 @@ public class ApiKeyService {
     }
 
     /**
-     * Delete API key and its statistics
+     * Deletes the caller's own key and its statistics. Only a key that no longer works can go: one disabled, by its
+     * owner or by the system, or one past its expiry. A working key is disabled first.
+     *
+     * @throws ConflictException with {@link ErrorCode#API_KEY_ACTIVE} for a key that still works
      */
     public void deleteApiKey(String keyId, String userId) {
         ApiKey apiKey = apiKeyRepository.findByIdAndUserIdOrElseThrow(keyId, userId);
+        if (apiKey.isActive()) {
+            throw new ConflictException(ErrorCode.API_KEY_ACTIVE,
+                    "This key is still active and cannot be deleted; disable it first");
+        }
 
         apiKeyRepository.delete(apiKey);
         apiKeyStatsMongoRepository.deleteById(keyId);
