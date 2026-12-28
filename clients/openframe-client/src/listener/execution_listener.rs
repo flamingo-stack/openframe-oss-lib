@@ -14,8 +14,8 @@ use crate::config::update_config::{
 };
 use crate::models::execution::{CancelExecutionMessage, EXECUTION_CANCEL_KIND};
 use crate::models::{
-    requires_stream_ack, CommandMessage, ExecutionAck, ExecutionMessage, ExecutionRequest,
-    FailureReason, RmmResult, EXECUTION_ACK_KIND,
+    requires_stream_ack, ExecutionAck, ExecutionMessage, ExecutionRequest, FailureReason,
+    RmmResult, EXECUTION_ACK_KIND,
 };
 use crate::services::execution_service::{ExecutionService, InFlightExecution};
 use crate::services::nats_connection_manager::NatsConnectionManager;
@@ -114,7 +114,7 @@ impl<M: ExecutionMessage + 'static> ExecutionListener<M> {
         let client = self.nats_connection_manager.get_client().await?;
         let machine_id = self.config_service.get_machine_id()?;
 
-        let cancel_subscriber = if M::KIND == CommandMessage::KIND {
+        let cancel_subscriber = if M::CANCELLABLE {
             let subject = format!("machine.{machine_id}.{EXECUTION_CANCEL_KIND}");
             Some(client.subscribe(subject).await?)
         } else {

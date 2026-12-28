@@ -165,7 +165,12 @@ async fn cancellation_stops_a_child_in_a_separate_process_group() {
     let result = result.unwrap();
     assert!(result.cancelled, "{}", result.stderr);
     assert_eq!(result.stdout, "partial stdout\n");
-    assert_eq!(result.stderr, "partial stderr\n");
+    // On macOS bash sometimes adds its own "child setpgid" warning after `set -m`.
+    assert!(
+        result.stderr.starts_with("partial stderr\n"),
+        "{}",
+        result.stderr
+    );
     assert!(
         !survived,
         "the separate process group survived cancellation"

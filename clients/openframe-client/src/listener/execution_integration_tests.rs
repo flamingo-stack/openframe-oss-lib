@@ -537,6 +537,46 @@ async fn cancel_stops_the_matching_command_or_script_and_keeps_partial_output() 
 }
 
 #[tokio::test]
+async fn a_script_is_cancelled_while_the_command_listener_is_down() {
+    let Some(mut agent) = Agent::boot(FeatureFlags::only(&[Feature::ScriptFailureReason])).await
+    else {
+        return;
+    };
+    let _scripts = ExecutionListener::<ScriptMessage>::new(
+        agent.manager.clone(),
+        agent.publisher.clone(),
+        ExecutionService::new(&agent.flags),
+        agent.config.clone(),
+        agent.store.clone(),
+        agent.flush.clone(),
+    )
+    .start()
+    .await
+    .unwrap();
+    agent
+        .until_listening(ScriptMessage::KIND, |id| Kind::Script.request(id, OK, 30))
+        .await;
+
+    let markers = tempfile::tempdir().unwrap();
+    let marker = markers.path().join("alone");
+    let code = writes_output_then_sleeps(&marker);
+    agent
+        .send(
+            ScriptMessage::KIND,
+            Kind::Script.request("alone", &code, 15),
+        )
+        .await;
+    let child_pid = child_process_reported_by(&marker).await;
+    agent
+        .send("command-cancel", json!({ "executionId": "alone" }))
+        .await;
+
+    let (_, result) = agent.result("alone", None).await;
+    assert_eq!(result["cancelled"], true, "{result}");
+    assert_child_stopped(child_pid).await;
+}
+
+#[tokio::test]
 async fn without_the_store_a_second_message_runs_nothing_and_cancel_reports_once() {
     let Some(mut agent) = Agent::boot(FeatureFlags::only(&[Feature::ScriptFailureReason])).await
     else {
