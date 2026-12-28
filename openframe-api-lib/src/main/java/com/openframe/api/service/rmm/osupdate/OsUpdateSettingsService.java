@@ -7,6 +7,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ public class OsUpdateSettingsService {
     }
 
     public OsUpdateSettingsResponse updateSettings(OsUpdateSettingsInput osUpdateSettingsInput) {
+        CallerCustomers.requireEveryCustomer();
         OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsInput.getIncidentDefaults();
         if (incidentDefaults != null) {
             osUpdatePolicyValidator.validateIncidentDefaults(incidentDefaults);
