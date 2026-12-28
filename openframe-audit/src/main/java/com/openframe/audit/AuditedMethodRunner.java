@@ -208,14 +208,7 @@ public class AuditedMethodRunner {
             Supplier<AuditEntry> failureEntry = () -> entry(auditCall, targetIdBeforeCall,
                     firstNonNull(after, before), before, changes, detailsOf(auditCall, null), null, failed)
                     .id(eventId).build();
-            Runnable store = () -> {
-                if (failed != null
-                        && storeFailure(auditCall, failed, failure, systemJobKey, failureContext, failureEntry)) {
-                    RecordedFailures.add(failure);
-                }
-            };
-            Optional.ofNullable(HELD_FAILURES.get())
-                    .ifPresentOrElse(held -> held.add(store), store);
+            storeOrHold(() -> storeOnce(auditCall, failed, failure, systemJobKey, failureContext, failureEntry));
             throw failure;
         } finally {
             hasChildren = writer.stopTrackingChildrenOf(eventId);
@@ -417,6 +410,22 @@ public class AuditedMethodRunner {
         } catch (RuntimeException e) {
             log.error("Audit event of {} not recorded", auditCall.action().getName(), e);
             return false;
+        }
+    }
+
+    private static void storeOrHold(Runnable store) {
+        List<Runnable> heldFailures = HELD_FAILURES.get();
+        if (heldFailures == null) {
+            store.run();
+        } else {
+            heldFailures.add(store);
+        }
+    }
+
+    private void storeOnce(AuditCall auditCall, ActionOutcome failed, Throwable failure, String systemJobKey,
+                           AuditContext context, Supplier<AuditEntry> entry) {
+        if (failed != null && storeFailure(auditCall, failed, failure, systemJobKey, context, entry)) {
+            RecordedFailures.add(failure);
         }
     }
 

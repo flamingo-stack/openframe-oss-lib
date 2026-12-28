@@ -270,12 +270,12 @@ public class ApiAudit {
      * Looks up a record an action needs before the action itself starts. A lookup that fails is stored as the
      * action's refusal; a record that is found stores nothing.
      */
-    public <T> T lookUp(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
-                        Supplier<T> lookup) {
+    public void lookUp(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
+                       Runnable lookup) {
         AuditCall auditCall = AuditCall.of(action, targetType, targetId, details)
                 .withCompare(false)
                 .withStoreIf(_ -> false);
-        return auditedMethodRunner.run(auditCall, lookup::get);
+        auditedMethodRunner.runWithoutResult(auditCall, lookup);
     }
 
     public void recordScheduleRemovals(LifecycleChange change) {

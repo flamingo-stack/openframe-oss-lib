@@ -338,7 +338,7 @@ public class KnowledgeBaseController {
         if (request.tagIds() != null) {
             Map<String, Object> asked = Map.of(NAME.getKey(), request.name(), TAG_IDS.getKey(), request.tagIds());
             apiAudit.lookUp(KB_ARTICLE_CREATE, KB_ARTICLE, null, asked,
-                    () -> request.tagIds().stream().map(knowledgeBaseReadService::requireTag).toList());
+                    () -> request.tagIds().forEach(knowledgeBaseReadService::requireTag));
         }
         KnowledgeBaseItem created = knowledgeBaseService.createArticle(
                 principal.getId(), knowledgeBaseMapper.toCreateCommand(request));

@@ -73,6 +73,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -834,16 +835,17 @@ class ApiAuditTest {
     }
 
     @Test
-    void lookUp_recordFound_returnsItAndStoresNothing() {
+    void lookUp_recordFound_storesNothing() {
         // setup
         RecordedAudit audit = RecordedAudit.withoutRecords();
+        Runnable lookup = mock(Runnable.class);
 
         // execution
-        String found = new ApiAudit(audit.runner(), audit.recorder())
-                .lookUp(TICKET_ASSIGN, AuditTargetType.TICKET, "t-1", Map.of(), () -> "ticket");
+        new ApiAudit(audit.runner(), audit.recorder())
+                .lookUp(TICKET_ASSIGN, AuditTargetType.TICKET, "t-1", Map.of(), lookup);
 
         // verifications
-        assertThat(found).isEqualTo("ticket");
+        verify(lookup).run();
         assertThat(audit.events()).isEmpty();
     }
 
