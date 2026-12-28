@@ -89,6 +89,12 @@ describe.each(['host', 'embed'] as const)('a click in %s mode', mode => {
     expect(openExternal).toHaveBeenCalledWith(PRICING);
   });
 
+  it("a document's path goes with the address it was given for, never with the host's own page", () => {
+    const { result } = renderHook(() => useNavigateViaRuntime(), { wrapper: inRuntime(runtime()) });
+    result.current({ href: TERMS, path: 'docs/terms.md' });
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ href: OWN, path: null }));
+  });
+
   it("a click that asks for a new tab opens the host's own page there, on this site", () => {
     const { result } = renderHook(() => useNavigateViaRuntime(), { wrapper: inRuntime(runtime()) });
     result.current({ href: TERMS, modifierEvent: { button: 0, metaKey: true } });

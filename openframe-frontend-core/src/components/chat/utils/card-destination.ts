@@ -13,7 +13,7 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { platformOfUrl } from '../../../platform-domains';
 import type { ChatRef } from '../chat-ref.types';
-import { navLinkTarget } from './nav-anchor-props';
+import { linkAddress, navLinkTarget } from './nav-anchor-props';
 import { isRelativeHref } from './new-tab-rel';
 import {
   resolveSourceRowCTA,
@@ -123,10 +123,16 @@ export function resolveRecordDestination(row: SourceRowInput, runtime: ChatRunti
   const { cta, destination } = destinationOf(row, sourceRowCtxFromRuntime(runtime));
   if (!destination.url) return { ...destination, isNewTab: false, cta };
   // The host may have the page itself (`navigation.ownPage`): the record then opens there, as every other link does.
-  const { href, isNewTab, hostRoute } = navLinkTarget(runtime, destination.url, destination.targetPlatform, {
+  const decided = navLinkTarget(runtime, destination.url, destination.targetPlatform, {
     hostRoute: destination.hostRoute,
   });
-  return { ...destination, url: hostRoute ? href : destination.url, hostRoute, isNewTab, cta };
+  return {
+    ...destination,
+    url: linkAddress(decided, destination.url),
+    hostRoute: decided.hostRoute,
+    isNewTab: decided.isNewTab,
+    cta,
+  };
 }
 
 /** What a record's anchor opens: a destination that has a url. */

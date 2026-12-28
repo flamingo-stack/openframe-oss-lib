@@ -113,6 +113,11 @@ export function navLinkTarget(
   return { href: resolved, isNewTab, hostRoute: false };
 }
 
+/** The address a link holds for a decision: the host's own route when that is where it goes, any other as it was asked with. */
+export function linkAddress(decided: NavLinkTarget, asked: string): string {
+  return decided.hostRoute ? decided.href : asked;
+}
+
 /**
  * The address a new tab opens for a decision: a route of the host's own on this page's origin (a relative one is
  * otherwise made absolute on the content site's), any other link as it was asked with.

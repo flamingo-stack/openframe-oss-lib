@@ -125,7 +125,7 @@ import {
 } from '../utils/card-destination';
 import { sourceRowInputOf } from '../utils/cited-sources';
 import { executeNavigation } from '../utils/execute-navigation';
-import { buildAnchorProps, navLinkTarget, newTabAnchorAttrs } from '../utils/nav-anchor-props';
+import { buildAnchorProps, linkAddress, navLinkTarget, newTabAnchorAttrs } from '../utils/nav-anchor-props';
 import { isRelativeHref } from '../utils/new-tab-rel';
 import { resolveSourceIcon } from '../utils/source-row-cta';
 import { BlockCard } from './block-card';
@@ -2168,7 +2168,7 @@ function HostRecordChip({ type, id, label, href }: RecordChipProps & { href: str
   const destination =
     href && target
       ? {
-          url: target.hostRoute ? target.href : href,
+          url: linkAddress(target, href),
           targetPlatform: null,
           path: null,
           hostRoute: target.hostRoute,

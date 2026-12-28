@@ -109,9 +109,12 @@ describe('makeEmbedderComposeContentUrl', () => {
       ).toBe('/help-center/knowledge-base/docs/guides/setup.md');
     });
 
-    it('strips what a route may not hold, and never climbs out of the tree', () => {
+    it('encodes what would end the path, and never climbs out of the tree', () => {
       expect(compose({ type: 'markdown', identifier: 'docs/a?x=1#y.md' }).href).toBe(
-        '/help-center/knowledge-base/docs/ax1y.md',
+        '/help-center/knowledge-base/docs/a%3Fx=1%23y.md',
+      );
+      expect(compose({ type: 'markdown', identifier: 'docs/execution history/a.md' }).href).toBe(
+        '/help-center/knowledge-base/docs/execution%20history/a.md',
       );
       expect(compose({ type: 'markdown', identifier: '../../admin/./x//y.md' }).href).toBe(
         '/help-center/knowledge-base/admin/x/y.md',
@@ -120,7 +123,7 @@ describe('makeEmbedderComposeContentUrl', () => {
 
     it('the tree path, passed as the slug, wins over the row id', () => {
       expect(compose({ type: 'markdown', identifier: 'uuid-1', slug: '../docs/a?x=1.md' }).href).toBe(
-        '/help-center/knowledge-base/docs/ax1.md',
+        '/help-center/knowledge-base/docs/a%3Fx=1.md',
       );
     });
   });

@@ -30,7 +30,13 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { resolveExternalNavigation, stripSameOriginToPath } from './chat-nav-resolution';
-import { isSameOriginAbsoluteHref, type NavOpenIn, navLinkTarget, newTabAddress } from './nav-anchor-props';
+import {
+  isSameOriginAbsoluteHref,
+  linkAddress,
+  type NavOpenIn,
+  navLinkTarget,
+  newTabAddress,
+} from './nav-anchor-props';
 import { newTabFeatures } from './new-tab-rel';
 
 /** Absolute `http(s)` URL pointing at an origin that is not ours. */
@@ -126,8 +132,7 @@ function runNavigation(
     executeNewTabNavigation({ runtime, href: newTabAddress(decided, address), targetPlatform });
     return;
   }
-  // The host's own page for the address is what is followed; any other link as it was given.
-  const href = decided.hostRoute ? decided.href : address;
+  const href = linkAddress(decided, address);
   // A FOREIGN href that the host's `decideNewTab` routed same-tab must reach the
   // router whole: stripping its origin pushes `/webinars/x` onto OUR origin and
   // 404s. Same-origin absolutes still get stripped, so an in-app soft nav stays
@@ -147,7 +152,9 @@ function runNavigation(
   if (target.includes('#') && navigateSamePageHash(target, { headerOffset: STICKY_HEADER_OFFSET_PX })) {
     return;
   }
-  if (!runtime?.navigation.navigate?.({ href, path, targetPlatform })) window.location.assign(target);
+  // A page of the host's own in the address's place: `path` named the other one's document.
+  const docPath = href === address ? path : null;
+  if (!runtime?.navigation.navigate?.({ href, path: docPath, targetPlatform })) window.location.assign(target);
 }
 
 /**

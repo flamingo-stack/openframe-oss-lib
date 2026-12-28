@@ -14,6 +14,8 @@ const APP: OwnRoutes = {
   '/releases': '/help/releases',
   '/releases/:slug': slug => `/help/releases/detail?slug=${encodeURIComponent(slug)}`,
   '/cves/:id': id => (id.toUpperCase().startsWith('CVE-') ? `/help/cve?id=${id.toUpperCase()}` : null),
+  // Each site writes its own FAQs: this app shows OpenFrame's.
+  '/faqs': (_matched, site) => (site === null || site === 'openframe' ? '/help/faqs' : null),
   '/knowledge-base': '/help/docs',
   '/knowledge-base/*': path => `/help/docs/${path}`,
 };
@@ -31,6 +33,8 @@ describe('ownRouteOf', () => {
     ['/cves/cve-2026-14457', '/help/cve?id=CVE-2026-14457'],
     ['/knowledge-base', '/help/docs'],
     ['/knowledge-base/cli/README.md#install', '/help/docs/cli/README.md#install'],
+    ['/knowledge-base/execution%20history/a%26b.md', '/help/docs/execution%20history/a&b.md'],
+    ['/knowledge-base/what%3F/x%231.md', '/help/docs/what%3F/x%231.md'],
   ])('opens %s here, whichever of our sites it names', (path, expected) => {
     for (const site of [FLAMINGO, OPENFRAME]) expect(inApp(`${site}${path}`)).toBe(expected);
   });
@@ -38,6 +42,18 @@ describe('ownRouteOf', () => {
   it('a page that is a tab on a site: the path that names the tab wins, and the tab is not passed on', () => {
     expect(inApp(`${FLAMINGO}/roadmap-and-releases?tab=delivery&search=86ae#d`)).toBe('/help/fixes?search=86ae#d');
     expect(inApp(`${FLAMINGO}/roadmap-and-releases`)).toBe('/help/roadmap');
+  });
+
+  it('a page each site writes for itself opens here only from the site whose copy this is', () => {
+    expect(inApp(`${OPENFRAME}/faqs#faq-item-49`)).toBe('/help/faqs#faq-item-49');
+    expect(inApp(`${FLAMINGO}/faqs`)).toBeNull();
+    expect(inApp(`${getPlatformCanonicalUrl('openmsp')}/faqs`)).toBeNull();
+  });
+
+  it('a key that is no path does not compile', () => {
+    // @ts-expect-error a page's name, the shape before routes were declared by path
+    const byName: OwnRoutes = { onboardingGuide: slug => `/help/guides/${slug}` };
+    expect(ownRouteOf(`${OPENFRAME}/onboarding-guides/x`, byName)).toBeNull();
   });
 
   it("the host's own query is never replaced by the address's", () => {
@@ -56,6 +72,7 @@ describe('ownRouteOf', () => {
     ['an address of this host', '/payment-terms'],
     ['no web address', 'mailto:support@flamingo.run'],
     ['a broken escape', `${FLAMINGO}/releases/%E0%A4%A`],
+    ['a slug that would start a query', `${FLAMINGO}/releases/v1%3Fslug=other`],
     ['a slug that climbs', `${FLAMINGO}/releases/%2E%2E%2Fadmin`],
     ['a prototype key', `${FLAMINGO}/constructor`],
   ])('leaves %s as it is', (_what, href) => {

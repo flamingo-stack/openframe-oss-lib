@@ -16,16 +16,20 @@
  * Pure and server-safe.
  */
 
-import { platformOfUrl } from '../platform-domains';
-import { sanitizeDocPath } from './doc-path-utils';
+import { type PlatformDomainKey, platformOfUrl } from '../platform-domains';
+import { docRoutePath } from './doc-path-utils';
 
 /**
  * The path on our sites → this host's route for it. The path is exact, or ends in `:name` (one segment, a record's slug)
  * or in `*` (a tree, the docs). It may name query parameters the address must have (`/roadmap-and-releases?tab=delivery`,
  * a page that is a tab there); the path that names the most of them wins. The route is an address, or a function of what
- * the last part matched, which may answer null: this host has not that one.
+ * the last part matched (a slug as text, a tree's path encoded as an address carries it) and of the site the address
+ * names (null for a record, which is no one site's). It may answer null: this host has not that one, as for a page each
+ * site writes for itself (the FAQs).
  */
-export type OwnRoutes = Readonly<Record<string, string | ((matched: string) => string | null)>>;
+export type OwnRoutes = Readonly<
+  Record<`/${string}`, string | ((matched: string, site: PlatformDomainKey | null) => string | null)>
+>;
 
 /** Files and feeds beside the pages (`/stories/rss.xml`): no record's slug. */
 const FILE = /\.(xml|json|txt|pdf)$/i;
@@ -48,9 +52,9 @@ function matchPath(pattern: string, segments: string[]): string | null {
   if (fixed.some((part, i) => part !== segments[i])) return null;
   const rest = segments.slice(fixed.length);
   if (!open) return rest.length === 0 ? '' : null;
-  if (last === '*') return rest.length > 0 ? sanitizeDocPath(rest.join('/')) || null : null;
+  if (last === '*') return docRoutePath(...rest).slice(1) || null;
   const [value] = rest;
-  return rest.length === 1 && !/^\.+$|[\\/]/.test(value) && !FILE.test(value) ? value : null;
+  return rest.length === 1 && !/^\.+$|[\\/?#]/.test(value) && !FILE.test(value) ? value : null;
 }
 
 /** The host's route with the address's own query (what the pattern did not name) and `#section`. */
@@ -63,7 +67,11 @@ function withRest(route: string, query: URLSearchParams, hash: string): string {
 }
 
 /** This host's route of a path on our sites (`/releases/v1?x=1#notes`), or null when it declares none. */
-export function ownRouteOfPath(address: string, routes: OwnRoutes): string | null {
+export function ownRouteOfPath(
+  address: string,
+  routes: OwnRoutes,
+  site: PlatformDomainKey | null = null,
+): string | null {
   const url = new URL(address, 'https://path.invalid');
   const segments = segmentsOf(url.pathname);
   if (!segments) return null;
@@ -75,7 +83,7 @@ export function ownRouteOfPath(address: string, routes: OwnRoutes): string | nul
     if (named.some(([name, value]) => url.searchParams.get(name) !== value)) continue;
     const matched = matchPath(path, segments);
     if (matched === null) continue;
-    const route = typeof target === 'string' ? target : target(matched);
+    const route = typeof target === 'string' ? target : target(matched, site);
     if (route) found = { route, named: named.map(([name]) => name) };
   }
   if (!found) return null;
@@ -86,7 +94,8 @@ export function ownRouteOfPath(address: string, routes: OwnRoutes): string | nul
 
 /** This host's route of the page an absolute address names, when the address is on one of our sites; else null. */
 export function ownRouteOf(href: string, routes: OwnRoutes): string | null {
-  if (!platformOfUrl(href)) return null;
+  const site = platformOfUrl(href);
+  if (!site) return null;
   const { pathname, search, hash } = new URL(href);
-  return ownRouteOfPath(`${pathname}${search}${hash}`, routes);
+  return ownRouteOfPath(`${pathname}${search}${hash}`, routes, site);
 }

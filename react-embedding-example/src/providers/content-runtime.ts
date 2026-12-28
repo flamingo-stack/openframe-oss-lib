@@ -1,6 +1,7 @@
 // ONE factory for both lib runtime contexts. Every endpoint comes from EP, so the
 // `/content` base is the single source. Mounted (memoized) in app-providers.tsx.
 import type { ChatRuntime, EndpointsRuntime } from '@flamingo-stack/openframe-frontend-core/contexts'
+import { platformOfUrl } from '@flamingo-stack/openframe-frontend-core/platform-domains'
 import {
   buildListUrl,
   LEGAL_DOCUMENT_PATHS,
@@ -37,7 +38,8 @@ const OWN_ROUTES: OwnRoutes = {
   '/roadmap-and-releases?tab=product-releases': '/releases',
   '/trust-center': '/trust-center',
   '/download': '/download',
-  '/faqs': '/faqs',
+  // Each of our sites has its own FAQs: this app shows the ones of the hub it is pointed at.
+  '/faqs': (_matched, site) => (site === null || site === platformOfUrl(HUB_PUBLIC_ORIGIN) ? '/faqs' : null),
   '/tickets': '/tickets',
   '/contact': '/contact',
   ...Object.fromEntries(LEGAL_DOCUMENT_TYPES.map((docType) => [LEGAL_DOCUMENT_PATHS[docType], `/legal/${docType}`])),

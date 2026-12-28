@@ -17,7 +17,7 @@
 import { platformOfUrl } from '../platform-domains';
 import { TRUST_CENTER_PAGE_PATH } from '../types/trust-center';
 import { buildTicketOpenHref, DEV_SECTION_PARAM_KEYS } from './dev-sections/dev-section-param-keys';
-import { sanitizeDocPath } from './doc-path-utils';
+import { docRoutePath } from './doc-path-utils';
 import { faqItemAnchor } from './faq-anchor';
 import { canonicalContentRefType } from './list-url';
 import { type OwnRoutes, ownRouteOfPath } from './own-routes';
@@ -106,7 +106,7 @@ function pathOfRecord(
   const byId = entryOf(PATH_BY_ID, type);
   if (byId) return byId(identifier);
   // A doc's id is its tree path, which the address's last segment would lose.
-  if (type === 'markdown') return `/knowledge-base/${sanitizeDocPath(slug?.trim() || identifier)}`;
+  if (type === 'markdown') return docRoutePath('/knowledge-base', slug?.trim() || identifier);
   const bySlug = entryOf(PATH_BY_SLUG, type);
   if (bySlug) return bySlug((externalUrl && detailSlugOf(externalUrl)) || slug?.trim() || identifier);
   if (!externalUrl || !(platformOfUrl(externalUrl) || externalUrl.startsWith(`${contentOrigin}/`))) return null;

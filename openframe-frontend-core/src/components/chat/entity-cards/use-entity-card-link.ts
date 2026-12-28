@@ -25,7 +25,7 @@
 
 import { useMemo } from 'react';
 import { useChatRuntime } from '../../../contexts/chat-runtime-context';
-import { navLinkTarget, newTabAnchorAttrs } from '../utils/nav-anchor-props';
+import { linkAddress, navLinkTarget, newTabAnchorAttrs } from '../utils/nav-anchor-props';
 import { type NewTabRel, newTabRel } from '../utils/new-tab-rel';
 
 export interface UseEntityCardLinkArgs {
@@ -60,6 +60,6 @@ export function useEntityCardLink({ href, targetPlatform, target, rel }: UseEnti
     // target/rel always agrees with the click; `rel` is the one referrer rule.
     const resolved = navLinkTarget(runtime, href, targetPlatform);
     const attrs = newTabAnchorAttrs(resolved.isNewTab, resolved.href, targetPlatform);
-    return { href: resolved.hostRoute ? resolved.href : href, target: attrs.target, rel: attrs.rel };
+    return { href: linkAddress(resolved, href), target: attrs.target, rel: attrs.rel };
   }, [target, rel, href, targetPlatform, runtime]);
 }
