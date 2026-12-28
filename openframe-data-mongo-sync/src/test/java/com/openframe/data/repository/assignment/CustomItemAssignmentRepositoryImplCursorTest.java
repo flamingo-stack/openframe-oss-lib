@@ -88,6 +88,32 @@ class CustomItemAssignmentRepositoryImplCursorTest {
                 .doesNotContainKeys(AND, OR, ID);
     }
 
+    @Test
+    void findAssignmentsWithCursorAndCount_excludedTargets_leaveThoseLinksOut() {
+        // execution
+        repository.findAssignmentsWithCursor(ITEM_ID, TARGET_TYPE, List.of("org-b"), null, ID, "DESC",
+                new CursorPosition.None(), false, FETCH_LIMIT);
+        repository.countAssignments(ITEM_ID, TARGET_TYPE, List.of("org-b"), null);
+
+        // verifications
+        verify(mongoTemplate).find(queryCaptor.capture(), eq(ItemAssignment.class));
+        assertThat(queryCaptor.getValue().getQueryObject())
+                .containsEntry("targetId", new Document("$nin", List.of("org-b")));
+        verify(mongoTemplate).count(queryCaptor.capture(), eq(ItemAssignment.class));
+        assertThat(queryCaptor.getValue().getQueryObject())
+                .containsEntry("targetId", new Document("$nin", List.of("org-b")));
+    }
+
+    @Test
+    void countAssignments_noExcludedTargets_hasNoTargetCondition() {
+        // execution
+        repository.countAssignments(ITEM_ID, TARGET_TYPE, null);
+
+        // verifications
+        verify(mongoTemplate).count(queryCaptor.capture(), eq(ItemAssignment.class));
+        assertThat(queryCaptor.getValue().getQueryObject()).doesNotContainKey("targetId");
+    }
+
     @ParameterizedTest
     @MethodSource("fetchDirections")
     void findAssignmentsWithCursor_idSortWithoutPosition_sortsByIdInFetchDirection(

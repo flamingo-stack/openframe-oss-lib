@@ -12,6 +12,7 @@ import com.openframe.data.mongo.TenantAwareMongoTemplate;
 import com.openframe.data.repository.TenantAwareRepositorySupport;
 import com.openframe.data.repository.notification.CustomNotificationRepository;
 import com.openframe.data.repository.notification.NotificationPage;
+import com.openframe.data.repository.notification.NotificationCustomerCriteria;
 import com.openframe.data.repository.notification.NotificationReadStateFilter;
 import com.openframe.data.repository.notification.NotificationWithStatus;
 import lombok.extern.slf4j.Slf4j;
@@ -101,6 +102,9 @@ public class CustomNotificationRepositoryImpl extends TenantAwareRepositorySuppo
         applySeverities(criteria, filter.getSeverities());
         applySearch(criteria, filter.getSearch());
         applyEntity(criteria, filter.getEntityType(), filter.getEntityId());
+        if (filter.getCustomers() != null) {
+            NotificationCustomerCriteria.narrow(criteria, filter.getCustomers());
+        }
         return criteria;
     }
 

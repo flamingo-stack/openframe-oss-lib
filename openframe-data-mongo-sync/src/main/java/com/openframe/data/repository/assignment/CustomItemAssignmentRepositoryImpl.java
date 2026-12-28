@@ -19,6 +19,7 @@ import org.springframework.data.mongodb.core.aggregation.AggregationResults;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -55,9 +56,18 @@ public class CustomItemAssignmentRepositoryImpl extends TenantAwareRepositorySup
     public List<ItemAssignment> findAssignmentsWithCursor(String itemId, AssignmentTargetType targetType,
                                                           String search, String sortField, String sortDirection,
                                                           CursorPosition position, boolean backward, int limit) {
+        return findAssignmentsWithCursor(itemId, targetType, List.of(), search, sortField, sortDirection, position,
+                backward, limit);
+    }
+
+    @Override
+    public List<ItemAssignment> findAssignmentsWithCursor(String itemId, AssignmentTargetType targetType,
+                                                          Collection<String> excludedTargetIds,
+                                                          String search, String sortField, String sortDirection,
+                                                          CursorPosition position, boolean backward, int limit) {
         Sort.Direction direction = directionOf(sortDirection);
         boolean fetchDescending = direction.isDescending() != backward;
-        Query query = buildAssignmentQuery(itemId, targetType, search);
+        Query query = buildAssignmentQuery(itemId, targetType, excludedTargetIds, search);
         keysetAnchor(position, sortField, direction)
                 .map(anchor -> keysetCriteria(anchor, fetchDescending))
                 .map(pastAnchor -> new Criteria().andOperator(pastAnchor))
@@ -189,14 +199,24 @@ public class CustomItemAssignmentRepositoryImpl extends TenantAwareRepositorySup
 
     @Override
     public long countAssignments(String itemId, AssignmentTargetType targetType, String search) {
-        Query query = buildAssignmentQuery(itemId, targetType, search);
+        return countAssignments(itemId, targetType, List.of(), search);
+    }
+
+    @Override
+    public long countAssignments(String itemId, AssignmentTargetType targetType, Collection<String> excludedTargetIds,
+                                 String search) {
+        Query query = buildAssignmentQuery(itemId, targetType, excludedTargetIds, search);
         return mongoTemplate.count(query, ItemAssignment.class);
     }
 
-    private Query buildAssignmentQuery(String itemId, AssignmentTargetType targetType, String search) {
+    private Query buildAssignmentQuery(String itemId, AssignmentTargetType targetType,
+                                       Collection<String> excludedTargetIds, String search) {
         Query query = new Query();
         query.addCriteria(Criteria.where(FIELD_ITEM_ID).is(itemId));
         query.addCriteria(Criteria.where(FIELD_TARGET_TYPE).is(targetType));
+        if (!excludedTargetIds.isEmpty()) {
+            query.addCriteria(Criteria.where(FIELD_TARGET_ID).nin(excludedTargetIds));
+        }
 
         if (StringUtils.hasText(search)) {
             query.addCriteria(Criteria.where(FIELD_DISPLAY_NAME).regex(Pattern.quote(search.trim()), "i"));

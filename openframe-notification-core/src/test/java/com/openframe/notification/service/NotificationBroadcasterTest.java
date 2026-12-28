@@ -84,6 +84,19 @@ class NotificationBroadcasterTest {
     }
 
     @Test
+    @DisplayName("Given a command about customer A, when broadcast is called, then the read_state rows are created with A as their customer")
+    void customers_of_the_audience_are_stored_on_the_rows() {
+        NotificationCommand cmd = command("Ticket updated", NotificationCategory.TICKETS)
+                .audience(Audience.users("admin-1").forCustomer("org-a"))
+                .build();
+
+        broadcaster.broadcast(cmd);
+
+        verify(readStateService).createForAudience(any(Notification.class), any(), eq(RecipientType.USER),
+                eq(Set.of("admin-1")), eq(Set.of("org-a")));
+    }
+
+    @Test
     @DisplayName("Given a command with only adminAudience, when broadcast is called, then a Notification is persisted, USER read_state rows are created for each admin, and publishToUser fires per admin — no machine-side calls")
     void admin_only_command_fans_out_to_admin_path() {
         NotificationCommand cmd = command("Approval required", NotificationCategory.MINGO)
@@ -93,9 +106,9 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService, times(1)).createForAudience(
-                argThat(notificationWith("notif-id-1", NotificationCategory.MINGO)), any(), eq(RecipientType.USER), eq(Set.of("admin-1", "admin-2")));
+                argThat(notificationWith("notif-id-1", NotificationCategory.MINGO)), any(), eq(RecipientType.USER), eq(Set.of("admin-1", "admin-2")), any());
         verify(readStateService, never()).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.MACHINE), any());
+                any(Notification.class), any(), eq(RecipientType.MACHINE), any(), any());
         verify(natsPublisher).publishToUser(eq("admin-1"), any(Notification.class), eq(NotificationCategory.MINGO));
         verify(natsPublisher).publishToUser(eq("admin-2"), any(Notification.class), eq(NotificationCategory.MINGO));
         verify(natsPublisher, never()).publishToMachine(anyString(), any(Notification.class), any(NotificationCategory.class));
@@ -144,9 +157,9 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService, times(1)).createForAudience(
-                argThat(notificationWith("notif-id-1", NotificationCategory.TICKETS)), any(), eq(RecipientType.MACHINE), eq(Set.of("m-1", "m-2")));
+                argThat(notificationWith("notif-id-1", NotificationCategory.TICKETS)), any(), eq(RecipientType.MACHINE), eq(Set.of("m-1", "m-2")), any());
         verify(readStateService, never()).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), any());
+                any(Notification.class), any(), eq(RecipientType.USER), any(), any());
         verify(natsPublisher).publishToMachine(eq("m-1"), any(Notification.class), eq(NotificationCategory.TICKETS));
         verify(natsPublisher).publishToMachine(eq("m-2"), any(Notification.class), eq(NotificationCategory.TICKETS));
         verify(natsPublisher, never()).publishToUser(anyString(), any(Notification.class), any(NotificationCategory.class));
@@ -163,9 +176,9 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService).createForAudience(
-                argThat(notificationWith("notif-id-1", NotificationCategory.TICKETS)), any(), eq(RecipientType.USER), eq(Set.of("admin-1")));
+                argThat(notificationWith("notif-id-1", NotificationCategory.TICKETS)), any(), eq(RecipientType.USER), eq(Set.of("admin-1")), any());
         verify(readStateService).createForAudience(
-                argThat(notificationWith("notif-id-1", NotificationCategory.TICKETS)), any(), eq(RecipientType.MACHINE), eq(Set.of("m-1")));
+                argThat(notificationWith("notif-id-1", NotificationCategory.TICKETS)), any(), eq(RecipientType.MACHINE), eq(Set.of("m-1")), any());
         verify(natsPublisher).publishToUser(eq("admin-1"), any(Notification.class), eq(NotificationCategory.TICKETS));
         verify(natsPublisher).publishToMachine(eq("m-1"), any(Notification.class), eq(NotificationCategory.TICKETS));
     }
@@ -183,7 +196,7 @@ class NotificationBroadcasterTest {
         assertThat(result.getId()).isEqualTo("notif-id-1");
         verify(notificationRepository).save(any(Notification.class));
         verify(readStateService).createForAudience(
-                argThat(notificationWith("notif-id-1", NotificationCategory.MINGO)), any(), eq(RecipientType.USER), eq(Set.of("admin-1")));
+                argThat(notificationWith("notif-id-1", NotificationCategory.MINGO)), any(), eq(RecipientType.USER), eq(Set.of("admin-1")), any());
         verifyNoInteractions(natsPublisher);
     }
 
@@ -229,14 +242,14 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService).createForAudience(
-                argThat(notificationWith(null, NotificationCategory.TICKETS)), any(), eq(RecipientType.USER), any());
+                argThat(notificationWith(null, NotificationCategory.TICKETS)), any(), eq(RecipientType.USER), any(), any());
     }
 
     @Test
     @DisplayName("Given createForAudience throws a non-dup-key RuntimeException, when broadcast is called, then the just-persisted Notification doc is deleted by id and the exception is re-thrown — invisible orphans are not left behind and NATS publish is skipped")
     void create_for_audience_failure_triggers_orphan_cleanup_and_skips_nats() {
         doThrow(new RuntimeException("mongo down")).when(readStateService).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), any());
+                any(Notification.class), any(), eq(RecipientType.USER), any(), any());
         NotificationCommand cmd = command("Approval", NotificationCategory.MINGO)
                 .audience(Audience.users("admin-1"))
                 .build();
@@ -372,7 +385,7 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), eq(Set.of("keeper")));
+                any(Notification.class), any(), eq(RecipientType.USER), eq(Set.of("keeper")), any());
         verify(natsPublisher, never()).publishToUser(eq("muter"), any(Notification.class), any(NotificationCategory.class));
         verify(channelDispatcher).dispatch(eq(Set.of("keeper")), any(Notification.class), any(NotificationCategory.class));
     }
@@ -389,7 +402,7 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), eq(Set.of("on")));
+                any(Notification.class), any(), eq(RecipientType.USER), eq(Set.of("on")), any());
     }
 
     @Test
@@ -404,7 +417,7 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), eq(Set.of("a1")));
+                any(Notification.class), any(), eq(RecipientType.USER), eq(Set.of("a1")), any());
     }
 
     @Test
@@ -418,7 +431,7 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService, never()).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), any());
+                any(Notification.class), any(), eq(RecipientType.USER), any(), any());
         verify(notificationRepository, never()).save(any(Notification.class));
     }
 
@@ -436,7 +449,7 @@ class NotificationBroadcasterTest {
         assertThat(result).isNull();
         verify(notificationRepository, never()).save(any(Notification.class));
         verify(readStateService, never()).createForAudience(
-                any(Notification.class), any(), any(RecipientType.class), any());
+                any(Notification.class), any(), any(RecipientType.class), any(), any());
     }
 
     @Test
@@ -451,9 +464,9 @@ class NotificationBroadcasterTest {
         broadcaster.broadcast(cmd);
 
         verify(readStateService, never()).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.USER), any());
+                any(Notification.class), any(), eq(RecipientType.USER), any(), any());
         verify(readStateService).createForAudience(
-                any(Notification.class), any(), eq(RecipientType.MACHINE), eq(Set.of("m-1")));
+                any(Notification.class), any(), eq(RecipientType.MACHINE), eq(Set.of("m-1")), any());
         verify(channelDispatcher, never()).dispatch(any(), any(Notification.class), any(NotificationCategory.class));
     }
 
