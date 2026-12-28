@@ -98,6 +98,20 @@ class PlainTextTest {
             assertThat(PlainText.sanitize("Alert: cpu < 10 and ram > 90 on srv1"))
                     .isEqualTo("Alert: cpu < 10 and ram > 90 on srv1");
             assertThat(PlainText.sanitize("cpu<10 and ram>90")).isEqualTo("cpu<10 and ram>90");
+            assertThat(PlainText.sanitize("free<min and cpu>90")).isEqualTo("free<min and cpu>90");
+        }
+
+        @Test
+        void shouldStripTagsWithAttributesOfEveryKind() {
+            assertThat(PlainText.sanitize("<a title=\"a>b\" href='c'>link</a> <input type=text disabled/> <td nowrap colspan=2>cell</td>"))
+                    .isEqualTo("link cell");
+        }
+
+        @Test
+        void shouldTakeATagWithAThousandAttributes() {
+            String manyAttributes = "<a" + " x=1".repeat(990) + "> disk full";
+
+            assertThat(PlainText.sanitize(manyAttributes)).endsWith("disk full");
         }
 
         @Test

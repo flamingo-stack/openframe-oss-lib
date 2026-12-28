@@ -10,8 +10,15 @@ public class PlainText {
     public static final String ELLIPSIS = "…";
 
     // Rule order mirrors the web client's stripNotificationMarkup(); reorder here and the two surfaces drift.
-    // A tag opens with a name, "/name", "!" or "?" right after "<", so a comparison such as "cpu < 10" stays text.
-    private static final Pattern HTML_TAG = Pattern.compile("<(?:/?[a-zA-Z]|[!?])[^>]*>");
+    // A tag is its name and then attributes only, each name=value or one of HTML's that stand alone, so a comparison such as
+    // "cpu < 10 and ram > 90" or "free<min and cpu>90" stays text. At most 30 attributes: Java matches a repeated group by
+    // recursion, and a thousand of them overflowed the stack.
+    private static final String LONE_ATTRIBUTE = "(?:allowfullscreen|async|autofocus|autoplay|checked|controls|default|defer"
+            + "|disabled|hidden|inert|ismap|loop|multiple|muted|nomodule|novalidate|nowrap|open|playsinline|readonly|required"
+            + "|reversed|selected)(?=[\\s/>])";
+    private static final String VALUED_ATTRIBUTE = "[^\\s=<>\"']+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s<>\"']+)";
+    private static final Pattern HTML_TAG = Pattern.compile("<(?:[!?][^>]*|/?[a-zA-Z][^\\s<>]*(?:\\s+(?:"
+            + VALUED_ATTRIBUTE + "|" + LONE_ATTRIBUTE + ")){0,30}\\s*/?)>");
     private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[([^\\]]*)]\\([^)]*\\)");
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[([^\\]]+)]\\([^)]*\\)");
     private static final Pattern EMPHASIS = Pattern.compile(
