@@ -6,11 +6,9 @@
 
 import {
   SECURITY_STORY_URGENCIES,
-  type SecurityStoryAnswer,
   type SecurityStoryFigure,
   type SecurityStoryImpact,
   type SecurityStoryKind,
-  type SecurityStoryMessageAudience,
   type SecurityStoryPostRole,
   type SecurityStoryTrend,
   type SecurityStoryUrgency,
@@ -50,6 +48,8 @@ export const INLINE_LINK_CLASS = 'text-ods-text-primary underline underline-offs
 /** The same link in a quiet line (a source, a study, a highlight's reference): secondary text, primary on hover. */
 export const QUIET_LINK_CLASS =
   'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
+/** The link to the site's page on how its stories are edited and checked. */
+export const HOW_WE_CHECK = 'How we check stories';
 /** The agent a story's fix runs in: its identity (name, icon) is read by this slug. */
 export const SECURITY_STORY_AGENT = 'mingo';
 /**
@@ -58,6 +58,10 @@ export const SECURITY_STORY_AGENT = 'mingo';
  */
 export function fixWithAgentLabel(agentName: string): string {
   return `Fix with OpenFrame ${agentName}`;
+}
+/** The link to how the assistant fixes a story (its address is `securityStoryAgentFixHref`), named by its identity. */
+export function seeHowAgentFixesLabel(agentName: string): string {
+  return `See how ${agentName} fixes it`;
 }
 /** The label of the email of a story's steps, wherever it is offered (the story's rail, the Fix dialog). */
 export const EMAIL_STEPS_LABEL = 'Email these steps to my IT person';
@@ -104,17 +108,6 @@ export const SECURITY_STORY_POST_ROLE_LABELS: Record<SecurityStoryPostRole, stri
   how_to_check: 'How to check',
   news: 'News',
 };
-export const SECURITY_STORY_ANSWER_LABELS: Record<SecurityStoryAnswer, string> = {
-  yes: 'Yes',
-  no: 'No',
-  not_sure: 'Not sure',
-};
-export const SECURITY_STORY_MESSAGE_AUDIENCE_LABELS: Record<SecurityStoryMessageAudience, string> = {
-  it_provider: 'To your IT provider, today',
-  staff_checking: 'To staff, while you check',
-  staff_fixed: 'To staff, once it is fixed',
-  customers: 'To customers, only if their data was taken',
-};
 
 /** The label over what a story puts at risk (the impact box's first line), on the page and in its PDF. */
 export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
@@ -122,6 +115,12 @@ export const SECURITY_STORY_AT_RISK_LABEL = 'What this puts at risk';
 /** The label over a story's fix wherever it is named (the story's action rail, the recap email). */
 export const SECURITY_STORY_FIX_LABEL = 'The fix';
 
+/** The words before who a story is for, on its cards ("For you if your company runs GeoServer"). */
+export const SECURITY_STORY_FOR_YOU_LABEL = 'For you if';
+
+/** The anchors of a story's fix on its page: what a person does, and the assistant doing the same. */
+export const SECURITY_STORY_STEPS_SECTION_ID = 'story-steps';
+export const SECURITY_STORY_AGENT_SECTION_ID = 'story-agent';
 /** The heading over it, on the page and in the PDF; the short label is the level's. */
 /** The disruption section's anchor on the story page: the cost grid's disruption tile links to it. */
 export const SECURITY_STORY_DISRUPTION_SECTION_ID = 'story-disruption';
@@ -136,7 +135,6 @@ export const SECURITY_STORY_SECTION_TITLES = {
   cost: 'What it could cost a company like yours',
   steps: 'What to do',
   software: 'The software with the problem',
-  helps: 'Free tools that help',
   itDetails: 'For your IT person',
   sources: 'Sources',
 } as const;

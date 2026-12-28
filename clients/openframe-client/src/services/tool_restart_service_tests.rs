@@ -28,6 +28,7 @@ fn fixture() -> Fixture {
         directory_manager.clone(),
         InitialConfigurationService::new(directory_manager.clone()).unwrap(),
         AgentConfigurationService::new(directory_manager.clone()).unwrap(),
+        false,
     );
     let tool_ops = ToolOps::default();
     let tool_run_manager = ToolRunManager::new(

@@ -29,7 +29,7 @@ public record AccessCatalogueView(List<Group> groups, List<Dependency> dependenc
      * @param area           the area
      * @param order          its position across all areas, from 0
      * @param levels         the levels a role may set on it, lowest first
-     * @param hiddenInEditor kept in the catalogue but not shown in the editor yet (Audit log until doc #56)
+     * @param hiddenInEditor kept in the catalogue but not shown in the editor yet (none today)
      */
     public record AreaEntry(Area area, int order, List<Level> levels, boolean hiddenInEditor) {
     }

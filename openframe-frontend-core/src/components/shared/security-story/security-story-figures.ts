@@ -6,7 +6,7 @@
 
 import type { SecurityStorySummary } from '../../../types/security-story';
 import { countOf } from '../../../utils/count-of';
-import { formatDateShort } from '../../../utils/date-formatters';
+import { formatDateShort, formatDayShort } from '../../../utils/date-formatters';
 
 /** One row of a story page's list (a piece of software, a tool): hairlines between rows. */
 export const SECURITY_STORY_ROW_CLASS =
@@ -15,6 +15,11 @@ export const SECURITY_STORY_ROW_CLASS =
 /** A stored date as the stories print it ("Jul 20, 2025"); nothing for none. */
 export function storyDate(value: string | null | undefined): string | null {
   return value ? formatDateShort(value) : null;
+}
+
+/** A story card's day: "Jul 20", and its year only when it is not `now`'s ("Jul 20, 2025"). */
+export function storyCardDate(value: string, now: Date = new Date()): string {
+  return value.startsWith(`${now.getUTCFullYear()}-`) ? formatDayShort(value) : formatDateShort(value);
 }
 
 /** "3 sources": what a story is built on, in the words a business reader uses (posts and links alike). */

@@ -15,7 +15,6 @@
  */
 
 import type { ReactNode } from 'react';
-import { useState } from 'react';
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import {
   OPENFRAME_DEV_SECTIONS,
@@ -25,7 +24,7 @@ import {
 import { StatusFilterComponent } from '../../features';
 import { PageDataSyncProvider, PageDataSyncRow } from '../../layout/page-data-sync';
 import { SectionHeading } from '../../layout/page-heading';
-import { SearchInput } from '../../ui';
+import { ListSearchBar } from '../list-search/list-search-bar';
 
 export interface DevSectionViewProps {
   /** Which section to render — drives title, search, and filter
@@ -65,30 +64,11 @@ export function DevSectionView({ sectionKey, preControls, children, showHeading 
   const currentSearch = search ? searchParams.get(search.paramKey) || '' : '';
   const currentFilterValue = filter ? searchParams.get(filter.paramKey) || filter.defaultValue : '';
 
-  // Controlled search-input state — TYPING commits to the URL only on
-  // Enter (not on every keystroke), but CLEARING commits immediately:
-  // an emptied input must not keep filtering the list (the URL param —
-  // and any linked `clearParamKeys` companion like the tickets
-  // `?ticket=` drawer param — previously survived until Enter).
-  // Lazy init from URL avoids a brief flash of stale value on first
-  // paint after URL-driven re-render (e.g. tab switch).
-  const [searchValue, setSearchValue] = useState(() => currentSearch);
-  // Re-sync when the URL changes underneath us (tab switch, back/forward,
-  // a companion param cleared elsewhere). Adjusted while rendering — React's
-  // documented prop-sync pattern — rather than from an effect, which would
-  // commit one frame with the input still showing the previous section's
-  // query before replacing it.
-  const [syncedSearch, setSyncedSearch] = useState(currentSearch);
-  if (syncedSearch !== currentSearch) {
-    setSyncedSearch(currentSearch);
-    setSearchValue(currentSearch);
-  }
-
   const handleSearchSubmit = (value: string) => {
     if (!search) return;
     const params = new URLSearchParams(searchParams.toString());
-    if (value.trim()) {
-      params.set(search.paramKey, value.trim());
+    if (value) {
+      params.set(search.paramKey, value);
     } else {
       params.delete(search.paramKey);
       // Empty commit tears down the search's linked companion params too
@@ -97,11 +77,6 @@ export function DevSectionView({ sectionKey, preControls, children, showHeading 
     }
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
-
-  const handleSearchChange = (value: string) => {
-    setSearchValue(value);
-    if (value === '' && currentSearch !== '') handleSearchSubmit('');
   };
 
   const handleFilterChange = (value: string) => {
@@ -128,13 +103,7 @@ export function DevSectionView({ sectionKey, preControls, children, showHeading 
         {(search || filter) && (
           <div className="space-y-4">
             {search && (
-              <SearchInput
-                showDropdown={false}
-                placeholder={search.placeholder}
-                value={searchValue}
-                onChange={handleSearchChange}
-                onSubmit={handleSearchSubmit}
-              />
+              <ListSearchBar placeholder={search.placeholder} search={currentSearch} onSearch={handleSearchSubmit} />
             )}
             {filter && (
               <StatusFilterComponent

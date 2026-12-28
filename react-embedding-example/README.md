@@ -88,7 +88,7 @@ The chat's corner switch picks which chat answers:
 
 | Mode | Who answers | Path |
 |---|---|---|
-| Guide | The hub's own chat, the Help Center chat | browser → `/content/api/docs/chat` → hub |
+| Guide | The hub's own chat, the Help Center chat | browser → `/content/api/chat` → hub |
 | Mingo | The OpenFrame AI agent, as production runs him | browser → `/agent/mingo/chat` → [`proxy/agent.mjs`](proxy/agent.mjs) (Anthropic) → hub `/api/mcp` |
 
 Mingo's loop is a port of the OpenFrame AI agent service (`openframe-saas-ai-agent`, openframe-saas-tenant): it reaches
@@ -122,12 +122,12 @@ All client calls use `/content/api/...`. Per-surface retargeting:
 
 | Surface | Endpoint(s) | Retargeted via |
 |---------|-------------|----------------|
-| Chat (`EmbeddableChat`) | `/content/api/docs/chat`, `/commands`, `/auth/identity`, … | `ChatRuntime` |
+| Chat (`EmbeddableChat`) | `/content/api/chat`, `/commands`, `/auth/identity`, … | `ChatRuntime` |
 | Onboarding catalog/detail | `/content/api/onboarding-guides[/:slug\|/sections]` | props-driven fetch (`content-api.ts`) |
 | Roadmap | `/content/api/roadmap`, `/roadmap/vote`, `/roadmap/:id` | `items` + `buildRefreshUrl` + `votingOptions` |
 | Delivery | `/content/api/delivery/{completed,in-progress}` | `completedApiEndpoint` / `inProgressApiEndpoint` |
 | Release detail | `/content/api/product-releases/:slug`, `/roadmap` | host-resolved `release` / `isLoading` / `error` + injected section |
-| Authors (`ArticleAuthorByline` + `RelatedContentSection authorId`) | `/content/api/related-content?authorId=…` + per-type list endpoints, `/content/api/image-proxy` (avatar) | `apiBaseUrl` prop + ambient `ChatRuntime` |
+| Authors (`ArticleAuthorByline` + `EntityList`) | `/content/api/related-content?authorId=…`, `/content/api/image-proxy` (avatar) | the page's own requests + ambient `ChatRuntime` |
 | Trust center (`TrustCenterPage`) | `/content/api/trust-center` (+ `/content/api/contact` for document requests) | `endpoint` prop (`EP.trustCenter`) + `EndpointsRuntime.contactUrl` |
 | Download (`DownloadAppsPage`) | `/content/api/downloads` | `endpoint` prop (`EP.downloads`); the store links and the install QR code are lib constants |
 | Legal | `/content/api/legal/:docType` | `apiEndpoint` |
@@ -168,7 +168,7 @@ supported path.
 ### Two documented `/api` exceptions (dev only)
 
 Two lib surfaces still hardcode bare `/api` with no override prop today:
-- the onboarding **catalog's in-view doc-search** → `/api/docs/search`
+- the onboarding **catalog's in-view search** → `/api/search`
 - the **tickets** hooks → `/api/chat/agent/{find-ticket,ticket-action,list-engagements}`
 
 `vite.config.ts` (and `proxy/server.mjs`) add a narrow fallback that forwards just those two

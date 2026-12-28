@@ -1,6 +1,6 @@
 /**
  * While an answer is written, the turn's own rows say it is working: no sources strip in a loading form under it, and
- * no second "Thinking…" indicator under the thread once the turn has drawn a row. Before the turn has drawn anything,
+ * no second indicator under the thread once the turn has drawn a row. Before the turn has drawn anything,
  * the indicator is the only sign of life and stays.
  */
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -25,8 +25,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',

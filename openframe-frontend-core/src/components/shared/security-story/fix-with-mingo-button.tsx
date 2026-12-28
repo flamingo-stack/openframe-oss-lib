@@ -18,7 +18,7 @@ import { securityStoryReaderCopy, type SecurityStoryFixHost } from './security-s
 import { MINGO } from './security-story-mingo-script';
 
 export type FixWithMingoButtonProps = SecurityStoryFixHost & {
-  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'messages'> &
+  story: Pick<SecurityStory, 'slug' | 'title' | 'url' | 'script' | 'steps' | 'providerMessage'> &
     Partial<Pick<SecurityStory, 'fixDisruption'>>;
   size?: 'default' | 'small';
   /** The button spans its container (a rail). */

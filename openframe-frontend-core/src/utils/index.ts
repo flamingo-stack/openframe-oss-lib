@@ -220,7 +220,7 @@ export {
 
 // Chat source-icons + labels (server-safe — lives here in src/utils/
 // instead of src/components/chat/utils/ so server-side hub callers like
-// doc-chat-utils can use them without tripping the 'use client' boundary)
+// the hub's chat-utils can use them without tripping the 'use client' boundary)
 export { SOURCE_ICON_NAMES, getSourceIconName, SOURCE_LABELS_BY_TABLE, getSourceLabel } from './source-icons';
 // Grouped source chips: the one rule, for the hub (server) and the chat strip (client) alike.
 export {
@@ -267,7 +267,7 @@ export {
 } from './embed-proxy-auth-storage';
 
 // Pure text/wire helpers that originated under components/chat/utils/
-// but are needed by SERVER-SIDE hub callers (doc-chat-utils,
+// but are needed by SERVER-SIDE hub callers (chat-utils,
 // hubspot-files-utils, rag-mappers). Re-exporting through utils/ keeps
 // them out of the 'use client' bundle. The chat-side re-export chain
 // stays intact for client consumers via components/chat barrel.
@@ -387,8 +387,6 @@ export {
   getContentRefLabelOrTitleCase,
   orderContentRefTypes,
   type ContentRefGroupConfig,
-  type ContentRefLayout,
-  type ContentRefGridSize,
 } from './content-ref-groups';
 export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';
@@ -496,3 +494,4 @@ export * from './fix-disruption-copy';
 export * from './security-story-copy';
 export * from './security-story-cve-copy';
 export * from './security-story-url';
+export * from './tag-filter-url';

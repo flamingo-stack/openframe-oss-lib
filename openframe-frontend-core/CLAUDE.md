@@ -16,7 +16,8 @@ It is a **built package**: `src/` compiles into `dist/` (tsup the CommonJS bundl
 - `npm run build` — full build (`tsup`, the ESM modules, the export map, the source stamp, then `tsc -p tsconfig.declarations.json`); the script sets its own 8 GB heap
 - `npm run build:fast` — build without d.ts
 - `npm run dev` — `tsup --watch`, the CommonJS bundle only: a consumer imports the ESM build, so for one run `yalc:watch`
-- `npm run yalc:watch` — rebuild + `yalc push --changed` on every change (the dev loop against consumers)
+- `npm run yalc:watch` — rebuild + `npm run yalc:push` on every change (the dev loop against consumers)
+- `npm run yalc:push` — `scripts/push-snapshot.mjs`: puts the build into the apps developed against THIS checkout, whole files swapped in place. Never run `yalc push` itself: it deletes files before it copies them (each time a dev server sees that, it keeps 14 more worker processes) and writes into apps that use another checkout of this library
 - `npm run type-check` — TypeScript type checking (strict, zero-errors policy)
 - `npm run test` / `test:run` / `test:coverage` — vitest (jsdom)
 - `npm run generate:icons <category> <icon>` — generate one icon into `icons-v2-generated/` from its raw SVG in `src/components/icons-v2/` (never hand-edit generated files). Without arguments it rewrites every icon, which buries the diff
@@ -24,7 +25,7 @@ It is a **built package**: `src/` compiles into `dist/` (tsup the CommonJS bundl
 - `npm run lint` — ESLint, fast pass (no type information), cached. This is the one to run on your own changes.
 - `npm run lint:fix` — the same with autofix
 - `npm run lint:types` — the type-aware pass (floating promises, the `no-unsafe-*` family). Needs an 8 GB heap and a full TypeScript program, so it is a separate stage — run it before pushing, not while iterating. It is deliberately NOT cached: results depend on other files, so a per-file cache entry goes stale when a different module changes
-- `npm run lint:cycles` — circular-import check. Slow (12-15 minutes), so deliberately NOT in `verify` or any hook. The Flamingo review runs it when the review includes the change's own tests and checks; run it by hand only when a change adds a dependency between folders or touches a barrel and that stage was skipped. Not cached either: a cycle is a property of the graph, not of one file. It was reporting zero findings until 2026-08-25 because its config spread the cycles layer standalone instead of over `...base`, in which shape the rule silently finds nothing — see the note at the top of `eslint.cycles.mjs`
+- `npm run lint:cycles` — circular-import check over the whole package, in seconds (`scripts/check-import-cycles.mjs`). It fails on a loop of up to four files; `-- --all` also lists the longer ones that run through the barrels. The Flamingo review runs it with the change's own checks
 - `npm run lint:config-smoke` — not ESLint: a node script that imports every `eslint-config/` entry point, asserts it is a non-empty config array and prints how many objects it holds. Run it after an edit to `eslint-config/**`. It does not load `eslint.config.mjs` or `eslint.types.mjs`: after an edit there, run the lint itself
 - `npm run format` / `format:fix` — Prettier (Biome was removed on 2026-08-24)
 - `npm run verify` — every gate, cheapest-first so it fails fast: config-smoke → lint → type-check → types → the full test suite (`lint:cycles` is not in it). This is the "am I done?" command; run it before handing off a diff.
@@ -38,10 +39,8 @@ meant for the inner loop, and the only ESLint script worth running by hand while
 each keystroke or each file just interrupts you without telling you anything new; finish the
 change you are making, then lint it.
 
-**Don't run the slow passes while iterating.** `lint:cycles` walks the whole import graph and
-`lint:types` builds a full TypeScript program with an 8 GB heap. Neither is an inner-loop tool:
-`lint:types` belongs in `verify` before you hand off a diff, and `lint:cycles` is for a change to how
-modules import each other.
+**Don't run the slow pass while iterating.** `lint:types` builds a full TypeScript program with an
+8 GB heap: it belongs in `verify` before you hand off a diff.
 
 | When | Command |
 |---|---|
@@ -50,7 +49,7 @@ modules import each other.
 | the file you touched | `npx vitest run <path>` |
 | after an edit to `eslint-config/**` | `npm run lint:config-smoke` |
 | before handing off a diff | `npm run verify` |
-| after adding a dependency between folders or changing a barrel, when the review will not run it | `npm run lint:cycles` |
+| after adding a dependency between folders or changing a barrel | `npm run lint:cycles` |
 
 **`lint` + `tsc` passing does NOT mean the code is sound.** The type-aware pass is where the
 real defects live, because `any` flowing through code *compiles perfectly* — that is the entire
@@ -65,9 +64,9 @@ iterate. Point it at the paths you touched instead — `npx eslint <paths> --con
 
 **Two cache facts worth knowing:** the ESLint cache is keyed on a hash of the config, so editing
 `eslint-config/**` or `eslint.*.mjs` invalidates it wholesale and the next `lint` re-checks
-everything. And only `lint` caches — `lint:types` and `lint:cycles` pass `--no-cache` on purpose,
-because their results depend on *other* files (types cross module boundaries; a cycle is a property
-of the graph), so a per-file cache entry is stale the moment a different file changes.
+everything. And only `lint` caches — `lint:types` passes `--no-cache` on purpose, because its results
+depend on *other* files (types cross module boundaries), so a per-file cache entry is stale the
+moment a different file changes.
 
 ### Suppressing a lint finding is not allowed
 
@@ -139,14 +138,16 @@ package, so **edit the rules only here**:
 
 @src/ODS_TOKEN_RULES.md
 
-### 3. Links and pictures are the boxed primitives, never raw tags
+### 3. Links, pictures and forms are the library's primitives, never raw tags
 
 A link is `Link` from `src/embed-shims/next-link`, a picture is `Image` from `src/embed-shims/next-image`.
 Never write a raw `<a>` or `<img>` in a component: the boxed ones are the host's router link and image
 optimizer where a host registered them, and a plain anchor or image everywhere else, so one component is
 right in every host.
 
-- Lint enforces both: `flamingo/no-raw-anchor` and `@next/next/no-img-element`. The only exemptions are the
+- A form is `Form` from `src/components/ui/form`: it opts out of HubSpot's collected-forms script, which otherwise
+  reads every form on a page. Give it `noValidate` when the form words its own errors.
+- Lint enforces all three: `flamingo/no-raw-anchor`, `@next/next/no-img-element` and `flamingo/no-raw-form`. The only exemptions are the
   named blocks in `eslint.config.mjs` (the primitives' own fallbacks, a `blob:` preview).
 - The boxed `Image` is also where a picture gets its address and its credential (`useAuthedImage`,
   `src/hooks/use-authed-image-src.ts`, over `useAuthedAsset`). The host's `EmbedAuthAdapter.resolveAssetUrl` moves a
@@ -259,7 +260,14 @@ import { appStyleSources } from '@flamingo-stack/openframe-frontend-core/style-s
 
 export default {
   presets: [designSystemConfig],
-  content: appStyleSources({ root: __dirname, appDir: 'src/app' }),
+  // A getter: every CSS worker of a build loads this file, and only the one that uses the list should walk the imports.
+  get content() {
+    return appStyleSources({ root: __dirname, appDir: 'src/app' })
+  },
+  // Tools that load this config assign their own list (Prettier's Tailwind plugin): a getter alone refuses it.
+  set content(files) {
+    Object.defineProperty(this, 'content', { value: files, writable: true, enumerable: true })
+  },
 }
 ```
 
@@ -394,7 +402,7 @@ The rules, with their ids and exemptions, are the header of `src/loading-standar
 
 ## Development Workflow
 
-- **Consumers only see built output** — after every change run `npm run build && yalc push` (or keep `npm run yalc:watch` running). Editing `src/` alone does nothing for linked apps. The styles and the Tailwind preset ship as source: they need the `yalc push`, not the build.
+- **Consumers only see built output** — after every change run `npm run build && npm run yalc:push` (or keep `npm run yalc:watch` running). Editing `src/` alone does nothing for linked apps. The styles and the Tailwind preset ship as source: they need the push, not the build.
 - The consumer must be yalc-linked first (`npm run core:link` in `openframe-oss-frontend/apps/web`); apps periodically get de-yalc'd back to a pinned release — check the consumer's `package.json` before assuming a push reaches it.
 - Type-check before shipping (`npm run type-check`, zero errors).
 - Test across all platforms before releasing a breaking change — this package has many consumers and no semver discipline (0.0.x).

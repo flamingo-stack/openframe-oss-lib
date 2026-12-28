@@ -8,12 +8,7 @@ import type {
   OpenFrameAttachmentProfile,
   OpenFrameMessageAttachment,
 } from '../../../chat-protocol/attachment-profiles';
-import type {
-  ChatMessage,
-  ChatMessageMetadata,
-  ChatPart,
-  OpenFrameTicketFilesReceipt,
-} from '../../../chat-protocol/chat-message';
+import type { ChatMessage, ChatPart, OpenFrameTicketFilesReceipt } from '../../../chat-protocol/chat-message';
 import type { SlashCommandSection } from '../../../chat-protocol/slash-command-sections';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
@@ -161,10 +156,9 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   actions?: ChatMessageActions;
   /** The approval tiers drawn while pending (`approvalDisplaysInline`). `undefined` draws every tier. */
   displayApprovalTypes?: readonly string[];
-  /** The stages of the turn (`metadata.progress`), drawn as one-line rows above its parts. */
-  progress?: ChatMessageMetadata['progress'];
-  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. */
-  interrupted?: boolean;
+  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. `ran` and
+   *  `unknown` are `metadata.interruptedApproval`. */
+  interrupted?: boolean | 'ran' | 'unknown';
   /**
    * Entity-context items attached to this (user) message. When present the
    * bubble renders a read-only chip strip beneath its text (Figma node
@@ -262,8 +256,8 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   /** The message `isTyping` is about, when the transport names it: a card's answer continues the card's message, which a
    *  newer answer may have followed. Unset or null, the last message. */
   writingMessageId?: string | null;
-  /** The line shown beside the pending-turn loader: what the turn is doing right
-   *  now ("Searching 28 sources"). Omitted, the loader cycles its generic phrases. */
+  /** The line shown beside the pending-turn loader: what the turn is doing right now, when the host knows. Omitted, it is
+   *  the turn's own newest stage ("Reading 12 results from Design Docs"), and before the first one the dots alone. */
   typingMessage?: string;
   smoothScroll?: boolean;
   autoScroll?: boolean;
@@ -435,7 +429,7 @@ export interface SlashCommandSummary {
 }
 
 export interface SlashCommandsProp {
-  /** Server-side fetch — typically wraps `GET /api/docs/commands`. The hub
+  /** Server-side fetch — typically wraps `GET /api/chat/commands`. The hub
    *  provides this; the OSS-lib has no knowledge of hub route paths. The
    *  chat source is resolved server-side from the calling deployment, so
    *  this callback does NOT take a `source` parameter — passing one would

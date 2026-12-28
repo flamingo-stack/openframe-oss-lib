@@ -14,6 +14,7 @@ export type PlatformName =
   | 'people-hub'
   | 'coding-hub'
   | 'security-hub'
+  | 'investment-hub'
   | 'openframe'
   | 'company-hub'
   | 'mlg';

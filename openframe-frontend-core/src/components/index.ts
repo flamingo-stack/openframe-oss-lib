@@ -51,6 +51,7 @@ export * from './persistent-pagination';
 export * from './pricing-display';
 export * from './agent-identity';
 export * from './agent-mark';
+export * from './mingo-link';
 export * from './page-topic-label';
 export * from './results-count';
 export * from './selection-source-badge';
@@ -79,10 +80,11 @@ export * from './chat';
 // Onboarding components
 export * from './shared/onboarding';
 
-// Doc-search bar — unified RAG-search dropdown used by the data-room
+// Search bar: the one search dropdown used by the data-room
 // sidebar AND the onboarding-guide catalog. Pure presentation; hosts
-// own the `useDocSearch` hook and pass results in as props.
-export * from './shared/doc-search';
+// own the `useRecordSearch` hook and pass results in as props.
+export * from './shared/record-search';
+export * from './shared/list-search';
 
 // Product Release components
 export * from './shared/product-release';
@@ -117,6 +119,7 @@ export {
 // children) — the one implementation behind /authors/[slug] and embedded
 // author pages.
 export { AuthorDetailView, type AuthorDetailViewProps } from './authors/author-detail-view';
+export { EntityList, type EntityListProps } from './entity-list/entity-list';
 
 // Priority UI components that exist in main components directory
 // Note: These are re-exported from ./ui already, no need to duplicate

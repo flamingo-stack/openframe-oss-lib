@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyChunkToMessages, createWireState } from '../../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../../chat-protocol/apply-chunk-to-messages';
 import type { ChatMessage, ChatToolPart } from '../../../../chat-protocol/chat-message';
 import { APPROVAL_CANCELLED, isToolPart } from '../../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../../chat-protocol/message-decoder';
@@ -8,7 +9,6 @@ import {
   approvalBatchViewOf,
   failedBeforeRunning,
   holdsApprovalThatRan,
-  progressExecutionDataOf,
   toolExecutionDataOf,
 } from '../tool-part-display';
 
@@ -554,22 +554,5 @@ describe('holdsApprovalThatRan', () => {
     );
     expect(holdsApprovalThatRan([part({ state: 'output-available', output: 1 })])).toBe(false);
     expect(holdsApprovalThatRan([{ type: 'text', text: 'Hello' }])).toBe(false);
-  });
-});
-
-describe('progressExecutionDataOf', () => {
-  it('is the one-line row: running, then done or failed', () => {
-    const row = { id: 't:reading', stage: 'reading', count: 2 } as const;
-    expect(progressExecutionDataOf({ ...row, state: 'running' })).toMatchObject({
-      type: 'EXECUTING_TOOL',
-      toolTitle: 'Reading 2 results',
-      integratedToolType: 'OPENFRAME',
-      toolExecutionRequestId: 't:reading',
-    });
-    expect(progressExecutionDataOf({ ...row, state: 'done' })).toMatchObject({ type: 'EXECUTED_TOOL', success: true });
-    expect(progressExecutionDataOf({ ...row, state: 'failed' })).toMatchObject({
-      type: 'EXECUTED_TOOL',
-      success: false,
-    });
   });
 });

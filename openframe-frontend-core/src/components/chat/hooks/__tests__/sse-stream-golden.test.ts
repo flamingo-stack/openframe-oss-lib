@@ -6,7 +6,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, act } from '@testing-library/react';
+import { render, renderHook, act, screen } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NO_CHAT_WIRE, readChatWire } from '../../../../chat-protocol/__fixtures__/hub-contracts';
@@ -19,9 +19,17 @@ import {
   textOfParts,
   type ChatMessage,
 } from '../../../../chat-protocol/chat-message';
-import { encodeUiChunk, encodeUiDone, STREAM_CLOSE_GRACE_MS, type UiChunk } from '../../../../chat-protocol/ui-chunks';
+import {
+  CHAT_INTERRUPTED_NOTICE,
+  CHAT_INTERRUPTED_AFTER_RUN_NOTICE,
+  encodeUiChunk,
+  encodeUiDone,
+  STREAM_CLOSE_GRACE_MS,
+  type UiChunk,
+} from '../../../../chat-protocol/ui-chunks';
 import { ChatRuntimeContext, type ChatRuntime } from '../../../../contexts/chat-runtime-context';
-import { APPROVAL_REFUSED } from '../../engine/use-stream-turns';
+import { ChatMessageList } from '../../chat-message-list';
+import { APPROVAL_REFUSED, APPROVAL_OUTCOME_UNKNOWN } from '../../engine/use-stream-turns';
 import { approvalBatchViewOf } from '../../utils/tool-part-display';
 import { useSseChatAdapter } from '../use-sse-chat-adapter';
 
@@ -48,8 +56,8 @@ const SOURCE = 'goldensrc';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -162,6 +170,113 @@ function mockFetchResponses(responses: Array<Array<string | Uint8Array> | { stat
   return requests;
 }
 
+describe('an approval a playbook run asks for after a later question', () => {
+  /** The hub's plan: one card per answer, the run named inside it. */
+  const plan = (answerId: string, first: string, second: string): UiChunk => ({
+    type: 'data-playbook-steps',
+    id: `${answerId}:playbook`,
+    data: {
+      ref: 'close',
+      title: 'Close the ticket',
+      runId: 'run-1',
+      playbookId: 'p',
+      version: 1,
+      steps: [
+        { text: 'Ask why', state: first as 'done' },
+        { text: 'Close it', state: second as 'todo' },
+      ],
+    },
+  });
+  const CARD: UiChunk[] = [
+    { type: 'tool-input-available', toolCallId: 'c1', toolName: 'close', input: {}, dynamic: true, title: 'Close' },
+    { type: 'tool-approval-request', approvalId: 'c1', toolCallId: 'c1' },
+  ];
+  const says = (id: string, text: string): UiChunk[] => [
+    { type: 'text-start', id },
+    { type: 'text-delta', id, delta: text },
+    { type: 'text-end', id },
+  ];
+  const FINISH: UiChunk = { type: 'finish', finishReason: 'stop' };
+
+  async function approveContinuedRun() {
+    const { result } = renderAdapter();
+    const send = (text: string) =>
+      act(async () => {
+        await result.current.sendMessage(text);
+      });
+    await send('/close');
+    await send('It is solved');
+    await act(async () => {
+      await result.current.actions.approve?.('c1');
+    });
+    return result;
+  }
+
+  it.each([true, false])(
+    'does not ask to repeat an approved action after a disconnect (received=%s)',
+    async received => {
+      let now = 1_700_000_000_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+      mockFetchResponses([
+        onUiWire([{ type: 'start', messageId: 'a1' }, plan('a1', 'waiting', 'todo'), ...says('t1', 'Why?'), FINISH]),
+        onUiWire([{ type: 'start', messageId: 'a2' }, plan('a2', 'done', 'doing'), ...CARD, FINISH]),
+        [
+          encodeUiChunk({ type: 'start' }),
+          ...(received ? [encodeUiChunk({ type: 'tool-output-available', toolCallId: 'c1', output: {} })] : []),
+        ],
+      ]);
+      const result = await approveContinuedRun();
+
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          disconnect() {}
+          unobserve() {}
+        },
+      );
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          observe() {}
+          disconnect() {}
+          unobserve() {}
+        },
+      );
+      render(createElement(ChatMessageList, { messages: result.current.messages, assistantType: 'mingo' }));
+      expect(screen.queryByText(CHAT_INTERRUPTED_NOTICE)).toBeNull();
+      expect(
+        screen.getByText(received ? CHAT_INTERRUPTED_AFTER_RUN_NOTICE : APPROVAL_OUTCOME_UNKNOWN, { selector: 'p' }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ['in the answer that asked for it', says('t2', 'Closing it now.'), 'Closing it now.\n\nTicket closed.'],
+    ['in an answer of its own when that one said nothing else', [], 'Ticket closed.'],
+  ])('is answered under that question: %s', async (_where, words, answerText) => {
+    let now = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+    mockFetchResponses([
+      onUiWire([{ type: 'start', messageId: 'a1' }, plan('a1', 'waiting', 'todo'), ...says('t1', 'Why?'), FINISH]),
+      onUiWire([{ type: 'start', messageId: 'a2' }, plan('a2', 'done', 'doing'), ...words, ...CARD, FINISH]),
+      onUiWire([
+        { type: 'start' },
+        { type: 'tool-output-available', toolCallId: 'c1', output: {} },
+        ...says('t3', 'Ticket closed.'),
+        FINISH,
+      ]),
+    ]);
+    const result = await approveContinuedRun();
+
+    const { messages } = result.current;
+    expect(messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(messages[1].parts.map(({ type }) => type)).toEqual(['data-playbook-steps', 'text', 'dynamic-tool']);
+    expect(messages[1].parts[2]).toMatchObject({ state: 'output-available' });
+    expect(messages[3].parts.flatMap(part => (part.type === 'text' ? [part.text] : [])).join('')).toBe(answerText);
+  });
+});
+
 describe('a live message shows the sources of the stream that drew it', () => {
   let turnNumber = 0;
   const turn = (name: string | null, text: string, extra: UiChunk[] = []) => {
@@ -271,7 +386,7 @@ describe.skipIf(!WIRE)('the standard wire', () => {
     });
 
     const [first, second] = requests;
-    expect(first.url).toBe('/api/docs/chat');
+    expect(first.url).toBe('/api/chat');
     expect(first.body.id).toEqual(expect.stringMatching(/^chat-/));
     expect(Object.keys(first.body).sort()).toEqual(['id', 'messages']);
     expect(first.body.messages).toEqual([
@@ -339,7 +454,7 @@ describe.skipIf(!WIRE)('the approval round trip', () => {
     });
 
     const [, approval] = requests;
-    expect(approval.url).toBe('/api/docs/chat');
+    expect(approval.url).toBe('/api/chat');
     expect(approval.body).toEqual(APPROVAL_REQUEST_BODY);
 
     expect(result.current.messages).toHaveLength(countBefore);

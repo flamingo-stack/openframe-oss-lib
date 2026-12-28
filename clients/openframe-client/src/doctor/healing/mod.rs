@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use tracing::{info, warn};
 
-use super::{CheckResult, Remediation};
+use super::{Finding, Remediation};
 
 /// Outcome of a single healing action.
 #[derive(Debug)]
@@ -28,7 +28,7 @@ pub struct HealResult {
 }
 
 /// Remediations flagged in `results`, deduplicated in first-seen order.
-pub fn pending(results: &[CheckResult]) -> Vec<Remediation> {
+pub fn pending(results: &[Finding]) -> Vec<Remediation> {
     let mut remediations = Vec::new();
     for result in results {
         if let Some(remediation) = result.remediation {
@@ -41,7 +41,7 @@ pub fn pending(results: &[CheckResult]) -> Vec<Remediation> {
 }
 
 /// Runs every remediation flagged in `results`; each action verifies its own fix.
-pub async fn heal(results: &[CheckResult]) -> Vec<HealResult> {
+pub async fn heal(results: &[Finding]) -> Vec<HealResult> {
     let mut heals = Vec::new();
     for remediation in pending(results) {
         heals.push(heal_one(remediation).await);
@@ -109,6 +109,21 @@ pub(super) fn leftover_installers(secured: &Path) -> Vec<PathBuf> {
 #[cfg(not(windows))]
 pub(super) fn leftover_installers(_secured: &Path) -> Vec<PathBuf> {
     Vec::new()
+}
+
+/// A runtime installer staged in `secured`, or one of the .NET installer's logs: the install can outlive the agent that started it.
+#[cfg(windows)]
+pub(crate) fn is_runtime_install_file(secured: &Path, path: &Path) -> bool {
+    let log = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            name.to_ascii_lowercase()
+                .starts_with(dotnet48_installer::LOG_STEM)
+        });
+    log || [Remediation::InstallWebview2, Remediation::InstallDotnet48]
+        .into_iter()
+        .any(|remediation| download::is_staged(path, secured, installer_prefix(remediation)))
 }
 
 #[cfg(windows)]

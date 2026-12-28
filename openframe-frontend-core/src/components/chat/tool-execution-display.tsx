@@ -1,33 +1,26 @@
 'use client';
 
-import { forwardRef, useMemo, useState } from 'react';
+import { forwardRef, useMemo } from 'react';
 
 import { cn } from '../../utils/cn';
-import { CheckCircleIcon, DotsLoaderIcon, XmarkCircleIcon } from '../icons-v2-generated';
 import type { ToolType } from '../platform';
 import { ToolIcon } from '../tool-icon';
-import { Button } from '../ui/button';
 import { StatusLine, type StatusLineTone } from '../ui/status-line';
-import { CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
+import { ACTIVITY_DETAIL_CLASS, ActivityRow, type ActivityState } from './activity-row';
 import { type ChatToolCallView, useChatHostExtensions } from './chat-host-extensions';
-import { ExpandChevron } from './expand-chevron';
-import { useCollapsible } from './hooks/use-collapsible';
-import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows, isPolicyEscalated } from './policy-review';
+import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows } from './policy-review';
 import { ArgRow, ResultBlock } from './tool-call-blocks';
 import type { ToolExecutionDisplayProps } from './types';
-import { COMMAND_BODY_ARG_KEYS } from './utils/tool-call-helpers';
+import { COMMAND_BODY_ARG_KEYS, toolCallLineOf } from './utils/tool-call-helpers';
 
 const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
 
 const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProps>(
   ({ className, message, assistantType, variant = 'admin', ...props }, ref) => {
-    const [expanded, setExpanded] = useState(false);
-    const { innerRef, containerStyle } = useCollapsible({ expanded });
     const isClient = assistantType === 'fae';
     // Render audience (consumer-declared, NOT `assistantType`). The end-client
-    // Fae app (`'client'`) gets a static, non-expandable row — just the
-    // explanation + status; the command/args/result are admin-only detail the
-    // end user doesn't need. Every admin surface keeps the expandable accordion.
+    // Fae app (`'client'`) gets a line that never opens: the explanation and its
+    // status; the command, its arguments and its output are the admin's.
     const isClientView = variant === 'client';
 
     const isExecuting = message.type === 'EXECUTING_TOOL';
@@ -56,7 +49,15 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
     const hasHostDetails = hostDetails !== undefined && hostDetails !== null && hostDetails !== false;
     const previewText =
       (hostView && hostToolCall?.summary?.(hostView)) ||
-      (variant === 'client' ? message.toolExplanation?.trim() : message.toolTitle?.trim());
+      // An older backend, or a run whose words never came: what ran, never a blank line. The end client sees no command.
+      (isClientView
+        ? message.toolExplanation?.trim() || message.toolTitle?.trim() || 'Working on your request'
+        : toolCallLineOf({
+            title: message.toolTitle,
+            explanation: message.toolExplanation,
+            args: message.parameters,
+            name: message.toolFunction,
+          }));
 
     const hostDraws = hostView !== undefined;
     const argEntries = useMemo<Array<[string, unknown]>>(() => {
@@ -79,157 +80,55 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
     const review = message.policyReview;
     const reviewRows = hasPolicyReviewRows(review);
 
-    // A remote (MCP) read-only tool deliberately publishes NO parameters and NO
-    // result — the backend hides both, and sends a human title instead. There is
-    // therefore nothing behind the chevron, and offering one is a promise the
-    // row cannot keep: the reader expands it and gets an empty box. Render the
-    // title as a status line instead, the same static shape the client view uses.
-    //
-    // Keyed on the absent `integratedToolType`, which is what marks a tool as
-    // remote rather than one of ours — and guarded on there being a title to
-    // show, so a title-less row keeps the old behaviour rather than collapsing
-    // to a blank line.
-    const isConciseRemoteRead =
-      !message.integratedToolType &&
-      !!previewText &&
-      !hasHostDetails &&
-      argEntries.length === 0 &&
-      !hasResult &&
-      !reviewRows &&
-      !isPolicyEscalated(review);
-    const isStaticRow = isClientView || isConciseRemoteRead;
-    const hasBody = hasHostDetails || argEntries.length > 0 || reviewRows || hasResult || isExecuting;
-    // A run with no arguments and no result has nothing behind a chevron either:
-    // its header stays, with no chevron and no click target, so the row never
-    // opens onto an empty box. (A run still executing has a body: its live
-    // "Result:" placeholder.)
-    const isExpanded = expanded && hasBody;
-
-    const renderStatusIcon = () => {
-      if (isExecuting) return <DotsLoaderIcon size={16} className="text-ods-text-secondary" />;
-      if (isExecuted && message.success === true) return <CheckCircleIcon className="h-4 w-4 text-ods-success" />;
-      if (isExecuted && message.success === false) return <XmarkCircleIcon className="h-4 w-4 text-ods-error" />;
-      return null;
-    };
-
     // The static row's status line. The run's own wording (`statusLabel`) wins;
     // without one it says what the row's icon says.
     const statusTone: StatusLineTone = isExecuting ? 'working' : message.success === false ? 'error' : 'success';
-    const statusLabel =
-      message.statusLabel?.trim() || (isExecuting ? 'Working on it' : message.success === false ? 'Failed' : 'Done');
+    const ownWords = message.statusLabel?.trim();
+    const statusLabel = ownWords || (isExecuting ? 'Working on it' : message.success === false ? 'Failed' : 'Done');
 
-    const headerContent = (
-      <>
-        {/* Grey `currentColor` mark: the wrapper gives it the secondary colour, as ToolBadge does. */}
-        {!isClient && (
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center text-ods-text-secondary">
-            <ToolIcon toolType={integratedToolType} size={16} />
-          </div>
-        )}
+    if (isClientView) {
+      return (
         <div
-          className={cn(
-            'min-w-0 flex-1 text-h6',
-            isClientView
-              ? 'whitespace-pre-wrap break-words text-ods-text-primary'
-              : isExpanded
-                ? 'whitespace-pre-wrap break-all text-ods-text-primary'
-                : 'line-clamp-2 max-h-10 break-all text-ods-text-secondary',
-          )}
+          ref={ref}
+          className={cn('grid w-full min-w-0 grid-cols-1 gap-[var(--spacing-system-xxs)]', className)}
+          {...props}
         >
-          {previewText}
+          <span className="min-w-0 whitespace-pre-wrap break-words text-ods-text-primary text-h4">{previewText}</span>
+          <StatusLine tone={statusTone} label={statusLabel} />
         </div>
-        <div className="flex h-5 w-5 shrink-0 items-center justify-center">{renderStatusIcon()}</div>
-        {!isStaticRow && hasBody && (
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center">
-            <ExpandChevron expanded={isExpanded} />
-          </div>
-        )}
-      </>
-    );
+      );
+    }
 
+    // A remote read-only tool publishes no arguments and no result on purpose: its row is a line with nothing to open.
+    const hasDetail = hasHostDetails || argEntries.length > 0 || reviewRows || hasResult;
+    const state: ActivityState = isExecuting ? 'running' : message.success === false ? 'failed' : 'done';
     return (
-      <div
-        ref={ref}
-        className={cn(
-          // The command running block keeps its bordered box in both chats
-          // (Figma 1972-6109). CLIENT (Fae) only drops the tool icon below.
-          'flex w-full flex-col overflow-hidden',
-          CHAT_BLOCK_FRAME_CLASS,
-          className,
-        )}
-        {...props}
-      >
-        {isStaticRow ? (
-          // Static, non-expandable row — no chevron, no body. Two cases reach
-          // here: the Fae end-user view (command/args/result are admin-only
-          // detail) and a remote read-only tool (there IS no detail).
-          // It reads as a card: what was done, then one status line under it.
-          <div className="flex w-full flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-sf)] text-left">
-            <span className="min-w-0 whitespace-pre-wrap break-words text-ods-text-primary text-h4">{previewText}</span>
-            <StatusLine tone={statusTone} label={statusLabel} />
-          </div>
-        ) : (
-          <>
-            {hasBody ? (
-              // Square: the frame clips the corners, so the hover keeps the frame's own rounding at the top
-              // and meets the open body flat at the bottom.
-              <Button
-                variant="row"
-                type="button"
-                aria-expanded={expanded}
-                onClick={() => setExpanded(prev => !prev)}
-                className="rounded-none"
-              >
-                {headerContent}
-              </Button>
-            ) : (
-              <div className="flex w-full items-start gap-[var(--spacing-system-xs)] p-[var(--spacing-system-s)] text-left">
-                {headerContent}
-              </div>
-            )}
-
-            <div className="w-full" style={containerStyle}>
-              <div ref={innerRef}>
-                {hasBody && (
-                  <div className="flex w-full flex-col items-start gap-0 border-t border-ods-border p-[var(--spacing-system-sf)] text-h6">
-                    {hasHostDetails && <div className="w-full">{hostDetails}</div>}
-                    {argEntries.map(([key, value]) => (
-                      <ArgRow key={key} argKey={key} value={value} />
-                    ))}
-                    {reviewRows && (
-                      <PolicyReviewRows
-                        review={review}
-                        className={
-                          argEntries.length > 0 || hasHostDetails ? 'mt-[var(--spacing-system-xsf)]' : undefined
-                        }
-                      />
-                    )}
-                    {hasResult && (
-                      <ResultBlock
-                        result={message.result}
-                        className={argEntries.length > 0 || reviewRows ? 'mt-[var(--spacing-system-xsf)]' : undefined}
-                      />
-                    )}
-                    {isExecuting && (
-                      <div
-                        className={cn(
-                          'flex w-full flex-col items-start gap-[var(--spacing-system-xxs)]',
-                          (argEntries.length > 0 || reviewRows || hasHostDetails) && 'mt-[var(--spacing-system-xsf)]',
-                        )}
-                      >
-                        <span className="text-ods-text-secondary">Result:</span>
-                        <DotsLoaderIcon size={16} className="text-ods-text-secondary" />
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+      <div ref={ref} className={cn('w-full min-w-0', className)} {...props}>
+        <ActivityRow
+          state={state}
+          label={ownWords ? `${previewText} · ${ownWords}` : previewText}
+          // The mark is the grey `currentColor` cut: it takes the row's own colour.
+          icon={isClient ? undefined : <ToolIcon toolType={integratedToolType} size={16} />}
+          startedAt={message.startedAt}
+          endedAt={message.endedAt}
+        >
+          {hasDetail && (
+            <div className={cn(ACTIVITY_DETAIL_CLASS, 'grid grid-cols-1 gap-[var(--spacing-system-xsf)]')}>
+              {hasHostDetails && <div className="w-full">{hostDetails}</div>}
+              {argEntries.length > 0 && (
+                <div className="min-w-0">
+                  {argEntries.map(([key, value]) => (
+                    <ArgRow key={key} argKey={key} value={value} />
+                  ))}
+                </div>
+              )}
+              {reviewRows && <PolicyReviewRows review={review} />}
+              {hasResult && <ResultBlock result={message.result} />}
             </div>
-
-            {/* A run Mingo escalated (approved, then run) keeps saying so, outside the collapsible part. */}
-            <PolicyEscalationAlert review={review} className="border-t border-ods-border" />
-          </>
-        )}
+          )}
+        </ActivityRow>
+        {/* A run Mingo escalated (approved, then run) keeps saying so, without the row being opened. */}
+        <PolicyEscalationAlert review={review} className="rounded-md" />
       </div>
     );
   },

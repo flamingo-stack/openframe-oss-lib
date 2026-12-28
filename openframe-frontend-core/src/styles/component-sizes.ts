@@ -39,8 +39,8 @@ export const MEDIA_ASPECT = {
 
 /**
  * An avatar's box (a person's photo or an organisation's logo): ONE scale, read by `SquareAvatar`, by every avatar
- * drawn by hand and by every skeleton that stands in for one. `byline` and `profile` are the article byline's and the
- * profile header's.
+ * drawn by hand and by every skeleton that stands in for one. `byline`, `portrait` and `profile` are the article byline's,
+ * the author page's and the profile header's.
  */
 export const AVATAR_SIZE = {
   xs: 'h-6 w-6',
@@ -49,6 +49,7 @@ export const AVATAR_SIZE = {
   lg: 'h-12 w-12',
   byline: 'h-14 w-14',
   xl: 'h-16 w-16',
+  portrait: 'h-[4.5rem] w-[4.5rem]',
   profile: 'h-24 w-24',
 } as const;
 
@@ -60,6 +61,7 @@ export const AVATAR_SIZE_PX = {
   lg: 48,
   byline: 56,
   xl: 64,
+  portrait: 72,
   profile: 96,
 } as const satisfies Record<keyof typeof AVATAR_SIZE, number>;
 
@@ -82,9 +84,11 @@ export const DOT_SIZE = {
 
 /**
  * A square tile that holds an icon, a logo, a QR code or a thumbnail. `entity`: an entity's logo beside its name;
- * `touch`: a tap target (44px on a phone, 48px from `md`); `qr`: a scannable code.
+ * `touch`: a tap target (44px on a phone, 48px from `md`); `qr`: a scannable code; `xs`: a glyph's
+ * bordered tile in a line of text (28px).
  */
 export const TILE_SIZE = {
+  xs: 'size-7',
   sm: 'size-8',
   md: 'size-9',
   lg: 'size-10',

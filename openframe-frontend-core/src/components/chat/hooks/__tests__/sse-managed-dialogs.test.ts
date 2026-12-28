@@ -28,11 +28,13 @@ import { useSseChatAdapter } from '../use-sse-chat-adapter';
 
 const SOURCE = 'managedsrc';
 const CONVERSATION_KEY = `mingo-chat-${SOURCE}.conversation`;
-const CONVERSATIONS_URL = '/api/docs/chat/conversations';
+const CONVERSATIONS_URL = '/api/chat/conversations';
+/** One conversation's messages: `<conversations>/<id>/messages`. */
+const messagesIdOf = (url: string) => /^\/api\/chat\/conversations\/([^/?]+)\/messages$/.exec(url)?.[1] ?? null;
 
 const baseEndpoints: ChatRuntime['endpoints'] = {
-  chatStreamUrl: '/api/docs/chat',
-  commandsUrl: '/api/docs/commands',
+  chatStreamUrl: '/api/chat',
+  commandsUrl: '/api/chat/commands',
   buildListUrl: () => null,
   attachmentUploadUrl: '/api/storage/generate-upload-url',
   attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -111,12 +113,10 @@ function mockFetch(options: { list?: () => unknown; streams?: string[][] }) {
     calls.push({ url: u, init: init ?? {} });
     const json = (body: unknown, status = 200) =>
       Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) } as unknown as Response);
+    const messagesOf = messagesIdOf(u);
+    if (messagesOf !== null) return json(historyFor(messagesOf));
     if (u.startsWith(CONVERSATIONS_URL + '/')) return json({ data: { id: 'x' } });
     if (u.startsWith(CONVERSATIONS_URL)) return json(options.list ? options.list() : listPayload([]));
-    if (u.includes('/history')) {
-      const id = new URL(u, 'http://x').searchParams.get('conversationId') ?? '';
-      return json(historyFor(id));
-    }
     if (u.includes('/commands')) return json({ commands: [] });
     const streams = options.streams ?? [];
     const chunks = streams[Math.min(streamCall, streams.length - 1)] ?? [];
@@ -126,7 +126,9 @@ function mockFetch(options: { list?: () => unknown; streams?: string[][] }) {
   vi.stubGlobal('fetch', fetchMock);
   return { fetchMock, calls };
 }
-const urlsOf = (calls: Call[], prefix: string) => calls.filter(c => c.url.startsWith(prefix)).map(c => c.url);
+const urlsOf = (calls: Call[], prefix: string) =>
+  calls.filter(c => c.url.startsWith(prefix) && messagesIdOf(c.url) === null).map(c => c.url);
+const messagesUrlsOf = (calls: Call[]) => calls.filter(c => messagesIdOf(c.url) !== null).map(c => c.url);
 
 describe('useSseChatAdapter — managed conversation list', () => {
   beforeEach(() => {
@@ -148,7 +150,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
     expect(result.current.dialogCapabilities).toBeDefined();
     expect(result.current.activeDialogId).toBe('a');
     expect(urlsOf(calls, CONVERSATIONS_URL)).toEqual([`${CONVERSATIONS_URL}?status=active&limit=20`]);
-    expect(urlsOf(calls, '/api/docs/chat/history')).toEqual(['/api/docs/chat/history?conversationId=a']);
+    expect(messagesUrlsOf(calls)).toEqual(['/api/chat/conversations/a/messages']);
     expect(result.current.dialogCapabilities).toMatchObject({ canRename: true, canArchive: true, searchQuery: '' });
     expect(result.current.dialogCapabilities?.fetchArchivedDialogs).toBeTypeOf('function');
     expect(result.current.dialogCapabilities?.unarchiveDialog).toBeTypeOf('function');
@@ -165,14 +167,11 @@ describe('useSseChatAdapter — managed conversation list', () => {
     expect(JSON.parse(window.localStorage.getItem(CONVERSATION_KEY) ?? '{}')).toEqual({ conversationId: 'b' });
     await waitFor(() => expect(result.current.messages.map(m => textOfParts(m.parts))).toEqual(['q for b', 'a for b']));
     expect(result.current.isMessagesLoading).toBe(false);
-    expect(urlsOf(calls, '/api/docs/chat/history')).toEqual([
-      '/api/docs/chat/history?conversationId=a',
-      '/api/docs/chat/history?conversationId=b',
-    ]);
+    expect(messagesUrlsOf(calls)).toEqual(['/api/chat/conversations/a/messages', '/api/chat/conversations/b/messages']);
 
     // Idempotent on the active id — no extra fetch.
     act(() => result.current.selectDialog('b'));
-    expect(urlsOf(calls, '/api/docs/chat/history').length).toBe(2);
+    expect(messagesUrlsOf(calls).length).toBe(2);
   });
 
   it('clearMessages drops to draft state (null id, storage cleared)', async () => {
@@ -202,7 +201,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
       await result.current.sendMessage('first question');
     });
     expect(result.current.activeDialogId).toBe('conv-new');
-    expect(urlsOf(calls, '/api/docs/chat/history')).toEqual([]);
+    expect(messagesUrlsOf(calls)).toEqual([]);
     await waitFor(() => expect(listed).toBe(2));
     expect(result.current.dialogs.map(d => d.id)).toEqual(['conv-new']);
     // The streamed turn is the thread — nothing was prepended by hydration.
@@ -220,7 +219,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
       await result.current.sendMessage('thanks');
     });
     const bodies = calls
-      .filter(call => call.url === '/api/docs/chat')
+      .filter(call => call.url === '/api/chat')
       .map(call => JSON.parse(String(call.init.body)) as { playbook?: unknown });
     expect(bodies.map(body => body.playbook)).toEqual([playbook, undefined]);
     expect(textOfParts(result.current.messages[0].parts)).toBe('/release-email v1.9.0');
@@ -243,7 +242,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
     await send('Clean it', chip);
     view.unmount();
     const bodies = calls
-      .filter(call => call.url === '/api/docs/chat')
+      .filter(call => call.url === '/api/chat')
       .map(call => (JSON.parse(String(call.init.body)) as { playbook?: unknown }).playbook);
     expect(bodies).toEqual([
       { ref: '/opensec', page: 'record://security_story/s1' },
@@ -270,7 +269,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
     }
 
     const bodies = calls
-      .filter(call => call.url === '/api/docs/chat')
+      .filter(call => call.url === '/api/chat')
       .map(call => JSON.parse(String(call.init.body)) as { id: string; playbook?: unknown });
     expect(bodies.map(body => body.playbook)).toEqual([playbook, playbook]);
     expect(bodies.map(body => body.id)).not.toContain('a');
@@ -287,7 +286,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
     });
     expect(result.current.activeDialogId).toBeNull();
     expect(result.current.messages).toEqual([]);
-    expect(urlsOf(calls, '/api/docs/chat').filter(url => url === '/api/docs/chat')).toEqual([]);
+    expect(urlsOf(calls, '/api/chat').filter(url => url === '/api/chat')).toEqual([]);
   });
 
   it('rename / archive / restore hit the PATCH wire; archiving the open chat drops to draft', async () => {
@@ -311,7 +310,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
       await result.current.dialogCapabilities?.unarchiveDialog?.('a');
     });
 
-    const patches = calls.filter(c => c.url.startsWith(CONVERSATIONS_URL + '/'));
+    const patches = calls.filter(c => c.url.startsWith(CONVERSATIONS_URL + '/') && messagesIdOf(c.url) === null);
     const parseBody = (c: Call): unknown => JSON.parse(String(c.init.body));
     expect(patches.map(c => [c.url, c.init.method, parseBody(c)])).toEqual([
       [`${CONVERSATIONS_URL}/b`, 'PATCH', { title: 'Renamed B' }],
@@ -362,7 +361,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
       const json = (body: unknown) =>
         Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response);
       // Owned, just has no rows yet — the id must SURVIVE.
-      if (u.includes('/history')) return json({ conversationId: 'empty-but-mine', messages: [], found: true });
+      if (u.includes('/messages')) return json({ conversationId: 'empty-but-mine', messages: [], found: true });
       if (u.startsWith(CONVERSATIONS_URL)) return json(listPayload([]));
       return json({ commands: [] });
     });
@@ -381,7 +380,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
       const json = (body: unknown) =>
         Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as unknown as Response);
       // `found: false` = the server does not recognize this id for us.
-      if (u.includes('/history')) return json({ conversationId: 'gone', messages: [], found: false });
+      if (u.includes('/messages')) return json({ conversationId: 'gone', messages: [], found: false });
       if (u.startsWith(CONVERSATIONS_URL)) return json(listPayload([]));
       return json({ commands: [] });
     });

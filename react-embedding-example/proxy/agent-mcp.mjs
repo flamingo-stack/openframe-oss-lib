@@ -7,9 +7,9 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 /** Tools the assistant never sees (`HubMcpToolPolicy`): the hub's own answering loop, approvals, card hydration. */
 const HIDDEN_TOOLS = new Set(['ask_guide', 'confirm_proposal', 'get_entity_cards'])
 /** Tools that must be read-only, or the hub's catalog is refused (`HubMcpToolPolicy`). */
-const REQUIRED_READ_ONLY = ['search_docs', 'retrieve_docs']
+const REQUIRED_READ_ONLY = ['search_records', 'fetch_records']
 /** Results given the hub's answer rules (`HubMcpServerClient.CONTENT_TOOLS`). */
-const CONTENT_TOOLS = new Set(['search_docs', 'retrieve_docs'])
+const CONTENT_TOOLS = new Set(['search_records', 'fetch_records'])
 const ANSWER_RULES_URI = 'hub://answer-rules'
 const ANSWER_RULES_FIELD = '_openframeAnswerRules'
 
@@ -73,7 +73,7 @@ export function resultText(result) {
 }
 
 /**
- * What the model reads of a hub result (`HubMcpServerClient.toModelResponse`): `search_docs` loses its discovery
+ * What the model reads of a hub result (`HubMcpServerClient.toModelResponse`): `search_records` loses its discovery
  * previews (`HubMcpSearchResponseMapper`), and the docs tools carry the hub's answer rules
  * (`HubMcpAnswerRulesReminder`).
  */
@@ -87,7 +87,7 @@ export function modelResponse(toolName, result, rules) {
     return text
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return text
-  if (toolName === 'search_docs' && Array.isArray(body.results)) {
+  if (toolName === 'search_records' && Array.isArray(body.results)) {
     body.results = body.results.map((r) => {
       if (!r || typeof r !== 'object') return r
       const { preview: _preview, ...rest } = r
