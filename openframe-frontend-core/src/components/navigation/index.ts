@@ -26,6 +26,8 @@ export type { SiteNavLinkRenderer } from './site-nav-link';
 export { SlidingSidebar } from './sliding-sidebar';
 export type { SlidingSidebarProps } from './sliding-sidebar';
 
+export { SideMenu } from './side-menu';
+export type { SideMenuAction, SideMenuProps } from './side-menu';
 export { StickySectionNav, useSectionNavigation } from './sticky-section-nav';
 export type { StickyNavSection } from './sticky-section-nav';
 // THE page's sticky section bar (tabs under the site header) and the anchor offsets that go with it.

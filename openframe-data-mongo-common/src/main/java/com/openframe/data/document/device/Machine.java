@@ -139,4 +139,8 @@ public class Machine implements TenantScoped {
     public boolean hasRecoveryKeyStored() {
         return diskEncryption != null && diskEncryption.isRecoveryKeyStored();
     }
+
+    public boolean isBitLockerReportedOff() {
+        return diskEncryption != null && Boolean.FALSE.equals(diskEncryption.getBitLockerOn());
+    }
 }
