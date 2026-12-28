@@ -24,6 +24,7 @@ import org.mockito.quality.Strictness;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -67,7 +69,9 @@ class TicketLifecycleServiceWriteInterceptorTest {
                 ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper, ticketResolverStamp, historyService,
                 List.of(listener), apiAudit);
         service.setWriteInterceptor(interceptor);
-        when(apiAudit.transitionTicket(any(), any())).thenAnswer(call -> call.<Supplier<Ticket>>getArgument(1).get());
+        when(apiAudit.transitionTicket(any(), any())).thenAnswer(call ->
+                call.<Function<ApiAudit.TicketTransition, Ticket>>getArgument(1)
+                        .apply(mock(ApiAudit.TicketTransition.class)));
         for (TicketStatusDefinition status : List.of(techRequired, resolved, archived)) {
             when(statusRepository.findById(status.getId())).thenReturn(Optional.of(status));
             when(statusRepository.findByKind(status.getKind())).thenReturn(Optional.of(status));
