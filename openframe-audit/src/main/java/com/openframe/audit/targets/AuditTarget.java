@@ -58,6 +58,10 @@ public record AuditTarget<T>(AuditTargetType type,
         return deviceId.apply(documentType.cast(document));
     }
 
+    Object shownOf(String field, Object document) {
+        return shownFields.get(field).apply(documentType.cast(document));
+    }
+
     public String tenantIdOf(Object document) {
         return tenantId.apply(documentType.cast(document));
     }

@@ -272,7 +272,10 @@ public class ApiAudit {
      */
     public <T> T lookUp(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
                         Supplier<T> lookup) {
-        return lookup.get();
+        AuditCall auditCall = AuditCall.of(action, targetType, targetId, details)
+                .withCompare(false)
+                .withStoreIf(_ -> false);
+        return auditedMethodRunner.run(auditCall, lookup::get);
     }
 
     public void recordScheduleRemovals(LifecycleChange change) {

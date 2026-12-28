@@ -32,7 +32,16 @@ public class AuditTargetRepository {
         Optional<T> document = target.container() == null
                 ? Optional.ofNullable(mongoTemplate.findOne(primaryQuery(target.idField(), id), target.documentType()))
                 : findElement(target.container(), target.idField(), id);
-        return document.map(found -> new LoadedTarget(target, found, ticketOf(target, found)));
+        return document
+                .filter(found -> !belongsToAnotherTenant(target, found))
+                .map(found -> new LoadedTarget(target, found, ticketOf(target, found)));
+    }
+
+    // The id comes from the caller, and not every document is limited to the tenant by the template it is read with.
+    private <T> boolean belongsToAnotherTenant(AuditTarget<T> target, T document) {
+        String servedTenantId = tenantResolver.isolatedTenantId();
+        String tenantId = target.tenantId().apply(document);
+        return servedTenantId != null && tenantId != null && !servedTenantId.equals(tenantId);
     }
 
     private <T> LoadedTarget ticketOf(AuditTarget<T> target, T document) {

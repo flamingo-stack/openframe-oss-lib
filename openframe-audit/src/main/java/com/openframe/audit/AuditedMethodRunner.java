@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.CollectionUtils;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,6 +53,8 @@ public class AuditedMethodRunner {
     private static final String HIDDEN = "[hidden]";
     private static final String INSIDE = ".";
     static final String CREATE_SUFFIX = ".create";
+    /** Stores the failures of the audited calls inside {@link #runOrRecover} once it is known they were not recovered. */
+    private static final ThreadLocal<List<Runnable>> HELD_FAILURES = new ThreadLocal<>();
     private static final String READ_RECORDED = "openframe.audit.read";
 
     private final AuditTargetRegistry targets;
@@ -125,10 +128,28 @@ public class AuditedMethodRunner {
      * returns nothing, the failure is stored and thrown on.
      */
     public <R> R runOrRecover(Supplier<R> work, Function<RuntimeException, Optional<R>> recovery) {
+        List<Runnable> heldFailures = new ArrayList<>();
+        boolean recovered = false;
+        try {
+            return runHoldingFailures(heldFailures, work);
+        } catch (RuntimeException failure) {
+            Optional<R> result = recovery.apply(failure);
+            recovered = result.isPresent();
+            return result.orElseThrow(() -> failure);
+        } finally {
+            if (!recovered) {
+                heldFailures.forEach(Runnable::run);
+            }
+        }
+    }
+
+    private static <R> R runHoldingFailures(List<Runnable> heldFailures, Supplier<R> work) {
+        List<Runnable> outer = HELD_FAILURES.get();
+        HELD_FAILURES.set(heldFailures);
         try {
             return work.get();
-        } catch (RuntimeException failure) {
-            return recovery.apply(failure).orElseThrow(() -> failure);
+        } finally {
+            HELD_FAILURES.set(outer);
         }
     }
 
@@ -187,11 +208,14 @@ public class AuditedMethodRunner {
             Supplier<AuditEntry> failureEntry = () -> entry(auditCall, targetIdBeforeCall,
                     firstNonNull(after, before), before, changes, detailsOf(auditCall, null), null, failed)
                     .id(eventId).build();
-            boolean stored = failed != null
-                    && storeFailure(auditCall, failed, failure, systemJobKey, failureContext, failureEntry);
-            if (stored) {
-                RecordedFailures.add(failure);
-            }
+            Runnable store = () -> {
+                if (failed != null
+                        && storeFailure(auditCall, failed, failure, systemJobKey, failureContext, failureEntry)) {
+                    RecordedFailures.add(failure);
+                }
+            };
+            Optional.ofNullable(HELD_FAILURES.get())
+                    .ifPresentOrElse(held -> held.add(store), store);
             throw failure;
         } finally {
             hasChildren = writer.stopTrackingChildrenOf(eventId);
@@ -277,13 +301,13 @@ public class AuditedMethodRunner {
 
     private Map<String, AuditChange> changesBetween(AuditCall auditCall, boolean compares, LoadedTarget before,
                                                     LoadedTarget after) {
-        return compares && before != null && after != null
-                ? tryGet("changes", auditCall, () -> changesOf(before, after)) : null;
+        boolean comparable = after != null && (before != null || after.target().createdByFirstSave());
+        return compares && comparable ? tryGet("changes", auditCall, () -> changesOf(before, after)) : null;
     }
 
     private Map<String, AuditChange> changesOf(LoadedTarget before, LoadedTarget after) {
         AuditTarget<?> target = after.target();
-        Document beforeFields = documentConverter.toDocument(before.document());
+        Document beforeFields = before == null ? new Document() : documentConverter.toDocument(before.document());
         Document afterFields = documentConverter.toDocument(after.document());
         Set<String> fields = new TreeSet<>(beforeFields.keySet());
         fields.addAll(afterFields.keySet());
@@ -293,9 +317,18 @@ public class AuditedMethodRunner {
                         && !target.ignoredFields().contains(field))
                 .filter(field -> !sameValue(beforeFields.get(field), afterFields.get(field)))
                 .collect(Collectors.toMap(Function.identity(),
-                        field -> changeOf(target, field, beforeFields.get(field), afterFields.get(field)),
+                        field -> target.shownFields().containsKey(field)
+                                ? shownChangeOf(field, beforeFields.get(field) == null ? null : before,
+                                        afterFields.get(field) == null ? null : after)
+                                : changeOf(target, field, beforeFields.get(field), afterFields.get(field)),
                         (first, _) -> first,
                         LinkedHashMap::new));
+    }
+
+    private static AuditChange shownChangeOf(String field, LoadedTarget before, LoadedTarget after) {
+        Object shownBefore = before == null ? null : before.shown(field);
+        Object shownAfter = after == null ? null : after.shown(field);
+        return sameValue(shownBefore, shownAfter) ? MASKED_CHANGE : new AuditChange(shownBefore, shownAfter);
     }
 
     private static AuditChange changeOf(AuditTarget<?> target, String field, Object before, Object after) {

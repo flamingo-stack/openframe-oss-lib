@@ -12,6 +12,10 @@ public record LoadedTarget(AuditTarget<?> target, Object document, LoadedTarget 
         return target.nameOf(document);
     }
 
+    public Object shown(String field) {
+        return target.shownOf(field, document);
+    }
+
     public String organizationId() {
         return ownOrTicket(target.organizationIdOf(document), LoadedTarget::organizationId);
     }
