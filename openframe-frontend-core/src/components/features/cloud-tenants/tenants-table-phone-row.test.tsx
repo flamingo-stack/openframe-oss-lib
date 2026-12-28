@@ -97,7 +97,7 @@ function shownOnPhone(element: Element): boolean {
   return true;
 }
 
-const FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast());
+const FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast('cloud-tenants'));
 const FIRST_TENANT = FIXTURE.rows[0].name;
 
 const MULTI_CUSTOMER_ROW: MultiCustomerTenantRow = {

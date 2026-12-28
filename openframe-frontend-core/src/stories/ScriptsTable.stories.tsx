@@ -12,7 +12,7 @@ import ScriptsScreen from '../components/product-demo/screens/scripts';
 import { ActionsMenuDropdown } from '../components/ui/actions-menu';
 import { DataTable } from '../components/ui/data-table';
 
-const FIXTURE = buildScriptsFixture(resolveProductDemoCast());
+const FIXTURE = buildScriptsFixture(resolveProductDemoCast('scripts'));
 
 const LIBRARY: ScriptTableRow[] = [
   {

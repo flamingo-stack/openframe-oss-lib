@@ -49,7 +49,7 @@ function phoneCell(cell: Element): { floor: number; width: number | null } {
   return result;
 }
 
-const FIXTURE = buildScriptsFixture(resolveProductDemoCast());
+const FIXTURE = buildScriptsFixture(resolveProductDemoCast('scripts'));
 const FIRST_RUN = FIXTURE.executions[0];
 
 /** The device cell and the status cell of the card row that holds the first run's device. */

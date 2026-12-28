@@ -1,46 +1,49 @@
-/**
- * The cast every product-screen fixture draws from, so the screens of one page
- * tell one story. The people are the hub's demo personas (invented names); the
- * organizations and devices are invented too.
- */
-export const DEMO_ORGANIZATIONS = {
-  acme: { id: 'org-acme', name: 'Acme Logistics', initials: 'AL', domain: 'acmelogistics.example' },
-  northbridge: { id: 'org-northbridge', name: 'Northbridge Legal', initials: 'NL', domain: 'northbridgelegal.example' },
-  harbor: { id: 'org-harbor', name: 'Harbor Dental', initials: 'HD', domain: 'harbordental.example' },
-} as const;
+/** The product screens' places: which customers, people and devices each one shows. Who fills them is the cast (`../cast`). */
 
-/**
- * `slug` is the persona's slug at the host (the key its portrait arrives by,
- * see `ProductDemoCastProvider`; the host's own technician is `tech`); `role` decides how the product draws the
- * person: a technician works in the product, an end user is the customer's
- * employee on the other end.
- */
-export const DEMO_PEOPLE = {
-  jen: { id: 'user-jen', slug: 'jen', name: 'Jen Park', initials: 'JP', role: 'end_user' },
-  leo: { id: 'user-leo', slug: 'leo', name: 'Leo Martin', initials: 'LM', role: 'end_user' },
-  maya: { id: 'user-maya', slug: 'maya', name: 'Maya Lopez', initials: 'ML', role: 'end_user' },
-  priya: { id: 'user-priya', slug: 'priya', name: 'Priya Shah', initials: 'PS', role: 'end_user' },
-  sam: { id: 'user-sam', slug: 'sam', name: 'Sam Okafor', initials: 'SO', role: 'end_user' },
-  dana: { id: 'user-dana', slug: 'tech', name: 'Dana Reyes', initials: 'DR', role: 'technician' },
-  alex: { id: 'user-alex', slug: 'alex-reed', name: 'Alex Reed', initials: 'AR', role: 'technician' },
-  roman: { id: 'user-roman', slug: 'roman-smith', name: 'Roman Smith', initials: 'RS', role: 'technician' },
-  sara: { id: 'user-sara', slug: 'sara-kim', name: 'Sara Kim', initials: 'SK', role: 'technician' },
-} as const;
+/** A customer's place on a screen: six customers, then the two companies whose technicians do the work. */
+export type DemoCustomerSeat = 0 | 1 | 2 | 3 | 4 | 5;
+export type DemoTechnicianSeat = 0 | 1;
+export const DEMO_CUSTOMER_SEATS = 6;
+/** Companies a screen needs: its customers, and two more for the technicians (nobody works for a customer they look after). */
+export const DEMO_COMPANIES_PER_SCREEN = DEMO_CUSTOMER_SEATS + 2;
 
-export type DemoPersonKey = keyof typeof DEMO_PEOPLE;
-export type DemoOrganizationKey = keyof typeof DEMO_ORGANIZATIONS;
+type DemoOs = 'WINDOWS' | 'MAC_OS' | 'LINUX';
 
+interface DemoDevicePlace {
+  customer: DemoCustomerSeat;
+  os: DemoOs;
+  /** The part of its name that says whose it is or where it stands: one of `places`, or the first name of who uses it. */
+  places?: readonly string[];
+  /** The part that says which one: one of these. */
+  models: readonly string[];
+}
+
+const WINDOWS_LAPTOPS = ['T14', 'XPS', 'X1', 'SURFACE', 'THINKPAD'];
+
+/** The devices of the screens. `laptop<n>` and `mac3` are named after the person who uses them, at customer `n`. */
 export const DEMO_DEVICES = {
-  frontDesk: { id: 'device-frontdesk', hostname: 'FRONTDESK-LT02', os: 'WINDOWS', organization: 'harbor' },
-  mayaAir: { id: 'device-maya', hostname: 'MAYA-MBA', os: 'MAC_OS', organization: 'northbridge' },
-  samT14: { id: 'device-sam', hostname: 'SAM-T14', os: 'WINDOWS', organization: 'northbridge' },
-  reception: { id: 'device-reception', hostname: 'RECEPTION-01', os: 'WINDOWS', organization: 'acme' },
-  leoThinkPad: { id: 'device-leo', hostname: 'LEO-THINKPAD', os: 'WINDOWS', organization: 'harbor' },
-  buildServer: { id: 'device-build', hostname: 'BUILD-SRV-01', os: 'LINUX', organization: 'acme' },
-  jenSurface: { id: 'device-jen', hostname: 'JEN-SURFACE', os: 'WINDOWS', organization: 'acme' },
-  priyaXps: { id: 'device-priya', hostname: 'PRIYA-XPS', os: 'WINDOWS', organization: 'northbridge' },
-  warehouse: { id: 'device-warehouse', hostname: 'WAREHOUSE-PC03', os: 'WINDOWS', organization: 'acme' },
-} as const;
+  frontDesk: { customer: 2, os: 'WINDOWS', places: ['FRONTDESK'], models: ['LT01', 'LT02', 'LT03', 'LT04'] },
+  reception: { customer: 0, os: 'WINDOWS', places: ['RECEPTION'], models: ['01', '02', '03'] },
+  office: {
+    customer: 5,
+    os: 'WINDOWS',
+    places: ['OFFICE', 'BACKOFFICE', 'MEETING', 'WORKROOM'],
+    models: ['PC01', 'PC02', 'PC03', 'PC04'],
+  },
+  server: {
+    customer: 5,
+    os: 'LINUX',
+    places: ['BUILD', 'FILE', 'APP', 'DB'],
+    models: ['SRV-01', 'SRV-02', 'SRV-03'],
+  },
+  laptop0: { customer: 0, os: 'WINDOWS', models: WINDOWS_LAPTOPS },
+  laptop1: { customer: 1, os: 'WINDOWS', models: WINDOWS_LAPTOPS },
+  laptop2: { customer: 2, os: 'WINDOWS', models: WINDOWS_LAPTOPS },
+  mac3: { customer: 3, os: 'MAC_OS', models: ['MBA', 'MBP'] },
+  laptop4: { customer: 4, os: 'WINDOWS', models: WINDOWS_LAPTOPS },
+} as const satisfies Record<string, DemoDevicePlace>;
+
+export type DemoDeviceKey = keyof typeof DEMO_DEVICES;
 
 /**
  * The fleet the Devices screen lists, in its order: each device with its kind, whether it is online now and how long
@@ -48,19 +51,26 @@ export const DEMO_DEVICES = {
  * its rows from it, so the two always draw the same number of rows.
  */
 export const DEMO_FLEET = [
-  { device: DEMO_DEVICES.frontDesk, type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 2 },
-  { device: DEMO_DEVICES.reception, type: 'desktop', connectivity: 'OFFLINE', lastSeenMinutesAgo: 190 },
-  { device: DEMO_DEVICES.mayaAir, type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 1 },
-  { device: DEMO_DEVICES.buildServer, type: 'server', connectivity: 'ONLINE', lastSeenMinutesAgo: 1 },
-  { device: DEMO_DEVICES.leoThinkPad, type: 'laptop', connectivity: 'OFFLINE', lastSeenMinutesAgo: 64 },
-  { device: DEMO_DEVICES.samT14, type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 3 },
-  { device: DEMO_DEVICES.jenSurface, type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 6 },
-  { device: DEMO_DEVICES.priyaXps, type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 2 },
-] as const;
+  { device: 'frontDesk', type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 2 },
+  { device: 'reception', type: 'desktop', connectivity: 'OFFLINE', lastSeenMinutesAgo: 190 },
+  { device: 'mac3', type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 1 },
+  { device: 'server', type: 'server', connectivity: 'ONLINE', lastSeenMinutesAgo: 1 },
+  { device: 'laptop2', type: 'laptop', connectivity: 'OFFLINE', lastSeenMinutesAgo: 64 },
+  { device: 'laptop1', type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 3 },
+  { device: 'laptop0', type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 6 },
+  { device: 'laptop4', type: 'laptop', connectivity: 'ONLINE', lastSeenMinutesAgo: 2 },
+] as const satisfies readonly {
+  device: DemoDeviceKey;
+  type: 'laptop' | 'desktop' | 'server';
+  connectivity: 'ONLINE' | 'OFFLINE';
+  lastSeenMinutesAgo: number;
+}[];
 
 /** The OS the Devices screen's search answers, and how many fleet devices run it (the rows the search shows). */
 export const DEMO_FLEET_SEARCH_OS = 'WINDOWS';
-export const DEMO_FLEET_SEARCH_ROWS = DEMO_FLEET.filter(entry => entry.device.os === DEMO_FLEET_SEARCH_OS).length;
+export const DEMO_FLEET_SEARCH_ROWS = DEMO_FLEET.filter(
+  entry => DEMO_DEVICES[entry.device].os === DEMO_FLEET_SEARCH_OS,
+).length;
 
 /**
  * A fixed "now" for relative times, so a screen reads the same on every render

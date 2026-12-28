@@ -8,7 +8,8 @@ import {
   type LogsTableViewProps,
   type UiLogEntry,
 } from '../components/features/logs';
-import { LOGS_FIXTURE_ENTRIES, LOGS_FIXTURE_FACETS } from '../components/product-demo/fixtures/logs';
+import { resolveProductDemoCast } from '../components/product-demo/cast';
+import { buildLogsFixture } from '../components/product-demo/fixtures/logs';
 import LogsScreen from '../components/product-demo/screens/logs';
 import { cn } from '../utils/cn';
 
@@ -39,13 +40,14 @@ export const Compact: Story = {
   ),
 };
 
+const LOGS = buildLogsFixture(resolveProductDemoCast('logs'));
 const noop = () => {};
 const logHref = () => '#';
 const gridCopyAction = () => <LogCopyIconButton grid />;
 
 /** The fixture's logs, repeated to a page worth scrolling, the first with an id and a message too long for its cell. */
 const GRID_LOGS: UiLogEntry[] = Array.from({ length: 5 }, (_, page) =>
-  LOGS_FIXTURE_ENTRIES.map((log, index) => ({
+  LOGS.entries.map((log, index) => ({
     ...log,
     id: `${log.id}-${page}`,
     ...(page === 0 && index === 0
@@ -69,7 +71,7 @@ function GridLogs(props: Partial<LogsTableViewProps>) {
   return (
     <LogsTableView
       logs={logs}
-      facets={LOGS_FIXTURE_FACETS}
+      facets={LOGS.facets}
       filters={filters}
       onFilterChange={setFilters}
       dateFilter={{

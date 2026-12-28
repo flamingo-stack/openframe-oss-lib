@@ -30,7 +30,7 @@ import {
   scriptShellLabel,
 } from '../scripts';
 
-const fixture = buildScriptsFixture(resolveProductDemoCast());
+const fixture = buildScriptsFixture(resolveProductDemoCast('scripts'));
 const { scripts: loadScriptsScreen } = PRODUCT_SCREEN_LOADERS;
 
 const LIBRARY: ScriptTableRow[] = [

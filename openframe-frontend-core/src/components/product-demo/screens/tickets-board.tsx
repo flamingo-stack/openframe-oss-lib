@@ -23,7 +23,7 @@ const COMPACT_LANE = 'ACTIVE';
 
 /** The product's ticket board; the narrow rendering shows the lane that carries the story. */
 export default function TicketsBoardScreen({ compact = false }: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('tickets-board');
   const board = useMemo(() => buildTicketsBoardFixture(cast), [cast]);
   const columns = compact ? board.filter(column => column.id === COMPACT_LANE) : board;
   return (

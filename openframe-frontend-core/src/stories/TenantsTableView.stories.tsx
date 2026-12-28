@@ -5,7 +5,7 @@ import { buildCloudTenantsFixture } from '../components/product-demo/fixtures/cl
 import CloudTenantsScreen from '../components/product-demo/screens/cloud-tenants';
 
 /** The product page's tenants, over its default cast. */
-const CLOUD_TENANTS_FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast());
+const CLOUD_TENANTS_FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast('cloud-tenants'));
 
 const meta: Meta<typeof TenantsTableView> = {
   title: 'Features/TenantsTableView',

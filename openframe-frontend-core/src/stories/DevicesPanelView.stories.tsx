@@ -10,7 +10,7 @@ import {
 import { resolveProductDemoCast } from '../components/product-demo/cast';
 import { buildDevicesFixture } from '../components/product-demo/fixtures/devices';
 
-const DEVICES_FIXTURE = buildDevicesFixture(resolveProductDemoCast());
+const DEVICES_FIXTURE = buildDevicesFixture(resolveProductDemoCast('devices'));
 
 const meta: Meta<typeof DevicesPanelView<DeviceRow>> = {
   title: 'Features/DevicesPanelView',
