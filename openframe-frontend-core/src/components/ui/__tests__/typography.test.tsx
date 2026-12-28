@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { P } from '../typography';
 
-/** Each bar's line is one line-height tall. */
-const barsIn = (html: string) => html.split('h-[1lh]').length - 1;
+/** Each bar is this share of its line's height. */
+const barsIn = (html: string) => html.split('h-[0.7lh]').length - 1;
 
 describe('P', () => {
   it('draws as many bars as the text usually takes, and never the text, while it is read', () => {
