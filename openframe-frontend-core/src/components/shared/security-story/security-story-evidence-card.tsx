@@ -17,10 +17,6 @@ import type { SecurityStoryEvidence } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { normalizeDomain } from '../../../utils/generic-domain-utils';
 import { INLINE_LINK_CLASS, SECURITY_STORY_POST_ROLE_LABELS } from '../../../utils/security-story-copy';
-import {
-  CONTENT_CARD_FRAME_CLASS,
-  CONTENT_CARD_SKELETON_FRAME_CLASS,
-} from '../../chat/entity-cards/content-card-frame';
 import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -32,8 +28,9 @@ import {
   type SecurityStoryEvidenceStory,
 } from './security-story-evidence-story-link';
 import { storyDate } from './security-story-figures';
+import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
-const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-sf)] p-[var(--spacing-system-mf)]';
+const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]';
 const HEAD_CLASS = 'flex items-center gap-[var(--spacing-system-sf)]';
 const TEXT_CLASS = 'min-w-0 whitespace-pre-line break-words text-ods-text-primary text-h6';
 const MUTED_CLASS = cn(typographyClass('h6', 'secondary'), 'truncate');
@@ -112,11 +109,7 @@ export function SecurityStoryEvidenceCard({
 }: SecurityStoryEvidenceCardProps) {
   if (useLoadingScope() || loading || !item) {
     return (
-      <div
-        data-loading-item
-        className={cn(CONTENT_CARD_SKELETON_FRAME_CLASS, 'bg-ods-card', className)}
-        aria-hidden="true"
-      >
+      <div data-loading-item className={cn(SECURITY_STORY_FACT_CARD_CLASS, className)} aria-hidden="true">
         <div className={FRAME_CLASS}>
           <div className={HEAD_CLASS}>
             <SquareAvatar variant="round" size="md" loading />
@@ -143,7 +136,7 @@ export function SecurityStoryEvidenceCard({
       id={id}
       tabIndex={id ? -1 : undefined}
       data-loading-item
-      className={cn(CONTENT_CARD_FRAME_CLASS, 'bg-ods-card', className)}
+      className={cn(SECURITY_STORY_FACT_CARD_CLASS, className)}
     >
       <div className={FRAME_CLASS}>
         <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'group/head')}>

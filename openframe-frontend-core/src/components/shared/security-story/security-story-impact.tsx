@@ -14,13 +14,13 @@ import {
   SECURITY_STORY_IMPACT_LABELS,
   securityStoryMoneyFigure,
 } from '../../../utils/security-story-copy';
-import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { FilterPill } from '../../ui/filter-pill';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P, Span } from '../../ui/typography';
 import { SecurityStoryFigureTile } from './security-story-figure-tile';
 import { SecurityStoryImpactTile } from './security-story-impact-tile';
+import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
 /** The figure tiles every story's cost grid draws, in order. */
 const IMPACT_TILE_LABELS = [
@@ -36,14 +36,17 @@ const IMPACT_TILE_LABELS = [
 export const IMPACT_GRID_CLASS =
   'grid grid-cols-1 gap-[var(--spacing-system-mf)] content-md:grid-cols-3 content-lg:grid-flow-col content-lg:auto-cols-fr content-lg:grid-cols-none';
 /**
- * The story page's own tiles: its article is a column beside the fix card, never wide enough for four in a row, so three
- * a row, and two when there are four.
+ * The story page's own tiles: its article is a column beside the fix card, so they fill its rows and leave no empty place:
+ * three a row, two when there are two or four, and one on the whole row.
  */
-const STORY_GRID_CLASS = cn(
-  IMPACT_GRID_CLASS,
-  'content-lg:auto-cols-auto content-lg:grid-flow-row content-lg:grid-cols-3',
-);
-const FOUR_TILES_CLASS = 'content-md:grid-cols-2 content-lg:grid-cols-2';
+const STORY_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-mf)]';
+const STORY_COLUMNS_CLASS: Partial<Record<number, string>> = {
+  2: 'content-md:grid-cols-2',
+  3: 'content-md:grid-cols-3',
+  4: 'content-md:grid-cols-2',
+};
+/** Money, time and disruption: what most stories carry (a law tile is the exception). */
+const SKELETON_TILES = 3;
 /** The tile's caption: the cost of FIXING, so it never reads as what the attack disrupts. */
 const FIX_COST_CAPTION = 'Cost of fixing it';
 
@@ -81,7 +84,10 @@ function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | 
     />
   );
 }
-const AT_RISK_FRAME_CLASS = 'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]';
+const AT_RISK_CLASS = cn(
+  SECURITY_STORY_FACT_CARD_CLASS,
+  'flex flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
+);
 
 /**
  * "What it could cost a company like yours": first what THIS story puts at risk (the story's own fact), then the figures
@@ -101,14 +107,13 @@ export function StoryImpact({
   if (useLoadingScope()) {
     return (
       <div className="flex flex-col gap-[var(--spacing-system-mf)]">
-        <ContentCardFrame as="div" className={AT_RISK_FRAME_CLASS}>
+        <div className={AT_RISK_CLASS}>
           <Span size="h5" tone="secondary">
             {SECURITY_STORY_AT_RISK_LABEL}
           </Span>
           <TextLineSkeleton type="h3" className="w-3/4" />
-        </ContentCardFrame>
-        <div className={STORY_GRID_CLASS}>
-          {/* Money, time and disruption: what most stories carry (a law tile is the exception). */}
+        </div>
+        <div className={cn(STORY_GRID_CLASS, STORY_COLUMNS_CLASS[SKELETON_TILES])}>
           {[IMPACT_TILE_LABELS[0], IMPACT_TILE_LABELS[1]].map(label => (
             <SecurityStoryFigureTile key={label} caption={label} loading />
           ))}
@@ -128,12 +133,12 @@ export function StoryImpact({
     <div className="flex flex-col gap-[var(--spacing-system-mf)]">
       {/* The story's own fact first; the industry averages below it are context, never this attack's price. */}
       {impact.data && (
-        <ContentCardFrame as="div" className={AT_RISK_FRAME_CLASS}>
+        <div className={AT_RISK_CLASS}>
           <Span size="h5" tone="secondary">
             {SECURITY_STORY_AT_RISK_LABEL}
           </Span>
           <P size="h3">{impact.data.value}</P>
-        </ContentCardFrame>
+        </div>
       )}
       {!impact.money && impact.revenueBands.length > 1 && (
         <div
@@ -154,7 +159,7 @@ export function StoryImpact({
         </div>
       )}
       {(tiles.length > 0 || disruption) && (
-        <div className={cn(STORY_GRID_CLASS, tiles.length + (disruption ? 1 : 0) === 4 && FOUR_TILES_CLASS)}>
+        <div className={cn(STORY_GRID_CLASS, STORY_COLUMNS_CLASS[tiles.length + (disruption ? 1 : 0)])}>
           {tiles.map(tile => (
             <SecurityStoryFigureTile key={tile.label} caption={tile.label} figure={tile.figure} />
           ))}

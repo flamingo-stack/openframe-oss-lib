@@ -3,11 +3,11 @@
 import type { ReactNode } from 'react';
 
 import { cn } from '../../../utils/cn';
-import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { splitFigure } from './security-story-figures';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
+import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
 /** A tile's meter: a row of blocks, the filled ones in the accent, with one line under it. */
 export interface SecurityStoryTileMeter {
@@ -35,12 +35,14 @@ export interface SecurityStoryImpactTileProps {
   className?: string;
 }
 
-const FRAME_CLASS = cn(
-  CONTENT_CARD_FRAME_CLASS,
-  'flex flex-col gap-[var(--spacing-system-xxs)] p-[var(--spacing-system-mf)]',
-);
+const FRAME_CLASS = cn(SECURITY_STORY_FACT_CARD_CLASS, 'flex flex-col @container');
+/** A tile under 250px (three a row beside the fix card on a small desktop) has less padding, and `NARROW_VALUE_CLASS`. */
+const BODY_CLASS =
+  'flex flex-1 flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)] @[250px]:p-[var(--spacing-system-lf)]';
 /** The label: at least two lines (shorter text keeps their room); longer text is shown whole, never cut. */
 const LABEL_CLASS = 'min-h-[calc(var(--font-line-space-h4-body)*2)] text-ods-text-secondary text-h4';
+/** In a tile under 250px the figure takes the next step down, so "Medium" stays one word; its line box stays the same. */
+const NARROW_VALUE_CLASS = '[@container(max-width:249px)]:text-h2';
 /** The caption: one short word ("Money"), on one line. */
 const ONE_LINE_CLASS = 'block truncate';
 /** Every other line of a tile wraps rather than being cut: a figure, a meter's words and a study's name are read whole. */
@@ -60,13 +62,13 @@ export function SecurityStoryFigureValue({ value, className }: { value: string; 
     <b className={cn(WRAP_CLASS, 'text-ods-text-primary text-h1', className)}>
       {hasNumber ? (
         parts.map((part, i) => (
-          <span key={i} className={part.number ? undefined : 'text-ods-text-secondary text-h4'}>
+          <span key={i} className={part.number ? NARROW_VALUE_CLASS : 'text-ods-text-secondary text-h4'}>
             {i > 0 && ' '}
             {part.text}
           </span>
         ))
       ) : (
-        <span className={/\s/.test(value.trim()) ? 'text-h2' : undefined}>{value}</span>
+        <span className={/\s/.test(value.trim()) ? 'text-h2' : NARROW_VALUE_CLASS}>{value}</span>
       )}
     </b>
   );
@@ -90,39 +92,41 @@ export function SecurityStoryImpactTile({
   const loading = useLoadingScope() || !!loadingProp || headline == null;
   return (
     <div className={cn(FRAME_CLASS, className)}>
-      <span className={cn(ONE_LINE_CLASS, 'text-ods-text-secondary text-h5')}>{caption}</span>
-      {loading ? (
-        <>
-          <TextLineSkeleton type="h1" className="w-1/2" />
-          <TextLineSkeleton type="h4" lines={2} className="w-full" />
-          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            <UnifiedSkeleton className="h-3 w-full rounded-sm" />
-            <TextLineSkeleton type="h6" className="w-1/2" />
-          </div>
-          <TextLineSkeleton type="h6" className="mt-auto w-2/3 pt-[var(--spacing-system-xxs)]" />
-        </>
-      ) : (
-        <>
-          <SecurityStoryFigureValue value={headline} />
-          <span className={LABEL_CLASS}>{label}</span>
-          <div
-            className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', !meter && 'invisible')}
-            aria-hidden={!meter || undefined}
-          >
-            <div
-              role={meter ? 'img' : undefined}
-              aria-label={meter?.label}
-              className="flex gap-[var(--spacing-system-xxs)]"
-            >
-              <SecurityStoryMeterBlocks cells={meter?.cells ?? 1} filled={meter?.filled ?? 0} />
+      <div className={BODY_CLASS}>
+        <span className={cn(ONE_LINE_CLASS, 'text-ods-text-secondary text-h5')}>{caption}</span>
+        {loading ? (
+          <>
+            <TextLineSkeleton type="h1" className="w-1/2" />
+            <TextLineSkeleton type="h4" lines={2} className="w-full" />
+            <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+              <UnifiedSkeleton className="h-3 w-full rounded-sm" />
+              <TextLineSkeleton type="h6" className="w-1/2" />
             </div>
-            <span aria-hidden className={cn(WRAP_CLASS, 'text-ods-text-secondary text-h6')}>
-              {meter?.caption ?? ' '}
-            </span>
-          </div>
-          <span className={cn(WRAP_CLASS, 'mt-auto pt-[var(--spacing-system-xxs)] text-h6')}>{foot}</span>
-        </>
-      )}
+            <TextLineSkeleton type="h6" className="mt-auto w-2/3 pt-[var(--spacing-system-xxs)]" />
+          </>
+        ) : (
+          <>
+            <SecurityStoryFigureValue value={headline} />
+            <span className={LABEL_CLASS}>{label}</span>
+            <div
+              className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', !meter && 'invisible')}
+              aria-hidden={!meter || undefined}
+            >
+              <div
+                role={meter ? 'img' : undefined}
+                aria-label={meter?.label}
+                className="flex gap-[var(--spacing-system-xxs)]"
+              >
+                <SecurityStoryMeterBlocks cells={meter?.cells ?? 1} filled={meter?.filled ?? 0} />
+              </div>
+              <span aria-hidden className={cn(WRAP_CLASS, 'text-ods-text-secondary text-h6')}>
+                {meter?.caption ?? ' '}
+              </span>
+            </div>
+            <span className={cn(WRAP_CLASS, 'mt-auto pt-[var(--spacing-system-xxs)] text-h6')}>{foot}</span>
+          </>
+        )}
+      </div>
     </div>
   );
 }

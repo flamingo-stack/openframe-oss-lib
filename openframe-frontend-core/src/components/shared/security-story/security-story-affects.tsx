@@ -3,15 +3,15 @@
 import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { SECURITY_STORY_AFFECTS_LABELS } from '../../../utils/security-story-copy';
-import { CONTENT_CARD_FRAME_CLASS } from '../../chat/entity-cards/content-card-frame';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P, Span } from '../../ui/typography';
+import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
-/** Who it affects, beside who it does not: two cells from the content's md step. A CVE's page draws its cells too. */
-export const AFFECTS_GRID_CLASS = 'grid grid-cols-1 gap-[var(--spacing-system-sf)] content-md:grid-cols-2';
+/** Who it affects, beside who it does not: two cells from the content's md step, each as tall as its text. A CVE's page draws its cells too. */
+export const AFFECTS_GRID_CLASS = 'grid grid-cols-1 items-start gap-[var(--spacing-system-mf)] content-md:grid-cols-2';
 export const AFFECTS_CELL_CLASS = cn(
-  CONTENT_CARD_FRAME_CLASS,
+  SECURITY_STORY_FACT_CARD_CLASS,
   'flex flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
 );
 
@@ -41,7 +41,7 @@ export function StoryAffects({
     );
   }
   return (
-    <div className="flex flex-col gap-[var(--spacing-system-sf)]">
+    <div className="flex flex-col gap-[var(--spacing-system-mf)]">
       <div className={AFFECTS_GRID_CLASS}>
         <div className={AFFECTS_CELL_CLASS}>
           <Span size="h5" tone="secondary">
