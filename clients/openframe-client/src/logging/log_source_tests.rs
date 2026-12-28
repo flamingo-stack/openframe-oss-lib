@@ -374,3 +374,19 @@ fn continuation_lines_past_the_entry_limit_are_dropped_but_consumed() {
         .starts_with("openframe::test: message 1\nxxx"));
     assert_eq!(entries[1].msg, "openframe::test: message 2");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_saved_offset_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("offset");
+
+    save_offset(&path, 42);
+
+    assert_eq!(load_offset(&path), 42);
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
