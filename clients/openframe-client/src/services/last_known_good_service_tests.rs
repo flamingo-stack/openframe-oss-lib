@@ -28,3 +28,21 @@ async fn load_treats_a_corrupt_anchor_as_missing() {
         .join("last_known_good.json.corrupt")
         .exists());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_boot_marker_is_owner_only_and_holds_the_running_version() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new().unwrap();
+    let service = service_in(&dir);
+
+    service.write_boot_marker().await.unwrap();
+
+    let marker = dir.path().join("secured").join("boot.marker");
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap(),
+        env!("OPENFRAME_VERSION")
+    );
+    let mode = std::fs::metadata(&marker).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}

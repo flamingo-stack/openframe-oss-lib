@@ -44,11 +44,11 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // In-source RAG search bar (mounted inside <DocsHubPage>) reads this
       // automatically — no need to thread `searchEndpoint` as a prop. Same
       // injection pattern tickets uses for `findTicketUrl`.
-      docsSearchUrl: EP.docsSearch,
+      searchUrl: EP.search,
       // POST link-resolver behind `handlers.onResolveLink` (threaded into the
       // markdown renderer). Without this, relative hrefs like
       // `./getting-started/intro.md` fall through to a verbatim content fetch
-      // and 404. Same fall-back chain as `docsSearchUrl`.
+      // and 404. Same fall-back chain as `searchUrl`.
       docsResolveLinkUrl: EP.resolveLink,
       // The lib's shared list-URL builder, based at the proxy prefix so it
       // emits `/content/api/...` (the proxy rewrites `/content` → the hub).

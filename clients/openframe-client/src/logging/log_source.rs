@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use tracing::{debug, error, info};
 
 use super::log_parser::{parse_chat_format, parse_log_line, LogDeduplicator, LogEntry};
-use crate::utils::fs::open_regular_file;
+use crate::utils::fs::{atomic_write, open_regular_file};
 
 /// A longer line is skipped, so a line without a newline cannot fill memory.
 const MAX_LINE_BYTES: u64 = 64 * 1024;
@@ -168,7 +168,7 @@ fn load_offset(path: &Path) -> u64 {
 }
 
 fn save_offset(path: &Path, offset: u64) {
-    if let Err(e) = fs::write(path, offset.to_string()) {
+    if let Err(e) = atomic_write(path, offset.to_string()) {
         error!("Failed to save log offset to {:?}: {:#}", path, e);
     }
 }

@@ -97,7 +97,7 @@ mount `EndpointsRuntimeContext.Provider` at your app root, optionally
 `ChatRuntimeContext.Provider` if you want chat-aware link behavior.
 
 **Important nuance for `<DocsHubPage>`:** `showAIChat` (default `true`) only
-mounts the in-source RAG search bar (`<DocSearchBar>`). It does NOT require
+mounts the in-source RAG search bar (`<RecordSearchBar>`). It does NOT require
 `ChatRuntimeContext` — the search bar calls `useChatRuntime()` which returns
 `null` when no provider is mounted, and the search bar gracefully degrades.
 The fully-fledged chat panel (`<EmbeddableChat>`) is a separate component;
@@ -144,16 +144,16 @@ import type { DocContent } from '@flamingo-stack/openframe-frontend-core/compone
 //   publishedAt?, updatedAt? }
 ```
 
-### `GET /api/docs/search` — only when `showAIChat: true`
+### `GET /api/search` — only when `showAIChat: true`
 
-In-source RAG search endpoint backing the `<DocSearchBar>` mounted inside
-`<DocsHubPage>`. The hook (`useDocSearch`) sends `q`, `source`, `limit`
+In-source RAG search endpoint backing the `<RecordSearchBar>` mounted inside
+`<DocsHubPage>`. The hook (`useRecordSearch`) sends `q`, `source`, `limit`
 (optional `tableIds`) as query params and expects `{ success, data: [...] }`
 back. When embedding in your own React app, host this endpoint in your own
 server (or proxy to a hub) and pass `chatSource` as a stable
 server-trusted discriminator the server uses to scope sources to your app.
 
-The full streaming chat panel (`POST /api/docs/chat`) is a separate
+The full streaming chat panel (`POST /api/chat`) is a separate
 component (`<EmbeddableChat>`) — see [`CHAT_EMBEDDING_TUTORIAL.md`](./CHAT_EMBEDDING_TUTORIAL.md)
 for that surface's contract.
 
@@ -178,7 +178,7 @@ If your reverse proxy rewrites `/api/<your-prefix>/*` → some upstream, pass:
   sourceId="openframe-docs"
   structureEndpoint="/api/my-prefix/docs/sources/openframe-docs/structure"
   contentEndpoint="/api/my-prefix/docs/sources/openframe-docs/content"
-  searchEndpoint="/api/my-prefix/docs/search"
+  searchEndpoint="/api/my-prefix/search"
   resolveLinkEndpoint="/api/my-prefix/resolve-link"
   // ...
 />
@@ -186,7 +186,7 @@ If your reverse proxy rewrites `/api/<your-prefix>/*` → some upstream, pass:
 
 Or — to match the rest of the lib's runtime-injection pattern (tickets, chat,
 etc.) — set the endpoints once on `ChatRuntimeContext.endpoints`
-(`docsSearchUrl` + `docsResolveLinkUrl`) at your app root and skip the props
+(`searchUrl` + `docsResolveLinkUrl`) at your app root and skip the props
 entirely; both resolve prop → runtime → hub default in that order.
 
 ---
@@ -228,7 +228,7 @@ Worked example — add a `notion` type (assumes you also extend the server's
 
 ## 6. `chatSource` — security contract
 
-`chatSource` (passed through to `<DocSearchBar>`) MUST be a server-rendered
+`chatSource` (passed through to `<RecordSearchBar>`) MUST be a server-rendered
 constant or a build-time literal. It identifies your app to the chat backend
 for RAG-scope filtering and prompt-injection logging.
 

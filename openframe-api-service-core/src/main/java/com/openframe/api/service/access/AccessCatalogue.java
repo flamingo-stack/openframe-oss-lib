@@ -18,8 +18,11 @@ import java.util.Set;
 @UtilityClass
 public class AccessCatalogue {
 
-    /** Areas kept in the catalogue but not shown in the editor: Audit log waits for doc #56 (decision 8). */
-    static final Set<Area> HIDDEN_IN_EDITOR = EnumSet.of(Area.AUDIT_LOG);
+    /**
+     * Areas kept in the catalogue but not shown in the editor. None today: Audit log, hidden until the audit trail
+     * shipped (doc #56, decision 8), is shown at None and View since the Audit log tab works (PM, 27 Dec).
+     */
+    static final Set<Area> HIDDEN_IN_EDITOR = EnumSet.noneOf(Area.class);
 
     /** The catalogue, in the order of the {@link Area} and {@link Area.Group} constants. */
     public static AccessCatalogueView view() {

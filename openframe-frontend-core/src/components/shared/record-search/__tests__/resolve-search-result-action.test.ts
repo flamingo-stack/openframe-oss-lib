@@ -10,7 +10,7 @@ const HUB = 'https://www.flamingo.run';
 const runtimeIn = (mode: 'host' | 'embed'): ChatRuntime =>
   ({ navigation: { mode, defaultContentOrigin: HUB }, source: 'openframe' }) as unknown as ChatRuntime;
 
-/** A row for a guide the hub owns, shaped like `mapDocSearchResults` emits. */
+/** A row for a guide the hub owns, shaped like `mapRecordSearchResults` emits. */
 const guideRow: SearchResult = {
   id: 'onboarding-guides/deploy-first-device',
   title: 'Deploy your first device',

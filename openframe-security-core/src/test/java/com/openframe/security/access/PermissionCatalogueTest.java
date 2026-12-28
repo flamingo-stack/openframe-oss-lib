@@ -52,6 +52,38 @@ class PermissionCatalogueTest {
         assertThatThrownBy(() -> Area.DEVICES.permission(Level.NONE)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void auditLogHasNoneAndViewOnly() {
+        assertThat(Area.AUDIT_LOG.allowedLevels()).containsExactly(Level.NONE, Level.VIEW);
+        assertThat(Area.AUDIT_LOG.highestLevel()).isEqualTo(Level.VIEW);
+        assertThat(Area.AUDIT_LOG.permission(Level.VIEW)).isEqualTo(Permissions.AUDIT_LOG_VIEW);
+        assertThatThrownBy(() -> Area.AUDIT_LOG.permission(Level.MANAGE)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(AccessLevels.of(Map.of(Area.AUDIT_LOG, Level.VIEW)).level(Area.AUDIT_LOG)).isEqualTo(Level.VIEW);
+        assertThat(AccessLevels.of(Map.of(Area.AUDIT_LOG, Level.NONE)).level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
+        assertThatThrownBy(() -> AccessLevels.of(Map.of(Area.AUDIT_LOG, Level.MANAGE)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(AccessLevels.none().level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
+    }
+
+    @Test
+    void atMost_lowersALevelAnAreaDoesNotHave() {
+        assertThat(Area.AUDIT_LOG.atMost(Level.MANAGE)).isEqualTo(Level.VIEW);
+        assertThat(Area.UNATTENDED_ACCESS.atMost(Level.VIEW)).isEqualTo(Level.NONE);
+        assertThat(Area.DEVICES.atMost(Level.MANAGE)).isEqualTo(Level.MANAGE);
+        assertThat(Area.DEVICES.atMost(Level.VIEW)).isEqualTo(Level.VIEW);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = BuiltInRole.class, names = {"OWNER", "ADMIN"})
+    void ownerAndAdminHoldEveryAreaAtItsHighestLevel(BuiltInRole role) {
+        AccessLevels levels = role.getTemplateLevels();
+        for (Area area : Area.values()) {
+            Level expected = area == Area.AUDIT_LOG ? Level.VIEW : Level.MANAGE;
+            assertThat(levels.level(area)).as("%s on %s", role, area).isEqualTo(expected);
+        }
+        assertThat(levels.permissions()).contains(Permissions.AUDIT_LOG_VIEW).doesNotContain("AUDIT_LOG_MANAGE");
+    }
+
     @ParameterizedTest
     @EnumSource(BuiltInRole.class)
     void everyBuiltInRoleMeetsItsDependencies(BuiltInRole role) {
@@ -99,7 +131,7 @@ class PermissionCatalogueTest {
         assertThat(readOnly.level(Area.BILLING)).isEqualTo(Level.NONE);
         assertThat(readOnly.asMap().values()).containsOnly(Level.VIEW);
 
-        assertThat(BuiltInRole.ADMIN.getTemplateLevels()).isEqualTo(AccessLevels.allManage());
+        assertThat(BuiltInRole.ADMIN.getTemplateLevels()).isEqualTo(AccessLevels.highest());
         assertThat(BuiltInRole.OWNER.isLocked()).isTrue();
         assertThat(BuiltInRole.TECHNICIAN.isLocked()).isFalse();
         assertThat(BuiltInRole.byId("READ_ONLY")).contains(BuiltInRole.READ_ONLY);
