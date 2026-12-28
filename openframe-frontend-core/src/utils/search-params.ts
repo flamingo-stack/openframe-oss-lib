@@ -293,3 +293,23 @@ export function serializeSchemaParams<TSchema extends ParamSchema>(
 export function withQuery(path: string, queryString: string | null | undefined): string {
   return queryString ? `${path}?${queryString}` : path;
 }
+
+/** The URL param a list keeps its page in, unless it names another. */
+export const PAGE_PARAM = 'page';
+
+/**
+ * THE address of one page of a list: the list's current address with its page set, everything else in it kept. Page 1
+ * is the list's own address (no page param), so the first page has one URL. The pager's links, a list's own page
+ * change and a page's canonical all read it, so they name a page the same way.
+ */
+export function pagedHref(
+  path: string,
+  query: { toString(): string } | null | undefined,
+  page: number,
+  pageParam: string = PAGE_PARAM,
+): string {
+  const params = new URLSearchParams(query?.toString() ?? '');
+  if (page <= 1) params.delete(pageParam);
+  else params.set(pageParam, String(page));
+  return withQuery(path, params.toString());
+}
