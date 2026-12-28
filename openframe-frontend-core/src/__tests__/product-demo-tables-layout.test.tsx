@@ -1,5 +1,6 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { ProductScreen } from '../components/product-demo/product-screen';
 import type { ProductScreenKey } from '../components/product-demo/screen-keys';
 import { PRODUCT_SCREEN_READABLE_WIDTH } from '../components/ui/product-screen-frame';
@@ -26,13 +27,15 @@ function frameWidth(width: number) {
 /** The screen laid out as a product page lays out its wide pictures (the hero, a capability panel), scaled to 900px. */
 function wideScreen(screen: ProductScreenKey) {
   frameWidth(900);
-  return render(<ProductScreen screen={screen} height={440} designWidth={PRODUCT_SCREEN_READABLE_WIDTH} />);
+  return render(<ProductScreen screen={screen} height={440} designWidth={PRODUCT_SCREEN_READABLE_WIDTH} />, {
+    wrapper: WithDemoCast,
+  });
 }
 
 /** The screen as a carousel card draws it on a phone: the narrow rendering at its real size. */
 function compactScreen(screen: ProductScreenKey) {
   frameWidth(340);
-  return render(<ProductScreen screen={screen} compact height={300} />);
+  return render(<ProductScreen screen={screen} compact height={300} />, { wrapper: WithDemoCast });
 }
 
 /** The width the frame lays the screen out at before scaling it (the frame's inner box). */

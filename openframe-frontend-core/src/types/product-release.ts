@@ -244,6 +244,9 @@ export interface ProductReleaseFilters {
   ids?: (number | string)[];
 }
 
+/** Releases a list page shows when the host states no `itemsPerPage`: what a server that hydrates it reads too. */
+export const PRODUCT_RELEASES_PAGE_SIZE = 5;
+
 export interface ProductReleaseListResponse {
   data: ProductRelease[];
   count: number;

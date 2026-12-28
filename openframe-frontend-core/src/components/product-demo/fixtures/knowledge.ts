@@ -1,6 +1,5 @@
 import type { KnowledgeBaseArticleViewProps } from '../../features/knowledge-base';
 import type { DemoCast } from '../cast';
-import { DEMO_DEVICES } from './shared';
 
 export interface KnowledgeFixture {
   article: Pick<KnowledgeBaseArticleViewProps, 'title' | 'tags' | 'author' | 'updatedLabel' | 'status'>;
@@ -14,8 +13,8 @@ export interface KnowledgeFixture {
  * its author and the steps, so the page says what the knowledge base is for.
  */
 export function buildKnowledgeFixture(cast: DemoCast): KnowledgeFixture {
-  const client = cast.organization('acme');
-  const author = cast.person('dana');
+  const client = cast.organization(0);
+  const author = cast.technician(0);
   return {
     article: {
       title: `New laptop runbook: ${client.name}`,
@@ -41,7 +40,7 @@ export function buildKnowledgeFixture(cast: DemoCast): KnowledgeFixture {
       '## On the first day',
       '',
       `1. **Join the office Wi-Fi.** Staff network only. The guest network is for visitors.`,
-      `2. **Add the printers.** Front desk and second floor, the same drivers as ${DEMO_DEVICES.reception.hostname}.`,
+      `2. **Add the printers.** Front desk and second floor, the same drivers as ${cast.device('reception').hostname}.`,
       '3. **Hand over.** Sign in together once and close the onboarding ticket.',
     ].join('\n'),
   };

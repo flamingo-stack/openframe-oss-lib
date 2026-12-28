@@ -4,9 +4,7 @@ import type {
   RemoteSessionChatMessage,
 } from '../../features/remote-session';
 import type { DemoCast } from '../cast';
-import { DEMO_DEVICES, demoMinutesAgo } from './shared';
-
-const device = DEMO_DEVICES.frontDesk;
+import { demoMinutesAgo } from './shared';
 
 function message(
   id: string,
@@ -33,12 +31,13 @@ export interface RemoteSessionFixture {
  * end user's are a plain name, the way the product shows the other side.
  */
 export function buildRemoteSessionFixture(cast: DemoCast): RemoteSessionFixture {
-  const technician = cast.person('dana');
-  const endUser = cast.person('leo');
+  const technician = cast.technician(0);
+  const { hostname, organization } = cast.device('frontDesk');
+  const endUser = organization.user;
   return {
     view: {
-      deviceName: device.hostname,
-      organizationName: cast.organization(device.organization).name,
+      deviceName: hostname,
+      organizationName: organization.name,
       currentDisplayLabel: 'Display 1',
       displayMenuGroups: [],
       actionsMenuGroups: [],

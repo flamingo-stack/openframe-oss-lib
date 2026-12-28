@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { RemoteDesktopView } from '../components/features/remote-session';
 import { MonitorIcon } from '../components/icons-v2-generated';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import RemoteSessionScreen from '../components/product-demo/screens/remote-session';
 
 /**
@@ -13,6 +14,11 @@ const meta: Meta<typeof RemoteSessionScreen> = {
   component: RemoteSessionScreen,
   parameters: { layout: 'fullscreen' },
   decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
     Story => (
       <div className="ods-content-area h-[720px] bg-ods-bg">
         <Story />
