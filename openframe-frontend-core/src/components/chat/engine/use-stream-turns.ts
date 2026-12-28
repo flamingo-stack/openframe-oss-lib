@@ -223,7 +223,8 @@ export function useStreamTurns({
       ctrl.signal.addEventListener('abort', endRequest);
       if (ctrl.signal.aborted) endRequest();
       let named = () => {};
-      if (turn.dialogId === null && port.dialogIdOf) {
+      // Only a message begins a chat: an approval answers in the one its card is in.
+      if (turn.kind === 'message' && turn.dialogId === null && port.dialogIdOf) {
         unnamedRef.current = { request, done: new Promise(resolve => (named = resolve)), left: false };
       }
       let minted = false;
