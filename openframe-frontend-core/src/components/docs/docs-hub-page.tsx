@@ -29,7 +29,7 @@ export interface DocsHubPageProps extends Omit<DocViewerProps, 'renderContent' |
 
   /** Defaults to `true` (the embeddable wrapper favors the chat-enabled
    *  experience). Only mounts the in-source RAG search bar
-   *  (`<DocSearchBar>`) — does NOT require `ChatRuntimeContext`. */
+   *  (`<RecordSearchBar>`) — does NOT require `ChatRuntimeContext`. */
   showAIChat?: boolean;
 }
 

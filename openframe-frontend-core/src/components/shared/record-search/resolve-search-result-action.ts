@@ -33,7 +33,7 @@ export function resolveSearchResultAction(
   source: string,
   /** The chat runtime the search runs in; null outside one (same tab, the decision's no-runtime rule). */
   runtime: ChatRuntime | null | undefined,
-  /** A composer that stands in for the runtime's own (`useDocSearch`'s `composeContentUrl` prop). */
+  /** A composer that stands in for the runtime's own (`useRecordSearch`'s `composeContentUrl` prop). */
   composeContentUrl?: ComposeContentUrl,
 ): SearchResultAction {
   const meta = result.metadata ?? {};

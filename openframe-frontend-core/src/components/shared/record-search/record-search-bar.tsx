@@ -1,17 +1,17 @@
 'use client';
 
 /**
- * `<DocSearchBar>` — the canonical RAG-search dropdown surface.
+ * `<RecordSearchBar>` — the canonical RAG-search dropdown surface.
  *
- * Mounted by every doc-search consumer (data-room sidebar, onboarding-
+ * Mounted by every search consumer (data-room sidebar, onboarding-
  * guide catalog, and any future surface that needs typeahead against
- * `/api/docs/search`). Wraps `<SearchInput>` with the lib's standard
- * `<DocSearchResultRow>` so the dropdown looks identical everywhere.
+ * `/api/search`). Wraps `<SearchInput>` with the lib's standard
+ * `<RecordSearchResultRow>` so the dropdown looks identical everywhere.
  *
  * ## Why a presentation component, not a "search bar that owns its
  *    own hook"
  *
- * The data-fetching hook (`useDocSearch`) lives hub-side because it
+ * The data-fetching hook (`useRecordSearch`) lives hub-side because it
  * depends on hub-only context (`useDocNavigation`, the rag-table-
  * config registry, the hub's `decideNewTab` helper). Moving the hook
  * would cascade ~5 more file migrations into the lib.
@@ -22,9 +22,9 @@
 
 import type { ReactNode } from 'react';
 import { SearchInput, type SearchResult } from '../../ui/search-input';
-import { DocSearchResultRow } from './doc-search-result-row';
+import { RecordSearchResultRow } from './record-search-result-row';
 
-export interface DocSearchBarProps {
+export interface RecordSearchBarProps {
   placeholder: string;
   query: string;
   onQueryChange: (value: string) => void;
@@ -34,7 +34,7 @@ export interface DocSearchBarProps {
   isLoading: boolean;
   /** Result selection handler. Mirrors `<SearchInput>` — the second
    *  `modifiers` argument is preserved so cmd-click / shift-click on
-   *  a result row still forces new-tab behavior. Hub `useDocSearch`
+   *  a result row still forces new-tab behavior. Hub `useRecordSearch`
    *  reads these to short-circuit to `window.open()`. */
   onResultSelect: (
     result: SearchResult,
@@ -46,10 +46,9 @@ export interface DocSearchBarProps {
       button?: number;
     },
   ) => void;
-  /** Lets the caller's hook force the dropdown open after a recent
-   *  internal action (e.g. result navigation). `undefined` falls back
-   *  to `<SearchInput>`'s built-in focus/hover heuristics. */
-  showDropdown?: boolean;
+  /** Holds the dropdown open after an internal action (a result opened in
+   *  the page). Otherwise `<SearchInput>` opens and closes it by itself. */
+  keepDropdownOpen?: boolean;
   /** Defaults to 2 — matches the existing data-room and onboarding-
    *  guide consumers. Override only if a surface needs different
    *  typeahead semantics. */
@@ -59,24 +58,24 @@ export interface DocSearchBarProps {
   debounceMs?: number;
   className?: string;
   /** Optional row-renderer override. Defaults to the lib's standard
-   *  `<DocSearchResultRow>` (source icon + title + path breadcrumb).
+   *  `<RecordSearchResultRow>` (source icon + title + path breadcrumb).
    *  Override only when a surface needs custom row chrome. */
   renderResult?: (result: SearchResult, isHighlighted: boolean) => ReactNode;
 }
 
-export function DocSearchBar({
+export function RecordSearchBar({
   placeholder,
   query,
   onQueryChange,
   results,
   isLoading,
   onResultSelect,
-  showDropdown,
+  keepDropdownOpen = false,
   minQueryLength = 2,
   debounceMs = 0,
   className = 'w-full',
   renderResult,
-}: DocSearchBarProps) {
+}: RecordSearchBarProps) {
   return (
     <SearchInput
       placeholder={placeholder}
@@ -85,13 +84,13 @@ export function DocSearchBar({
       results={results}
       isLoading={isLoading}
       onResultSelect={onResultSelect}
-      showDropdown={showDropdown || undefined}
+      showDropdown={keepDropdownOpen || undefined}
       debounceMs={debounceMs}
       minQueryLength={minQueryLength}
       className={className}
       renderResult={
         renderResult ??
-        ((result, isHighlighted) => <DocSearchResultRow result={result} isHighlighted={isHighlighted} />)
+        ((result, isHighlighted) => <RecordSearchResultRow result={result} isHighlighted={isHighlighted} />)
       }
     />
   );

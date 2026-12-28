@@ -14,7 +14,7 @@ let catalog: unknown[] = [];
 vi.mock('../../../utils/embed-authed-fetch', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   embedAuthedFetch: vi.fn((url: string) =>
-    String(url).includes('/api/docs/commands')
+    String(url).includes('/api/chat/commands')
       ? Promise.resolve(new Response(JSON.stringify({ commands: catalog })))
       : new Promise(() => {}),
   ),
@@ -29,9 +29,9 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
+    chatStreamUrl: '/api/chat',
     // Absolute: this test's page has no origin to resolve a relative address against.
-    commandsUrl: 'https://hub.test/api/docs/commands',
+    commandsUrl: 'https://hub.test/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
