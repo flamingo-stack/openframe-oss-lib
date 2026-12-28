@@ -62,6 +62,8 @@ export interface CapabilityExampleParty {
   note?: string;
   /** The host's avatar component for this person or agent, sized for the turn (24px). */
   mark?: ReactNode;
+  /** Who it is is still being read: the name is a bar. The mark is the host's, in its own loading state. */
+  loading?: boolean;
 }
 
 export interface CapabilityExplorerLabels {
@@ -172,9 +174,13 @@ function Example({
   responderMark?: ReactNode;
   className?: string;
 }) {
-  const who = (name: string, note?: string) => (
+  const who = (name: string, note?: string, loading = false) => (
     <p className="flex min-w-0 items-baseline gap-2 text-ods-text-primary text-h6">
-      <span className="shrink-0">{name}</span>
+      {loading ? (
+        <TextLineSkeleton type="inherit" as="span" className="w-20 shrink-0" />
+      ) : (
+        <span className="shrink-0">{name}</span>
+      )}
       {note && <span className="truncate text-ods-text-secondary">{note}</span>}
     </p>
   );
@@ -200,7 +206,7 @@ function Example({
       <div className="flex min-w-0 gap-2.5">
         {mark(requester?.mark ?? requesterMark)}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {who(requester?.name ?? labels.requester, requester?.note ?? labels.requesterNote)}
+          {who(requester?.name ?? labels.requester, requester?.note ?? labels.requesterNote, requester?.loading)}
           <TruncateText lines={2} variant="h4" className="min-h-[2lh]">
             {`\u201c${example.request}\u201d`}
           </TruncateText>
@@ -209,7 +215,7 @@ function Example({
       <div className="flex min-w-0 gap-2.5 border-t border-ods-border pt-3">
         {mark(responder?.mark ?? responderMark)}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {who(responder?.name ?? labels.responder, responder?.note ?? labels.responderNote)}
+          {who(responder?.name ?? labels.responder, responder?.note ?? labels.responderNote, responder?.loading)}
           <div className="flex min-w-0 items-start gap-2">
             <CheckIcon size={16} className="mt-0.5 shrink-0 text-ods-flamingo-cyan" />
             <TruncateText lines={2} variant="h6" tone="secondary" className="min-h-[2lh]" triggerClassName="flex-1">

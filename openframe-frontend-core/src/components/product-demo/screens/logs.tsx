@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { normalizeToolTypeWithFallback } from '../../../utils/tool-utils';
 import {
   LogCopyIconButton,
@@ -15,14 +15,8 @@ import { AppLayoutDrawerContainerContext } from '../../navigation/app-layout-con
 import { ToolBadge } from '../../platform/ToolBadge';
 import { Button } from '../../ui/button';
 import { DeviceCard } from '../../ui/device-card';
-import {
-  LOGS_FIXTURE_DEVICE,
-  LOGS_FIXTURE_ENTRIES,
-  LOGS_FIXTURE_FACETS,
-  LOGS_FIXTURE_SEARCH,
-  LOGS_FIXTURE_SELECTED,
-  LOGS_FIXTURE_SELECTED_DETAILS,
-} from '../fixtures/logs';
+import { useProductDemoCast } from '../cast';
+import { buildLogsFixture, LOGS_FIXTURE_SEARCH } from '../fixtures/logs';
 import type { ProductScreenViewProps } from '../types';
 
 const noop = () => {};
@@ -63,7 +57,8 @@ const copyAction = () => <LogCopyIconButton />;
 export default function LogsScreen({ compact = false }: ProductScreenViewProps) {
   // The drawer portals into this box, so it stays inside the screen, docked beside the table.
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
-  const selected = LOGS_FIXTURE_SELECTED;
+  const cast = useProductDemoCast('logs');
+  const { entries, facets, selected, selectedDetails, selectedDevice } = useMemo(() => buildLogsFixture(cast), [cast]);
 
   return (
     <div className="flex h-full bg-ods-bg">
@@ -78,8 +73,8 @@ export default function LogsScreen({ compact = false }: ProductScreenViewProps) 
           onOpenFilters={noop}
         >
           <LogsTableView
-            logs={LOGS_FIXTURE_ENTRIES}
-            facets={LOGS_FIXTURE_FACETS}
+            logs={entries}
+            facets={facets}
             filters={NO_FILTERS}
             onFilterChange={noop}
             getLogHref={logHref}
@@ -100,7 +95,7 @@ export default function LogsScreen({ compact = false }: ProductScreenViewProps) 
                 docked
                 isOpen
                 onClose={noop}
-                description={<div className="whitespace-pre-wrap break-words">{LOGS_FIXTURE_SELECTED_DETAILS}</div>}
+                description={<div className="whitespace-pre-wrap break-words">{selectedDetails}</div>}
                 statusTag={selected.status}
                 timestamp={selected.timestamp}
                 infoFields={[
@@ -113,7 +108,7 @@ export default function LogsScreen({ compact = false }: ProductScreenViewProps) 
                 ]}
                 deviceCard={
                   <DeviceCard
-                    {...LOGS_FIXTURE_DEVICE}
+                    {...selectedDevice}
                     actions={{
                       moreButton: { visible: false },
                       detailsButton: {

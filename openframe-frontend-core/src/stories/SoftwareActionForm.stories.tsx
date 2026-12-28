@@ -7,6 +7,7 @@ import {
   SoftwareUpdateSettingsFields,
   type SoftwareUpdateSettingsValues,
 } from '../components/features/software';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { SOFTWARE_DEMO_TIMING } from '../components/product-demo/fixtures/software-update';
 import SoftwareUpdateScreen from '../components/product-demo/screens/software-update';
 
@@ -15,6 +16,11 @@ const meta: Meta<typeof SoftwareActionForm> = {
   component: SoftwareActionForm,
   parameters: { layout: 'fullscreen' },
   decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
     Story => (
       <div className="ods-content-area bg-ods-bg">
         <Story />

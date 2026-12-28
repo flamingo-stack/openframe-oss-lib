@@ -5,7 +5,8 @@
  * is the HOST's: the lib types no number), what the assistant will do (the story's AI playbook, marking the steps that
  * wait for the reader's OK) and what the fix disrupts; then the reader's two ways on, side by side: get OpenFrame, or
  * open it with the story's command written in the assistant's message box (`aiPlaybookLink`; the reader sends it, so
- * nothing starts by itself). When the app does not open within a moment the window offers another way.
+ * nothing starts by itself). When the app does not open within a moment the window offers another way. Everything it may
+ * come to say has its room from the start (`CrossfadePanels`), so nothing in the window moves after a click.
  *
  * A long playbook scrolls inside the window; the two ways on stay in reach. A reader whose IT provider runs their
  * computers sends the provider the story's message; on a phone, the check can be sent to a computer.
@@ -32,6 +33,7 @@ import { useAgentIdentityName } from '../../agent-identity';
 import { MingoLink } from '../../mingo-link';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
+import { CrossfadePanels } from '../../ui/crossfade-panels';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
 import { P } from '../../ui/typography';
 import { providerMailto, selfCheckMailto, stepsMailto, storyTryFreeUrl } from './security-story-links';
@@ -42,8 +44,8 @@ const stepsPhrase = (count: number): string => (count === 1 ? 'this step' : `the
 /** What the window says when the app is not going to open. */
 const fallbackLine = (desktop: boolean): string =>
   desktop
-    ? 'Did OpenFrame open? If not, get it with the button above, or email the steps to the person who looks after your IT.'
-    : 'OpenFrame opens on your work computer. Send this check there, or email the steps to the person who looks after your IT.';
+    ? 'Did OpenFrame open? If not, try it free, or email the steps to your IT person.'
+    : 'OpenFrame opens on your work computer. Send this check there, or email the steps to your IT person.';
 
 /** A way on that is offered, not pushed. */
 function QuietLink({ href, children }: { href: string; children: ReactNode }) {
@@ -110,7 +112,13 @@ export function FixWithMingoDialog({
     timer.current = setTimeout(() => setAskFallback(true), FIX_APP_OPEN_WAIT_MS);
   };
 
-  const status = askFallback ? fallbackLine(desktop) : opening ? 'Opening OpenFrame' : '';
+  // What the line under the launch link says: what it does, then what became of the click.
+  const launch = askFallback ? 'fallback' : opening ? 'opening' : 'offer';
+  const launchLines = {
+    offer: `Already use OpenFrame? ${agentName} opens in the app with ${stepsPhrase(script?.steps.length ?? 0)}.`,
+    opening: 'Opening OpenFrame',
+    fallback: fallbackLine(desktop),
+  };
   const trial = trialDays ? ` Free for ${trialDays} days.` : '';
 
   return (
@@ -153,22 +161,32 @@ export function FixWithMingoDialog({
                   {LAUNCH_OPENFRAME_LABEL}
                 </MingoLink>
               </span>
-              <P tone="secondary">
-                Already use OpenFrame? {agentName} opens in the app with {stepsPhrase(script.steps.length)}.
-              </P>
+              <CrossfadePanels
+                activeId={launch}
+                panels={Object.entries(launchLines).map(([id, line]) => ({
+                  id,
+                  content: <P tone="secondary">{line}</P>,
+                }))}
+              />
+              {/* Always in the page, so what became of the click is read out. */}
+              <span role="status" className="sr-only">
+                {launch === 'offer' ? '' : launchLines[launch]}
+              </span>
             </div>
           )}
         </div>
-        <div>
-          {/* Always in the page, so what it says later is read out; it takes room only while it says something. */}
-          <P role="status" tone="secondary" className={status && 'mb-[var(--spacing-system-xsf)]'}>
-            {status}
-          </P>
-          <div className="flex flex-wrap gap-x-[var(--spacing-system-mf)] gap-y-[var(--spacing-system-xsf)]">
-            {askFallback && <QuietLink href={stepsMailto(story)}>{EMAIL_STEPS_LABEL}</QuietLink>}
-            {!desktop && <QuietLink href={selfCheckMailto(story, agentName)}>Send this check to my computer</QuietLink>}
-            <QuietLink href={providerMailto(story)}>My IT provider runs our computers</QuietLink>
-          </div>
+        <div className="flex flex-wrap gap-x-[var(--spacing-system-mf)] gap-y-[var(--spacing-system-xsf)]">
+          {!desktop && <QuietLink href={selfCheckMailto(story, agentName)}>Send this check to my computer</QuietLink>}
+          <QuietLink href={providerMailto(story)}>My IT provider runs our computers</QuietLink>
+          {script && (
+            // Last, so the links before it stay where they are when it is offered.
+            <CrossfadePanels
+              className="w-auto"
+              panelClassName="flex"
+              activeId={askFallback ? 'email' : undefined}
+              panels={[{ id: 'email', content: <QuietLink href={stepsMailto(story)}>{EMAIL_STEPS_LABEL}</QuietLink> }]}
+            />
+          )}
         </div>
       </div>
     </ModalV2>
