@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { ProductScreen } from '../components/product-demo/product-screen';
 import type { ProductScreenKey } from '../components/product-demo/screen-keys';
-import { PRODUCT_SCREEN_READABLE_WIDTH } from '../components/ui/product-screen-frame';
 
 /**
  * CU-17tkuw6ahu7: the product page's other table screens (cloud tenants, logs, policies, scripts) draw the product's
@@ -27,7 +26,7 @@ function frameWidth(width: number) {
 /** The screen laid out as a product page lays out its wide pictures (the hero, a capability panel), scaled to 900px. */
 function wideScreen(screen: ProductScreenKey) {
   frameWidth(900);
-  return render(<ProductScreen screen={screen} height={440} designWidth={PRODUCT_SCREEN_READABLE_WIDTH} />, {
+  return render(<ProductScreen screen={screen} height={440} />, {
     wrapper: WithDemoCast,
   });
 }

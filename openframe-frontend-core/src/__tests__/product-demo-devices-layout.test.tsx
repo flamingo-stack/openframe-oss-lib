@@ -27,15 +27,23 @@ function frameWidth(width: number) {
 
 function Picture({ loading = false, compact = false }: { loading?: boolean; compact?: boolean }) {
   return (
-    <ProductScreenFrame label="Devices" height={520} designWidth={1120} scaleFrom={480}>
-      {loading ? (
-        <DevicesScreenView compact={compact} loading />
-      ) : (
-        <WithDemoCast>
-          <DevicesScreen compact={compact} />
-        </WithDemoCast>
-      )}
-    </ProductScreenFrame>
+    <ProductScreenFrame
+      label="Devices"
+      height={520}
+      layouts={[
+        {
+          width: 1120,
+          from: 480,
+          children: loading ? (
+            <DevicesScreenView compact={compact} loading />
+          ) : (
+            <WithDemoCast>
+              <DevicesScreen compact={compact} />
+            </WithDemoCast>
+          ),
+        },
+      ]}
+    />
   );
 }
 
