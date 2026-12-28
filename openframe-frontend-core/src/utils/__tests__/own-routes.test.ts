@@ -60,6 +60,12 @@ describe('ownRouteOf', () => {
     expect(inApp(`${FLAMINGO}/releases?tag=a&tag=b`)).toBe('/help/releases?tag=a&tag=b');
   });
 
+  it("a route's own section stays behind its query, and the address's replaces it", () => {
+    const routes: OwnRoutes = { '/terms': '/help/legal#terms' };
+    expect(ownRouteOf(`${FLAMINGO}/terms?a=1`, routes)).toBe('/help/legal?a=1#terms');
+    expect(ownRouteOf(`${FLAMINGO}/terms#refunds`, routes)).toBe('/help/legal#refunds');
+  });
+
   it("the host's own query is never replaced by the address's", () => {
     expect(inApp(`${FLAMINGO}/releases/v1?slug=other`)).toBe('/help/releases/detail?slug=v1');
   });

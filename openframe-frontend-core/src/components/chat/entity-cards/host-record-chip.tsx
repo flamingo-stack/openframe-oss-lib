@@ -1,8 +1,7 @@
 'use client';
 
 import { useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
-import { linkAddress, navLinkTarget } from '../utils/nav-anchor-props';
-import { isRelativeHref } from '../utils/new-tab-rel';
+import { hostRecordTarget } from '../utils/card-destination';
 import { recordChipMenu } from './dispatch';
 import { RecordChipBox } from './record-chip-box';
 
@@ -19,17 +18,7 @@ export function HostRecordChip({
   href: string | null;
 }) {
   const runtime = useRequiredChatRuntime();
-  const target = href ? navLinkTarget(runtime, href, null, { hostRoute: isRelativeHref(href) }) : null;
-  const destination =
-    href && target
-      ? {
-          url: linkAddress(target, href),
-          targetPlatform: null,
-          path: null,
-          hostRoute: target.hostRoute,
-          isNewTab: target.isNewTab,
-        }
-      : null;
+  const destination = href ? hostRecordTarget(href, runtime) : null;
   return (
     <RecordChipBox
       record={{ type, id, title: label, url: destination?.url ?? null }}

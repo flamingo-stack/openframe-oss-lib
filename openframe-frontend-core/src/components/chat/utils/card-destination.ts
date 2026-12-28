@@ -144,6 +144,18 @@ export interface RecordLinkTarget {
   isNewTab: boolean;
 }
 
+/** The target of a record the host names a page of its own for (its device or script page), by the one link decision. */
+export function hostRecordTarget(href: string, runtime: ChatRuntime): RecordLinkTarget {
+  const decided = navLinkTarget(runtime, href, null, { hostRoute: isRelativeHref(href) });
+  return {
+    url: linkAddress(decided, href),
+    targetPlatform: null,
+    path: null,
+    hostRoute: decided.hostRoute,
+    isNewTab: decided.isNewTab,
+  };
+}
+
 /** The anchor's target of a destination, or null when it opens nothing. */
 export function recordLinkTargetOf(
   destination: Omit<RecordLinkTarget, 'url'> & { url: string | null },

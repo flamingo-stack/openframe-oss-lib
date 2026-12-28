@@ -24,7 +24,7 @@ import { docRoutePath } from './doc-path-utils';
  * or in `*` (a tree, the docs). It may name query parameters the address must have (`/roadmap-and-releases?tab=delivery`,
  * a page that is a tab there); the path that names the most of them wins. The route is an address, or a function of what
  * the last part matched (a slug as text, a tree's path encoded as an address carries it) and of the site the address
- * names (null for a record, which is no one site's). It may answer null: this host has not that one, as for a page each
+ * names (null for a record the server gave no address). It may answer null: this host has not that one, as for a page each
  * site writes for itself (the FAQs).
  */
 export type OwnRoutes = Readonly<
@@ -57,14 +57,15 @@ function matchPath(pattern: string, segments: string[]): string | null {
   return rest.length === 1 && !/^\.+$|[\\/?#]/.test(value) && !FILE.test(value) ? value : null;
 }
 
-/** The host's route with the address's own query (what the pattern did not name) and `#section`. */
+/** The host's route with the address's own query (what the pattern did not name) and `#section`, else the route's own. */
 function withRest(route: string, query: URLSearchParams, hash: string): string {
-  const [path, own = ''] = route.split('?');
+  const [address, section = ''] = route.split('#');
+  const [path, own = ''] = address.split('?');
   const params = new URLSearchParams(own);
   const taken = new Set(params.keys());
   for (const [name, value] of query) if (!taken.has(name)) params.append(name, value);
   const text = params.toString();
-  return `${path}${text ? `?${text}` : ''}${hash}`;
+  return `${path}${text ? `?${text}` : ''}${hash || (section && `#${section}`)}`;
 }
 
 /** This host's route of a path on our sites (`/releases/v1?x=1#notes`), or null when it declares none. */

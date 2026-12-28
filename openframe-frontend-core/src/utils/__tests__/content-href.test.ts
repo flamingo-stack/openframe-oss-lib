@@ -76,6 +76,17 @@ describe('makeEmbedderComposeContentUrl', () => {
     );
   });
 
+  it('a record of a page each site writes for itself opens here only from the site whose copy this is', () => {
+    const withFaqs = makeEmbedderComposeContentUrl({
+      contentOrigin: FLAMINGO_HUB,
+      routes: { '/faqs': (_matched, site) => (site === null || site === 'openframe' ? '/help-center/faqs' : null) },
+    });
+    const faqAt = (externalUrl?: string) => withFaqs({ type: 'faq', identifier: '49', externalUrl }).href;
+    expect(faqAt('https://hub.openframe.ai/faqs#faq-item-49')).toBe('/help-center/faqs#faq-item-49');
+    expect(faqAt('https://www.openmsp.ai/faqs#faq-item-49')).toBe('https://www.openmsp.ai/faqs#faq-item-49');
+    expect(faqAt()).toBe('/help-center/faqs#faq-item-49');
+  });
+
   it('a record with no address of its own opens the hub, never a guessed path', () => {
     expect(compose({ type: 'blog_post', identifier: '1108' })).toEqual({ href: FLAMINGO_HUB, targetPlatform: null });
   });

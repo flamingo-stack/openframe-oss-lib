@@ -98,16 +98,12 @@ export function useNavLinkViaRuntime({
   path,
   targetPlatform,
   openIn,
-  hostRoute: ownRoute,
+  hostRoute,
   onClick: onClickProp,
 }: NavLinkViaRuntimeInput): NavLinkViaRuntimeProps | null {
   const runtime = useRequiredChatRuntime();
   const panel = useChatPanel();
-  const {
-    href: resolvedHref,
-    isNewTab,
-    hostRoute,
-  } = useNavLinkTarget(href ?? '', targetPlatform, { openIn, hostRoute: ownRoute });
+  const { href: resolvedHref, isNewTab } = useNavLinkTarget(href ?? '', targetPlatform, { openIn, hostRoute });
   if (href == null) return null;
 
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -116,9 +112,8 @@ export function useNavLinkViaRuntime({
     const handled = executeNavigation({
       event: e,
       runtime,
-      href: resolvedHref,
-      // The host's own page in the address's place: `path` named the other one's document.
-      path: hostRoute && resolvedHref !== href ? null : path,
+      href,
+      path,
       targetPlatform,
       hostRoute,
       openIn,

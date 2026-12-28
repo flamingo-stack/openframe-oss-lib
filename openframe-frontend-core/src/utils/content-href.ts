@@ -131,7 +131,8 @@ export function makeEmbedderComposeContentUrl({
   return input => {
     const path = pathOfRecord(input, contentOrigin);
     // A record with neither a page here nor an address has no page of its own: the hub, never a guessed path.
-    const href = (path && ownRouteOfPath(path, routes)) || input.externalUrl || contentOrigin;
+    const href =
+      (path && ownRouteOfPath(path, routes, platformOfUrl(input.externalUrl))) || input.externalUrl || contentOrigin;
     return { href, targetPlatform: null };
   };
 }
