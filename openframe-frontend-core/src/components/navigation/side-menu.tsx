@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react';
 import type { NavLink } from '../../types/navigation';
 import { cn } from '../../utils/cn';
 import { EntityIcon } from '../icon-display';
+import { Button } from '../ui/button';
 import { ScrollShadow } from '../ui/scroll-fade';
 import { defaultRenderSiteNavLink, NAV_FOCUS_CLASS, navLinkLabel, type SiteNavLinkRenderer } from './site-nav-link';
 
@@ -97,15 +98,17 @@ export function SideMenu({
           })}
           {actions.map(action => (
             <li key={action.id} className="flex shrink-0">
-              <button
+              <Button
                 type="button"
+                variant="bare"
+                size="wrap"
                 onClick={action.onSelect}
                 disabled={action.disabled}
-                className={cn(ENTRY_CLASS, IDLE_CLASS, 'disabled:cursor-not-allowed disabled:opacity-50')}
+                className={cn(ENTRY_CLASS, IDLE_CLASS, 'justify-start')}
               >
                 <EntryIcon name={action.iconName} />
                 {action.label}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

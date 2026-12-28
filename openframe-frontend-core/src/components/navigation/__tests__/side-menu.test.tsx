@@ -44,4 +44,25 @@ describe('SideMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("brings the open page into view when it is past the row's edge, and leaves a row that fits alone", () => {
+    // jsdom lays nothing out: the row is 300 wide and the open page ends at 420.
+    const box = (right: number) => ({ right }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return box(this.getAttribute('aria-current') === 'page' ? 420 : 300);
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500);
+    const scrolled = vi.spyOn(HTMLElement.prototype, 'scrollLeft', 'set');
+
+    const { unmount } = render(<SideMenu label="Profile" items={ITEMS} activeId="recap" />);
+    expect(scrolled).toHaveBeenCalledWith(120);
+    unmount();
+
+    scrolled.mockClear();
+    width.mockReturnValue(300);
+    render(<SideMenu label="Profile" items={ITEMS} activeId="recap" />);
+    expect(scrolled).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
 });
