@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
+import { DEMO_CAST, WithDemoCast } from '../../product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../../product-demo/cast';
 import { buildCloudTenantsFixture } from '../../product-demo/fixtures/cloud-tenants';
 import CloudTenantsScreen from '../../product-demo/screens/cloud-tenants';
@@ -97,7 +98,7 @@ function shownOnPhone(element: Element): boolean {
   return true;
 }
 
-const FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast('cloud-tenants'));
+const FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast('cloud-tenants', DEMO_CAST));
 const FIRST_TENANT = FIXTURE.rows[0].name;
 
 const MULTI_CUSTOMER_ROW: MultiCustomerTenantRow = {
@@ -133,7 +134,7 @@ const LISTS: { name: string; tenant: string; rowContent: number; ui: () => React
 
 describe('a tenants card row on a phone', () => {
   it.each(LISTS)('$name keeps room for the tenant beside the access tag', ({ tenant, rowContent, ui }) => {
-    render(ui());
+    render(ui(), { wrapper: WithDemoCast });
     const { guaranteed, room } = tenantRoom(tenant, rowContent);
 
     expect(guaranteed).toBeGreaterThanOrEqual(TENANT_MIN_WIDTH);
@@ -142,7 +143,7 @@ describe('a tenants card row on a phone', () => {
   });
 
   it.each(LISTS)('$name cuts the access tag before the tenant, by its own ellipsis', ({ tenant, ui }) => {
-    render(ui());
+    render(ui(), { wrapper: WithDemoCast });
     const tag = screen.getAllByText('Write enabled')[0].closest('.inline-flex');
 
     expect(shownOnPhone(screen.getAllByText(tenant)[0])).toBe(true);
@@ -153,7 +154,7 @@ describe('a tenants card row on a phone', () => {
   });
 
   it('draws the access tag alone, as the phone design does: the last read waits for a wider layout', () => {
-    render(<CloudTenantsScreen compact />);
+    render(<CloudTenantsScreen compact />, { wrapper: WithDemoCast });
 
     expect(shownOnPhone(screen.getAllByText(/^Last read: /)[0])).toBe(false);
   });

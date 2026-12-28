@@ -8,12 +8,20 @@ import {
   type LogsTableViewProps,
   type UiLogEntry,
 } from '../components/features/logs';
+import { DEMO_CAST, WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../components/product-demo/cast';
 import { buildLogsFixture } from '../components/product-demo/fixtures/logs';
 import LogsScreen from '../components/product-demo/screens/logs';
 import { cn } from '../utils/cn';
 
 const meta: Meta<typeof LogsTableView> = {
+  decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
+  ],
   title: 'Features/LogsTableView',
   component: LogsTableView,
   parameters: { layout: 'fullscreen' },
@@ -40,7 +48,7 @@ export const Compact: Story = {
   ),
 };
 
-const LOGS = buildLogsFixture(resolveProductDemoCast('logs'));
+const LOGS = buildLogsFixture(resolveProductDemoCast('logs', DEMO_CAST));
 const noop = () => {};
 const logHref = () => '#';
 const gridCopyAction = () => <LogCopyIconButton grid />;

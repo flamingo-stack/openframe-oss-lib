@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
+  type ProductDemoCast,
   ProductDemoCastProvider,
   type ProductDemoCompany,
   resolveProductDemoCast,
@@ -67,11 +68,6 @@ describe('the cast of a product screen', () => {
     expect(names(companies)).toEqual(names(companies));
     expect(names(companies)).not.toEqual(names([...companies].reverse()));
   });
-
-  it('is the library’s own until the host has enough companies for a screen', () => {
-    for (const host of [undefined, null, { companies: companies.slice(0, 7) }])
-      expect(resolveProductDemoCast('logs', host).organization(0).name).toBe('Acme Logistics');
-  });
 });
 
 describe('what one screen says belongs together', () => {
@@ -133,20 +129,26 @@ describe('what one screen says belongs together', () => {
   });
 });
 
-describe('a screen while its cast is being drawn', () => {
-  const page = (loading: boolean) => (
-    <ProductDemoCastProvider cast={loading ? null : cast} loading={loading}>
+describe('a screen with nobody to play it', () => {
+  const page = (drawn: ProductDemoCast | null) => (
+    <ProductDemoCastProvider cast={drawn}>
       <ProductScreen screen="devices" />
     </ProductDemoCastProvider>
   );
+  const { hostname } = resolveProductDemoCast('devices', cast).device('frontDesk');
 
-  it('names nobody until the cast is known, then draws it', async () => {
-    const view = render(page(true));
+  it.each([
+    ['the host is still drawing', null],
+    ['the host has fewer companies than a screen needs', { companies: companies.slice(0, 7) }],
+  ])('keeps its loading state and names nobody while %s, then draws the cast', async (_, before) => {
+    const view = render(page(before));
     await new Promise(resolve => setTimeout(resolve, 50));
-    expect(screen.queryByText('Harbor Dental')).toBeNull();
-    view.rerender(page(false));
-    const { hostname } = resolveProductDemoCast('devices', cast).device('frontDesk');
+    expect(screen.queryByText(/^FRONTDESK-/)).toBeNull();
+    expect(screen.queryByText(/^Company /)).toBeNull();
+    view.rerender(page(cast));
     await waitFor(() => expect(screen.getAllByText(hostname).length).toBeGreaterThan(0));
-    expect(DEMO_FLEET_SEARCH_ROWS).toBe(6);
+    expect(screen.getAllByText(/-(T14|XPS|X1|SURFACE|THINKPAD|LT\d\d|0\d)$/).length).toBeGreaterThanOrEqual(
+      DEMO_FLEET_SEARCH_ROWS,
+    );
   });
 });

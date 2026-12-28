@@ -127,8 +127,7 @@ function ScreenLoading({ screen, compact }: { screen: ProductScreenKey; compact:
  */
 export function ProductScreen({ screen, compact = false, ...frame }: ProductScreenProps) {
   const inLoadingScope = useLoadingScope();
-  const { loading: castLoading } = useProductDemoCasts();
-  const loading = inLoadingScope || castLoading;
+  const loading = useProductDemoCasts() === null || inLoadingScope;
   useScreenCode(screen, !inLoadingScope);
   const Screen = LOADED_SCREENS.get(screen);
   return (

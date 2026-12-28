@@ -6,13 +6,14 @@ import {
   ScriptsTable,
   type ScriptTableRow,
 } from '../components/features/scripts';
+import { DEMO_CAST, WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../components/product-demo/cast';
 import { buildScriptsFixture } from '../components/product-demo/fixtures/scripts';
 import ScriptsScreen from '../components/product-demo/screens/scripts';
 import { ActionsMenuDropdown } from '../components/ui/actions-menu';
 import { DataTable } from '../components/ui/data-table';
 
-const FIXTURE = buildScriptsFixture(resolveProductDemoCast('scripts'));
+const FIXTURE = buildScriptsFixture(resolveProductDemoCast('scripts', DEMO_CAST));
 
 const LIBRARY: ScriptTableRow[] = [
   {
@@ -97,6 +98,11 @@ const meta: Meta<typeof ScriptsTable> = {
     rightSlot: <DataTable.RowCount />,
   },
   decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
     Story => (
       <div className="ods-content-area bg-ods-bg p-[var(--spacing-system-l)]">
         <Story />

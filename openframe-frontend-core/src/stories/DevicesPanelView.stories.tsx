@@ -7,10 +7,11 @@ import {
   DevicesViewConfigProvider,
   type DevicesViewMode,
 } from '../components/features/devices';
+import { DEMO_CAST } from '../components/product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../components/product-demo/cast';
 import { buildDevicesFixture } from '../components/product-demo/fixtures/devices';
 
-const DEVICES_FIXTURE = buildDevicesFixture(resolveProductDemoCast('devices'));
+const DEVICES_FIXTURE = buildDevicesFixture(resolveProductDemoCast('devices', DEMO_CAST));
 
 const meta: Meta<typeof DevicesPanelView<DeviceRow>> = {
   title: 'Features/DevicesPanelView',

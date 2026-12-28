@@ -10,7 +10,6 @@ import {
   type DemoDeviceKey,
   type DemoTechnicianSeat,
 } from './fixtures/shared';
-import { WRITTEN_COMPANIES } from './fixtures/written-cast';
 import { PRODUCT_SCREEN_KEYS, type ProductScreenKey } from './screen-keys';
 
 export interface ProductDemoPerson {
@@ -32,7 +31,7 @@ export interface ProductDemoCompany {
 /**
  * Who plays the product screens. The host draws the companies in any order it likes (at random, per visit) and each
  * screen takes its own from the list, so a screen's customers, people and devices always belong together, and two
- * screens show different ones. Too few companies for one screen: the library's own play it.
+ * screens show different ones. It needs `DEMO_COMPANIES_PER_SCREEN` companies at least; more of them, and more screens differ.
  */
 export interface ProductDemoCast {
   companies: readonly ProductDemoCompany[];
@@ -76,11 +75,10 @@ const NEXT_SCREEN = DEMO_COMPANIES_PER_SCREEN - 1;
 /** The longest name a Windows computer can have. */
 const HOSTNAME_MAX = 15;
 
-function companiesOf(screen: ProductScreenKey, cast?: ProductDemoCast | null): readonly ProductDemoCompany[] {
-  const drawn = cast?.companies ?? [];
-  if (drawn.length < DEMO_COMPANIES_PER_SCREEN) return WRITTEN_COMPANIES;
+/** The companies of one screen, from the list the host drew. */
+function companiesOf(screen: ProductScreenKey, { companies }: ProductDemoCast): readonly ProductDemoCompany[] {
   const start = PRODUCT_SCREEN_KEYS.indexOf(screen) * NEXT_SCREEN;
-  return Array.from({ length: DEMO_COMPANIES_PER_SCREEN }, (_, seat) => drawn[(start + seat) % drawn.length]);
+  return Array.from({ length: DEMO_COMPANIES_PER_SCREEN }, (_, seat) => companies[(start + seat) % companies.length]);
 }
 
 const personOf = (id: string, { name, avatarUrl }: ProductDemoPerson): DemoPerson => ({
@@ -118,8 +116,8 @@ function deviceOf(key: DemoDeviceKey, organization: DemoOrganization): DemoDevic
   return { id: `device-${key}`, hostname: `${whose}-${model}`, os: place.os, organization };
 }
 
-/** The cast of one screen: the host's companies, or the library's own without them. */
-export function resolveProductDemoCast(screen: ProductScreenKey, cast?: ProductDemoCast | null): DemoCast {
+/** The cast of one screen. */
+export function resolveProductDemoCast(screen: ProductScreenKey, cast: ProductDemoCast): DemoCast {
   const companies = companiesOf(screen, cast);
   const organization = (seat: DemoCustomerSeat): DemoOrganization => {
     const { name, domain, logoUrl, user } = companies[seat];
@@ -136,42 +134,33 @@ export function resolveProductDemoCast(screen: ProductScreenKey, cast?: ProductD
   };
 }
 
-interface ProductDemoCastState {
-  cast: ProductDemoCast | null;
-  loading: boolean;
-}
-
-const ProductDemoCastContext = createContext<ProductDemoCastState>({ cast: null, loading: false });
+const ProductDemoCastContext = createContext<ProductDemoCast | null>(null);
 
 /**
- * Gives every product screen under it the host's cast. Mount it once around the screens of a page. While `loading` the
- * screens keep their loading state, so no visitor sees one company replaced by another. A screen outside it is played by
- * the library's own companies.
+ * Gives every product screen under it the host's cast. Mount it once around the screens of a page. With no cast yet
+ * (`null`, or too few companies for a screen) the screens keep their loading state: the library names nobody itself, and
+ * no visitor sees one company replaced by another.
  */
-export function ProductDemoCastProvider({
-  cast,
-  loading = false,
-  children,
-}: {
-  cast: ProductDemoCast | null;
-  loading?: boolean;
-  children: ReactNode;
-}) {
-  const state = useMemo(() => ({ cast, loading }), [cast, loading]);
-  return <ProductDemoCastContext.Provider value={state}>{children}</ProductDemoCastContext.Provider>;
+export function ProductDemoCastProvider({ cast, children }: { cast: ProductDemoCast | null; children: ReactNode }) {
+  return <ProductDemoCastContext.Provider value={cast}>{children}</ProductDemoCastContext.Provider>;
 }
 
-/** Every screen's cast, for what a page says beside its screens, and whether the host is still drawing it. */
-export function useProductDemoCasts(): { castOf: (screen: ProductScreenKey) => DemoCast; loading: boolean } {
-  const { cast, loading } = useContext(ProductDemoCastContext);
+/** The cast of each screen, for what a page says beside its screens; null until the host has drawn it. */
+export function useProductDemoCasts(): ((screen: ProductScreenKey) => DemoCast) | null {
+  const cast = useContext(ProductDemoCastContext);
   return useMemo(
-    () => ({ castOf: (screen: ProductScreenKey) => resolveProductDemoCast(screen, cast), loading }),
-    [cast, loading],
+    () =>
+      cast && cast.companies.length >= DEMO_COMPANIES_PER_SCREEN
+        ? (screen: ProductScreenKey) => resolveProductDemoCast(screen, cast)
+        : null,
+    [cast],
   );
 }
 
-/** The cast of this screen, for its fixture; stable while the host's cast is. */
+/** The cast of this screen, for its fixture; stable while the host's cast is. `ProductScreen` draws a screen only once there is one. */
 export function useProductDemoCast(screen: ProductScreenKey): DemoCast {
-  const { castOf } = useProductDemoCasts();
-  return useMemo(() => castOf(screen), [castOf, screen]);
+  const castOf = useProductDemoCasts();
+  const cast = useMemo(() => castOf?.(screen), [castOf, screen]);
+  if (!cast) throw new Error('A product screen needs a cast: mount ProductDemoCastProvider around it.');
+  return cast;
 }

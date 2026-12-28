@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { useState } from 'react';
 import { CapabilityExplorer, type CapabilityExplorerItem } from '../components/features/capability-explorer';
 import { PRODUCT_SCREEN_COMPACT_HEIGHT, ProductScreen } from '../components/product-demo';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import type { ProductScreenKey } from '../components/product-demo/screen-keys';
 import { PRODUCT_SCREEN_READABLE_WIDTH } from '../components/ui/product-screen-frame';
 
@@ -87,6 +88,11 @@ const meta = {
   component: CapabilitiesSection,
   parameters: { layout: 'padded' },
   decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
     Story => (
       <div className="bg-ods-bg p-[var(--spacing-system-lf)]">
         <Story />

@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { type MultiCustomerTenantRow, TenantsTableView } from '../components/features/cloud-tenants';
+import { DEMO_CAST, WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../components/product-demo/cast';
 import { buildCloudTenantsFixture } from '../components/product-demo/fixtures/cloud-tenants';
 import CloudTenantsScreen from '../components/product-demo/screens/cloud-tenants';
 
 /** The product page's tenants, over its default cast. */
-const CLOUD_TENANTS_FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast('cloud-tenants'));
+const CLOUD_TENANTS_FIXTURE = buildCloudTenantsFixture(resolveProductDemoCast('cloud-tenants', DEMO_CAST));
 
 const meta: Meta<typeof TenantsTableView> = {
   title: 'Features/TenantsTableView',
@@ -17,6 +18,11 @@ const meta: Meta<typeof TenantsTableView> = {
     getHref: row => `#${row.id}`,
   },
   decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
     Story => (
       <div className="ods-content-area bg-ods-bg p-[var(--spacing-system-l)]">
         <Story />
