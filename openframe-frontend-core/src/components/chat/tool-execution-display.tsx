@@ -11,13 +11,9 @@ import { type ChatToolCallView, useChatHostExtensions } from './chat-host-extens
 import { PolicyEscalationAlert, PolicyReviewRows, hasPolicyReviewRows } from './policy-review';
 import { ArgRow, ResultBlock } from './tool-call-blocks';
 import type { ToolExecutionDisplayProps } from './types';
-import { COMMAND_BODY_ARG_KEYS, getToolCallTitle } from './utils/tool-call-helpers';
+import { COMMAND_BODY_ARG_KEYS, toolCallLineOf } from './utils/tool-call-helpers';
 
 const COMMAND_BODY_KEYS = new Set<string>(COMMAND_BODY_ARG_KEYS);
-
-/** What a run with no words of its own is called: the first line of what it ran (the row opens onto the rest), else its name. */
-const firstLineOf = (args: Record<string, unknown> | undefined, name: string): string =>
-  getToolCallTitle({ args, name }).trim().split('\n', 1)[0];
 
 const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProps>(
   ({ className, message, assistantType, variant = 'admin', ...props }, ref) => {
@@ -53,11 +49,15 @@ const ToolExecutionDisplay = forwardRef<HTMLDivElement, ToolExecutionDisplayProp
     const hasHostDetails = hostDetails !== undefined && hostDetails !== null && hostDetails !== false;
     const previewText =
       (hostView && hostToolCall?.summary?.(hostView)) ||
-      (isClientView ? message.toolExplanation : message.toolTitle)?.trim() ||
       // An older backend, or a run whose words never came: what ran, never a blank line. The end client sees no command.
       (isClientView
-        ? message.toolTitle?.trim() || 'Working on your request'
-        : message.toolExplanation?.trim() || firstLineOf(message.parameters, message.toolFunction));
+        ? message.toolExplanation?.trim() || message.toolTitle?.trim() || 'Working on your request'
+        : toolCallLineOf({
+            title: message.toolTitle,
+            explanation: message.toolExplanation,
+            args: message.parameters,
+            name: message.toolFunction,
+          }));
 
     const hostDraws = hostView !== undefined;
     const argEntries = useMemo<Array<[string, unknown]>>(() => {

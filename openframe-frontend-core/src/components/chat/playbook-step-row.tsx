@@ -1,10 +1,7 @@
 import { type ReactNode, useState } from 'react';
 
 import { cn } from '../../utils/cn';
-import { Chevron02RightIcon } from '../icons-v2-generated';
-import { Button } from '../ui/button';
-import { ActivityRail } from './activity-rail';
-import { useCollapsible } from './hooks/use-collapsible';
+import { ActivityDisclosure } from './activity-disclosure';
 import { type DrawnState, STEP_WORDS, StepMark } from './playbook-step-state';
 
 /** The states a step stands open in: at work, or ended in a way the reader has to look at. */
@@ -29,9 +26,7 @@ interface PlaybookStepRowProps {
 export function PlaybookStepRow({ number, text, state, failed, children }: PlaybookStepRowProps) {
   // Null until the reader opens or closes it: then it is theirs.
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const opens = children !== undefined && children !== null && children !== false;
-  const expanded = opens && (chosen ?? OPEN_STATES.has(state));
-  const { innerRef, containerStyle } = useCollapsible({ expanded });
+  const expanded = chosen ?? OPEN_STATES.has(state);
   const active = state === 'doing' || state === 'waiting' || state === 'approval';
   const words = STEP_WORDS[state];
   const line = (
@@ -57,40 +52,13 @@ export function PlaybookStepRow({ number, text, state, failed, children }: Playb
           </>
         )}
       </span>
-      {opens && (
-        <span className="flex h-[1lh] shrink-0 items-center">
-          <Chevron02RightIcon
-            size={16}
-            className={cn('transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-90')}
-          />
-        </span>
-      )}
     </>
   );
   return (
     <li aria-current={active ? 'step' : undefined} className="min-w-0">
-      {opens ? (
-        <Button
-          variant="row"
-          data-tone="inline"
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setChosen(!expanded)}
-        >
-          {line}
-        </Button>
-      ) : (
-        <div className="flex min-w-0 items-start gap-[var(--spacing-system-xs)] py-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6">
-          {line}
-        </div>
-      )}
-      {opens && (
-        <div style={containerStyle} inert={!expanded}>
-          <div ref={innerRef}>
-            <ActivityRail>{children}</ActivityRail>
-          </div>
-        </div>
-      )}
+      <ActivityDisclosure line={line} expanded={expanded} onToggle={() => setChosen(!expanded)}>
+        {children}
+      </ActivityDisclosure>
     </li>
   );
 }

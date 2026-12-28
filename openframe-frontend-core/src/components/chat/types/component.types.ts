@@ -156,7 +156,8 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   actions?: ChatMessageActions;
   /** The approval tiers drawn while pending (`approvalDisplaysInline`). `undefined` draws every tier. */
   displayApprovalTypes?: readonly string[];
-  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. */
+  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. `ran` and
+   *  `unknown` are `metadata.interruptedApproval`. */
   interrupted?: boolean | 'ran' | 'unknown';
   /**
    * Entity-context items attached to this (user) message. When present the

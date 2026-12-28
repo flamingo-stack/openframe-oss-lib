@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useState } from 'react';
 
 import type { ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
 import { isActiveStep } from '../../chat-protocol/playbook-run';
+import { usePrefersReducedMotion } from '../../hooks/ui/use-prefers-reduced-motion';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
 import { LIVE_PULSE_CLASS } from '../ui/skeleton-surface';
@@ -38,6 +39,7 @@ export function PlaybookPinnedStep({
   const number = currentStepNumber(steps);
   const atWork = step !== undefined;
   const [outOfSight, setOutOfSight] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
     // Read again when the run moves on (each step is another element) and when a step begins: until then the thread marks none.
@@ -64,10 +66,12 @@ export function PlaybookPinnedStep({
         variant="row"
         data-tone="inline"
         type="button"
-        aria-label={`${title}: step ${number} of ${steps.length}, ${step.text}. Show the plan`}
         onClick={() => {
           onShow();
-          stepElement(scrollRef.current, plan.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          stepElement(scrollRef.current, plan.id)?.scrollIntoView({
+            block: 'center',
+            behavior: reducedMotion ? 'auto' : 'smooth',
+          });
         }}
       >
         <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center" aria-hidden>
@@ -78,10 +82,12 @@ export function PlaybookPinnedStep({
           )}
         </span>
         <span className="min-w-0 flex-1 truncate">
-          Step {number} of {steps.length} · {step.text}
+          <span className="sr-only">{title}:</span> Step {number} of {steps.length} · {step.text}
           {words && ` · ${words.label}`}
         </span>
-        <span className="shrink-0 font-bold text-ods-text-primary">Show</span>
+        <span className="shrink-0 font-bold text-ods-text-primary">
+          Show <span className="sr-only">the plan</span>
+        </span>
       </Button>
     </div>
   );

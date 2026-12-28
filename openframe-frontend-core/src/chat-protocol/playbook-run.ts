@@ -48,18 +48,31 @@ export function standingOf(messages: readonly ChatMessage[], { index, plan }: Th
   );
 }
 
+const lastQuestionIndex = (messages: readonly ChatMessage[]): number =>
+  messages.reduce((last, { role }, index) => (role === 'user' ? index : last), -1);
+
 /** The run the assistant's latest turn works on, or undefined. */
 export function currentPlanOf(messages: readonly ChatMessage[]): ThreadPlan | undefined {
-  const asked = messages.reduce((last, { role }, index) => (role === 'user' ? index : last), -1);
+  const asked = lastQuestionIndex(messages);
   return plansOf(messages).find(
     ({ plan, index }) => index > asked || messages[asked]?.metadata?.playbookRun === plan.id,
   );
 }
 
+/** The step being done in the run at work, as its calls are stamped with it, and the message of its plan. */
+export function stepAtWorkOf(
+  messages: readonly ChatMessage[],
+): { index: number; playbookStep: { runId: string; step: number } } | undefined {
+  const found = currentPlanOf(messages);
+  const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
+  if (!found || step === -1) return undefined;
+  return { index: found.index, playbookStep: { runId: found.plan.id, step } };
+}
+
 /** The thread after its last answer moved the run whose plan is in message `holder`: a question asked since the plan is
  *  marked as the one that run went on with. */
 export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, runId: string): ChatMessage[] {
-  const asked = messages.reduce((last, { role }, index) => (role === 'user' ? index : last), -1);
+  const asked = lastQuestionIndex(messages);
   const alreadyCurrent = asked <= holder || messages[asked].metadata?.playbookRun === runId;
   if (alreadyCurrent) return messages;
   return messages.map((message, index) =>
@@ -160,17 +173,15 @@ export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | n
  * left under way, as they are live.
  */
 export function withEarlierPage(earlier: ChatMessage[], later: ChatMessage[], writingId: string | null): ChatMessage[] {
-  const found = currentPlanOf(earlier);
-  const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
-  const noActiveStep = !found || step === -1;
-  if (noActiveStep) return withOnePlanPerRun([...earlier, ...later], writingId);
+  const atWork = stepAtWorkOf(earlier);
+  if (!atWork) return withOnePlanPerRun([...earlier, ...later], writingId);
 
   const parts = later.flatMap<ChatPart | 'question'>(({ role, parts: read }) =>
     role === 'user' ? ['question'] : read,
   );
   const end = parts.findIndex(part => part === 'question' || isPlaybookPlan(part));
   const cut = new Map<ChatPart, ChatToolPart>();
-  const playbookStep = { runId: found.plan.id, step };
+  const { playbookStep } = atWork;
   const pageStart = end === -1 ? parts : parts.slice(0, end);
   const unassigned = (part: ChatPart | 'question'): part is ChatToolPart =>
     part !== 'question' && isToolPart(part) && !part.toolMetadata?.playbookStep;
@@ -178,7 +189,7 @@ export function withEarlierPage(earlier: ChatMessage[], later: ChatMessage[], wr
     cut.set(part, { ...part, toolMetadata: { ...part.toolMetadata, playbookStep } });
   }
   const holder = (message: ChatMessage, index: number): ChatMessage =>
-    index === found.index ? { ...message, parts: appendCalls(message.parts, cut.values()) } : message;
+    index === atWork.index ? { ...message, parts: appendCalls(message.parts, cut.values()) } : message;
   const rest = later.flatMap(message => {
     const kept = message.parts.filter(part => !cut.has(part));
     if (kept.length === message.parts.length) return [message];

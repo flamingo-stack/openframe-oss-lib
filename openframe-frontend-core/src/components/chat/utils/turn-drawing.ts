@@ -8,7 +8,7 @@ import {
   isSourcePart,
   isToolPart,
 } from '../../../chat-protocol/chat-message';
-import { isActiveStep, isPlaybookPlan } from '../../../chat-protocol/playbook-run';
+import { currentPlanOf, isActiveStep, isPlaybookPlan } from '../../../chat-protocol/playbook-run';
 import { chatProgressLabel } from '../../../chat-protocol/progress';
 import type { ApprovalBlockVariant } from '../types';
 import { toolPartsWaitingOnAnotherTier } from './tool-part-display';
@@ -29,6 +29,14 @@ export function hasDrawnNothing(message: ChatMessage, variant: ApprovalBlockVari
       (part.type === 'text' && part.text.trim() === '') ||
       (part.type === 'reasoning' && variant === 'client'),
   );
+}
+
+/** An answer that went on with a playbook run and wrote nothing of its own: its work is drawn under the plan, in an
+ *  earlier message. A cut one keeps its row, where the reader learns the answer never came. */
+export function isDrawnUnderEarlierPlan(messages: readonly ChatMessage[], index: number): boolean {
+  const { role, parts, metadata } = messages[index];
+  const blank = role === 'assistant' && parts.length === 0 && metadata?.finishReason !== 'interrupted';
+  return blank && currentPlanOf(messages.slice(0, index + 1)) !== undefined;
 }
 
 /** A turn whose only cards wait on another tier: this side draws none of them, so a row would be a name with no body. */

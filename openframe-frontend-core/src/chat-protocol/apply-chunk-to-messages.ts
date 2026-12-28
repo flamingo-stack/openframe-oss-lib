@@ -7,7 +7,7 @@
 import { type WireState, applyChunk } from './apply-chunk';
 import type { ChatMessage, ChatMessageMetadata, ChatPart, ChatProgressRow } from './chat-message';
 import { mergeDeep, replaceAt, sameValue } from './copy-on-write';
-import { currentPlanOf, withRunOfLastQuestion } from './playbook-run';
+import { stepAtWorkOf, withRunOfLastQuestion } from './playbook-run';
 import { holdsToolPart } from './tool-part-match';
 import type { ChatProgressChunk, UiChunk } from './ui-chunks';
 
@@ -69,12 +69,10 @@ function enteringCall(
   messages: readonly ChatMessage[],
   chunk: Extract<UiChunk, { type: 'tool-input-available' }>,
 ): { chunk: UiChunk; holder: number } {
-  const found = currentPlanOf(messages);
-  const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
-  const outsideActiveStep = !found || step === -1;
-  if (outsideActiveStep) return { chunk, holder: -1 };
-  const toolMetadata = { ...chunk.toolMetadata, playbookStep: { runId: found.plan.id, step } };
-  return { chunk: { ...chunk, toolMetadata }, holder: found.index };
+  const atWork = stepAtWorkOf(messages);
+  if (!atWork) return { chunk, holder: -1 };
+  const toolMetadata = { ...chunk.toolMetadata, playbookStep: atWork.playbookStep };
+  return { chunk: { ...chunk, toolMetadata }, holder: atWork.index };
 }
 
 /** Index of the message being built, or -1. */

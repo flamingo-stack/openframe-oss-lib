@@ -130,15 +130,28 @@ describe('a playbook run in the thread', () => {
 
   it('says the step at work under the thread while the plan is out of sight, and goes to it', () => {
     show([message('m1', [plan('done', 'doing', 'todo')])], { isTyping: true });
-    const name = /step 2 of 3, Clean\. Show the plan/;
+    const name = /^Clean up a disk: Step 2 of 3 · Clean ?Show the plan$/;
     const pin = () => screen.queryByRole('button', { name });
     expect(pin()).toBeNull();
     act(() => sight?.(false));
     expect(pin()).toHaveTextContent('Step 2 of 3 · Clean');
     fireEvent.click(screen.getByRole('button', { name }));
-    expect(scrolledTo).toHaveBeenCalled();
+    expect(scrolledTo).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
     act(() => sight?.(true));
     expect(pin()).toBeNull();
+  });
+
+  it('jumps to the step for a reader who asked for reduced motion', () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media.includes('reduced-motion'),
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    show([message('m1', [plan('done', 'doing', 'todo')])], { isTyping: true });
+    act(() => sight?.(false));
+    fireEvent.click(screen.getByRole('button', { name: /Show the plan/ }));
+    expect(scrolledTo).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
   });
 
   it('watches the first step from the moment it begins, though the run was at step 1 before', () => {
@@ -148,7 +161,7 @@ describe('a playbook run in the thread', () => {
     expect(sight).toBeNull();
     rerender(<ChatMessageList dialogId="d" messages={[message('a', [plan('doing', 'todo')])]} isTyping />);
     act(() => sight?.(false));
-    expect(screen.getByRole('button', { name: /step 1 of 2, Measure/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Step 1 of 2 · Measure/ })).toBeTruthy();
   });
 
   it("keeps the assistant's reasoning out of the end client's thread, whose turn still says it works", () => {
@@ -165,6 +178,21 @@ describe('a playbook run in the thread', () => {
     expect(within(steps()[1]).getByText('Not finished')).toBeInTheDocument();
     act(() => sight?.(false));
     expect(screen.queryByRole('button', { name: /Show the plan/ })).toBeNull();
+  });
+
+  it('says the assistant works on a later question while an approval of an abandoned run still waits', () => {
+    const asked = {
+      state: 'approval-requested',
+      output: undefined,
+      approval: { id: 'rm', descriptor: { approvalType: 'ADMIN', batchId: 'b' } },
+    };
+    const question: ChatMessage = { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'What time is it?' }] };
+    const run = message('m1', [plan('done', 'doing', 'todo'), call('rm', 1, asked)]);
+    const { unmount } = show([run, question, message('m3', [])], { isTyping: true, typingMessage: 'At work' });
+    expect(screen.getByText('At work')).toBeInTheDocument();
+    unmount();
+    show([run], { isTyping: true, typingMessage: 'At work' });
+    expect(screen.queryByText('At work')).toBeNull();
   });
 
   it('is at work again once the answer to a later question goes on with it', () => {

@@ -35,6 +35,7 @@ import {
   hasDrawnNothing,
   hasVisibleText,
   holdsOnlyCardsOfAnotherTier,
+  isDrawnUnderEarlierPlan,
   turnNeedsLoader,
   workingLineOf,
 } from './utils/turn-drawing';
@@ -958,8 +959,11 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
 
     // Rendered OUTSIDE the scroller (a sibling of the scroll div), so it stays put while messages stream and grow.
     const writingIndex = writingMessageIndex(messages, writingMessageId);
+    // Only the run this turn works on speaks for it: an approval left pending in an older run does not.
+    const { pinned, runs } = playbooks;
+    const runAwaitsApproval = !!pinned?.awaitsApproval && runs[pinned.plan.id] === 'running';
     const showStreamingLoader =
-      isTyping && !playbooks.pinned?.awaitsApproval && turnNeedsLoader(messages, writingIndex, approvalVariant);
+      isTyping && !runAwaitsApproval && turnNeedsLoader(messages, writingIndex, approvalVariant);
     const workingLine = typingMessage ?? workingLineOf(messages[writingIndex], approvalVariant);
 
     return (
@@ -1021,8 +1025,8 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                       // pending turn — two owners, and an `aria-live` log that
                       // announces a bare "Mingo". The footer loader wins (it is
                       // already `role="status" aria-live="polite"`, sits outside the
-                      // scroller so it can't jitter the thread, and cycles the
-                      // progress phrase), so the placeholder is not rendered AT ALL
+                      // scroller so it can't jitter the thread, and says the
+                      // turn's stage), so the placeholder is not rendered AT ALL
                       // until it carries something visible — removed from the live
                       // region, not merely hidden. Mirrors `endSseTurn`, which prunes
                       // an empty trailing assistant AFTER a turn; this closes the same
@@ -1034,7 +1038,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                         isTyping &&
                         message.role === 'assistant' &&
                         hasDrawnNothing(message, approvalVariant);
-                      if (isEmptyPendingTurn) return null;
+                      if (isEmptyPendingTurn || isDrawnUnderEarlierPlan(messages, index)) return null;
                       const hiddenByApprovalTier =
                         message.role === 'assistant' && holdsOnlyCardsOfAnotherTier(message, displayApprovalTypes);
                       if (hiddenByApprovalTier) {

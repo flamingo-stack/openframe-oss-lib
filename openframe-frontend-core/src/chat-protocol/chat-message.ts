@@ -449,6 +449,8 @@ export interface ChatMessageMetadata {
   // Memory only.
   /** How the turn ended, when the stream said (`finish`). `interrupted` draws the notice `incomplete` draws. */
   finishReason?: ChatFinishReason;
+  /** What became of the approval the cut turn answered. `ran`: its action ran, so the notice never says to ask again.
+   *  `unknown`: nobody knows, and its card says so in place of the notice. */
   interruptedApproval?: 'unknown' | 'ran';
   hidden?: boolean;
   progress?: ChatProgressRow[];

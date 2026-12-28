@@ -29,7 +29,8 @@ function resultTextOf(output: unknown): string | undefined {
   return typeof output === 'string' ? output : JSON.stringify(output);
 }
 
-function argsOf(input: unknown): Record<string, unknown> | undefined {
+/** A call's arguments, when they came as an object. */
+export function argsOf(input: unknown): Record<string, unknown> | undefined {
   return input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined;
 }
 

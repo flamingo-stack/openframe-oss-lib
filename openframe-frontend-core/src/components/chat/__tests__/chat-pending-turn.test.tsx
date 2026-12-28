@@ -264,6 +264,33 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
     render(<ChatMessageList dialogId="d" messages={pending} />);
     expect(names()).toEqual(['Michael Assraf', 'Mingo']);
   });
+
+  it('renders no row for an answer whose work is all under the plan of an earlier message, unless it was cut', () => {
+    const plan: ChatPart = {
+      type: 'data-playbook-steps',
+      id: 'run-1',
+      data: {
+        ref: '/disk-cleanup',
+        title: 'Clean up a disk',
+        summary: '',
+        runId: 'run-1',
+        playbookId: 'p',
+        version: 1,
+        steps: [{ text: 'Measure', state: 'done' }],
+      },
+    };
+    const [question, answer] = pending;
+    const thread = (metadata: ChatMessage['metadata'] = {}): ChatMessage[] => [
+      question,
+      { ...answer, id: 'a1', parts: [plan] },
+      { ...question, id: 'u2', metadata: { ...question.metadata, playbookRun: 'run-1' } },
+      { ...answer, id: 'a2', metadata: { ...answer.metadata, ...metadata } },
+    ];
+    const { rerender } = render(<ChatMessageList dialogId="d" messages={thread()} />);
+    expect(names()).toEqual(['Michael Assraf', 'Mingo', 'Michael Assraf']);
+    rerender(<ChatMessageList dialogId="d" messages={thread({ finishReason: 'interrupted' })} />);
+    expect(names()).toEqual(['Michael Assraf', 'Mingo', 'Michael Assraf', 'Mingo']);
+  });
 });
 
 describe('a single card that was approved, while its tool runs', () => {

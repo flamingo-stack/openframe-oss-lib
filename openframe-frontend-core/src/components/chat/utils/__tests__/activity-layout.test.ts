@@ -68,6 +68,15 @@ describe('where a message draws its work', () => {
     expect(fold && foldLabelOf(fold)).toBe('Title a and 2 more');
   });
 
+  it.each([
+    ['its explanation', { toolMetadata: { toolExplanation: 'Checking the disk' } }, 'Checking the disk and 2 more'],
+    ['the first line of what it ran', { input: { script: '\ndf -h\nrm -rf /tmp/x' } }, 'df -h and 2 more'],
+  ])('names a fold whose first call has no title by %s, as its row does', (_name, over, label) => {
+    const untitled = call('a', { title: undefined, ...over });
+    const fold = activityLayoutOf([untitled, call('b'), call('c')], false).folds.get(0);
+    expect(fold && foldLabelOf(fold)).toBe(label);
+  });
+
   it('never folds text, an approval or a run still going', () => {
     const approved = call('ok', { approval: { id: 'ok', approved: true } });
     const running = call('r', { state: 'input-available', output: undefined } as unknown as Partial<ChatPart>);

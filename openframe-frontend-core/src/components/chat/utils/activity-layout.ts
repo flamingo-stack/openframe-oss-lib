@@ -4,15 +4,15 @@
  */
 import { type ChatPart, type ChatToolPart, approvalStatusOf, isToolPart } from '../../../chat-protocol/chat-message';
 import { isCallOfRun } from '../../../chat-protocol/playbook-run';
-import { getToolCallTitle } from './tool-call-helpers';
-import { failedBeforeRunning } from './tool-part-display';
+import { toolCallLineOf } from './tool-call-helpers';
+import { argsOf, failedBeforeRunning } from './tool-part-display';
 
 export interface ActivityFold {
   /** The parts in the fold, by place in the message. */
   indexes: number[];
   calls: number;
   failed: number;
-  /** What its first call was, in the words its own row says. */
+  /** What its first call was, in the words of its row (`toolCallLineOf`). */
   first: string;
 }
 
@@ -40,9 +40,10 @@ function foldsAway(part: ChatPart): boolean {
 }
 
 const nameOf = (part: ChatToolPart): string =>
-  part.title?.trim() ||
-  getToolCallTitle({
-    args: typeof part.input === 'object' ? (part.input as Record<string, unknown> | null) : null,
+  toolCallLineOf({
+    title: part.title,
+    explanation: part.toolMetadata?.toolExplanation,
+    args: argsOf(part.input),
     name: part.toolName,
   });
 

@@ -3,11 +3,9 @@
 import { type ReactNode, useState } from 'react';
 
 import { cn } from '../../utils/cn';
-import { Chevron02RightIcon, XmarkCircleIcon } from '../icons-v2-generated';
-import { Button } from '../ui/button';
+import { XmarkCircleIcon } from '../icons-v2-generated';
 import { LIVE_PULSE_CLASS } from '../ui/skeleton-surface';
-import { ActivityRail } from './activity-rail';
-import { useCollapsible } from './hooks/use-collapsible';
+import { ActivityDisclosure } from './activity-disclosure';
 import { useElapsed } from './hooks/use-elapsed';
 
 /** Where the work a row names is. `done` says nothing: a line of finished work is what a row is. */
@@ -43,9 +41,7 @@ export function ActivityRow({
   className,
 }: ActivityRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const { innerRef, containerStyle } = useCollapsible({ expanded });
   const elapsed = useElapsed(startedAt, endedAt, state === 'running');
-  const opens = children !== undefined && children !== null && children !== false;
   const line = (
     <>
       <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">
@@ -77,45 +73,13 @@ export function ActivityRow({
           {elapsed}
         </span>
       )}
-      {opens && (
-        <span className="flex h-[1lh] shrink-0 items-center">
-          <Chevron02RightIcon
-            size={16}
-            className={cn('transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-90')}
-          />
-        </span>
-      )}
     </>
   );
-  if (!opens) {
-    return (
-      <div
-        className={cn(
-          'flex w-full items-start gap-[var(--spacing-system-xs)] py-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6',
-          className,
-        )}
-      >
-        {line}
-      </div>
-    );
-  }
   return (
     <div className={cn('w-full min-w-0', className)}>
-      <Button
-        variant="row"
-        data-tone="inline"
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(open => !open)}
-      >
-        {line}
-      </Button>
-      {/* Closed, its content is out of the tab order and not read out. */}
-      <div style={containerStyle} inert={!expanded}>
-        <div ref={innerRef}>
-          <ActivityRail>{children}</ActivityRail>
-        </div>
-      </div>
+      <ActivityDisclosure line={line} expanded={expanded} onToggle={() => setExpanded(open => !open)}>
+        {children}
+      </ActivityDisclosure>
     </div>
   );
 }
