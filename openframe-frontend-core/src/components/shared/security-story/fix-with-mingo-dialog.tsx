@@ -125,7 +125,7 @@ export function FixWithMingoDialog({
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-sf)]">
             <P>What {agentName} will do</P>
-            <Card variant="fact" accent className="p-[var(--spacing-system-mf)]">
+            <Card variant="fact" accent className="bg-transparent p-[var(--spacing-system-mf)]">
               <SecurityStoryScriptSteps script={script} />
             </Card>
             {story.fixDisruption && <P tone="secondary">{beforeYouRunSummary(story.fixDisruption)}</P>}
