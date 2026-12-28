@@ -537,6 +537,41 @@ async fn cancel_stops_the_matching_command_or_script_and_keeps_partial_output() 
 }
 
 #[tokio::test]
+async fn without_the_store_a_second_message_runs_nothing_and_cancel_reports_once() {
+    let Some(mut agent) = Agent::boot(FeatureFlags::only(&[Feature::ScriptFailureReason])).await
+    else {
+        return;
+    };
+    let unusable = agent._dir.path().join("missing").join("outbox.redb");
+    agent.store = Arc::new(ResultStore::open_or_degrade(unusable));
+    assert!(!agent.store.enabled());
+    agent.listen().await;
+
+    let markers = tempfile::tempdir().unwrap();
+    for kind in [Kind::Command, Kind::Script] {
+        let id = format!("degraded-twice-{}", kind.name());
+        let marker = markers.path().join(&id);
+        let code = writes_output_then_sleeps(&marker);
+        agent.send(kind.name(), kind.request(&id, &code, 15)).await;
+        let child_pid = child_process_reported_by(&marker).await;
+        agent.ack(&id).await;
+
+        // A second run would report at once, so it cannot hide behind the first.
+        agent.send(kind.name(), kind.request(&id, OK, 30)).await;
+        agent.ack(&id).await;
+        agent
+            .send("command-cancel", json!({ "executionId": id }))
+            .await;
+
+        let (_, result) = agent.result(&id, None).await;
+        assert_eq!(result["cancelled"], true, "{result}");
+        assert_child_stopped(child_pid).await;
+        let heard = agent.heard_within_quiet().await;
+        assert!(!heard.contains(&id), "{id} reported twice");
+    }
+}
+
+#[tokio::test]
 async fn a_clean_run_goes_out_exactly_as_before_on_every_kind() {
     let Some(mut agent) = Agent::start().await else {
         return;

@@ -171,3 +171,52 @@ async fn cancellation_stops_a_child_in_a_separate_process_group() {
         "the separate process group survived cancellation"
     );
 }
+
+#[tokio::test]
+async fn cancellation_is_not_confirmed_while_a_detached_process_holds_the_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("detached");
+    let ready = dir.path().join("ready");
+    // Perl because macOS has no setsid(1). `ready` appears once the parent subshell is gone.
+    let mut cmd = sh(r#"
+        echo 'partial stdout'
+        (perl -MPOSIX=setsid -e 'setsid(); open F, ">", shift; print F $$; close F; exec "sleep", "30"' "$MARKER" &)
+        while [ ! -s "$MARKER" ]; do sleep 0.05; done
+        touch "$READY"
+        sleep 30
+        "#);
+    cmd.env("MARKER", &marker).env("READY", &ready);
+    let (cancel, requested) = tokio::sync::watch::channel(false);
+    let run = tokio::spawn(execute_with_grace(
+        cmd,
+        20,
+        ExecutionCancellation::new(requested),
+        Duration::from_secs(1),
+    ));
+    timeout(Duration::from_secs(10), async {
+        while !ready.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the script did not detach its process");
+    let detached: i32 = std::fs::read_to_string(&marker).unwrap().parse().unwrap();
+    let _ = cancel.send(true);
+
+    let result = run.await;
+    let survived = unsafe { libc::kill(detached, libc::SIGKILL) } == 0;
+
+    assert!(survived, "the fixture process did not outlive the script");
+    let result = result.unwrap();
+    assert!(!result.cancelled);
+    assert_eq!(
+        result.agent_failure,
+        Some(crate::executor::AgentFailure::LostProcess)
+    );
+    assert_eq!(result.stdout, "partial stdout\n");
+    assert!(
+        result.stderr.contains("output streams did not close"),
+        "{}",
+        result.stderr
+    );
+}
