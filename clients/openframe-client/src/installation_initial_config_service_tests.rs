@@ -74,7 +74,8 @@ fn save(
 ) -> InitialConfiguration {
     let dir = tempfile::tempdir().unwrap();
     let dm = crate::test_support::directories(&dir);
-    p.server_url = Some("acme.openframe.ai".to_string());
+    p.server_url
+        .get_or_insert_with(|| "acme.openframe.ai".to_string());
     p.initial_key = Some("key".to_string());
     p.org_id = Some("org".to_string());
     p.remote_access_mode = remote_access_mode;
@@ -84,6 +85,14 @@ fn save(
         .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("secured/initial_config.json")).unwrap();
     serde_json::from_str(&raw).unwrap()
+}
+
+#[test]
+fn a_typed_url_is_saved_as_its_host() {
+    let mut p = params();
+    p.server_url = Some("https://acme.openframe.ai/devices/".to_string());
+    assert_eq!(p.server_host(), Some("acme.openframe.ai"));
+    assert_eq!(save(p, None).server_host, "acme.openframe.ai");
 }
 
 #[test]

@@ -60,7 +60,7 @@ http
       req.url = rewrite(url) // /content/api/x → /api/x
       return void proxy.web(req, res)
     }
-    if (url.startsWith('/api/docs/search') || url.startsWith('/api/chat/agent')) {
+    if (url.startsWith('/api/search') || url.startsWith('/api/chat/agent')) {
       return void proxy.web(req, res) // documented bare-/api exceptions (forwarded as-is)
     }
     void serveStatic(req, res)

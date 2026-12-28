@@ -2,27 +2,15 @@ use std::process;
 
 use tokio::runtime::Runtime;
 
-pub(super) fn run(rt: &Runtime) -> ! {
-    let report = rt.block_on(crate::doctor::run_healthcheck());
-    report.print();
+use crate::doctor::Mode;
 
-    if report.has_failures() {
-        println!(
-            "\n{} check(s) failed. Please fix the issues above and try again.",
-            report.failure_count()
-        );
-        process::exit(1);
+pub(super) fn run(json: bool, rt: &Runtime) -> ! {
+    let report = rt.block_on(crate::doctor::run(Mode::Doctor));
+    if json {
+        println!("{}", report.to_json());
+    } else {
+        println!("{report}");
     }
-
-    let warns = report.warn_count();
-    if warns > 0 {
-        println!(
-            "\n{} warning(s). The agent may have connectivity issues.",
-            warns
-        );
-        process::exit(1);
-    }
-
-    println!("\nAll checks passed.");
-    process::exit(0);
+    report.record();
+    process::exit(report.exit_code());
 }
