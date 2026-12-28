@@ -2,7 +2,7 @@ use super::*;
 
 #[cfg(unix)]
 #[test]
-fn atomic_write_sets_644_and_self_heals() {
+fn atomic_write_sets_600_and_self_heals() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().unwrap();
@@ -11,15 +11,15 @@ fn atomic_write_sets_644_and_self_heals() {
     atomic_write(&path, b"first").unwrap();
     assert_eq!(
         std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o644
+        0o600
     );
 
-    // A pre-existing owner-only file must be corrected on the next write, not preserved.
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    // A file left world-readable by an older agent must be corrected on the next write, not preserved.
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     atomic_write(&path, b"second").unwrap();
     assert_eq!(
         std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o644
+        0o600
     );
     assert_eq!(std::fs::read(&path).unwrap(), b"second");
 }

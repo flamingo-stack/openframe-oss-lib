@@ -101,7 +101,12 @@ impl Agent {
         let tool_ops = ToolOps::default();
         let tool_run_manager = ToolRunManager::new(
             InstalledToolsService::new(directories.clone()).unwrap(),
-            ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+            ToolCommandParamsResolver::new(
+                directories.clone(),
+                initial.clone(),
+                config.clone(),
+                false,
+            ),
             ToolKillService::new(),
             tool_ops.clone(),
         );
@@ -373,7 +378,12 @@ impl Agent {
             self.directories.clone(),
             self.config.clone(),
             self.installed_agent_publisher(),
-            ToolCommandParamsResolver::new(self.directories.clone(), initial, self.config.clone()),
+            ToolCommandParamsResolver::new(
+                self.directories.clone(),
+                initial,
+                self.config.clone(),
+                false,
+            ),
         )
     }
 
@@ -383,6 +393,7 @@ impl Agent {
             self.directories.clone(),
             initial.clone(),
             self.config.clone(),
+            false,
         );
         let installed_tools = InstalledToolsService::new(self.directories.clone()).unwrap();
         let connections = ToolConnectionService::new(self.directories.clone()).unwrap();
@@ -422,6 +433,7 @@ impl Agent {
                     self.directories.clone(),
                     initial,
                     self.config.clone(),
+                    false,
                 ),
                 ToolKillService::new(),
                 self.directories.clone(),
@@ -2200,7 +2212,8 @@ fn tool_uninstall(dispatch_id: &str, tool_agent_id: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a_repeat_is_done() {
+async fn a_tool_uninstall_removes_its_folder_record_connection_and_enroll_secret_and_a_repeat_is_done(
+) {
     const TOOL: &str = "it-uninstall-tool";
     let Some((mut agent, _gate)) = Agent::start().await else {
         return;
@@ -2213,6 +2226,12 @@ async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a
             Vec::new(),
         ))
         .await;
+    let enroll_secret = agent
+        .directories
+        .secured_dir()
+        .join(format!("{TOOL}.enroll_secret"));
+    std::fs::create_dir_all(agent.directories.secured_dir()).unwrap();
+    std::fs::write(&enroll_secret, "secret").unwrap();
     let connections = ToolConnectionService::new(agent.directories.clone()).unwrap();
     connections
         .save(ToolConnection {
@@ -2244,6 +2263,7 @@ async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a
         .unwrap();
     assert!(record.is_none(), "{record:?}");
     assert!(connections.get_all().await.unwrap().is_empty());
+    assert!(!enroll_secret.exists());
     assert!(
         !agent.tool_run_manager.supervises(TOOL).await,
         "an uninstalled tool must not stay supervised"

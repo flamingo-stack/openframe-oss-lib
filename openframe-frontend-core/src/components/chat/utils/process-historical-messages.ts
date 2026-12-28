@@ -12,7 +12,8 @@
  */
 
 import { appliedRulesOf } from '../../../chat-protocol/applied-rules';
-import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../chat-protocol/apply-chunk-to-messages';
 import {
   isSourcePart,
   type ChatEmailEnvelope,
@@ -137,7 +138,9 @@ export function processHistoricalMessages(
   } = options;
 
   const decoder = createMingoDecoder();
-  const wire = createWireState();
+  /** The time of the row being read. */
+  let rowTime = '';
+  const wire = createWireState({ now: () => rowTime });
   let messages: ChatMessage[] = [];
   /** The assistant turn being read: its message, and the id of the last row it took. */
   let turnId: string | null = null;
@@ -213,7 +216,7 @@ export function processHistoricalMessages(
     }
   };
 
-  rows.forEach((row, index) => {
+  const readRow = (row: HistoricalMessage, index: number): void => {
     if (chatTypeFilter && row.chatType !== chatTypeFilter) return;
     const entries = entriesOf(row);
 
@@ -279,6 +282,7 @@ export function processHistoricalMessages(
 
     openTurn(row);
     const createdAt = isoOf(row.createdAt);
+    rowTime = createdAt;
     for (const data of entries) {
       // A TICKET_EVENT is standalone, one per row, so the row's seq IS the event's identity, the only join between this
       // row and a catch-up replay of the same chunk. But vouch for that only when the row holds exactly one entry: a
@@ -321,8 +325,9 @@ export function processHistoricalMessages(
 
     // The next row is the user's, or there is none: this turn is complete.
     if (index === rows.length - 1 || isUserRow(rows[index + 1])) flushTurn();
-  });
+  };
 
+  rows.forEach(readRow);
   flushTurn();
 
   return { messages };
