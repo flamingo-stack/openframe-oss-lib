@@ -2467,7 +2467,7 @@ export function ChatCardLoader({ chatRef, onDiscuss, onDisplay, held, extras }: 
   // `youtubeUrl` / `highlightVideoUrl`; content rows via the canonical
   // `custom_video_url` / `main_video_url` columns), render the video
   // section as a SIBLING below the compact card. NOT `<BlockCard>` —
-  // that is a render-null sentinel only chat-message-enhanced's SYNC
+  // that is a render-null sentinel only message/use-record-cards' SYNC
   // pre-scan understands; returned from inside this loader (post-fetch,
   // async) it renders nothing (the missing-videos regression,
   // 2026-08-13). The loader's output already lives in a hoisted

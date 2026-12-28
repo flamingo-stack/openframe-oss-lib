@@ -649,6 +649,112 @@ pub async fn service_executable(service_name: &str) -> Option<std::path::PathBuf
     }
 }
 
+/// Adds `flag value` to, or removes it from, the registration of a service whose program is under `tool_dir`; true when it changed.
+pub fn set_service_arg(
+    service_name: &str,
+    tool_dir: &std::path::Path,
+    flag: &str,
+    value: &str,
+    present: bool,
+) -> Result<bool> {
+    #[cfg(target_os = "windows")]
+    {
+        set_image_path_arg(service_name, tool_dir, flag, value, present)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let plist =
+            std::path::PathBuf::from(format!("/Library/LaunchDaemons/{service_name}.plist"));
+        set_plist_arg(&plist, tool_dir, flag, value, present)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (service_name, tool_dir, flag, value, present);
+        Ok(false)
+    }
+}
+
+/// Edits `ImagePath` in place, as meshagent writes it; the SCM reads it at the next start.
+#[cfg(target_os = "windows")]
+fn set_image_path_arg(
+    service_name: &str,
+    tool_dir: &std::path::Path,
+    flag: &str,
+    value: &str,
+    present: bool,
+) -> Result<bool> {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE};
+    use winreg::types::{FromRegValue, ToRegValue};
+
+    let key = winreg::RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(
+        format!(r"SYSTEM\CurrentControlSet\Services\{service_name}"),
+        KEY_QUERY_VALUE | KEY_SET_VALUE,
+    )?;
+    let raw = key.get_raw_value("ImagePath")?;
+    let image = String::from_reg_value(&raw)?;
+    let lowercase =
+        |path: &std::path::Path| std::path::PathBuf::from(path.to_string_lossy().to_lowercase());
+    let ours = parse_exe_from_image_path(&image)
+        .is_some_and(|exe| lowercase(&exe).starts_with(lowercase(tool_dir)));
+    let Some(updated) = image_path_with_arg(&image, flag, value, present).filter(|_| ours) else {
+        return Ok(false);
+    };
+    let mut updated = updated.to_reg_value();
+    updated.vtype = raw.vtype;
+    key.set_raw_value("ImagePath", &updated)?;
+    Ok(true)
+}
+
+/// Appends ` flag "value"` when `present` and the flag is missing; removes exactly that pair otherwise.
+#[cfg(any(target_os = "windows", test))]
+fn image_path_with_arg(image: &str, flag: &str, value: &str, present: bool) -> Option<String> {
+    let pair = format!(" {flag} \"{value}\"");
+    match present {
+        true if !image.contains(flag) => Some(format!("{image}{pair}")),
+        false if image.contains(&pair) => Some(image.replace(&pair, "")),
+        _ => None,
+    }
+}
+
+/// `ProgramArguments` takes the change; launchd reads it at the next `load`.
+#[cfg(target_os = "macos")]
+fn set_plist_arg(
+    plist_path: &std::path::Path,
+    tool_dir: &std::path::Path,
+    flag: &str,
+    value: &str,
+    present: bool,
+) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut plist = plist::Value::from_file(plist_path)?;
+    let args = plist
+        .as_dictionary_mut()
+        .and_then(|dict| dict.get_mut("ProgramArguments"))
+        .and_then(plist::Value::as_array_mut)
+        .context("no ProgramArguments")?;
+    if !args
+        .first()
+        .and_then(plist::Value::as_string)
+        .is_some_and(|program| std::path::Path::new(program).starts_with(tool_dir))
+    {
+        return Ok(false);
+    }
+    let at = args.iter().position(|arg| arg.as_string() == Some(flag));
+    match (present, at) {
+        (true, None) => args.extend([flag.into(), value.into()]),
+        (false, Some(i)) if args.get(i + 1).and_then(plist::Value::as_string) == Some(value) => {
+            args.drain(i..=i + 1);
+        }
+        _ => return Ok(false),
+    }
+    let mut xml = Vec::new();
+    plist.to_writer_xml(&mut xml)?;
+    crate::utils::fs::atomic_write(plist_path, xml)?;
+    std::fs::set_permissions(plist_path, std::fs::Permissions::from_mode(0o644))?;
+    Ok(true)
+}
+
 /// True only when the OS reports the service does not exist (Windows); false on macOS and Linux.
 pub async fn service_missing(service_name: &str) -> bool {
     #[cfg(target_os = "windows")]

@@ -47,7 +47,7 @@ fn fixture() -> Fixture {
     let tool_ops = ToolOps::default();
     let tool_run_manager = ToolRunManager::new(
         InstalledToolsService::new(directories.clone()).unwrap(),
-        ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+        ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone(), false),
         ToolKillService::new(),
         tool_ops.clone(),
     );
@@ -59,7 +59,7 @@ fn fixture() -> Fixture {
             deactivation.clone(),
         ),
         config.clone(),
-        SharedTokenService::new(directories.clone()),
+        SharedTokenService::new(directories.clone(), false),
     );
     let nats = NatsConnectionManager::new(
         "nats://127.0.0.1:9".into(),

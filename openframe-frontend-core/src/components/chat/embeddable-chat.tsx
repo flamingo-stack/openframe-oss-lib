@@ -1725,7 +1725,7 @@ function EmbeddableChatInner({
       // arrive WITH the text, so a strip drawn from the live parts reshuffles under the reader as more sentences land. A
       // message on screen when the turn began keeps what its strip showed (a card's message, which its answer continues:
       // on Mingo every answer does, its resume opens no message of its own), so the click leaves the thread nothing to
-      // move. A message this turn began has none yet: the turn's own stage rows already say it is working.
+      // move. A message this turn began has none yet: the thread's working line already says the turn is at work.
       //
       // Scoped to that one row on purpose. `chatLoading` is a property of the THREAD, so testing it alone pulls the strips
       // off every other answer too: a reader scrolled up watches finished citations blink out for the duration of an

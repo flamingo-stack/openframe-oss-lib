@@ -208,6 +208,23 @@ pub(crate) fn write_app_config(value_name: &str, args: &[String]) -> Result<()> 
     Ok(())
 }
 
+/// Delete one value from a tool's app config; a missing key or value is not an error.
+pub(crate) fn delete_app_config_value(tool: &str, value_name: &str) -> Result<()> {
+    let path = format!(r"{}\{}", APP_CONFIG_KEY_BASE, tool);
+    let deleted = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(
+            &path,
+            winreg::enums::KEY_SET_VALUE | winreg::enums::KEY_WOW64_64KEY,
+        )
+        .and_then(|key| key.delete_value(value_name));
+    match deleted {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).with_context(|| format!("Failed to delete HKLM\\{}\\{}", path, value_name))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Remove `value_name` from both HKLM Run key views
 pub(crate) fn unregister_autorun(value_name: &str) {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);

@@ -19,11 +19,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ChatAttachment } from '../../chat-protocol/attachment';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 import { ChatAttachmentAddButton, ChatAttachmentChipStrip } from '../chat/chat-attachment-bar';
 import { useChatAttachments } from '../chat/hooks/use-chat-attachments';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
+import { Form } from '../ui/form';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
@@ -78,7 +78,7 @@ export function TicketOpenForm({ onSubmit, isSubmitting, supportSystemDown }: Ti
 
   return (
     <Card className="p-6">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6 md:flex-row" {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}>
+      <Form onSubmit={handleSubmit} className="flex flex-col gap-6 md:flex-row">
         <div className="min-w-0 flex-1 md:max-w-md">
           <h2 className="mb-2 text-ods-text-primary text-h2">Need Support?</h2>
           <p className="text-ods-text-secondary text-h6">
@@ -145,7 +145,7 @@ export function TicketOpenForm({ onSubmit, isSubmitting, supportSystemDown }: Ti
             </Button>
           </div>
         </div>
-      </form>
+      </Form>
     </Card>
   );
 }

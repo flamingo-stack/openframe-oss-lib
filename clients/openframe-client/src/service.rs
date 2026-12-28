@@ -243,6 +243,67 @@ impl Service {
         }
     }
 
+    /// The whole data folder locked, and what the lock found logged; on Windows logging setup locks only its top folders.
+    pub(crate) async fn lock_data_folder(dir_manager: &DirectoryManager) {
+        crate::platform::secured_lock::log(
+            &crate::platform::secured_lock::apply(dir_manager).await,
+        );
+    }
+
+    /// The data folder before initial_config.json lands in secured: locked and, on Windows, `secured` emptied.
+    async fn prepare_data_folder(dir_manager: &DirectoryManager) -> Result<()> {
+        Self::lock_data_folder(dir_manager).await;
+        // Users could write there before the lock, and agent state they planted would run as SYSTEM.
+        #[cfg(windows)]
+        for entry in std::fs::read_dir(dir_manager.secured_dir())
+            .with_context(|| format!("Failed to empty {}", dir_manager.secured_dir().display()))?
+        {
+            let entry = entry?;
+            let path = entry.path();
+            let file_type = entry.file_type()?;
+            // A tool process the old install left running may still hold the files the agent writes for tools, never its state.
+            let tool_input = entry.file_name() == openframe_common::auth::shared_token::FILE_NAME
+                || path.extension()
+                    == Some(
+                        crate::services::ToolCommandParamsResolver::ENROLL_SECRET_EXTENSION
+                            .as_ref(),
+                    );
+            // A runtime install the doctor started before the install can still be running.
+            let runtime_install =
+                crate::doctor::healing::is_runtime_install_file(dir_manager.secured_dir(), &path);
+            let may_stay = file_type.is_file() && (tool_input || runtime_install);
+            let mut attempt = 1;
+            let removed = loop {
+                let removed = if file_type.is_dir() {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path)
+                };
+                match removed {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break Ok(()),
+                    // Antivirus can briefly hold what the old agent left, as in recreate_directories.
+                    Err(e) if !may_stay && attempt < DIRECTORY_ATTEMPTS => {
+                        warn!(
+                            "Failed to remove {} (attempt {attempt}): {:#}",
+                            path.display(),
+                            e
+                        );
+                        attempt += 1;
+                        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    }
+                    removed => break removed,
+                }
+            };
+            match removed {
+                Err(e) if may_stay => warn!("Leaving {}, still in use: {:#}", path.display(), e),
+                removed => {
+                    removed.with_context(|| format!("Failed to empty {}", path.display()))?
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Install the service on the current platform
     pub async fn install(params: InstallConfigParams) -> Result<()> {
         let reinstall = Self::is_installed();
@@ -293,6 +354,9 @@ impl Service {
         dir_manager
             .perform_health_check()
             .map_err(|e| anyhow::anyhow!("Directory health check failed: {}", e))?;
+        if !reinstall {
+            Self::prepare_data_folder(&dir_manager).await?;
+        }
 
         // Get the current executable path
         let current_exe_path =
@@ -326,6 +390,8 @@ impl Service {
             if reinstall {
                 // Removed with the old agent; launchd needs the working directory
                 Self::recreate_directories(&dir_manager).await?;
+                // Only now: the old agent's removal reads its state there, and a failed takeover keeps it.
+                Self::prepare_data_folder(&dir_manager).await?;
             }
 
             if let Some(config) = config {
@@ -558,6 +624,8 @@ impl Service {
             error!("Directory health check failed: {:#}", e);
             return Err(e.into());
         }
+        // Before registration and the awaiting-auth gate, so no secret is ever readable by users.
+        Self::lock_data_folder(&dir_manager).await;
 
         // Repair PATH registry type if corrupted by a previous version
         #[cfg(target_os = "windows")]

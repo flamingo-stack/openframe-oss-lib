@@ -202,6 +202,7 @@ export interface ChatPlaybookStep {
 /** The run's progress. One part per run, replaced in place (same `id`) as the model reports each step. */
 export interface ChatPlaybookStepsPart {
   type: 'data-playbook-steps';
+  /** The run (`playbookPlanId`), whatever id the wire or a stored row gave the part. */
   id: string;
   data: {
     ref: string;
@@ -219,6 +220,13 @@ export interface ChatPlaybookStepsPart {
     openUrl?: string;
   };
 }
+
+/**
+ * THE id of a plan's part: its run's. A server may give each answer's plan an id of its own (the hub does, one stored card
+ * per answer), so every reader of a plan settles it here, and an answer that goes on with a run moves its one plan. An old
+ * card names no run and keeps the id it came with.
+ */
+export const playbookPlanId = (id: string, data: ChatPlaybookStepsPart['data']): string => data.runId ?? id;
 
 /** The tool whose result, sent as the turn's answer, asks for what a playbook still misses (`{ text, form }`). */
 export const PLAYBOOK_FORM_TOOL = 'get_playbook';

@@ -34,7 +34,8 @@
  * `ChatMessageActions` at render time.
  */
 
-import { applyChunkToMessages, createWireState, messageHoldingChunk } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages, messageHoldingChunk } from '../../../chat-protocol/apply-chunk-to-messages';
 import type { OpenFrameMessageAttachment } from '../../../chat-protocol/attachment-profiles';
 import {
   isSourcePart,
@@ -48,6 +49,7 @@ import {
   openFrameMessageContentKey,
   openFrameRowContentKey,
 } from '../../../chat-protocol/openframe-message-attachments';
+import { withEarlierPage, withOnePlanPerRun } from '../../../chat-protocol/playbook-run';
 import {
   approvalStatusOfResponse,
   isOwnRowGrant,
@@ -492,7 +494,13 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     ...(options.approvalStatuses ?? {}),
   };
 
-  const wire = createWireState({ newMessageId: () => nextId('assistant') });
+  /** When the server stored the event being applied (epoch ms): a replay after a reconnect tells the time things happened,
+   *  not the time they arrived again. Undefined on a transport that does not say: then a call's time is its arrival. */
+  let eventAt: number | undefined;
+  const wire = createWireState({
+    newMessageId: () => nextId('assistant'),
+    now: () => (eventAt === undefined ? nowIso() : new Date(eventAt).toISOString()),
+  });
 
   let isInStream = false;
 
@@ -1221,8 +1229,10 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       if (entry.seq <= lastAppliedSeq) return;
       lastAppliedSeq = entry.seq;
     }
+    eventAt = entry.at;
     for (const chunk of entry.chunks) applyOne(chunk, entry);
     resolveKnownAnswers(entry);
+    eventAt = undefined;
     if (!directModeFlag && !sawDirectMessage && signalsAgentBusy(entry.chunks)) agentBusyState();
   }
 
@@ -1309,7 +1319,7 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
 
   function initializeWithState(nextMessages: ChatMessage[] | null, extras?: InitializeExtras): void {
     if (nextMessages !== null) {
-      messages = nextMessages;
+      messages = withOnePlanPerRun(nextMessages, wire.messageId);
       // A new history: its trailing prompt has not been replayed yet. A parked flag (below) restores an evicted one.
       trailingReplayMatched = false;
     }
@@ -1349,11 +1359,11 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
     initializeWithState,
 
     setMessages(next) {
-      messages = next;
+      messages = withOnePlanPerRun(next, wire.messageId);
       invalidate();
     },
     prependMessages(older) {
-      messages = [...older, ...messages];
+      messages = withEarlierPage(older, messages, wire.messageId);
       invalidate();
     },
     pushOptimisticSend(text, hidden, attachments, playbookCommand) {
@@ -1454,12 +1464,11 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       // render a blank bubble. Remove the trailing assistant message if it still has no parts. A cut turn stays: its row
       // is where the reader learns the answer never came.
       const last = messages[messages.length - 1];
-      if (
-        last &&
-        last.role === 'assistant' &&
-        last.parts.length === 0 &&
-        last.metadata?.finishReason !== 'interrupted'
-      ) {
+      const emptyAnswer = last?.role === 'assistant' && last.parts.length === 0;
+      const needsNotice =
+        last?.metadata?.finishReason === 'interrupted' && last.metadata.interruptedApproval !== 'unknown';
+      const removePlaceholder = emptyAnswer && !needsNotice;
+      if (removePlaceholder) {
         messages = messages.slice(0, -1);
       }
       wire.setMessageId(null);

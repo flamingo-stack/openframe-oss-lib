@@ -41,3 +41,70 @@ fn test_structured_logging() -> std::io::Result<()> {
 
     Ok(())
 }
+
+#[cfg(windows)]
+#[test]
+fn setup_writes_nothing_through_a_link_planted_in_the_data_folder() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+
+    // A held link, opened without delete sharing, cannot be removed.
+    for (planted, held) in [
+        ("OpenFrame", false),
+        (r"OpenFrame\logs", false),
+        ("OpenFrame", true),
+        (r"OpenFrame\logs", true),
+        (r"OpenFrame\secured", true),
+    ] {
+        let dir = tempdir().unwrap();
+        let program_data = dir.path().join("ProgramData");
+        let outside = dir.path().join("outside");
+        let link = program_data.join(planted);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .status()
+            .unwrap();
+        assert!(made.success(), "{planted}");
+        let _held = held.then(|| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+                .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
+                .open(&link)
+                .unwrap()
+        });
+
+        // Logging is set up once per process, so it runs in a fresh one.
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "logging::tests::set_up_logging"])
+            .env("ProgramData", &program_data)
+            .env_remove("OPENFRAME_DEV_MODE")
+            .env_remove("OPENFRAME_LOG_DIR")
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{planted}: {output:?}");
+        let written: Vec<_> = std::fs::read_dir(&outside).unwrap().collect();
+        assert!(written.is_empty(), "{planted}: {written:?}");
+        let kind = std::fs::symlink_metadata(&link).unwrap().file_type();
+        assert_eq!(kind.is_symlink(), held, "{planted}");
+        assert_eq!(
+            program_data.join(r"OpenFrame\logs\openframe.log").is_file(),
+            !held,
+            "{planted}"
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "run in its own process by the test above"]
+fn set_up_logging() {
+    init(None, None).unwrap();
+}

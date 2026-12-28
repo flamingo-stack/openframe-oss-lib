@@ -10,6 +10,8 @@ interface ProviderButtonProps {
   onClick: () => Promise<void> | void;
   disabled?: boolean;
   loading?: boolean;
+  /** `medium`: 40px with a 14px label, for a sign-in window. Default `default`. */
+  size?: 'default' | 'medium';
 }
 
 /** Each provider's label and the NAME of its mark: the mark is loaded when the button is drawn. */
@@ -36,7 +38,13 @@ const PROVIDER_CONFIG: Record<ProviderButtonProps['provider'], { displayName: st
   },
 };
 
-export function ProviderButton({ provider, onClick, disabled = false, loading = false }: ProviderButtonProps) {
+export function ProviderButton({
+  provider,
+  onClick,
+  disabled = false,
+  loading = false,
+  size = 'default',
+}: ProviderButtonProps) {
   const [internalLoading, setInternalLoading] = useState(false);
   const config = PROVIDER_CONFIG[provider];
 
@@ -72,8 +80,9 @@ export function ProviderButton({ provider, onClick, disabled = false, loading = 
       type="button"
       onClick={handleClick}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       variant="outline"
-      size="default"
+      size={size}
       leftIcon={isLoading ? null : createElement(requireIcon(config.icon), { className: 'h-5 w-5' })}
       className={`w-full hover:bg-ods-bg-hover content-md:!w-full ${isLoading ? 'cursor-wait' : 'cursor-pointer'} `}
       aria-label={config.displayName}
