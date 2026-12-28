@@ -14,7 +14,8 @@ public class PlainText {
     // "cpu < 10 and ram > 90" or "free<min and cpu>90" stays text. The attributes repeat possessively ("*+"): Java matches any
     // other repeated group by recursion, and a thousand of them overflowed the stack.
     private static final String LONE_ATTRIBUTE = "(?:"
-            + "allowfullscreen|alt|async|autofocus|autoplay|checked|compact|contenteditable|controls|"
+            + "allowfullscreen|allowpaymentrequest|scoped|seamless|truespeed|"
+            + "alt|async|autofocus|autoplay|checked|compact|contenteditable|controls|"
             + "crossorigin|default|defer|disabled|download|draggable|formnovalidate|hidden|inert|ismap|"
             + "itemscope|loop|multiple|muted|nohref|nomodule|noresize|noshade|novalidate|nowrap|open|"
             + "playsinline|popover|readonly|required|reversed|sandbox|selected|spellcheck|translate|"
