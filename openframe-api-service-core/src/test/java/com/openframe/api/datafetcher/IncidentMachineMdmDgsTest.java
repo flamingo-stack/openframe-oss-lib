@@ -213,7 +213,7 @@ class IncidentMachineMdmDgsTest {
     }
 
     private void stubMdmDevice() {
-        when(deviceMdmService.isMdmPlatform(machine)).thenReturn(true);
+        when(deviceMdmService.hasMdm(machine)).thenReturn(true);
         when(deviceMdmService.mdmOf(machine)).thenReturn(new DeviceMdmResponse());
     }
 

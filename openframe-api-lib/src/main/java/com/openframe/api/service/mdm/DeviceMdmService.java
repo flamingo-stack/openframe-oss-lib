@@ -28,6 +28,10 @@ public class DeviceMdmService {
         return machine.getOsType() == OsType.WINDOWS;
     }
 
+    public boolean hasMdm(Machine machine) {
+        return isMdmPlatform(machine) || (machine.isMac() && machine.hasMdmRecord());
+    }
+
     public DeviceMdmResponse mdmOf(Machine machine) {
         DeviceMdmEnrollment enrollment = machine.getMdmEnrollment() == null
                 ? new DeviceMdmEnrollment()
@@ -37,11 +41,13 @@ public class DeviceMdmService {
         List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine).actions();
         LockResponse lock = deviceMdmResponseMapper.toLockResponse(machine.getLock());
         WipeResponse wipe = deviceMdmResponseMapper.toWipeResponse(machine.getWipe());
-        DiskEncryptionResponse diskEncryption = deviceMdmResponseMapper.toDiskEncryptionResponse(machine);
+        boolean mac = machine.isMac();
+        MdmPlatform platform = mac ? MdmPlatform.MAC_OS : MdmPlatform.WINDOWS;
+        DiskEncryptionResponse diskEncryption = mac ? null : deviceMdmResponseMapper.toDiskEncryptionResponse(machine);
         return DeviceMdmResponse.builder()
                 .status(status)
                 .state(state)
-                .platform(MdmPlatform.WINDOWS)
+                .platform(platform)
                 .notSupportedReason(enrollment.getNotSupportedReason())
                 .otherMdmName(enrollment.getOtherMdmName())
                 .actions(actions)

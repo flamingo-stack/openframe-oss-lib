@@ -89,7 +89,8 @@ class UnifiedEventTypeTest {
             "HOST_LOCKED, WARNING, Host locked",
             "HOST_LOCK_FAILED, ERROR, Host lock failed",
             "HOST_UNLOCKED, INFO, Host unlocked",
-            "HOST_UNLOCK_FAILED, ERROR, Host unlock failed"
+            "HOST_UNLOCK_FAILED, ERROR, Host unlock failed",
+            "HOST_UNLOCK_PIN_READ, WARNING, Host unlock PIN read"
     })
     void hostLockTypes_severityAndSummary(UnifiedEventType type, Severity expectedSeverity, String expectedSummary) {
         // execution

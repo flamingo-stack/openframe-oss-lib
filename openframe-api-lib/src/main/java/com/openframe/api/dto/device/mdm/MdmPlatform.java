@@ -1,5 +1,6 @@
 package com.openframe.api.dto.device.mdm;
 
 public enum MdmPlatform {
-    WINDOWS
+    WINDOWS,
+    MAC_OS
 }

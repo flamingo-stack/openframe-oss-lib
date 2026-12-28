@@ -9,18 +9,28 @@ import java.util.List;
 
 record DeviceMdmMenu(Machine machine) {
 
+    private static final List<MdmDeviceAction> WINDOWS_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
+            MdmDeviceAction.WIPE, MdmDeviceAction.VIEW_RECOVERY_KEY);
+    private static final List<MdmDeviceAction> MAC_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK);
+
     List<MdmDeviceActionAvailability> actions() {
-        if (machine.isWiped()) {
-            return List.of(
-                    new MdmDeviceActionAvailability(MdmDeviceAction.LOCK, MdmActionUnavailableReason.WIPED),
-                    new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, MdmActionUnavailableReason.WIPED),
-                    new MdmDeviceActionAvailability(MdmDeviceAction.WIPE, MdmActionUnavailableReason.WIPED),
-                    new MdmDeviceActionAvailability(MdmDeviceAction.VIEW_RECOVERY_KEY, MdmActionUnavailableReason.WIPED));
-        }
-        return List.of(lock(), unlock(), wipe(), viewRecoveryKey());
+        List<MdmDeviceAction> offered = machine.isMac() ? MAC_ACTIONS : WINDOWS_ACTIONS;
+        return offered.stream().map(this::availabilityOf).toList();
     }
 
-    private MdmDeviceActionAvailability lock() {
+    private MdmDeviceActionAvailability availabilityOf(MdmDeviceAction action) {
+        if (machine.isWiped()) {
+            return new MdmDeviceActionAvailability(action, MdmActionUnavailableReason.WIPED);
+        }
+        return switch (action) {
+            case LOCK -> machine.isMac() ? command(MdmDeviceAction.LOCK) : bitLockerLock();
+            case UNLOCK -> unlock();
+            case WIPE -> command(MdmDeviceAction.WIPE);
+            case VIEW_RECOVERY_KEY -> needsRecoveryKey(MdmDeviceAction.VIEW_RECOVERY_KEY);
+        };
+    }
+
+    private MdmDeviceActionAvailability bitLockerLock() {
         MdmDeviceActionAvailability command = command(MdmDeviceAction.LOCK);
         if (!command.isAvailable()) {
             return command;
@@ -32,15 +42,9 @@ record DeviceMdmMenu(Machine machine) {
     }
 
     private MdmDeviceActionAvailability unlock() {
-        return new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, machine.isLocked(), null);
-    }
-
-    private MdmDeviceActionAvailability wipe() {
-        return command(MdmDeviceAction.WIPE);
-    }
-
-    private MdmDeviceActionAvailability viewRecoveryKey() {
-        return needsRecoveryKey(MdmDeviceAction.VIEW_RECOVERY_KEY);
+        boolean maybeLockedBeforeItsAnswer = machine.isMac() && machine.isLockPending();
+        boolean available = machine.isLocked() || maybeLockedBeforeItsAnswer;
+        return new MdmDeviceActionAvailability(MdmDeviceAction.UNLOCK, available, null);
     }
 
     private MdmDeviceActionAvailability command(MdmDeviceAction action) {

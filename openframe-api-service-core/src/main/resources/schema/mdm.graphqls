@@ -67,6 +67,13 @@ extend type Mutation {
     to read to the person at the PC. Only when LOCK is available in the device's mdm.actions."""
     lockWindowsDevice(input: LockWindowsDeviceInput!): Machine!
 
+    """Locks a Mac over Apple MDM: it restarts and asks for a 6-digit PIN, showing the lock screen message of its
+    organization. Unsaved work is lost; nothing is erased. Runs the next time the Mac is online when it is offline.
+    There is no unlock command: revealUnlockPin gives the PIN to read to the person at the Mac. Needs the Mac enrolled
+    in OpenFrame's MDM, with or without Apple Business Manager. Rejected for a personal Mac (User Enrollment), for
+    Apple silicon on macOS before 11.5, and while a lock or wipe is pending or in force."""
+    lockMacDevice(input: LockMacDeviceInput!): Machine!
+
     """Resets the PC to factory settings over MDM: every file, app and account is erased, the agent
     too. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name. Once the PC accepts it,
     Machine.status turns WIPED and the device stays in the device list until it is deleted."""
@@ -83,6 +90,12 @@ extend type Mutation {
     unlocked PC checks in, OpenFrame has BitLocker make a new recovery key; the read key stops opening the drive once
     the new one is stored (RECOVERY_KEY_STORED). Rejected for a WIPED PC: the wipe erased the drive the key opened."""
     revealRecoveryKey(machineId: String!): RecoveryKey!
+
+    """Returns the PIN that opens a locked Mac; also while the lock is pending, as a Mac can lock before its answer
+    arrives. Every call is recorded in the audit log and in mdmDeviceEvents with the caller's name. The PIN is never
+    part of Machine. Once someone types it and the Mac checks in, the lock is over and the PIN is gone. Rejected for a
+    Mac that is not locked."""
+    revealUnlockPin(machineId: String!): UnlockPin!
 
     """Rejected when the payload breaks the rules of CreateMdmProfileInput."""
     createMdmProfile(input: CreateMdmProfileInput!): MdmProfile!
@@ -121,8 +134,8 @@ extend type Organization {
 }
 
 extend type Machine {
-    """Set for every Windows PC: its state says why one is not managed. Null for any other device, which the MDM
-    column shows as Not supported."""
+    """Set for every Windows PC: its state says why one is not managed. Set for a Mac once OpenFrame knows its MDM
+    enrollment or a lock was sent. Null for any other device, which the MDM column shows as Not supported."""
     mdm: DeviceMdm
 }
 
@@ -143,8 +156,10 @@ extend input DeviceFilterInput {
     diskEncryptionStates: [DiskEncryptionState!]
 }
 
+"""MAC_OS is only a device's platform (DeviceMdm.platform): mdmPlatforms does not list it and profiles don't take it."""
 enum MdmPlatform {
     WINDOWS
+    MAC_OS
 }
 
 type MdmPlatformStatus {
@@ -159,7 +174,8 @@ enum MdmEnrollmentState {
     MANAGED
     """Left MDM, e.g. unenrolled on the PC itself."""
     UNENROLLED
-    """The agent enrolls the PC once it is online and someone signs in to Windows."""
+    """The agent enrolls the PC once it is online and someone signs in to Windows. For a Mac: OpenFrame doesn't know its
+    enrollment yet."""
     PENDING
     """This PC can never enroll; notSupportedReason says why."""
     NOT_SUPPORTED
@@ -192,10 +208,10 @@ type DeviceMdm {
     otherMdmName: String
     """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
-    """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
-    unavailable ones greyed out with their reason."""
+    """Every action of the device menu, in menu order, each with whether it can run now and why not. A Mac has only LOCK
+    and UNLOCK. Show the unavailable ones greyed out with their reason."""
     actions: [MdmDeviceActionAvailability!]!
-    """BitLocker on the system drive."""
+    """BitLocker on the system drive; null for a Mac."""
     diskEncryption: DiskEncryption
     """The lock while it is pending or in force; null once the PC is unlocked or was never locked."""
     lock: DeviceLock
@@ -211,7 +227,7 @@ type DeviceMdm {
     profiles: [DeviceMdmProfile!]!
 }
 
-"""What the MDM column shows for a PC."""
+"""What the MDM column shows for a device."""
 enum MdmStatus {
     ENROLLED
     PENDING
@@ -236,7 +252,7 @@ enum MdmActionUnavailableReason {
     """OpenFrame holds no recovery key for the system drive or, for LOCK only, the PC last reported that BitLocker
     doesn't protect it, e.g. while it is still encrypting."""
     NOT_ENCRYPTED
-    """Commands can't reach a PC on the BitLocker recovery screen."""
+    """Commands can't reach a PC on the BitLocker recovery screen or a Mac that waits for its PIN."""
     LOCKED
     """A lock or wipe is already waiting for the PC."""
     ACTION_PENDING
@@ -356,7 +372,8 @@ enum MdmProfileSeverity {
 
 enum MdmDeviceAction {
     LOCK
-    """No command reaches a locked PC: it opens the recovery key (revealRecoveryKey) to read to the person at the PC."""
+    """No command reaches a locked device. A PC: opens the recovery key (revealRecoveryKey) to read to the person at the
+    PC. A Mac: opens the PIN (revealUnlockPin); available while the lock is pending too."""
     UNLOCK
     WIPE
     """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
@@ -420,6 +437,13 @@ type DiskEncryption {
     updatedAt: Instant
 }
 
+"""The PIN of a locked Mac. Show it, never store or log it."""
+type UnlockPin {
+    machineId: String!
+    """6 digits, the leading zeros included."""
+    pin: String!
+}
+
 type RecoveryKey {
     machineId: String!
     """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
@@ -459,7 +483,8 @@ type OrganizationLockScreenMessage {
     organizationId: String!
     """The organization's own message; null when it uses the default."""
     message: String
-    """What its locked PCs show: message, or OpenFrame's fixed default text when message is null."""
+    """What its locked PCs show: message, or OpenFrame's fixed default text when message is null. Its locked Macs show
+    message too; their default text names the PIN instead of the recovery key."""
     effectiveMessage: String!
     """The raw User.id of the user who last set it; null while it was never set."""
     updatedBy: String
@@ -471,8 +496,8 @@ type OrganizationLockScreenMessage {
 enum DeviceLockState {
     """Runs the next time the PC is online."""
     LOCK_PENDING
-    """The PC is on the BitLocker recovery screen and starts only with the recovery key. It turns back to its MDM
-    state when it checks in after someone typed the key."""
+    """The PC is on the BitLocker recovery screen and starts only with the recovery key; a Mac asks for its PIN. The
+    device turns back to its MDM state when it checks in after someone typed the key or the PIN."""
     LOCKED
     """The PC did not run the lock; a new lock can be sent."""
     LOCK_FAILED
@@ -480,8 +505,8 @@ enum DeviceLockState {
 
 type DeviceLock {
     state: DeviceLockState!
-    """Shown on the BitLocker recovery screen while the PC is locked: the organization's lock screen message when the
-    lock was sent."""
+    """Shown on the BitLocker recovery screen, or on a Mac's PIN screen, while the device is locked: the organization's
+    lock screen message when the lock was sent."""
     message: String
     """The raw User.id of the technician who sent the lock."""
     requestedBy: String!
@@ -522,6 +547,10 @@ type DeviceWipe {
 }
 
 input LockWindowsDeviceInput {
+    machineId: String!
+}
+
+input LockMacDeviceInput {
     machineId: String!
 }
 
@@ -643,8 +672,9 @@ enum MdmDeviceEventType {
     LOCK_SENT
     LOCKED
     LOCK_FAILED
-    """The PC checked in after someone typed the recovery key."""
+    """The device checked in after someone typed the recovery key or, on a Mac, the PIN."""
     UNLOCKED
+    UNLOCK_PIN_VIEWED
     WIPE_SENT
     WIPED
     WIPE_FAILED

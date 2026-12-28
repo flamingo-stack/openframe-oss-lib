@@ -19,6 +19,7 @@ import com.openframe.sdk.fleetmdm.model.HostEncryptionKey;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
 import com.openframe.sdk.fleetmdm.model.HostSearchResponse;
 import com.openframe.sdk.fleetmdm.model.HostSoftwareResponse;
+import com.openframe.sdk.fleetmdm.model.HostUnlockPin;
 import com.openframe.sdk.fleetmdm.model.HostVulnerabilityInventory;
 import com.openframe.sdk.fleetmdm.model.QueryResult;
 import com.openframe.sdk.fleetmdm.model.LiveQueryCampaign;
@@ -87,6 +88,7 @@ public class FleetMdmClient {
     private static final String INCLUDE_MANAGED_QUERY = "?include_openframe_managed=1";
     private static final String CONFIG_URL = "/api/latest/fleet/config";
     private static final String LOCK_MESSAGE_FIELD = "message";
+    private static final String UNLOCK_PIN_FIELD = "unlock_pin";
     private static final String ENCRYPTION_KEY_FIELD = "encryption_key";
     private static final String KEY_FIELD = "key";
     private static final String KEY_UPDATED_AT_FIELD = "updated_at";
@@ -281,16 +283,39 @@ public class FleetMdmClient {
         String action = "read the disk encryption key of Fleet host " + hostId;
         return call(action, () -> {
             HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/encryption_key", HTTP_GET, null);
-            checkKeyResponse(response, action, hostId);
+            checkSecretResponse(response, action, "No disk encryption key for Fleet host " + hostId);
             String body = response.body();
             return parseEncryptionKey(body, hostId);
         });
     }
 
-    private static void checkKeyResponse(HttpResponse<String> response, String action, long hostId) {
+    public HostUnlockPin getHostUnlockPin(long hostId) {
+        String action = "read the unlock PIN of Fleet host " + hostId;
+        return call(action, () -> {
+            HttpResponse<String> response = sendRequest(HOSTS_URL + "/" + hostId + "/unlock", HTTP_POST, null);
+            checkSecretResponse(response, action, "Fleet host not found: " + hostId);
+            String body = response.body();
+            return parseUnlockPin(body, hostId);
+        });
+    }
+
+    private static HostUnlockPin parseUnlockPin(String body, long hostId) {
+        String pin;
+        try {
+            pin = MAPPER.readTree(body).path(UNLOCK_PIN_FIELD).asString("");
+        } catch (JacksonException unreadable) {
+            throw new FleetMdmException("Fleet answered the unlock PIN of host " + hostId + " with unreadable JSON");
+        }
+        if (pin.isBlank()) {
+            throw new FleetMdmException("Fleet answered without the unlock PIN of host " + hostId);
+        }
+        return new HostUnlockPin(hostId, pin);
+    }
+
+    private static void checkSecretResponse(HttpResponse<String> response, String action, String notFound) {
         int status = response.statusCode();
         if (status == HTTP_NOT_FOUND) {
-            throw new FleetMdmNotFoundException("No disk encryption key for Fleet host " + hostId, "");
+            throw new FleetMdmNotFoundException(notFound, "");
         }
         if (!isSuccessful(response)) {
             String answer = response.body();

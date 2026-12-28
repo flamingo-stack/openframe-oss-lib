@@ -48,7 +48,7 @@ class MachineMdmDataFetcherTest {
         Machine machine = new Machine();
         DeviceMdmResponse mdm = new DeviceMdmResponse();
         when(dfe.getSource()).thenReturn(machine);
-        when(deviceMdmService.isMdmPlatform(machine)).thenReturn(true);
+        when(deviceMdmService.hasMdm(machine)).thenReturn(true);
         when(deviceMdmService.mdmOf(machine)).thenReturn(mdm);
 
         // execution
@@ -60,11 +60,11 @@ class MachineMdmDataFetcherTest {
     }
 
     @Test
-    void mdm_deviceThatIsNotAnMdmPlatform_isAbsentWithoutBuildingIt() {
+    void mdm_deviceWithoutMdm_isAbsentWithoutBuildingIt() {
         // setup
         Machine machine = new Machine();
         when(dfe.getSource()).thenReturn(machine);
-        when(deviceMdmService.isMdmPlatform(machine)).thenReturn(false);
+        when(deviceMdmService.hasMdm(machine)).thenReturn(false);
 
         // execution
         DataFetcherResult<DeviceMdmResponse> result = dataFetcher.mdm(dfe, TECHNICIAN);

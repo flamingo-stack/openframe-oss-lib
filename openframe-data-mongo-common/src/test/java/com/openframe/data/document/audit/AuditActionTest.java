@@ -109,4 +109,11 @@ class AuditActionTest {
                     assertThat(action.getTargetType().name()).isEqualTo(targetName);
                 });
     }
+
+    @Test
+    void isStoredOnEveryRead_deviceSecrets_everyViewIsStored() {
+        // execution / verifications
+        assertThat(AuditAction.DEVICE_UNLOCK_PIN_VIEW.isStoredOnEveryRead()).isTrue();
+        assertThat(AuditAction.DEVICE_RECOVERY_KEY_VIEW.isStoredOnEveryRead()).isTrue();
+    }
 }

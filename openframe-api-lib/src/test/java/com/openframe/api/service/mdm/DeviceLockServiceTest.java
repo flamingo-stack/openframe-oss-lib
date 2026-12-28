@@ -252,6 +252,64 @@ class DeviceLockServiceTest {
         verify(deviceLockRecorder, never()).takeBack(any());
     }
 
+    @Test
+    void lockMacDevice_managedMac_sendsTheMessageAndRecordsThePendingLock() {
+        // setup
+        Machine mac = macMachine(DeviceStatus.MANAGED);
+        givenDeviceOnHost(mac);
+        givenFleet();
+
+        // execution
+        Machine result = service.lockMacDevice(MACHINE_ID, USER_ID);
+
+        // verifications
+        InOrder order = inOrder(deviceLockRecorder, fleet);
+        order.verify(deviceLockRecorder).recordRequested(eq(MACHINE_ID), written.capture(), any(Instant.class));
+        order.verify(fleet).lockHost(HOST_ID, MESSAGE);
+        order.verifyNoMoreInteractions();
+        DeviceLock lock = written.getValue();
+        assertThat(result.getLock()).isEqualTo(lock);
+        assertThat(lock.getState()).isEqualTo(DeviceLockState.LOCK_PENDING);
+        assertThat(lock.getMessage()).isEqualTo(MESSAGE);
+        assertThat(lock.getRequestedBy()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void lockMacDevice_windowsPc_refusedWithoutCallingFleet() {
+        // setup
+        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)));
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.lockMacDevice(MACHINE_ID, USER_ID))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Only a managed Mac can be locked");
+        verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeviceStatus.class, names = {"PENDING", "PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
+    void lockMacDevice_deviceNotManaged_refusedWithoutCallingFleet(DeviceStatus status) {
+        // setup
+        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(macMachine(status)));
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.lockMacDevice(MACHINE_ID, USER_ID)).isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
+    }
+
+    @Test
+    void lockMacDevice_refusedByFleet_takesBackTheLockAndRethrows() {
+        // setup
+        givenDeviceOnHost(macMachine(DeviceStatus.MANAGED));
+        givenFleet();
+        FleetMdmApiException refusal = new FleetMdmApiException("lock refused", 422, "{}", "Host is not enrolled in MDM.");
+        doThrow(refusal).when(fleet).lockHost(HOST_ID, MESSAGE);
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.lockMacDevice(MACHINE_ID, USER_ID)).isSameAs(refusal);
+        verify(deviceLockRecorder).takeBack(any(MachineWriteResult.class));
+    }
+
     private void givenDeviceOnHost(Machine machine) {
         stored = machine;
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
@@ -277,6 +335,12 @@ class DeviceLockServiceTest {
         machine.setHostname("NW-LT-011");
         machine.setStatus(status);
         machine.setOsType(OsType.WINDOWS);
+        return machine;
+    }
+
+    private static Machine macMachine(DeviceStatus status) {
+        Machine machine = windowsMachine(status);
+        machine.setOsType(OsType.MAC_OS);
         return machine;
     }
 }

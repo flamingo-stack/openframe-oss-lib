@@ -168,6 +168,9 @@ class CustomMachineRepositoryMdmFilterIT extends BaseMongoIntegrationTest {
         Machine noEnrollment = machine("no-enrollment", OsType.WINDOWS, null, null, null);
         noEnrollment.setMdmEnrollment(null);
         machines.add(noEnrollment);
+        Machine macWithoutEnrollment = machine("mac-no-enrollment", OsType.MAC_OS, null, null, null);
+        macWithoutEnrollment.setMdmEnrollment(null);
+        machines.add(macWithoutEnrollment);
         return machines;
     }
 

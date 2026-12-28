@@ -12,23 +12,10 @@ import com.openframe.data.document.rmm.script.OsType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DeviceMdmStatusesTest {
-
-    @ParameterizedTest
-    @EnumSource(value = OsType.class, names = "WINDOWS", mode = EnumSource.Mode.EXCLUDE)
-    void of_notAWindowsPc_notSupported(OsType osType) {
-        // setup
-        Machine machine = windowsPc(DeviceMdmEnrollmentState.MANAGED);
-        machine.setOsType(osType);
-        machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
-
-        // execution / verifications
-        assertThat(DeviceMdmStatuses.of(machine)).isEqualTo(DeviceMdmStatus.NOT_SUPPORTED);
-    }
 
     @Test
     void of_noOsType_notSupported() {
@@ -92,5 +79,41 @@ class DeviceMdmStatusesTest {
         enrollment.setState(state);
         machine.setMdmEnrollment(enrollment);
         return machine;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "LOCK_PENDING, LOCK_PENDING",
+            "LOCKED, LOCKED",
+            "LOCK_FAILED, NOT_SUPPORTED"
+    })
+    void of_macWhoseEnrollmentIsUnknown_statusOfItsLockElseNotSupported(DeviceLockState lock, DeviceMdmStatus expected) {
+        // setup
+        Machine mac = windowsPc(null);
+        mac.setOsType(OsType.MAC_OS);
+        mac.setLock(DeviceLock.builder().state(lock).build());
+
+        // execution / verifications
+        assertThat(DeviceMdmStatuses.of(mac)).isEqualTo(expected);
+    }
+
+    @Test
+    void of_macWithNothingRecorded_notSupported() {
+        // setup
+        Machine mac = new Machine();
+        mac.setOsType(OsType.MAC_OS);
+
+        // execution / verifications
+        assertThat(DeviceMdmStatuses.of(mac)).isEqualTo(DeviceMdmStatus.NOT_SUPPORTED);
+    }
+
+    @Test
+    void of_enrolledMac_statusOfTheEnrollment() {
+        // setup
+        Machine mac = windowsPc(DeviceMdmEnrollmentState.MANAGED);
+        mac.setOsType(OsType.MAC_OS);
+
+        // execution / verifications
+        assertThat(DeviceMdmStatuses.of(mac)).isEqualTo(DeviceMdmStatus.ENROLLED);
     }
 }

@@ -8,6 +8,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.mdm.LockScreenMessage;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
+import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.repository.mdm.LockScreenMessageRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.service.TenantIdProvider;
@@ -26,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 import static com.openframe.api.service.mdm.LockScreenMessageService.DEFAULT_LOCK_SCREEN_MESSAGE;
+import static com.openframe.api.service.mdm.LockScreenMessageService.DEFAULT_MAC_LOCK_SCREEN_MESSAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -255,6 +257,32 @@ class LockScreenMessageServiceTest {
         // execution / verifications
         assertThat(service.lockScreenMessageOf(machineOf(null))).isEqualTo(DEFAULT_LOCK_SCREEN_MESSAGE);
         verifyNoInteractions(lockScreenMessageRepository);
+    }
+
+    @Test
+    void lockScreenMessageOf_macWithoutAnOwnMessage_givesTheDefaultThatNamesThePin() {
+        // setup
+        Machine withoutOrganization = machineOf(null);
+        withoutOrganization.setOsType(OsType.MAC_OS);
+        Machine neverSet = machineOf(ORGANIZATION_ID);
+        neverSet.setOsType(OsType.MAC_OS);
+        when(lockScreenMessageRepository.findByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+        // execution / verifications
+        assertThat(service.lockScreenMessageOf(withoutOrganization)).isEqualTo(DEFAULT_MAC_LOCK_SCREEN_MESSAGE);
+        assertThat(service.lockScreenMessageOf(neverSet)).isEqualTo(DEFAULT_MAC_LOCK_SCREEN_MESSAGE)
+                .contains("PIN").doesNotContain("BitLocker");
+    }
+
+    @Test
+    void lockScreenMessageOf_macOfAnOrganizationWithItsOwnMessage_givesIt() {
+        // setup
+        Machine mac = machineOf(ORGANIZATION_ID);
+        mac.setOsType(OsType.MAC_OS);
+        givenSaved(MESSAGE, Instant.now());
+
+        // execution / verifications
+        assertThat(service.lockScreenMessageOf(mac)).isEqualTo(MESSAGE);
     }
 
     private void givenOrganization(OrganizationStatus status) {
