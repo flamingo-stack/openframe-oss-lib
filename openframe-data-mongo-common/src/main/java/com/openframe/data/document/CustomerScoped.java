@@ -67,4 +67,23 @@ public @interface CustomerScoped {
      * scope. Off by default.
      */
     boolean fillEmptyWithScope() default false;
+
+    /**
+     * The stored field (dot path allowed) naming the key through which a record reaches its customers in another
+     * collection, {@link #linkCollection()}: a synced directory row names its {@code connectionId}, and the
+     * connection's customers are the records of {@code directory_connection_links}. Such a record is also inside the
+     * scope when one of the link records with its key belongs to one of the caller's customers, whatever its own
+     * {@link #field()} holds. Writes follow the same rule, and an update may move the key only to another key inside
+     * the scope. Empty (the default) when the record's own customer field is the only way in. Only for
+     * single-customer collections, and only together with {@link #linkCollection()}.
+     */
+    String linkField() default "";
+
+    /**
+     * The collection that ties a {@link #linkField()} key to customers, one record per key and customer. It must be
+     * {@link CustomerScoped} itself (single customer, no link of its own) and store the key under the same field
+     * name. A key linked to several customers is inside the scope when any of them is; a key with no link record is
+     * inside no limited caller's scope. Empty (the default) without a {@link #linkField()}.
+     */
+    String linkCollection() default "";
 }
