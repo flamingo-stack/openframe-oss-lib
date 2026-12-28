@@ -393,7 +393,7 @@ export function buildBaseComponents({
       return (
         <MarkdownAddressLink
           href={href}
-          className={cn(MARKDOWN_LINK_CLASS, linkClassName)}
+          className={`${MARKDOWN_LINK_CLASS} ${linkClassName || ''}`}
           authoredRel={authoredRel}
           onClick={inPageAnchorId !== null ? handleAnchorClick : undefined}
         >
