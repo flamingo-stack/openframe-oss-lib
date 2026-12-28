@@ -115,9 +115,14 @@ export function HeadingLines({ children }: HeadingLinesProps) {
 /** A sentence mark inside a title: `.`, `:`, `?` or `!` that ends a sentence (followed by a space or the end). */
 const SENTENCE_MARK = /([.:?!]+)(?=\s|$)/g;
 
-/** Whether a text title already ends in its own sentence mark (then a heading adds no closing mark of its own). */
+/**
+ * Whether a title already ends in its own sentence mark (then a heading adds no closing mark of its own). A title
+ * built from parts is read at its last part, so `<>Contact {name}.</>` never ends in two full stops.
+ */
 export function endsInSentenceMark(title: ReactNode): boolean {
-  return typeof title === 'string' && /[.?!]$/.test(title.trim());
+  if (typeof title === 'string') return /[.?!]$/.test(title.trim());
+  if (isValidElement<{ children?: ReactNode }>(title)) return endsInSentenceMark(title.props.children);
+  return Array.isArray(title) && endsInSentenceMark(Children.toArray(title).pop());
 }
 const ONLY_MARKS = /^\s*[.:?!]+\s*$/;
 

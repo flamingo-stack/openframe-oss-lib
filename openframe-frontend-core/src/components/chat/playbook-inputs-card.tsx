@@ -22,6 +22,7 @@ import {
 import { extractRecordLinks } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/button';
+import { Form } from '../ui/form';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
 import { PlaybookField } from './playbook-field';
 import { commandWithoutRecord } from './utils/command-record';
@@ -92,7 +93,7 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
   };
 
   return (
-    <form aria-labelledby={titleId} onSubmit={start} className={cn(CHAT_BLOCK_CLASS, className)}>
+    <Form aria-labelledby={titleId} onSubmit={start} className={cn(CHAT_BLOCK_CLASS, className)}>
       <p id={titleId} className="min-w-0 break-words text-ods-text-primary text-h4">
         {data.title}
       </p>
@@ -116,6 +117,6 @@ export function PlaybookInputsCard({ data, onStart, className }: PlaybookInputsC
           </p>
         </div>
       )}
-    </form>
+    </Form>
   );
 }

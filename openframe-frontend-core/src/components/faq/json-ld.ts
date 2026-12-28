@@ -17,14 +17,15 @@ export interface FaqSchemaOptions {
   url?: string;
 }
 
-const DEFAULT_NAME = 'Frequently Asked Questions';
+/** The FAQ's title: on a page's own block, on the standalone FAQ page and as the FAQPage schema's name. */
+export const FAQ_TITLE = 'Frequently asked questions';
 const DEFAULT_DESCRIPTION = 'Answers to common questions.';
 
 export function baseFaqSchema(opts: FaqSchemaOptions = {}) {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    name: opts.name ?? DEFAULT_NAME,
+    name: opts.name ?? FAQ_TITLE,
     description: opts.description ?? DEFAULT_DESCRIPTION,
     ...(opts.url ? { url: opts.url } : {}),
   } as const;
