@@ -76,9 +76,13 @@ describe('resolveSourceRowCTA: one address rule, the host composer', () => {
     expect(resolveSourceRowCTA(recordRow, {}).href).toBe(recordRow.externalUrl);
   });
 
-  it('a doc path is sanitized before it reaches the composer', () => {
-    const composeContentUrl = vi.fn<ComposeContentUrl>(() => ({ href: '/x', targetPlatform: null }));
-    resolveSourceRowCTA({ ...markdownRow, path: 'a/b?c=<script>' }, { composeContentUrl });
-    expect(composeContentUrl.mock.calls[0][0].slug).toBe('a/bcscript');
+  it("a doc keeps its whole name, encoded once by the host's composer", () => {
+    const composeContentUrl = makeEmbedderComposeContentUrl({
+      contentOrigin: 'https://hub.example',
+      routes: { '/knowledge-base/*': path => `/help-center/knowledge-base/${path}` },
+    });
+    const hrefOf = (path: string) => resolveSourceRowCTA({ ...markdownRow, path }, { composeContentUrl }).href;
+    expect(hrefOf('guides/run history.md')).toBe('/help-center/knowledge-base/guides/run%20history.md');
+    expect(hrefOf('../a/b?c=<script>')).toBe('/help-center/knowledge-base/a/b%3Fc=%3Cscript%3E');
   });
 });

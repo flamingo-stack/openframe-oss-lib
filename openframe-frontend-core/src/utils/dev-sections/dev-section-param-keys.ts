@@ -20,6 +20,15 @@ export const DEV_SECTION_PARAM_KEYS = {
   deliveryTaskType: 'task_type',
 } as const;
 
+/** Each dev-center section's page on our sites: what the section registry links, and a record of the section opens on. */
+export const DEV_SECTION_PATHS = {
+  roadmap: '/roadmap',
+  delivery: '/bug-fixes-and-enhancements',
+  releases: '/releases',
+  onboarding: '/onboarding-guides',
+  tickets: '/tickets',
+} as const;
+
 /** Section keys that participate in `<section>-<id>` anchor IDs.
  *  The URL composer (`appendSearchAndHash` in hub `dev-section-url.ts`)
  *  and the row components (`DeliveryRow`, `RoadmapCard`, `HelpCenterCard`)

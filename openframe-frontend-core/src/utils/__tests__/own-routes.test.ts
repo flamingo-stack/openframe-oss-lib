@@ -56,6 +56,10 @@ describe('ownRouteOf', () => {
     expect(ownRouteOf(`${OPENFRAME}/onboarding-guides/x`, byName)).toBeNull();
   });
 
+  it("every value of a repeated parameter of the address's is kept", () => {
+    expect(inApp(`${FLAMINGO}/releases?tag=a&tag=b`)).toBe('/help/releases?tag=a&tag=b');
+  });
+
   it("the host's own query is never replaced by the address's", () => {
     expect(inApp(`${FLAMINGO}/releases/v1?slug=other`)).toBe('/help/releases/detail?slug=v1');
   });

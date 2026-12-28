@@ -30,10 +30,9 @@
  */
 
 import type React from 'react';
-import { type AnchorHTMLAttributes, type ReactNode, forwardRef } from 'react';
-import { type ChatRuntime, useChatRuntime, useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
+import type { ReactNode } from 'react';
+import { type ChatRuntime, useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
 import Image from '../../../embed-shims/next-image';
-import Link from '../../../embed-shims/next-link';
 import { IMAGE_FIXED_PX } from '../../../styles/image-sizes';
 import type { DesignDoc } from '../../../types/design-doc';
 import type { DisruptionLevel } from '../../../types/fix-disruption';
@@ -73,8 +72,6 @@ import { FileContentIcon } from '../../icons-v2-generated/documents/file-content
 import { NewspaperIcon } from '../../icons-v2-generated/documents/newspaper-icon';
 import { MicrophoneIcon } from '../../icons-v2-generated/household/microphone-icon';
 import { AlertTriangleIcon } from '../../icons-v2-generated/interface/alert-triangle-icon';
-import { Ellipsis01Icon } from '../../icons-v2-generated/interface/ellipsis-01-icon';
-import { ExternalLinkIcon } from '../../icons-v2-generated/interface/external-link-icon';
 import { EyeIcon } from '../../icons-v2-generated/interface/eye-icon';
 import { CompassIcon } from '../../icons-v2-generated/map-and-travel/compass-icon';
 import { MapIcon } from '../../icons-v2-generated/map-and-travel/map-icon';
@@ -89,28 +86,18 @@ import { Rocket02Icon } from '../../icons-v2-generated/vehicles-and-delivery/roc
 import { TruckFastIcon } from '../../icons-v2-generated/vehicles-and-delivery/truck-fast-icon';
 import type { LoadedProductReleaseCardProps } from '../../shared/product-release/product-release-card';
 import { ProductReleaseCard } from '../../shared/product-release/product-release-card';
-import { ActionsMenuDropdown, type ActionsMenuGroup } from '../../ui/actions-menu';
-import { Button } from '../../ui/button';
-import { FloatingTooltip } from '../../ui/floating-tooltip';
+import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { ExternalMediaNotice } from '../../ui/markdown/external-media-notice';
 import { useMediaOrigins } from '../../ui/markdown/use-media-origins';
 import { tagVariantForBadgeColor } from '../../ui/tag';
 import { Span } from '../../ui/typography';
 import { VendorIcon } from '../../vendor-icon';
-import { useChatPanel } from '../chat-panel-context';
 import type { ChatRef } from '../chat-ref.types';
 import { useChatCardItem } from '../hooks/use-chat-card-item';
-import { InlineChip, type InlineChipAnchor } from '../inline-chip';
 import { useMessageSourceOf } from '../message-citations';
 import { MingoInfoCard, type MingoInfoCardStatus } from '../mingo-info-card';
-import { NavLinkAnchorViaRuntime } from '../nav-link-anchor-via-runtime';
-import {
-  MessageRecordLinkProvider,
-  type RecordActionHandlers,
-  useInMessageRecordLink,
-  useRecordActions,
-} from '../record-actions';
+import { MessageRecordLinkProvider, type RecordActionHandlers } from '../record-actions';
 import { type CardDiscussAction, SourceActionButton } from '../source-action-button';
 import type { PrReviewState, GitHubActivityKind } from '../types/entities/github-activity';
 import { formatInvestorUpdatePeriod } from '../types/entities/investor-update';
@@ -118,15 +105,11 @@ import type { BaseProgramItem, ProgramConfig } from '../types/entities/program-t
 import { getStatusColorScheme } from '../utils/agent-status-message';
 import {
   readFetchedCardTitle,
-  type RecordLinkTarget,
   recordLinkTargetOf,
   recordRowOf,
   resolveRecordDestination,
 } from '../utils/card-destination';
-import { sourceRowInputOf } from '../utils/cited-sources';
-import { executeNavigation } from '../utils/execute-navigation';
-import { buildAnchorProps, linkAddress, navLinkTarget, newTabAnchorAttrs } from '../utils/nav-anchor-props';
-import { isRelativeHref } from '../utils/new-tab-rel';
+import { buildAnchorProps } from '../utils/nav-anchor-props';
 import { resolveSourceIcon } from '../utils/source-row-cta';
 import { BlockCard } from './block-card';
 import { BlogCard } from './blog-card';
@@ -153,6 +136,8 @@ import { InvestorUpdateCard } from './investor-update-card';
 import { OnboardingGuideCard } from './onboarding-guide-card';
 import { defaultBuildProductReleaseCardProps } from './product-release-card-defaults';
 import { ProgramCard } from './program-card';
+import { RecordNavWrap } from './record-anchor';
+import { RecordChipBox } from './record-chip-box';
 import { RoadmapCard } from './roadmap-card';
 import { TaskTypeIcon } from './task-type-icon';
 
@@ -1912,113 +1897,6 @@ export function chatCardLabel(docType: string): string | undefined {
   return CHAT_CARD_REGISTRY[docType]?.label;
 }
 
-// =============================================================================
-// RecordNavWrap — click-capture interceptor that routes inner-anchor
-// clicks through the chat runtime's nav handler.
-//
-// Single source of truth for click handling on EVERY inline card and on the
-// chip of a record link (`RecordChip`). The card body provides its own `<a href={absolute}>` (per the
-// pure-presentation contract) — this wrapper intercepts the primary
-// click via `onClickCapture` BEFORE the browser's default navigation
-// fires, and routes through `executeNavigation` to apply runtime nav
-// rules (embed-mode `window.open` / cross-platform new-tab / host
-// `runtime.navigation.navigate`). Modifier / non-primary clicks pass
-// through (`executeNavigation` returns early so the browser opens
-// the inner anchor's href naturally).
-//
-// Same click model as source chips — chips use `<a onClick={executeNavigation}>`
-// directly; cards use `<span onClickCapture={→executeNavigation}>` outside
-// the card's own anchor. Both ultimately call `executeNavigation` with
-// the same `{href, targetPlatform}` resolved by `useRecordDestination` via
-// `resolveSourceRowCTA`. The unification:
-//   - Same URL composition (`resolveSourceRowCTA`)
-//   - Same navigation decision (`navLinkTarget`)
-//   - Same click router (`executeNavigation`)
-//   - Same conditional close (`ChatPanelContext.closeChat` on same-tab only)
-// =============================================================================
-
-/**
- * RecordNavWrap — click-capture interceptor for inline cards and record chips.
- *
- * `<span onClickCapture>` wrapping the card body. The card renders its
- * own `<a href target rel>` with the canonical pre-resolved href +
- * new-tab decision applied (via `opts.isNewTab` from ChatCardLoader).
- *
- * Job:
- *   - PRIMARY clicks → preventDefault + route through `executeNavigation`
- *   - Modifier-clicks → pass through to the browser's native handling
- *   - Same-tab nav → close the chat panel (so the panel doesn't linger
- *     over the now-current-page content). New-tab nav leaves it open.
- *
- * Single close path for inline cards. The chip block in
- * `embeddable-chat.tsx` mirrors this logic for source chips. Both
- * gate on `!isNewTab` computed from the same `decideNewTab` rule, so
- * the close decision is consistent across surfaces.
- */
-export function RecordNavWrap({
-  href,
-  path,
-  targetPlatform,
-  isNewTab,
-  hostRoute,
-  children,
-}: {
-  href: string | null;
-  /** In-app doc-tree path for `markdown` / `data_room_doc` refs. The
-   *  runtime's `navigate({path})` opportunistically swaps the active
-   *  documentation section without a full page nav; null for everything
-   *  else. Threaded straight through to `executeNavigation` so chips
-   *  and inline cards apply the same routing rule. */
-  path: string | null;
-  targetPlatform: string | null;
-  /** New-tab decision pre-computed by the parent `ChatCardLoader` —
-   *  same value the card's `<a target>` already renders with.
-   *  Consumed here ONLY to decide whether to close the panel. */
-  isNewTab: boolean;
-  /** `href` is the host's own relative route (see `navLinkTarget`), handed to the executor so the click decides as
-   *  the render did. */
-  hostRoute: boolean;
-  children: ReactNode;
-}) {
-  const runtime = useRequiredChatRuntime();
-  const panel = useChatPanel();
-  const onClickCapture = (e: React.MouseEvent<HTMLElement>) => {
-    if (!href) return;
-    const targetEl = e.target as HTMLElement;
-    // Only claim clicks that physically happened INSIDE this card.
-    //
-    // The card's "⋯" menu renders through a React PORTAL: its DOM lives in the
-    // panel's portal host, but React still bubbles its events through this
-    // subtree — so this capture handler sees them first and, being a capture
-    // phase, runs BEFORE the menu row's own `stopPropagation`. That swallowed
-    // the menu's trailing "↗ Open in new tab" button: `executeNavigation`
-    // called `preventDefault()` and routed the card's href in the SAME tab,
-    // so the anchor's `target="_blank"` never applied.
-    const host = e.currentTarget as HTMLElement | null;
-    if (!host?.contains(targetEl)) return;
-    // Buttons rendered INSIDE the card's outer `<a>` (e.g. RoadmapCard
-    // vote buttons, ImageGallery thumbnails) bubble up with
-    // `closest('a')` truthy — without this guard, clicking them would
-    // route through the chat nav handler and navigate away from the
-    // page. The button's own onClick keeps working because we exit
-    // before stopPropagation.
-    if (targetEl?.closest?.('button')) return;
-    if (!targetEl?.closest?.('a')) return;
-
-    const handled = executeNavigation({ event: e, runtime, href, path, targetPlatform, hostRoute });
-    if (!handled) return;
-    // Modifier-clicks fall through (handled=false) without stopPropagation
-    // so ancestor telemetry handlers still see the bubble.
-    e.stopPropagation();
-    if (!isNewTab && panel?.closeChat) panel.closeChat();
-  };
-  return (
-    <span className="contents" onClickCapture={onClickCapture}>
-      {children}
-    </span>
-  );
-}
-
 /**
  * A record's "Ask Mingo" (or "Display", for a type whose card displays its document) action, the same for its card
  * and its chip: `onDisplay` where the type displays and the host can, else `onDiscuss`, else none.
@@ -2047,195 +1925,13 @@ export function recordMenuActions(
   return { discuss: recordDiscussAction(ref, handlers), newTab: runtime.navigation.opensTabs !== false };
 }
 
-// =============================================================================
-// RecordAnchor and RecordChip — a record's link, and its chip in a sentence.
-// =============================================================================
-
-/**
- * A record's link: the anchor every surface that opens a record draws (a citation, a row of the sources strip, a chip in
- * a sentence, a search result), over the destination `resolveRecordDestination` answered. The card's own click router
- * (`RecordNavWrap`) routes the primary click with the destination's `hostRoute`, so a route of the host's own stays on
- * the host in every mode, embed included; the anchor's `target`/`rel` carry the same new-tab decision. The ref and any
- * other anchor attributes reach the `<a>`, so a menu row can be the anchor itself (`DropdownMenuItem asChild`).
- */
-export const RecordAnchor = forwardRef<
-  HTMLAnchorElement,
-  Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'target' | 'rel'> & {
-    destination: RecordLinkTarget;
-    ariaLabel?: string;
-    ariaHidden?: boolean;
-    children: ReactNode;
-  }
->(function RecordAnchorLink({ destination, ariaLabel, ariaHidden, children, ...anchorProps }, ref) {
-  const { url, targetPlatform, path, hostRoute, isNewTab } = destination;
-  return (
-    <RecordNavWrap href={url} path={path} targetPlatform={targetPlatform} isNewTab={isNewTab} hostRoute={hostRoute}>
-      <Link
-        ref={ref}
-        {...anchorProps}
-        href={url}
-        aria-label={ariaLabel ?? anchorProps['aria-label']}
-        aria-hidden={ariaHidden || anchorProps['aria-hidden'] || undefined}
-        {...newTabAnchorAttrs(isNewTab, url, targetPlatform)}
-      >
-        {children}
-      </Link>
-    </RecordNavWrap>
-  );
-});
-
-/**
- * A record chip's "⋯": the button that opens the record's menu, set in the chip's `trailing` slot (`InlineChip`), so
- * the name and its actions are one box. `label` names the record for the button's accessible name.
- */
-function RecordChipMenu({ menuGroups, label }: { menuGroups: ActionsMenuGroup[]; label: string }) {
-  const ariaLabel = `Actions for ${label}`;
-  return (
-    <ActionsMenuDropdown
-      groups={menuGroups}
-      triggerAriaLabel={ariaLabel}
-      onCloseAutoFocus={event => event.preventDefault()}
-      customTrigger={
-        <Button
-          variant="transparent"
-          type="button"
-          aria-label={ariaLabel}
-          className="!h-auto !min-h-0 !w-auto !min-w-0 !p-0 align-[-0.2em] text-ods-text-secondary hover:bg-transparent hover:text-ods-text-primary"
-        >
-          <Ellipsis01Icon className="size-4" />
-        </Button>
-      }
-    />
-  );
-}
-
-export interface RecordChipProps {
-  type: string;
-  id: string;
-  label: string;
-  /**
-   * The host's own page for the record (a route of the host's: the product's device or script page). Absent, the chip
-   * opens the record where its card does (`useRecordDestination`); `null`, the host has no page for it.
-   */
-  href?: string | null;
-  /** The record's name is still being read: the chip's own skeleton. */
-  loading?: boolean;
-}
-
-/**
- * THE chip of a record in a sentence, the lib's and a host's alike: the name in the chat's one inline box
- * (`InlineChip`), opening the record through `RecordAnchor`. Its action, inside the same box: in an answer
- * (`MessageRecordLinkProvider`), the record's "⋯" menu, the same rows as its card (`recordMenuGroups`); for an attached
- * context item, a new-tab link where this window opens tabs (`navigation.opensTabs`). Outside a chat runtime (nothing to
- * route through), and for a record no page shows, it is drawn without a link.
- */
-export function RecordChip(props: RecordChipProps) {
-  const runtime = useChatRuntime();
-  if (props.loading) return <InlineChip label="" loading />;
-  if (!runtime) return <InlineChip label={props.label} />;
-  return props.href === undefined ? <ResolvedRecordChip {...props} /> : <HostRecordChip {...props} href={props.href} />;
-}
-
-/** The lib's chip: the record opens where its card opens (the card's row query, so a chip beside its card adds none). */
-function ResolvedRecordChip({ type, id, label }: RecordChipProps) {
-  const runtime = useRequiredChatRuntime();
-  // The message's own source part says where the record lives, as it does for its card: a row this platform cannot
-  // read leaves the chip its link.
-  const source = useMessageSourceOf(type, id);
-  const url = source ? (sourceRowInputOf(source).externalUrl ?? null) : null;
-  const { finalChatRef, hostRoute, isNewTab, path } = useRecordDestination({ type, id, title: label, url });
-  const href = finalChatRef.url ?? null;
-  return (
-    <RecordChipBox
-      record={finalChatRef}
-      label={label}
-      destination={recordLinkTargetOf({
-        url: href,
-        targetPlatform: finalChatRef.targetPlatform ?? null,
-        path,
-        hostRoute,
-        isNewTab,
-      })}
-      runtime={runtime}
-    />
-  );
-}
-
-/** A host's chip: the record opens on the host's own page for it. */
-function HostRecordChip({ type, id, label, href }: RecordChipProps & { href: string | null }) {
-  const runtime = useRequiredChatRuntime();
-  const target = href ? navLinkTarget(runtime, href, null, { hostRoute: isRelativeHref(href) }) : null;
-  const destination =
-    href && target
-      ? {
-          url: linkAddress(target, href),
-          targetPlatform: null,
-          path: null,
-          hostRoute: target.hostRoute,
-          isNewTab: target.isNewTab,
-        }
-      : null;
-  return (
-    <RecordChipBox
-      record={{ type, id, title: label, url: destination?.url ?? null }}
-      label={label}
-      destination={destination}
-      runtime={runtime}
-    />
-  );
-}
-
-function RecordChipBox({
-  record,
-  label,
-  destination,
-  runtime,
-}: {
-  record: ChatRef;
-  label: string;
-  destination: RecordLinkTarget | null;
-  runtime: ChatRuntime;
-}) {
-  const handlers = useRecordActions();
-  const inMessage = useInMessageRecordLink();
-  const menuGroups = inMessage ? recordMenuGroups(record, recordMenuActions(record, handlers, runtime)) : undefined;
-  const trailing = menuGroups ? (
-    <RecordChipMenu menuGroups={menuGroups} label={label} />
-  ) : !inMessage && destination && runtime.navigation.opensTabs !== false ? (
-    <FloatingTooltip content="Open in new tab" side="top" as="span">
-      <NavLinkAnchorViaRuntime
-        href={destination.url}
-        targetPlatform={destination.targetPlatform}
-        hostRoute={destination.hostRoute}
-        openIn="new-tab"
-        aria-label="Open in new tab"
-        className="text-inherit no-underline hover:text-ods-text-primary [&_svg]:inline [&_svg]:size-4 [&_svg]:align-[-0.2em]"
-      >
-        <ExternalLinkIcon />
-      </NavLinkAnchorViaRuntime>
-    </FloatingTooltip>
-  ) : undefined;
-  return (
-    <InlineChip
-      label={label}
-      link={
-        destination
-          ? (content: ReactNode, anchor: InlineChipAnchor) => (
-              <RecordAnchor
-                destination={destination}
-                className="text-inherit no-underline"
-                ariaLabel={anchor.label}
-                ariaHidden={anchor.hidden}
-                tabIndex={anchor.hidden ? -1 : undefined}
-              >
-                {content}
-              </RecordAnchor>
-            )
-          : undefined
-      }
-      trailing={trailing}
-    />
-  );
+/** The chip's "⋯" rows: the record's, as its card offers them (`RecordChipBox`'s `menuOf`). */
+export function recordChipMenu(
+  record: ChatRef,
+  handlers: RecordActionHandlers,
+  runtime: ChatRuntime,
+): ActionsMenuGroup[] | undefined {
+  return recordMenuGroups(record, recordMenuActions(record, handlers, runtime));
 }
 
 // =============================================================================
@@ -2446,6 +2142,7 @@ export function ChatCardLoader({ chatRef, onDiscuss, onDisplay, held, extras }: 
               isNewTab,
             })}
             runtime={runtime}
+            menuOf={recordChipMenu}
           />
         </MessageRecordLinkProvider>
       );

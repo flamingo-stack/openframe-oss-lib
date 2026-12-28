@@ -61,7 +61,8 @@ function matchPath(pattern: string, segments: string[]): string | null {
 function withRest(route: string, query: URLSearchParams, hash: string): string {
   const [path, own = ''] = route.split('?');
   const params = new URLSearchParams(own);
-  for (const [name, value] of query) if (!params.has(name)) params.append(name, value);
+  const taken = new Set(params.keys());
+  for (const [name, value] of query) if (!taken.has(name)) params.append(name, value);
   const text = params.toString();
   return `${path}${text ? `?${text}` : ''}${hash}`;
 }

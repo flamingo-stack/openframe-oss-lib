@@ -21,7 +21,6 @@
 import { FileText } from 'lucide-react';
 import type React from 'react';
 import type { ComposeContentUrl } from '../../../utils/content-href';
-import { sanitizeDocPath as sanitizePath } from '../../../utils/doc-path-utils';
 import { canonicalContentRefType } from '../../../utils/list-url';
 import { DOC_TABLE_TYPES } from '../../../utils/source-grouping';
 import { getSourceIconName } from '../../../utils/source-icons';
@@ -134,7 +133,7 @@ export function resolveSourceRowCTA(row: SourceRowInput, ctx: SourceRowContext =
   // ONE address rule, the host's (`composeContentUrl`): a record by its `externalUrl`, a doc by its tree `path`
   // (passed as the `slug`). The host's composer decides where the type lives and whether that is this site (a
   // relative link) or another platform; the lib builds no address of its own (CU-17tkuw61kfy).
-  const docPath = !row.externalUrl && row.path && isDocRow(row) ? sanitizePath(row.path) : '';
+  const docPath = !row.externalUrl && row.path && isDocRow(row) ? row.path : '';
   if (ctx.composeContentUrl && row.documentType && (row.externalUrl || docPath)) {
     const composed = ctx.composeContentUrl({
       // Canonical vocabulary only — a rail-vocab alias would miss the host's

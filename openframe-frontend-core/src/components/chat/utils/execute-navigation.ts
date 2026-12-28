@@ -79,6 +79,9 @@ export interface ExecuteNavigationImperativeArgs {
   hostRoute?: boolean;
   /** The caller's explicit tab (see `navLinkTarget`). */
   openIn?: NavOpenIn;
+  /** The click itself asked for a new tab (a modifier or middle click): what the link opens anyway, in a tab of its own.
+   *  Not `openIn`, which is the link's own rule and keeps the address as written. */
+  clickedForNewTab?: boolean;
 }
 
 /**
@@ -125,10 +128,11 @@ function runNavigation(
   targetPlatform: string | null | undefined,
   hostRoute?: boolean,
   openIn?: NavOpenIn,
+  clickedForNewTab = false,
 ): void {
   // THE navigation decision (no runtime → same tab).
   const decided = navLinkTarget(runtime, address, targetPlatform, { hostRoute, openIn });
-  if (decided.isNewTab) {
+  if (decided.isNewTab || clickedForNewTab) {
     executeNewTabNavigation({ runtime, href: newTabAddress(decided, address), targetPlatform });
     return;
   }
@@ -201,6 +205,7 @@ export function executeNavigationImperative({
   targetPlatform,
   hostRoute,
   openIn,
+  clickedForNewTab,
 }: ExecuteNavigationImperativeArgs): void {
-  runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn);
+  runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn, clickedForNewTab);
 }

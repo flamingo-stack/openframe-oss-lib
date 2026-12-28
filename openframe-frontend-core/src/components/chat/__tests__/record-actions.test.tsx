@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import type { ChatRef } from '../chat-ref.types';
-import { RecordChip, recordMenuActions, recordMenuGroups, renderChatInlineEntityCard } from '../entity-cards/dispatch';
+import { recordMenuActions, recordMenuGroups, renderChatInlineEntityCard } from '../entity-cards/dispatch';
+import { RecordChip } from '../entity-cards/record-chip';
 import { type RecordActionHandlers, RecordActionsProvider } from '../record-actions';
 
 class ResizeObserverStub {

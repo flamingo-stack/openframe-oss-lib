@@ -10,7 +10,7 @@ import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { type OwnRoutes, ownRouteOf } from '../../../../utils/own-routes';
 import { MarkdownEngine } from '../../../ui/markdown';
 import { CaseStudyCard } from '../../entity-cards/case-study-card';
-import { RecordChip } from '../../entity-cards/dispatch';
+import { RecordChip } from '../../entity-cards/record-chip';
 import { useContentCardLink } from '../../entity-cards/use-content-card-link';
 import { NavLinkAnchorViaRuntime, useNavigateViaRuntime } from '../../nav-link-anchor-via-runtime';
 import { resolveRecordDestination } from '../card-destination';

@@ -29,14 +29,8 @@ import { type AnchorHTMLAttributes, type MouseEvent, type ReactNode, forwardRef,
 import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { useChatPanel } from './chat-panel-context';
 import { isModifierClick } from './utils/chat-nav-resolution';
-import { executeNavigation, executeNavigationImperative, executeNewTabNavigation } from './utils/execute-navigation';
-import {
-  type NavLinkTarget,
-  type NavOpenIn,
-  navLinkTarget,
-  newTabAddress,
-  newTabAnchorAttrs,
-} from './utils/nav-anchor-props';
+import { executeNavigation, executeNavigationImperative } from './utils/execute-navigation';
+import { type NavLinkTarget, type NavOpenIn, navLinkTarget, newTabAnchorAttrs } from './utils/nav-anchor-props';
 import type { NewTabRel } from './utils/new-tab-rel';
 
 export interface NavLinkAnchorViaRuntimeProps extends Omit<
@@ -165,8 +159,7 @@ export function useNavigateViaRuntime(): (input: NavigateViaRuntimeInput) => voi
         // does on a link. Another button (a right click) navigates nowhere.
         const button = modifierEvent.button ?? 0;
         if (button === 0 || button === 1) {
-          const address = newTabAddress(navLinkTarget(runtime, href, targetPlatform), href);
-          executeNewTabNavigation({ runtime, href: address, targetPlatform });
+          executeNavigationImperative({ runtime, href, targetPlatform, clickedForNewTab: true });
         }
         return;
       }

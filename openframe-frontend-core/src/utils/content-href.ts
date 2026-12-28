@@ -16,7 +16,7 @@
 
 import { platformOfUrl } from '../platform-domains';
 import { TRUST_CENTER_PAGE_PATH } from '../types/trust-center';
-import { buildTicketOpenHref, DEV_SECTION_PARAM_KEYS } from './dev-sections/dev-section-param-keys';
+import { buildTicketOpenHref, DEV_SECTION_PARAM_KEYS, DEV_SECTION_PATHS } from './dev-sections/dev-section-param-keys';
 import { docRoutePath } from './doc-path-utils';
 import { faqItemAnchor } from './faq-anchor';
 import { canonicalContentRefType } from './list-url';
@@ -74,12 +74,12 @@ export function detailSlugOf(url: string): string | null {
 
 const searched = (path: string) => (id: string) => `${path}?${DEV_SECTION_PARAM_KEYS.search}=${encodeURIComponent(id)}`;
 const under = (path: string) => (slug: string) => `${path}/${encodeURIComponent(slug)}`;
-const ticket = (id: string) => buildTicketOpenHref('/tickets', id);
+const ticket = (id: string) => buildTicketOpenHref(DEV_SECTION_PATHS.tickets, id);
 
 /** A record opened by its id inside a list or a page: the page's path on our sites, opened at the record. */
 const PATH_BY_ID: Readonly<Record<string, (id: string) => string>> = {
-  roadmap_item: searched('/roadmap'),
-  delivery_item: searched('/bug-fixes-and-enhancements'),
+  roadmap_item: searched(DEV_SECTION_PATHS.roadmap),
+  delivery_item: searched(DEV_SECTION_PATHS.delivery),
   faq: id => `/faqs#${faqItemAnchor(id)}`,
   hubspot_ticket: ticket,
   hubspot_ticket_self: ticket,
@@ -88,8 +88,8 @@ const PATH_BY_ID: Readonly<Record<string, (id: string) => string>> = {
 
 /** A record with a page of its own, for a page view that has its slug and no address. */
 const PATH_BY_SLUG: Readonly<Record<string, (slug: string) => string>> = {
-  onboarding_guide: under('/onboarding-guides'),
-  product_release: under('/releases'),
+  onboarding_guide: under(DEV_SECTION_PATHS.onboarding),
+  product_release: under(DEV_SECTION_PATHS.releases),
   security_advisory: under(SECURITY_STORY_BASE_PATH),
 };
 
