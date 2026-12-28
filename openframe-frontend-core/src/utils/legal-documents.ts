@@ -15,7 +15,7 @@ export const LEGAL_DOCUMENT_TYPES = ['privacy', 'terms', 'payment', 'license', '
 
 export type LegalDocumentType = (typeof LEGAL_DOCUMENT_TYPES)[number];
 
-/** Each document's page on every one of our sites that shows it. The hub's own list holds the same paths (a hub test). */
+/** Each document's page on every one of our sites that shows it. */
 export const LEGAL_DOCUMENT_PATHS: Record<LegalDocumentType, string> = {
   privacy: '/privacy-policy',
   terms: '/terms-of-service',

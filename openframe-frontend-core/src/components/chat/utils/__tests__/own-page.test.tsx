@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
-import { sharedPageHref } from '../../../../utils/shared-pages';
+import { type OwnRoutes, ownRouteOf } from '../../../../utils/own-routes';
 import { MarkdownEngine } from '../../../ui/markdown';
 import { CaseStudyCard } from '../../entity-cards/case-study-card';
 import { RecordChip } from '../../entity-cards/dispatch';
@@ -24,7 +24,7 @@ const PRICING = 'https://www.flamingo.run/pricing';
 
 const navigate = vi.fn().mockReturnValue(true);
 const openExternal = vi.fn();
-const routes = { legalDocument: (docType: string) => `/help/legal/${docType}`, trustCenter: '/help/trust-center' };
+const routes: OwnRoutes = { '/payment-terms': '/help/legal/payment', '/trust-center': '/help/trust-center' };
 
 function runtimeWith(navigation: Partial<ChatRuntime['navigation']> = {}): ChatRuntime {
   return {
@@ -34,7 +34,7 @@ function runtimeWith(navigation: Partial<ChatRuntime['navigation']> = {}): ChatR
       navigate,
       openExternal,
       decideNewTab: ({ href }) => decideNewTab({ href, targetPlatform: null, currentSource: 'openframe' }),
-      ownPage: href => sharedPageHref(href, routes),
+      ownPage: href => ownRouteOf(href, routes),
       ...navigation,
     },
     composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: 'https://www.flamingo.run', routes }),

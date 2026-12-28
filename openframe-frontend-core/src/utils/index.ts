@@ -396,7 +396,6 @@ export { buildSuggestionUrl, type SuggestionUrlOptions } from './suggestion-url'
 // for, the server's address for every other. Pure + server-safe.
 export {
   makeEmbedderComposeContentUrl,
-  type EmbedderContentRoutes,
   buildDefaultHref,
   type ComposeContentUrl,
   type ComposedContentUrl,
@@ -415,7 +414,7 @@ export * from './form-rescue';
 // Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
 export * from './comment-limits';
 export * from './legal-documents';
-export { sharedPageHref, SHARED_PAGE_PATHS, type SharedPageRoutes } from './shared-pages';
+export { type OwnRoutes, ownRouteOf } from './own-routes';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,
 // embed-URL conversion) — single home for all doc-viewer pure helpers across

@@ -210,11 +210,10 @@ export interface ChatRuntime {
      *  (HubRuntimeProvider), the OpenFrame app (OpenframeChatRuntimeProvider) and
      *  the embedding example (its react-router). */
     navigate?: (input: { href: string; path?: string | null; targetPlatform?: string | null }) => boolean | void;
-    /** This host's own address of the page an absolute address names, or null when it has none. The host answers from
-     *  the pages it names once (`sharedPageHref(href, routes)`): the legal documents, the trust center, the docs, the
-     *  roadmap and the other pages that are the same everywhere. `navLinkTarget` asks it for every link that names
-     *  neither a platform nor a tab, so a page this host has opens here, in this tab, whoever wrote its address (an
-     *  answer, a document, a cited record). Omitted: every address is followed as written. */
+    /** This host's own route of the page an absolute address names, or null when it has none: read from the routes the
+     *  host declares once (`ownRouteOf(href, routes)`). `navLinkTarget` asks it for every link that names neither a
+     *  platform nor a tab, so a page this host has opens here, in this tab, whoever wrote its address (an answer, a
+     *  document, a cited record). Omitted: every address is followed as written. */
     ownPage?: (href: string) => string | null;
     /** Optional new-tab rule of the host's own, for a host whose links need one: returns true → a new tab, false →
      *  same tab via `navigate`. Omitted, the lib's rule decides (a named platform other than `source`, or another

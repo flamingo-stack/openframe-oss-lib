@@ -59,7 +59,7 @@ describe('resolveSourceRowCTA: one address rule, the host composer', () => {
   it('an embedder that hosts a doc type links it in-app, by the same rule as its hosted content', () => {
     const composeContentUrl = makeEmbedderComposeContentUrl({
       contentOrigin: 'https://hub.example',
-      routes: { knowledgeBase: '/help-center/knowledge-base' },
+      routes: { '/knowledge-base/*': path => `/help-center/knowledge-base/${path}` },
     });
     const md = resolveSourceRowCTA(markdownRow, { composeContentUrl });
     expect(md.href).toBe('/help-center/knowledge-base/getting-started/install');

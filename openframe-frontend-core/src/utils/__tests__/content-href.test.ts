@@ -7,14 +7,14 @@ describe('makeEmbedderComposeContentUrl', () => {
   const compose = makeEmbedderComposeContentUrl({
     contentOrigin: FLAMINGO_HUB,
     routes: {
-      onboardingGuide: slug => `/help-center/onboarding-guides/detail?slug=${slug}`,
-      release: slug => `/help-center/releases/detail?slug=${slug}`,
-      knowledgeBase: '/help-center/knowledge-base',
-      roadmap: '/help-center/roadmap',
-      delivery: '/help-center/bug-fixes-and-enhancements',
-      faqs: '/help-center/faqs',
-      tickets: '/help-center/tickets',
-      trustCenter: '/help-center/trust-center',
+      '/onboarding-guides/:slug': slug => `/help-center/onboarding-guides/detail?slug=${slug}`,
+      '/releases/:slug': slug => `/help-center/releases/detail?slug=${slug}`,
+      '/knowledge-base/*': path => `/help-center/knowledge-base/${path}`,
+      '/roadmap': '/help-center/roadmap',
+      '/bug-fixes-and-enhancements': '/help-center/bug-fixes-and-enhancements',
+      '/faqs': '/help-center/faqs',
+      '/tickets': '/help-center/tickets',
+      '/trust-center': '/help-center/trust-center',
     },
   });
 
@@ -61,6 +61,19 @@ describe('makeEmbedderComposeContentUrl', () => {
       href: `${FLAMINGO_HUB}/faqs#faq-item-49`,
       targetPlatform: null,
     });
+  });
+
+  it('a type the lib has never heard of opens here the day the host declares its page', () => {
+    const study = { type: 'case_study', identifier: '76', externalUrl: `${FLAMINGO_HUB}/case-studies/acme` };
+    expect(compose(study).href).toBe(study.externalUrl);
+    const withStudies = makeEmbedderComposeContentUrl({
+      contentOrigin: FLAMINGO_HUB,
+      routes: { '/case-studies/:slug': slug => `/stories-of/${slug}` },
+    });
+    expect(withStudies(study).href).toBe('/stories-of/acme');
+    expect(withStudies({ ...study, externalUrl: 'https://github.com/case-studies/acme' }).href).toBe(
+      'https://github.com/case-studies/acme',
+    );
   });
 
   it('a record with no address of its own opens the hub, never a guessed path', () => {

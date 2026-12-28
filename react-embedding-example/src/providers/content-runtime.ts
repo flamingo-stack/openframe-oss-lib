@@ -1,29 +1,46 @@
 // ONE factory for both lib runtime contexts. Every endpoint comes from EP, so the
 // `/content` base is the single source. Mounted (memoized) in app-providers.tsx.
 import type { ChatRuntime, EndpointsRuntime } from '@flamingo-stack/openframe-frontend-core/contexts'
-import { buildListUrl, makeEmbedderComposeContentUrl, sharedPageHref } from '@flamingo-stack/openframe-frontend-core/utils'
+import {
+  buildListUrl,
+  LEGAL_DOCUMENT_PATHS,
+  LEGAL_DOCUMENT_TYPES,
+  makeEmbedderComposeContentUrl,
+  type OwnRoutes,
+  ownRouteOf,
+} from '@flamingo-stack/openframe-frontend-core/utils'
 import { CONTENT_PREFIX } from '../../proxy/content-prefix.mjs'
 import { DOCS_BASE_ROUTE } from '../config/content'
 import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
 
-// The pages THIS embedder serves the hub's content on (see app-routes.tsx), named once. The lib's one embedder composer
-// opens a record of those there (a relative route, soft-navigated), `ownPage` does the same for the address of one, and
-// every other record or address opens where the hub answers, in a new tab.
-const CONTENT_ROUTES = {
-  onboardingGuide: (slug: string) => `/onboarding-guides/${slug}`,
-  release: (slug: string) => `/releases/${slug}`,
-  securityStory: (slug: string) => `/stories/${slug}`,
-  knowledgeBase: DOCS_BASE_ROUTE,
-  roadmap: '/roadmap',
-  delivery: '/bug-fixes-and-enhancements',
-  releases: '/releases',
-  onboardingGuides: '/onboarding-guides',
-  securityStories: '/stories',
-  securityCve: (cveId: string) => `/cves/${cveId}`,
-  legalDocument: (docType: string) => `/legal/${docType}`,
-  trustCenter: '/trust-center',
-  downloads: '/download',
-  faqs: '/faqs',
+// THIS app's routes (see app-routes.tsx) by the path each page has on our sites, declared once. A record or a written
+// address of one of them opens here (a relative route, soft-navigated); every other opens where the hub answers, in a
+// new tab. A page added to the app is one line here, and nothing in the lib.
+const OWN_ROUTES: OwnRoutes = {
+  '/onboarding-guides': '/onboarding-guides',
+  '/onboarding-guides/:slug': (slug) => `/onboarding-guides/${slug}`,
+  '/releases': '/releases',
+  '/releases/:slug': (slug) => `/releases/${slug}`,
+  '/stories': '/stories',
+  '/stories/:slug': (slug) => `/stories/${slug}`,
+  '/cves/:id': (id) => `/cves/${id}`,
+  '/case-studies': '/case-studies',
+  '/authors': '/authors',
+  '/knowledge-base': DOCS_BASE_ROUTE,
+  '/knowledge-base/*': (path) => `${DOCS_BASE_ROUTE}/${path}`,
+  '/roadmap': '/roadmap',
+  '/bug-fixes-and-enhancements': '/bug-fixes-and-enhancements',
+  // The company site shows the three lists as tabs of one page.
+  '/roadmap-and-releases': '/roadmap',
+  '/roadmap-and-releases?tab=roadmap': '/roadmap',
+  '/roadmap-and-releases?tab=delivery': '/bug-fixes-and-enhancements',
+  '/roadmap-and-releases?tab=product-releases': '/releases',
+  '/trust-center': '/trust-center',
+  '/download': '/download',
+  '/faqs': '/faqs',
+  '/tickets': '/tickets',
+  '/contact': '/contact',
+  ...Object.fromEntries(LEGAL_DOCUMENT_TYPES.map((docType) => [LEGAL_DOCUMENT_PATHS[docType], `/legal/${docType}`])),
 }
 
 // The embedder is platform-agnostic: it does NOT set `source` (the lib types it as
@@ -87,7 +104,7 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       mode: 'host',
       navigate,
       // An address of a page this app has too (a legal document, the trust center) opens here, whoever wrote it.
-      ownPage: (href) => sharedPageHref(href, CONTENT_ROUTES),
+      ownPage: (href) => ownRouteOf(href, OWN_ROUTES),
     },
     // OG-placeholder fallback: NO wiring needed. The lib owns the default URL
     // construction now and derives the route's base from `imageProxyUrlPrefix`
@@ -95,7 +112,7 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
     // with no cover image get the branded placeholder automatically. To point
     // it elsewhere, set `endpoints.ogPlaceholderUrl` explicitly.
     // The lib's embedder composer: this app's own pages for the records it shows, the hub's address for the rest.
-    composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: HUB_PUBLIC_ORIGIN, routes: CONTENT_ROUTES }),
+    composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: HUB_PUBLIC_ORIGIN, routes: OWN_ROUTES }),
   }
 }
 

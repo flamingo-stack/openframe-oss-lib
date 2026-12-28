@@ -47,11 +47,11 @@ const hubCompose: ComposeContentUrl = ({ externalUrl }) => {
 const appCompose = makeEmbedderComposeContentUrl({
   contentOrigin: FLAMINGO,
   routes: {
-    onboardingGuide: slug => `/help-center/onboarding-guides/${slug}`,
-    release: slug => `/help-center/releases/${slug}`,
-    knowledgeBase: '/help-center/knowledge-base',
-    delivery: '/help-center/bug-fixes',
-    tickets: '/help-center/tickets',
+    '/onboarding-guides/:slug': slug => `/help-center/onboarding-guides/${slug}`,
+    '/releases/:slug': slug => `/help-center/releases/${slug}`,
+    '/knowledge-base/*': path => `/help-center/knowledge-base/${path}`,
+    '/bug-fixes-and-enhancements': '/help-center/bug-fixes',
+    '/tickets': '/help-center/tickets',
   },
 });
 
@@ -59,9 +59,9 @@ const appCompose = makeEmbedderComposeContentUrl({
 const embedCompose = makeEmbedderComposeContentUrl({
   contentOrigin: FLAMINGO,
   routes: {
-    onboardingGuide: slug => `/onboarding-guides/${slug}`,
-    release: slug => `/releases/${slug}`,
-    knowledgeBase: '/docs',
+    '/onboarding-guides/:slug': slug => `/onboarding-guides/${slug}`,
+    '/releases/:slug': slug => `/releases/${slug}`,
+    '/knowledge-base/*': path => `/docs/${path}`,
   },
 });
 

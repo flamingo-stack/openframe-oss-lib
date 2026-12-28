@@ -237,7 +237,7 @@ describe('SecurityStoryDetailPage', () => {
     const { links, navigate, openExternal } = inHost(
       makeEmbedderComposeContentUrl({
         contentOrigin: 'https://hub.test',
-        routes: { securityStory: slug => `/in-app/stories?slug=${slug}` },
+        routes: { '/stories/:slug': slug => `/in-app/stories?slug=${slug}` },
       }),
     );
     for (const link of links) {

@@ -10,15 +10,18 @@
  *
  *   composeContentUrl: makeEmbedderComposeContentUrl({
  *     contentOrigin: HUB_PUBLIC_ORIGIN,
- *     routes: { onboardingGuide: slug => `/onboarding-guides/${slug}`, knowledgeBase: '/docs' },
+ *     routes: { '/onboarding-guides/:slug': slug => `/guides/${slug}`, '/knowledge-base/*': path => `/docs/${path}` },
  *   })
  */
 
+import { platformOfUrl } from '../platform-domains';
+import { TRUST_CENTER_PAGE_PATH } from '../types/trust-center';
 import { buildTicketOpenHref, DEV_SECTION_PARAM_KEYS } from './dev-sections/dev-section-param-keys';
 import { sanitizeDocPath } from './doc-path-utils';
 import { faqItemAnchor } from './faq-anchor';
 import { canonicalContentRefType } from './list-url';
-import type { SharedPageRoutes } from './shared-pages';
+import { type OwnRoutes, ownRouteOfPath } from './own-routes';
+import { SECURITY_STORY_BASE_PATH } from './security-story-url';
 
 /** Input to the unified content-href seam. ONE object covers both callers:
  *  page views pass `type` + `identifier` (the slug); chat rows pass `type` +
@@ -69,24 +72,53 @@ export function detailSlugOf(url: string): string | null {
   }
 }
 
-/**
- * The pages an embedder serves the hub's content on: each one it has is named, each one it has not is left out. The
- * shared pages (`SharedPageRoutes`, named the same for `navigation.ownPage`), and the two whose content is the reader's
- * or the site's own.
- */
-export interface EmbedderContentRoutes extends SharedPageRoutes {
-  /** The FAQ page, opened at the question's anchor. */
-  faqs?: string;
-  /** The tickets list, opened with the ticket open (`buildTicketOpenHref`). */
-  tickets?: string;
+const searched = (path: string) => (id: string) => `${path}?${DEV_SECTION_PARAM_KEYS.search}=${encodeURIComponent(id)}`;
+const under = (path: string) => (slug: string) => `${path}/${encodeURIComponent(slug)}`;
+const ticket = (id: string) => buildTicketOpenHref('/tickets', id);
+
+/** A record opened by its id inside a list or a page: the page's path on our sites, opened at the record. */
+const PATH_BY_ID: Readonly<Record<string, (id: string) => string>> = {
+  roadmap_item: searched('/roadmap'),
+  delivery_item: searched('/bug-fixes-and-enhancements'),
+  faq: id => `/faqs#${faqItemAnchor(id)}`,
+  hubspot_ticket: ticket,
+  hubspot_ticket_self: ticket,
+  trust_center: () => TRUST_CENTER_PAGE_PATH,
+};
+
+/** A record with a page of its own, for a page view that has its slug and no address. */
+const PATH_BY_SLUG: Readonly<Record<string, (slug: string) => string>> = {
+  onboarding_guide: under('/onboarding-guides'),
+  product_release: under('/releases'),
+  security_advisory: under(SECURITY_STORY_BASE_PATH),
+};
+
+const entryOf = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+
+/** The path of a record's page on our sites: by its type for the ones above, else the one its address names. */
+function pathOfRecord(
+  { type: rawType, identifier, slug, externalUrl }: ComposeContentUrlInput,
+  contentOrigin: string,
+): string | null {
+  // A stray alias (`blog_post_existing`) must not miss the host's pages: the canonicalizer `buildListUrl` uses.
+  const type = canonicalContentRefType(rawType);
+  const byId = entryOf(PATH_BY_ID, type);
+  if (byId) return byId(identifier);
+  // A doc's id is its tree path, which the address's last segment would lose.
+  if (type === 'markdown') return `/knowledge-base/${sanitizeDocPath(slug?.trim() || identifier)}`;
+  const bySlug = entryOf(PATH_BY_SLUG, type);
+  if (bySlug) return bySlug((externalUrl && detailSlugOf(externalUrl)) || slug?.trim() || identifier);
+  if (!externalUrl || !(platformOfUrl(externalUrl) || externalUrl.startsWith(`${contentOrigin}/`))) return null;
+  const { pathname, search, hash } = new URL(externalUrl);
+  return `${pathname}${search}${hash}`;
 }
 
 /**
  * THE composer of a host that embeds the hub's content (the OpenFrame app's Help Center, the embedding example): a record
- * the host has a page for opens there (a relative route, so it soft-navigates and stays on the host in every mode);
- * every other record opens the address the server answers, on the hub, in a new tab (`targetPlatform: null`: an
- * embedder is never a hub platform, so the tab decision is the origin's). One factory, so two embedders never encode
- * the same split twice; each names only its own pages.
+ * the host has a page for (`OwnRoutes`) opens there (a relative route, so it soft-navigates and stays on the host in
+ * every mode); every other record opens the address the server answers, on the hub, in a new tab (`targetPlatform: null`:
+ * an embedder is never a hub platform, so the tab decision is the origin's).
  */
 export function makeEmbedderComposeContentUrl({
   contentOrigin,
@@ -94,44 +126,13 @@ export function makeEmbedderComposeContentUrl({
 }: {
   /** The hub's public origin, for a record the server gave no address. */
   contentOrigin: string;
-  routes: EmbedderContentRoutes;
+  routes: OwnRoutes;
 }): ComposeContentUrl {
-  const search = (base: string, id: string) => `${base}?${DEV_SECTION_PARAM_KEYS.search}=${encodeURIComponent(id)}`;
-  const own = (href: string): ComposedContentUrl => ({ href, targetPlatform: null });
-  const detail: Record<string, ((slug: string) => string | null) | undefined> = {
-    onboarding_guide: routes.onboardingGuide,
-    product_release: routes.release,
-    security_advisory: routes.securityStory,
-  };
-  const overrides: Record<string, (id: string) => ComposedContentUrl> = {};
-  if (routes.roadmap) overrides.roadmap_item = id => own(search(routes.roadmap as string, id));
-  if (routes.delivery) overrides.delivery_item = id => own(search(routes.delivery as string, id));
-  if (routes.faqs) overrides.faq = id => own(`${routes.faqs}#${faqItemAnchor(id)}`);
-  if (routes.tickets) {
-    const ticket = (id: string) => own(buildTicketOpenHref(routes.tickets as string, id));
-    overrides.hubspot_ticket = ticket;
-    overrides.hubspot_ticket_self = ticket;
-  }
-  if (routes.trustCenter) overrides.trust_center = () => own(routes.trustCenter as string);
-  const knowledgeBase = routes.knowledgeBase ? `/${routes.knowledgeBase.replace(/^\/+|\/+$/g, '')}` : null;
-
-  return ({ type: rawType, identifier, slug, externalUrl }) => {
-    // A stray alias (`blog_post_existing`) must not miss the host's pages: the canonicalizer `buildListUrl` uses.
-    const type = canonicalContentRefType(rawType);
-    const override = Object.prototype.hasOwnProperty.call(overrides, type) ? overrides[type] : undefined;
-    if (override) return override(identifier);
-    // A product doc opens in the host's viewer at its tree path: its id IS that path, and the url's last segment would
-    // lose the tree.
-    if (type === 'markdown' && knowledgeBase)
-      return own(`${knowledgeBase}/${sanitizeDocPath(slug?.trim() || identifier)}`);
-    // A record the host has a page for opens there, by its slug: read off the server's address (a chat row), else the
-    // one a page view passes as `identifier`.
-    const build = Object.prototype.hasOwnProperty.call(detail, type) ? detail[type] : undefined;
-    const page = build?.((externalUrl && detailSlugOf(externalUrl)) || slug?.trim() || identifier);
-    if (page) return own(page);
-    // Every other record opens the address the server answers, on the hub. One with none has no page of its own: the
-    // hub, never a guessed path.
-    return own(externalUrl || contentOrigin);
+  return input => {
+    const path = pathOfRecord(input, contentOrigin);
+    // A record with neither a page here nor an address has no page of its own: the hub, never a guessed path.
+    const href = (path && ownRouteOfPath(path, routes)) || input.externalUrl || contentOrigin;
+    return { href, targetPlatform: null };
   };
 }
 

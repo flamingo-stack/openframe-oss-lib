@@ -211,42 +211,31 @@ land on the same place.
 
 ### 2. Where *content* navigates — `composeContentUrl` (in `content-runtime.ts`)
 
-When the chat renders an entity card (release, roadmap item, …) or a page lists links, the
-lib asks **one resolver** "where does this go?". Wire it once → chat cards and page links
-agree. The server answers every record's address; the lib's one embedder composer opens a record
-on the page this app names for it, and every other record at the server's address.
+When the chat renders an entity card (release, roadmap item, …) or a page lists links, the lib asks **one resolver**
+"where does this go?". The server answers every record with the address of a web page; only this app knows which of
+those pages it has. So it declares its routes **once**, by the path each page has on our sites, and the lib matches:
 
 ```ts
+const OWN_ROUTES: OwnRoutes = {
+  '/roadmap': '/roadmap',
+  '/releases/:slug': slug => `/releases/${slug}`,        // one record
+  '/knowledge-base/*': path => `/docs/${path}`,          // a tree
+  '/roadmap-and-releases?tab=delivery': '/delivery',     // a page that is a tab there
+}
+
 composeContentUrl: makeEmbedderComposeContentUrl({
   // A record with no address of its own opens the hub.
   contentOrigin: HUB_PUBLIC_ORIGIN,
-  // The pages this app has: each one named, every other record opens on the hub in a new tab.
-  routes: {
-    onboardingGuide: slug => `/onboarding-guides/${slug}`,
-    release: slug => `/releases/${slug}`,
-    knowledgeBase: '/knowledge-base',
-    roadmap: '/roadmap',
-    delivery: '/delivery',
-    legalDocument: docType => `/legal/${docType}`,
-    trustCenter: '/trust-center',
-  },
+  routes: OWN_ROUTES,
 }),
+// The same table for a written address: a link in an answer or in a document.
+navigation: { mode: 'host', navigate, ownPage: href => ownRouteOf(href, OWN_ROUTES) },
 ```
 
-The same routes answer for a page named by its **address** (a cited website page, a link written in an answer or a
-document), through `navigation.ownPage`. A page that is the same on every site (`SharedPageRoutes`) opens in the app
-when it is named there, and at its own address when it is not:
-
-```ts
-navigation: { mode: 'host', navigate, ownPage: href => sharedPageHref(href, CONTENT_ROUTES) },
-```
-
-| Content type | Resolution | Lands at |
-|---|---|---|
-| `onboarding_guide`, `product_release` | a detail route | in-app, by slug |
-| `roadmap_item`, `delivery_item` | a list route | in-app `/<route>?search=<id>` (filtered to that item) |
-| a legal document, the trust center, the roadmap… by address | `ownPage` | in-app, at its `#section` |
-| `podcast`, `webinar`, `blog_post`, `author`, … | the server's address | hub, new tab |
+| The address the server answers, on any of our sites | Lands at |
+|---|---|
+| a page declared here (`/releases/v1`, `/payment-terms#refunds`) | in-app, same tab, `#section` and query kept |
+| any other page (`/blog/…`, `/webinars/…`) | the server's address, new tab |
 
 ### 3. Where *doc chips* navigate — `docPlatformTargets` (in `content-runtime.ts`)
 
@@ -285,8 +274,8 @@ per-page overridable — nothing is hard-shared:
 2. Add a page under `src/pages/` that renders the lib component (data via `content-api.ts` or
    the component's own endpoint props).
 3. Register one `<Route>` in `src/app-routes.tsx`.
-4. If the chat can reference this content, point the lib at the new page — add the type to
-   `hostedTypes` / `overrides` in `composeContentUrl` (see *Configuring routes & navigation*).
+4. If our sites have the page too, add its path to `OWN_ROUTES` in `content-runtime.ts` (see *Configuring routes &
+   navigation*): cards, chips and written links open it here from then on.
 
 ## Troubleshooting
 

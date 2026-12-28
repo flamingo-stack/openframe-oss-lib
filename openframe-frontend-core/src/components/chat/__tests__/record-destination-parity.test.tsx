@@ -24,7 +24,7 @@ const BLOG_URL = `${FLAMINGO}/blog/openframe-vs-atera`;
 
 const appCompose = makeEmbedderComposeContentUrl({
   contentOrigin: FLAMINGO,
-  routes: { onboardingGuide: slug => `/help-center/onboarding-guides/${slug}` },
+  routes: { '/onboarding-guides/:slug': slug => `/help-center/onboarding-guides/${slug}` },
 });
 
 const runtimeOf = (mode: 'host' | 'embed', compose = appCompose): ChatRuntime =>

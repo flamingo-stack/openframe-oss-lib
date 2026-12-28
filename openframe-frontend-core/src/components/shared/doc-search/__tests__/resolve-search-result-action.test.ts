@@ -26,9 +26,9 @@ const guideRow: SearchResult = {
 const helpCenterCompose = makeEmbedderComposeContentUrl({
   contentOrigin: HUB,
   routes: {
-    onboardingGuide: slug => `/help-center/onboarding-guides/${slug}`,
-    release: slug => `/help-center/releases/${slug}`,
-    delivery: '/help-center/bug-fixes',
+    '/onboarding-guides/:slug': slug => `/help-center/onboarding-guides/${slug}`,
+    '/releases/:slug': slug => `/help-center/releases/${slug}`,
+    '/bug-fixes-and-enhancements': '/help-center/bug-fixes',
   },
 });
 
