@@ -52,7 +52,7 @@ export const SECURITY_STORY_URGENCY_BADGE: Record<SecurityStoryUrgency, 'error' 
  * the server-safe types module, so a server page reads the class itself (the components barrel is a client module).
  */
 export const INLINE_LINK_CLASS = 'text-ods-text-primary underline underline-offset-4 hover:text-ods-accent';
-/** The same link in a quiet line (a source, a study, a highlight's reference): secondary text, primary on hover. */
+/** The same link in a quiet line (a source, a study): secondary text, primary on hover. */
 export const QUIET_LINK_CLASS =
   'text-ods-text-secondary underline underline-offset-4 text-h6 hover:text-ods-text-primary';
 /** The link to the site's page on how its stories are edited and checked. */
