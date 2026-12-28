@@ -1,4 +1,5 @@
 use super::*;
+use crate::doctor::Status;
 
 #[test]
 fn free_space_is_read_from_the_disk_that_holds_the_path() {

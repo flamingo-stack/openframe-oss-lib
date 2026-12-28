@@ -1,5 +1,6 @@
 mod checks;
 pub mod healing;
+mod network;
 mod report;
 pub mod runtimes;
 
@@ -225,7 +226,7 @@ async fn run_checks(
         Step::Network => match &host {
             Some(host) => {
                 let local_mode = is_local_mode(mode, directories);
-                checks::check_network(host, &local_machine_id(directories), local_mode).await
+                network::check_network(host, &local_machine_id(directories), local_mode).await
             }
             None => Vec::new(),
         },
