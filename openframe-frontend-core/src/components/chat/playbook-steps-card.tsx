@@ -46,12 +46,21 @@ export function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
   return next === -1 ? steps.length : next + 1;
 }
 
-/** Where the whole run is, in one line. */
-function progressOf(steps: readonly ChatPlaybookStep[], liveness: PlaybookRunLiveness): string {
+/** Where the whole run is, in one line. A run nothing works on any more says how it ended, unless it waits for the reader. */
+function progressOf(
+  steps: readonly ChatPlaybookStep[],
+  liveness: PlaybookRunLiveness,
+  awaitsApproval: ((step: number) => boolean) | undefined,
+): string {
   const place = `step ${currentStepNumber(steps)} of ${steps.length}`;
   if (steps.some(step => step.state === 'stopped') || (liveness === 'stopped' && !steps.every(isBehind)))
     return `Stopped at ${place}`;
-  if (!steps.every(isBehind)) return `Step${place.slice('step'.length)}`;
+  if (!steps.every(isBehind)) {
+    const waits = steps.some((step, index) => step.state === 'waiting' || awaitsApproval?.(index));
+    if (liveness !== 'ended' || waits) return `Step${place.slice('step'.length)}`;
+    const failedAt = steps.map(step => step.state).lastIndexOf('failed');
+    return failedAt === -1 ? `Ended at ${place}` : `Failed at step ${failedAt + 1} of ${steps.length}`;
+  }
   const failed = steps.filter(step => step.state === 'failed').length;
   return failed === 0 ? 'Finished' : `Finished, ${failed} of ${steps.length} failed`;
 }
@@ -91,7 +100,7 @@ export function PlaybookStepsCard({
         <p className="min-w-0 break-words text-ods-text-primary text-h3">{title}</p>
         {/* Announced as the run moves; the list below is read on demand. */}
         <p role="status" className="shrink-0 whitespace-nowrap tabular-nums text-ods-text-secondary text-h6">
-          {progressOf(steps, liveness)}
+          {progressOf(steps, liveness, awaitsApproval)}
         </p>
       </div>
       {/* What the run is about, so the steps read in context. */}

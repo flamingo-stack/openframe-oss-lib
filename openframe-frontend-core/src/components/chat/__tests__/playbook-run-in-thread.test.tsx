@@ -93,6 +93,7 @@ describe('a playbook run in the thread', () => {
   it('says a step left on "doing" is not finished once nobody works on it, and stopped when it was stopped', () => {
     const { unmount } = show([message('m1', [plan('done', 'doing', 'todo')])]);
     expect(screen.getByText('Not finished')).toBeInTheDocument();
+    expect(screen.getByText('Ended at step 2 of 3')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: 'Working on it' })).toBeNull();
     unmount();
     show([message('m1', [plan('done', 'doing', 'todo')], { aborted: true })]);
@@ -108,6 +109,7 @@ describe('a playbook run in the thread', () => {
     };
     show([message('m1', [plan('done', 'doing', 'todo'), call('rm', 1, asked)])]);
     expect(within(steps()[1]).getByRole('button', { name: /Clean.*Waits for approval/ })).toBeInTheDocument();
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
     expect(screen.queryByText('Not finished')).toBeNull();
     act(() => sight?.(false));
     expect(screen.getByRole('button', { name: /Show the plan/ })).toHaveTextContent('Clean · Waits for approval');
