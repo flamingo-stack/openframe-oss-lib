@@ -82,7 +82,7 @@ export function resolveAppOriginUrl(url: string, origins: AppOrigins = readAppOr
 
 /**
  * Paths on the app's origin that fetch a URL from their query string on the server: the hub's image proxy, OG scraper,
- * OG card and video poster, and Next's image optimizer in front of them. To the browser they are the app; the request still
+ * generated images (`/images/<name>.png`) and video poster, and Next's image optimizer in front of them. To the browser they are the app; the request still
  * reaches the URL they are given, so `![](/api/image-proxy?url=https://attacker.example/?d=…)` leaks as a third-party
  * image does. Matched at any segment boundary, so a prefix in front of them (a tenant's `/content/` proxy to the hub)
  * matches too.
@@ -92,7 +92,7 @@ export function resolveAppOriginUrl(url: string, origins: AppOrigins = readAppOr
  * query string is added here.
  */
 const URL_FETCHER_PATH_RE =
-  /(?:^|\/)(?:api\/image-proxy|api\/(?:blog\/)?og-scraper|api\/og-placeholder|api\/video-poster|_next\/image)(?:\/|$)/i;
+  /(?:^|\/)(?:api\/image-proxy|api\/(?:blog\/)?og-scraper|images\/[\w-]+\.png|api\/video-poster|_next\/image)(?:\/|$)/i;
 
 /**
  * Whether `pathname` is one of the URL fetchers, decided on the path a server routes: percent-decoded, with repeated

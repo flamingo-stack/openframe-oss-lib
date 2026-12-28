@@ -119,7 +119,7 @@ describe('isAppMediaUrl and the app\u2019s URL fetchers', () => {
     expect(isAppMediaUrl(`/api/og-scraper?url=${LEAK}`)).toBe(false);
     expect(isAppMediaUrl(`/api/blog/og-scraper?url=${LEAK}`)).toBe(false);
     expect(isAppMediaUrl(`/api/video-poster?src=${LEAK}`)).toBe(false);
-    expect(isAppMediaUrl(`/api/og-placeholder?src=${LEAK}`)).toBe(false);
+    expect(isAppMediaUrl(`/images/cover.png?src=${LEAK}`)).toBe(false);
   });
 
   it('rejects them behind a prefix: a tenant proxies /content/ to the hub', () => {
@@ -197,7 +197,7 @@ describe('blockedMediaUrl (what a notice names)', () => {
     const leak = 'https://attacker.example/?d=secret';
     expect(blockedMediaUrl(`/api/image-proxy?url=${encodeURIComponent(leak)}`)).toBe(leak);
     expect(blockedMediaUrl(`/api/video-poster?src=${encodeURIComponent(leak)}`)).toBe(leak);
-    expect(blockedMediaUrl(`/api/og-placeholder?src=${encodeURIComponent(leak)}`)).toBe(leak);
+    expect(blockedMediaUrl(`/images/cover.png?src=${encodeURIComponent(leak)}`)).toBe(leak);
     const inner = `/api/image-proxy?url=${encodeURIComponent(leak)}`;
     expect(blockedMediaUrl(`/content/_next/image?url=${encodeURIComponent(inner)}&w=64`)).toBe(leak);
   });

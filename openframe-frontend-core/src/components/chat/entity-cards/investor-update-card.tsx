@@ -42,7 +42,7 @@ interface LoadedInvestorUpdateCardProps {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL used when `update.featured_image` is missing. */
+  /** Generated cover URL used when `update.featured_image` is missing. */
   placeholderUrl?: string | null;
   size?: 'default' | 'sm' | 'portrait';
   /** Portrait density: render the content-type chip. Mixed rails only; single-type rails pass false. Default true. */

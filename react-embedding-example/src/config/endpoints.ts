@@ -72,7 +72,6 @@ export const EP = {
   // Native track VTT captions route — the lib appends /entityType/entityId?v=...
   // so this is a prefix, not a full URL.
   captions: `${CONTENT}/captions`,
-  ogPlaceholder: (title: string) => `${CONTENT}/og-placeholder?title=${encodeURIComponent(title)}`,
   // What an author published: every kind with its first page; with `types` and `page`, one page of one kind.
   authorContent: (authorId: string, page: Record<string, string> = {}) =>
     `${CONTENT}/related-content?${new URLSearchParams({ authorId, ...page })}`,

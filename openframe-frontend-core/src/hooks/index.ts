@@ -32,8 +32,8 @@ export * from './use-scenario-player';
 // server-safe utils bundle.
 export * from './use-access-code-integration';
 
-// THE og-placeholder URL hook (endpoints-driven; no injected builder)
-export * from './use-og-placeholder-url';
+// THE hook for a record's generated cover
+export * from './use-cover-image-url';
 
 // Claude artifact mirror detection (endpoints-driven; ClaudeEmbed's
 // transparent mirror leg)

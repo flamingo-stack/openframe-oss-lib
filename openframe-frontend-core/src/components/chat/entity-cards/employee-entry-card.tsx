@@ -28,8 +28,8 @@ interface LoadedEmployeeEntryCardProps {
   extraBadges?: React.ReactNode;
   /** Fallback title when the entry has none — names the entity in the empty case. */
   untitledLabel?: string;
-  /** OG fallback cover. Caller computes it (hub: `useOgPlaceholderUrl`; related
-   *  rail: `extras.buildOgPlaceholderUrl`). */
+  /** Generated cover. Caller computes it (hub: `useCoverImageUrl`; related
+   *  rail: `extras.buildCoverImageUrl`). */
   placeholderUrl?: string | null;
   /** Owner action row (dashboard). Omit for a read-only card. */
   actions?: React.ReactNode;
@@ -84,7 +84,7 @@ export function EmployeeEntryCard(props: EmployeeEntryCardProps) {
 
 /**
  * THE people-hub employee-entry card. Wraps `AdminContentCard` with the canonical
- * mapping (cover = featured_image || main_video_thumbnail, OG placeholder
+ * mapping (cover = featured_image || main_video_thumbnail, Generated cover
  * fallback, title, 140-char summary, status badge, author avatar+name + a date
  * label). Every entity that renders "an employee's entry" binds to this one
  * engine — What I Shipped and How I Work differ only in which date column they
