@@ -10,6 +10,7 @@ import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.RerunPublication;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,12 +19,14 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -211,6 +214,37 @@ class CustomMachineDeliveryRepositoryImplTest {
     }
 
     @Test
+    void upsertPending_newOrderWithoutAnEvent_eventsOfThePreviousOrderUnset() {
+        // setup
+        MachineDelivery delivery = MachineDelivery.builder().id(ID).machineId(MACHINE_ID).build();
+        stubConverterAndTenant();
+
+        // execution
+        repository.upsertPending(delivery);
+
+        // verifications
+        assertThat(unsetFieldsOfTheUpsert()).containsKeys("parentEventId", "rootEventId");
+    }
+
+    @Test
+    void upsertPending_newOrderUnderAnEvent_itsEventsKept() {
+        // setup
+        MachineDelivery delivery = MachineDelivery.builder()
+                .id(ID)
+                .machineId(MACHINE_ID)
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+        stubConverterAndTenant();
+
+        // execution
+        repository.upsertPending(delivery);
+
+        // verifications
+        assertThat(unsetFieldsOfTheUpsert()).doesNotContainKeys("parentEventId", "rootEventId");
+    }
+
+    @Test
     void markRepublished_sameDispatchAndAttemptStillPending_attemptCountedAndTrue() {
         // setup
         UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);
@@ -308,14 +342,15 @@ class CustomMachineDeliveryRepositoryImplTest {
     @Test
     void markFailed_openRowOfThisDispatch_agentErrorWrittenPayloadDropped() {
         // setup
-        UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);
-        when(mongoTemplate.updateFirst(queryCaptor.capture(), updateCaptor.capture(), eq(MachineDelivery.class))).thenReturn(oneRow);
+        MachineDelivery failedRow = MachineDelivery.builder().id(ID).build();
+        when(mongoTemplate.findAndModify(queryCaptor.capture(), updateCaptor.capture(),
+                any(FindAndModifyOptions.class), eq(MachineDelivery.class))).thenReturn(failedRow);
 
         // execution
-        boolean failed = repository.markFailed(ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now);
+        Optional<MachineDelivery> failed = repository.markFailed(ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now);
 
         // verifications
-        assertThat(failed).isTrue();
+        assertThat(failed).containsSame(failedRow);
         assertThat(queryCaptor.getValue().getQueryObject().toString())
                 .contains(ID)
                 .contains("dispatchId=" + DISPATCH_ID)
@@ -472,5 +507,15 @@ class CustomMachineDeliveryRepositoryImplTest {
         assertThat(updateCaptor.getValue().getUpdateObject().toString())
                 .contains("offlineBehavior=SKIP")
                 .contains("reconnectWindowSeconds=" + WINDOW_SECONDS);
+    }
+
+    private void stubConverterAndTenant() {
+        when(mongoTemplate.getConverter()).thenReturn(converter);
+        when(mongoTemplate.tenantId()).thenReturn(TENANT_ID);
+    }
+
+    private Document unsetFieldsOfTheUpsert() {
+        verify(mongoTemplate).upsert(any(Query.class), updateCaptor.capture(), eq(MachineDelivery.class));
+        return updateCaptor.getValue().getUpdateObject().get("$unset", Document.class);
     }
 }

@@ -29,7 +29,7 @@ import type {
 } from '../components/chat/types/message.types';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from './playbook';
-import { parsePlaybookInputs, parsePlaybookSteps } from './playbook';
+import { parsePlaybookInputs, parsePlaybookSteps, playbookPlanId } from './playbook';
 import type { ChatProgress } from './progress';
 import { normalizeRecordUris, normalizeSourceId, parseRecordHref } from './record-link';
 import { isRecord } from './wire-narrow';
@@ -207,9 +207,9 @@ export interface ChatSuggestionGroup {
 }
 
 /**
- * Quick actions the assistant offers inline, as chips grouped under captions (`SuggestionsDisplay`); picking one sends
- * its `prompt` (else its `label`). THE one shape for inline quick actions: a turn carries it (the server's answer to
- * `/what-can-you-do`, the command the chat's "What to ask?" sends).
+ * Quick actions the assistant offers inline, as chips grouped under captions (`SuggestionsDisplay`); what picking one
+ * sends is `sentByChip`'s to say. THE one shape for inline quick actions: a turn carries it (the server's answer to
+ * "What to ask?").
  */
 export interface ChatSuggestionsPart {
   type: 'data-suggestions';
@@ -266,6 +266,15 @@ export type ChatToolMetadata = {
    * nothing about waiting. See {@link approvalAnswerInFlight}.
    */
   answerSent?: boolean;
+  /**
+   * The playbook step the call ran under: its run, and the step's place in the list (from 0). Stamped as the call enters
+   * the thread, from the step that was running then: neither the model nor the server says it, and a stored thread is read
+   * back in the same order, so an old chat has it too.
+   */
+  playbookStep?: { runId: string; step: number };
+  /** When the call began to run and when it ended (ISO), as this thread saw it: live, the arrival; stored, its row's time. */
+  startedAt?: string;
+  endedAt?: string;
 };
 
 /** The standard's opaque `approval.descriptor`: what the card draws. */
@@ -370,7 +379,7 @@ export interface ChatRouting {
   thinkingBudget?: number | null;
 }
 
-/** A stage of the turn in memory: what the row draws. Never stored. */
+/** A stage of the turn in memory: what the chat's working line says. Never stored. */
 export type ChatProgressRow = ChatProgress & { id: string; state: 'running' | 'done' | 'failed' };
 
 export interface ChatMessageAuthor {
@@ -440,12 +449,19 @@ export interface ChatMessageMetadata {
   // Memory only.
   /** How the turn ended, when the stream said (`finish`). `interrupted` draws the notice `incomplete` draws. */
   finishReason?: ChatFinishReason;
+  /** What became of the approval the cut turn answered. `ran`: its action ran, so the notice never says to ask again.
+   *  `unknown`: nobody knows, and its card says so in place of the notice. */
+  interruptedApproval?: 'unknown' | 'ran';
   hidden?: boolean;
   progress?: ChatProgressRow[];
   author?: ChatMessageAuthor;
   contextItems?: ChatContextItem[];
-  /** The playbook a quick action started with this message (`/slow-laptop`): operators see it beside the time. */
-  playbookCommand?: string;
+  /** The playbook this message started, typed or tapped (`/slow-laptop`), as the server says it: operators see it beside
+   *  the time. An answer's `start` chunk carries its question's, and null when the one its question named started
+   *  nothing (a chip of a playbook that is gone). */
+  playbookCommand?: string | null;
+  /** The playbook run the answer to this question went on with, when it began under an earlier one (`playbook-run.ts`). */
+  playbookRun?: string;
   /** The files an OpenFrame (Mingo, Fae) user message carries, as the host maps its backend parts into them. */
   openframeAttachments?: OpenFrameMessageAttachment[];
   /** A system row that is a ticket receipt: the thread draws it as one centred chip ("2 FILES ADDED TO TICKET #1003"). */
@@ -813,7 +829,10 @@ const STORED_PART_READERS: { [T in StoredPartType]: StoredPartReader<T> } = {
   },
   'data-playbook-steps': raw => {
     const data = parsePlaybookSteps(raw.data);
-    return data && typeof raw.id === 'string' ? { type: 'data-playbook-steps', id: raw.id, data } : null;
+    const id = raw.id;
+    const invalidPlan = !data || typeof id !== 'string';
+    if (invalidPlan) return null;
+    return { type: 'data-playbook-steps', id: playbookPlanId(id, data), data };
   },
 };
 
@@ -934,9 +953,11 @@ const METADATA_FIELDS: Record<'stored-row' | 'stream', Record<string, FieldReade
     kind: value => (value === 'approval_receipt' ? value : undefined),
     aborted: value => (value === true ? value : undefined),
     sourceCount: numberField,
+    playbookCommand: stringField,
   },
   stream: {
     conversationId: stringField,
+    playbookCommand: value => (value === null ? null : stringField(value)),
     model: stringField,
     modelLabel: stringField,
     provider: stringField,

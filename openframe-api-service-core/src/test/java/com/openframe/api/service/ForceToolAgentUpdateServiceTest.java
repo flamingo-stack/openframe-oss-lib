@@ -38,6 +38,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,6 +52,7 @@ class ForceToolAgentUpdateServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private NatsAudit natsAudit;
+    @Mock private ApiServiceAudit apiServiceAudit;
     @Captor private ArgumentCaptor<ToolUpdateDeliverySeed> seedCaptor;
     private ForceToolAgentUpdateService service;
 
@@ -64,8 +66,8 @@ class ForceToolAgentUpdateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ForceToolAgentUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), toolAgentRepository, machineRepository,
-                new DeviceCommandSender(deliveryRouter, natsAudit));
+        service = new ForceToolAgentUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), toolAgentRepository,
+                machineRepository, new DeviceCommandSender(deliveryRouter, natsAudit), apiServiceAudit);
         toolAgent = new IntegratedToolAgent();
         toolAgent.setKey(TOOL_AGENT_KEY);
         toolAgent.setVersion("1.2.3");
@@ -189,6 +191,8 @@ class ForceToolAgentUpdateServiceTest {
         assertThat(seedCaptor.getValue().getMachineId()).isEqualTo(OTHER_MACHINE_ID);
         assertThat(response.getItems()).extracting(ForceToolAgentUpdateResponseItem::getStatus)
                 .containsExactly(ForceAgentStatus.NOT_SUPPORTED, ForceAgentStatus.PROCESSED);
+        verify(apiServiceAudit).recordToolAgentUpdateNotSupported(MACHINE_ID, toolAgent);
+        verifyNoMoreInteractions(apiServiceAudit);
     }
 
     @Test

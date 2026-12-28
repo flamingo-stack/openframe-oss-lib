@@ -26,6 +26,7 @@ const PLATFORMS = [
   { appType: 'people-hub', label: 'People Hub' },
   { appType: 'coding-hub', label: 'Coding Hub' },
   { appType: 'security-hub', label: 'Security Hub' },
+  { appType: 'investment-hub', label: 'Investment Hub' },
 ] as const;
 
 const now = Date.now();

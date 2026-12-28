@@ -30,6 +30,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import static com.openframe.data.document.audit.AuditTargetType.API_KEY;
@@ -108,7 +109,7 @@ public class OssAuditTargets implements AuditTargetProvider {
                         .withMaskedFields(Set.of("scriptCustomParams.args", "scriptCustomParams.value")),
                 AuditTarget.of(SOFTWARE_SCHEDULE, SoftwareSchedule.class, SoftwareSchedule::getName)
                         .withIgnoredFields(Set.of("nextRunAt", "lastRunAt")),
-                AuditTarget.of(EXECUTION, ScriptExecution.class, ScriptExecution::getExecutionId)
+                AuditTarget.of(EXECUTION, ScriptExecution.class, OssAuditTargets::scriptExecutionName)
                         .withDeviceId(ScriptExecution::getMachineId)
                         .withIgnoredFields(Set.of("waiting"))
                         .withMaskedFields(Set.of("stdout", "stderr", "error")),
@@ -146,6 +147,10 @@ public class OssAuditTargets implements AuditTargetProvider {
 
     public static String ticketName(Ticket ticket) {
         return StringUtils.hasText(ticket.getTitle()) ? ticket.getTitle() : String.valueOf(ticket.getTicketNumber());
+    }
+
+    private static String scriptExecutionName(ScriptExecution execution) {
+        return Objects.requireNonNullElse(execution.getPackageName(), execution.getExecutionId());
     }
 
     private static String installCodeName(InstallCode installCode) {

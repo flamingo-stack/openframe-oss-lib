@@ -34,7 +34,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -84,7 +83,7 @@ class DeliveryDispatchListenerTest {
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
 
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.EVERY_MACHINE, null, command));
+        listener.onDispatch(handOff().audience(DeliveryAudience.EVERY_MACHINE).machineId(null).build());
 
         // verifications
         verify(sink).accept(requestCaptor.capture());
@@ -98,7 +97,7 @@ class DeliveryDispatchListenerTest {
     @Test
     void onDispatch_noMachineId_rejectedAsIncomplete() {
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, null, command));
+        listener.onDispatch(handOff().machineId(null).build());
 
         // verifications
         verify(metrics).recordDispatchRejected(DeliveryDispatchListener.REJECTED_INCOMPLETE);
@@ -113,7 +112,7 @@ class DeliveryDispatchListenerTest {
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
 
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command));
+        listener.onDispatch(handOff().build());
 
         // verifications
         verify(sink).accept(requestCaptor.capture());
@@ -133,7 +132,7 @@ class DeliveryDispatchListenerTest {
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
         Instant before = Instant.now();
 
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command));
+        listener.onDispatch(handOff().build());
 
         Instant after = Instant.now();
         verify(processedCommandRepository).save(processedCommandCaptor.capture());
@@ -145,7 +144,7 @@ class DeliveryDispatchListenerTest {
     void onDispatch_commandAlreadyHandled_skippedAndCountedAsDuplicate() {
         when(processedCommandRepository.existsById(DISPATCH_ID)).thenReturn(true);
 
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command));
+        listener.onDispatch(handOff().build());
 
         verify(metrics).recordDispatchDuplicate(DeliveryType.TOOL_INSTALLATION);
         verify(processedCommandRepository, never()).save(any());
@@ -159,7 +158,7 @@ class DeliveryDispatchListenerTest {
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
         doThrow(new IllegalStateException("mongo away")).when(sink).accept(any());
 
-        assertThatThrownBy(() -> listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command)))
+        assertThatThrownBy(() -> listener.onDispatch(handOff().build()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("mongo away");
         verify(processedCommandRepository, never()).save(any());
@@ -174,7 +173,7 @@ class DeliveryDispatchListenerTest {
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
 
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command, dueAt));
+        listener.onDispatch(handOff().dueAt(dueAt).build());
 
         // verifications
         verify(sink).accept(requestCaptor.capture());
@@ -187,8 +186,10 @@ class DeliveryDispatchListenerTest {
         when(processedCommandRepository.existsById(DISPATCH_ID)).thenReturn(false);
         doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
         doReturn(ToolInstallationMessage.class).when(spec).getPayloadClass();
-        DeliveryDispatchMessage message = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command,
-                null, DeliveryOfflineBehavior.SKIP, 600L);
+        DeliveryDispatchMessage message = handOff()
+                .offlineBehavior(DeliveryOfflineBehavior.SKIP)
+                .reconnectWindowSeconds(600L)
+                .build();
 
         // execution
         listener.onDispatch(message);
@@ -200,12 +201,31 @@ class DeliveryDispatchListenerTest {
     }
 
     @Test
+    void onDispatch_commandOfAnAuditedAction_linkToItsEventCarriedIntoTheRequest() {
+        // setup
+        stubToolInstallationSpec();
+        DeliveryDispatchMessage message = handOff()
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+
+        // execution
+        listener.onDispatch(message);
+
+        // verifications
+        verify(sink).accept(requestCaptor.capture());
+        DeliveryRequest<DeliveryPayload> request = requestCaptor.getValue();
+        assertThat(request.getParentEventId()).isEqualTo("event-parent");
+        assertThat(request.getRootEventId()).isEqualTo("event-root");
+    }
+
+    @Test
     void onDispatch_noDeliveryBlock_rejectedAsIncomplete() {
         // setup
         command.remove("delivery");
 
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command));
+        listener.onDispatch(handOff().build());
 
         // verifications
         verifyNoInteractions(sink);
@@ -218,7 +238,7 @@ class DeliveryDispatchListenerTest {
         ((ObjectNode) command.get("delivery")).put("type", "SOMETHING_NEW");
 
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command));
+        listener.onDispatch(handOff().build());
 
         // verifications
         verifyNoInteractions(sink);
@@ -234,7 +254,7 @@ class DeliveryDispatchListenerTest {
         command.set("toolAgentId", notAString);
 
         // execution
-        listener.onDispatch(new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command));
+        listener.onDispatch(handOff().build());
 
         // verifications
         verifyNoInteractions(sink);
@@ -245,7 +265,7 @@ class DeliveryDispatchListenerTest {
     void onDispatchBatch_commands_eachRebuiltAndHandedToSinkInOrder() {
         // setup
         stubToolInstallationSpec();
-        DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
+        DeliveryDispatchMessage first = handOff().build();
         DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
 
         // execution
@@ -267,7 +287,7 @@ class DeliveryDispatchListenerTest {
         // setup
         when(processedCommandRepository.existsById(DISPATCH_ID)).thenReturn(true);
         stubToolInstallationSpec();
-        DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
+        DeliveryDispatchMessage first = handOff().build();
         DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
 
         // execution
@@ -283,7 +303,7 @@ class DeliveryDispatchListenerTest {
     void onDispatchBatch_oneCommandIncomplete_theOtherStillHandedToSink() {
         // setup
         stubToolInstallationSpec();
-        DeliveryDispatchMessage noMachine = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, null, command);
+        DeliveryDispatchMessage noMachine = handOff().machineId(null).build();
         DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
 
         // execution
@@ -299,9 +319,9 @@ class DeliveryDispatchListenerTest {
     void onDispatchBatch_sinkFailsOnTheSecond_firstMarkedHandledAndTheFailurePropagates() {
         // setup
         stubToolInstallationSpec();
-        DeliveryDispatchMessage first = new DeliveryDispatchMessage(DeliveryAudience.MACHINE, MACHINE_ID, command);
+        DeliveryDispatchMessage first = handOff().build();
         DeliveryDispatchMessage second = handOffOf(SECOND_MACHINE_ID, SECOND_DISPATCH_ID);
-        doNothing().doThrow(new IllegalStateException("mongo away")).when(sink).accept(any());
+        doReturn(true).doThrow(new IllegalStateException("mongo away")).when(sink).accept(any());
         DeliveryDispatchBatchMessage batch = new DeliveryDispatchBatchMessage(List.of(first, second));
 
         // execution + verifications
@@ -330,6 +350,13 @@ class DeliveryDispatchListenerTest {
         message.setToolAgentId(TARGET_ID);
         message.setDelivery(new DeliveryRef(DeliveryType.TOOL_INSTALLATION, TARGET_ID, dispatchId));
         JsonNode machineCommand = objectMapper.valueToTree(message);
-        return new DeliveryDispatchMessage(DeliveryAudience.MACHINE, machineId, machineCommand);
+        return handOff().machineId(machineId).payload(machineCommand).build();
+    }
+
+    private DeliveryDispatchMessage.DeliveryDispatchMessageBuilder handOff() {
+        return DeliveryDispatchMessage.builder()
+                .audience(DeliveryAudience.MACHINE)
+                .machineId(MACHINE_ID)
+                .payload(command);
     }
 }

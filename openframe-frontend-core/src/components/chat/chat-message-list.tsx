@@ -11,16 +11,7 @@ import {
   forwardRef,
 } from 'react';
 import { useStickToBottom } from 'use-stick-to-bottom';
-import {
-  type ChatMessage,
-  type ChatPart,
-  approvalAnswerInFlight,
-  approvalBatchIdOf,
-  approvalStatusOf,
-  isSourcePart,
-  isToolPart,
-  writingMessageIndex,
-} from '../../chat-protocol/chat-message';
+import { writingMessageIndex } from '../../chat-protocol/chat-message';
 import { cn } from '../../utils/cn';
 import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
@@ -35,26 +26,19 @@ import {
   CHAT_MESSAGE_LIST_SCROLLER_CLASS,
 } from './chat-message-layout';
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
-import { CyclingPhrase } from './cycling-phrase';
+import { useThreadPlaybooks } from './hooks/use-thread-playbooks';
+import { PlaybookPinnedStep } from './playbook-pinned-step';
+import { PlaybookRunsProvider } from './playbook-runs-context';
 import type { ChatMessageListProps } from './types';
 import { SCROLL_ANCHOR } from './types/message.types';
-import { toolPartsWaitingOnAnotherTier } from './utils/tool-part-display';
-
-// Flamingo-themed cycling words shown next to the streaming indicator
-// (Claude-Code-style activity hint). Mix of classic AI verbs, flamingo
-// behaviours (strut/wade/preen/flock), and one Mingo neologism.
-const STREAMING_WORDS = [
-  'Thinking',
-  'Vibing',
-  'Mingoing',
-  'Strutting',
-  'Pondering',
-  'Wading',
-  'Hatching',
-  'Preening',
-  'Conjuring',
-  'Riffing',
-] as const;
+import {
+  hasDrawnNothing,
+  hasVisibleText,
+  holdsOnlyCardsOfAnotherTier,
+  isDrawnUnderEarlierPlan,
+  turnNeedsLoader,
+  workingLineOf,
+} from './utils/turn-drawing';
 
 /** Distance from the bottom (px) still counted as "at the bottom".
  *  Mirrors `use-stick-to-bottom`'s internal `STICK_TO_BOTTOM_OFFSET_PX`
@@ -110,50 +94,6 @@ const MEDIA_SETTLE_EVENTS = ['load', 'error', 'loadedmetadata'] as const;
  * `useStickToBottom`'s returned refs are MUTABLE refs + ref callbacks
  * — pass them directly as `ref={scrollRef}` / `ref={contentRef}`.
  */
-
-/** Whether a message carries visible text. The top-anchor effect uses this to
- *  skip the metadata-only commit (empty assistant bubble) and wait until the
- *  body chunk has landed in the DOM. */
-function hasVisibleText(parts: readonly ChatPart[]): boolean {
-  return parts.some(part => part.type === 'text' && part.text.length > 0);
-}
-
-/** A turn that has drawn nothing of its own yet: no stage, and no part but sources (which the body does not draw) and
- *  text with nothing to show. */
-function hasDrawnNothing(message: ChatMessage): boolean {
-  if ((message.metadata?.progress?.length ?? 0) > 0) return false;
-  return message.parts.every(part => isSourcePart(part) || (part.type === 'text' && part.text.trim() === ''));
-}
-
-/** A turn whose only cards wait on another tier: this side draws none of them, so a row would be a name with no body. */
-function holdsOnlyCardsOfAnotherTier(
-  message: ChatMessage,
-  displayApprovalTypes: readonly string[] | undefined,
-): boolean {
-  if ((message.metadata?.progress?.length ?? 0) > 0 || message.metadata?.finishReason === 'interrupted') return false;
-  const waiting = toolPartsWaitingOnAnotherTier(message.parts, displayApprovalTypes);
-  if (waiting.size === 0) return false;
-  return message.parts.every(
-    part =>
-      isSourcePart(part) || (part.type === 'text' && part.text.length === 0) || (isToolPart(part) && waiting.has(part)),
-  );
-}
-
-/**
- * The last part of a turn still working, when it does not say so. A single card that was approved and whose tool has not
- * answered: unlike a batch's row it has no icon of its own, and the turn's stage rows sit at the top of the message, above
- * the card. A tool that has answered: its row is done, and what follows it has not come yet.
- */
-function leavesTurnUnsaid(part: ChatPart | undefined): boolean {
-  if (!part || !isToolPart(part)) return false;
-  if (part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied') return true;
-  return part.state === 'approval-responded' && part.approval.approved && approvalBatchIdOf(part) === undefined;
-}
-
-/** A card somewhere in the thread says Approving: it speaks for the turn, and a loader appearing would move it. */
-function holdsAnswerInFlight(messages: readonly ChatMessage[]): boolean {
-  return messages.some(message => message.parts.some(part => isToolPart(part) && approvalAnswerInFlight(part)));
-}
 
 /** Async-growth watcher installed by the top-anchor effect for the 2s
  *  settle window. Single owner is `anchorWatcherRef`; the helper below
@@ -225,6 +165,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
     // ONE switch: in a page's loading state (or while the host reads the thread) the list is its skeleton. Every
     // effect below keys on `isLoading`, so the switch is resolved before any of them.
     const isLoading = useLoadingScope() || isLoadingProp;
+    const playbooks = useThreadPlaybooks(messages, isTyping);
 
     // ---- Library: useStickToBottom -----------------------------------
     // `resize: 'smooth'` — during streaming, content grows token-by-
@@ -1016,150 +957,141 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       );
     }
 
-    // Footer-pinned streaming loader. Rendered OUTSIDE the scroller (a
-    // sibling of the scroll div) so it
-    // stays put while messages stream and grow — no jitter from the
-    // last-message height changing under it.
-    //
-    // Shown only while the turn has drawn nothing that says it is working:
-    // once a row lands (a stage, a running tool, thinking or text), that row
-    // says what the turn is doing, and a second indicator under it only
-    // repeats it. A tool that has answered says nothing of the kind.
-    // Hidden too when the agent is PAUSED waiting on the user: the
-    // message's last part is a pending approval.
+    // Rendered OUTSIDE the scroller (a sibling of the scroll div), so it stays put while messages stream and grow.
     const writingIndex = writingMessageIndex(messages, writingMessageId);
-    const writingMessage = messages[writingIndex];
-    const writingPart = writingMessage?.parts[writingMessage.parts.length - 1];
-    const isPausedOnApproval =
-      !!writingPart &&
-      (writingPart.type === 'data-escalation-offer'
-        ? writingPart.data.status === 'pending'
-        : isToolPart(writingPart) && approvalStatusOf(writingPart) === 'pending');
-    const turnHasDrawn = writingMessage?.role === 'assistant' && !hasDrawnNothing(writingMessage);
+    // Only the run this turn works on speaks for it: an approval left pending in an older run does not.
+    const { pinned, runs } = playbooks;
+    const runAwaitsApproval = !!pinned?.awaitsApproval && runs[pinned.plan.id] === 'running';
     const showStreamingLoader =
-      isTyping &&
-      (!turnHasDrawn || leavesTurnUnsaid(writingPart)) &&
-      !isPausedOnApproval &&
-      !holdsAnswerInFlight(messages);
+      isTyping && !runAwaitsApproval && turnNeedsLoader(messages, writingIndex, approvalVariant);
+    const workingLine = typingMessage ?? workingLineOf(messages[writingIndex], approvalVariant);
 
     return (
       <>
         <OverlayOpenRegistryProvider onOpenChange={handleOverlayOpenChange}>
-          <div className="flex min-h-0 flex-1 flex-col">
-            {/* Positioning box for the jump-to-bottom button: it wraps ONLY the
+          <PlaybookRunsProvider value={playbooks.runs}>
+            <div className="flex min-h-0 flex-1 flex-col">
+              {/* Positioning box for the jump-to-bottom button: it wraps ONLY the
             scroller, so `absolute bottom-…` really is the scroller's lower
             edge. The outer flex column also holds the streaming loader and the
             approvals bar, and anchoring against THAT box put the button over
             the loader for the whole of every stream — precisely when it is
             most likely to be visible. */}
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <div
-                ref={setScrollRef}
-                className={cn(
-                  CHAT_MESSAGE_LIST_SCROLLER_CLASS,
-                  // `overscroll-contain` (default ON, opt-out via `overscrollContain={false}`):
-                  // reaching the top/bottom of the thread must NOT chain the wheel/
-                  // touch scroll to the page behind the chat — e.g. the company-hub
-                  // deck (native body scroll + sticky slide panels) would otherwise
-                  // advance slides while you scroll the chat (fixed in #1501; kept as
-                  // the prop default here). Passive in-page DEMO chats disable it so
-                  // the surrounding page keeps scrolling normally when the pointer is
-                  // over the (non-interactive) thread.
-                  overscrollContain && 'overscroll-contain',
-                  CHAT_MESSAGE_LIST_SCROLLBAR_CLASS,
-                  className,
-                )}
-                {...props}
-                style={fadeEnd ? { ...props.style, ...edgeFadeMask({ bottom: CHAT_THREAD_FADE_PX }) } : props.style}
-              >
+              <div className="relative flex min-h-0 flex-1 flex-col">
                 <div
-                  ref={setContentRef}
+                  ref={setScrollRef}
                   className={cn(
-                    // `fullWidth=true` drops the centered-narrow column for
-                    // side-panel hosts (e.g. multi-platform-hub Mingo). Same
-                    // semantics as ChatHeader / ChatInput / ChatFooter.
-                    CHAT_MESSAGE_LIST_COLUMN_CLASS[fullWidth ? 'full' : 'narrow'],
-                    contentClassName ?? CHAT_MESSAGE_LIST_CONTENT_PADDING_CLASS,
+                    CHAT_MESSAGE_LIST_SCROLLER_CLASS,
+                    // `overscroll-contain` (default ON, opt-out via `overscrollContain={false}`):
+                    // reaching the top/bottom of the thread must NOT chain the wheel/
+                    // touch scroll to the page behind the chat — e.g. the company-hub
+                    // deck (native body scroll + sticky slide panels) would otherwise
+                    // advance slides while you scroll the chat (fixed in #1501; kept as
+                    // the prop default here). Passive in-page DEMO chats disable it so
+                    // the surrounding page keeps scrolling normally when the pointer is
+                    // over the (non-interactive) thread.
+                    overscrollContain && 'overscroll-contain',
+                    CHAT_MESSAGE_LIST_SCROLLBAR_CLASS,
+                    className,
                   )}
-                  style={fadeEnd ? { minHeight: '100%', paddingBottom: CHAT_THREAD_FADE_PX } : { minHeight: '100%' }}
+                  {...props}
+                  style={fadeEnd ? { ...props.style, ...edgeFadeMask({ bottom: CHAT_THREAD_FADE_PX }) } : props.style}
                 >
-                  {hasNextPage && <div ref={sentinelRef} className="h-px" />}
-                  <div className="flex-1" />
-                  {messages.map((message, index) => {
-                    // Hidden messages (synthetic continuation prompts the host
-                    // injects after an approval card) are part of the API
-                    // conversation history but never render. Skipping here
-                    // keeps the visible thread coherent — see
-                    // `metadata.hidden` in chat-message.ts.
-                    if (message.metadata?.hidden) return null;
-                    // ONE OWNER for the pending turn. Both send paths mint an empty
-                    // assistant placeholder (the accumulation target — it MUST stay
-                    // in state) and flip the phase to 'thinking'. Rendering it here
-                    // too would put an author label with no body in the transcript
-                    // WHILE the footer loader below already represents the same
-                    // pending turn — two owners, and an `aria-live` log that
-                    // announces a bare "Mingo". The footer loader wins (it is
-                    // already `role="status" aria-live="polite"`, sits outside the
-                    // scroller so it can't jitter the thread, and cycles the
-                    // progress phrase), so the placeholder is not rendered AT ALL
-                    // until it carries something visible — removed from the live
-                    // region, not merely hidden. Mirrors `endSseTurn`, which prunes
-                    // an empty trailing assistant AFTER a turn; this closes the same
-                    // window BEFORE the first token. Any non-text part (tool
-                    // execution, approval card, thinking) counts as visible, and so does a stage.
-                    const isEmptyPendingTurn =
-                      index === writingIndex && isTyping && message.role === 'assistant' && hasDrawnNothing(message);
-                    if (isEmptyPendingTurn) return null;
-                    if (message.role === 'assistant' && holdsOnlyCardsOfAnotherTier(message, displayApprovalTypes)) {
-                      return null;
-                    }
-                    const ownedContent = renderAfterMessage?.(message, index);
-                    const { metadata } = message;
-                    // One box per message, whatever it holds below its row: a row's place in the tree must not depend on
-                    // that content, or a strip arriving or leaving remounts the row and refetches every card in it. It lays
-                    // out as the row alone does, and carries the mark of one message of a read thread (the height gate
-                    // counts them).
-                    return (
-                      <div key={message.id} className="grid w-full min-w-0 grid-cols-1" data-loading-item>
-                        <ChatMessageEnhanced
-                          ref={getRegisterMessageEl(message.id)}
-                          role={message.role}
-                          name={metadata?.author?.name}
-                          parts={message.parts}
-                          timestamp={metadata?.createdAt ? new Date(metadata.createdAt) : undefined}
-                          isTyping={index === writingIndex && isTyping && message.role === 'assistant'}
-                          avatar={showAvatars ? metadata?.author?.avatar : null}
-                          showAvatar={showAvatars}
-                          assistantType={metadata?.author?.assistantType || assistantType}
-                          approvalVariant={approvalVariant}
-                          authorType={metadata?.author?.authorType}
-                          selfAuthorType={selfAuthorType}
-                          nameEveryTurn={nameEveryTurn}
-                          assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
-                          contextItems={metadata?.contextItems}
-                          playbookCommand={metadata?.playbookCommand}
-                          resolveContextIcon={resolveContextIcon}
-                          renderContextItem={renderContextItem}
-                          renderRecordChip={renderRecordChip}
-                          renderEntityCard={renderEntityCard}
-                          actions={index > lastUserMessageIndex ? actions : actionsWithoutAsk}
-                          displayApprovalTypes={displayApprovalTypes}
-                          progress={metadata?.progress}
-                          interrupted={metadata?.finishReason === 'interrupted'}
-                          NavLinkAnchor={NavLinkAnchor}
-                          openframeAttachments={metadata?.openframeAttachments}
-                          onOpenAttachment={onOpenAttachment}
-                          resolveAttachmentPreview={resolveAttachmentPreview}
-                          openframeTicketFiles={metadata?.openframeTicketFiles}
-                        />
-                        {ownedContent}
-                      </div>
-                    );
-                  })}
+                  <div
+                    ref={setContentRef}
+                    className={cn(
+                      // `fullWidth=true` drops the centered-narrow column for
+                      // side-panel hosts (e.g. multi-platform-hub Mingo). Same
+                      // semantics as ChatHeader / ChatInput / ChatFooter.
+                      CHAT_MESSAGE_LIST_COLUMN_CLASS[fullWidth ? 'full' : 'narrow'],
+                      contentClassName ?? CHAT_MESSAGE_LIST_CONTENT_PADDING_CLASS,
+                    )}
+                    style={fadeEnd ? { minHeight: '100%', paddingBottom: CHAT_THREAD_FADE_PX } : { minHeight: '100%' }}
+                  >
+                    {hasNextPage && <div ref={sentinelRef} className="h-px" />}
+                    <div className="flex-1" />
+                    {messages.map((message, index) => {
+                      // Hidden messages (synthetic continuation prompts the host
+                      // injects after an approval card) are part of the API
+                      // conversation history but never render. Skipping here
+                      // keeps the visible thread coherent — see
+                      // `metadata.hidden` in chat-message.ts.
+                      if (message.metadata?.hidden) return null;
+                      // ONE OWNER for the pending turn. Both send paths mint an empty
+                      // assistant placeholder (the accumulation target — it MUST stay
+                      // in state) and flip the phase to 'thinking'. Rendering it here
+                      // too would put an author label with no body in the transcript
+                      // WHILE the footer loader below already represents the same
+                      // pending turn — two owners, and an `aria-live` log that
+                      // announces a bare "Mingo". The footer loader wins (it is
+                      // already `role="status" aria-live="polite"`, sits outside the
+                      // scroller so it can't jitter the thread, and says the
+                      // turn's stage), so the placeholder is not rendered AT ALL
+                      // until it carries something visible — removed from the live
+                      // region, not merely hidden. Mirrors `endSseTurn`, which prunes
+                      // an empty trailing assistant AFTER a turn; this closes the same
+                      // window BEFORE the first token. Any non-text part (tool
+                      // execution, approval card, thinking) counts as visible. A stage of the turn is
+                      // the loader's own line, so it does not.
+                      const isEmptyPendingTurn =
+                        index === writingIndex &&
+                        isTyping &&
+                        message.role === 'assistant' &&
+                        hasDrawnNothing(message, approvalVariant);
+                      if (isEmptyPendingTurn || isDrawnUnderEarlierPlan(messages, index)) return null;
+                      const hiddenByApprovalTier =
+                        message.role === 'assistant' && holdsOnlyCardsOfAnotherTier(message, displayApprovalTypes);
+                      if (hiddenByApprovalTier) {
+                        return null;
+                      }
+                      const ownedContent = renderAfterMessage?.(message, index);
+                      const { metadata } = message;
+                      // One box per message, whatever it holds below its row: a row's place in the tree must not depend on
+                      // that content, or a strip arriving or leaving remounts the row and refetches every card in it. It lays
+                      // out as the row alone does, and carries the mark of one message of a read thread (the height gate
+                      // counts them).
+                      return (
+                        <div key={message.id} className="grid w-full min-w-0 grid-cols-1" data-loading-item>
+                          <ChatMessageEnhanced
+                            ref={getRegisterMessageEl(message.id)}
+                            role={message.role}
+                            name={metadata?.author?.name}
+                            parts={message.parts}
+                            timestamp={metadata?.createdAt ? new Date(metadata.createdAt) : undefined}
+                            isTyping={index === writingIndex && isTyping && message.role === 'assistant'}
+                            avatar={showAvatars ? metadata?.author?.avatar : null}
+                            showAvatar={showAvatars}
+                            assistantType={metadata?.author?.assistantType || assistantType}
+                            approvalVariant={approvalVariant}
+                            authorType={metadata?.author?.authorType}
+                            selfAuthorType={selfAuthorType}
+                            nameEveryTurn={nameEveryTurn}
+                            assistantIcon={message.role !== 'user' ? assistantIcon : undefined}
+                            contextItems={metadata?.contextItems}
+                            playbookCommand={metadata?.playbookCommand ?? undefined}
+                            resolveContextIcon={resolveContextIcon}
+                            renderContextItem={renderContextItem}
+                            renderRecordChip={renderRecordChip}
+                            renderEntityCard={renderEntityCard}
+                            actions={index > lastUserMessageIndex ? actions : actionsWithoutAsk}
+                            displayApprovalTypes={displayApprovalTypes}
+                            interrupted={
+                              metadata?.finishReason === 'interrupted' && (metadata.interruptedApproval ?? true)
+                            }
+                            NavLinkAnchor={NavLinkAnchor}
+                            openframeAttachments={metadata?.openframeAttachments}
+                            onOpenAttachment={onOpenAttachment}
+                            resolveAttachmentPreview={resolveAttachmentPreview}
+                            openframeTicketFiles={metadata?.openframeTicketFiles}
+                          />
+                          {ownedContent}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              {/* Jump to bottom. The manual escape hatch from auto-scroll that
+                {/* Jump to bottom. The manual escape hatch from auto-scroll that
               every 2026 chat surface ships (AI Elements calls it
               `ConversationScrollButton`) and the WCAG 2.2.2 counterpart to
               moving content: the reader can always get back to the live
@@ -1170,54 +1102,67 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
               height either way — a sibling would shrink the scroller and
               move the very bottom it points at. Hidden while at the bottom
               and in passive demo hosts. */}
-              {autoScroll && !atBottom && messages.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  type="button"
-                  onClick={() => {
-                    // Clicking IS the intent to return to the live end, so it
-                    // re-arms the follow lock a scroll-up had released.
-                    followBottomRef.current = true;
-                    void scrollToBottom({ animation: 'smooth' });
-                  }}
-                  aria-label="Scroll to latest message"
-                  className="absolute bottom-[var(--spacing-system-s)] left-1/2 z-10 -translate-x-1/2"
-                >
-                  <Arrow02DownIcon size={16} />
-                </Button>
-              )}
-            </div>
+                {autoScroll && !atBottom && messages.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    type="button"
+                    onClick={() => {
+                      // Clicking IS the intent to return to the live end, so it
+                      // re-arms the follow lock a scroll-up had released.
+                      followBottomRef.current = true;
+                      void scrollToBottom({ animation: 'smooth' });
+                    }}
+                    aria-label="Scroll to latest message"
+                    className="absolute bottom-[var(--spacing-system-s)] left-1/2 z-10 -translate-x-1/2"
+                  >
+                    <Arrow02DownIcon size={16} />
+                  </Button>
+                )}
+              </div>
 
-            {/* Footer-pinned streaming loader — outside the scroller so it
+              {playbooks.pinned && (
+                <PlaybookPinnedStep
+                  {...playbooks.pinned}
+                  scrollRef={scrollRef}
+                  onShow={() => {
+                    // Going up to the plan IS the intent to leave the live end.
+                    followBottomRef.current = false;
+                    stopScroll();
+                  }}
+                  className={cn(
+                    !fullWidth && 'mx-auto w-full max-w-ods-content-narrow',
+                    contentClassName ?? CHAT_MESSAGE_LIST_CONTENT_PADDING_CLASS,
+                  )}
+                />
+              )}
+
+              {/* Footer-pinned streaming loader — outside the scroller so it
             doesn't jitter as the streaming message grows. Color is set
             via inline style (CSS var) rather than a Tailwind class so it
             is JIT-independent when this lib is consumed via yalc. */}
-            {showStreamingLoader && (
-              <div
-                className={cn(
-                  fullWidth
-                    ? 'flex w-full items-center gap-[var(--spacing-system-xxs)] py-[var(--spacing-system-xs)]'
-                    : 'mx-auto flex w-full max-w-ods-content-narrow items-center gap-[var(--spacing-system-xxs)] py-[var(--spacing-system-xs)]',
-                  contentClassName ?? 'px-[var(--spacing-system-m)]',
-                )}
-                style={{ color: 'var(--color-text-muted)' }}
-                role="status"
-                aria-live="polite"
-              >
-                <DotsLoaderIcon className="h-6 w-6" />
-                {/* What the turn is actually doing, when the host knows; the
-                    cycling phrase when it does not. One line, updated in place. */}
-                {typingMessage ? (
-                  <span className="text-h6" aria-atomic="true">
-                    {typingMessage}
+              {showStreamingLoader && (
+                <div
+                  className={cn(
+                    fullWidth
+                      ? 'flex w-full items-center gap-[var(--spacing-system-xxs)] py-[var(--spacing-system-xs)]'
+                      : 'mx-auto flex w-full max-w-ods-content-narrow items-center gap-[var(--spacing-system-xxs)] py-[var(--spacing-system-xs)]',
+                    contentClassName ?? 'px-[var(--spacing-system-m)]',
+                  )}
+                  style={{ color: 'var(--color-text-muted)' }}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <DotsLoaderIcon className="h-6 w-6" />
+                  {/* What the turn is doing, when the host or the turn's own stages say. Until then the dots alone: a
+                    word that says nothing is only read out. One line, updated in place. */}
+                  <span className={workingLine ? 'min-w-0 truncate text-h6' : 'sr-only'} aria-atomic="true">
+                    {workingLine ?? 'Working on the answer'}
                   </span>
-                ) : (
-                  <CyclingPhrase words={STREAMING_WORDS} className="text-h6" />
-                )}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          </PlaybookRunsProvider>
         </OverlayOpenRegistryProvider>
       </>
     );

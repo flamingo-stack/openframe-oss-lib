@@ -170,7 +170,11 @@ export function SiteFooter({
       )}
     >
       {band && (
-        <div className="flex flex-col gap-[var(--spacing-system-lf)] border-b border-ods-border py-[var(--spacing-system-xlf)] md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-xlf)] md:py-14">
+        <div
+          // The host's stylesheet hides a part marked for signed-out visitors before the page is painted.
+          data-session-only={band.signedOutOnly ? 'out' : undefined}
+          className="flex flex-col gap-[var(--spacing-system-lf)] border-b border-ods-border py-[var(--spacing-system-xlf)] md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-xlf)] md:py-14"
+        >
           <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
             <h2 className="text-h2">{band.heading}</h2>
             <P size="h4" tone="secondary">

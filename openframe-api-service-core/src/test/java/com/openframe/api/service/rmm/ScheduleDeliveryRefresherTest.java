@@ -228,6 +228,8 @@ class ScheduleDeliveryRefresherTest {
     void refreshForSchedule_scriptAdded_bodyAndLeafFollow() {
         ScriptExecution leafA = queued(EXECUTION_ID, MACHINE_1, SCRIPT_A);
         leafA.setDispatchedAt(Instant.parse("2026-11-02T18:28:00Z"));
+        leafA.setParentEventId("event-parent");
+        leafA.setRootEventId("event-root");
         when(scriptExecutionRepository.findByTenantIdAndScheduleIdAndStatus(TENANT_ID, SCHEDULE_ID, ExecutionStatus.QUEUED)).thenReturn(List.of(leafA));
         when(scriptExecutionRepository.findByTenantIdAndExecutionId(TENANT_ID, EXECUTION_ID)).thenReturn(List.of(leafA));
         when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(schedule(ScriptStatus.ACTIVE, List.of(SCRIPT_A, SCRIPT_B))));
@@ -247,6 +249,8 @@ class ScheduleDeliveryRefresherTest {
         assertThat(leafB.getInitiatedBy()).isEqualTo(OWNER);
         assertThat(leafB.getTimeoutSeconds()).isEqualTo(60);
         assertThat(leafB.getDispatchedAt()).isEqualTo(leafA.getDispatchedAt());
+        assertThat(leafB.getParentEventId()).isEqualTo("event-parent");
+        assertThat(leafB.getRootEventId()).isEqualTo("event-root");
     }
 
     @Test

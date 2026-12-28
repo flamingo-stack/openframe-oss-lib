@@ -237,7 +237,8 @@ function Tag({
             e.stopPropagation();
             onClose();
           }}
-          aria-label="Remove"
+          // Several tags can stand side by side: each button says which one it takes off.
+          aria-label={typeof label === 'string' ? `Remove ${label}` : 'Remove'}
         >
           <XmarkCircleIcon />
         </Button>

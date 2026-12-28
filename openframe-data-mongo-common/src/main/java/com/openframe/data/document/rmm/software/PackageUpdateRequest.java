@@ -63,6 +63,8 @@ public class PackageUpdateRequest implements TenantScoped {
     private int attempts;
 
     private String initiatedBy;
+    private String parentEventId;
+    private String rootEventId;
 
     private Instant createdAt;
     private Instant updatedAt;

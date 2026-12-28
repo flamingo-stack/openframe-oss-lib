@@ -82,6 +82,7 @@ public enum AuditTargetType {
     TIME_ENTRY("Time entry"),
     TOKEN_BALANCE("AI token balance"),
     TOOL_ACCOUNT("Tool account"),
+    TOOL_AGENT("Tool agent"),
     USER("User"),
     WEBHOOK_ENDPOINT("Webhook endpoint"),
     WEBHOOK_EVENT("Webhook event"),

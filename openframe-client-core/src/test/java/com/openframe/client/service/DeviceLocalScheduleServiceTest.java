@@ -2,6 +2,7 @@ package com.openframe.client.service;
 
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.document.delivery.DeliveryType;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.DeviceLocalScheduleService;
 import com.openframe.client.service.rmm.ScheduleFireDispatcher;
 import com.openframe.data.document.device.DeviceStatus;
@@ -52,13 +53,14 @@ class DeviceLocalScheduleServiceTest {
     @Mock private ScheduleDeviceLocalDispatchRepository dispatchRepository;
     @Mock private ScheduleFireDispatcher fireDispatcher;
     @Mock private DeliveryRouter deliveryRouter;
+    @Mock private AgentAudit agentAudit;
 
     private DeviceLocalScheduleService service;
 
     @BeforeEach
     void setUp() {
         service = new DeviceLocalScheduleService(scheduleRepository, targetResolver, machineRepository,
-                dispatchRepository, fireDispatcher, deliveryRouter);
+                dispatchRepository, fireDispatcher, deliveryRouter, agentAudit);
         ReflectionTestUtils.setField(service, "catchupSeconds", RECONNECT_WINDOW);
     }
 
@@ -164,6 +166,7 @@ class DeviceLocalScheduleServiceTest {
 
         verifyNoInteractions(fireDispatcher);
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq(List.of("m-off")));
     }
 
     @Test
@@ -182,6 +185,7 @@ class DeviceLocalScheduleServiceTest {
         verify(fireDispatcher, never()).dispatch(any(ScheduleScript.class), any(), any());
         assertThat(capturedSave().getStatus())
                 .isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.ARMED_FOR_RECONNECT);
+        verifyNoInteractions(agentAudit);
     }
 
     @Test
@@ -213,6 +217,7 @@ class DeviceLocalScheduleServiceTest {
 
         verifyNoInteractions(fireDispatcher);
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(any(ScheduleScript.class), eq(List.of("m-off")));
     }
 
     @Test
@@ -227,6 +232,23 @@ class DeviceLocalScheduleServiceTest {
 
         verify(fireDispatcher).dispatch(any(ScheduleScript.class), eq(List.of("m-kyiv")), eq(now));
         assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.FIRED);
+    }
+
+    @Test
+    void runDueDeviceLocalSchedules_offlineDeviceOfUnknownTimezonePastEveryZone_missedRunStored() {
+        // setup
+        Instant pastTheLastZone = Instant.parse("2026-09-15T22:00:00Z");
+        ScheduleScript schedule = skip(null);
+        stubSchedule(schedule, List.of("m-off"));
+        when(machineRepository.findByTenantIdAndMachineIdIn(eq(TENANT), any()))
+                .thenReturn(List.of(offline("m-off", null)));
+
+        // execution
+        service.runDueDeviceLocalSchedules(pastTheLastZone);
+
+        // verifications
+        assertThat(capturedSave().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(schedule, List.of("m-off"));
     }
 
     private ScheduleLocalMachineTimeDispatch capturedSave() {

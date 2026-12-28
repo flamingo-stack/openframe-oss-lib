@@ -300,6 +300,7 @@ type DateInput = Date | string | number | null | undefined;
  *  explicit `timezone` argument, so no caller can smuggle a default back in. */
 export type ZonedDateStyle =
   | 'medium'
+  | 'monthDay'
   | 'weekday'
   | 'long'
   | 'numeric'
@@ -315,6 +316,8 @@ export type ZonedDateStyle =
 const ZONED_DATE_STYLES: Record<ZonedDateStyle, Intl.DateTimeFormatOptions> = {
   /** Mar 19, 2026 */
   medium: { year: 'numeric', month: 'short', day: 'numeric' },
+  /** Mar 19 */
+  monthDay: { month: 'short', day: 'numeric' },
   /** Thursday, March 19 */
   weekday: { weekday: 'long', day: 'numeric', month: 'long' },
   /** March 19, 2026 */
@@ -855,6 +858,19 @@ export function formatDurationFromMs(ms: number | null | undefined): string {
   if (ms < 1000) return `${ms}ms`;
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
   return `${(ms / 60000).toFixed(1)}m`;
+}
+
+/**
+ * How long something took or has been going, in the fewest words: `"3s"`, `"1m 12s"`, `"2h 5m"`. Null under a second: not
+ * worth a word. For a line that says its time in passing, a running one included (a chat's command).
+ */
+export function formatElapsed(ms: number): string | null {
+  const seconds = Math.floor(ms / 1000);
+  const invalidDuration = !Number.isFinite(seconds) || seconds < 1;
+  if (invalidDuration) return null;
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 /**

@@ -61,14 +61,14 @@ export function AskAi() {
   useEffect(() => {
     const onOpen = (event: Event) => {
       setActiveAgentSlug(undefined)
-      setPendingOpen({ prompt: (event as CustomEvent<AssistantOpenRequest>).detail.prompt })
+      setPendingOpen((event as CustomEvent<AssistantOpenRequest>).detail)
     }
     window.addEventListener(EMBED_CHAT_OPEN_EVENT, onOpen)
     return () => window.removeEventListener(EMBED_CHAT_OPEN_EVENT, onOpen)
   }, [])
   useEffect(() => {
     if (!pendingOpen || activeAgentSlug !== undefined) return
-    openAskAi(undefined, { prompt: pendingOpen.prompt })
+    openAskAi(undefined, pendingOpen)
     setPendingOpen(null)
   }, [pendingOpen, activeAgentSlug])
 

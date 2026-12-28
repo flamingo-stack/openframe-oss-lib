@@ -81,7 +81,7 @@ function MingoChatRailPanel({
   onNewChat,
   onOpenArchive,
   archiveActive = false,
-  whatToAsk,
+  pinned,
   statusOf,
   onRequestRename,
   onRequestArchive,
@@ -123,11 +123,14 @@ function MingoChatRailPanel({
       onClick: onOpenArchive,
     });
   }
-  if (whatToAsk?.label)
-    items.push({ id: 'ask', label: whatToAsk.label, icon: <ChatQuestionIcon />, onClick: whatToAsk.onOpen });
-  // Named while it loads, as every other loading row is: its own label is the server's, read with the commands.
-  else if (whatToAsk)
-    items.push({ id: 'ask', label: 'Loading what to ask', icon: <ChatQuestionIcon />, loading: true });
+  for (const command of pinned?.commands ?? [])
+    items.push({
+      id: command.id,
+      label: command.label,
+      icon: <ChatQuestionIcon />,
+      onClick: () => pinned?.onStart(command),
+    });
+  if (pinned?.loading) items.push({ id: 'pinned', label: 'Loading', icon: <ChatQuestionIcon />, loading: true });
 
   const listMenu: ActionsMenuItem[] = [];
   if (scope && onScopeChange) {

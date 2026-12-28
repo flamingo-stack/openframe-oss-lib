@@ -182,7 +182,7 @@ impl Agent {
                 deactivation.clone(),
             ),
             config.clone(),
-            SharedTokenService::new(directories.clone()),
+            SharedTokenService::new(directories.clone(), false),
         );
         let manager = NatsConnectionManager::new(
             server.url(),

@@ -97,7 +97,7 @@ public class DeliveryResultListener extends AbstractJetStreamPushListener {
         DeliveryRef delivery = report.getDelivery();
         switch (report.getResult()) {
             case ACKED -> deliveryTracker.acknowledge(delivery, machineId);
-            case DONE -> deliveryTracker.done(delivery, machineId);
+            case DONE -> deliveryTracker.done(delivery, machineId, report.getError());
             case FAILED -> deliveryTracker.fail(delivery, machineId, report.getError());
         }
     }

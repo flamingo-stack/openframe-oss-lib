@@ -28,8 +28,9 @@ export const HiddenTagsPopup = forwardRef(function HiddenTagsPopupImpl(
       style={style}
       className={cn(
         // Base positioning is neutral (left-anchored); consumers override via
-        // `style.left` (search-input, tag-search-input) or `className` (autocomplete).
-        'absolute left-0 top-full z-50 mt-1 min-w-[200px]',
+        // `leftUnderBadge` (search-input, tag-search-input) or `className` (autocomplete).
+        // Never wider than the field: a long name truncates, its remove button stays in view.
+        'absolute left-0 top-full z-50 mt-1 min-w-[200px] max-w-full',
         'rounded-[6px] border border-ods-border bg-ods-card shadow-lg',
         'duration-150 animate-in fade-in-0 zoom-in-95',
         className,

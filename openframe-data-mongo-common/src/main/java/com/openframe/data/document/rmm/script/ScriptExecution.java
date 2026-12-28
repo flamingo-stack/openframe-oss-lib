@@ -76,6 +76,9 @@ public class ScriptExecution implements TenantScoped {
 
     private String packageUpdateRequestId;
 
+    private String parentEventId;
+    private String rootEventId;
+
     private ExecutionStatus status;
     private ExecutionFailureReason failureReason;
     private Boolean waiting;
