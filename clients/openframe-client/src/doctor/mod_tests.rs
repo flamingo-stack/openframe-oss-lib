@@ -35,26 +35,10 @@ async fn only_failed_arguments_or_admin_rights_end_the_run() {
     }
 }
 
-/// Runs itself again in a process of its own, because an HTTP client reads the proxy variables once per process.
 #[test]
 fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
-    const CHILD: &str = "OPENFRAME_TEST_DEAD_PROXY";
-    if std::env::var_os(CHILD).is_none() {
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "doctor::tests::doctor_probes_the_saved_host_and_goes_past_a_proxy",
-            ])
-            .envs([(CHILD, "1"), ("HTTPS_PROXY", "http://127.0.0.1:9")])
-            .env_remove("NO_PROXY")
-            .env_remove("no_proxy")
-            .output()
-            .unwrap();
-        let output = String::from_utf8_lossy(&child.stdout);
-        assert!(
-            child.status.success() && output.contains("1 passed"),
-            "{output}"
-        );
+    let name = "doctor::tests::doctor_probes_the_saved_host_and_goes_past_a_proxy";
+    if !crate::test_support::runs_behind_proxy(name, "http://127.0.0.1:9") {
         return;
     }
 
@@ -100,8 +84,8 @@ fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
     );
     assert_eq!(
         connections.try_iter().count(),
-        3,
-        "TCP, TLS and NATS reach the host itself"
+        4,
+        "TCP, TLS, NATS and the look at the certificate reach the host itself"
     );
 }
 
@@ -119,8 +103,13 @@ async fn a_host_that_does_not_resolve_ends_the_network_checks() {
         &crate::test_support::directories(&dir),
     )
     .await;
-    let found: Vec<_> = findings.iter().map(|f| (f.code, f.status)).collect();
-    assert_eq!(found, [(Code::Dns, Status::Fail)]);
+    let failed: Vec<_> = findings
+        .iter()
+        // This machine may have a proxy variable set, which is only information.
+        .filter(|f| f.status != Status::Info)
+        .map(|f| (f.code, f.status))
+        .collect();
+    assert_eq!(failed, [(Code::Dns, Status::Fail)]);
 }
 
 #[test]
@@ -146,10 +135,17 @@ fn the_checks_follow_the_agents_local_mode_and_a_release_build_has_none() {
     }
 }
 
-#[tokio::test]
-async fn the_nats_check_trusts_the_saved_certificate_authority_only_in_local_mode() {
+#[test]
+fn the_nats_check_trusts_the_saved_certificate_authority_only_in_local_mode() {
     use crate::test_support::{tls_server, After, SERVER_CERTIFICATE, TEST_CA_PATH};
-    let host = tls_server(SERVER_CERTIFICATE, After::Status(401)).await;
+    let name =
+        "doctor::tests::the_nats_check_trusts_the_saved_certificate_authority_only_in_local_mode";
+    if !crate::test_support::runs_behind_proxy(name, "http://127.0.0.1:9") {
+        return;
+    }
+
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let host = runtime.block_on(tls_server(SERVER_CERTIFICATE, After::Status(401)));
     let dir = tempfile::tempdir().unwrap();
     let directories = crate::test_support::directories(&dir);
     directories.ensure_directories().unwrap();
@@ -165,7 +161,8 @@ async fn the_nats_check_trusts_the_saved_certificate_authority_only_in_local_mod
     )
     .unwrap();
 
-    let findings = run_checks(Mode::Doctor, &[Step::Config, Step::Network], &directories).await;
+    let steps = [Step::Config, Step::Network];
+    let findings = runtime.block_on(run_checks(Mode::Doctor, &steps, &directories));
 
     let nats = findings.iter().find(|f| f.code == Code::Nats).unwrap();
     let expected = if cfg!(feature = "local-mode") {
@@ -232,6 +229,7 @@ fn the_names_of_the_codes_stay() {
         (Code::Tcp, "tcp"),
         (Code::Tls, "tls"),
         (Code::Nats, "nats"),
+        (Code::Clock, "clock"),
         (Code::Proxy, "proxy"),
     ] {
         assert_eq!(code.to_string(), name);

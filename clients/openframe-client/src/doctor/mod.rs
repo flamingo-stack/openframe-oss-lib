@@ -1,3 +1,4 @@
+mod certificate;
 mod checks;
 pub mod healing;
 mod network;
@@ -35,6 +36,7 @@ pub enum Code {
     Tcp,
     Tls,
     Nats,
+    Clock,
     Proxy,
 }
 

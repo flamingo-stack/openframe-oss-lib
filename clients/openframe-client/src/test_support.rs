@@ -314,6 +314,28 @@ async fn serve_after_tls(
     Ok(())
 }
 
+/// Reruns the test in a process of its own, since a process reads the proxy variables once. True in that process.
+pub(crate) fn runs_behind_proxy(test: &str, proxy: &str) -> bool {
+    const CHILD: &str = "OPENFRAME_TEST_BEHIND_PROXY";
+    if std::env::var_os(CHILD).is_some() {
+        return true;
+    }
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child
+        .args(["--exact", test])
+        .envs([(CHILD, "1"), ("HTTPS_PROXY", proxy)]);
+    for other in ["NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"] {
+        child.env_remove(other);
+    }
+    let child = child.output().unwrap();
+    let output = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && output.contains("1 passed"),
+        "{output}"
+    );
+    false
+}
+
 /// The durable status outbox as `lib.rs` wires it, with its flusher running; the store shows what is still pending,
 /// the notifier starts a flush pass.
 pub(crate) fn status_outbox(
