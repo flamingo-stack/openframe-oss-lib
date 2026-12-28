@@ -16,6 +16,12 @@ describe('SwitchBlock', () => {
     expect(onCheckedChange).toHaveBeenCalledWith(false);
   });
 
+  it('shows the mark of what it is about, which names nothing itself', () => {
+    render(<SwitchBlock {...PROPS} icon={<svg data-testid="mark" aria-hidden="true" />} onCheckedChange={vi.fn()} />);
+    expect(screen.getByTestId('mark')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Weekly recap' })).toBeChecked();
+  });
+
   it('keeps its words and draws no switch while its value is read', () => {
     render(
       <LoadingScope>

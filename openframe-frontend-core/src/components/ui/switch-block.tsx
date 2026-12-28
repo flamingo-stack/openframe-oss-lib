@@ -9,6 +9,8 @@ export interface SwitchBlockProps {
   label: ReactNode;
   /** One line on what that means, under the label. */
   description?: ReactNode;
+  /** The mark of what the switch is about (a product's logo), between the switch and the words. */
+  icon?: ReactNode;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -22,6 +24,7 @@ export interface SwitchBlockProps {
 export function SwitchBlock({
   label,
   description,
+  icon,
   checked,
   onCheckedChange,
   disabled = false,
@@ -47,6 +50,7 @@ export function SwitchBlock({
         loading={loading}
         aria-describedby={description ? descriptionId : undefined}
       />
+      {icon && <span className="flex shrink-0">{icon}</span>}
       <div className="flex min-w-0 flex-1 flex-col">
         <label
           htmlFor={switchId}
