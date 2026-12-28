@@ -23,7 +23,7 @@ import { useSelfFetch } from '../../../hooks/use-self-fetch';
 import type { ProductRelease, ProductReleaseListResponse } from '../../../types/product-release';
 import { cn } from '../../../utils/cn';
 import { DEV_SECTION_PARAM_KEYS } from '../../../utils/dev-sections/dev-section-param-keys';
-import { pageCount, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
 import { buildProductReleaseCardProps } from '../../chat/entity-cards/product-release-card-defaults';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { usePageDataSync } from '../../layout/page-data-sync';
@@ -45,7 +45,7 @@ const PAGER_ROW_CLASS = 'flex w-full justify-center';
 // chrome's written `?key=` and this view's read.
 const DEFAULT_SEARCH_PARAM_KEY = DEV_SECTION_PARAM_KEYS.search;
 const DEFAULT_STATUS_PARAM_KEY = DEV_SECTION_PARAM_KEYS.releaseStatus;
-const DEFAULT_PAGE_PARAM_KEY = 'page';
+const DEFAULT_PAGE_PARAM_KEY = PAGE_PARAM;
 
 /** The `<ProductReleaseCard>` props the caller derives per release — the card's
  *  own data fields minus the ones this view supplies (title/summary/version/
@@ -163,11 +163,8 @@ export function ProductReleasesView({
   const hasActiveFilters = search !== '' || status !== 'all';
   const showEmpty = !isLoading && !error && releases.length === 0;
 
-  const goToPage = (page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set(pageParamKey, String(page));
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  };
+  const goToPage = (page: number) =>
+    router.replace(pagedHref(pathname, searchParams, page, pageParamKey), { scroll: false });
   const resetFilters = () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete(searchParamKey);
@@ -234,6 +231,9 @@ export function ProductReleasesView({
                 currentPage={currentPage}
                 totalPages={releases.length > 0 ? totalPages : 0}
                 onPageChange={goToPage}
+                // The view is the ONE writer of its page param (`goToPage`); the pager's controls link to it.
+                syncUrl={false}
+                pageParam={pageParamKey}
                 className={PAGER_ROW_CLASS}
                 reserveSpace
               />
