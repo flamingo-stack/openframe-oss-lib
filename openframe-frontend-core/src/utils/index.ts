@@ -387,8 +387,6 @@ export {
   getContentRefLabelOrTitleCase,
   orderContentRefTypes,
   type ContentRefGroupConfig,
-  type ContentRefLayout,
-  type ContentRefGridSize,
 } from './content-ref-groups';
 export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';

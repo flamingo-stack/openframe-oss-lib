@@ -8,7 +8,7 @@ const SURFACES = [
   { to: '/roadmap', title: 'Roadmap', desc: 'Voting grid; votes + refresh hit /content/api/roadmap.' },
   { to: '/bug-fixes-and-enhancements', title: 'Delivery', desc: 'Bug-fix + enhancement tables; /content/api/delivery/*.' },
   { to: '/releases', title: 'Product releases', desc: 'List via the shared ProductReleasesView; detail injects a roadmap section.' },
-  { to: '/authors', title: 'Authors', desc: 'Author byline (description card) + author-scoped related-content rail via /content/api/related-content?authorId=…' },
+  { to: '/authors', title: 'Authors', desc: 'Author byline (description card) + the list of what the author published via /content/api/related-content?authorId=…' },
   { to: '/stories', title: 'Security stories', desc: 'SecurityStoriesListPage (the shared SecurityStoriesView): urgency filter cards, the story grid and its pager over /content/api/stories; each story at /stories/:slug, and each CVE a story cites at /cves/:id (SecurityStoryCvePage over /content/api/stories/cves/:id).' },
   { to: '/faqs', title: 'FAQ', desc: 'FaqDocumentPage — grouped accordion + category jump-nav + FAQPage JSON-LD; self-fetches /content/api/faqs.' },
   { to: '/contact', title: 'Contact', desc: 'ContactForm → /content/api/contact (EndpointsRuntime).' },

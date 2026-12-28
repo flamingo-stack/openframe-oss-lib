@@ -71,7 +71,7 @@ interface UploadUrlResponse {
   viewToken: string | null;
 }
 
-interface UseChatAttachmentsApi {
+export interface UseChatAttachmentsApi {
   attachments: StagedAttachment[];
   /** All staged files in 'ready' state, projected to the
    *  `ChatAttachment` shape — pass to `sendMessage`'s `attachments`, each sent as a `file` part. */

@@ -54,6 +54,8 @@ export const LinkedInUrlSchema = z
   .optional()
   .or(z.literal(''));
 
+const INTEREST_MISSING = 'Pick what your message is about.';
+
 /**
  * Base schema — fields shared by every contact-style form (main contact
  * form, TMCG join, data-room request, case-study pitch, etc.). Any
@@ -62,17 +64,22 @@ export const LinkedInUrlSchema = z
  * hit historically.
  */
 export const ContactBaseSchema = z.object({
-  name: z.string().min(2, { message: 'Name must be at least 2 characters' }).max(255, { message: 'Name is too long' }),
-  email: z.string().email({ message: 'Please enter a valid email address' }).max(255),
-  linkedin_url: LinkedInUrlSchema,
-  helpCategory: z
+  name: z.string().min(2, { message: 'Enter your name.' }).max(255, { message: 'This name is too long.' }),
+  email: z
     .string()
-    .min(1, { message: 'Please select what we can help you with' })
-    .max(255, { message: 'Help category is too long' }),
+    .min(1, { message: 'Enter your email.' })
+    .email({ message: 'Enter a full email address.' })
+    .max(255, { message: 'This email is too long.' }),
+  linkedin_url: LinkedInUrlSchema,
+  // Said on the type too: an interest nobody picked is no value at all, not an empty one.
+  helpCategory: z
+    .string({ message: INTEREST_MISSING })
+    .min(1, { message: INTEREST_MISSING })
+    .max(255, { message: 'This interest is too long.' }),
   message: z
     .string()
-    .min(10, { message: 'Message must be at least 10 characters' })
-    .max(5000, { message: 'Message is too long (5,000 character limit)' }),
+    .min(10, { message: 'Write a few words so we know how to help.' })
+    .max(5000, { message: 'Keep your message under 5,000 characters.' }),
   rdt_cid: z.string().optional(),
 });
 
