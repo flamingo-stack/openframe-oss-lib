@@ -1,6 +1,7 @@
 'use client';
 
 import type React from 'react';
+import { useEffect, useRef } from 'react';
 import type { NavLink } from '../../types/navigation';
 import { cn } from '../../utils/cn';
 import { EntityIcon } from '../icon-display';
@@ -62,10 +63,19 @@ export function SideMenu({
   renderLink = defaultRenderSiteNavLink,
   className,
 }: SideMenuProps) {
+  const listRef = useRef<HTMLUListElement>(null);
+  // In the narrow row the current page may be past the edge: bring it into view, moving the row only.
+  useEffect(() => {
+    const current = listRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const row = listRef.current?.parentElement;
+    if (!current || !row || row.scrollWidth <= row.clientWidth) return;
+    const right = current.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    if (right > 0) row.scrollLeft += right;
+  }, [activeId]);
   return (
     <nav aria-label={label} className={cn('min-w-0 content-md:w-60 content-md:shrink-0', className)}>
       <ScrollShadow axis="horizontal" scrollClassName="[scrollbar-width:none] content-md:overflow-x-visible">
-        <ul className="flex gap-[var(--spacing-system-xxs)] content-md:flex-col">
+        <ul ref={listRef} className="flex gap-[var(--spacing-system-xxs)] content-md:flex-col">
           {items.map(item => {
             const active = item.id === activeId;
             const children: React.ReactNode = (
