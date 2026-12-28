@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use super::*;
 use crate::doctor::Code;
 use crate::logging::log_parser::parse_log_line;
@@ -133,11 +135,39 @@ fn the_json_holds_the_run_and_each_finding() {
     );
 }
 
+/// The folders as a device has them: the logs and the secured folder lie in the data folder.
+fn data_folder(root: &Path) -> DirectoryManager {
+    DirectoryManager::with_custom_dirs(root.join("logs"), root.into(), root.join("secured"))
+}
+
+#[cfg(windows)]
+#[test]
+fn recording_removes_a_link_a_user_planted_and_writes_nothing_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, outside) = (dir.path().join("root"), dir.path().join("outside"));
+    std::fs::create_dir(&root).unwrap();
+    std::fs::create_dir(&outside).unwrap();
+    let logs = root.join("logs");
+    let planted = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([&logs, &outside])
+        .status()
+        .unwrap();
+    assert!(planted.success());
+
+    let doctor = report("doctor", &[Status::Warn]);
+    doctor.record_in(&data_folder(&root), true).unwrap();
+
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    let log = std::fs::read_to_string(logs.join("openframe.log")).unwrap();
+    assert!(log.contains("code=tcp"), "{log}");
+}
+
 #[test]
 fn recording_saves_the_report_and_logs_every_problem() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let directories = crate::test_support::directories(&dir);
+    let directories = data_folder(root);
     let report = report(
         "auth",
         &[Status::Pass, Status::Info, Status::Warn, Status::Fail],

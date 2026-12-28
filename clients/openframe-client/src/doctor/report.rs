@@ -76,10 +76,17 @@ impl DoctorReport {
         if !is_admin {
             return Ok(());
         }
+        // `doctor` writes here without logging setup, which locks these folders first.
+        #[cfg(windows)]
+        let locked = crate::platform::secured_lock::apply_top(directories);
         directories.ensure_directories()?;
         let saved = atomic_write(&directories.secured_dir().join(REPORT_FILE), self.to_json());
-        crate::logging::write_now(directories, || self.log_findings())
-            .context("cannot write to the agent log")?;
+        crate::logging::write_now(directories, || {
+            #[cfg(windows)]
+            crate::platform::secured_lock::log(&locked);
+            self.log_findings();
+        })
+        .context("cannot write to the agent log")?;
         saved.context("cannot save the report")
     }
 
