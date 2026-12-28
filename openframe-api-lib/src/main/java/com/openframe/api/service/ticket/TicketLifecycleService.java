@@ -118,10 +118,7 @@ public class TicketLifecycleService {
             clearResolutionTrace(context.ticket());
             retakeDedupKey(context.ticket());
         }
-        writeInterceptor.onStatusChange(principal, context.currentStatus(), () -> {
-            ticketRepository.save(ticket);
-            return Optional.of(ticket);
-        });
+        writeInterceptor.onStatusChange(principal, context.currentStatus(), () -> saveTransitioned(ticket));
         String transitionReason = hasText(input.getReopenReason()) ? input.getReopenReason() : input.getReason();
         historyService.record(context.ticket(), context.currentStatus(), target, principal, transitionReason);
         for (TicketEventListener listener : listeners) {
@@ -133,6 +130,11 @@ public class TicketLifecycleService {
                 context.ticket().getId(), context.currentStatus().getKind(), target.getKind(),
                 principal.getDisplayName());
         return context.ticket();
+    }
+
+    private Optional<Ticket> saveTransitioned(Ticket ticket) {
+        ticketRepository.save(ticket);
+        return Optional.of(ticket);
     }
 
     // A reopened alert ticket takes its key back, unless another open ticket holds it by now.
