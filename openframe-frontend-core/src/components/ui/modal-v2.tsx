@@ -55,6 +55,8 @@ interface ModalContentProps {
 
 interface ModalHeaderProps {
   children: ReactNode;
+  /** Show the close button on a phone too: for a modal whose own actions never close it. */
+  closeOnPhone?: boolean;
   className?: string;
 }
 
@@ -389,7 +391,7 @@ const ModalTwoColumn = forwardRef<HTMLDivElement, ModalTwoColumnProps>(({ left, 
 ));
 ModalTwoColumn.displayName = 'ModalV2TwoColumn';
 
-const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(({ children, className }, ref) => {
+const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(({ children, closeOnPhone, className }, ref) => {
   const { onClose } = useContext(ModalContext);
   return (
     <div ref={ref} className={cn('flex items-center gap-[var(--spacing-system-sf)]', className)}>
@@ -400,7 +402,7 @@ const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(({ children, cl
           size="icon-sm"
           type="button"
           onClick={onClose}
-          className="hidden shrink-0 md:inline-flex"
+          className={cn('shrink-0', !closeOnPhone && 'hidden md:inline-flex')}
           aria-label="Close"
         >
           <XmarkIcon className="text-ods-text-secondary" />

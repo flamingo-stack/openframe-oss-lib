@@ -924,8 +924,7 @@ function TabNavigationBody({
           panelId={panelId}
           autoAdvance={autoAdvance}
           loading={loading}
-          skeletonCount={skeletonCount}
-          skeletonAvatar={skeletonRowAvatar}
+          rows={{ skeletonCount, skeletonAvatar: skeletonRowAvatar }}
           className={className}
         />
       ) : loading && staticLabels ? (

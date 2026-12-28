@@ -17,6 +17,7 @@ import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.ScopeAssignment;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.apikey.ApiKeyDisabledReason;
+import com.openframe.data.exception.ApiKeyNotFoundException;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.apikey.ApiKeyStatsMongoRepository;
 import com.openframe.security.access.CustomerScope;
@@ -51,7 +52,8 @@ class ApiKeyLifecycleTest {
     private final ApiKeyRepository apiKeyRepository = mock(ApiKeyRepository.class);
     private final RolesFeature rolesFeature = mock(RolesFeature.class);
     private final UserAccessService userAccessService = mock(UserAccessService.class);
-    private final ApiKeyService service = new ApiKeyService(apiKeyRepository, mock(ApiKeyStatsMongoRepository.class),
+    private final ApiKeyStatsMongoRepository apiKeyStatsRepository = mock(ApiKeyStatsMongoRepository.class);
+    private final ApiKeyService service = new ApiKeyService(apiKeyRepository, apiKeyStatsRepository,
             NoOpPasswordEncoder.getInstance(), rolesFeature, userAccessService);
 
     @BeforeEach
@@ -320,6 +322,80 @@ class ApiKeyLifecycleTest {
         service.disableExpiredKeys();
         assertThat(key.isEnabled()).isFalse();
         assertThat(key.getDisabledReason()).isEqualTo(ApiKeyDisabledReason.EXPIRED);
+    }
+
+    /** Only a key that no longer works can be deleted (CU-17tkuw6j3gx): an active key is disabled first. */
+    @Nested
+    class Delete {
+
+        @Test
+        void activeKey_refusedWithApiKeyActive_andTheKeyKept() {
+            ApiKey key = stored(null);
+            key.setEnabled(true);
+            key.setExpiresAt(Instant.now().plus(Duration.ofDays(30)));
+
+            Throwable refused = catchThrowable(() -> service.deleteApiKey(key.getKeyId(), OWNER));
+
+            assertThat(refused).isInstanceOf(ConflictException.class).hasMessageContaining("disable it first");
+            assertThat(((BaseException) refused).getErrorCode()).isEqualTo(ErrorCode.API_KEY_ACTIVE);
+            assertThat(ErrorCode.API_KEY_ACTIVE.getHttpStatus()).isEqualTo(409);
+            verify(apiKeyRepository, never()).delete(any());
+            verify(apiKeyStatsRepository, never()).deleteById(any());
+        }
+
+        @Test
+        void activeKeyWithoutAnExpiry_refused() {
+            ApiKey key = stored(null);
+            key.setEnabled(true);
+
+            assertThat(catchThrowable(() -> service.deleteApiKey(key.getKeyId(), OWNER)))
+                    .isInstanceOf(ConflictException.class);
+            verify(apiKeyRepository, never()).delete(any());
+        }
+
+        @Test
+        void disabledByItsOwner_deletedWithItsStatistics() {
+            ApiKey key = stored(null);
+
+            service.deleteApiKey(key.getKeyId(), OWNER);
+
+            verify(apiKeyRepository).delete(key);
+            verify(apiKeyStatsRepository).deleteById(key.getKeyId());
+        }
+
+        @Test
+        void disabledBySystem_forAnyReason_deleted() {
+            for (ApiKeyDisabledReason reason : ApiKeyDisabledReason.values()) {
+                ApiKey key = stored(reason);
+
+                service.deleteApiKey(key.getKeyId(), OWNER);
+
+                verify(apiKeyRepository).delete(key);
+            }
+        }
+
+        @Test
+        void pastItsExpiry_notYetMarked_deleted() {
+            ApiKey key = stored(null);
+            key.setEnabled(true);
+            key.setExpiresAt(Instant.now().minusSeconds(60));
+
+            service.deleteApiKey(key.getKeyId(), OWNER);
+
+            verify(apiKeyRepository).delete(key);
+            verify(apiKeyStatsRepository).deleteById(key.getKeyId());
+        }
+
+        @Test
+        void someoneElsesKey_notFound_andNothingDeleted() {
+            stored(null);
+            when(apiKeyRepository.findByIdAndUserIdOrElseThrow("ak_1", "u2"))
+                    .thenThrow(new ApiKeyNotFoundException("ak_1", "u2"));
+
+            assertThat(catchThrowable(() -> service.deleteApiKey("ak_1", "u2")))
+                    .isInstanceOf(ApiKeyNotFoundException.class);
+            verify(apiKeyRepository, never()).delete(any());
+        }
     }
 
     private ApiKey stored(ApiKeyDisabledReason reason) {

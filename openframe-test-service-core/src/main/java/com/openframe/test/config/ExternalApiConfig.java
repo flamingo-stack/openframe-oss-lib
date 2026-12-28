@@ -117,7 +117,7 @@ public class ExternalApiConfig {
             provisionedKeyId = null;
             apiKey = null;
             try {
-                Response response = ApiKeyApi.deleteApiKeyRaw(keyId);
+                Response response = ApiKeyApi.disableAndDeleteApiKeyRaw(keyId);
                 if (response.getStatusCode() == 204) {
                     log.info("Deleted the API key this run minted: {}", keyId);
                 } else {
