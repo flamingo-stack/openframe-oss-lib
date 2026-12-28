@@ -143,7 +143,12 @@ mod broken_install {
         let tool_ops = ToolOps::default();
         let run_manager = ToolRunManager::new(
             installed.clone(),
-            ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+            ToolCommandParamsResolver::new(
+                directories.clone(),
+                initial.clone(),
+                config.clone(),
+                false,
+            ),
             ToolKillService::new(),
             tool_ops.clone(),
         );
@@ -162,6 +167,7 @@ mod broken_install {
             tool_ops,
             DeactivationService::new(&directories),
             reqwest::Client::new(),
+            false,
         )
     }
 
@@ -330,6 +336,94 @@ mod broken_install {
             !matches!(same_exe, Some(InstallFault::Broken(_))),
             "another spelling of our own exe is not a broken install: {same_exe:?}"
         );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "needs admin: creates a throwaway service; run in a Windows VM as SYSTEM"]
+    async fn the_mesh_service_carries_the_token_key_unless_token_key_free_is_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        let name = format!("OpenFrameTestTokenKey{}", std::process::id());
+        let exe = service
+            .directory_manager
+            .get_tool_folder(MESH_TOOL_ID)
+            .join("agent.exe");
+        let image = format!("\"{}\" --openframe-mode", exe.display());
+        let sc = |args: &[&str]| {
+            std::process::Command::new("sc.exe")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        sc(&["create", &name, "binPath=", &image]);
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                installation: Installation::Service {
+                    service_name: name.clone(),
+                    executable_path: None,
+                },
+                state: ToolRecordState::Installed,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let image_path = || -> String {
+            winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+                .open_subkey(format!(r"SYSTEM\CurrentControlSet\Services\{name}"))
+                .and_then(|key| key.get_value("ImagePath"))
+                .unwrap()
+        };
+
+        assert!(service.try_align_token_key().await);
+        let flag_off = image_path();
+        assert!(
+            MeshSelfHealService {
+                token_key_free: true,
+                ..service
+            }
+            .try_align_token_key()
+            .await
+        );
+        let flag_on = image_path();
+        sc(&["delete", &name]);
+
+        assert_eq!(
+            flag_off,
+            format!("{image} --openframe-secret \"{}\"", shared_token::KEY)
+        );
+        assert_eq!(flag_on, image);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_token_key_alignment_waits_while_mesh_is_busy() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = service(&dir);
+        service
+            .installed_tools
+            .save(InstalledTool {
+                tool_agent_id: MESH_TOOL_ID.into(),
+                installation: Installation::Service {
+                    service_name: format!("OpenFrameTestMissing{}", std::process::id()),
+                    executable_path: None,
+                },
+                state: ToolRecordState::Installed,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let busy = service.tool_ops.try_lock(MESH_TOOL_ID).unwrap();
+        let align = service.align_token_key(Duration::from_secs(1));
+        tokio::pin!(align);
+
+        let waited = tokio::time::timeout(Duration::from_secs(5), &mut align).await;
+        assert!(waited.is_err(), "ran while mesh was busy");
+        drop(busy);
+        tokio::time::timeout(Duration::from_secs(2), align)
+            .await
+            .expect("runs once mesh is free");
     }
 
     #[cfg(target_os = "windows")]

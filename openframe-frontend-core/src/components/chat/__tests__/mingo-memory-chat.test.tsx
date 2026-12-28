@@ -8,7 +8,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../chat-protocol/apply-chunk-to-messages';
 import { isToolPart, type ChatAppliedRule, type ChatMessage } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { mingoMessagesQuery } from '../../../chat-protocol/mingo-graphql';
