@@ -2,6 +2,7 @@ package com.openframe.data.document.device;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,6 +83,23 @@ class MachineTest {
 
         // execution / verifications
         assertThat(machine.isMdmManaged()).isEqualTo(state == DeviceMdmEnrollmentState.MANAGED);
+    }
+
+    @Test
+    void isBitLockerReportedOff_noDiskEncryptionReported_isFalse() {
+        // execution / verifications
+        assertThat(new Machine().isBitLockerReportedOff()).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, true", "true, false", ", false"})
+    void isBitLockerReportedOff_onlyWhenThePcReportedItOff(Boolean bitLockerOn, boolean expected) {
+        // setup
+        Machine machine = new Machine();
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().bitLockerOn(bitLockerOn).build());
+
+        // execution / verifications
+        assertThat(machine.isBitLockerReportedOff()).isEqualTo(expected);
     }
 
     @Test
