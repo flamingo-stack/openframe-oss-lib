@@ -6,7 +6,6 @@ import com.openframe.api.dto.command.RunCommandInput;
 import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.api.service.rmm.TestRunPolicy;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.data.document.rmm.command.CommandExecution;
@@ -40,7 +39,6 @@ public class CommandDispatchService {
     private final CommandNatsPublisher commandNatsPublisher;
     private final DeviceService deviceService;
     private final CommandExecutionService commandExecutionService;
-    private final TestRunPolicy testRunPolicy;
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final CommandExecutionRepository commandExecutionRepository;
     private final ApiAudit apiAudit;
@@ -57,10 +55,8 @@ public class CommandDispatchService {
 
         String executionId = UUID.randomUUID().toString();
 
-        if (testRunPolicy.isTestRun()) {
-            commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
-                    List.of(input.getMachineId()), input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
-        }
+        commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
+                List.of(input.getMachineId()), input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
 
         CommandMessage message = CommandMessage.builder()
                 .executionId(executionId)

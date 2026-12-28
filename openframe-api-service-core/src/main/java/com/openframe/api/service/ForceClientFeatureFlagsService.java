@@ -28,6 +28,7 @@ import static org.apache.commons.lang3.ObjectUtils.isEmpty;
 @RequiredArgsConstructor
 public class ForceClientFeatureFlagsService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final OpenFrameClientConfigurationService clientConfigurationService;
     private final DeliveryProperties deliveryProperties;
     private final DeviceCommandSender deviceCommandSender;
@@ -35,6 +36,7 @@ public class ForceClientFeatureFlagsService {
     public ForceClientFeatureFlagsResponse process(ForceClientFeatureFlagsRequest request) {
         List<String> machineIds = request.getMachineIds();
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force client feature flags request for machines {}", machineIds);
 

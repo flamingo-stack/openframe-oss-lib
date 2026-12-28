@@ -10,7 +10,11 @@ import { P, Span } from '../../ui/typography';
 import { FixWithMingoButton } from './fix-with-mingo-button';
 import { FixWithMingoNote } from './fix-with-mingo-note';
 import { SecurityStoryEmailStepsButton } from './security-story-email-steps-button';
-import type { SecurityStoryHostFacts } from './security-story-host-facts';
+import {
+  securityStoryReaderCopy,
+  type SecurityStoryFixHost,
+  type SecurityStoryHostFacts,
+} from './security-story-host-facts';
 
 /**
  * The fix card after "What to do": the fix in one sentence and its two actions, a pair of equal secondaries (the
@@ -21,9 +25,10 @@ export function SecurityStoryActionRail({
   host,
 }: {
   story: SecurityStory;
-  host: Pick<SecurityStoryHostFacts, 'downloadUrl' | 'sourceTag' | 'priceLine' | 'disclosure'>;
+  host: SecurityStoryFixHost & Pick<SecurityStoryHostFacts, 'disclosure'>;
 }) {
   const loading = useLoadingScope();
+  const copy = securityStoryReaderCopy(host);
   return (
     <ContentCardFrame
       as="div"
@@ -51,18 +56,19 @@ export function SecurityStoryActionRail({
           </>
         ) : (
           <>
-            <SecurityStoryEmailStepsButton story={story} />
+            <SecurityStoryEmailStepsButton story={story} label={copy.emailSteps} />
             <FixWithMingoButton
               story={story}
-              priceLine={host.priceLine}
-              downloadUrl={host.downloadUrl}
-              sourceTag={host.sourceTag}
+              {...(host.runInMingo
+                ? { runInMingo: host.runInMingo }
+                : { priceLine: host.priceLine, downloadUrl: host.downloadUrl, sourceTag: host.sourceTag })}
               className={PHONE_FULL_WIDTH_CLASS}
             />
           </>
         )}
       </div>
-      <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} />
+      {/* What Mingo is: said to a site's reader. In OpenFrame Mingo is beside the story, and the section above says it. */}
+      {!host.runInMingo && <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} />}
     </ContentCardFrame>
   );
 }

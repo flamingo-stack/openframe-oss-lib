@@ -101,7 +101,6 @@ export { OpenaiIcon } from './openai-icon';
 export { OpenaiLogoGreyIcon } from './openai-logo-grey-icon';
 export { OpenaiLogoIcon } from './openai-logo-icon';
 export { OpenframeLogoGreyIcon } from './openframe-logo-grey-icon';
-export { OpteryLogoIcon } from './optery-logo-icon';
 export { OsqueryLogoGreyIcon } from './osquery-logo-grey-icon';
 export { OsqueryLogoIcon } from './osquery-logo-icon';
 export { PaypalIcon } from './paypal-icon';

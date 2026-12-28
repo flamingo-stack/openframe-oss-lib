@@ -51,9 +51,13 @@ export function useIsTruncated<T extends HTMLElement>(value: unknown, options?: 
         multiline ? element.scrollHeight > element.clientHeight + 1 : element.scrollWidth > element.clientWidth + 1,
       );
     };
-    check();
     // An environment without ResizeObserver (jsdom in a consumer's tests) measures once.
-    if (typeof ResizeObserver === 'undefined') return undefined;
+    if (typeof ResizeObserver === 'undefined') {
+      check();
+      return undefined;
+    }
+    // No read here: `observe` always reports once by itself, after layout and before paint. Reading in the effect
+    // forced a layout for every cell of an arriving table page, off-screen rows the browser had skipped included.
     const observer = new ResizeObserver(check);
     observer.observe(element);
     return () => observer.disconnect();

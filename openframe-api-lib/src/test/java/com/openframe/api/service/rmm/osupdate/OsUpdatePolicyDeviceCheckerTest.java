@@ -49,6 +49,45 @@ class OsUpdatePolicyDeviceCheckerTest {
         assertThat(assignableMachineIds).containsExactly("machine-9", "machine-1");
     }
 
+    @Test
+    void selectAssignableOrMovableMachineIdsAmong_deviceOfAPolicySelected_notManageableOneNot() {
+        // setup
+        List<Machine> machines =
+                List.of(machine("machine-1", DeviceStatus.ONLINE), machine("machine-2", DeviceStatus.ONLINE));
+        List<DeviceOsState> deviceOsStates = List.of(
+                deviceOsStateOfAPolicy("machine-1"),
+                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
+
+        // execution
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIdsAmong(
+                List.of("machine-1", "machine-2"), machines, deviceOsStates);
+
+        // verifications
+        assertThat(assignableMachineIds).containsExactly("machine-1");
+    }
+
+    @Test
+    void selectAssignableOrMovableMachineIds_policyGiven_devicesOfNoPolicyAndOfOthersWithoutItsOwn() {
+        // setup
+        DeviceOsState ownDeviceOsState = deviceOsStateOfAPolicy("machine-1");
+        ownDeviceOsState.setOsUpdatePolicyId("policy-own");
+        DeviceOsState otherDeviceOsState = deviceOsStateOfAPolicy("machine-2");
+        otherDeviceOsState.setOsUpdatePolicyId("policy-other");
+        List<DeviceOsState> deviceOsStates = List.of(ownDeviceOsState, otherDeviceOsState,
+                deviceOsState("machine-3", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsState("machine-4", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
+
+        // execution
+        List<String> ofTheStoredPolicy =
+                osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(deviceOsStates, "policy-own");
+        List<String> ofANewPolicy =
+                osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(deviceOsStates, null);
+
+        // verifications
+        assertThat(ofTheStoredPolicy).containsExactly("machine-2", "machine-3");
+        assertThat(ofANewPolicy).containsExactly("machine-1", "machine-2", "machine-3");
+    }
+
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, names = {"ARCHIVED", "PENDING_DELETION", "WIPED"})
     void selectAssignableMachineIdsAmong_frozenDevice_notAssignable(DeviceStatus deviceStatus) {

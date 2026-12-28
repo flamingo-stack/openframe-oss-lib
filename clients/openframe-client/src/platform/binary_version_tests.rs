@@ -79,6 +79,15 @@ echo "openframe-client v1.5.107+build.9""#,
     }
 
     #[tokio::test]
+    async fn a_dev_build_runs_but_has_no_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let binary = staged(&dir, "echo \"openframe-client dev\"");
+
+        assert!(version_output(&binary, LIMIT).await.unwrap().is_some());
+        assert_eq!(reported_version(&binary, LIMIT).await.unwrap(), None);
+    }
+
+    #[tokio::test]
     async fn a_failing_or_crashing_binary_is_an_error_even_after_printing_a_version() {
         let dir = tempfile::tempdir().unwrap();
         for (end, status) in [("exit 3", "exit status: 3"), ("kill -9 $$", "signal: 9")] {

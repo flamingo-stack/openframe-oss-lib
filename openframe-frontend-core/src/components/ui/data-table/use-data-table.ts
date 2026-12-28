@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  getCoreRowModel,
   getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
@@ -9,6 +8,7 @@ import {
   type TableOptions,
 } from '@tanstack/react-table';
 import { useMemo, useRef } from 'react';
+import { getStableCoreRowModel } from './core-row-model';
 import { rowTreeChildRefs, rowTreeOption, rowTreeTableOptions, type DataTableRowTree } from './data-table-row-tree';
 // Ensure ColumnMeta augmentation is loaded whenever useDataTable is used.
 import './types';
@@ -19,7 +19,7 @@ import './types';
 // Instantiated at the erased row type: the factories never touch a row's
 // fields, and each use site re-applies the caller's `T` through the
 // `TableOptions<T>[...]` assertions below.
-const coreRowModelFactory = getCoreRowModel<unknown>();
+const coreRowModelFactory = getStableCoreRowModel<unknown>();
 const sortedRowModelFactory = getSortedRowModel<unknown>();
 const filteredRowModelFactory = getFilteredRowModel<unknown>();
 
@@ -58,7 +58,7 @@ export interface UseDataTableOptions<T> extends Omit<TableOptions<T>, 'getCoreRo
  *
  * | Option                                  | Inline literal OK? | Why                                                                                          |
  * | --------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
- * | `data`                                  | NO — `useMemo`     | Core row-model memo is keyed on `data` ref. New ref ⇒ full row-model rebuild every render.   |
+ * | `data`                                  | NO — `useMemo`     | Core row-model memo is keyed on `data` ref. A new ref redraws every row whose item is new too (`getStableCoreRowModel`). |
  * | `columns`                               | NO — `useMemo`     | Column model is keyed on `columns` ref. Most expensive rebuild of all.                       |
  * | `getRowId`                              | recommended `useCallback` | Called during row-model construction. Safe with stable `data`, but inline costs nothing to fix. |
  * | `state` (the wrapper object)            | YES                | TanStack reads sub-fields, never compares the wrapper. Build it inline freely.               |

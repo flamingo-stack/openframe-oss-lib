@@ -16,9 +16,4 @@ public class NewInstallerLink {
     private final String mspName;
     @ToString.Exclude
     private final String token;
-    private final String recipient;
-
-    public boolean isEmailed() {
-        return recipient != null;
-    }
 }

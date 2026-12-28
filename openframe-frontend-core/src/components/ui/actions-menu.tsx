@@ -12,6 +12,7 @@ import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui
 import { cn } from '../../utils/cn';
 import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
+import { type ActionRequirement, applyItemRequirement } from './action-requirement';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
 import { Button } from './button';
@@ -26,10 +27,20 @@ import { useScrollFade } from './scroll-fade';
  *  touch-momentum jitter or the sub-pixel settle right after opening. */
 const SCROLL_DISMISS_THRESHOLD_PX = 12;
 const VIEWPORT_MENU_GUTTER_PX = 16;
+/** On a phone a menu stops at the page's gutter, not at the screen's edge. In a panel the panel's own padding stays. */
+const PHONE_SIDE_GUTTER = { left: VIEWPORT_MENU_GUTTER_PX, right: VIEWPORT_MENU_GUTTER_PX };
 const COMPARISON_TOP_INSET_PX = 64;
 const COMPARISON_ROW_HEIGHT_PX = 56;
 const DRILL_DOWN_HEADER_HEIGHT_PX = 48;
 const POPUP_AVAILABLE_HEIGHT = 'var(--radix-popper-available-height)';
+/**
+ * A root menu grows with its longest line up to the room its popup has, then the text wraps. Outside a Radix popup the
+ * variables are not set, so there is no limit.
+ */
+const ROOT_FRAME_LIMITS =
+  'max-h-[var(--radix-popper-available-height)] min-w-[256px] max-w-[var(--radix-popper-available-width)]';
+/** A long name with no spaces wraps too. A menu that has the room stays as wide as its longest line. */
+const ROW_TEXT_WRAP = '[overflow-wrap:anywhere]';
 
 export interface ActionsMenuItemIconAction {
   icon: React.ReactNode;
@@ -101,6 +112,11 @@ export interface ActionsMenuItem {
   onHoverStart?: () => void;
   /** The pointer or the focus leaves the row. */
   onHoverEnd?: () => void;
+  /**
+   * What running the row needs (a permission, say). Unmet, the row is disabled and its secondary line is the reason,
+   * in place of `description`; met, the row is drawn as without it. A submenu's rows inherit it.
+   */
+  requires?: ActionRequirement;
 }
 
 /**
@@ -114,6 +130,11 @@ export interface ActionsMenuGroup {
   id?: string;
   items: ActionsMenuItem[];
   separator?: boolean;
+  /**
+   * What every row of the group needs: the rows of one area that one permission guards (Edit, Delete, Archive need
+   * Manage). Each row is drawn as with its own `requires`; a row's own requirement is checked first.
+   */
+  requires?: ActionRequirement;
 }
 
 export interface ActionsMenuProps {
@@ -416,6 +437,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   const subTriggerClasses = cn(itemClasses, skin.rowOpen, comparisonSubmenu && 'data-[state=open]:bg-ods-bg-surface');
   const labelClasses = cn(
     mobileDrillDown ? 'min-w-0 flex-1 text-shell-body' : skin.label,
+    ROW_TEXT_WRAP,
     item.oneLine && 'min-w-0 flex-1 truncate',
     item.disabled
       ? mobileDrillDown
@@ -449,7 +471,7 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
       ) : item.description ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={labelClasses}>{item.label}</span>
-          <span className="text-ods-text-secondary text-h6">{item.description}</span>
+          <span className={cn('text-ods-text-secondary text-h6', ROW_TEXT_WRAP)}>{item.description}</span>
         </span>
       ) : (
         <span className={labelClasses} title={item.oneLine ? item.label : undefined}>
@@ -752,7 +774,11 @@ export const ActionsMenu: React.FC<ActionsMenuProps> = ({
           return (
             <React.Fragment key={groupKey}>
               {group.items.map((item, itemIndex) => (
-                <MenuItem key={item.id || `${groupKey}-${itemIndex}`} item={item} onItemClick={onItemClick} />
+                <MenuItem
+                  key={item.id || `${groupKey}-${itemIndex}`}
+                  item={applyItemRequirement(item, group.requires)}
+                  onItemClick={onItemClick}
+                />
               ))}
               {group.separator && groupIndex < groups.length - 1 && <GroupSeparator />}
             </React.Fragment>
@@ -793,7 +819,8 @@ function ActionsMenuFrame({
     return (
       <div
         className={cn(
-          'relative flex max-h-[var(--radix-popper-available-height)] min-w-[256px] flex-col overflow-hidden rounded-md border shadow-lg',
+          'relative flex flex-col overflow-hidden rounded-md border shadow-lg',
+          ROOT_FRAME_LIMITS,
           MENU_SKIN[variant].frame,
           className,
         )}
@@ -828,7 +855,8 @@ function ActionsMenuFrame({
   return (
     <div
       className={cn(
-        'relative max-h-[var(--radix-popper-available-height)] min-w-[256px] overflow-y-auto rounded-md border shadow-lg',
+        'relative overflow-y-auto rounded-md border shadow-lg',
+        ROOT_FRAME_LIMITS,
         MENU_SKIN[variant].frame,
         className,
       )}
@@ -896,11 +924,13 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
     defaultProp: false,
     onChange: onOpenChange,
   });
-  const mobile = useMdUp() === false && mobileDrillDown;
+  const belowMd = useMdUp() === false;
+  const mobile = belowMd && mobileDrillDown;
   const previousMobile = React.useRef(mobile);
   const [mobilePath, setMobilePath] = React.useState<string[]>([]);
   const nextFocus = React.useRef<string | null>(null);
   const viewportPadding = useViewportCollisionPadding();
+  const panelBoundary = useCollisionBoundary();
   const [mobileOffset, setMobileOffset] = React.useState(0);
   const pages = (mobile && open ? mobilePath : []).reduce<ActionsMenuItem[]>((visible, id, index) => {
     const parentItems = index === 0 ? groups.flatMap(group => group.items) : visible[index - 1]?.submenu;
@@ -1082,7 +1112,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
                 },
                 viewportPadding,
               )
-            : undefined
+            : belowMd && !panelBoundary
+              ? PHONE_SIDE_GUTTER
+              : undefined
         }
         // The rows are this menu's own, not Radix items, so Radix does not move between them: the menu-button
         // pattern's keys are done here, and the first row takes focus on open (the effect above).

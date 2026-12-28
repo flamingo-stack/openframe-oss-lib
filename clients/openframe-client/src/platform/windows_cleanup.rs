@@ -212,9 +212,32 @@ pub fn execute_binary_cleanup_script(install_path: &Path, bin_dir: Option<&PathB
 /// Stop the cleanup scripts of earlier uninstalls: one that is still running deletes the binary a new install copies in.
 pub async fn stop_binary_cleanup_scripts(install_path: &Path) {
     let install_path = install_path.display().to_string().to_lowercase();
-    let stopped = tokio::task::spawn_blocking(move || {
+    let stopped = stop_scripts(move |command| {
+        // Older agents ran the script from a file with this name.
+        command.contains("openframe_binary_cleanup_")
+            || (command.contains("-binarypath") && command.contains(&install_path))
+    })
+    .await;
+    if stopped == StoppedScripts::StillRunning {
+        warn!("A binary cleanup script may still be running");
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum StoppedScripts {
+    None,
+    All,
+    StillRunning,
+}
+
+/// Stops the PowerShell scripts whose lowercase command line matches `is_ours`.
+pub(crate) async fn stop_scripts(
+    is_ours: impl Fn(&str) -> bool + Send + 'static,
+) -> StoppedScripts {
+    tokio::task::spawn_blocking(move || {
         let own_pid = Pid::from_u32(std::process::id());
         let deadline = Instant::now() + SCRIPT_STOP_TIMEOUT;
+        let mut stopped = StoppedScripts::None;
         loop {
             let mut sys = System::new();
             sys.refresh_processes_specifics(ProcessRefreshKind::new().with_cmd(UpdateKind::Always));
@@ -222,34 +245,33 @@ pub async fn stop_binary_cleanup_scripts(install_path: &Path) {
                 .processes()
                 .iter()
                 .filter(|(pid, process)| {
-                    let command = process.cmd().join(" ").to_lowercase();
                     **pid != own_pid
                         && process.name().eq_ignore_ascii_case("powershell.exe")
-                        // Older agents ran the script from a file with this name.
-                        && (command.contains("openframe_binary_cleanup_")
-                            || (command.contains("-binarypath") && command.contains(&install_path)))
+                        && is_ours(&process.cmd().join(" ").to_lowercase())
                 })
                 .map(|(pid, _)| pid.as_u32())
                 .collect();
             if scripts.is_empty() {
-                return true;
+                return stopped;
             }
             if Instant::now() >= deadline {
-                return false;
+                return StoppedScripts::StillRunning;
             }
+            stopped = StoppedScripts::All;
             for pid in scripts {
-                info!("Stopping binary cleanup script of an earlier uninstall: {pid}");
+                info!("Stopping OpenFrame script {pid}");
                 if let Err(e) = process_kill::terminate_tree(pid) {
-                    warn!("Failed to stop binary cleanup script {pid}: {e}");
+                    warn!("Failed to stop OpenFrame script {pid}: {e}");
                 }
             }
             std::thread::sleep(SCRIPT_STOP_POLL);
         }
     })
-    .await;
-    if !matches!(stopped, Ok(true)) {
-        warn!("A binary cleanup script may still be running: {stopped:?}");
-    }
+    .await
+    .unwrap_or_else(|e| {
+        warn!("Stopping OpenFrame scripts failed: {e}");
+        StoppedScripts::StillRunning
+    })
 }
 
 #[cfg(test)]

@@ -17,6 +17,7 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
 
     let mut report = super::preflight(Mode::Auth(&params), rt);
     super::init_file_logging();
+    rt.block_on(Service::lock_data_folder(&DirectoryManager::new()));
     super::heal_if_needed(&mut report, rt);
     report.record();
 

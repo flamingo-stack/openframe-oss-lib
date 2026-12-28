@@ -364,6 +364,7 @@ class OsUpdateOnDeviceServiceTest {
                 .machineId(MACHINE_ID)
                 .identifier(IDENTIFIER)
                 .title("Security Intelligence Update (KB2267602)")
+                .kbArticleIds(List.of("2267602"))
                 .status(OsUpdateOnDeviceStatus.INSTALLED)
                 .installedAt(INSTALLED_AT)
                 .cursor(CursorCodec.encode("raw-1"))
@@ -540,6 +541,7 @@ class OsUpdateOnDeviceServiceTest {
                 .identifier(IDENTIFIER)
                 .osUpdate(osUpdateResponse)
                 .title("2026-11 Cumulative Update for Windows 11 (KB5068861)")
+                .kbArticleIds(List.of("5068861"))
                 .status(OsUpdateOnDeviceStatus.FAILED)
                 .pendingSince(PENDING_SINCE)
                 .build();
@@ -548,6 +550,7 @@ class OsUpdateOnDeviceServiceTest {
                 .identifier(INSTALLED_IDENTIFIER)
                 .osUpdate(null)
                 .title("Security Intelligence Update (KB2267602)")
+                .kbArticleIds(List.of("2267602"))
                 .status(OsUpdateOnDeviceStatus.INSTALLED)
                 .installedAt(INSTALLED_AT)
                 .build();

@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.ArgumentMatchers.any;
@@ -116,9 +117,10 @@ class LocalDeliverySinkTest {
         when(spec.subject(MACHINE_ID)).thenReturn(SUBJECT);
 
         // execution
-        sink.accept(request);
+        boolean taken = sink.accept(request);
 
         // verifications
+        assertThat(taken).isTrue();
         verify(publisher).publish(SUBJECT, payload);
         verify(metrics).recordDispatched(DeliveryType.TOOL_INSTALLATION, "local");
     }
@@ -145,9 +147,10 @@ class LocalDeliverySinkTest {
         when(recorder.record(request)).thenReturn(DeliveryRecordOutcome.HELD);
 
         // execution
-        sink.accept(request);
+        boolean taken = sink.accept(request);
 
         // verifications
+        assertThat(taken).isTrue();
         verifyNoInteractions(publisher, registry);
         verify(metrics).recordDispatchHeld(DeliveryType.TOOL_INSTALLATION);
         verify(metrics, never()).recordDispatched(any(), any());
@@ -159,9 +162,10 @@ class LocalDeliverySinkTest {
         when(recorder.record(request)).thenReturn(DeliveryRecordOutcome.REPLAYED);
 
         // execution
-        sink.accept(request);
+        boolean taken = sink.accept(request);
 
         // verifications
+        assertThat(taken).isFalse();
         verifyNoInteractions(publisher, registry);
         verify(metrics).recordDispatchDuplicate(DeliveryType.TOOL_INSTALLATION);
     }
@@ -172,9 +176,10 @@ class LocalDeliverySinkTest {
         when(recorder.record(request)).thenReturn(DeliveryRecordOutcome.OUTRANKED);
 
         // execution
-        sink.accept(request);
+        boolean taken = sink.accept(request);
 
         // verifications
+        assertThat(taken).isFalse();
         verifyNoInteractions(publisher, registry);
         verify(metrics).recordDispatchRejected(LocalDeliverySink.REJECTED_OUTRANKED);
     }

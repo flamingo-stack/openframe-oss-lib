@@ -282,4 +282,33 @@ describe('useScenarioPlayer', () => {
     });
     expect(result.current).toMatchObject({ scenario: 1, step: 8 });
   });
+
+  describe('a mouse resting on it', () => {
+    const enter = (pointerType: string) => ({ pointerType }) as React.PointerEvent<HTMLElement>;
+    const player = (holdOnHover?: boolean) => {
+      stubReducedMotion(false);
+      return renderHook(() => useScenarioPlayer({ ...OPTIONS, lastStep: 0, holdOnHover })).result;
+    };
+
+    it('holds it where asked, also after a choice, until the mouse leaves', () => {
+      const result = player(true);
+      act(() => result.current.holdProps.onPointerEnter?.(enter('mouse')));
+      act(() => result.current.go(1));
+      expect(result.current).toMatchObject({ scenario: 1, held: true });
+      beats(10);
+      expect(result.current.scenario).toBe(1);
+      act(() => result.current.holdProps.onPointerLeave?.(enter('mouse')));
+      act(() => {
+        vi.advanceTimersByTime(OPTIONS.holdMs);
+      });
+      expect(result.current.scenario).toBe(0);
+    });
+
+    it('does not hold it by default, nor does a finger', () => {
+      expect(player().current.holdProps.onPointerEnter).toBeUndefined();
+      const result = player(true);
+      act(() => result.current.holdProps.onPointerEnter?.(enter('touch')));
+      expect(result.current.held).toBe(false);
+    });
+  });
 });

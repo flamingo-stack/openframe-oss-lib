@@ -6,6 +6,7 @@ import { useDeviceStatusDisplay } from './device-status-display';
 import {
   DEVICE_AGENT_VERSION_FILTER_SECTION,
   DEVICE_CONNECTIVITY_FILTER_SECTION,
+  DEVICE_MDM_FILTER_SECTION,
   splitStatusFilterValue,
 } from './device-statuses';
 import type { DeviceFilters } from './types';
@@ -110,6 +111,11 @@ export function useTagFilterModal({
     () => columns.some(column => column.key === DEVICE_AGENT_VERSION_FILTER_SECTION && column.filterOptions?.length),
     [columns],
   );
+  // Only a list with the MDM status facet has the MDM group (`DEVICE_MDM_FILTER_SECTION`).
+  const hasMdmGroup = useMemo(
+    () => columns.some(column => column.key === DEVICE_MDM_FILTER_SECTION && column.filterOptions?.length),
+    [columns],
+  );
 
   // The legacy status display offers Online / Offline inside STATUS (`connectivity:ONLINE`): they go to `connectivity`.
   const legacyStatus = useDeviceStatusDisplay() === 'legacy';
@@ -128,12 +134,13 @@ export function useTagFilterModal({
         ...(hasConnectivityGroup && { connectivity: cf[DEVICE_CONNECTIVITY_FILTER_SECTION] || [] }),
         ...(legacyStatus && { connectivity: status.connectivity }),
         ...(hasAgentVersionGroup && { agentVersion: cf[DEVICE_AGENT_VERSION_FILTER_SECTION] || [] }),
+        ...(hasMdmGroup && { mdmStatuses: cf[DEVICE_MDM_FILTER_SECTION] || [] }),
         tags: newTags.filter(isCompleteTag),
       });
       pendingFiltersRef.current = {};
       onApplied();
     },
-    [setParams, onApplied, hasDirectoryGroups, hasConnectivityGroup, hasAgentVersionGroup, legacyStatus],
+    [setParams, onApplied, hasDirectoryGroups, hasConnectivityGroup, hasAgentVersionGroup, hasMdmGroup, legacyStatus],
   );
 
   return {

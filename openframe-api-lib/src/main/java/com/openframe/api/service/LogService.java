@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.audit.*;
 import com.openframe.api.dto.shared.CursorPage;
@@ -57,7 +58,7 @@ public class LogService {
         int limit = normalizedCriteria.getLimit();
         boolean backward = normalizedCriteria.isBackward();
 
-        List<String> organizationIds = filter.getOrganizationIds();
+        List<String> organizationIds = CallerCustomers.narrow(filter.getOrganizationIds());
         String deviceId = filter.getDeviceId();
 
         String sortField = validateSortField(sort != null ? sort.getField() : null);
@@ -104,7 +105,7 @@ public class LogService {
         List<String> toolTypes = filters.getToolTypes();
         List<String> eventTypes = filters.getEventTypes();
         List<String> severities = filters.getSeverities();
-        List<String> organizationIds = filters.getOrganizationIds();
+        List<String> organizationIds = CallerCustomers.narrow(filters.getOrganizationIds());
 
         String tenantId = tenantIdProvider.getTenantId();
 
@@ -128,7 +129,10 @@ public class LogService {
                 startDate, endDate,
                 toolTypes, eventTypes, severities);
 
+        // the customer options leave their own filter out, so the caller's customers are applied here
+        java.util.Optional<java.util.Set<String>> callersCustomers = CallerCustomers.restriction();
         List<OrganizationFilterOption> organizationOptions = dataOptions.stream()
+                .filter(opt -> callersCustomers.map(allowed -> allowed.contains(opt.getId())).orElse(true))
                 .map(opt -> OrganizationFilterOption.builder()
                         .id(opt.getId())
                         .name(opt.getName())

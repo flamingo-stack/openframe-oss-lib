@@ -12,6 +12,7 @@ import com.openframe.data.nats.delivery.ToolUpdateDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.toolagent.IntegratedToolAgentRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,15 +27,18 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 @Slf4j
 public class ForceToolAgentUpdateService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final IntegratedToolAgentRepository toolAgentRepository;
     private final MachineRepository machineRepository;
     private final DeviceCommandSender deviceCommandSender;
+    private final ApiServiceAudit apiServiceAudit;
 
     public ForceToolAgentUpdateResponse process(ForceToolAgentUpdateRequest request) {
         String toolAgentId = request.getToolAgentId();
         List<String> machineIds = request.getMachineIds();
         validateToolAgentId(toolAgentId);
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force tool agent {} update request for machines {}", toolAgentId, machineIds);
 
@@ -59,14 +63,24 @@ public class ForceToolAgentUpdateService {
                 .toList();
         log.info("Found {} machines to process", machineIds.size());
 
-        ForceAgentStatus outcome = sendToEveryMachine(toolAgentId);
-        List<ForceToolAgentUpdateResponseItem> responseItems = machineIds.stream()
-                .map(machineId -> buildResponseItem(machineId, toolAgentId, outcome))
-                .toList();
+        List<ForceToolAgentUpdateResponseItem> responseItems = CallerCustomers.restriction().isPresent()
+                ? machineIds.stream().map(machineId -> processMachine(machineId, toolAgentId)).toList()
+                : everyMachine(machineIds, toolAgentId);
 
         ForceToolAgentUpdateResponse response = new ForceToolAgentUpdateResponse();
         response.setItems(responseItems);
         return response;
+    }
+
+    /**
+     * One hand-off that reaches every device of the tenant. Only for a caller with every customer: a caller limited
+     * to some customers gets one hand-off per device they can see instead, the broadcast would reach the others.
+     */
+    private List<ForceToolAgentUpdateResponseItem> everyMachine(List<String> machineIds, String toolAgentId) {
+        ForceAgentStatus outcome = sendToEveryMachine(toolAgentId);
+        return machineIds.stream()
+                .map(machineId -> buildResponseItem(machineId, toolAgentId, outcome))
+                .toList();
     }
 
     private ForceAgentStatus sendToEveryMachine(String toolAgentId) {
@@ -97,6 +111,7 @@ public class ForceToolAgentUpdateService {
         try {
             IntegratedToolAgent toolAgent = loadToolAgent(toolAgentId);
             if (isUnsupported(machineId, toolAgent)) {
+                apiServiceAudit.recordToolAgentUpdateNotSupported(machineId, toolAgent);
                 return buildResponseItem(machineId, toolAgentId, ForceAgentStatus.NOT_SUPPORTED);
             }
             boolean carried = deviceCommandSender.updateToolAgent(machineId, toolAgent,

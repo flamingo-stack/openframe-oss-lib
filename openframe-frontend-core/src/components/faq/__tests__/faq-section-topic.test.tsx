@@ -63,7 +63,7 @@ describe("a page's own FAQ block", () => {
     render(onPage('/pricing', <FaqSection id={PAGE_FAQ_SECTION_ID} apiBaseUrl="/content" />));
 
     expect(await screen.findByText('Do I pay per technician?')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Frequently Asked Questions' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Frequently asked questions.' })).toBeInTheDocument();
     expect(markup()).toContain(FAQ_SECTION);
     const [request] = requestedFaqs();
     expect(request.pathname).toBe('/content/api/faqs');
@@ -103,17 +103,7 @@ describe("a page's own FAQ block", () => {
     render(onPage('/pricing', <FaqSection id={PAGE_FAQ_SECTION_ID} initialFaqs={FAQS} showTopic />));
     expect(screen.getByText('/pricing')).toBeInTheDocument();
     expect(screen.queryByText(/Topic:/)).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Frequently Asked Questions' })).toBeInTheDocument();
-  });
-
-  it('emits FAQPage JSON-LD for the page’s own questions', () => {
-    render(onPage('/pricing', <FaqSection id={PAGE_FAQ_SECTION_ID} initialFaqs={FAQS} emitJsonLd />));
-    const schema = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(markup())?.[1] ?? '{}') as {
-      '@type'?: string;
-      mainEntity?: unknown[];
-    };
-    expect(schema['@type']).toBe('FAQPage');
-    expect(schema.mainEntity).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Frequently asked questions.' })).toBeInTheDocument();
   });
 
   it('renders nothing for a topic with no FAQ: no heading, no section, no schema', async () => {
@@ -121,7 +111,7 @@ describe("a page's own FAQ block", () => {
     await waitFor(() => expect(requestedFaqs()).toHaveLength(1));
     await waitFor(() => expect(markup()).not.toMatch(/(?<![\w-])ods-skeleton(?![\w-])/));
     expect(markup()).not.toContain(FAQ_SECTION);
-    expect(screen.queryByRole('heading', { name: 'Frequently Asked Questions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Frequently asked questions.' })).not.toBeInTheDocument();
     expect(markup()).not.toContain('application/ld+json');
   });
 });

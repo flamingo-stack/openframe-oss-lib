@@ -28,6 +28,8 @@ public class RunningExecutionRows {
     String softwareBundleId;
     String softwareScheduleId;
     String packageUpdateRequestId;
+    String parentEventId;
+    String rootEventId;
 
     boolean testRun;
 }

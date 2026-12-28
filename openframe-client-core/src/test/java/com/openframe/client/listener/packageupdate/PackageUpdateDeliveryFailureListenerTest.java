@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class PackageUpdateDeliveryFailureListenerTest {
@@ -32,7 +33,8 @@ class PackageUpdateDeliveryFailureListenerTest {
     void deadlineForceNotDelivered_deviceLeftAlone() {
         listener.onDeliveryFailed(new DeliveryFailedEvent(DeliveryType.PACKAGE_UPDATE, "req-1:deadline", "m1", DeliveryFailure.OFFLINE));
 
-        verifyNoInteractions(processor);
+        verify(processor).auditForcedUpdateNotDelivered("m1", "req-1:deadline", DeliveryFailure.OFFLINE);
+        verifyNoMoreInteractions(processor);
     }
 
     @Test

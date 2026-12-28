@@ -9,13 +9,15 @@ import { LoadingItems, useLoadingScope } from '../loading-scope';
 import type { NoDataProps } from '../no-data';
 import { useDataTableContext } from './data-table';
 import { DataTableEmpty } from './data-table-empty';
-import { useDataTableLayout } from './data-table-grid';
+import { useDataTableRowsPinned } from './data-table-frame';
+import { scrollFocusedIntoView, useDataTableLayout } from './data-table-grid';
 import { DataTableGridBody } from './data-table-grid-body';
 import { useDataTableLoadMoreStore } from './data-table-load-more';
 import { PlaceholderRows, ReservedEmptyState } from './data-table-reserved-rows';
 import { DataTableRow } from './data-table-row';
 import { ROW_STACK_CLASSES } from './data-table-row-classes';
 import { pendingChildRows, pendingChildRowsTotal } from './data-table-row-tree';
+import { TABLE_PINNED_FOCUS_CLASS } from './pin-classes';
 import { DATA_TABLE_SKELETON_ROWS, dataTablePageSize } from './utils';
 
 export interface DataTableBodyProps<T = unknown> {
@@ -54,6 +56,11 @@ export interface DataTableBodyProps<T = unknown> {
    * The function form has no item to be called with and is skipped there.
    */
   rowClassName?: string | ((item: T, index: number) => string);
+  /**
+   * The id (`getRowId`) of the row whose details are open beside the table, a drawer for instance: that row is filled
+   * and marked `aria-current` until the host clears it. Grid and card rows alike.
+   */
+  activeRowId?: string | null;
   /** Dense row height. */
   compact?: boolean;
   /**
@@ -135,6 +142,7 @@ function DataTableCardsBody<T = unknown>({
   loadingRegion = true,
   className,
   rowClassName,
+  activeRowId,
   compact,
   rowHeightClassName,
   onRowClick,
@@ -146,6 +154,7 @@ function DataTableCardsBody<T = unknown>({
   const table = useDataTableContext<T>();
   const skeletonRows =
     skeletonRowsProp ?? dataTablePageSize(table) ?? (minRows && minRows > 0 ? minRows : DATA_TABLE_SKELETON_ROWS);
+  const rowsPinned = useDataTableRowsPinned();
   // In a page's loading state the body is loading: its rows are the row skeletons.
   const inScope = useLoadingScope();
   const loading = inScope || loadingProp;
@@ -247,7 +256,10 @@ function DataTableCardsBody<T = unknown>({
     : 0;
 
   return (
-    <div className={cn(ROW_STACK_CLASSES, className)}>
+    <div
+      className={cn(ROW_STACK_CLASSES, rowsPinned && TABLE_PINNED_FOCUS_CLASS, className)}
+      onFocus={rowsPinned ? scrollFocusedIntoView : undefined}
+    >
       {rows.map((row, index) => {
         const item = row.original;
         const href = rowHref?.(item) ?? undefined;
@@ -263,6 +275,7 @@ function DataTableCardsBody<T = unknown>({
               compact={compact}
               rowHeightClassName={rowHeightClassName}
               className={cls}
+              active={activeRowId != null && row.id === activeRowId}
               expanded={row.getIsExpanded()}
               subRow={renderSubRow?.(item)}
               data-loading-item

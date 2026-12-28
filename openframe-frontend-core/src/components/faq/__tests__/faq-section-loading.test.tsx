@@ -39,7 +39,7 @@ describe('FaqSection loading state', () => {
       </LoadingScope>,
     );
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('heading', { level: 2, hidden: true, name: 'Frequently Asked Questions' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, hidden: true, name: 'Frequently asked questions.' })).toBeTruthy();
     // One uncategorized group: only question rows.
     expect(level3()).toBe(FAQ_SECTION_SKELETON_QUESTIONS);
   });

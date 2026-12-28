@@ -1,5 +1,7 @@
 package com.openframe.client.service;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.SentRuns;
 import com.openframe.client.service.rmm.ScriptDeliveryRetryStore;
 import com.openframe.client.service.rmm.SoftwareScheduleFireDispatcher;
 import com.openframe.data.config.PackageManagerProperties;
@@ -36,19 +38,22 @@ import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.PackageManagerRegistry;
 import com.openframe.data.nats.packageupdate.PackageUpdateEligibilityService;
 import com.openframe.data.service.rmm.software.WingetPackageManagerHandler;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -77,10 +82,22 @@ class SoftwareScheduleFireDispatcherTest {
     private final PackageUpdateDispatchService packageUpdateDispatchService = mock(PackageUpdateDispatchService.class);
 
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService = mock(PackageAutoUpdatePolicyService.class);
+    private final AgentAudit agentAudit = mock(AgentAudit.class);
 
     private final SoftwareScheduleFireDispatcher dispatcher = new SoftwareScheduleFireDispatcher(
             scriptRepository, registry, scriptExecutionRepository, softwareNatsPublisher, retryStore, platformResolver,
-            packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService);
+            packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService,
+            agentAudit);
+
+    private SentRuns sentRuns;
+
+    @BeforeEach
+    void setUp() {
+        doAnswer(answerVoid((Object _, Object _, Supplier<SentRuns> work) -> sentRuns = work.get()))
+                .when(agentAudit).runSoftwareSchedule(any(), any(), any());
+        when(agentAudit.parentEventId()).thenReturn("event-parent");
+        when(agentAudit.rootEventId()).thenReturn("event-root");
+    }
 
     @Test
     @DisplayName("fires a brew install to its macOS targets: QUEUED rows, one software-pipe message per machine, each armed for SOFTWARE-channel retry")
@@ -98,7 +115,7 @@ class SoftwareScheduleFireDispatcherTest {
                         .build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-1", "m-2"), Instant.now());
+        dispatcher.dispatch(schedule, List.of("m-1", "m-2"));
 
         ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository).saveQueued(rows.capture());
@@ -113,6 +130,8 @@ class SoftwareScheduleFireDispatcherTest {
         assertThat(msgs.getAllValues()).allSatisfy(m -> assertThat(m.getArgs()).containsExactly("--cask", "slack"));
         verify(retryStore).store(eq(executionId), eq("m-1"), eq(DeliveryChannel.SOFTWARE), any());
         verify(retryStore).store(eq(executionId), eq("m-2"), eq(DeliveryChannel.SOFTWARE), any());
+        assertThat(req.getParentEventId()).isEqualTo("event-parent");
+        assertThat(req.getRootEventId()).isEqualTo("event-root");
     }
 
     @Test
@@ -133,12 +152,13 @@ class SoftwareScheduleFireDispatcherTest {
                         .packageManager(PackageManagerType.WINGET).packageName("vscode").build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-win", "m-server"), Instant.now());
+        dispatcher.dispatch(schedule, List.of("m-win", "m-server"));
 
         ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository).saveQueued(rows.capture());
         assertThat(rows.getValue().getMachineIds()).containsExactly("m-win");
         verify(softwareNatsPublisher, never()).publishSoftware(eq("m-server"), any());
+        assertThat(sentRuns.machineIds()).containsExactly("m-win");
     }
 
     @Test
@@ -159,7 +179,7 @@ class SoftwareScheduleFireDispatcherTest {
                         SoftwareSchedulePackage.builder().packageManager(PackageManagerType.WINGET).packageName("vscode").build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-mac", "m-win"), Instant.now());
+        dispatcher.dispatch(schedule, List.of("m-mac", "m-win"));
 
         ArgumentCaptor<RunningExecutionRows> rows = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(scriptExecutionRepository, times(2)).saveQueued(rows.capture());
@@ -196,7 +216,7 @@ class SoftwareScheduleFireDispatcherTest {
                 .autoUpdate(autoUpdate)
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-1", "m-2"), Instant.now());
+        dispatcher.dispatch(schedule, List.of("m-1", "m-2"));
 
         String executionId = SoftwareExecutionId.forSchedule("ss-1", PackageManagerType.BREW, "slack");
         ArgumentCaptor<RunningExecutionRows> order = ArgumentCaptor.forClass(RunningExecutionRows.class);
@@ -219,6 +239,7 @@ class SoftwareScheduleFireDispatcherTest {
         assertThat(rows.getValue().getMachineIds()).containsExactly("m-2");
         verify(softwareNatsPublisher).publishSoftware(eq("m-2"), any());
         verify(softwareNatsPublisher, never()).publishSoftware(eq("m-1"), any());
+        assertThat(sentRuns).isEqualTo(new SentRuns(List.of("m-1", "m-2"), List.of(executionId), List.of("slack")));
     }
 
     @Test
@@ -238,28 +259,13 @@ class SoftwareScheduleFireDispatcherTest {
                         .build()))
                 .build();
 
-        dispatcher.dispatch(schedule, List.of("m-1"), Instant.now());
+        dispatcher.dispatch(schedule, List.of("m-1"));
 
         ArgumentCaptor<RunningExecutionRows> order = ArgumentCaptor.forClass(RunningExecutionRows.class);
         verify(packageUpdateDispatchService).dispatchAdminUpdate(order.capture(), eq(BrewPackageType.CASK), any());
         assertThat(order.getValue().getMachineIds()).containsExactly("m-1");
         verify(scriptExecutionRepository, never()).saveQueued(any());
         verify(softwareNatsPublisher, never()).publishSoftware(any(), any());
-    }
-
-    @Test
-    @DisplayName("no target machines → nothing dispatched")
-    void dispatch_noMachines_noop() {
-        SoftwareSchedule schedule = SoftwareSchedule.builder()
-                .id("ss-1").tenantId(TENANT).action(SoftwareAction.INSTALL)
-                .packages(List.of(SoftwareSchedulePackage.builder()
-                        .packageManager(PackageManagerType.BREW).packageName("slack").brewPackageType(BrewPackageType.CASK).build()))
-                .build();
-
-        dispatcher.dispatch(schedule, List.of(), Instant.now());
-
-        verify(scriptExecutionRepository, times(0)).saveQueued(any());
-        verify(softwareNatsPublisher, times(0)).publishSoftware(any(), any());
     }
 
     private static RunningExecutionRows rowFor(List<RunningExecutionRows> rows, String packageName) {

@@ -3,6 +3,7 @@ package com.openframe.client.service;
 import com.openframe.client.event.DeviceCameOnlineEvent;
 import com.openframe.client.event.DeviceFirstConnectedEvent;
 import com.openframe.client.exception.MachineNotFoundException;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
@@ -49,6 +50,7 @@ class MachineStatusServiceTest {
     @Mock private MachineWriter machineWriter;
     @Mock private DeviceLifecycleService deviceLifecycleService;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private AgentAudit agentAudit;
 
     @Captor private ArgumentCaptor<MachineUpdate> updateCaptor;
     @Captor private ArgumentCaptor<DeviceCameOnlineEvent> cameOnlineCaptor;
@@ -62,8 +64,10 @@ class MachineStatusServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher, true);
-        managedStatusOff = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher, false);
+        service = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher,
+                agentAudit, true);
+        managedStatusOff = new MachineStatusService(machineRepository, machineWriter, deviceLifecycleService, eventPublisher,
+                agentAudit, false);
     }
 
     @Test
@@ -164,7 +168,9 @@ class MachineStatusServiceTest {
         service.processHeartbeat(MACHINE_ID, LATER);
 
         // verifications
-        assertThat(written().getFirstConnectedAt()).isEqualTo(LATER);
+        Machine written = written();
+        assertThat(written.getFirstConnectedAt()).isEqualTo(LATER);
+        verify(agentAudit).recordFirstConnection(written);
     }
 
     @Test
@@ -180,6 +186,7 @@ class MachineStatusServiceTest {
         // verifications
         written();
         assertThat(updateCaptor.getValue().paths()).containsExactlyInAnyOrder("telemetryStatus", "lastSeen");
+        verifyNoInteractions(agentAudit);
     }
 
     @ParameterizedTest
@@ -372,6 +379,7 @@ class MachineStatusServiceTest {
         verify(eventPublisher).publishEvent(firstConnectedCaptor.capture());
         assertThat(firstConnectedCaptor.getValue().getMachine().getStatus()).isEqualTo(DeviceStatus.ONLINE);
         verify(eventPublisher, never()).publishEvent(any(DeviceCameOnlineEvent.class));
+        verify(agentAudit).recordFirstConnection(written);
         verifyNoInteractions(deviceLifecycleService);
     }
 
@@ -537,6 +545,7 @@ class MachineStatusServiceTest {
         assertThat(written.getStatus()).isEqualTo(DeviceStatus.OFFLINE);
         assertThat(written.getTelemetryStatus()).isEqualTo(TelemetryStatus.ONLINE);
         assertThat(updateCaptor.getValue().paths()).doesNotContain("status");
+        verify(agentAudit).recordFirstConnection(written);
         verifyNoInteractions(eventPublisher);
     }
 

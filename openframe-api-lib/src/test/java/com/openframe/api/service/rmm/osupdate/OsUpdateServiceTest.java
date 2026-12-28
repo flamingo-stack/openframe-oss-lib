@@ -79,6 +79,7 @@ class OsUpdateServiceTest {
     @Mock private OsUpdateResponseMapper osUpdateResponseMapper;
     @Mock private TenantIdProvider tenantIdProvider;
 
+    @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
     @InjectMocks private OsUpdateService osUpdateService;
 
     private OsUpdate windowsUpdate;
@@ -318,7 +319,7 @@ class OsUpdateServiceTest {
     }
 
     @Test
-    void skipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothSkippedByTheUserAtTheSameMoment() {
+    void skipOsUpdate_kbPublishedUnderAnotherUpdateIdToo_bothSkippedByTheUserAtTheSameMomentAndTheirInstallsWithdrawn() {
         // setup
         windowsUpdate.setKbArticleIds(List.of("5143579"));
         OsUpdate sameKbOtherEdition = osUpdate(OTHER_WINDOWS_ID, OsPlatform.WINDOWS, OTHER_WINDOWS_IDENTIFIER);
@@ -334,6 +335,8 @@ class OsUpdateServiceTest {
         verify(osUpdateRepository).save(windowsUpdate);
         assertThat(sameKbOtherEdition.getSkippedBy()).isEqualTo(USER_ID);
         assertThat(sameKbOtherEdition.getSkippedAt()).isNotNull().isEqualTo(windowsUpdate.getSkippedAt());
+        verify(osUpdateDeliveryRefresher)
+                .withdrawSkipped(List.of(OTHER_WINDOWS_IDENTIFIER, windowsUpdate.getIdentifier()));
     }
 
     @Test

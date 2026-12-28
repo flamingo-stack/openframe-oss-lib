@@ -80,7 +80,7 @@ export interface MingoGraphqlHistoryOptions {
   /** Pending approval capabilities for compatible backends. */
   approvalRuleScopes?: boolean | (() => boolean);
   /**
-   * The playbook a quick action started is read with its message (`TextData.playbookCommand`), drawn beside the
+   * The playbook a message started is read with it (`TextData.playbookCommand`), drawn beside the
    * message's time. Only for an operator's chat on a backend with playbooks. A function is asked on every page.
    */
   playbookCommand?: boolean | (() => boolean);

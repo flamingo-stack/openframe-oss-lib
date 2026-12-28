@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { NO_CHAT_WIRE, readChatWire } from '../__fixtures__/hub-contracts';
-import { applyChunk, applyChunkToMessages, createWireState } from '../apply-chunk';
+import { applyChunk, createWireState } from '../apply-chunk';
+import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import { textOfParts, type ChatMessage, type ChatPart } from '../chat-message';
 import { createMingoDecoder, docSearchFieldsOf, messageOfStoredRow } from '../message-decoder';
 import type { ChatStreamEntry, UiChunk } from '../ui-chunks';
@@ -915,6 +916,16 @@ describe.skipIf(!WIRE)('messageOfStoredRow', () => {
       parts: [],
     });
     expect(message?.metadata).toEqual({ seq: 3, kind: 'approval_receipt', sourceCount: 2 });
+  });
+
+  it('keeps the playbook a person`s message started', () => {
+    const message = messageOfStoredRow({
+      id: 'u',
+      role: 'user',
+      metadata: { seq: 1, playbookCommand: '/is-my-data-encrypted-at-rest' },
+      parts: [{ type: 'text', text: 'Is my data encrypted at rest?' }],
+    });
+    expect(message?.metadata).toEqual({ seq: 1, playbookCommand: '/is-my-data-encrypted-at-rest' });
   });
 
   it('a new row reads the stored fixture`s citations', () => {

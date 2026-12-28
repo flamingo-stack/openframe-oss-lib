@@ -172,8 +172,10 @@ exports[`processHistoricalMessages — golden corpus > processes the full record
         "title": "Run cleanup script",
         "toolCallId": "exec-1",
         "toolMetadata": {
+          "endedAt": "2026-07-19T09:00:10.000Z",
           "integratedToolType": "TACTICAL_RMM",
           "started": true,
+          "startedAt": "2026-07-19T09:00:10.000Z",
         },
         "toolName": "run_script",
         "type": "dynamic-tool",
@@ -263,9 +265,11 @@ exports[`processHistoricalMessages — golden corpus > processes the full record
         "title": "Create ticket",
         "toolCallId": "exec-a",
         "toolMetadata": {
+          "endedAt": "2026-07-19T09:02:00.000Z",
           "integratedToolType": "PSA",
           "resolvedByName": "Alice Client",
           "started": true,
+          "startedAt": "2026-07-19T09:02:00.000Z",
         },
         "toolName": "create_ticket",
         "type": "dynamic-tool",

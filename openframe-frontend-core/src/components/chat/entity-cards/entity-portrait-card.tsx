@@ -30,11 +30,10 @@
  * covers carry their own marks (Flamingo logo top-left) that an overlay would
  * collide with.
  */
-import type React from 'react';
-import { useState } from 'react';
 import Image from '../../../embed-shims/next-image';
 import Link from '../../../embed-shims/next-link';
 import { useImageEdgeColor } from '../../../hooks/ui/use-image-edge-color';
+import { useImageRatio } from '../../../hooks/ui/use-image-ratio';
 import { AVATAR_SIZE_PX } from '../../../styles/component-sizes';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import { cn } from '../../../utils/cn';
@@ -112,19 +111,8 @@ export function EntityPortraitCard({
   const loading = useLoadingScope() || !!loadingProp;
   const { src, onError: onMediaError } = useCoverImageFallback(imageUrl, placeholderUrl);
   // null = unknown (assume wide until the image reports its natural size).
-  // The measurement carries the src it was taken from, so re-detection when the
-  // source changes (prop change OR the fallback chain advancing to the
-  // placeholder) is implicit — no effect writing `null` back into state, and no
-  // frame in which the NEW cover is laid out using the PREVIOUS one's aspect.
-  const [measured, setMeasured] = useState<{ src: string | null | undefined; isWide: boolean } | null>(null);
-  const isWide = measured?.src === src ? measured.isWide : null;
-
-  const onMediaLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const img = e.currentTarget;
-    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-      setMeasured({ src, isWide: img.naturalWidth / img.naturalHeight >= MIN_WIDE_RATIO });
-    }
-  };
+  const { ratio, onLoad: onMediaLoad } = useImageRatio(src);
+  const isWide = ratio === null ? null : ratio >= MIN_WIDE_RATIO;
 
   // Edge-sampled slot fill for non-wide covers — the SAME hook/fallback the
   // media/news cards use (og-link-preview.tsx).

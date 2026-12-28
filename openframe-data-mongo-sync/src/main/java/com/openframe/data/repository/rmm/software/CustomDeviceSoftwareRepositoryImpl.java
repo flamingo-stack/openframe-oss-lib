@@ -1,6 +1,7 @@
 package com.openframe.data.repository.rmm.software;
 
 import com.openframe.data.document.rmm.software.DeviceSoftware;
+import com.openframe.data.mongo.CustomerScopeBypass;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.springframework.data.mongodb.core.BulkOperations;
@@ -14,6 +15,7 @@ import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
+@CustomerScopeBypass("the stream's device software projection, a system job writing whole rows of one device; the template scopes the bulk when a caller is set")
 public class CustomDeviceSoftwareRepositoryImpl implements CustomDeviceSoftwareRepository {
 
     private final MongoTemplate mongoTemplate;

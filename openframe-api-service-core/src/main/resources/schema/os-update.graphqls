@@ -6,7 +6,8 @@ extend type Mutation {
     """`installOsUpdates` for the updates in status FAILED only."""
     retryFailedOsUpdates(input: OsUpdateInstallInput!): OsUpdateInstallRequest!
 
-    """Leaves the update out of every install command until `unskipOsUpdate`. Commands already sent stay."""
+    """Leaves the update out of every install command until `unskipOsUpdate`, the commands that wait for an offline
+    device too. A device that already took a command installs it."""
     skipOsUpdate(id: ID!): OsUpdate!
 
     unskipOsUpdate(id: ID!): OsUpdate!
@@ -258,6 +259,8 @@ type OsUpdate {
     """When a technician skipped the update: no install command names it until it is unskipped. Null = not
     skipped."""
     skippedAt: Instant
+    """The technician who skipped it. Null = not skipped, or the user is gone."""
+    skippedByUser: User
     """When a device of the tenant first reported the update."""
     firstSeenAt: Instant!
 
@@ -382,6 +385,8 @@ type DeviceOsUpdate {
     osUpdate: OsUpdate
     """The name of `osUpdate`, else the name in the install history of the device. Null = neither names it."""
     title: String
+    """The KB articles of `osUpdate`, else the ones `title` names, as numbers without "KB". Empty = none is known."""
+    kbArticleIds: [String!]!
     status: OsUpdateOnDeviceStatus!
     """When the device first reported the update as pending. Null = INSTALLED."""
     pendingSince: Instant
@@ -394,6 +399,9 @@ type DeviceOsUpdate {
     """FAILED only: the code the device gave for that install. Null = it gave none. DEVICE_CLOCK_WRONG = the device
     refused to install because its clock is wrong: the auto-update no longer sends it, Retry does."""
     lastInstallErrorCode: String
+    """Failed installs of the update on the device since it last installed. 2 or more = it failed twice in a row or
+    more often. 0 with FAILED = it failed before the installs were counted."""
+    failedInstallCount: Int!
     """The device's rating of its latest install of the update. Null = the device has none."""
     stability: OsUpdateStability
 }
@@ -437,6 +445,9 @@ type OsUpdateOnDevice {
     """FAILED only: the code the device gave for that install. Null = it gave none. DEVICE_CLOCK_WRONG = the device
     refused to install because its clock is wrong: the auto-update no longer sends it, Retry does."""
     lastInstallErrorCode: String
+    """Failed installs of the update on the device since it last installed. 2 or more = it failed twice in a row or
+    more often. 0 with FAILED = it failed before the installs were counted."""
+    failedInstallCount: Int!
     """When the device last looked for updates. Null = it never did or sent no OS report."""
     lastScanAt: Instant
     """`DeviceOsState.scanState` of the device. Null = it sent no OS report."""

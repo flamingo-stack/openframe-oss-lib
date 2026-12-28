@@ -1,5 +1,7 @@
 package com.openframe.client.integration.osupdate;
 
+import com.openframe.data.nats.rmm.model.OsUpdateInstallResultMessage;
+import com.openframe.data.nats.rmm.model.OsUpdateRestartStatusMessage;
 import io.nats.client.Connection;
 import io.nats.client.JetStreamManagement;
 import io.nats.client.Nats;
@@ -71,6 +73,8 @@ abstract class BaseOsReportIngestIT {
     private static void addStreams(JetStreamManagement streams) throws Exception {
         streams.addStream(stream(OS_UPDATES_STREAM, OS_UPDATES_SUBJECTS));
         streams.addStream(stream(PACKAGE_MANAGERS_STREAM, PACKAGE_MANAGERS_SUBJECTS));
+        streams.addStream(stream(OsUpdateInstallResultMessage.STREAM, OsUpdateInstallResultMessage.SUBJECT_FILTER));
+        streams.addStream(stream(OsUpdateRestartStatusMessage.STREAM, OsUpdateRestartStatusMessage.SUBJECT_FILTER));
     }
 
     private static StreamConfiguration stream(String name, String subjects) {

@@ -4,6 +4,7 @@ import com.openframe.data.document.notification.Notification;
 import com.openframe.data.document.notification.NotificationCategory;
 import com.openframe.notification.channel.NotificationChannel;
 import com.openframe.notification.config.NotificationChannelExecutorConfig;
+import com.openframe.core.access.SystemJob;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -34,8 +35,9 @@ public class NotificationChannelDispatcher {
             return;
         }
         // The audience arrives pre-filtered by settings (NotificationBroadcaster) — do not re-add a mute here.
-        channels.forEach(channel ->
-                userIds.forEach(userId -> deliverSafely(channel, userId, notification, category)));
+        // Delivery runs on the channel executor with no caller, after the audience was decided: system work.
+        SystemJob.run(() -> channels.forEach(channel ->
+                userIds.forEach(userId -> deliverSafely(channel, userId, notification, category))));
     }
 
     private void deliverSafely(NotificationChannel channel, String userId, Notification saved,

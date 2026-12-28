@@ -185,6 +185,17 @@ fn a_forced_stop_spares_only_what_runs_from_the_secured_dir_itself() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn a_launchd_job_runs_only_while_it_has_a_process() {
+    let job = |pid: &str| {
+        format!("{{\n\t\"Label\" = \"meshagent\";\n\t\"LastExitStatus\" = 19968;\n{pid}}};\n")
+    };
+    assert_eq!(launchd_pid(&job("\t\"PID\" = 512;\n")), Some(512));
+    assert_eq!(launchd_pid(&job("")), None);
+    assert_eq!(launchd_pid(""), None);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn a_launchd_job_is_disabled_only_by_its_own_override() {
     let out = "disabled services = {\n\t\"com.apple.ftpd\" => disabled\n\t\"meshagent\" => disabled\n\t\"meshagent2\" => enabled\n}\n";
     assert!(launchd_job_disabled(out, "meshagent"));
@@ -198,4 +209,93 @@ fn a_launchd_job_is_disabled_only_by_its_own_override() {
         "\t\"meshagent\" => false\n",
         "meshagent"
     ));
+}
+
+#[test]
+fn the_token_key_pair_in_an_image_path_follows_present() {
+    let with_key = r#""C:\ProgramData\OpenFrame\meshcentral-agent\agent.exe" --openframe-mode --openframe-token-path "C:\ProgramData\OpenFrame\secured\shared_token.enc" --openframe-secret "K""#;
+    let without_key = r#""C:\ProgramData\OpenFrame\meshcentral-agent\agent.exe" --openframe-mode --openframe-token-path "C:\ProgramData\OpenFrame\secured\shared_token.enc""#;
+
+    assert_eq!(
+        image_path_with_arg(with_key, "--openframe-secret", "K", false).as_deref(),
+        Some(without_key)
+    );
+    assert_eq!(
+        image_path_with_arg(without_key, "--openframe-secret", "K", true).as_deref(),
+        Some(with_key)
+    );
+    assert_eq!(
+        image_path_with_arg(with_key, "--openframe-secret", "K", true),
+        None
+    );
+    assert_eq!(
+        image_path_with_arg(without_key, "--openframe-secret", "K", false),
+        None
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_token_key_pair_in_a_plist_follows_present_for_our_program_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool_dir = dir.path().join("meshcentral-agent");
+    let plist = dir.path().join("meshagent.plist");
+    let program_arguments = |program: &std::path::Path, args: &[&str]| {
+        let mut dict = plist::Dictionary::new();
+        dict.insert("Label".into(), "meshagent".into());
+        dict.insert(
+            "ProgramArguments".into(),
+            std::iter::once(program.to_string_lossy().into_owned())
+                .chain(args.iter().map(|a| a.to_string()))
+                .map(plist::Value::from)
+                .collect::<Vec<_>>()
+                .into(),
+        );
+        plist::Value::from(dict)
+    };
+    let program = tool_dir.join("MeshAgent.app/Contents/MacOS/meshagent");
+    let with_key = program_arguments(&program, &["--openframe-mode", "--openframe-secret", "K"]);
+    let without_key = program_arguments(&program, &["--openframe-mode"]);
+    with_key.to_file_xml(&plist).unwrap();
+
+    for (present, expected, changed) in [
+        (false, &without_key, true),
+        (false, &without_key, false),
+        (true, &with_key, true),
+        (true, &with_key, false),
+    ] {
+        assert_eq!(
+            set_plist_arg(&plist, &tool_dir, "--openframe-secret", "K", present).unwrap(),
+            changed
+        );
+        assert_eq!(&plist::Value::from_file(&plist).unwrap(), expected);
+    }
+
+    let foreign = program_arguments(
+        std::path::Path::new("/usr/local/mesh_services/meshagent"),
+        &[],
+    );
+    foreign.to_file_xml(&plist).unwrap();
+    assert!(!set_plist_arg(&plist, &tool_dir, "--openframe-secret", "K", true).unwrap());
+    assert_eq!(plist::Value::from_file(&plist).unwrap(), foreign);
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[tokio::test(start_paused = true)]
+async fn only_a_service_that_keeps_one_pid_counts_as_running() {
+    for (case, pids, runs) in [
+        ("stable", vec![Some(7)], true),
+        ("restarted once", vec![Some(7), Some(8)], true),
+        ("restarting", (1..).take(40).map(Some).collect(), false),
+        ("stopped", vec![None], false),
+    ] {
+        let mut calls = 0;
+        let checked = keeps_running("test", || {
+            let pid = pids[calls.min(pids.len() - 1)];
+            calls += 1;
+            async move { Ok(pid) }
+        })
+        .await;
+        assert_eq!(checked.is_ok(), runs, "{case}: {checked:?}");
+    }
 }

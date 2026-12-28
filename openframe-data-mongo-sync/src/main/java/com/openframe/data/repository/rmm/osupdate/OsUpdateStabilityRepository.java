@@ -25,11 +25,19 @@ public interface OsUpdateStabilityRepository extends MongoRepository<OsUpdateSta
     List<OsUpdateStability> findByTenantIdAndMachineIdAndUnstableNotifiedAtIsNotNullAndInstalledAtAfter(
             String tenantId, String machineId, Instant installedAfter);
 
-    // Each update across the tenant's devices, each device by its latest install of it. An update no device installed
-    // has no entry.
+    // The devices that installed one of the updates, the deleted ones too.
     // WARNING: an aggregation bypasses tenant scoping: tenantId must stay in the match.
     @Aggregation(pipeline = {
             "{ '$match': { 'tenantId': ?0, 'identifier': { '$in': ?1 } } }",
+            "{ '$group': { '_id': '$machineId' } }"
+    })
+    List<String> findMachineIds(String tenantId, Collection<String> identifiers);
+
+    // Each update across the tenant's devices, each device by its latest install of it. An update no device installed
+    // has no entry. leftOutMachineIds: devices that are not counted.
+    // WARNING: an aggregation bypasses tenant scoping: tenantId must stay in the match.
+    @Aggregation(pipeline = {
+            "{ '$match': { 'tenantId': ?0, 'identifier': { '$in': ?1 }, 'machineId': { '$nin': ?3 } } }",
             "{ '$sort': { 'installedAt': -1 } }",
             // The latest install of each update on each device.
             "{ '$group': { '_id': { 'identifier': '$identifier', 'machineId': '$machineId' }, "
@@ -47,12 +55,14 @@ public interface OsUpdateStabilityRepository extends MongoRepository<OsUpdateSta
                     + "'expectedBlueScreens': { '$push': { '$multiply': [ "
                     + "{ '$ifNull': [ '$blueScreensPerDay', 0 ] }, { '$ifNull': [ '$days', 0 ] } ] } } } }"
     })
-    List<OsUpdateStabilityCounts> countLatestInstalls(String tenantId, Collection<String> identifiers, Instant now);
+    List<OsUpdateStabilityCounts> countLatestInstalls(String tenantId, Collection<String> identifiers, Instant now,
+                                                      Collection<String> leftOutMachineIds);
 
     // For each update, every update installed together with it and on how many devices, by their latest install of it.
+    // leftOutMachineIds: devices that are not counted.
     // WARNING: an aggregation bypasses tenant scoping: tenantId must stay in the match.
     @Aggregation(pipeline = {
-            "{ '$match': { 'tenantId': ?0, 'identifier': { '$in': ?1 } } }",
+            "{ '$match': { 'tenantId': ?0, 'identifier': { '$in': ?1 }, 'machineId': { '$nin': ?2 } } }",
             "{ '$sort': { 'installedAt': -1 } }",
             "{ '$group': { '_id': { 'identifier': '$identifier', 'machineId': '$machineId' }, "
                     + "'installedTogether': { '$first': '$installedTogether' } } }",
@@ -62,7 +72,8 @@ public interface OsUpdateStabilityRepository extends MongoRepository<OsUpdateSta
             "{ '$project': { '_id': 0, 'identifier': '$_id.identifier', 'togetherIdentifier': '$_id.together', "
                     + "'deviceCount': 1 } }"
     })
-    List<OsUpdateInstalledTogetherCount> countInstalledTogether(String tenantId, Collection<String> identifiers);
+    List<OsUpdateInstalledTogetherCount> countInstalledTogether(String tenantId, Collection<String> identifiers,
+                                                                Collection<String> leftOutMachineIds);
 
     // The title of each update, from its latest install; only identifier and title are set.
     // WARNING: an aggregation bypasses tenant scoping: tenantId must stay in the match.

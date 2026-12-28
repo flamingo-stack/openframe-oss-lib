@@ -173,6 +173,7 @@ Platforms set **brand accent + link colors only** (and a couple of intentional b
 | `people-hub`      | Cyan `--ods-flamingo-cyan-base`     |                               |
 | `coding-hub`      | White `--ods-system-greys-white`    | Black secondary; mark is white on black |
 | `security-hub`    | Orange `--ods-flamingo-orange-base` | The only platform on orange   |
+| `investment-hub`  | Violet `--ods-flamingo-violet-base` | The only platform on violet   |
 | `company-hub`     | Red `--ods-attention-red-error`     |                               |
 
 Adding a new platform = add one `[data-app-type="…"]` block in `ods-colors.css`. Because the block references `--ods-*` primitives (not raw hex), the new platform inherits dark/light flipping for free.

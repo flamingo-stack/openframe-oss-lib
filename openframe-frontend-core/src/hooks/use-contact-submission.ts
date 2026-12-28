@@ -23,7 +23,7 @@ interface ContactSubmissionOptions {
  * persisted by the API; they don't need to be declared on the form, but
  * the index signature below preserves any extra keys callers spread in.
  */
-interface ContactFormData {
+export interface ContactMessage {
   name: string;
   email: string;
   helpCategory: string;
@@ -38,17 +38,72 @@ interface ContactFormData {
   [key: string]: unknown;
 }
 
+/** What a visitor is told when their message did not reach us and the server gave no reason of its own. */
+const NOT_SENT = 'We could not send your message. Please try again.';
+const NO_CONNECTION = 'We could not send your message. Check your connection and try again.';
+
+/**
+ * THE request that sends a contact message. Resolves once it is delivered; else throws with what to tell the visitor.
+ * The body is read ONLY on failure: nothing consumes the success payload, and parsing it meant a 2xx with an empty
+ * body read as a failure for a message that was delivered.
+ */
+export async function postContactMessage(contactUrl: string, formData: ContactMessage, userId?: string) {
+  let response: Response;
+  try {
+    response = await contentFetch(contactUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...formData, user_id: userId }),
+    });
+  } catch {
+    throw new Error(NO_CONNECTION);
+  }
+  if (!response.ok) {
+    const failure: unknown = await response.json().catch(() => null);
+    throw new Error(apiErrorMessage(failure, NOT_SENT));
+  }
+}
+
+/** The toast that says a contact message was sent, with the host's own words after it. */
+export function contactSentToast(more?: string) {
+  return {
+    title: 'Message sent!',
+    description: more
+      ? `Thank you! Your message has been sent. ${more}`
+      : 'Thank you! Your message has been sent successfully.',
+    variant: 'success' as const,
+  };
+}
+
+/** Time to read that the message was sent, before the page changes. */
+const REDIRECT_DELAY_MS = 1500;
+
+/** Opens `href` shortly after `sent` turns true. No `href`: the visitor stays. */
+export function useRedirectOnceSent(sent: boolean, href?: string) {
+  const runtime = useChatRuntime();
+  useEffect(() => {
+    if (!sent || !href) return undefined;
+    // A relative address is the host's own page (`hostRoute`): it replaces this page in every mode, an embedded form's
+    // included. An absolute one follows the navigation rule.
+    const timer = setTimeout(
+      () => executeNavigationImperative({ runtime, href, openIn: 'same-tab', hostRoute: isRelativeHref(href) }),
+      REDIRECT_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [sent, href, runtime]);
+}
+
 /**
  * useContactSubmission
  * --------------------
  * Provides a helper for submitting contact form data to `/api/contact`.
- * Handles loading state, success detection, toast notifications, and redirect.
+ * Handles loading state, success detection, toast notifications, and redirect (`<ContactForm>` shows its result in
+ * place, and does either only when its host asks: `useContactForm`).
  * Follows the same pattern as useWaitlistRegistration for consistency.
  */
 export function useContactSubmission(options: ContactSubmissionOptions = {}) {
   const { userId, successRedirectUrl, successToastMessage, onSuccess } = options;
   const { toast } = useToast();
-  const runtime = useChatRuntime();
   // Endpoint URL injected via context — hub provides hub default, embedded
   // app provides its proxied path. Throws if no provider is mounted.
   const { contactUrl } = useRequiredEndpointsRuntime();
@@ -56,40 +111,16 @@ export function useContactSubmission(options: ContactSubmissionOptions = {}) {
   const [isSuccess, setIsSuccess] = useState(false);
 
   const submit = useCallback(
-    async (formData: ContactFormData) => {
+    async (formData: ContactMessage) => {
       if (isSubmitting) return;
 
       setIsSubmitting(true);
 
       try {
-        const response = await contentFetch(contactUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...formData,
-            user_id: userId,
-          }),
-        });
+        await postContactMessage(contactUrl, formData, userId);
 
-        // Read the body ONLY on failure — nothing here consumes the success
-        // payload, and parsing it meant a 2xx with an empty (or non-JSON)
-        // body threw and toasted a failure for a message that was delivered.
-        if (!response.ok) {
-          const failure: unknown = await response.json().catch(() => null);
-          throw new Error(apiErrorMessage(failure, 'Failed to submit contact form'));
-        }
-
-        // Success
         setIsSuccess(true);
-        const message = successToastMessage
-          ? `Thank you! Your message has been sent. ${successToastMessage}`
-          : 'Thank you! Your message has been sent successfully.';
-
-        toast({
-          title: 'Message sent!',
-          description: message,
-          variant: 'success',
-        });
+        toast(contactSentToast(successToastMessage));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Something went wrong. Please try again.';
         toast({
@@ -105,24 +136,7 @@ export function useContactSubmission(options: ContactSubmissionOptions = {}) {
     [isSubmitting, toast, userId, successToastMessage, contactUrl],
   );
 
-  // Handle redirect after success
-  useEffect(() => {
-    if (!isSuccess || !successRedirectUrl) return undefined;
-    console.log('🚀 Contact submission successful, redirecting to:', successRedirectUrl);
-    const timer = setTimeout(() => {
-      console.log('🎯 Performing redirect now to:', successRedirectUrl);
-      // A relative redirect is the host's own page (`hostRoute`): it replaces this page in every mode, an embedded
-      // form's included. An absolute one follows the navigation rule.
-      executeNavigationImperative({
-        runtime,
-        href: successRedirectUrl,
-        openIn: 'same-tab',
-        hostRoute: isRelativeHref(successRedirectUrl),
-      });
-    }, 1500);
-
-    return () => clearTimeout(timer);
-  }, [isSuccess, successRedirectUrl, runtime]);
+  useRedirectOnceSent(isSuccess, successRedirectUrl);
 
   // Call onSuccess callback if provided
   useEffect(() => {

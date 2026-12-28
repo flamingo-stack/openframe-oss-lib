@@ -12,6 +12,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -99,6 +100,43 @@ public class AccessArchitectureRules {
     /** A quoted literal inside an authority call. */
     private static final Pattern QUOTED = Pattern.compile("'([^']*)'");
 
+    /** The Mongo operations types whose raw paths the customer filter cannot see through. */
+    private static final Set<String> MONGO_OPERATIONS = Set.of(
+            "org.springframework.data.mongodb.core.MongoOperations",
+            "org.springframework.data.mongodb.core.MongoTemplate",
+            "com.openframe.data.mongo.TenantAwareMongoTemplate");
+
+    /**
+     * The raw paths: the driver collection and database, collection callbacks, bulks, fluent aggregations, cursor
+     * windows and the collection-wide estimate.
+     */
+    private static final Set<String> RAW_MONGO_METHODS = Set.of("getCollection", "execute", "bulkOps",
+            "aggregateAndReturn", "getDb", "getMongoDatabaseFactory", "scroll", "estimatedCount");
+
+    /** {@code remove(entity)}: a delete by the entity's id, named so every one stays a reviewed decision. */
+    private static final String REMOVE = "remove";
+
+    /** The database factory, whose database is the driver's own. */
+    private static final String MONGO_DATABASE_FACTORY = "org.springframework.data.mongodb.MongoDatabaseFactory";
+
+    /** The fluent operations whose {@code matching(Criteria)} default method runs past the template's query hook. */
+    private static final Set<String> FLUENT_QUERY_STEPS = Set.of(
+            "org.springframework.data.mongodb.core.ExecutableFindOperation$FindWithQuery",
+            "org.springframework.data.mongodb.core.ExecutableFindOperation$FindWithProjection",
+            "org.springframework.data.mongodb.core.ExecutableFindOperation$FindWithCollection",
+            "org.springframework.data.mongodb.core.ExecutableFindOperation$ExecutableFind",
+            "org.springframework.data.mongodb.core.ExecutableFindOperation$TerminatingDistinct",
+            "org.springframework.data.mongodb.core.ExecutableUpdateOperation$UpdateWithQuery",
+            "org.springframework.data.mongodb.core.ExecutableUpdateOperation$ExecutableUpdate",
+            "org.springframework.data.mongodb.core.ExecutableRemoveOperation$RemoveWithQuery",
+            "org.springframework.data.mongodb.core.ExecutableRemoveOperation$ExecutableRemove");
+
+    /** The criteria type of {@code matching(Criteria)}. */
+    private static final String CRITERIA_DEFINITION = "org.springframework.data.mongodb.core.query.CriteriaDefinition";
+
+    /** The named exemption a class carries to use a raw path ({@code com.openframe.data.mongo}). */
+    private static final String CUSTOMER_SCOPE_BYPASS = "com.openframe.data.mongo.CustomerScopeBypass";
+
     /** Role checks: no expression compares role names (decision 15). */
     private static final Pattern ROLE_CHECK = Pattern.compile("hasRole\\(|hasAnyRole\\(|'(ADMIN|OWNER|AGENT)'");
 
@@ -161,6 +199,41 @@ public class AccessArchitectureRules {
             .should().callConstructorWhere(constructorOf(FORBIDDEN_EXCEPTION))
             .because("an access decision is declared on the operation, not thrown from service code (decision 15)")
             .allowEmptyShould(true);
+
+    /**
+     * No class reaches Mongo through a raw path (the driver collection or database, a collection callback, a bulk, a
+     * fluent aggregation, a scroll, an estimated count, {@code remove(entity)}, a fluent {@code matching(Criteria)})
+     * without a named {@code @CustomerScopeBypass}: the customer filter of a caller limited to some customers cannot
+     * see through some of them, and every such path stays a reviewed decision (design doc #55, section 5).
+     */
+    public static final ArchRule RAW_MONGO_NEEDS_A_NAMED_EXEMPTION = noClasses()
+            .that().areNotAnnotatedWith(CUSTOMER_SCOPE_BYPASS)
+            .should().callMethodWhere(rawMongoCall())
+            .because("the customer filter cannot see through a raw Mongo path; name why it is safe with "
+                    + "@CustomerScopeBypass")
+            .allowEmptyShould(true);
+
+    /** A call to one of the raw Mongo paths. */
+    private static DescribedPredicate<JavaMethodCall> rawMongoCall() {
+        return DescribedPredicate.describe("a raw Mongo path (" + String.join(", ", RAW_MONGO_METHODS)
+                        + ", remove(entity), getMongoDatabase, matching(Criteria))",
+                AccessArchitectureRules::isRawMongoCall);
+    }
+
+    private static boolean isRawMongoCall(JavaMethodCall call) {
+        String owner = call.getTargetOwner().getName();
+        String name = call.getName();
+        List<String> parameters = call.getTarget().getRawParameterTypes().stream().map(JavaClass::getName).toList();
+        if (MONGO_OPERATIONS.contains(owner)) {
+            return RAW_MONGO_METHODS.contains(name)
+                    || REMOVE.equals(name) && !parameters.isEmpty() && "java.lang.Object".equals(parameters.getFirst());
+        }
+        if (MONGO_DATABASE_FACTORY.equals(owner)) {
+            return "getMongoDatabase".equals(name);
+        }
+        return FLUENT_QUERY_STEPS.contains(owner) && "matching".equals(name)
+                && parameters.equals(List.of(CRITERIA_DEFINITION));
+    }
 
     /**
      * The production classes of the module that holds {@code anchor}, in {@code packages}: only that module's own

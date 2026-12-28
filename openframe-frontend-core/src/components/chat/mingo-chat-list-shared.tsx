@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn';
 import { AlertCircleIcon, MessageIndicatorIcon, Refresh01RightIcon, ShieldCheckIcon } from '../icons-v2-generated';
 import type { ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
+import type { PinnedCommand, PinnedCommands } from './hooks/use-slash-commands';
 import type { DialogItem } from './types/component.types';
 
 /** Ownership scope of a Mingo chat list: the current user's chats only, or
@@ -59,15 +60,13 @@ export interface MingoChatListProps {
    *  "Chat archive" in its ⋯ menu. */
   onOpenArchive?: () => void;
   /**
-   * "What to ask?": the `/what-can-you-do` command (`useWhatToAskCommand`). The rail draws it as an action under the
-   * logo, the section as an item of its ⋯ menu. `label` is the command's, as the server's catalog names it
-   * (`whatToAskLabelOf`); null while the catalog is read, when the rail keeps the entry's place as a loading row and
-   * the section leaves it out. Absent: no entry.
+   * The commands the server pins beside the list ("What to ask?", `usePinnedCommands`). The rail draws each as an action
+   * under the logo, the section as an item of its ⋯ menu. While they are read the rail keeps one row's place, loading.
    */
-  whatToAsk?: { label: string | null; onOpen: () => void };
+  pinned?: PinnedCommands & { onStart: (command: PinnedCommand) => void };
   /**
    * The host's own actions at the end of the section's ⋯ menu, after "Chat archive" and
-   * "What to ask Mingo?" (e.g. "Reset Onboarding"). The section only: the rail has no ⋯ of its own.
+   * the pinned commands (e.g. "Reset Onboarding"). The section only: the rail has no ⋯ of its own.
    */
   moreMenuItems?: ActionsMenuItem[];
   /** A row's status glyph. Unread replies are shown without it. */

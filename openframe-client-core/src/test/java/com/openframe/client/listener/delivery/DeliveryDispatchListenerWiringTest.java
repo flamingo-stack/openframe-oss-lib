@@ -174,7 +174,11 @@ class DeliveryDispatchListenerWiringTest {
 
     private static DeliveryDispatchMessage handOff() {
         JsonNode payload = new JsonMapper().readTree("{\"delivery\":{\"type\":\"CLIENT_FEATURE_FLAGS\",\"targetId\":\"openframe-client\"},\"flags\":{}}");
-        return new DeliveryDispatchMessage(DeliveryAudience.MACHINE, "mach-42", payload);
+        return DeliveryDispatchMessage.builder()
+                .audience(DeliveryAudience.MACHINE)
+                .machineId("mach-42")
+                .payload(payload)
+                .build();
     }
 
     @Configuration

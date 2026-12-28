@@ -6,6 +6,7 @@
 export interface Faq {
   id: number;
   question: string;
+  /** Markdown. */
   answer: string;
   section?: string | null;
   /**

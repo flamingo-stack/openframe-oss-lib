@@ -34,12 +34,12 @@ public class LocalDeliverySink implements DeliverySink {
     private final DeliveryMetrics metrics;
 
     @Override
-    public void accept(DeliveryRequest<? extends DeliveryPayload> request) {
+    public boolean accept(DeliveryRequest<? extends DeliveryPayload> request) {
         if (isRollout(request)) {
             rollouts.record(request);
-        } else {
-            dispatchToMachine(request);
+            return true;
         }
+        return dispatchToMachine(request);
     }
 
     // one by one: a request that fails stops the ones after it
@@ -57,13 +57,14 @@ public class LocalDeliverySink implements DeliverySink {
         return spec.canDeliverToEveryMachine();
     }
 
-    private void dispatchToMachine(DeliveryRequest<? extends DeliveryPayload> request) {
+    private boolean dispatchToMachine(DeliveryRequest<? extends DeliveryPayload> request) {
         DeliveryRecordOutcome outcome = recorder.record(request);
         switch (outcome) {
             case RECORDED -> publish(request);
             case HELD -> hold(request);
             default -> skip(request, outcome);
         }
+        return outcome == DeliveryRecordOutcome.RECORDED || outcome == DeliveryRecordOutcome.HELD;
     }
 
     // the machine is not online or the delivery is due later: the sweep publishes it once both hold

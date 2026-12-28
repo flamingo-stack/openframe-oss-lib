@@ -1,16 +1,23 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordHref } from '../../../../chat-protocol/record-link';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
+import { currentPageRecord } from '../../../../contexts/page-record';
+import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
+import { type ComposeContentUrl, makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { AgentIdentityProvider } from '../../../agent-identity';
+import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
 import { SecurityStoryCard } from '../security-story-card';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
+import type { SecurityStoryHostFacts } from '../security-story-host-facts';
 import { fillStoryLink, providerMailto, storyTryFreeUrl } from '../security-story-links';
 import { STORY } from './fixtures';
 
 const HOST = { downloadUrl: 'https://f.test/download', sourceTag: 'site-a' };
-/** The story's byline: the paragraph that opens "Fact checked by". */
-const bylineText = (_: string, el: Element | null) =>
-  el?.tagName === 'P' && !!el.textContent?.startsWith('Fact checked by');
+/** The story's byline: the paragraph that opens "Edited by". */
+const bylineText = (_: string, el: Element | null) => el?.tagName === 'P' && !!el.textContent?.startsWith('Edited by');
 
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
@@ -26,24 +33,51 @@ describe('SecurityStoryCard', () => {
     expect(within(link).getByText(/Jul 20, 2025/)).toBeInTheDocument();
     expect(within(link).queryByText(/First reported/)).not.toBeInTheDocument();
     expect(within(link).getByRole('heading', { name: STORY.title })).toBeInTheDocument();
-    // The card's line is the story's subtitle; the fix is said on the story (and a large card).
-    expect(within(link).getByText((STORY.subtitle ?? STORY.fixLine) as string)).toBeInTheDocument();
+    // The same fields everywhere: what it means, who it is for and the fix, each whole in its tooltip where it is cut.
+    for (const text of [STORY.subtitle, STORY.forYou, STORY.fixLine] as string[])
+      expect(within(link).getByTitle(text)).toHaveTextContent(text);
+    expect(within(link).getByText('For you if:')).toBeInTheDocument();
+    expect(within(link).getByText('The fix:')).toBeInTheDocument();
+    // The kind of problem, never the software's logo.
+    expect(within(link).getByRole('img', { name: 'Software weakness' })).toBeInTheDocument();
     expect(within(link).getByText('Khoa Dinh, Microsoft Threat Intelligence and 1 more')).toBeInTheDocument();
     // The card is the link: no second control, and Mingo is not on a card.
     expect(within(link).queryByRole('button')).not.toBeInTheDocument();
     expect(within(link).queryByText(/Fix with OpenFrame/)).not.toBeInTheDocument();
   });
 
-  it.each(['default', 'large', 'digest'] as const)('names every editor who checked it, on a %s card', size => {
+  it.each([
+    ['default', true],
+    ['digest', false],
+  ] as const)('a %s card stands on its own ground: %s', (size, ground) => {
     render(<SecurityStoryCard story={STORY} size={size} />);
-    const checkers = screen.getByRole('group', { name: 'Fact checked by: Ada Lovelace, Security editor, Lin Chen' });
+    expect(screen.getByRole('link').classList.contains('bg-ods-card')).toBe(ground);
+  });
+
+  it.each(['default', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
+    render(<SecurityStoryCard story={STORY} size={size} />);
+    const checkers = screen.getByRole('group', {
+      name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen',
+    });
     expect(within(checkers).getByTitle('Ada Lovelace, Security editor')).toBeInTheDocument();
     expect(within(checkers).getByTitle('Lin Chen')).toBeInTheDocument();
   });
 
+  it('is one height whatever its story says: every run keeps its lines, also one the story does not have', () => {
+    const { rerender } = render(<SecurityStoryCard story={STORY} />);
+    const runs = () =>
+      [screen.getByRole('heading'), ...screen.getAllByRole('paragraph')].map(
+        el => /min-h-\[\dlh\]/.exec(el.className)?.[0],
+      );
+    const full = runs();
+    expect(full).toEqual(['min-h-[4lh]', 'min-h-[3lh]', 'min-h-[2lh]', 'min-h-[3lh]']);
+    rerender(<SecurityStoryCard story={{ ...STORY, subtitle: null, forYou: null, fixLine: null }} />);
+    expect(runs()).toEqual(full);
+  });
+
   it('draws no checkers when the host names none', () => {
     render(<SecurityStoryCard story={{ ...STORY, checkers: undefined }} />);
-    expect(screen.queryByRole('group', { name: /Fact checked by/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /checked by/i })).not.toBeInTheDocument();
   });
 
   it('draws its own skeleton, with no link and no invented words, while loading', () => {
@@ -92,35 +126,180 @@ describe('SecurityStoryDetailPage', () => {
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
   });
 
-  it('states who fact checked it in a byline under the title, and on its timeline', () => {
+  it('hands the command to a host with its own Mingo, with no window, download or trial', () => {
+    const runInMingo = vi.fn();
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={{ runInMingo }} shell={false} />
+      </AgentIdentityProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with Mingo AI' }));
+    expect(runInMingo).toHaveBeenCalledExactlyOnceWith(STORY.script?.command);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Try OpenFrame free')).not.toBeInTheDocument();
+  });
+
+  it('tells the chat beside it which story is open: on a site, and in a host with its own Mingo, not in a preview', () => {
+    const uri = recordHref(SECURITY_STORY_DOCUMENT_TYPE, STORY.id);
+    const statedBy = (page: ReactElement) => {
+      const { unmount } = render(page);
+      const record = currentPageRecord()?.uri ?? null;
+      unmount();
+      return record;
+    };
+    expect(statedBy(<SecurityStoryDetailPage initialData={STORY} host={HOST} />)).toBe(uri);
+    expect(
+      statedBy(<SecurityStoryDetailPage initialData={STORY} host={{ runInMingo: () => {} }} shell={false} />),
+    ).toBe(uri);
+    expect(statedBy(<SecurityStoryDetailPage initialData={STORY} host={HOST} shell={false} />)).toBeNull();
+  });
+
+  it('draws the list page with no <main> of its own inside a host page', () => {
+    const { rerender } = render(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} />);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    rerender(<SecurityStoriesListPage initialData={{ data: [], count: 0 }} shell={false} />);
+    expect(screen.queryByRole('main')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+
+  it('offers a retry when the request failed, and says "not found" only on the server\'s 404', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
+    const { unmount } = render(<SecurityStoryDetailPage slug={STORY.slug} host={HOST} />);
+    const retry = await screen.findByRole('button', { name: 'Try Again' });
+    expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(Response.json(STORY));
+    fireEvent.click(retry);
+    expect(await screen.findByRole('heading', { level: 1, name: STORY.title })).toBeInTheDocument();
+    unmount();
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    render(<SecurityStoryDetailPage slug="gone" host={HOST} />);
+    expect(await screen.findByText('Story not found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
+  });
+
+  it('speaks to an IT person in OpenFrame, and to a business owner on a site', () => {
+    const at = (host: SecurityStoryHostFacts) => (
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={host} />
+      </AgentIdentityProvider>
+    );
+    const { rerender } = render(at({ runInMingo: () => {} }));
+    // One, by any query: the phone's bar, which spans the window over the app's own message box, is a site's.
+    expect(screen.getAllByText('Email these steps')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Fix with Mingo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Technical details/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/acts on a threat at once/)).toHaveLength(1);
+    expect(screen.queryByText(/my IT person|For your IT person|is OpenFrame's assistant/)).not.toBeInTheDocument();
+    rerender(at(HOST));
+    expect(screen.getAllByText('Email these steps to my IT person')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
+  });
+
+  /** The story inside a host: its composer says where a record opens, its navigation opens it. */
+  const inHost = (composeContentUrl: ComposeContentUrl) => {
+    const navigate = vi.fn(() => true);
+    const openExternal = vi.fn();
+    const runtime = {
+      endpoints: {},
+      source: 'site-a',
+      navigation: { mode: 'host', navigate, openExternal },
+      composeContentUrl,
+    } as unknown as ChatRuntime;
+    render(
+      <ChatRuntimeContext.Provider value={runtime}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </ChatRuntimeContext.Provider>,
+    );
+    // The byline and the timeline.
+    const links = screen.getAllByRole('link', { name: 'Ada Lovelace' });
+    expect(links).toHaveLength(2);
+    return { links, navigate, openExternal };
+  };
+
+  it("opens a person's page in place on a host that has it", () => {
+    const { links, navigate, openExternal } = inHost(({ type, identifier }) => ({
+      href: `/${type}s/${identifier}`,
+      targetPlatform: null,
+    }));
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/authors/ada-lovelace');
+      expect(link).not.toHaveAttribute('target');
+      fireEvent.click(link);
+    }
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/authors/ada-lovelace' }));
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it("opens a person's page on its own site, the host's way, from an app that embeds the story", () => {
+    const { links, navigate, openExternal } = inHost(
+      makeEmbedderComposeContentUrl({
+        contentOrigin: 'https://hub.test',
+        routes: { securityStory: slug => `/in-app/stories?slug=${slug}` },
+      }),
+    );
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', 'https://site-a.test/authors/ada-lovelace');
+      expect(link).toHaveAttribute('target', '_blank');
+      // An app shell drops a plain new-tab link, so the click is the host's to open.
+      expect(fireEvent.click(link)).toBe(false);
+    }
+    expect(openExternal).toHaveBeenCalledTimes(2);
+    expect(openExternal).toHaveBeenCalledWith('https://site-a.test/authors/ada-lovelace');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says "Fact checked by" for everyone when the host does not name an editor', () => {
+    const checkers = (STORY.checkers ?? []).map(({ editor: _editor, ...person }) => person);
+    render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers }} host={HOST} />);
+    expect(screen.getByRole('group', { name: /^Fact checked by: Ada Lovelace/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Edited by/)).not.toBeInTheDocument();
+  });
+
+  it('opens the window on a site, whose reader may not have the app', () => {
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </AgentIdentityProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' }));
+    expect(within(screen.getByRole('dialog')).getByText('Try OpenFrame free')).toBeInTheDocument();
+  });
+
+  it('states who edited and who fact checked it in a byline under the title, and on its timeline', () => {
     render(
       <SecurityStoryDetailPage initialData={STORY} host={{ ...HOST, factCheckPolicyHref: '/editorial-guidelines' }} />,
     );
     const byline = screen.getByText(bylineText);
-    expect(byline).toHaveTextContent('Fact checked by Ada Lovelace and Lin Chen · Dec 8, 2026 · How we fact check');
+    expect(byline).toHaveTextContent(
+      'Edited by Ada Lovelace · Fact checked by Lin Chen · Dec 8, 2026 · How we check stories',
+    );
     // Several reviewers: each title is in their face's tooltip, not the line.
     expect(
-      screen.getByRole('group', { name: 'Fact checked by: Ada Lovelace, Security editor, Lin Chen' }),
+      screen.getByRole('group', { name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen' }),
     ).toBeInTheDocument();
     expect(within(byline).getAllByRole('link', { name: 'Ada Lovelace' })[0]).toHaveAttribute(
       'href',
       '/authors/ada-lovelace',
     );
-    expect(within(byline).getByRole('link', { name: 'How we fact check' })).toHaveAttribute(
+    expect(within(byline).getByRole('link', { name: 'How we check stories' })).toHaveAttribute(
       'href',
       '/editorial-guidelines',
     );
     // A name with no page is said, not linked.
     expect(within(byline).queryByRole('link', { name: 'Lin Chen' })).not.toBeInTheDocument();
-    expect(screen.getAllByText('fact checked this story')).toHaveLength(2);
+    expect(screen.getByText('edited this story')).toBeInTheDocument();
+    expect(screen.getByText('fact checked this story')).toBeInTheDocument();
+    // Its page on how stories are checked is also in "How this story was made".
+    expect(screen.getAllByRole('link', { name: 'How we check stories' })).toHaveLength(2);
   });
 
-  it("names a single reviewer's title after their name", () => {
+  it("names a single person's title after their name", () => {
     const [ada] = STORY.checkers ?? [];
     render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers: [ada] }} host={HOST} />);
-    expect(screen.getByText(bylineText)).toHaveTextContent(
-      'Fact checked by Ada Lovelace, Security editor · Dec 8, 2026',
-    );
+    expect(screen.getByText(bylineText)).toHaveTextContent('Edited by Ada Lovelace, Security editor · Dec 8, 2026');
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {

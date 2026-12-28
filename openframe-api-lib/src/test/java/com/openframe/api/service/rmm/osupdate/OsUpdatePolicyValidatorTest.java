@@ -434,6 +434,42 @@ class OsUpdatePolicyValidatorTest {
     }
 
     @Test
+    void validate_moveDevicesAndADeviceOfAnotherPolicy_passes() {
+        // setup
+        OsUpdatePolicy other = policy("Servers", List.of("machine-1"));
+        DeviceOsState deviceOsStateOfTheOtherPolicy = manageableWindowsDeviceOsState("machine-1");
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
+                .otherOsUpdatePolicies(List.of(other))
+                .addedMachineIds(List.of("machine-1"))
+                .addedMachines(List.of(machine("machine-1", DeviceStatus.ONLINE)))
+                .addedDeviceOsStates(List.of(deviceOsStateOfTheOtherPolicy))
+                .moveDevices(true)
+                .build();
+
+        // execution, verifications
+        assertThat(deviceOsStateOfTheOtherPolicy.getOsUpdatePolicyId()).isNotNull();
+        assertThatCode(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validate_moveDevicesAndADeviceWeCannotManage_refused() {
+        // setup
+        OsUpdatePolicyValidationContext osUpdatePolicyValidationContext = validationContext()
+                .addedMachineIds(List.of("machine-1"))
+                .addedMachines(List.of(machine("machine-1", DeviceStatus.ONLINE)))
+                .addedDeviceOsStates(List.of(
+                        deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE)))
+                .moveDevices(true)
+                .build();
+
+        // execution, verifications
+        assertThatThrownBy(() -> osUpdatePolicyValidator.validate(osUpdatePolicyValidationContext))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("machine-1");
+    }
+
+    @Test
     void validate_deviceOfAPolicyThatIsNotStored_refusedAsADeviceAPolicyCannotTake() {
         // setup
         osUpdatePolicyIdByMachineId.put("machine-1", "policy-gone");

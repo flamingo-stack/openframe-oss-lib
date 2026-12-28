@@ -23,6 +23,7 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
@@ -55,6 +56,7 @@ public class OsUpdateDataFetcher {
     private static final String MACHINE_DATA_LOADER = "machineDataLoader";
     private static final String OS_PRODUCT_NAMES_DATA_LOADER = "osUpdateOsProductNamesDataLoader";
     private static final String TENANT_STABILITY_DATA_LOADER = "osUpdateTenantStabilityDataLoader";
+    private static final String USER_DATA_LOADER = "userDataLoader";
 
     private final OsUpdateService osUpdateService;
     private final OsUpdateOnDeviceService osUpdateOnDeviceService;
@@ -138,6 +140,17 @@ public class OsUpdateDataFetcher {
     @DgsData(parentType = "OsUpdate", field = "failedDeviceCount")
     public CompletableFuture<Integer> failedDeviceCount(DgsDataFetchingEnvironment dfe) {
         return loadDeviceCounts(dfe).thenApply(OsUpdateDeviceCounts::getFailedDeviceCount);
+    }
+
+    @DgsData(parentType = "OsUpdate", field = "skippedByUser")
+    public CompletableFuture<UserResponse> skippedByUser(DgsDataFetchingEnvironment dfe) {
+        OsUpdateResponse osUpdateResponse = dfe.getSource();
+        String skippedBy = osUpdateResponse.getSkippedBy();
+        if (skippedBy == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        DataLoader<String, UserResponse> userDataLoader = dfe.getDataLoader(USER_DATA_LOADER);
+        return userDataLoader.load(skippedBy);
     }
 
     @DgsData(parentType = "OsUpdate", field = "osProductNames")

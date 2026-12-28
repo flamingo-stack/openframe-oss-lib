@@ -6,6 +6,7 @@ import com.netflix.graphql.dgs.DgsDataFetchingEnvironment;
 import com.netflix.graphql.dgs.DgsMutation;
 import com.netflix.graphql.dgs.DgsQuery;
 import com.netflix.graphql.dgs.InputArgument;
+import com.openframe.api.dataloader.OrganizationDataLoader;
 import com.openframe.api.dataloader.RoleDataLoader;
 import com.openframe.api.dto.access.CustomersView;
 import com.openframe.api.dto.access.DefaultAccessView;
@@ -21,13 +22,13 @@ import com.openframe.api.security.GrantDecision;
 import com.openframe.api.security.GrantRefusal;
 import com.openframe.api.security.GrantRules;
 import com.openframe.api.service.access.AccessSettingsService;
-import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.MemberAssignment;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.api.service.access.RolesFeature;
 import com.openframe.api.service.access.UserAccessService;
 import com.openframe.api.service.user.UserService;
 import com.openframe.data.document.access.AccessPreset;
+import com.openframe.data.document.organization.Organization;
 import com.openframe.security.access.AccessCheck;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.Permissions;
@@ -42,7 +43,9 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -60,7 +63,6 @@ public class UserAccessDataFetcher {
     private final AccessSettingsService accessSettingsService;
     private final RoleService roleService;
     private final RolesFeature rolesFeature;
-    private final CustomerScopeService customerScopeService;
     private final GrantRules grantRules;
     private final GraphQLAccessMapper mapper;
     private final AccessCheck accessCheck;
@@ -117,12 +119,12 @@ public class UserAccessDataFetcher {
 
     /** The person's customers: for Users and roles View or the person themselves; null otherwise. */
     @DgsData(parentType = "User", field = "customers")
-    public CustomersView userCustomers(DgsDataFetchingEnvironment environment) {
+    public CompletableFuture<CustomersView> userCustomers(DgsDataFetchingEnvironment environment) {
         UserResponse user = environment.getSource();
         if (!seesAccessOf(user)) {
-            return null;
+            return CompletableFuture.completedFuture(null);
         }
-        return customersOf(MemberAssignment.of(user.getAccess(), user.getRoles()).scope());
+        return customersOf(MemberAssignment.of(user.getAccess(), user.getRoles()).scope(), environment);
     }
 
     @DgsData(parentType = "User", field = "canEdit")
@@ -149,9 +151,9 @@ public class UserAccessDataFetcher {
     }
 
     @DgsData(parentType = "Invitation", field = "customers")
-    public CustomersView invitationCustomers(DgsDataFetchingEnvironment environment) {
+    public CompletableFuture<CustomersView> invitationCustomers(DgsDataFetchingEnvironment environment) {
         InvitationResponse invitation = environment.getSource();
-        return customersOf(invitationAssignment(invitation).scope());
+        return customersOf(invitationAssignment(invitation).scope(), environment);
     }
 
     private static MemberAssignment invitationAssignment(InvitationResponse invitation) {
@@ -167,8 +169,20 @@ public class UserAccessDataFetcher {
         return roles.load(assignment.roleId());
     }
 
-    private CustomersView customersOf(CustomerScope scope) {
-        return mapper.toCustomers(scope, customerScopeService.customersOf(scope));
+    /**
+     * The scope's customers by name, read through the page's {@link OrganizationDataLoader}: one read of the
+     * organizations for every customer-scoped row on the page, not one per row.
+     */
+    private CompletableFuture<CustomersView> customersOf(CustomerScope scope, DgsDataFetchingEnvironment environment) {
+        if (scope.all() || scope.organizationIds().isEmpty()) {
+            return CompletableFuture.completedFuture(mapper.toCustomers(scope, List.of()));
+        }
+        DataLoader<String, Organization> organizations = environment.getDataLoader(OrganizationDataLoader.NAME);
+        return organizations.loadMany(List.copyOf(scope.organizationIds()))
+                .thenApply(found -> mapper.toCustomers(scope, found.stream()
+                        .filter(Objects::nonNull)
+                        .sorted(Comparator.comparing(Organization::getName, String.CASE_INSENSITIVE_ORDER))
+                        .toList()));
     }
 
     /**

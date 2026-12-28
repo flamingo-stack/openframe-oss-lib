@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.command;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -30,6 +31,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "command_executions")
 @CompoundIndex(
         name = "tenant_executionId_machineId_unique",
@@ -82,6 +84,9 @@ public class CommandExecution implements TenantScoped {
     private Integer timeoutSeconds;
 
     private String initiatedBy;
+
+    private String parentEventId;
+    private String rootEventId;
 
     private ExecutionStatus status;
     private ExecutionFailureReason failureReason;

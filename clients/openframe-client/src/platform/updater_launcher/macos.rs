@@ -1,13 +1,41 @@
 use anyhow::{anyhow, Context, Result};
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 use tracing::info;
 use uuid::Uuid;
 
 use super::{LaunchedUpdater, UpdaterParams};
 use crate::config::update_config::BOOT_MARKER_WAIT_SECS;
 use crate::platform::directories::get_update_staging_directory;
+use crate::platform::system_service::running_pid;
 use crate::platform::update_scripts::{UPDATER_PLIST_TEMPLATE, UPDATE_SCRIPT_MACOS};
+
+const UPDATER_LABEL: &str = "com.openframe.updater";
+const UPDATER_STOP_POLLS: usize = 100;
+
+/// Stops a running client update; true when there was one.
+pub(crate) async fn stop_updater(_target_exe: &Path) -> Result<bool> {
+    if running_pid(UPDATER_LABEL).await?.is_none() {
+        return Ok(false);
+    }
+    info!("Stopping a running client update");
+    tokio::process::Command::new("launchctl")
+        .args(["remove", UPDATER_LABEL])
+        .output()
+        .await
+        .context("Failed to run launchctl remove")?;
+    for _ in 0..UPDATER_STOP_POLLS {
+        if running_pid(UPDATER_LABEL).await?.is_none() {
+            return Ok(true);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Err(anyhow!(
+        "A client update is running and could not be stopped"
+    ))
+}
 
 /// Launch bash updater script on macOS
 /// Creates a temporary launchd job to ensure the script survives service stop
@@ -47,7 +75,7 @@ pub async fn launch_updater(params: UpdaterParams) -> Result<LaunchedUpdater> {
     // Remove any leftover updater job from a previous failed update
     let _ = Command::new("launchctl")
         .arg("remove")
-        .arg("com.openframe.updater")
+        .arg(UPDATER_LABEL)
         .output();
 
     let plist_content = UPDATER_PLIST_TEMPLATE

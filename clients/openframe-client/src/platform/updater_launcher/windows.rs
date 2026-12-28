@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -14,9 +14,26 @@ use crate::config::update_config::{
 };
 use crate::platform::process_command::tokio_command;
 use crate::platform::update_scripts::UPDATE_SCRIPT_WINDOWS;
+use crate::platform::windows_cleanup::{stop_scripts, StoppedScripts};
 use crate::platform::{get_powershell_path, run_script_from_stdin};
 
 const EARLY_EXIT_OUTPUT_CHARS: usize = 1000;
+
+/// Stops a running client update of `target_exe`; true when there was one.
+pub(crate) async fn stop_updater(target_exe: &Path) -> Result<bool> {
+    let target_exe = target_exe.display().to_string().to_lowercase();
+    match stop_scripts(move |command| {
+        command.contains("-targetexe") && command.contains(&target_exe)
+    })
+    .await
+    {
+        StoppedScripts::None => Ok(false),
+        StoppedScripts::All => Ok(true),
+        StoppedScripts::StillRunning => {
+            bail!("A client update is running and could not be stopped")
+        }
+    }
+}
 
 /// Launch PowerShell updater script on Windows with the already-extracted binary
 /// Uses CREATE_NO_WINDOW flag to run detached from console

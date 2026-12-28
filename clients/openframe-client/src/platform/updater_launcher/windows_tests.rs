@@ -306,3 +306,27 @@ async fn time_the_machine_spends_asleep_does_not_count_towards_the_limit() {
     );
     assert!(waiting.await.is_none());
 }
+
+#[tokio::test]
+async fn a_reinstall_stops_the_updater_of_this_install_only() {
+    let root = tempfile::tempdir().unwrap();
+    let (dir, other) = (root.path().join("files"), root.path().join("other"));
+    let (updater, _release) = launch_updater_blocked_in_stop(&dir).await;
+    let (other_updater, other_release) = launch_updater_blocked_in_stop(&other).await;
+    let target = dir.join("bin").join("openframe-client.exe");
+
+    assert!(stop_updater(&target).await.unwrap());
+    timeout(BOUND, updater.exit_watch.unwrap().exit)
+        .await
+        .expect("the updater is stopped")
+        .unwrap();
+    assert!(!stop_updater(&target).await.unwrap());
+
+    let other_exit = other_updater.exit_watch.unwrap().exit;
+    assert!(!other_exit.is_finished());
+    std::fs::write(other_release, "").unwrap();
+    timeout(BOUND, other_exit)
+        .await
+        .expect("the other updater goes on until it is released")
+        .unwrap();
+}

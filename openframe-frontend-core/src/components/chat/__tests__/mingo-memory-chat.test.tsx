@@ -8,7 +8,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../chat-protocol/apply-chunk-to-messages';
 import { isToolPart, type ChatAppliedRule, type ChatMessage } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { mingoMessagesQuery } from '../../../chat-protocol/mingo-graphql';
@@ -94,7 +95,7 @@ describe('the rules an answer followed', () => {
   });
 
   it('does not request snapshots again when the stream carried them', () => {
-    const load = vi.fn(async () => [RULE]);
+    const load = vi.fn(() => Promise.resolve([RULE]));
     render(
       <ChatHostExtensionsProvider value={{ appliedRules: { load } }}>
         <AppliedRulesNote messageId="m-1" rules={[RULE]} />
@@ -108,7 +109,7 @@ describe('the rules an answer followed', () => {
     const row: HistoricalMessage = {
       id: 'TWVzc2FnZTpt',
       createdAt: '2026-12-10T10:00:00Z',
-      owner: { type: 'ASSISTANT' } as HistoricalMessage['owner'],
+      owner: { type: 'ASSISTANT' },
       parts: [{ type: 'TEXT', text: 'Scheduled for Sunday.' }],
       appliedMingoRules: [RULE_SNAPSHOT, { id: 'broken' }],
     };
@@ -129,7 +130,7 @@ describe('the rules an answer followed', () => {
   });
 
   it('draws a live answer from the host, and opens a rule on a click', async () => {
-    const load = vi.fn(async () => [RULE]);
+    const load = vi.fn(() => Promise.resolve([RULE]));
     const onOpen = vi.fn();
     render(
       <ChatHostExtensionsProvider
@@ -146,7 +147,7 @@ describe('the rules an answer followed', () => {
     expect(onOpen).toHaveBeenCalledWith(RULE);
   });
 
-  it("draws the host's layer as a node, and a short rule from the start of its line", async () => {
+  it("draws the host's layer as a node, and a short rule from the start of its line", () => {
     render(
       <ChatHostExtensionsProvider
         value={{ appliedRules: { onOpen: vi.fn(), scopeLabel: () => <span data-testid="layer">Northwind</span> } }}

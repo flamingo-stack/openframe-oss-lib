@@ -200,7 +200,7 @@ export function useEmptyStateConfig(
     const named = (chips: EmptyStateQuickAction[]): EmptyStateQuickAction[] =>
       chips.map(chip => ({
         ...chip,
-        prompt: nameCommandRecord(chip.prompt, record),
+        ...(chip.playbook ? { playbook: nameCommandRecord(chip.playbook, record) } : {}),
         ...(chip.answers ? { answers: nameAnswerRecords(chip.answers, record) } : {}),
       }));
     return { ...read, quickActions: named(read.quickActions), cards: named(read.cards) };

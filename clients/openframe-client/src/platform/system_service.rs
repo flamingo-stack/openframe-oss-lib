@@ -171,6 +171,14 @@ fn classify_pool_failure(e: PermitPoolError) -> ServiceStartFailure {
 /// Start a Windows service via the Service Control Manager, backing off on transient failures and failing fast otherwise.
 #[cfg(target_os = "windows")]
 pub async fn start_service(service_name: &str) -> Result<()> {
+    start_service_with_args(service_name, &[]).await
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) async fn start_service_with_args(
+    service_name: &str,
+    args: &'static [&'static str],
+) -> Result<()> {
     info!("Starting Windows service via SCM: {}", service_name);
 
     let total_attempts = SERVICE_START_RETRY_DELAYS_SECS.len() + 1;
@@ -181,7 +189,7 @@ pub async fn start_service(service_name: &str) -> Result<()> {
             service_name,
             "start call",
             SERVICE_START_CALL_TIMEOUT_SECS,
-            move || try_start_service_windows(&name),
+            move || try_start_service_windows(&name, args),
         )
         .await
         .unwrap_or_else(|e| Err(classify_pool_failure(e)));
@@ -285,7 +293,10 @@ async fn wait_for_service_running_windows(service_name: &str) -> Option<bool> {
 }
 
 #[cfg(target_os = "windows")]
-fn try_start_service_windows(service_name: &str) -> std::result::Result<(), ServiceStartFailure> {
+fn try_start_service_windows(
+    service_name: &str,
+    args: &[&str],
+) -> std::result::Result<(), ServiceStartFailure> {
     use winapi::shared::winerror::ERROR_SERVICE_ALREADY_RUNNING;
     use windows_service::service::ServiceAccess;
     use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
@@ -299,7 +310,7 @@ fn try_start_service_windows(service_name: &str) -> std::result::Result<(), Serv
         )
         .map_err(|e| ServiceStartFailure::from_scm("open service", &e))?;
 
-    match service.start::<&std::ffi::OsStr>(&[]) {
+    match service.start(args) {
         Ok(()) => Ok(()),
         Err(windows_service::Error::Winapi(e))
             if e.raw_os_error() == Some(ERROR_SERVICE_ALREADY_RUNNING as i32) =>
@@ -549,6 +560,73 @@ fn launchd_job_disabled(print_disabled: &str, label: &str) -> bool {
     })
 }
 
+/// Waits until the service keeps one PID for 3 s: a start can succeed even when the agent stops right after it.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+pub(crate) async fn verify_keeps_running(service_name: &str) -> Result<()> {
+    keeps_running(service_name, || running_pid(service_name)).await
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+async fn keeps_running<F, P>(service_name: &str, mut running_pid: F) -> Result<()>
+where
+    F: FnMut() -> P,
+    P: std::future::Future<Output = Result<Option<u32>>>,
+{
+    // The client may restart itself once, and the system waits 10 s between starts
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let mut last = None;
+    let mut seen = 0;
+    loop {
+        let pid = running_pid().await.unwrap_or_else(|e| {
+            warn!("Failed to check service {}: {:#}", service_name, e);
+            None
+        });
+        seen = if pid.is_some() && pid == last {
+            seen + 1
+        } else {
+            0
+        };
+        if seen == 3 {
+            return Ok(());
+        }
+        last = pid;
+        if tokio::time::Instant::now() >= deadline {
+            anyhow::bail!("The service {service_name} does not stay running");
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
+/// None when the service has no process.
+#[cfg(target_os = "windows")]
+async fn running_pid(service_name: &str) -> Result<Option<u32>> {
+    use windows_service::service::ServiceState;
+    let status = query_service_status_timed(service_name).await??;
+    Ok(status
+        .process_id
+        .filter(|_| status.current_state == ServiceState::Running))
+}
+
+/// None when the job has no process.
+#[cfg(target_os = "macos")]
+pub(crate) async fn running_pid(label: &str) -> Result<Option<u32>> {
+    let output = Command::new("launchctl")
+        .args(["list", label])
+        .output()
+        .await
+        .context("Failed to run launchctl list")?;
+    Ok(launchd_pid(&String::from_utf8_lossy(&output.stdout)))
+}
+
+/// Reads `"PID" = 123;` from `launchctl list <label>`; a stopped job has no such line.
+#[cfg(target_os = "macos")]
+fn launchd_pid(list: &str) -> Option<u32> {
+    list.lines()
+        .find_map(|line| line.trim().strip_prefix("\"PID\" = ")?.strip_suffix(';'))?
+        .parse()
+        .ok()
+}
+
 /// The executable a service is registered to run; None when it cannot be read, and on macOS and Linux.
 pub async fn service_executable(service_name: &str) -> Option<std::path::PathBuf> {
     #[cfg(target_os = "windows")]
@@ -569,6 +647,112 @@ pub async fn service_executable(service_name: &str) -> Option<std::path::PathBuf
         let _ = service_name;
         None
     }
+}
+
+/// Adds `flag value` to, or removes it from, the registration of a service whose program is under `tool_dir`; true when it changed.
+pub fn set_service_arg(
+    service_name: &str,
+    tool_dir: &std::path::Path,
+    flag: &str,
+    value: &str,
+    present: bool,
+) -> Result<bool> {
+    #[cfg(target_os = "windows")]
+    {
+        set_image_path_arg(service_name, tool_dir, flag, value, present)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let plist =
+            std::path::PathBuf::from(format!("/Library/LaunchDaemons/{service_name}.plist"));
+        set_plist_arg(&plist, tool_dir, flag, value, present)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = (service_name, tool_dir, flag, value, present);
+        Ok(false)
+    }
+}
+
+/// Edits `ImagePath` in place, as meshagent writes it; the SCM reads it at the next start.
+#[cfg(target_os = "windows")]
+fn set_image_path_arg(
+    service_name: &str,
+    tool_dir: &std::path::Path,
+    flag: &str,
+    value: &str,
+    present: bool,
+) -> Result<bool> {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE};
+    use winreg::types::{FromRegValue, ToRegValue};
+
+    let key = winreg::RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(
+        format!(r"SYSTEM\CurrentControlSet\Services\{service_name}"),
+        KEY_QUERY_VALUE | KEY_SET_VALUE,
+    )?;
+    let raw = key.get_raw_value("ImagePath")?;
+    let image = String::from_reg_value(&raw)?;
+    let lowercase =
+        |path: &std::path::Path| std::path::PathBuf::from(path.to_string_lossy().to_lowercase());
+    let ours = parse_exe_from_image_path(&image)
+        .is_some_and(|exe| lowercase(&exe).starts_with(lowercase(tool_dir)));
+    let Some(updated) = image_path_with_arg(&image, flag, value, present).filter(|_| ours) else {
+        return Ok(false);
+    };
+    let mut updated = updated.to_reg_value();
+    updated.vtype = raw.vtype;
+    key.set_raw_value("ImagePath", &updated)?;
+    Ok(true)
+}
+
+/// Appends ` flag "value"` when `present` and the flag is missing; removes exactly that pair otherwise.
+#[cfg(any(target_os = "windows", test))]
+fn image_path_with_arg(image: &str, flag: &str, value: &str, present: bool) -> Option<String> {
+    let pair = format!(" {flag} \"{value}\"");
+    match present {
+        true if !image.contains(flag) => Some(format!("{image}{pair}")),
+        false if image.contains(&pair) => Some(image.replace(&pair, "")),
+        _ => None,
+    }
+}
+
+/// `ProgramArguments` takes the change; launchd reads it at the next `load`.
+#[cfg(target_os = "macos")]
+fn set_plist_arg(
+    plist_path: &std::path::Path,
+    tool_dir: &std::path::Path,
+    flag: &str,
+    value: &str,
+    present: bool,
+) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut plist = plist::Value::from_file(plist_path)?;
+    let args = plist
+        .as_dictionary_mut()
+        .and_then(|dict| dict.get_mut("ProgramArguments"))
+        .and_then(plist::Value::as_array_mut)
+        .context("no ProgramArguments")?;
+    if !args
+        .first()
+        .and_then(plist::Value::as_string)
+        .is_some_and(|program| std::path::Path::new(program).starts_with(tool_dir))
+    {
+        return Ok(false);
+    }
+    let at = args.iter().position(|arg| arg.as_string() == Some(flag));
+    match (present, at) {
+        (true, None) => args.extend([flag.into(), value.into()]),
+        (false, Some(i)) if args.get(i + 1).and_then(plist::Value::as_string) == Some(value) => {
+            args.drain(i..=i + 1);
+        }
+        _ => return Ok(false),
+    }
+    let mut xml = Vec::new();
+    plist.to_writer_xml(&mut xml)?;
+    crate::utils::fs::atomic_write(plist_path, xml)?;
+    std::fs::set_permissions(plist_path, std::fs::Permissions::from_mode(0o644))?;
+    Ok(true)
 }
 
 /// True only when the OS reports the service does not exist (Windows); false on macOS and Linux.

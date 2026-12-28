@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { cn } from '../../../utils/cn';
 import { GRID_ACTION_COLUMN_SIZE, GRID_MIN_WIDTH } from './data-table-grid-columns';
+import { ACTIVE_ROW_CELL_FILL_CLASS } from './data-table-row-classes';
 import { alignJustify } from './utils';
 
 /**
@@ -337,7 +338,7 @@ export function gridCellClass(column: GridColumn, section: 'header' | 'body'): s
     'isolate flex h-12 items-center border-b border-ods-border',
     section === 'header'
       ? 'bg-ods-bg transition-colors duration-200'
-      : 'bg-ods-card transition-colors group-hover/gridrow:bg-ods-bg-hover',
+      : cn('bg-ods-card transition-colors group-hover/gridrow:bg-ods-bg-hover', ACTIVE_ROW_CELL_FILL_CLASS),
     // `grow`: at least its own width (the basis is the cell's `width`), and the free width on top of it.
     column.kind === 'filler' ? 'min-w-0 flex-1' : column.grow ? 'flex-auto shrink-0' : 'flex-none',
     column.kind === 'data' &&

@@ -34,4 +34,6 @@ public class MachineDeliveryRollout implements TenantScoped {
     private String cursor;
     private int dispatched;
     private Instant startedAt;
+    private String parentEventId;
+    private String rootEventId;
 }

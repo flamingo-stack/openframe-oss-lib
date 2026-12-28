@@ -72,6 +72,34 @@ export const TicketDetails: Story = {
 };
 
 /**
+ * Values that open something: a page of the app, and a page outside it (`openInNewTab`, with an arrow). Both read at
+ * the size of the plain value beside them; a long one is cut and keeps its arrow.
+ */
+export const Links: Story = {
+  args: {
+    title: 'Ticket Details',
+    rows: [
+      { id: 'number', label: 'Ticket Number', value: { text: '1042' } },
+      {
+        id: 'psa',
+        label: 'PSA Ticket',
+        value: { text: 'halo #48213', href: 'https://psa.example.com/tickets/48213', openInNewTab: true },
+      },
+      {
+        id: 'psa-long',
+        label: 'PSA Ticket',
+        value: {
+          text: 'connectwise-manage #2026-000048213-northwind-dental',
+          href: 'https://psa.example.com/tickets/48213',
+          openInNewTab: true,
+        },
+      },
+      { id: 'device', label: 'Device', value: { text: 'TB-156-SEA', href: '/devices/details?id=1' } },
+    ],
+  },
+};
+
+/**
  * Live state: assigning a user and changing status update the rows in place.
  */
 export const Interactive: Story = {

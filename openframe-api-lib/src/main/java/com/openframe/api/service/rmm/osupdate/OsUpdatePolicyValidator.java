@@ -86,8 +86,16 @@ public class OsUpdatePolicyValidator {
         Collection<String> addedMachineIds = osUpdatePolicyValidationContext.getAddedMachineIds();
         Collection<Machine> addedMachines = osUpdatePolicyValidationContext.getAddedMachines();
         Collection<DeviceOsState> addedDeviceOsStates = osUpdatePolicyValidationContext.getAddedDeviceOsStates();
+        if (osUpdatePolicyValidationContext.isMoveDevices()) {
+            List<String> movableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIdsAmong(
+                    addedMachineIds, addedMachines, addedDeviceOsStates);
+            validateAddedDevices(addedMachineIds, movableMachineIds);
+            return;
+        }
         verifyNoDeviceOfAnotherPolicy(addedDeviceOsStates, otherOsUpdatePolicies);
-        validateAddedDevices(addedMachineIds, addedMachines, addedDeviceOsStates);
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
+                addedMachineIds, addedMachines, addedDeviceOsStates);
+        validateAddedDevices(addedMachineIds, assignableMachineIds);
     }
 
     // A policy is refused when a device would be named by it and by another policy: nobody could say which of
@@ -134,10 +142,7 @@ public class OsUpdatePolicyValidator {
         return organizationIds == null ? List.of() : organizationIds;
     }
 
-    private void validateAddedDevices(Collection<String> addedMachineIds, Collection<Machine> addedMachines,
-                                      Collection<DeviceOsState> addedDeviceOsStates) {
-        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableMachineIdsAmong(
-                addedMachineIds, addedMachines, addedDeviceOsStates);
+    private void validateAddedDevices(Collection<String> addedMachineIds, List<String> assignableMachineIds) {
         List<String> refusedMachineIds = addedMachineIds.stream()
                 .filter(machineId -> !assignableMachineIds.contains(machineId))
                 .toList();

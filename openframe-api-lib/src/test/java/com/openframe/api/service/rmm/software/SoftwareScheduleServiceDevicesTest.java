@@ -8,6 +8,7 @@ import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceCriteria;
+import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedulePackage;
@@ -130,6 +131,31 @@ class SoftwareScheduleServiceDevicesTest {
         verify(assignedRepository).saveAll(rowsCaptor.capture());
         assertThat(rowsCaptor.getValue()).extracting(SoftwareScheduleMachineAssigned::getMachineId)
                 .containsExactly("m2");
+    }
+
+    @Test
+    void addDevices_deviceListSchedule_recordsTheCustomersOfItsDevices() {
+        // review: a device list made by an Admin for customer A's devices must be visible to people scoped to A
+        storedSchedule();
+        devicesManaged("m1", "m2");
+        assigned("m1", "m2");
+        Machine a = managedMachine("m1");
+        a.setOrganizationId("org-a");
+        Machine b = managedMachine("m2");
+        b.setOrganizationId("org-b");
+        java.util.List<Boolean> asSystem = new java.util.ArrayList<>();
+        when(machineRepository.findByTenantIdAndMachineIdIn(org.mockito.ArgumentMatchers.eq(TENANT_ID), any()))
+                .thenAnswer(call -> {
+                    asSystem.add(com.openframe.core.access.SystemJob.isRunning());
+                    return List.of(a, b);
+                });
+
+        service.addDevices(SCHEDULE_ID, List.of("m1", "m2"), ACTOR);
+
+        verify(scheduleRepository).setDeviceListCustomers(TENANT_ID, SCHEDULE_ID, List.of("org-a", "org-b"),
+                ScheduleDeviceSelectionMode.CRITERIA);
+        // the stamp reads every assigned device, also one outside a limited caller's customers
+        assertThat(asSystem).last().isEqualTo(true);
     }
 
     @Test

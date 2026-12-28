@@ -6,9 +6,11 @@ import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
   agentActsLine,
+  SECURITY_STORY_AGENT_SECTION_ID,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
+  SECURITY_STORY_STEPS_SECTION_ID,
 } from '../../../utils/security-story-copy';
 import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
 import { PageSection } from '../../layout/page-section';
@@ -19,10 +21,13 @@ import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { SecurityStoryHeader } from './security-story-header';
-import { StoryHelps } from './security-story-helps';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
-import type { SecurityStoryBackButton, SecurityStoryHostFacts } from './security-story-host-facts';
+import {
+  securityStoryReaderCopy,
+  type SecurityStoryBackButton,
+  type SecurityStoryHostFacts,
+} from './security-story-host-facts';
 import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
 import { SecurityStoryMingoRun } from './security-story-mingo-run';
@@ -56,6 +61,10 @@ export function SecurityStoryBody({
   const railRef = useRef<HTMLDivElement>(null);
   const barVisible = useSecurityStoryPhoneBar({ metaRef, railRef });
   const sources = story.evidence.map(item => ({ item }));
+  const copy = securityStoryReaderCopy(host);
+  // A site's: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the app, and the
+  // chat's message box holds that edge.
+  const phoneBar = host.runInMingo ? null : <SecurityStoryPhoneActionBar story={story} visible={barVisible} />;
 
   return (
     <article className="flex w-full flex-col gap-[var(--spacing-system-xl)]">
@@ -83,7 +92,7 @@ export function SecurityStoryBody({
         <StoryImpact impact={story.impact} disruption={story.fixDisruption} />
       </PageSection>
 
-      <PageSection id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
+      <PageSection id={SECURITY_STORY_STEPS_SECTION_ID} title={SECURITY_STORY_SECTION_TITLES.steps}>
         <StorySteps steps={story.steps} />
       </PageSection>
 
@@ -97,6 +106,7 @@ export function SecurityStoryBody({
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || story.script) && (
         <PageSection
+          id={SECURITY_STORY_AGENT_SECTION_ID}
           title={
             <>
               Or let <AgentNameText agent={MINGO} /> act on it now
@@ -141,18 +151,10 @@ export function SecurityStoryBody({
         </PageSection>
       )}
 
-      {!loading && story.helps.length > 0 && (
-        <PageSection title={SECURITY_STORY_SECTION_TITLES.helps}>
-          <div data-loading-optional>
-            <StoryHelps helps={story.helps} />
-          </div>
-        </PageSection>
-      )}
-
       {!loading && (story.itDetails.length > 0 || story.cveIds.length > 0) && (
-        <PageSection title={SECURITY_STORY_SECTION_TITLES.itDetails}>
+        <PageSection title={copy.itDetailsTitle}>
           <div data-loading-optional>
-            <StoryItDetails story={story} cveBasePath={host.cveBasePath} />
+            <StoryItDetails story={story} cveBasePath={host.cveBasePath} cveHref={host.cveHref} />
           </div>
         </PageSection>
       )}
@@ -160,12 +162,12 @@ export function SecurityStoryBody({
       {!loading && (!!story.checkedBy || story.changes.length > 0) && (
         <PageSection title="How this story was made">
           <div data-loading-optional>
-            <StoryHistory story={story} />
+            <StoryHistory story={story} policyHref={host.factCheckPolicyHref} />
           </div>
         </PageSection>
       )}
 
-      {!loading && <SecurityStoryPhoneActionBar story={story} visible={barVisible} />}
+      {!loading && phoneBar}
 
       {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
       <Fragment key="related-content">{relatedContent}</Fragment>

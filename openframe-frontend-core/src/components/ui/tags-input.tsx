@@ -1,11 +1,12 @@
 'use client';
 
 import { X, Plus } from 'lucide-react';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useId, useState } from 'react';
 import { cn } from '../../utils/cn';
 import { InteractiveSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import { Badge } from './badge';
 import { Button } from './button';
+import { type FieldControlProps, fieldControlProps } from './field';
 import { Input } from './input';
 import { Label } from './label';
 import { useLoadingScope } from './loading-scope';
@@ -14,7 +15,8 @@ import { useLoadingScope } from './loading-scope';
 export const TAGS_INPUT_CLASS = 'space-y-2';
 /** The input and its Add button on one line. */
 export const TAGS_INPUT_ROW_CLASS = 'flex items-center gap-2';
-const TAGS_INPUT_FIELD_CLASS = 'flex-1';
+/** Shrinks in a narrow column, so the Add button stays inside the form. */
+const TAGS_INPUT_FIELD_CLASS = 'min-w-0 flex-1';
 const ADD_LABEL = 'Add';
 
 function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: boolean }) {
@@ -31,7 +33,43 @@ function AddButton({ onClick, disabled }: { onClick?: () => void; disabled: bool
   );
 }
 
-interface TagsInputProps {
+/** The tags under the input, loading and loaded: each is the shared badge, which keeps a known tag's room while it is read. */
+function Tags({
+  value,
+  onRemove,
+  disabled,
+  badgeClassName,
+  loading,
+}: { onRemove?: (tag: string) => void } & Pick<TagsInputProps, 'value' | 'disabled' | 'badgeClassName' | 'loading'>) {
+  if (value.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {value.map(tag => (
+        <Badge
+          key={tag}
+          loading={loading}
+          holdsContent
+          className={cn('flex items-center gap-1 py-1 pl-2 pr-1', badgeClassName)}
+        >
+          {tag}
+          {!disabled && (
+            <Button
+              variant="transparent"
+              size="icon-inline"
+              type="button"
+              onClick={() => onRemove?.(tag)}
+              aria-label={`Remove ${tag} tag`}
+            >
+              <X />
+            </Button>
+          )}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+interface TagsInputProps extends FieldControlProps {
   value: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
@@ -48,7 +86,16 @@ interface TagsInputProps {
 /** A field of tags. ONE switch: while its tags are read (`loading`, or a loading scope) its own loading form. */
 export function TagsInput(props: TagsInputProps) {
   if (useLoadingScope() || props.loading) {
-    return <TagsInputSkeleton label={props.label} maxTags={props.maxTags} className={props.className} />;
+    return (
+      <TagsInputSkeleton
+        value={props.value}
+        disabled={props.disabled}
+        label={props.label}
+        maxTags={props.maxTags}
+        className={props.className}
+        badgeClassName={props.badgeClassName}
+      />
+    );
   }
   return <LoadedTagsInput {...props} />;
 }
@@ -63,8 +110,11 @@ function LoadedTagsInput({
   inputClassName,
   badgeClassName,
   label,
+  ...field
 }: TagsInputProps) {
   const [inputValue, setInputValue] = useState('');
+  const ownId = useId();
+  const inputId = field.id ?? ownId;
 
   const handleAddTag = () => {
     const trimmedValue = inputValue.trim();
@@ -99,10 +149,12 @@ function LoadedTagsInput({
 
   return (
     <div className={cn(TAGS_INPUT_CLASS, className)}>
-      {label && <Label>{label}</Label>}
+      {label && <Label htmlFor={inputId}>{label}</Label>}
 
       <div className={TAGS_INPUT_ROW_CLASS}>
         <Input
+          {...fieldControlProps(field)}
+          id={inputId}
           value={inputValue}
           onChange={e => setInputValue(e.target.value)}
           onKeyPress={handleKeyPress}
@@ -116,26 +168,7 @@ function LoadedTagsInput({
         />
       </div>
 
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {value.map(tag => (
-            <Badge key={tag} className={cn('flex items-center gap-1 py-1 pl-2 pr-1', badgeClassName)}>
-              {tag}
-              {!disabled && (
-                <Button
-                  variant="transparent"
-                  size="icon-inline"
-                  type="button"
-                  onClick={() => handleRemoveTag(tag)}
-                  aria-label={`Remove ${tag} tag`}
-                >
-                  <X />
-                </Button>
-              )}
-            </Badge>
-          ))}
-        </div>
-      )}
+      <Tags value={value} onRemove={handleRemoveTag} disabled={disabled} badgeClassName={badgeClassName} />
 
       {maxTags && (
         <p className="text-ods-text-secondary text-h6">
@@ -148,9 +181,17 @@ function LoadedTagsInput({
 
 /**
  * A `TagsInput` while its tags are read, in the field's own layout: the label and the Add button for real (the button
- * inert), the input's box and the tag count as skeletons. The tags themselves depend on the record and are not drawn.
+ * inert), the input's box and the tag count as skeletons. The tags depend on the record: a host that already knows them
+ * passes them as `value`, and each keeps its own place and width as a skeleton; otherwise none is drawn.
  */
-function TagsInputSkeleton({ label, maxTags, className }: Pick<TagsInputProps, 'label' | 'maxTags' | 'className'>) {
+function TagsInputSkeleton({
+  value = [],
+  disabled,
+  label,
+  maxTags,
+  className,
+  badgeClassName,
+}: Pick<TagsInputProps, 'disabled' | 'label' | 'maxTags' | 'className' | 'badgeClassName'> & { value?: string[] }) {
   return (
     <div className={cn(TAGS_INPUT_CLASS, className)}>
       {label && <Label>{label}</Label>}
@@ -158,6 +199,7 @@ function TagsInputSkeleton({ label, maxTags, className }: Pick<TagsInputProps, '
         <InteractiveSkeleton.Input className={TAGS_INPUT_FIELD_CLASS} />
         <AddButton disabled />
       </div>
+      <Tags value={value} disabled={disabled} badgeClassName={badgeClassName} loading />
       {maxTags ? <TextLineSkeleton type="h6" className="w-16" /> : null}
     </div>
   );

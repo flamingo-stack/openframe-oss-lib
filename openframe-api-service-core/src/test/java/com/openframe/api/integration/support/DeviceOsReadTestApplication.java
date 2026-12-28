@@ -24,6 +24,7 @@ import com.openframe.audit.AuditRecorder;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.TenantIsolationAutoConfiguration;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
@@ -38,6 +39,7 @@ import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.dispatch.DeliveryRefresher;
 import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
@@ -75,6 +77,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         basePackages = "com.openframe.data.repository",
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                 ".*\\.MachineRepository",
+                ".*\\.OrganizationRepository",
                 ".*\\.ScriptScheduleMachineAssignedRepository",
                 ".*\\.ScriptScheduleRepository",
                 ".*\\.SoftwareScheduleMachineAssignedRepository",
@@ -85,6 +88,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
                 ".*\\.MdmDeviceEventRepository",
                 ".*\\.WindowsProfileDeviceStatusRepository",
                 ".*\\.ToolConnectionRepository",
+                ".*\\.OrganizationRepository",
                 ".*\\.osupdate\\..*"
         }))
 @ComponentScan(
@@ -238,5 +242,15 @@ public class DeviceOsReadTestApplication {
     @Bean
     DeliveryTracker deliveryTracker() {
         return Mockito.mock(DeliveryTracker.class);
+    }
+
+    @Bean
+    NatsAudit natsAudit() {
+        return Mockito.mock(NatsAudit.class);
+    }
+
+    @Bean
+    DeliveryRefresher deliveryRefresher() {
+        return Mockito.mock(DeliveryRefresher.class);
     }
 }

@@ -16,6 +16,7 @@ import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.toolagent.IntegratedToolAgentRepository;
 import com.openframe.delivery.spec.DeliveryAudience;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -31,10 +33,12 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,16 +52,22 @@ class ForceToolAgentUpdateServiceTest {
     @Mock private MachineRepository machineRepository;
     @Mock private DeliveryRouter deliveryRouter;
     @Mock private NatsAudit natsAudit;
+    @Mock private ApiServiceAudit apiServiceAudit;
     @Captor private ArgumentCaptor<ToolUpdateDeliverySeed> seedCaptor;
     private ForceToolAgentUpdateService service;
 
     private IntegratedToolAgent toolAgent;
     private ForceToolAgentUpdateRequest request;
 
+    @AfterEach
+    void clearCaller() {
+        SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     void setUp() {
-        service = new ForceToolAgentUpdateService(toolAgentRepository, machineRepository,
-                new DeviceCommandSender(deliveryRouter, natsAudit));
+        service = new ForceToolAgentUpdateService(new MachineScopeGuard(mock(MachineRepository.class)), toolAgentRepository,
+                machineRepository, new DeviceCommandSender(deliveryRouter, natsAudit), apiServiceAudit);
         toolAgent = new IntegratedToolAgent();
         toolAgent.setKey(TOOL_AGENT_KEY);
         toolAgent.setVersion("1.2.3");
@@ -122,6 +132,25 @@ class ForceToolAgentUpdateServiceTest {
     }
 
     @Test
+    void processAll_callerLimitedToSomeCustomers_oneDeliveryPerVisibleMachineAndNoBroadcast() {
+        // setup: the template hands back only the caller's devices
+        ScopedTestCallers.signInScopedTo("org-a");
+        sendsThroughTheRouter();
+        when(toolAgentRepository.findByKey(TOOL_AGENT_KEY)).thenReturn(Optional.of(toolAgent));
+        when(machineRepository.findAll()).thenReturn(List.of(machine(MACHINE_ID)));
+        when(deliveryRouter.dispatch(any())).thenReturn(true);
+
+        // execution
+        ForceToolAgentUpdateResponse response = service.processAll(TOOL_AGENT_KEY);
+
+        // verifications: a broadcast would reach the other customers' devices
+        verify(deliveryRouter).dispatch(seedCaptor.capture());
+        assertThat(seedCaptor.getValue().getAudience()).isEqualTo(DeliveryAudience.MACHINE);
+        assertThat(seedCaptor.getValue().getMachineId()).isEqualTo(MACHINE_ID);
+        assertThat(response.getItems()).extracting(ForceToolAgentUpdateResponseItem::getMachineId).containsExactly(MACHINE_ID);
+    }
+
+    @Test
     void processAll_handOffFails_everyMachineListedFailed() {
         // setup
         sendsThroughTheRouter();
@@ -162,6 +191,8 @@ class ForceToolAgentUpdateServiceTest {
         assertThat(seedCaptor.getValue().getMachineId()).isEqualTo(OTHER_MACHINE_ID);
         assertThat(response.getItems()).extracting(ForceToolAgentUpdateResponseItem::getStatus)
                 .containsExactly(ForceAgentStatus.NOT_SUPPORTED, ForceAgentStatus.PROCESSED);
+        verify(apiServiceAudit).recordToolAgentUpdateNotSupported(MACHINE_ID, toolAgent);
+        verifyNoMoreInteractions(apiServiceAudit);
     }
 
     @Test

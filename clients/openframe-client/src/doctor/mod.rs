@@ -214,7 +214,9 @@ async fn run_checks(
         ),
         Step::Config => {
             let (finding, saved_host) = checks::check_config(
-                &directories.secured_dir().join("initial_config.json"),
+                &directories
+                    .secured_dir()
+                    .join(crate::services::InitialConfigurationService::FILE_NAME),
                 Service::is_installed(),
             );
             host = saved_host;

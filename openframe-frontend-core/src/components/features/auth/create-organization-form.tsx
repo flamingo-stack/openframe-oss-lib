@@ -142,7 +142,7 @@ export function CreateOrganizationForm({
   emailReadOnly = false,
   emailReadOnlyLabel = 'Email',
   title = 'Create Organization',
-  subtitle = 'Start your journey with OpenFrame.',
+  subtitle = 'Set up OpenFrame for your MSP or IT team.',
   domainSuffix,
   domainPlaceholder = 'company-name',
   termsUrl = '#',

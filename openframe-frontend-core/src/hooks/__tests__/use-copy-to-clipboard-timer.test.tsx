@@ -55,9 +55,13 @@ describe('useCopyToClipboard timer', () => {
     expect(writeText).toHaveBeenCalledWith('text');
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'success' }));
     expect(shown()).toBe('copied');
-    act(() => vi.advanceTimersByTime(1999));
+    act(() => {
+      vi.advanceTimersByTime(1999);
+    });
     expect(shown()).toBe('copied');
-    act(() => vi.advanceTimersByTime(1));
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(shown()).toBe('copy');
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -65,11 +69,17 @@ describe('useCopyToClipboard timer', () => {
   it('counts the delay from the last copy', async () => {
     mount();
     await click();
-    act(() => vi.advanceTimersByTime(1500));
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
     await click();
-    act(() => vi.advanceTimersByTime(1500));
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
     expect(shown()).toBe('copied');
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(shown()).toBe('copy');
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -80,7 +90,9 @@ describe('useCopyToClipboard timer', () => {
     expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
-    act(() => vi.advanceTimersByTime(2000));
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
   });
 
   it('schedules no reset for a copy the clipboard answers after the unmount', async () => {
@@ -93,7 +105,7 @@ describe('useCopyToClipboard timer', () => {
     mount();
     await click();
     unmount();
-    await act(async () => land());
+    await act(() => Promise.resolve(land()));
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'success' }));
     expect(vi.getTimerCount()).toBe(0);
   });

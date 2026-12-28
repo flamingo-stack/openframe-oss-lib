@@ -37,7 +37,7 @@ fn install(
     println!("\nStarting installation...\n");
 
     let installed = rt.block_on(Service::install(params));
-    // Not earlier: on a reinstall the old client's uninstall deletes the log and the saved report.
+    // Not earlier: a reinstall can delete the log, and empties the secured folder on Windows.
     report.record();
     match installed {
         Ok(_) => {
@@ -49,7 +49,7 @@ fn install(
         }
         Err(e) => {
             error!("Install failed: {:#}", e);
-            // On a reinstall the uninstall has deleted the log file, so this output is the only trace.
+            // A reinstall may have deleted the log file, so this output can be the only trace.
             // The one-click installer finds the reason by "Installation failed" at the start of the line: don't reword it.
             println!("Installation failed. Check logs for details.\n{:#}", e);
             process::exit(1);

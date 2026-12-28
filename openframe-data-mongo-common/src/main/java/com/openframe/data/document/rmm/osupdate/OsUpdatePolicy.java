@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.osupdate;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +18,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped(field = "organizationIds", many = true)
 @Document(collection = "os_update_policies")
 @CompoundIndex(name = "tenant_created", def = "{'tenantId': 1, 'createdAt': 1}")
 // WARNING: one policy per organization and product type, the rule of OsUpdatePolicyValidator. The index holds it when

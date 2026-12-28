@@ -48,6 +48,30 @@ class AuditActionTest {
     }
 
     @Test
+    void labelOf_installerLinkCreated_saysCreatedNotSent() {
+        // setup
+        String action = "install_link.create";
+
+        // execution
+        String label = AuditAction.labelOf(action);
+
+        // verifications
+        assertThat(label).isEqualTo("Installer link created");
+    }
+
+    @Test
+    void labelOf_installerLinkEmail_readsInstallerLinkEmailed() {
+        // setup
+        String action = "install_link.email.send";
+
+        // execution
+        String label = AuditAction.labelOf(action);
+
+        // verifications
+        assertThat(label).isEqualTo("Installer link emailed");
+    }
+
+    @Test
     void getTargetType_incidentCustomerEmail_changeOfTheIncident() {
         // setup
         AuditAction action = INSIGHT_GROUP_CUSTOMER_EMAIL_SEND;

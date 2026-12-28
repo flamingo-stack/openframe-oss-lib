@@ -30,6 +30,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.SoftwareScheduleTargetResolver;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -257,6 +258,7 @@ public class SoftwareScheduleService {
                         .tenantId(tenantId).softwareScheduleId(scheduleId).machineId(machineId).createdBy(actor).build())
                 .toList();
         saveAssignments(rows);
+        stampDeviceCustomers(tenantId, scheduleId);
         List<String> added = rows.stream().map(SoftwareScheduleMachineAssigned::getMachineId).toList();
         return new ScheduleDeviceChange(added, List.of(), switchedFromCriteria);
     }
@@ -273,6 +275,7 @@ public class SoftwareScheduleService {
         Set<String> assigned = new HashSet<>(assignedMachineIds(tenantId, scheduleId));
         List<String> removed = machineIds.stream().distinct().filter(assigned::contains).toList();
         assignedRepository.deleteByTenantIdAndSoftwareScheduleIdAndMachineIdIn(tenantId, scheduleId, machineIds);
+        stampDeviceCustomers(tenantId, scheduleId);
         return removed;
     }
 
@@ -293,6 +296,28 @@ public class SoftwareScheduleService {
 
     public int deviceCount(String scheduleId) {
         return getMachineIds(scheduleId).size();
+    }
+
+    /**
+     * A device-list schedule belongs to the customers of its devices: without them it reads as "every device" and a
+     * person limited to some customers would not see a schedule made by an Admin for one of their customers. With no
+     * device left the stored customers stay, so the schedule stays visible to whoever could see it.
+     */
+    private void stampDeviceCustomers(String tenantId, String scheduleId) {
+        Set<String> machineIds = new HashSet<>(assignedMachineIds(tenantId, scheduleId));
+        if (machineIds.isEmpty()) {
+            return;
+        }
+        // every assigned device counts, also one the caller cannot see: the stamp is the schedule's, not the caller's view
+        List<String> customers = CallerCustomers.asSystem(() -> machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds)).stream()
+                .map(Machine::getOrganizationId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList();
+        if (!customers.isEmpty()) {
+            scheduleRepository.setDeviceListCustomers(tenantId, scheduleId, customers, ScheduleDeviceSelectionMode.CRITERIA);
+        }
     }
 
     private List<String> assignedMachineIds(String tenantId, String scheduleId) {
@@ -327,6 +352,7 @@ public class SoftwareScheduleService {
                         .tenantId(tenantId).softwareScheduleId(scheduleId).machineId(machineId).createdBy(actor).build())
                 .toList();
         saveAssignments(rows);
+        stampDeviceCustomers(tenantId, scheduleId);
     }
 
     private void saveAssignments(List<SoftwareScheduleMachineAssigned> rows) {

@@ -3,6 +3,7 @@ package com.openframe.management.service;
 import com.openframe.data.document.clientconfiguration.ClientFeatureFlag;
 import com.openframe.data.nats.delivery.ClientFeatureFlagsDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.service.OpenFrameClientConfigurationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ public class ClientFeatureFlagsService {
 
     private final OpenFrameClientConfigurationService clientConfigurationService;
     private final DeliveryRouter deliveryRouter;
+    private final NatsAudit natsAudit;
 
     // runs on every management start: only a change of the flags starts a rollout
     public void process(Map<String, ClientFeatureFlag> flags) {
@@ -40,7 +42,7 @@ public class ClientFeatureFlagsService {
 
     private void rollOut(Map<String, ClientFeatureFlag> flags) {
         ClientFeatureFlagsDeliverySeed everyMachine = ClientFeatureFlagsDeliverySeed.forEveryMachine(flags);
-        boolean carried = deliveryRouter.dispatch(everyMachine);
+        boolean carried = natsAudit.rollOutFeatureFlags(flags, () -> deliveryRouter.dispatch(everyMachine));
         if (carried) {
             log.info("Client feature flags sent to every machine: {}", flags);
         }

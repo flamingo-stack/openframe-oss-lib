@@ -94,9 +94,10 @@ public class ApiKeyAccessReconciler implements RoleChangeListener {
     private boolean isWithin(ApiKey key, Access.WithRole owner) {
         String roleId = key.getAccess().getRoleId();
         String keyRoleId = BuiltInRole.OWNER.getId().equals(roleId) ? BuiltInRole.ADMIN.getId() : roleId;
-        AccessLevels levels = AccessMapper.levelsOf(key.getTenantId(), keyRoleId, storedRoles);
         boolean locked = BuiltInRole.byId(keyRoleId).map(BuiltInRole::isLocked).orElse(false);
         CustomerScope scope = locked ? CustomerScope.allCustomers() : AccessMapper.scopeOf(key.getAccess().getScope());
+        // the key's levels as the resolver gives them: a key limited to some customers holds no Monitoring (decision 2)
+        AccessLevels levels = AccessMapper.withinScope(AccessMapper.levelsOf(key.getTenantId(), keyRoleId, storedRoles), scope);
         return levels.isWithin(owner.levels()) && scope.isWithin(owner.scope());
     }
 

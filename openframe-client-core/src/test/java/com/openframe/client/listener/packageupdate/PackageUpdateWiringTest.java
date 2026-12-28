@@ -1,6 +1,7 @@
 package com.openframe.client.listener.packageupdate;
 
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.PackageAutoUpdatePolicyRepository;
 import com.openframe.data.repository.rmm.PackageUpdateDeviceStateRepository;
@@ -33,6 +34,7 @@ class PackageUpdateWiringTest {
             .withBean(PackageUpdateRequestRepository.class, () -> mock(PackageUpdateRequestRepository.class))
             .withBean(ScriptExecutionRepository.class, () -> mock(ScriptExecutionRepository.class))
             .withBean(PackageCatalogVersions.class, () -> mock(PackageCatalogVersions.class))
+            .withBean(AgentAudit.class, () -> mock(AgentAudit.class))
             .withUserConfiguration(PackageUpdateStatusListener.class, PackageUpdateStatusProcessor.class,
                     PackageUpdateExecutionRecorder.class, PackageUpdateDeliveryFailureListener.class,
                     PackageAutoUpdateRetry.class);

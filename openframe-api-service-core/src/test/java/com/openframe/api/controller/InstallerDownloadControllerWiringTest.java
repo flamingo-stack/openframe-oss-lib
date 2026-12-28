@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import com.openframe.data.service.OrganizationService;
+import com.openframe.api.service.CustomerScopeGuard;
 import com.openframe.api.service.installer.InstallerDownloadService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,7 @@ class InstallerDownloadControllerWiringTest {
             "https://{tenantDomain}/v0/api/assets/download?agent=installer&platform={platform}";
 
     @Mock private InstallerDownloadService installerDownloadService;
+    @Mock private OrganizationService organizationService;
 
     private AnnotationConfigApplicationContext context;
 
@@ -29,6 +32,7 @@ class InstallerDownloadControllerWiringTest {
     void setUp() {
         context = new AnnotationConfigApplicationContext();
         context.registerBean(InstallerDownloadService.class, () -> installerDownloadService);
+        context.registerBean(CustomerScopeGuard.class, () -> new CustomerScopeGuard(organizationService));
     }
 
     @AfterEach

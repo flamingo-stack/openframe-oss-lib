@@ -7,16 +7,24 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -230,6 +238,49 @@ class TicketNoteServiceTest {
 
         assertThat(updated).isSameAs(note);
         assertThat(updated.getContent()).isEqualTo(NEW_TEXT);
+    }
+
+    @Test
+    void updateNote_personLimitedToA_noteOnATicketTheyCannotSee_isNotFoundAndNothingRuns() {
+        signInScopedTo("org-a");
+        existingNote();
+        when(ticketRepository.existsById(TICKET_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.updateNote(admin(AUTHOR_ID), NOTE_ID, NEW_TEXT))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.deleteNote(admin(AUTHOR_ID), NOTE_ID))
+                .isInstanceOf(NotFoundException.class);
+        verify(apiAudit, never()).updateTicketNote(any(), any(), any());
+        verify(apiAudit, never()).deleteTicketNote(any(), any());
+    }
+
+    @Test
+    void requireNote_personLimitedToA_noteOnTheirTicket_isFound() {
+        signInScopedTo("org-a");
+        TicketNote note = existingNote();
+        when(ticketRepository.existsById(TICKET_ID)).thenReturn(true);
+
+        assertThat(service.requireNote(NOTE_ID)).isSameAs(note);
+    }
+
+    @Test
+    void requireNote_callerNotLimited_ticketIsNotLookedUp() {
+        TicketNote note = existingNote();
+
+        assertThat(service.requireNote(NOTE_ID)).isSameAs(note);
+        verify(ticketRepository, never()).existsById(anyString());
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void signInScopedTo(String... organizationIds) {
+        AuthPrincipal principal = AuthPrincipal.builder().id(AUTHOR_ID).roles(java.util.List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
     }
 
     private TicketNote existingNote() {

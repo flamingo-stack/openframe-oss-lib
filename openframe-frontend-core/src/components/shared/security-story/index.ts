@@ -2,6 +2,7 @@
 
 export { SecurityStoryCard, type SecurityStoryCardProps, type SecurityStoryCardSize } from './security-story-card';
 export { SecurityStoryCardList, type SecurityStoryCardListProps } from './security-story-card-list';
+export { SecurityStoryDeck, type SecurityStoryDeckProps } from './security-story-deck';
 export { SecurityStoryGrid, type SecurityStoryGridProps } from './security-story-grid';
 export { SecurityStoriesView, type SecurityStoriesViewProps } from './security-stories-view';
 export { SecurityStoryDetailPage, type SecurityStoryDetailPageProps } from './security-story-detail-page';
@@ -13,11 +14,13 @@ export {
 export { FixWithMingoDialog, FIX_APP_OPEN_WAIT_MS, type FixWithMingoDialogProps } from './fix-with-mingo-dialog';
 export { FixWithMingoButton, type FixWithMingoButtonProps } from './fix-with-mingo-button';
 export { FixWithMingoNote } from './fix-with-mingo-note';
+export { type SecurityStoryFixHost, type SecurityStoryHostFacts } from './security-story-host-facts';
 export { SecurityStoryFacts, type SecurityStoryFact } from './security-story-facts';
 export { SecurityStoryFigureTile, type SecurityStoryFigureTileProps } from './security-story-figure-tile';
 export { SecurityStoryStudyLink } from './security-story-study-link';
 export { securityStorySourcesLine } from './security-story-figures';
 export { SecurityStoryIcon } from './security-story-icon';
+export { SecurityStoryKindTile } from './security-story-kind-tile';
 export { SecurityStoryCover } from './security-story-cover';
 export { SecurityStorySoftwareLogo } from './security-story-software-logo';
 export { SecurityStoryScriptSteps } from './security-story-script';

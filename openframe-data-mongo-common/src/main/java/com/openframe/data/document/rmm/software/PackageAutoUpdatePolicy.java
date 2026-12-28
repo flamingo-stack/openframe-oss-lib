@@ -13,6 +13,15 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
+/**
+ * Keeps one package updated on one device.
+ * <p>
+ * Customer scope (design doc #55): a policy carries no customer, and the policies of a Software span every device of
+ * the tenant, so they are not keyed by a parent the caller has read. {@code SoftwareAutoUpdateService} narrows every
+ * read and change to the devices a limited caller can see; turning auto-update on is reached only through a software
+ * bundle whose devices were checked. The client service's updates are system work. Only the ids of the Software with
+ * a policy are read tenant-wide, for the software list's auto-update flag.
+ */
 @Data
 @Builder
 @NoArgsConstructor

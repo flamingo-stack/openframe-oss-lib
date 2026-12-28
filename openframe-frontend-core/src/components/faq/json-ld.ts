@@ -9,6 +9,7 @@
  * accept overrides so every embedder can supply its own platform branding.
  */
 import type { Faq } from '../../types/faq';
+import { markdownToPlainText } from '../../utils/markdown-to-plain';
 
 export interface FaqSchemaOptions {
   name?: string;
@@ -16,14 +17,15 @@ export interface FaqSchemaOptions {
   url?: string;
 }
 
-const DEFAULT_NAME = 'Frequently Asked Questions';
+/** The FAQ's title: on a page's own block, on the standalone FAQ page and as the FAQPage schema's name. */
+export const FAQ_TITLE = 'Frequently asked questions';
 const DEFAULT_DESCRIPTION = 'Answers to common questions.';
 
 export function baseFaqSchema(opts: FaqSchemaOptions = {}) {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    name: opts.name ?? DEFAULT_NAME,
+    name: opts.name ?? FAQ_TITLE,
     description: opts.description ?? DEFAULT_DESCRIPTION,
     ...(opts.url ? { url: opts.url } : {}),
   } as const;
@@ -37,7 +39,8 @@ export function buildFaqJsonLdFromFaqs(faqs: Faq[], opts: FaqSchemaOptions = {})
       name: faq.question,
       acceptedAnswer: {
         '@type': 'Answer',
-        text: faq.answer,
+        // An answer is markdown; the schema states the text a reader sees.
+        text: markdownToPlainText(faq.answer),
       },
     })),
   } as const;

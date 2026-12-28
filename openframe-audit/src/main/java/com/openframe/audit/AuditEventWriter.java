@@ -24,6 +24,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,10 +55,11 @@ public class AuditEventWriter {
 
     boolean write(List<AuditEntry> entries, AuditContext context, boolean loadTarget) {
         ActorNames names = namesOf(context.actor());
+        TargetReads reads = new TargetReads();
         List<AuditEvent> events = entries.stream()
-                .map(entry -> loadTarget ? withTargetFields(entry) : entry)
-                .map(this::withOrganizationOfDevice)
-                .map(entry -> eventOf(entry, context, names))
+                .map(entry -> loadTarget ? withTargetFields(entry, reads) : entry)
+                .map(entry -> withOrganizationOfDevice(entry, reads))
+                .map(entry -> eventOf(entry, context, names, reads))
                 .toList();
         boolean stored = true;
         for (AuditEvent event : events) {
@@ -103,7 +105,16 @@ public class AuditEventWriter {
         }
     }
 
-    private AuditEntry withTargetFields(AuditEntry entry) {
+    private class TargetReads {
+
+        private final Map<String, Optional<LoadedTarget>> loadedTargets = new HashMap<>();
+
+        private Optional<LoadedTarget> load(AuditTargetType type, String id) {
+            return loadedTargets.computeIfAbsent(type + ":" + id, _ -> targetRepository.load(targets.find(type), id));
+        }
+    }
+
+    private AuditEntry withTargetFields(AuditEntry entry, TargetReads reads) {
         boolean complete = entry.getTargetName() != null && entry.getOrganizationId() != null && entry.getDeviceId() != null;
         if (complete) {
             return entry;
@@ -114,7 +125,7 @@ public class AuditEventWriter {
             return entry;
         }
         try {
-            return targetRepository.load(targets.find(targetType), targetId)
+            return reads.load(targetType, targetId)
                     .map(loaded -> entry.toBuilder()
                             .targetName(firstNonNull(entry.getTargetName(), loaded.name()))
                             .organizationId(firstNonNull(entry.getOrganizationId(), loaded.organizationId()))
@@ -128,13 +139,13 @@ public class AuditEventWriter {
         }
     }
 
-    private AuditEntry withOrganizationOfDevice(AuditEntry entry) {
+    private AuditEntry withOrganizationOfDevice(AuditEntry entry, TargetReads reads) {
         if (entry.getOrganizationId() != null || entry.getDeviceId() == null
                 || entry.targetTypeOrDefault() == AuditTargetType.DEVICE) {
             return entry;
         }
         try {
-            return targetRepository.load(targets.find(AuditTargetType.DEVICE), entry.getDeviceId())
+            return reads.load(AuditTargetType.DEVICE, entry.getDeviceId())
                     .map(LoadedTarget::organizationId)
                     .map(organizationId -> entry.toBuilder().organizationId(organizationId).build())
                     .orElse(entry);
@@ -182,7 +193,7 @@ public class AuditEventWriter {
         return tryFind("device name", () -> machineRepository.findByMachineId(machineId)).map(Machine::deviceName).orElse(null);
     }
 
-    private AuditEvent eventOf(AuditEntry entry, AuditContext context, ActorNames names) {
+    private AuditEvent eventOf(AuditEntry entry, AuditContext context, ActorNames names, TargetReads reads) {
         AuditActor actor = context.actor();
         String tenantId = tenantResolver.tenantFor(actor, entry.getTenantId());
         AuditTargetType targetType = entry.targetTypeOrDefault();
@@ -202,13 +213,14 @@ public class AuditEventWriter {
                 .actorName(names.actor())
                 .onBehalfOfName(names.onBehalfOf())
                 .approverName(names.approver())
-                .organizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION, entryToUse.getOrganizationId()))
-                .deviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId()))
+                .organizationName(customerOrDeviceName(entryToUse, AuditTargetType.ORGANIZATION,
+                        entryToUse.getOrganizationId(), reads))
+                .deviceName(customerOrDeviceName(entryToUse, AuditTargetType.DEVICE, entryToUse.getDeviceId(), reads))
                 .build();
         return auditEventMapper.toEvent(entryToUse, actor, mappingContext);
     }
 
-    private String customerOrDeviceName(AuditEntry entry, AuditTargetType type, String id) {
+    private String customerOrDeviceName(AuditEntry entry, AuditTargetType type, String id, TargetReads reads) {
         if (id == null) {
             return null;
         }
@@ -217,7 +229,7 @@ public class AuditEventWriter {
             return entry.getTargetName();
         }
         try {
-            return targetRepository.load(targets.find(type), id).map(LoadedTarget::name).orElse(null);
+            return reads.load(type, id).map(LoadedTarget::name).orElse(null);
         } catch (RuntimeException e) {
             log.error("Audit {} {} not read, {} is stored without its name", type, id, entry.getAction().getName(), e);
             return null;

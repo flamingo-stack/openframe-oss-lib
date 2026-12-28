@@ -6,6 +6,7 @@ import { scrollElementIntoView } from '../utils/scroll-into-view';
 // Top of file, not the mid-file import block below: this one is used inside
 // the hook at the top of the file, so `no-use-before-define` is right about it.
 import { positiveInt } from '../utils/search-params';
+import { TAG_FILTER_PARAM, tagSlugsFromUrl, tagSlugsToUrl } from '../utils/tag-filter-url';
 
 /**
  * Unified AND Filter Logic
@@ -78,7 +79,7 @@ export function useUnifiedFiltering(config: FilterConfig) {
     const search = searchParams?.get('search') || undefined;
     const categories = searchParams?.get('category')?.split(',').filter(Boolean) || [];
     const subcategories = searchParams?.get('subcategory')?.split(',').filter(Boolean) || [];
-    const tags = searchParams?.get('tags')?.split(',').filter(Boolean) || [];
+    const tags = tagSlugsFromUrl(searchParams?.get(TAG_FILTER_PARAM));
     const filters = searchParams?.getAll('filter') || [];
     const pricing = searchParams?.get('pricing') || undefined;
     const page = positiveInt(searchParams?.get('page'), 1);
@@ -124,7 +125,7 @@ export function useUnifiedFiltering(config: FilterConfig) {
     // Add tag parameters (AND logic - all must match). Unified `?tags=` param
     // (matches blog/case-study/media/publication).
     if (updatedState.tags && updatedState.tags.length > 0 && config.supportedFilters.tags) {
-      params.set('tags', updatedState.tags.join(','));
+      params.set(TAG_FILTER_PARAM, tagSlugsToUrl(updatedState.tags));
     }
 
     // Add filter parameters (AND logic - all must match)

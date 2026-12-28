@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.service.user.UserService;
@@ -42,6 +43,6 @@ public class UserDataLoader implements BatchLoader<String, UserResponse> {
             return userIds.stream()
                     .map(id -> id == null ? null : userMap.get(id))
                     .collect(Collectors.toList());
-        });
+        }, SecurityContextExecutors.commonPool());
     }
 }

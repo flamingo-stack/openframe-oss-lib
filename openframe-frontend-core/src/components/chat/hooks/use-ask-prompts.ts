@@ -78,6 +78,9 @@ export function useAskPrompts({
   return { prompts: landed ? (data?.prompts ?? []) : [], isLoading: !!base && !landed, supported: !!base };
 }
 
+/** What a surface asks; its topic is added by `useAssistantOpen`. */
+type AskRequest = Omit<AssistantOpenRequest, 'topic'>;
+
 /**
  * How an "ask" surface opens the chat and asks it: its own `onOpen`, else the
  * nearest assistant runtime's `open`, else the `ask-ai:open` event of the
@@ -87,12 +90,12 @@ export function useAskPrompts({
 export function useAssistantOpen(
   topic?: string,
   onOpen?: (request: AssistantOpenRequest) => void,
-): (request: { prompt?: string; playbook?: string }) => void {
+): (request: AskRequest) => void {
   const assistant = useAssistantRuntime();
   const runtimeOpen = assistant?.open;
   const source = assistant?.source;
   return useCallback(
-    (request: { prompt?: string; playbook?: string }) => {
+    (request: AskRequest) => {
       const full: AssistantOpenRequest = { ...request, topic };
       if (onOpen) onOpen(full);
       else if (runtimeOpen) runtimeOpen(full);
@@ -207,7 +210,7 @@ export interface UseAskSurfaceResult extends UseAskPromptsResult {
   /** The same runtime with THIS surface's opener: what the surface's launcher reads. */
   scoped: AssistantRuntime | null;
   /** Opens the chat (and asks, with a prompt), carrying the surface's topic. */
-  open: (request: { prompt?: string; playbook?: string }) => void;
+  open: (request: AskRequest) => void;
   /** Reports a question that was asked (the runtime's `onAsk`, with the topic). */
   reportAsk: (prompt: AskPrompt) => void;
 }
