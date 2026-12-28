@@ -63,6 +63,25 @@ class ExternalApiEnforceModeTest {
     }
 
     @Test
+    void aKeyLimitedToSomeCustomers_limitsTheRequestToThem() throws Exception {
+        when(accessResolver.resolveApiKeyWithOwner(TENANT, KEY_ID))
+                .thenReturn(ApiKeys.holding(BuiltInRole.TECHNICIAN, "org-b", "org-a"));
+
+        mockMvc.perform(get(KeyProbeController.CUSTOMERS_PATH).header(X_API_KEY_ID, KEY_ID).header(X_USER_ID, OWNER))
+                .andExpect(status().isOk())
+                .andExpect(content().string("org-a,org-b"));
+    }
+
+    @Test
+    void aKeyWithEveryCustomer_doesNotLimitTheRequest() throws Exception {
+        when(accessResolver.resolveApiKeyWithOwner(TENANT, KEY_ID)).thenReturn(ApiKeys.holding(BuiltInRole.ADMIN));
+
+        mockMvc.perform(get(KeyProbeController.CUSTOMERS_PATH).header(X_API_KEY_ID, KEY_ID).header(X_USER_ID, OWNER))
+                .andExpect(status().isOk())
+                .andExpect(content().string("every customer"));
+    }
+
+    @Test
     void aKeyWithoutTheOwnerHeader_actsAsItsStoredOwner() throws Exception {
         when(accessResolver.resolveApiKeyWithOwner(TENANT, KEY_ID)).thenReturn(ApiKeys.holding(BuiltInRole.ADMIN));
 
