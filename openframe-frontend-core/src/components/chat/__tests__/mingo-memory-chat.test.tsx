@@ -8,14 +8,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ChatAppliedRule, ChatAppliedSessionNote } from '../../../chat-protocol/applied-rules';
 import { createWireState } from '../../../chat-protocol/apply-chunk';
 import { applyChunkToMessages } from '../../../chat-protocol/apply-chunk-to-messages';
-import {
-  isToolPart,
-  type ChatAppliedRule,
-  type ChatAppliedSessionNote,
-  type ChatMessage,
-} from '../../../chat-protocol/chat-message';
+import { isToolPart, type ChatMessage } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { mingoMessagesQuery } from '../../../chat-protocol/mingo-graphql';
 import { AppliedRulesNote } from '../applied-rules-note';

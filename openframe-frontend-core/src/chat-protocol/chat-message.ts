@@ -27,6 +27,7 @@ import type {
   TicketEscalatedData,
   TicketEventData,
 } from '../components/chat/types/message.types';
+import type { ChatAppliedRulesPart } from './applied-rules';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from './playbook';
 import { parsePlaybookInputs, parsePlaybookSteps, playbookPlanId } from './playbook';
@@ -123,35 +124,6 @@ export type ChatApprovalInputValues = { remember: RememberApprovalEdit } | { for
 export type ChatApprovalToolCallInput =
   | { remember: RememberApprovalEdit & { toolExecutionRequestId: string } }
   | { forget: { toolExecutionRequestId: string; entryIds: string[] } };
-
-/** A saved rule (Mingo Memory) an answer followed, as `Message.appliedMingoRules` answers it. */
-export interface ChatAppliedRule {
-  id: string;
-  revisionId: string;
-  text: string;
-  scope: { kind: string; organizations: { id: string; name: string }[] };
-}
-
-export interface ChatAppliedSessionNote {
-  id: string;
-  revisionId: string;
-  text: string;
-}
-
-/**
- * Memory used in an answer. With a stream marker the host can read the snapshots by message ID.
- * The saved row's last content sequence lets the live reducer apply a delayed chunk to the right answer.
- */
-export interface ChatAppliedRulesPart {
-  type: 'data-applied-rules';
-  id: string;
-  data: {
-    messageId: string;
-    lastChunkStreamSeq?: number;
-    rules?: ChatAppliedRule[];
-    sessionNotes?: ChatAppliedSessionNote[];
-  };
-}
 
 export interface ChatAskPart {
   type: 'data-ask';

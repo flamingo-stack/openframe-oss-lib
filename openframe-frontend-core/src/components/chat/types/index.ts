@@ -1,4 +1,5 @@
 export * from './chat.types';
+export * from './message-kind.types';
 export * from './message.types';
 export * from './component.types';
 export * from './network.types';

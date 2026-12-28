@@ -1,7 +1,7 @@
 'use client';
 
 import { type ReactNode, useEffect, useId, useState } from 'react';
-import type { ChatAppliedRule, ChatAppliedRulesPart } from '../../chat-protocol/chat-message';
+import type { ChatAppliedRule, ChatAppliedRulesPart } from '../../chat-protocol/applied-rules';
 import { BrainIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { useChatHostExtensions } from './chat-host-extensions';

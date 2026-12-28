@@ -40,24 +40,32 @@ public class CustomNotificationReadStateRepositoryImpl extends TenantAwareReposi
             return List.of();
         }
         try {
-            BulkWriteResult result = mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, NotificationReadState.class)
-                    .insert(rows)
-                    .execute();
-            return result.wasAcknowledged() ? rows : List.of();
+            return insertUnordered(rows).wasAcknowledged() ? rows : List.of();
         } catch (BulkOperationException ex) {
-            if (!onlyDuplicateKeyErrors(ex)) {
-                throw ex;
-            }
-            Set<Integer> duplicateIndexes = ex.getErrors().stream().map(BulkWriteError::getIndex)
-                    .collect(toUnmodifiableSet());
-            if (ex.getResult().getInsertedCount() + duplicateIndexes.size() != rows.size()) {
-                throw ex;
-            }
-            return IntStream.range(0, rows.size())
-                    .filter(index -> !duplicateIndexes.contains(index))
-                    .mapToObj(rows::get)
-                    .toList();
+            return reconcileDuplicateKeys(rows, ex);
         }
+    }
+
+    private BulkWriteResult insertUnordered(List<NotificationReadState> rows) {
+        return mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, NotificationReadState.class)
+                .insert(rows)
+                .execute();
+    }
+
+    private List<NotificationReadState> reconcileDuplicateKeys(List<NotificationReadState> rows, BulkOperationException ex) {
+        if (!onlyDuplicateKeyErrors(ex)) {
+            throw ex;
+        }
+        Set<Integer> duplicateIndexes = ex.getErrors().stream().map(BulkWriteError::getIndex)
+                .collect(toUnmodifiableSet());
+        int accountedFor = ex.getResult().getInsertedCount() + duplicateIndexes.size();
+        if (accountedFor != rows.size()) {
+            throw ex;
+        }
+        return IntStream.range(0, rows.size())
+                .filter(index -> !duplicateIndexes.contains(index))
+                .mapToObj(rows::get)
+                .toList();
     }
 
     private static boolean onlyDuplicateKeyErrors(BulkOperationException ex) {

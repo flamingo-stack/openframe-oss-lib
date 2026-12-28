@@ -1,11 +1,8 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import type {
-  ChatAppliedRule,
-  ChatAppliedSessionNote,
-  ChatApprovalInputValues,
-} from '../../chat-protocol/chat-message';
+import type { ChatAppliedRule, ChatAppliedSessionNote } from '../../chat-protocol/applied-rules';
+import type { ChatApprovalInputValues } from '../../chat-protocol/chat-message';
 import type { ChatRef } from './chat-ref.types';
 import type { ChatApprovalRuleScope, PendingToolCallData } from './types/message.types';
 

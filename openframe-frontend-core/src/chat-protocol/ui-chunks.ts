@@ -13,6 +13,7 @@
  */
 
 import type { ChatApprovalStatus } from '../components/chat/types/chat.types';
+import type { ChatAppliedRulesPart } from './applied-rules';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import {
   APPROVAL_CANCELLED,
@@ -28,7 +29,6 @@ import {
   type ChatMessageMetadata,
   type ChatRecordCardsPart,
   type ChatSuggestionsPart,
-  type ChatAppliedRulesPart,
   type ChatTicketEscalatedPart,
   type ChatTicketEventPart,
   type ChatToolMetadata,
