@@ -17,6 +17,7 @@ export { MobileNavSheet } from './mobile-nav-sheet';
 export { siteNavHasMobileMenus } from './site-nav-mobile-menus';
 export { MOBILE_NAV_SHEET_ID } from './mobile-nav-sheet-id';
 export type { MobileNavSheetProps } from './mobile-nav-sheet';
+export type { MobileNavAccount } from './mobile-nav-account-group';
 export { SiteFooter } from './site-footer';
 export type { SiteFooterProps } from './site-footer';
 export { defaultRenderSiteNavLink, navLinkLabel } from './site-nav-link';
@@ -52,12 +53,12 @@ export type { NavigationSidebarActionRowProps } from './navigation-sidebar-group
 export { resolveNavigationActive } from './navigation-sidebar-match';
 export type { NavigationActiveState, ResolveNavigationActiveOptions } from './navigation-sidebar-match';
 export { AccountPopover } from './account-popover';
-export type {
-  AccountPopoverDivider,
-  AccountPopoverEntry,
-  AccountPopoverItem,
-  AccountPopoverProps,
-} from './account-popover';
+export type { AccountPopoverProps } from './account-popover';
+export type { AccountPopoverDivider, AccountPopoverEntry, AccountPopoverItem } from './account-menu-items';
+export { AccountMenu } from './account-menu';
+export type { AccountMenuProps } from './account-menu';
+export { AccountAvatarButton } from './account-avatar-button';
+export type { AccountAvatarButtonProps } from './account-avatar-button';
 
 export { AppHeader } from './app-header';
 export type { AppHeaderProps, HeaderLoadingCell } from './app-header';
@@ -145,6 +146,7 @@ export type { TicketAlertsButtonProps } from './ticket-alerts-button';
 export { ThemeToggleButton } from './theme-toggle-button';
 export { ThemeToggleRow } from './theme-toggle-row';
 export type { ThemeSwitchProps } from './use-theme-switch';
+export { useThemeAccountItem } from './use-theme-account-item';
 
 export { TopNavigation } from './top-navigation';
 export type { TopNavigationProps, TopNavigationCenterBreakpoint } from './top-navigation';
