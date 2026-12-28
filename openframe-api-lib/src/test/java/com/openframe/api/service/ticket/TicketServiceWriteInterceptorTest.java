@@ -60,6 +60,7 @@ class TicketServiceWriteInterceptorTest {
     @Mock private TicketEventListener listener;
     @Mock private ApiAudit apiAudit;
     @Mock private TicketRequesters ticketRequesters;
+    @Mock private SignInMark signInMark;
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
     private final AuthPrincipal device =
@@ -73,7 +74,7 @@ class TicketServiceWriteInterceptorTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(listener), apiAudit,
-                ticketRequesters);
+                ticketRequesters, signInMark);
         service.setWriteInterceptor(interceptor);
         Machine machine = new Machine();
         machine.setMachineId(MACHINE_ID);
@@ -103,7 +104,7 @@ class TicketServiceWriteInterceptorTest {
 
     @Test
     void createEscalationTicket_savedInsideTheInterceptorWithTheCaller() {
-        Ticket created = service.createEscalationTicket(device, "Printer", "It is offline");
+        Ticket created = service.createEscalationTicket(device, null, "Printer", "It is offline");
 
         assertThat(interceptor.creators).containsExactly(device);
         assertThat(interceptor.written).containsExactly(created);
