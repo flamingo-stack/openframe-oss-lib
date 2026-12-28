@@ -41,6 +41,8 @@ export {
 export {
   SecurityStoryDetailPage,
   type SecurityStoryDetailPageProps,
+  SecurityStoryFixPage,
+  type SecurityStoryFixPageProps,
   SecurityStoryCvePage,
   type SecurityStoryCvePageProps,
   type SecurityStoryHostFacts,

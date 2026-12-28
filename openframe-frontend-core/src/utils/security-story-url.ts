@@ -3,14 +3,8 @@
  * that reads a story. Its playbook opens in OpenFrame through `aiPlaybookLink`. The shape is `types/security-story`.
  */
 
-import { readPlaybookCommand } from '../chat-protocol/playbook';
-import {
-  SECURITY_STORY_URGENCIES,
-  type SecurityStory,
-  type SecurityStoryScript,
-  type SecurityStoryUrgency,
-} from '../types/security-story';
-import { SECURITY_STORY_AGENT_SECTION_ID, SECURITY_STORY_STEPS_SECTION_ID } from './security-story-copy';
+import { SECURITY_STORY_URGENCIES, type SecurityStory, type SecurityStoryUrgency } from '../types/security-story';
+import { SECURITY_STORY_STEPS_SECTION_ID } from './security-story-copy';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -32,21 +26,34 @@ export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStor
 /** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 
+/** The last part of a story's "How Mingo fixes it" page, on a site that has it: `<story>/fix`. */
+export const SECURITY_STORY_FIX_SEGMENT = 'fix';
+
+/** THE address of a story's "How Mingo fixes it" page, from the address of its page (its query and anchor left out). */
+export function securityStoryFixPageHref(storyHref: string): string {
+  return `${storyHref.split(/[?#]/, 1)[0]}/${SECURITY_STORY_FIX_SEGMENT}`;
+}
+
+/** Whether a story has a "How Mingo fixes it" page: the assistant has steps to run for it, and it was not withdrawn. */
+export function hasSecurityStoryFixPage(
+  story: Pick<SecurityStory, 'script'> & Partial<Pick<SecurityStory, 'withdrawn'>>,
+): boolean {
+  return !story.withdrawn && !!story.script && story.script.steps.length > 0;
+}
+
 /**
  * THE address "See how Mingo fixes it" opens, from the story and the address of its page (`storyHref`, as the host's
- * link rule gives it): the part of that page where the assistant runs the fix, else the steps a person takes. Null for
- * a story with nothing to fix, which offers no such link.
+ * link rule gives it): the story's own "How Mingo fixes it" page on a host that says it has those (`fixPage`), else the
+ * steps on the story's page. Null for a story with nothing to fix, which offers no such link.
  */
 export function securityStoryAgentFixHref(
-  story: Pick<SecurityStory, 'script' | 'steps'>,
+  story: Pick<SecurityStory, 'script' | 'steps'> & Partial<Pick<SecurityStory, 'withdrawn'>>,
   storyHref: string,
+  { fixPage = false }: { fixPage?: boolean } = {},
 ): string | null {
-  const section = story.script
-    ? SECURITY_STORY_AGENT_SECTION_ID
-    : story.steps.length > 0
-      ? SECURITY_STORY_STEPS_SECTION_ID
-      : null;
-  return section && `${storyHref.split('#', 1)[0]}#${section}`;
+  if (story.withdrawn) return null;
+  if (fixPage && hasSecurityStoryFixPage(story)) return securityStoryFixPageHref(storyHref);
+  return story.steps.length > 0 ? `${storyHref.split('#', 1)[0]}#${SECURITY_STORY_STEPS_SECTION_ID}` : null;
 }
 
 /** A CVE id as its record names it (`CVE-2025-53770`): the year, then four or more digits. */
@@ -74,33 +81,6 @@ export function securityStoryCveApiPath(endpoint: string, cveId: string): string
 /** A CVE's entry in the US National Vulnerability Database (NVD), the official record a CVE page links to. */
 export function nvdCveUrl(cveId: string): string {
   return `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`;
-}
-
-/**
- * A story's AI playbook as an agent reads it over MCP: a playbook is an MCP prompt, so the call is the standard
- * `prompts/get`, named by the story's own command (`/opensec <slug>`: the prompt `opensec`, its `input` the story), and
- * what comes back is the prompt's message, the playbook's request with its steps in order. The host names its MCP
- * server's address.
- */
-export function securityStoryMcpCall(args: { script: SecurityStoryScript; mcpUrl: string }): {
-  request: string;
-  playbook: string;
-} {
-  // The one reading of a typed command: its name, and what follows it as typed.
-  const command = readPlaybookCommand(args.script.command.trim());
-  const request = {
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'prompts/get',
-    params: { name: command?.name ?? '', arguments: { input: command?.typed ?? '' } },
-  };
-  const steps = args.script.steps.map((step, index) => `${index + 1}. ${step.text}`);
-  const text = [args.script.prompt, steps.length > 0 ? steps.join('\n') : null].filter(Boolean).join('\n\n');
-  const result = { messages: [{ role: 'user', content: { type: 'text', text } }] };
-  return {
-    request: `// POST ${args.mcpUrl}\n${JSON.stringify(request, null, 2)}`,
-    playbook: `// The playbook comes back as the prompt's message\n${JSON.stringify(result, null, 2)}`,
-  };
 }
 
 /** A CVE's record on cve.org (the CVE Program's own page). */

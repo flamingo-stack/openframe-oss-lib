@@ -14,7 +14,7 @@ const meta = {
   title: 'Navigation/MingoLink',
   component: MingoLink,
   tags: ['autodocs'],
-  args: { href: '#story-agent', children: seeHowAgentFixesLabel },
+  args: { href: '/stories/a/fix', children: seeHowAgentFixesLabel },
   decorators: [
     Story => (
       <AgentIdentityProvider icons={IDENTITIES}>

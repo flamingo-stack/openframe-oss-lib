@@ -26,6 +26,10 @@ export * from './chat-message-row';
 // What the user said, as a bubble: for a surface that draws a user's line outside a thread (the hero's scene).
 export { CHAT_MESSAGE_USER_BUBBLE_CLASS } from './chat-message-layout';
 export * from './chat-turn';
+export * from './demo-chat-window';
+export * from './demo-conversation';
+export * from './demo-person';
+export * from './demo-person-face';
 export { CHAT_MESSAGE_LIST_SKELETON_MESSAGES } from './chat-message-skeleton';
 
 export * from './quick-action-chip';

@@ -1,30 +1,42 @@
 'use client';
 
-import { type HTMLAttributes, type ReactNode, forwardRef } from 'react';
+import { type ElementType, type HTMLAttributes, type ReactNode, forwardRef } from 'react';
 
 import { cn } from '../../utils/cn';
 
 /**
  * `default`: the raised card (a shadow, the card colour). `panel`: a flat ODS card surface,
  * the frame a page section draws around a block of its own (a call-to-action band, the
- * booking fold, a quote tile): small radius, the card fill, no shadow.
+ * booking fold, a quote tile): small radius, the card fill, no shadow. `fact`: a still card that states one thing (who
+ * a story affects, a source, a step): it is no link, so nothing answers a hover. A card that opens a record is
+ * `ContentCardFrame`.
  */
 const CARD_VARIANT_CLASS = {
   default: 'rounded-lg bg-card text-card-foreground shadow-sm',
   panel: 'rounded-md bg-ods-card text-ods-text-primary',
+  fact: 'overflow-hidden rounded-lg bg-ods-card text-ods-text-primary',
 } as const;
 
 export type CardVariant = keyof typeof CARD_VARIANT_CLASS;
 
-const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { variant?: CardVariant }>(
-  ({ className, variant = 'default', ...props }, ref) => (
-    <div
+export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  variant?: CardVariant;
+  /** The card that matters most on its page: its border takes the accent. */
+  accent?: boolean;
+  /** The element: a list's item, an aside beside an article. Default `div`. */
+  as?: ElementType;
+}
+
+const Card = forwardRef<HTMLDivElement, CardProps>(
+  ({ as: Tag = 'div', className, variant = 'default', accent = false, ...props }, ref) => (
+    <Tag
       ref={ref}
       className={cn(
         // `border` with NO color token resolves to `currentColor` — on a dark card
         // with light text that paints a WHITE outline. Every ODS surface borders
         // on `--color-border`; say so.
-        'border border-ods-border',
+        'border',
+        accent ? 'border-ods-accent' : 'border-ods-border',
         CARD_VARIANT_CLASS[variant],
         className,
       )}
