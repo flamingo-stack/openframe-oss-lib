@@ -10,8 +10,10 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.assignment.ItemAssignment;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.repository.assignment.ItemAssignmentRepository;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
@@ -19,6 +21,7 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -26,11 +29,16 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 @Service
 @Slf4j
@@ -45,8 +53,23 @@ public class AssignmentService {
     private final KnowledgeBaseItemRepository knowledgeBaseItemRepository;
     private final ApiAudit apiAudit;
 
+    /**
+     * The item's links per target type; for a caller limited to some customers, without the links whose target is
+     * outside their customers, and without a type left with none.
+     */
     public Map<AssignmentTargetType, Long> countAssignmentsByTargetType(String itemId) {
-        return repository.countByItemIdGroupedByTargetType(itemId);
+        Map<AssignmentTargetType, Long> counts = repository.countByItemIdGroupedByTargetType(itemId);
+        if (CallerCustomers.restriction().isEmpty()) {
+            return counts;
+        }
+        Map<AssignmentTargetType, Long> visible = new EnumMap<>(AssignmentTargetType.class);
+        counts.forEach((targetType, count) -> {
+            long left = count - outsideTargetIds(itemId, targetType).size();
+            if (left > 0) {
+                visible.put(targetType, left);
+            }
+        });
+        return visible;
     }
 
     public CountedGenericQueryResult<ItemAssignment> queryAssignments(
@@ -63,11 +86,16 @@ public class AssignmentService {
 
         int limit = normalizedPagination.getLimit();
         CursorPosition position = KeysetCursor.parseDecoded(normalizedPagination.getCursor());
-        long totalFilteredCount = repository.countAssignments(itemId, targetType, search);
+        Set<String> outside = outsideTargetIds(itemId, targetType);
+        long totalFilteredCount = outside.isEmpty()
+                ? repository.countAssignments(itemId, targetType, search)
+                : repository.countAssignments(itemId, targetType, outside, search);
 
-        List<ItemAssignment> fetched = repository.findAssignmentsWithCursor(
-                itemId, targetType, search, sortField, sortDirection.name(),
-                position, normalizedPagination.isBackward(), limit + 1);
+        List<ItemAssignment> fetched = outside.isEmpty()
+                ? repository.findAssignmentsWithCursor(itemId, targetType, search, sortField, sortDirection.name(),
+                        position, normalizedPagination.isBackward(), limit + 1)
+                : repository.findAssignmentsWithCursor(itemId, targetType, outside, search, sortField,
+                        sortDirection.name(), position, normalizedPagination.isBackward(), limit + 1);
         CursorPage<ItemAssignment> page = CursorPage.assemble(fetched, normalizedPagination);
 
         PageInfo pageInfo = buildPageInfo(page, sortField, sortDirection.name());
@@ -168,7 +196,8 @@ public class AssignmentService {
 
     /**
      * Makes the item's assignments of one target type exactly {@code targetIds}: assigns the missing
-     * ones, unassigns the rest and leaves the ones already there alone.
+     * ones, unassigns the rest and leaves the ones already there alone. A caller limited to some customers
+     * cannot see, and so cannot send, links to a target outside their customers: those are kept.
      */
     @Transactional
     public void replaceAssignments(String itemId, AssignmentItemType itemType,
@@ -177,9 +206,11 @@ public class AssignmentService {
         Set<String> current = repository.findByItemIdAndTargetType(itemId, targetType).stream()
                 .map(ItemAssignment::getTargetId)
                 .collect(Collectors.toSet());
+        Set<String> outside = outsideTargets(targetType, current);
 
         current.stream()
                 .filter(targetId -> !wanted.contains(targetId))
+                .filter(targetId -> !outside.contains(targetId))
                 .forEach(targetId -> unassignItem(itemId, targetType, targetId));
         wanted.stream()
                 .filter(targetId -> !current.contains(targetId))
@@ -200,10 +231,68 @@ public class AssignmentService {
         }
     }
 
+    /** Unlinks every target of one type, except, for a caller limited to some customers, those outside them. */
     @Transactional
     public void unassignAllByType(String itemId, AssignmentTargetType targetType) {
         log.info("Unassigning all {} from item {}", targetType, itemId);
-        repository.findByItemIdAndTargetType(itemId, targetType).forEach(this::unlink);
+        List<ItemAssignment> links = repository.findByItemIdAndTargetType(itemId, targetType);
+        Set<String> outside = outsideTargets(targetType, links.stream().map(ItemAssignment::getTargetId).toList());
+        links.stream()
+                .filter(link -> !outside.contains(link.getTargetId()))
+                .forEach(this::unlink);
+    }
+
+    /** The item's link targets of one type that the caller cannot see; empty for a caller with every customer. */
+    private Set<String> outsideTargetIds(String itemId, AssignmentTargetType targetType) {
+        if (CallerCustomers.restriction().isEmpty()) {
+            return Set.of();
+        }
+        List<String> targetIds = repository.findByItemIdAndTargetType(itemId, targetType).stream()
+                .map(ItemAssignment::getTargetId)
+                .toList();
+        return outsideTargets(targetType, targetIds);
+    }
+
+    /**
+     * Of {@code targetIds}, the ones that exist but that the caller cannot see: a customer not theirs, or a device or
+     * ticket the customer scope hides from them. Articles are tenant-wide, and a target that no longer exists is
+     * nobody's, so neither is ever outside. Empty for a caller with every customer.
+     */
+    private Set<String> outsideTargets(AssignmentTargetType targetType, Collection<String> targetIds) {
+        if (CallerCustomers.restriction().isEmpty() || targetIds.isEmpty()) {
+            return Set.of();
+        }
+        return switch (targetType) {
+            case ORGANIZATION -> existingOutside(() -> organizationIds(targetIds));
+            case DEVICE -> existingOutside(() -> machineIds(targetIds));
+            case TICKET -> existingOutside(() -> ticketIds(targetIds));
+            case KNOWLEDGE_ARTICLE -> Set.of();
+        };
+    }
+
+    /** The ids {@code lookup} finds when read as the system but not when read as the caller. */
+    private static Set<String> existingOutside(Supplier<Set<String>> lookup) {
+        Set<String> outside = new HashSet<>(CallerCustomers.asSystem(lookup));
+        outside.removeAll(lookup.get());
+        return outside;
+    }
+
+    private Set<String> organizationIds(Collection<String> organizationIds) {
+        return organizationRepository.findByOrganizationIdIn(Set.copyOf(organizationIds)).stream()
+                .map(Organization::getOrganizationId)
+                .collect(Collectors.toSet());
+    }
+
+    private Set<String> machineIds(Collection<String> machineIds) {
+        return machineRepository.findByMachineIdIn(machineIds).stream()
+                .map(Machine::getMachineId)
+                .collect(Collectors.toSet());
+    }
+
+    private Set<String> ticketIds(Collection<String> ticketIds) {
+        return StreamSupport.stream(ticketRepository.findAllById(ticketIds).spliterator(), false)
+                .map(Ticket::getId)
+                .collect(Collectors.toSet());
     }
 
     private String resolveDisplayName(AssignmentTargetType type, String targetId) {

@@ -13,6 +13,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.List;
 
 @Document(collection = "notification_read_states")
 @CompoundIndexes({
@@ -72,6 +73,13 @@ public class NotificationReadState implements TenantScoped {
     private Instant createdAt;
 
     private Instant readAt;
+
+    /**
+     * The customers the notification is about, as its audience named them when it was sent; empty or missing for a
+     * notification about no customer, and on rows stored before the field existed. A person limited to some customers
+     * no longer sees a row none of whose customers is still theirs.
+     */
+    private List<String> organizationIds;
 
     private String tenantId;
 

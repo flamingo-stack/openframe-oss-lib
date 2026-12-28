@@ -50,7 +50,7 @@ public class AudienceResolver {
             users.addAll(byRole);
         }
         users.removeAll(declared.excludedUserIds);
-        return Recipients.of(users, declared.machineIds);
+        return Recipients.of(users, declared.machineIds, declared.customers);
     }
 
     /**

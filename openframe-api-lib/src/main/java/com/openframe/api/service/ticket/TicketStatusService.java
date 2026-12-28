@@ -20,6 +20,7 @@ import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -116,7 +117,8 @@ public class TicketStatusService {
         TicketStatusDefinition status = requireStatus(input.getId());
         ensureCustomStatus(status, DELETE);
 
-        long inUseCount = ticketRepository.countByStatusId(status.getId());
+        // Statuses are tenant-wide, so a delete counts and moves every customer's tickets, not only the caller's.
+        long inUseCount = CallerCustomers.asSystem(() -> ticketRepository.countByStatusId(status.getId()));
         if (inUseCount > 0) {
             deleteWithReplacement(status, input.getReplacementStatusId(), inUseCount);
             return inUseCount;
@@ -278,7 +280,7 @@ public class TicketStatusService {
                                        String replacementStatusId,
                                        long inUseCount) {
         if (replacementStatusId == null) {
-            throw new TicketStatusInUseException(status.getId(), inUseCount);
+            throw inUse(status.getId(), inUseCount);
         }
         if (status.getId().equals(replacementStatusId)) {
             throw InvalidTicketStatusReplacementException.sameStatus(status.getId(), replacementStatusId);
@@ -286,13 +288,27 @@ public class TicketStatusService {
         TicketStatusDefinition replacement = requireStatus(replacementStatusId);
         ensureValidReplacement(status, replacement);
 
-        List<Ticket> moved = ticketRepository.findAuditFieldsByStatusId(status.getId());
-        int reassigned = ticketRepository.reassignTicketsToStatus(
-                status.getId(), replacement.getId(), replacement.getKind());
+        List<Ticket> moved = CallerCustomers.asSystem(() -> ticketRepository.findAuditFieldsByStatusId(status.getId()));
+        int reassigned = CallerCustomers.asSystem(() -> ticketRepository.reassignTicketsToStatus(
+                status.getId(), replacement.getId(), replacement.getKind()));
         statusRepository.delete(status);
         apiAudit.recordTicketsMovedToStatus(moved, replacement);
         log.info("Deleted custom status {} with {} tickets reassigned to {}",
                 status.getId(), reassigned, replacement.getId());
+    }
+
+    /**
+     * The in-use refusal, with the number of tickets only when the caller sees all of them: a caller limited to some
+     * customers must not learn how many tickets other customers have.
+     */
+    private TicketStatusInUseException inUse(String statusId, long inUseCount) {
+        if (CallerCustomers.restriction().isEmpty()) {
+            return new TicketStatusInUseException(statusId, inUseCount);
+        }
+        long visibleCount = ticketRepository.countByStatusId(statusId);
+        return visibleCount == inUseCount
+                ? new TicketStatusInUseException(statusId, visibleCount)
+                : new TicketStatusInUseException(statusId);
     }
 
     private TicketStatusDefinition requireStatus(String id) {

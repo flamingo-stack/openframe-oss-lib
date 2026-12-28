@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.notification.NotificationFilter;
 import com.openframe.api.dto.notification.NotificationView;
@@ -70,6 +71,7 @@ public class NotificationService {
                 .search(effectiveSearch)
                 .entityType(filter.entityType())
                 .entityId(filter.entityId())
+                .customers(CallerCustomers.restriction().orElse(null))
                 .build();
         Sort.Direction direction = resolveSortDirection(sort);
 
