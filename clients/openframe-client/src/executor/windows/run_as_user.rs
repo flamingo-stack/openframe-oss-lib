@@ -230,14 +230,14 @@ fn start_in_job(
             None,
             None,
         );
-        // Windows before 10 / Server 2016 refuses the attribute; there the process joins the job right after its start.
+        // Windows before 10 / Server 2016 refuses the attribute; there the process joins the job after its creation, before it runs.
         let (startup_size, start_flag) = match &in_job {
             Ok(()) => (
                 core::mem::size_of::<STARTUPINFOEXW>(),
                 EXTENDED_STARTUPINFO_PRESENT,
             ),
             Err(e) => {
-                tracing::warn!(error = %e, "Cannot start the process inside its job, adding it after the start");
+                tracing::debug!(error = %e, "Cannot create the process inside its job, adding it before it runs");
                 (core::mem::size_of::<STARTUPINFOW>(), CREATE_SUSPENDED)
             }
         };

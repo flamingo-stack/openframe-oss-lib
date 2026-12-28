@@ -22,6 +22,7 @@ fn no_active_session_is_no_user_session() {
 #[test]
 fn a_process_lives_and_dies_with_its_job() {
     const BOUND_MS: u32 = 10_000;
+    const STILL_RUNNING_MS: u32 = 500;
     const UNKNOWN_ATTRIBUTE: u32 = 0x0002_FFFF;
     let mut own = HANDLE::default();
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE, &mut own) }.unwrap();
@@ -34,19 +35,29 @@ fn a_process_lives_and_dies_with_its_job() {
         .unwrap();
     let nul = HANDLE(nul_file.as_raw_handle() as isize);
     unsafe { make_inheritable(nul) }.unwrap();
-    let start = |job: &JobHandle, attribute: u32| {
-        let ping = "ping.exe -n 60 127.0.0.1";
-        start_in_job(&token, job, ping, &env_block, [nul; 3], attribute)
+    let start = |job: &JobHandle, command: &str, attribute: u32| {
+        start_in_job(&token, job, command, &env_block, [nul; 3], attribute)
     };
+    let ping = "ping.exe -n 60 127.0.0.1";
 
     for (case, attribute) in [
         ("inside the job", PROC_THREAD_ATTRIBUTE_JOB_LIST),
         ("attribute refused, as before Windows 10", UNKNOWN_ATTRIBUTE),
     ] {
         let job = JobHandle::empty().unwrap();
-        let process = start(&job, attribute).expect(case);
+        let process = start(&job, "cmd.exe /c exit 7", attribute).expect(case);
+        let mut code = 0;
+        unsafe {
+            WaitForSingleObject(process.hProcess, BOUND_MS);
+            GetExitCodeProcess(process.hProcess, &mut code).unwrap();
+        }
+        assert_eq!(code, 7, "{case}: the process never ran to its end");
+        close(process.hThread);
+        close(process.hProcess);
+
+        let process = start(&job, ping, attribute).expect(case);
         assert_eq!(
-            unsafe { WaitForSingleObject(process.hProcess, 0) },
+            unsafe { WaitForSingleObject(process.hProcess, STILL_RUNNING_MS) },
             WAIT_TIMEOUT,
             "{case}: the process ended by itself"
         );
@@ -75,7 +86,7 @@ fn a_process_lives_and_dies_with_its_job() {
     }
     .unwrap();
     assert!(
-        start(&full, PROC_THREAD_ATTRIBUTE_JOB_LIST).is_err(),
+        start(&full, ping, PROC_THREAD_ATTRIBUTE_JOB_LIST).is_err(),
         "a process the job has no room for was started outside it"
     );
 }
