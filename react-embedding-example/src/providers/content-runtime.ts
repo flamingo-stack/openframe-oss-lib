@@ -1,14 +1,14 @@
 // ONE factory for both lib runtime contexts. Every endpoint comes from EP, so the
 // `/content` base is the single source. Mounted (memoized) in app-providers.tsx.
 import type { ChatRuntime, EndpointsRuntime } from '@flamingo-stack/openframe-frontend-core/contexts'
-import { buildListUrl, makeEmbedderComposeContentUrl } from '@flamingo-stack/openframe-frontend-core/utils'
+import { buildListUrl, makeEmbedderComposeContentUrl, sharedPageHref } from '@flamingo-stack/openframe-frontend-core/utils'
 import { CONTENT_PREFIX } from '../../proxy/content-prefix.mjs'
 import { DOCS_BASE_ROUTE } from '../config/content'
 import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
 
-// The pages THIS embedder serves the hub's content on (see app-routes.tsx): the guide and release detail routes, its
-// own docs viewer, and the roadmap, delivery and FAQ lists. The lib's one embedder composer opens a record of those
-// there (a relative route, soft-navigated) and every other record at the address the hub answers, in a new tab.
+// The pages THIS embedder serves the hub's content on (see app-routes.tsx), named once. The lib's one embedder composer
+// opens a record of those there (a relative route, soft-navigated), `ownPage` does the same for the address of one, and
+// every other record or address opens where the hub answers, in a new tab.
 const CONTENT_ROUTES = {
   onboardingGuide: (slug: string) => `/onboarding-guides/${slug}`,
   release: (slug: string) => `/releases/${slug}`,
@@ -16,6 +16,13 @@ const CONTENT_ROUTES = {
   knowledgeBase: DOCS_BASE_ROUTE,
   roadmap: '/roadmap',
   delivery: '/bug-fixes-and-enhancements',
+  releases: '/releases',
+  onboardingGuides: '/onboarding-guides',
+  securityStories: '/stories',
+  securityCve: (cveId: string) => `/cves/${cveId}`,
+  legalDocument: (docType: string) => `/legal/${docType}`,
+  trustCenter: '/trust-center',
+  downloads: '/download',
   faqs: '/faqs',
 }
 
@@ -79,6 +86,8 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // the OpenFrame app.
       mode: 'host',
       navigate,
+      // An address of a page this app has too (a legal document, the trust center) opens here, whoever wrote it.
+      ownPage: (href) => sharedPageHref(href, CONTENT_ROUTES),
     },
     // OG-placeholder fallback: NO wiring needed. The lib owns the default URL
     // construction now and derives the route's base from `imageProxyUrlPrefix`

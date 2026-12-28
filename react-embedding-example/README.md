@@ -227,14 +227,25 @@ composeContentUrl: makeEmbedderComposeContentUrl({
     knowledgeBase: '/knowledge-base',
     roadmap: '/roadmap',
     delivery: '/delivery',
+    legalDocument: docType => `/legal/${docType}`,
+    trustCenter: '/trust-center',
   },
 }),
+```
+
+The same routes answer for a page named by its **address** (a cited website page, a link written in an answer or a
+document), through `navigation.ownPage`. A page that is the same on every site (`SharedPageRoutes`) opens in the app
+when it is named there, and at its own address when it is not:
+
+```ts
+navigation: { mode: 'host', navigate, ownPage: href => sharedPageHref(href, CONTENT_ROUTES) },
 ```
 
 | Content type | Resolution | Lands at |
 |---|---|---|
 | `onboarding_guide`, `product_release` | a detail route | in-app, by slug |
 | `roadmap_item`, `delivery_item` | a list route | in-app `/<route>?search=<id>` (filtered to that item) |
+| a legal document, the trust center, the roadmap… by address | `ownPage` | in-app, at its `#section` |
 | `podcast`, `webinar`, `blog_post`, `author`, … | the server's address | hub, new tab |
 
 ### 3. Where *doc chips* navigate — `docPlatformTargets` (in `content-runtime.ts`)

@@ -18,6 +18,7 @@ import { buildTicketOpenHref, DEV_SECTION_PARAM_KEYS } from './dev-sections/dev-
 import { sanitizeDocPath } from './doc-path-utils';
 import { faqItemAnchor } from './faq-anchor';
 import { canonicalContentRefType } from './list-url';
+import type { SharedPageRoutes } from './shared-pages';
 
 /** Input to the unified content-href seam. ONE object covers both callers:
  *  page views pass `type` + `identifier` (the slug); chat rows pass `type` +
@@ -68,26 +69,16 @@ export function detailSlugOf(url: string): string | null {
   }
 }
 
-/** The pages an embedder serves the hub's content on: each one it has is named, each one it has not is left out. */
-export interface EmbedderContentRoutes {
-  /** An onboarding guide's detail page, by its slug. */
-  onboardingGuide?: (slug: string) => string;
-  /** A product release's detail page, by its slug. */
-  release?: (slug: string) => string;
-  /** An OpenSec security story's detail page, by its slug (`/stories/:slug`). */
-  securityStory?: (slug: string) => string;
-  /** The docs viewer's base route: a product doc (`markdown`) opens there at its tree path. */
-  knowledgeBase?: string;
-  /** The roadmap list, opened filtered to the item (`?search=<id>`). */
-  roadmap?: string;
-  /** The bug fixes and enhancements list, opened filtered to the item. */
-  delivery?: string;
+/**
+ * The pages an embedder serves the hub's content on: each one it has is named, each one it has not is left out. The
+ * shared pages (`SharedPageRoutes`, named the same for `navigation.ownPage`), and the two whose content is the reader's
+ * or the site's own.
+ */
+export interface EmbedderContentRoutes extends SharedPageRoutes {
   /** The FAQ page, opened at the question's anchor. */
   faqs?: string;
   /** The tickets list, opened with the ticket open (`buildTicketOpenHref`). */
   tickets?: string;
-  /** The trust center page. */
-  trustCenter?: string;
 }
 
 /**
@@ -107,7 +98,7 @@ export function makeEmbedderComposeContentUrl({
 }): ComposeContentUrl {
   const search = (base: string, id: string) => `${base}?${DEV_SECTION_PARAM_KEYS.search}=${encodeURIComponent(id)}`;
   const own = (href: string): ComposedContentUrl => ({ href, targetPlatform: null });
-  const detail: Record<string, ((slug: string) => string) | undefined> = {
+  const detail: Record<string, ((slug: string) => string | null) | undefined> = {
     onboarding_guide: routes.onboardingGuide,
     product_release: routes.release,
     security_advisory: routes.securityStory,
@@ -136,7 +127,8 @@ export function makeEmbedderComposeContentUrl({
     // A record the host has a page for opens there, by its slug: read off the server's address (a chat row), else the
     // one a page view passes as `identifier`.
     const build = Object.prototype.hasOwnProperty.call(detail, type) ? detail[type] : undefined;
-    if (build) return own(build((externalUrl && detailSlugOf(externalUrl)) || slug?.trim() || identifier));
+    const page = build?.((externalUrl && detailSlugOf(externalUrl)) || slug?.trim() || identifier);
+    if (page) return own(page);
     // Every other record opens the address the server answers, on the hub. One with none has no page of its own: the
     // hub, never a guessed path.
     return own(externalUrl || contentOrigin);

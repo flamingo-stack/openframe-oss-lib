@@ -2164,19 +2164,20 @@ function ResolvedRecordChip({ type, id, label }: RecordChipProps) {
 /** A host's chip: the record opens on the host's own page for it. */
 function HostRecordChip({ type, id, label, href }: RecordChipProps & { href: string | null }) {
   const runtime = useRequiredChatRuntime();
-  const hostRoute = !!href && isRelativeHref(href);
-  const destination = href
-    ? {
-        url: href,
-        targetPlatform: null,
-        path: null,
-        hostRoute,
-        isNewTab: navLinkTarget(runtime, href, null, { hostRoute }).isNewTab,
-      }
-    : null;
+  const target = href ? navLinkTarget(runtime, href, null, { hostRoute: isRelativeHref(href) }) : null;
+  const destination =
+    href && target
+      ? {
+          url: target.hostRoute ? target.href : href,
+          targetPlatform: null,
+          path: null,
+          hostRoute: target.hostRoute,
+          isNewTab: target.isNewTab,
+        }
+      : null;
   return (
     <RecordChipBox
-      record={{ type, id, title: label, url: href }}
+      record={{ type, id, title: label, url: destination?.url ?? null }}
       label={label}
       destination={destination}
       runtime={runtime}

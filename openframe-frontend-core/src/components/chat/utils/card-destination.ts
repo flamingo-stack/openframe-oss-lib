@@ -121,10 +121,12 @@ export interface RecordDestination extends CardDestination {
  */
 export function resolveRecordDestination(row: SourceRowInput, runtime: ChatRuntime): RecordDestination {
   const { cta, destination } = destinationOf(row, sourceRowCtxFromRuntime(runtime));
-  const isNewTab = destination.url
-    ? navLinkTarget(runtime, destination.url, destination.targetPlatform, { hostRoute: destination.hostRoute }).isNewTab
-    : false;
-  return { ...destination, isNewTab, cta };
+  if (!destination.url) return { ...destination, isNewTab: false, cta };
+  // The host may have the page itself (`navigation.ownPage`): the record then opens there, as every other link does.
+  const { href, isNewTab, hostRoute } = navLinkTarget(runtime, destination.url, destination.targetPlatform, {
+    hostRoute: destination.hostRoute,
+  });
+  return { ...destination, url: hostRoute ? href : destination.url, hostRoute, isNewTab, cta };
 }
 
 /** What a record's anchor opens: a destination that has a url. */

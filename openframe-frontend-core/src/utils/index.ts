@@ -417,6 +417,7 @@ export * from './form-rescue';
 // Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
 export * from './comment-limits';
 export * from './legal-documents';
+export { sharedPageHref, SHARED_PAGE_PATHS, type SharedPageRoutes } from './shared-pages';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,
 // embed-URL conversion) — single home for all doc-viewer pure helpers across

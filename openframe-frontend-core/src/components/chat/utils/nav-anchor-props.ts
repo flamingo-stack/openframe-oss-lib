@@ -71,6 +71,9 @@ export type NavOpenIn = 'new-tab' | 'same-tab';
 export interface NavLinkTarget {
   href: string;
   isNewTab: boolean;
+  /** `href` is a route of the host's own: named so by the caller, or the host's page for the address
+   *  (`navigation.ownPage`). Whoever follows it uses this `href`, never the one it asked with. */
+  hostRoute: boolean;
 }
 
 /**
@@ -86,6 +89,9 @@ export interface NavLinkTarget {
  * tab in any mode (in embed mode a relative href is otherwise taken as hub-relative), unless the caller asks for a new
  * tab itself (`openIn: 'new-tab'`).
  *
+ * A bare address of a page the host has too (`navigation.ownPage`) is that page: the host's own route, in this tab. Only
+ * a link that names neither its platform nor its tab: one that does ("on flamingo.run", "in a new tab") means that site.
+ *
  * `openIn`: the caller names the tab itself (an admin preview always opens a new one). The embed rule still comes
  * first: an embedded guest never navigates its host page to the hub.
  */
@@ -95,14 +101,16 @@ export function navLinkTarget(
   targetPlatform?: string | null,
   { hostRoute = false, openIn }: { hostRoute?: boolean; openIn?: NavOpenIn } = {},
 ): NavLinkTarget {
-  if (!runtime) return { href, isNewTab: libDecideNewTab({ href, openIn, currentSource: '' }) };
-  if (hostRoute && isRelativeHref(href)) return { href, isNewTab: openIn === 'new-tab' };
+  if (!runtime) return { href, isNewTab: libDecideNewTab({ href, openIn, currentSource: '' }), hostRoute: false };
+  if (hostRoute && isRelativeHref(href)) return { href, isNewTab: openIn === 'new-tab', hostRoute: true };
+  const ownPage = !targetPlatform && !openIn && !isRelativeHref(href) ? runtime.navigation.ownPage?.(href) : null;
+  if (ownPage) return { href: ownPage, isNewTab: false, hostRoute: true };
   const resolved = resolveHrefForRuntime(href, runtime);
   const isNewTab =
     runtime.navigation.mode !== 'embed' && openIn
       ? openIn === 'new-tab'
       : computeIsNewTab(runtime, resolved, targetPlatform ?? null);
-  return { href: resolved, isNewTab };
+  return { href: resolved, isNewTab, hostRoute: false };
 }
 
 /**

@@ -1,0 +1,140 @@
+/**
+ * A link to a page the host has too (`navigation.ownPage`) opens the host's own, whoever wrote the address: an answer, a
+ * document, a cited record, a button. One that names a platform or a tab means that site and is never redirected.
+ */
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
+import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
+import { sharedPageHref } from '../../../../utils/shared-pages';
+import { MarkdownEngine } from '../../../ui/markdown';
+import { useContentCardLink } from '../../entity-cards/use-content-card-link';
+import { NavLinkAnchorViaRuntime, useNavigateViaRuntime } from '../../nav-link-anchor-via-runtime';
+import { resolveRecordDestination } from '../card-destination';
+import { decideNewTab } from '../decide-new-tab';
+import { navLinkTarget } from '../nav-anchor-props';
+
+const TERMS = 'https://www.flamingo.run/payment-terms#refunds';
+const OWN = '/help/legal/payment#refunds';
+const PRICING = 'https://www.flamingo.run/pricing';
+
+const navigate = vi.fn().mockReturnValue(true);
+const openExternal = vi.fn();
+const routes = { legalDocument: (docType: string) => `/help/legal/${docType}`, trustCenter: '/help/trust-center' };
+
+function runtimeWith(navigation: Partial<ChatRuntime['navigation']> = {}): ChatRuntime {
+  return {
+    endpoints: { chatStreamUrl: '/chat' },
+    navigation: {
+      mode: 'host',
+      navigate,
+      openExternal,
+      decideNewTab: ({ href }) => decideNewTab({ href, targetPlatform: null, currentSource: 'openframe' }),
+      ownPage: href => sharedPageHref(href, routes),
+      ...navigation,
+    },
+    composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: 'https://www.flamingo.run', routes }),
+    source: 'openframe',
+  } as ChatRuntime;
+}
+
+const inRuntime = (runtime = runtimeWith()) =>
+  function Wrapper({ children }: { children: ReactNode }) {
+    return <ChatRuntimeContext.Provider value={runtime}>{children}</ChatRuntimeContext.Provider>;
+  };
+
+beforeEach(() => {
+  navigate.mockClear();
+  openExternal.mockClear();
+});
+
+describe('navLinkTarget', () => {
+  it("opens the host's own page, in this tab", () => {
+    expect(navLinkTarget(runtimeWith(), TERMS)).toEqual({ href: OWN, isNewTab: false, hostRoute: true });
+  });
+
+  it('leaves a link that names its platform or its tab, and a page the host has not', () => {
+    const runtime = runtimeWith();
+    expect(navLinkTarget(runtime, TERMS, 'flamingo').href).toBe(TERMS);
+    expect(navLinkTarget(runtime, TERMS, null, { openIn: 'new-tab' })).toMatchObject({ href: TERMS, isNewTab: true });
+    expect(navLinkTarget(runtime, PRICING)).toEqual({ href: PRICING, isNewTab: true, hostRoute: false });
+    expect(navLinkTarget(runtimeWith({ ownPage: undefined }), TERMS).href).toBe(TERMS);
+  });
+});
+
+describe.each(['host', 'embed'] as const)('a click in %s mode', mode => {
+  const runtime = () => runtimeWith({ mode, defaultContentOrigin: 'https://www.flamingo.run' });
+
+  it("an anchor holds the host's address and follows it", () => {
+    render(<NavLinkAnchorViaRuntime href={TERMS}>Payment Terms</NavLinkAnchorViaRuntime>, {
+      wrapper: inRuntime(runtime()),
+    });
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', OWN);
+    expect(link).not.toHaveAttribute('target');
+    fireEvent.click(link);
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: OWN }));
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('a button follows it too, never the address it was given', () => {
+    const { result } = renderHook(() => useNavigateViaRuntime(), { wrapper: inRuntime(runtime()) });
+    result.current({ href: TERMS });
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: OWN }));
+    result.current({ href: PRICING });
+    expect(openExternal).toHaveBeenCalledWith(PRICING);
+  });
+});
+
+describe('a cited record', () => {
+  const page = (externalUrl: string) =>
+    resolveRecordDestination({ documentType: 'site_page', id: 'p', title: 'Page', externalUrl }, runtimeWith());
+
+  it("opens the host's own page of a website page", () => {
+    expect(page(TERMS)).toMatchObject({ url: OWN, isNewTab: false, hostRoute: true });
+    expect(page('https://www.flamingo.run/trust-center')).toMatchObject({ url: '/help/trust-center', isNewTab: false });
+  });
+
+  it('opens the website for a page the host has not', () => {
+    expect(page(PRICING)).toMatchObject({ url: PRICING, isNewTab: true, hostRoute: false });
+  });
+
+  it("a content card's address and click agree", () => {
+    const { result } = renderHook(
+      () => useContentCardLink({ type: 'site_page', slug: 'payment-terms', basePath: '/pages', url: TERMS }),
+      { wrapper: inRuntime() },
+    );
+    expect(result.current).toMatchObject({ href: OWN, target: undefined });
+  });
+});
+
+describe('a link in a document', () => {
+  const TEXT = `Read the [Trust Center](https://www.flamingo.run/trust-center), our [pricing](${PRICING}) and [NIST](https://www.nist.gov/).`;
+
+  it("opens the host's own page here, and every other site in a new tab as before", () => {
+    render(<MarkdownEngine content={TEXT} />, { wrapper: inRuntime() });
+    const own = screen.getByRole('link', { name: 'Trust Center' });
+    expect(own).toHaveAttribute('href', '/help/trust-center');
+    expect(own).not.toHaveAttribute('target');
+    fireEvent.click(own);
+    expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/help/trust-center' }));
+    for (const [name, href] of [
+      ['pricing', PRICING],
+      ['NIST', 'https://www.nist.gov/'],
+    ]) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    }
+  });
+
+  it('is a plain link where no runtime is mounted', () => {
+    render(<MarkdownEngine content={TEXT} />);
+    expect(screen.getByRole('link', { name: 'Trust Center' })).toHaveAttribute(
+      'href',
+      'https://www.flamingo.run/trust-center',
+    );
+  });
+});

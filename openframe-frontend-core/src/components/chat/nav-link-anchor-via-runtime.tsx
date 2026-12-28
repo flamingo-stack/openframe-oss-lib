@@ -94,13 +94,21 @@ export function useNavLinkViaRuntime({
 }: NavLinkViaRuntimeInput): NavLinkViaRuntimeProps | null {
   const runtime = useRequiredChatRuntime();
   const panel = useChatPanel();
-  const { href: resolvedHref, isNewTab } = useNavLinkTarget(href ?? '', targetPlatform, openIn);
+  const { href: resolvedHref, isNewTab, hostRoute } = useNavLinkTarget(href ?? '', targetPlatform, openIn);
   if (href == null) return null;
 
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     onClickProp?.(e);
     if (e.defaultPrevented) return;
-    const handled = executeNavigation({ event: e, runtime, href: resolvedHref, path, targetPlatform, openIn });
+    const handled = executeNavigation({
+      event: e,
+      runtime,
+      href: resolvedHref,
+      path,
+      targetPlatform,
+      hostRoute,
+      openIn,
+    });
     if (handled && !isNewTab && panel?.closeChat) panel.closeChat();
   };
   return { href: resolvedHref, ...newTabAnchorAttrs(isNewTab, resolvedHref, targetPlatform), onClick };

@@ -114,15 +114,18 @@ function anchorOpensIt(
 /** Core: make the new-tab decision (when a runtime is present) and execute. */
 function runNavigation(
   runtime: ChatRuntime | null | undefined,
-  href: string,
+  address: string,
   path: string | null | undefined,
   targetPlatform: string | null | undefined,
   hostRoute?: boolean,
   openIn?: NavOpenIn,
 ): void {
   // THE navigation decision (no runtime → same tab).
-  const { isNewTab } = navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn });
-  if (isNewTab) {
+  const decided = navLinkTarget(runtime, address, targetPlatform, { hostRoute, openIn });
+  // The host's own page for the address is what is followed; any other link as it was given (in embed mode the opener
+  // makes it absolute itself).
+  const href = decided.hostRoute ? decided.href : address;
+  if (decided.isNewTab) {
     executeNewTabNavigation({ runtime, href, targetPlatform });
     return;
   }

@@ -16,17 +16,16 @@ import { executeNavigation } from '../utils/execute-navigation';
 import { type EntityCardLinkProps, useEntityCardLink } from './use-entity-card-link';
 
 export interface ContentCardLinkProps extends EntityCardLinkProps {
-  href: string;
   onClick: (e: MouseEvent<HTMLAnchorElement>) => void;
 }
 
 export function useContentCardLink(args: Parameters<typeof resolveContentHref>[1]): ContentCardLinkProps {
   const runtime = useChatRuntime();
   const cta = resolveContentHref(runtime?.composeContentUrl, args);
-  const { target, rel } = useEntityCardLink({ href: cta.href, targetPlatform: cta.targetPlatform });
+  const link = useEntityCardLink({ href: cta.href, targetPlatform: cta.targetPlatform });
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!e.defaultPrevented)
       executeNavigation({ event: e, runtime, href: cta.href, targetPlatform: cta.targetPlatform });
   };
-  return { href: cta.href, target, rel, onClick };
+  return { ...link, onClick };
 }
