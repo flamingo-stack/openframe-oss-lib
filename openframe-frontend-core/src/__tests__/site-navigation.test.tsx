@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { MobileNavSheet } from '../components/navigation/mobile-nav-sheet';
 import { MOBILE_NAV_SHEET_ID } from '../components/navigation/mobile-nav-sheet-id';
@@ -74,11 +74,21 @@ describe('SiteHeader', () => {
     expect(screen.getByText('9+')).toBeInTheDocument();
     unmount();
 
-    render(
-      <SiteHeader nav={adminNav} pathname="/admin" logo={<span>Logo</span>} cta={<button type="button">x</button>} />,
-    );
+    render(<SiteHeader nav={adminNav} pathname="/admin" logo={<span>Logo</span>} />);
     expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'x' })).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('draws the cta a host passes on a site that states none, as the mobile sheet does', () => {
+    render(
+      <SiteHeader
+        nav={{ ...siteNav, primaryCta: 'none' }}
+        pathname="/"
+        logo={<span>Logo</span>}
+        cta={<button type="button">Sign up free</button>}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Sign up free' })).toBeInTheDocument();
   });
 
   it('shows the Mingo launcher before the host cells and the burger only when asked', () => {
@@ -95,12 +105,13 @@ describe('SiteHeader', () => {
         mobile={{ isOpen: true, onToggle: onToggleMenu }}
       />,
     );
-    // The launcher sits in the right cluster, before the host's trailing cells,
+    // The launcher sits in the right cluster, before the host's trailing cells and the menu button,
     // and dispatches the open event itself.
     const buttons = screen.getAllByRole('button');
     const launcher = screen.getByRole('button', { name: 'Mingo' });
-    expect(buttons[buttons.length - 1]).toHaveTextContent('Tickets');
-    expect(buttons[buttons.length - 2]).toBe(launcher);
+    expect(buttons[buttons.length - 1]).toBe(screen.getByRole('button', { name: 'Close menu' }));
+    expect(buttons[buttons.length - 2]).toHaveTextContent('Tickets');
+    expect(buttons[buttons.length - 3]).toBe(launcher);
     fireEvent.click(launcher);
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect((onOpen.mock.calls[0][0] as CustomEvent).detail).toEqual({ source: 'flamingo' });
@@ -116,21 +127,29 @@ describe('SiteHeader', () => {
     expect(screen.queryByRole('button', { name: 'Mingo AI' })).toBeNull();
     expect(screen.queryByRole('button', { name: /menu/ })).toBeNull();
   });
+
+  it('keeps the menu button last in the bar, after the actions and the trailing cells', () => {
+    render(
+      <SiteHeader
+        nav={{ ...siteNav, menus: [] }}
+        pathname="/"
+        logo={<span>Logo</span>}
+        leading={<button type="button">Admin</button>}
+        actions={<button type="button">Sign up free</button>}
+        sideActions={<button type="button">Tickets</button>}
+        mobile={{ isOpen: false, onToggle: vi.fn() }}
+      />,
+    );
+    const names = screen.getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent);
+    expect(names).toEqual(['Admin', 'Sign up free', 'Tickets', 'Open menu']);
+    expect(screen.getByRole('button', { name: 'Open menu' })).not.toHaveAttribute('aria-controls');
+  });
 });
 
 describe('MobileNavSheet', () => {
   const renderSheet = (overrides: Partial<Parameters<typeof MobileNavSheet>[0]> = {}) => {
     const onClose = vi.fn();
-    render(
-      <MobileNavSheet
-        nav={siteNav}
-        isOpen
-        onClose={onClose}
-        pathname="/openframe"
-        logo={<span>Logo</span>}
-        {...overrides}
-      />,
-    );
+    render(<MobileNavSheet nav={siteNav} isOpen onClose={onClose} logo={<span>Logo</span>} {...overrides} />);
     return onClose;
   };
 
@@ -139,23 +158,40 @@ describe('MobileNavSheet', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('is a modal dialog whose current group starts open', () => {
+  it('is a modal dialog with every link in view, in named groups after the plain links', () => {
     renderSheet();
-    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
-    expect(screen.getByRole('dialog')).toHaveAttribute('id', MOBILE_NAV_SHEET_ID);
-    expect(screen.getByRole('button', { name: 'Product' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Customers' })).toHaveAttribute('aria-expanded', 'false');
-    // Every column's links, then the side links.
-    expect(screen.getByRole('link', { name: /Mingo/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Trust Center/ })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('id', MOBILE_NAV_SHEET_ID);
+    // Nothing folds: the close button is the only button.
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    // A column's own title names its group; side links with no title take their menu's label.
+    expect(screen.getAllByRole('group').map(group => within(group).getByRole('heading').textContent)).toEqual([
+      'Meet the AI',
+      'What you can do',
+      'Product',
+      'Stories from teams like yours',
+      'Learn',
+      'Company',
+    ]);
+    expect(
+      within(screen.getByRole('group', { name: 'Meet the AI' })).getByRole('link', { name: /Mingo/ }),
+    ).toBeVisible();
+    // Pricing is a menu that is a link itself: over the groups, in none of them.
+    const links = within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link');
+    expect(links[0]).toHaveTextContent('Pricing');
   });
 
-  it('expands a group in place, and a menu with only href is a link row', () => {
+  it('shows the main button a host gives a site that states none', () => {
+    renderSheet({ nav: { ...siteNav, primaryCta: 'none' }, cta: <button type="button">Sign up free</button> });
+    expect(screen.getByRole('button', { name: 'Sign up free' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Start free trial' })).toBeNull();
+  });
+
+  it('closes on a choice', () => {
     const onClose = renderSheet();
-    fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
-    expect(screen.getByRole('link', { name: /All 21 customer stories/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: 'Pricing' }));
-    expect(onClose).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('link', { name: /All 21 customer stories/ }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('pins the CTA and Sign in, and closes on Escape and on the close button', () => {
@@ -178,18 +214,82 @@ describe('MobileNavSheet', () => {
     window.removeEventListener('ask-ai:open', onOpen);
   });
 
-  it('appends the host groups', () => {
-    renderSheet({
-      extraMenus: [
-        {
-          id: 'admin',
-          label: 'Admin',
-          columns: [{ id: 'admin', links: [{ id: 'jobs', label: 'Jobs', href: '/admin/jobs' }] }],
-        },
+  describe('signed in', () => {
+    const onSignOut = vi.fn();
+    const account = {
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      items: [
+        { id: 'profile', label: 'Profile', href: '/profile' },
+        { id: 'faq', label: 'Questions', href: '/faqs' },
+        { type: 'divider' as const, id: 'end' },
+        { id: 'sign-out', label: 'Sign out', onSelect: onSignOut },
       ],
+    };
+
+    it('lists the account last, and a link it holds only once', () => {
+      renderSheet({ account });
+      const groups = screen.getAllByRole('group');
+      const group = screen.getByRole('group', { name: 'Account' });
+      expect(groups[groups.length - 1]).toBe(group);
+      expect(group).toHaveTextContent('ada@example.com');
+      expect(within(group).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+      expect(screen.getAllByRole('link').filter(link => link.getAttribute('href') === '/faqs')).toHaveLength(1);
+      expect(within(group).getByRole('link', { name: 'Questions' })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Admin' }));
-    expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/admin/jobs');
+
+    it("keeps the person's row while who it is is being read, with the places ready to use", () => {
+      renderSheet({ account: { items: account.items, loading: true } });
+      const group = screen.getByRole('group', { name: 'Account' });
+      expect(group).toContainHTML('aria-busy="true"');
+      expect(group).not.toHaveTextContent('ada@example.com');
+      expect(within(group).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+    });
+
+    it('lists the places without a person when the host could not read who it is', () => {
+      renderSheet({ account: { items: account.items } });
+      const group = screen.getByRole('group', { name: 'Account' });
+      expect(within(group).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+      expect(group).not.toHaveTextContent('?');
+    });
+
+    it('honours what an entry says of itself: disabled, a count, danger', () => {
+      renderSheet({
+        account: {
+          ...account,
+          items: [
+            { id: 'billing', label: 'Billing', href: '/billing', disabled: true },
+            { id: 'support', label: 'Support', href: '/support', icon: <svg />, count: 3 },
+            { id: 'leave', label: 'Leave', onSelect: onSignOut, tone: 'danger' },
+          ],
+        },
+      });
+      const group = within(screen.getByRole('group', { name: 'Account' }));
+      expect(group.queryByRole('link', { name: 'Billing' })).toBeNull();
+      expect(group.getByRole('button', { name: 'Billing' })).toBeDisabled();
+      expect(group.getByRole('link', { name: 'Support, 3 unread' })).toBeInTheDocument();
+      expect(group.getByRole('button', { name: 'Leave' })).toHaveClass('text-ods-error');
+    });
+
+    it('runs Sign out and closes', () => {
+      const onClose = renderSheet({ account });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+      expect(onSignOut).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens with the focus on the account when it was opened from the avatar', async () => {
+      const scrollIntoView = vi.fn();
+      // jsdom has none; taken back so no later test finds one.
+      const original = Element.prototype.scrollIntoView;
+      onTestFinished(() => {
+        Element.prototype.scrollIntoView = original;
+      });
+      Element.prototype.scrollIntoView = scrollIntoView;
+      renderSheet({ account: { ...account, focusOnOpen: true } });
+      await waitFor(() => expect(screen.getByRole('group', { name: 'Account' })).toHaveFocus());
+      expect(scrollIntoView).toHaveBeenCalled();
+    });
   });
 });
 

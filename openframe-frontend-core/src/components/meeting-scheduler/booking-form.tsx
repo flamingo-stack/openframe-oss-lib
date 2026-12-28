@@ -32,7 +32,6 @@ import {
 } from '../../schemas/meeting-booking-schema';
 import { cn } from '../../utils/cn';
 import type { FormRescueDefinition } from '../../utils/form-rescue';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import {
   Button,
@@ -53,6 +52,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '../ui';
+import { Form } from '../ui/form';
 import { HoneypotField } from '../ui/honeypot-field';
 import { LOADING_NOOP, useLoadingScope } from '../ui/loading-scope';
 import { TOGGLE_SIZE_CLASS } from '../ui/toggle';
@@ -870,9 +870,8 @@ function BookingFormBody({
     </Button>
   );
 
-  // Opted out of HubSpot's collected-forms script — see HUBSPOT_DO_NOT_COLLECT_FORM_PROPS.
   return (
-    <form id={formId} onSubmit={submit} className={FORM_STACK} noValidate {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}>
+    <Form id={formId} onSubmit={submit} className={FORM_STACK} noValidate>
       <HoneypotField {...honeypotInputProps} />
       <BookingContextSummary context={context} slot={contextSlot} />
 
@@ -1002,7 +1001,7 @@ function BookingFormBody({
       ) : (
         <div className={FOOTER_BARE_CLASS}>{submitButton}</div>
       )}
-    </form>
+    </Form>
   );
 }
 

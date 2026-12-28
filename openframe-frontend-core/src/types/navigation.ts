@@ -86,6 +86,7 @@ export interface NavMenu {
   showSocial?: boolean;
 }
 
+/** A link states the button whole; for the others the host hands over a `cta` where it wants one, `'none'` included. */
 export type SiteNavPrimaryCta = 'trial' | 'waitlist' | 'none' | { label: string; href: string };
 
 export interface SiteNav {
@@ -98,7 +99,8 @@ export interface SiteNav {
   footerColumns: NavGroup[];
   signIn?: NavLink;
   primaryCta: SiteNavPrimaryCta;
-  closingBand?: { heading: string; subheading: string; secondary?: NavLink };
+  /** `signedOutOnly`: a signed-in visitor has what the band offers, so it is hidden for them. */
+  closingBand?: { heading: string; subheading: string; secondary?: NavLink; signedOutOnly?: boolean };
   legal: { company: string; notes: string[]; links: NavLink[] };
   brand: {
     name: string;

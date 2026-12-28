@@ -35,6 +35,7 @@ export type PageActionButton = {
     | 'row'
     | 'rail'
     | 'tab'
+    | 'tabRow'
     | 'segment'
     | 'chip'
     | 'card'

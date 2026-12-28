@@ -6,9 +6,11 @@ import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
   agentActsLine,
+  SECURITY_STORY_AGENT_SECTION_ID,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
+  SECURITY_STORY_STEPS_SECTION_ID,
 } from '../../../utils/security-story-copy';
 import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
 import { PageSection } from '../../layout/page-section';
@@ -90,7 +92,7 @@ export function SecurityStoryBody({
         <StoryImpact impact={story.impact} disruption={story.fixDisruption} />
       </PageSection>
 
-      <PageSection id="story-steps" title={SECURITY_STORY_SECTION_TITLES.steps}>
+      <PageSection id={SECURITY_STORY_STEPS_SECTION_ID} title={SECURITY_STORY_SECTION_TITLES.steps}>
         <StorySteps steps={story.steps} />
       </PageSection>
 
@@ -104,6 +106,7 @@ export function SecurityStoryBody({
       {/* Mingo running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
       {(loading || story.script) && (
         <PageSection
+          id={SECURITY_STORY_AGENT_SECTION_ID}
           title={
             <>
               Or let <AgentNameText agent={MINGO} /> act on it now

@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { cn } from '../../utils/cn';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 import { SearchIcon } from '../icons-v2-generated';
+import { Form } from '../ui/form';
 
 export interface HeaderGlobalSearchProps {
   /** Current search value */
@@ -50,9 +50,8 @@ export function HeaderGlobalSearch({
   };
 
   return (
-    <form
+    <Form
       onSubmit={handleSubmit}
-      {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}
       className={cn(
         'flex h-full flex-1 items-center gap-2 px-3',
         // Transparent so the cell inherits the bar's background
@@ -75,7 +74,7 @@ export function HeaderGlobalSearch({
           'border-none outline-none',
         )}
       />
-    </form>
+    </Form>
   );
 }
 

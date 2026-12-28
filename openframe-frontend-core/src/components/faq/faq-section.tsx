@@ -14,12 +14,13 @@ import { faqSectionSlug, parseFaqHash, type FaqHashTarget } from '../../utils/fa
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../utils/same-page-hash-nav';
 import { buildSuggestionUrl } from '../../utils/suggestion-url';
 import { FAQ_ACCORDION_SKELETON_ROWS, FaqAccordion, type FaqItem } from '../faq-accordion';
-import { SECTION_HEADING_CLASS } from '../layout/page-heading';
+import { SECTION_HEADING_CLASS, SectionHeading } from '../layout/page-heading';
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { PageTopicLabel } from '../page-topic-label';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import { FaqAskCard, faqAskCardShown, type FaqAskOptions } from './faq-ask-card';
+import { FAQ_TITLE } from './json-ld';
 
 export interface FaqSectionProps {
   /**
@@ -33,7 +34,7 @@ export interface FaqSectionProps {
   entityId?: number | string;
   /**
    * Heading node above the grouped list. `undefined` → default
-   * `<h2>`"Frequently Asked Questions". `null` → no heading (the host page
+   * `<h2>`"Frequently asked questions". `null` → no heading (the host page
    * owns the `<h1>`, as the standalone /faqs surface does). A React node lets a
    * platform drill its own <PageHeading> without the lib referencing platform
    * state. Also drives category nesting so the document outline stays correct:
@@ -87,7 +88,6 @@ export interface FaqSectionProps {
   skeletonNav?: boolean;
 }
 
-const DEFAULT_HEADING_TEXT = 'Frequently Asked Questions';
 /** The hub's FAQ list, same-origin: what a host with no `apiBaseUrl` and no `faqsUrl` is asked. */
 const DEFAULT_FAQS_PATH = '/api/faqs';
 
@@ -197,7 +197,7 @@ function FaqLayout({
 /** The heading above the questions: the host's node (or the default `<h2>`), with the topic's bare name under it. */
 function faqHeadingNode(heading: React.ReactNode | null | undefined, showTopic: boolean, topic?: string) {
   // `undefined` → default <h2> title; `null` → the host page owns the <h1>, so no title renders here.
-  const titleNode = heading === undefined ? <h2 className={SECTION_HEADING_CLASS}>{DEFAULT_HEADING_TEXT}</h2> : heading;
+  const titleNode = heading === undefined ? <SectionHeading title={FAQ_TITLE} /> : heading;
   if (!(showTopic && topic)) return titleNode;
   // The host's heading may arrive from a server component, still streaming: React cannot check such a
   // node when it sits in a list of siblings and warns about a missing key. So it is the ONLY child of its
@@ -645,7 +645,7 @@ interface FaqSectionSkeletonProps extends Pick<
 }
 
 /**
- * The FAQ block while its questions are read: the heading (the host's node, or "Frequently Asked Questions") and the
+ * The FAQ block while its questions are read: the heading (the host's node, or "Frequently asked questions") and the
  * topic line real, the aside (the ask card, which draws its own loading state) in its place, then the `shape`'s groups:
  * a named one with its heading bar (two or more named ones draw the nav's pills), each its question rows, as bars.
  */

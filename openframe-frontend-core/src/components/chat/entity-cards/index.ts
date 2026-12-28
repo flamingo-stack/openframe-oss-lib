@@ -36,8 +36,6 @@ export { WhatIShippedCard } from './what-i-shipped-card';
 export type { WhatIShippedCardData, WhatIShippedCardProps } from './what-i-shipped-card';
 export { HowIWorkCard } from './how-i-work-card';
 export type { HowIWorkCardData, HowIWorkCardProps } from './how-i-work-card';
-export { AiPromptCard } from './ai-prompt-card';
-export type { AiPromptCardData, AiPromptCardProps } from './ai-prompt-card';
 
 // Moved-into-subdir flat cards
 export { BlockCard, type BlockCardProps } from './block-card';

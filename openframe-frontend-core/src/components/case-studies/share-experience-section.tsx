@@ -95,13 +95,12 @@ const DEFAULT_CONTACT_FORM_PROPS = {
   prefilledMessage: 'I want to do a case study',
   hideFields: ['companySize', 'referralSource', 'helpCategory', 'message'] as ContactFormProps['hideFields'],
   title: '',
-  subtitle: '',
   footerText: '',
   noBorder: true,
   noPadding: true,
   buttonVariant: 'outline' as ContactFormProps['buttonVariant'],
   buttonClassName: 'w-full',
-  successToastMessage: "Thank you! We'll reach out to schedule your case study.",
+  successText: "We'll reach out to schedule your case study.",
   rescue: RESCUE_FORMS.caseStudyPitch,
 } satisfies Partial<ContactFormProps>;
 

@@ -117,7 +117,7 @@ export const MarketingFull: Story = {
 };
 
 /**
- * The `big` (72px) bar every hub/marketing site renders — same zones, taller
+ * The `big` bar (72px, 64px below `lg`) every hub/marketing site renders — same zones, taller
  * bar and 72px cells (Figma 2936-6812). `small` (56px) is the console size.
  */
 export const MarketingBig: Story = {

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { cn } from '../../../utils/cn';
 import { MessageOffIcon, Send03Icon } from '../../icons-v2-generated';
 import { Button } from '../../ui/button/button';
+import { Form } from '../../ui/form';
 import { SquareAvatar } from '../../ui/square-avatar';
 import { RemoteSessionEndButton } from './remote-session-block';
 import { REMOTE_SESSION_DRAG_HANDLE_CLASS, RemoteSessionDragger, RemoteSessionStatusRow } from './remote-session-parts';
@@ -118,7 +119,7 @@ export function RemoteSessionChatPanel({
         </div>
       </div>
       {error && <p className="bg-ods-card px-[var(--spacing-system-m)] text-ods-error text-h6">{error}</p>}
-      <form
+      <Form
         className="flex items-center gap-[var(--spacing-system-xs)] bg-ods-card px-[var(--spacing-system-m)] pb-[var(--spacing-system-m)]"
         onSubmit={event => {
           event.preventDefault();
@@ -143,7 +144,7 @@ export function RemoteSessionChatPanel({
         >
           <Send03Icon size={24} color="currentColor" />
         </Button>
-      </form>
+      </Form>
     </div>
   );
 }
