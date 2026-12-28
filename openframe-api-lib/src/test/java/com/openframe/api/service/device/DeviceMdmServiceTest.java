@@ -122,6 +122,40 @@ class DeviceMdmServiceTest {
     }
 
     @Test
+    void mdmOf_keyStoredWhileTheDriveStillEncrypts_greysOnlyLockAsNotEncrypted() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.setStatus(DeviceStatus.ONLINE);
+        machine.getDiskEncryption().setRequired(true);
+        machine.getDiskEncryption().setBitLockerOn(false);
+        machine.getDiskEncryption().setConversionStatus(BitLockerConversionStatus.ENCRYPTION_IN_PROGRESS);
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getDiskEncryption().getState()).isEqualTo(DiskEncryptionState.ENCRYPTING);
+        assertThat(mdm.getActions()).containsExactly(
+                new MdmDeviceActionAvailability(LOCK, NOT_ENCRYPTED),
+                notLocked(),
+                new MdmDeviceActionAvailability(WIPE),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
+    }
+
+    @Test
+    void mdmOf_keyStoredAndProtectionNotReported_offersLock() {
+        // setup
+        Machine machine = encrypted(windows(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        machine.getDiskEncryption().setBitLockerOn(null);
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getActions()).contains(new MdmDeviceActionAvailability(LOCK));
+    }
+
+    @Test
     void mdmOf_neverSynced_isPendingAndNotInMdm() {
         // execution
         DeviceMdmResponse mdm = service.mdmOf(windows(null));
@@ -442,6 +476,7 @@ class DeviceMdmServiceTest {
 
     private Machine encrypted(Machine machine) {
         machine.setDiskEncryption(DeviceDiskEncryption.builder()
+                .bitLockerOn(true)
                 .recoveryKeyStored(true)
                 .recoveryKeyStoredAt(ENROLLED_AT)
                 .build());
