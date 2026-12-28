@@ -12,11 +12,8 @@ import {
   approvalStatusOf,
   isToolPart,
   type ChatPart,
-  type ChatProgressRow,
   type ChatToolPart,
 } from '../../../chat-protocol/chat-message';
-import { chatProgressLabel } from '../../../chat-protocol/progress';
-import { ToolTypeValues } from '../../../types/tool.types';
 import type { ChatApprovalPartStatus } from '../types/chat.types';
 import type {
   ApprovalBatchData,
@@ -32,7 +29,8 @@ function resultTextOf(output: unknown): string | undefined {
   return typeof output === 'string' ? output : JSON.stringify(output);
 }
 
-function argsOf(input: unknown): Record<string, unknown> | undefined {
+/** A call's arguments, when they came as an object. */
+export function argsOf(input: unknown): Record<string, unknown> | undefined {
   return input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined;
 }
 
@@ -48,6 +46,8 @@ export function toolExecutionDataOf(part: ChatToolPart): ToolExecutionData {
     ...(metadata?.toolExplanation !== undefined ? { toolExplanation: metadata.toolExplanation } : {}),
     ...(metadata?.statusLabel !== undefined ? { statusLabel: metadata.statusLabel } : {}),
     ...(metadata?.policyReview !== undefined ? { policyReview: metadata.policyReview } : {}),
+    ...(metadata?.startedAt !== undefined ? { startedAt: metadata.startedAt } : {}),
+    ...(metadata?.endedAt !== undefined ? { endedAt: metadata.endedAt } : {}),
   };
   const parameters = argsOf(part.input);
   if (parameters) row.parameters = parameters;
@@ -57,19 +57,6 @@ export function toolExecutionDataOf(part: ChatToolPart): ToolExecutionData {
   }
   if (part.state === 'output-error') return { ...row, success: false, result: part.errorText };
   return row;
-}
-
-/** The row a stage of the turn draws: its one line, with the OpenFrame mark the hub's own tools carry. */
-export function progressExecutionDataOf(row: ChatProgressRow): ToolExecutionData {
-  const base = {
-    integratedToolType: ToolTypeValues.OPENFRAME,
-    toolFunction: row.stage,
-    toolTitle: chatProgressLabel(row),
-    toolExecutionRequestId: row.id,
-  };
-  return row.state === 'running'
-    ? { type: 'EXECUTING_TOOL', ...base }
-    : { type: 'EXECUTED_TOOL', ...base, success: row.state === 'done' };
 }
 
 /**

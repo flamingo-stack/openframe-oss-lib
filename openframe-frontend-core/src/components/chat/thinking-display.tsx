@@ -1,13 +1,9 @@
 'use client';
 
-import { forwardRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { forwardRef } from 'react';
 import { cn } from '../../utils/cn';
-import { DotsLoaderIcon } from '../icons-v2-generated';
 import { SimpleMarkdownRenderer } from '../ui/markdown/simple-markdown-renderer';
-import { CHAT_BLOCK_FRAME_CLASS } from './chat-block-frame';
-import { ExpandChevron } from './expand-chevron';
-import { useCollapsible } from './hooks/use-collapsible';
+import { ActivityRow } from './activity-row';
 import type { ThinkingDisplayProps } from './types';
 
 /**
@@ -60,58 +56,17 @@ const thoughtMdClasses = [
 ].join(' ');
 
 const ThinkingDisplay = forwardRef<HTMLDivElement, ThinkingDisplayProps>(
-  ({ className, text, isStreaming = false, ...props }, ref) => {
-    const [expanded, setExpanded] = useState(false);
-    // 26px ≈ one line of `text-sm leading-snug` (~19px) + space for the
-    // bordered/padded `<code>` badges that markdown renders inline. With
-    // exact 1lh the bottom of those badges gets clipped.
-    const { innerRef, isOverflowing, containerStyle } = useCollapsible({
-      expanded,
-      collapsedHeight: 19,
-      disableTransition: isStreaming,
-    });
-    const label = isStreaming ? 'Thinking' : 'Thought';
-    const canToggle = isOverflowing || expanded;
-
-    const toggle = () => canToggle && setExpanded(!expanded);
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!canToggle) return;
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        setExpanded(!expanded);
-      }
-    };
-
-    return (
-      <div ref={ref} className={cn(CHAT_BLOCK_FRAME_CLASS, 'p-1.5', className)} {...props}>
-        <div
-          role="button"
-          tabIndex={canToggle ? 0 : -1}
-          aria-expanded={expanded}
-          onClick={toggle}
-          onKeyDown={handleKeyDown}
-          className={cn('flex w-full items-start gap-3 text-left', canToggle ? 'cursor-pointer' : 'cursor-default')}
-        >
-          <div className="flex h-[19px] shrink-0 items-center gap-1">
-            <span className="text-sm font-medium leading-snug text-ods-text-secondary">{label}:</span>
-            {isStreaming && <DotsLoaderIcon size={16} className="text-ods-text-secondary" />}
+  ({ className, text, isStreaming = false, ...props }, ref) => (
+    <div ref={ref} className={className} {...props}>
+      <ActivityRow state={isStreaming ? 'running' : 'done'} label={isStreaming ? 'Thinking' : 'Thought'}>
+        {text.trim() !== '' && (
+          <div className={cn('min-w-0 text-sm leading-snug text-ods-text-secondary', thoughtMdClasses)}>
+            <SimpleMarkdownRenderer content={escapeThinkingTags(text)} textSize="compact" />
           </div>
-
-          <div className="min-w-0 flex-1" style={containerStyle}>
-            <div ref={innerRef} className={cn('text-sm leading-snug text-ods-text-secondary', thoughtMdClasses)}>
-              <SimpleMarkdownRenderer content={escapeThinkingTags(text)} textSize="compact" />
-            </div>
-          </div>
-
-          {canToggle && (
-            <div className="flex h-[19px] shrink-0 items-center">
-              <ExpandChevron expanded={expanded} />
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  },
+        )}
+      </ActivityRow>
+    </div>
+  ),
 );
 
 ThinkingDisplay.displayName = 'ThinkingDisplay';

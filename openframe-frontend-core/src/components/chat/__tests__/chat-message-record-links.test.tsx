@@ -67,6 +67,20 @@ describe('ChatMessageEnhanced — record links', () => {
     expect(screen.getByText(/See the Mac first\./)).toBeTruthy();
   });
 
+  it.each([
+    ['through the host', (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />],
+    ['with no host', undefined],
+  ])(
+    "never takes the answer's word for the tab a link opens in, or for what that tab may reach: %s",
+    (_how, anchor) => {
+      const text = 'Go to <a href="https://example.com/x" target="_blank" rel="opener">the page</a>.';
+      render(<ChatMessageEnhanced role="assistant" parts={[{ type: 'text', text }]} NavLinkAnchor={anchor} />);
+      const link = screen.getByRole('link', { name: 'the page' });
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    },
+  );
+
   it('draws a record address in raw HTML as no link at all', () => {
     show('Open <a href="record://script/6aad91a3b776f95ad7491bd9">this script</a> now.');
     expect(screen.queryByTestId('inline-chip')).toBeNull();
@@ -1442,18 +1456,9 @@ describe('ChatMessageEnhanced — tool and approval parts', () => {
     expect(screen.getByText('Close p1')).toBeTruthy();
   });
 
-  it('draws the turn’s stages as rows above its parts, and the notice of a cut stream under its text', () => {
-    render(
-      <ChatMessageEnhanced
-        role="assistant"
-        progress={[{ id: 't:searching', stage: 'searching', count: 3, state: 'done' }]}
-        interrupted
-        parts={[{ type: 'text', text: 'Half an answer' }]}
-      />,
-    );
-    const stage = screen.getByText('Searching 3 sources');
-    const body = screen.getByText('Half an answer');
-    expect(stage.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('draws the notice of a cut stream under its text', () => {
+    render(<ChatMessageEnhanced role="assistant" interrupted parts={[{ type: 'text', text: 'Half an answer' }]} />);
+    expect(screen.getByText('Half an answer')).toBeTruthy();
     expect(screen.getByText(/The answer was interrupted before it finished/)).toBeTruthy();
   });
 

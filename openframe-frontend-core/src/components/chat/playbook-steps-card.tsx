@@ -1,36 +1,28 @@
 'use client';
 
 /**
- * A playbook run's progress (`data-playbook-steps`): its steps in order, each with where it is, and "2 of 5" for the
- * whole. The model reports a step and the server replaces this one part, so the card moves in place.
+ * A playbook run in the thread (`data-playbook-steps`): its plan, every step in order with where it is, and under each
+ * step the commands it ran. The assistant reports a step and the server replaces this one part, so the plan moves in place.
  *
- * A step that waits for an answer says so; an action that needs an OK asks with its own approval card. A step this chat
- * has no tool for is EXPLAINED, never shown as done, and the card offers the same command in OpenFrame.
+ * It is text on the page, not a card: the one bordered thing in a thread is what waits for the reader. The step at work
+ * is open and a finished one folds onto its line, which still says what failed in it. A step the reader opened or closed
+ * stays as they left it.
+ *
+ * A step that waits for an answer says so; an action that needs an OK asks with its own approval card, inside the step. A
+ * step this chat has no tool for is EXPLAINED, never shown as done, and the plan offers the same command in OpenFrame.
  */
 
-import {
-  type ChatPlaybookStep,
-  type ChatPlaybookStepsPart,
-  PLAYBOOK_SETTLED_STATES,
-  type PlaybookStepState,
-} from '../../chat-protocol/playbook';
+import type { ReactNode } from 'react';
+import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
+import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
 import { OPENFRAME_APP_SCHEME } from '../../utils/openframe-app-link';
 import { platformDisplayNames } from '../../utils/platform-identity';
 import { Button } from '../ui/button';
-import { StatusLine, type StatusLineTone } from '../ui/status-line';
-import { CHAT_BLOCK_CLASS } from './chat-block-frame';
-
-/** What each state says, in words (never colour alone), and its tone. */
-const STEP_STATUS: Record<Exclude<PlaybookStepState, 'todo'>, { tone: StatusLineTone; label: string }> = {
-  doing: { tone: 'working', label: 'Working on it' },
-  waiting: { tone: 'waiting', label: 'Waits for an answer' },
-  done: { tone: 'success', label: 'Done' },
-  explained: { tone: 'muted', label: 'Explained, not done here' },
-  stopped: { tone: 'muted', label: 'Stopped' },
-  failed: { tone: 'error', label: 'Failed' },
-};
+import { PlaybookStepRow } from './playbook-step-row';
+import { drawnStateOf, isBehind } from './playbook-step-state';
+import type { PlaybookRunLiveness } from './types/message.types';
 
 /** The addresses that open OpenFrame: its site and its product app (the app's own scheme is checked apart). */
 const OPENFRAME_ADDRESSES: ReadonlySet<string> = new Set(['openframe', 'openframe-dashboard']);
@@ -43,13 +35,10 @@ function openLabelOf(openUrl: string): string {
   return opensOpenFrame ? `Open it in ${platformDisplayNames.openframe}` : 'Open it';
 }
 
-const isBehind = (step: ChatPlaybookStep) => PLAYBOOK_SETTLED_STATES.includes(step.state);
-const isActive = (step: ChatPlaybookStep) => step.state === 'doing' || step.state === 'waiting';
-
-/** The step the run is on: the one working or waiting, else where it was stopped, else the first still to come, else the
+/** The step the run is on, from 1: the one working or waiting, else where it was stopped, else the first still to come, else the
  *  last. */
-function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
-  const active = steps.findIndex(isActive);
+export function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
+  const active = steps.findIndex(isActiveStep);
   if (active !== -1) return active + 1;
   const stopped = steps.findIndex(step => step.state === 'stopped');
   if (stopped !== -1) return stopped + 1;
@@ -57,27 +46,78 @@ function currentStepNumber(steps: readonly ChatPlaybookStep[]): number {
   return next === -1 ? steps.length : next + 1;
 }
 
+/** Where the whole run is, in one line. A run nothing works on any more says how it ended, unless it waits for the reader. */
+function progressOf(
+  steps: readonly ChatPlaybookStep[],
+  liveness: PlaybookRunLiveness,
+  awaitsApproval: ((step: number) => boolean) | undefined,
+): string {
+  const place = `step ${currentStepNumber(steps)} of ${steps.length}`;
+  const stoppedBeforeCompletion =
+    steps.some(step => step.state === 'stopped') || (liveness === 'stopped' && !steps.every(isBehind));
+  if (stoppedBeforeCompletion) return `Stopped at ${place}`;
+  if (!steps.every(isBehind)) {
+    const waits = steps.some((step, index) => step.state === 'waiting' || awaitsApproval?.(index));
+    const showCurrentStep = liveness !== 'ended' || waits;
+    if (showCurrentStep) return `Step${place.slice('step'.length)}`;
+    const failedAt = steps.map(step => step.state).lastIndexOf('failed');
+    return failedAt === -1 ? `Ended at ${place}` : `Failed at step ${failedAt + 1} of ${steps.length}`;
+  }
+  const failed = steps.filter(step => step.state === 'failed').length;
+  return failed === 0 ? 'Finished' : `Finished, ${failed} of ${steps.length} failed`;
+}
+
 export interface PlaybookStepsCardProps {
+  /** The plan's id: what the thread finds it by. */
+  id?: string;
   data: ChatPlaybookStepsPart['data'];
+  /** Absent: the steps say all there is. */
+  liveness?: PlaybookRunLiveness;
+  /** What a step (from 0) ran, drawn under it; nothing for a step that ran nothing. */
+  renderStep?: (step: number) => ReactNode;
+  /** How many calls of a step failed. */
+  failedCalls?: (step: number) => number;
+  /** Whether an action of a step waits for someone's OK. */
+  awaitsApproval?: (step: number) => boolean;
   className?: string;
 }
 
-export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
+export function PlaybookStepsCard({
+  id,
+  data,
+  liveness = 'running',
+  renderStep,
+  failedCalls,
+  awaitsApproval,
+  className,
+}: PlaybookStepsCardProps) {
   const { title, summary, steps, openUrl } = data;
   return (
-    <section aria-label={title} className={cn(CHAT_BLOCK_CLASS, className)}>
-      <div className="flex min-w-0 items-baseline justify-between gap-[var(--spacing-system-xsf)]">
-        <p className="min-w-0 break-words text-ods-text-primary text-h4">{title}</p>
+    <section
+      aria-label={title}
+      data-playbook-run={id}
+      className={cn('grid w-full min-w-0 grid-cols-1 gap-[var(--spacing-system-xxs)]', className)}
+    >
+      <div className="flex min-w-0 items-baseline justify-between gap-[var(--spacing-system-sf)]">
+        <p className="min-w-0 break-words text-ods-text-primary text-h3">{title}</p>
         {/* Announced as the run moves; the list below is read on demand. */}
-        <p role="status" className="shrink-0 whitespace-nowrap text-ods-text-secondary text-h6">
-          Step {currentStepNumber(steps)} of {steps.length}
+        <p role="status" className="shrink-0 whitespace-nowrap tabular-nums text-ods-text-secondary text-h6">
+          {progressOf(steps, liveness, awaitsApproval)}
         </p>
       </div>
       {/* What the run is about, so the steps read in context. */}
       {summary && <p className="break-words text-ods-text-secondary text-h6">{summary}</p>}
-      <ol className="grid gap-[var(--spacing-system-xsf)]">
+      <ol className="grid min-w-0 grid-cols-1">
         {steps.map((step, index) => (
-          <PlaybookStepRow key={`${index}-${step.text}`} number={index + 1} step={step} />
+          <PlaybookStepRow
+            key={`${index}-${step.text}`}
+            number={index + 1}
+            text={step.text}
+            state={drawnStateOf(step, liveness, awaitsApproval?.(index) ?? false)}
+            failed={failedCalls?.(index) ?? 0}
+          >
+            {renderStep?.(index)}
+          </PlaybookStepRow>
         ))}
       </ol>
       {openUrl && (
@@ -88,29 +128,5 @@ export function PlaybookStepsCard({ data, className }: PlaybookStepsCardProps) {
         </div>
       )}
     </section>
-  );
-}
-
-function PlaybookStepRow({ number, step }: { number: number; step: ChatPlaybookStep }) {
-  return (
-    <li
-      aria-current={isActive(step) ? 'step' : undefined}
-      className="flex min-w-0 items-start gap-[var(--spacing-system-xsf)]"
-    >
-      <span aria-hidden="true" className="shrink-0 tabular-nums text-ods-text-secondary text-h6">
-        {number}.
-      </span>
-      <div className="grid min-w-0 flex-1 gap-[var(--spacing-system-xxs)]">
-        <span
-          className={cn(
-            'min-w-0 break-words text-h6',
-            step.state === 'todo' ? 'text-ods-text-secondary' : 'text-ods-text-primary',
-          )}
-        >
-          {step.text}
-        </span>
-        {step.state !== 'todo' && <StatusLine {...STEP_STATUS[step.state]} />}
-      </div>
-    </li>
   );
 }

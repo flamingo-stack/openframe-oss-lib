@@ -861,6 +861,19 @@ export function formatDurationFromMs(ms: number | null | undefined): string {
 }
 
 /**
+ * How long something took or has been going, in the fewest words: `"3s"`, `"1m 12s"`, `"2h 5m"`. Null under a second: not
+ * worth a word. For a line that says its time in passing, a running one included (a chat's command).
+ */
+export function formatElapsed(ms: number): string | null {
+  const seconds = Math.floor(ms / 1000);
+  const invalidDuration = !Number.isFinite(seconds) || seconds < 1;
+  if (invalidDuration) return null;
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/**
  * Format seconds to verbose human-readable duration: `"X seconds"`,
  * `"X minutes"`, `"X hours Y minutes"`. Use this for human-readable
  * spans; for media timecodes use `formatDurationMMSS`; for compact
