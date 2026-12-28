@@ -1033,13 +1033,10 @@ impl Client {
         self.nats_connection_manager.start_connection_watchdog();
         self.result_outbox_run_manager.start();
 
-        // Before the NATS wait below: Fleet, the chat app and mesh self-heal don't need NATS.
+        // Before the NATS wait below: Fleet and the chat app don't need NATS.
         if let Err(e) = self.tool_run_manager.run().await {
             error!("Failed to start tool run manager: {:#}", e);
         }
-
-        // Start mesh self-heal watcher (re-fetch .msh + bounce agent if held on a stale MeshID).
-        self.mesh_self_heal_service.run().await?;
 
         // The flag may have changed either way since install or update wrote them.
         let tool_run_manager = self.tool_run_manager.clone();
@@ -1196,6 +1193,9 @@ impl Client {
             self.feature_flags.is_enabled(Feature::Chocolatey),
             self.runtime_gates.clone(),
         ));
+
+        // Start mesh self-heal watcher (re-fetch .msh + bounce agent if held on a stale MeshID).
+        self.mesh_self_heal_service.run().await?;
 
         // Replay installs that failed midway and left a tool without its agent
         self.tool_install_retry_service.start();
