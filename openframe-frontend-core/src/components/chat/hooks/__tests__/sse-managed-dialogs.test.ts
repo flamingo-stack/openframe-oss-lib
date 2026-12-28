@@ -210,7 +210,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
 
   describe('Stop before the server has named the chat', () => {
     /** A chat whose first request answers only when told to; every later one answers at once. */
-    async function stoppedEarly() {
+    async function stoppedEarly(firstAnswer = wireTurn('conv-new', 'Never read.')) {
       const { calls } = mockFetch({ streams: [wireTurn('conv-new', 'Second answer.')] });
       const answered = globalThis.fetch;
       let signal: AbortSignal | undefined;
@@ -225,7 +225,7 @@ describe('useSseChatAdapter — managed conversation list', () => {
             resolve({
               ok: true,
               status: 200,
-              body: streamOf(wireTurn('conv-new', 'Never read.')),
+              body: streamOf(firstAnswer),
             } as unknown as Response);
         });
       });
@@ -254,6 +254,55 @@ describe('useSseChatAdapter — managed conversation list', () => {
       expect(result.current.activeDialogId).toBe('conv-new');
       expect(result.current.messages.map(m => textOfParts(m.parts)).join('')).not.toContain('Never read.');
       expect(requestEnded()).toBe(true);
+    });
+
+    it('learns the id from a later chunk: a fixed answer opens with a bare `start`', async () => {
+      const [, ...rest] = wireTurn('conv-new', 'Never read.');
+      const { result, settle, requestEnded } = await stoppedEarly([
+        `data: ${JSON.stringify({ type: 'start', messageId: 'a-1' })}\n\n`,
+        `data: ${JSON.stringify({ type: 'message-metadata', messageMetadata: { conversationId: 'conv-new' } })}\n\n`,
+        ...rest,
+      ]);
+      await settle();
+      expect(result.current.activeDialogId).toBe('conv-new');
+      expect(result.current.messages.map(m => textOfParts(m.parts)).join('')).not.toContain('Never read.');
+      expect(requestEnded()).toBe(true);
+    });
+
+    it('a message stopped while it waits for the id is not sent, and says so', async () => {
+      const { result, settle, idsSent } = await stoppedEarly();
+      let second: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        second = result.current.sendMessage('second question');
+        await Promise.resolve();
+      });
+      act(() => result.current.stopMessage());
+      await settle();
+      await act(async () => {
+        expect(await second).toBe(false);
+      });
+      expect(idsSent()).toHaveLength(1);
+      expect(result.current.activeDialogId).toBe('conv-new');
+    });
+
+    it.each([
+      ['left', false],
+      ['stopped, then left', true],
+    ])('a waiting message whose chat is %s does not come back as unsent', async (_name, stopsFirst) => {
+      const { result, settle, idsSent } = await stoppedEarly();
+      let second: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        second = result.current.sendMessage('second question');
+        await Promise.resolve();
+      });
+      if (stopsFirst) act(() => result.current.stopMessage());
+      act(() => result.current.clearMessages());
+      await settle();
+      await act(async () => {
+        expect(await second).toBe(true);
+      });
+      expect(idsSent()).toHaveLength(1);
+      expect(result.current.activeDialogId ?? null).toBeNull();
     });
 
     it('a message sent before the id is here waits for it, and goes into the same chat', async () => {

@@ -66,6 +66,8 @@ const NAMING_LIMIT_MS = 10_000;
 interface Naming {
   request: AbortController;
   done: Promise<void>;
+  /** The chat was left meanwhile. */
+  left: boolean;
 }
 
 function isAbort(err: unknown, ctrl: AbortController): boolean {
@@ -135,7 +137,10 @@ export interface UseStreamTurnsArgs {
 }
 
 export interface StreamTurns {
-  /** Resolves true on a clean turn, false when the request failed or a stream is already open. Never rejects. */
+  /**
+   * Resolves true on a clean turn, false when the request failed, was stopped before it went out, or a stream is already
+   * open. Never rejects.
+   */
   send: (text: string, options?: StreamTurnSend) => Promise<boolean>;
   /** Answer an approval by its id or its batch's id. False when a row ended with no answer, or a stream is open. */
   answer: (id: string, approved: boolean, reason?: string) => Promise<boolean>;
@@ -182,7 +187,10 @@ export function useStreamTurns({
   /** The chat is left: a name still on its way would open it again. */
   const abort = useCallback(() => {
     unnamedRef.current?.request.abort();
-    namingRef.current?.request.abort();
+    if (namingRef.current) {
+      namingRef.current.left = true;
+      namingRef.current.request.abort();
+    }
     endStream();
   }, [endStream]);
   /**
@@ -216,7 +224,7 @@ export function useStreamTurns({
       if (ctrl.signal.aborted) endRequest();
       let named = () => {};
       if (turn.dialogId === null && port.dialogIdOf) {
-        unnamedRef.current = { request, done: new Promise(resolve => (named = resolve)) };
+        unnamedRef.current = { request, done: new Promise(resolve => (named = resolve)), left: false };
       }
       let minted = false;
       const thread = store.bind(key);
@@ -227,8 +235,8 @@ export function useStreamTurns({
           minted = true;
           portsRef.current.onMinted(dialogId, key, hidden);
         }
-        // The first chunk names the chat, or nothing will.
-        if (unnamedRef.current?.request === request) unnamedRef.current = null;
+        // The name is in `start` or in the chunk after it (a fixed answer), or nothing will name the chat.
+        if ((dialogId || chunk.type !== 'start') && unnamedRef.current?.request === request) unnamedRef.current = null;
         if (ctrl.signal.aborted) return;
         thread.apply({ chunks: [withApprovalOutcome(chunk, turn, store, key)] });
       };
@@ -236,7 +244,7 @@ export function useStreamTurns({
         for await (const chunk of await port.openTurn(turn, request.signal)) {
           const stopped = ctrl.signal.aborted;
           if (!stopped || namingRef.current?.request === request) applyStreamChunk(chunk);
-          if (stopped) break;
+          if (stopped && (request.signal.aborted || unnamedRef.current?.request !== request)) break;
         }
       } finally {
         ctrl.signal.removeEventListener('abort', endRequest);
@@ -264,9 +272,12 @@ export function useStreamTurns({
       openStream(ctrl);
       let minted = false;
       try {
-        if (namingRef.current) {
-          await namingRef.current.done;
-          if (ctrl.signal.aborted) return true;
+        const naming = namingRef.current;
+        if (naming) {
+          await naming.done;
+          // Stopped before it went out: nothing reached the server, so the composer takes the text back. Not in a chat left
+          // meanwhile: the composer is the next chat's by then.
+          if (ctrl.signal.aborted) return naming.left;
         }
         minted = await streamInto(
           key,
