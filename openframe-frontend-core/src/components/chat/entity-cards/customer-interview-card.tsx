@@ -139,7 +139,7 @@ export function CustomerInterviewCard(props: CustomerInterviewCardProps) {
 
 function LoadedCustomerInterviewCard({
   interview,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -148,8 +148,8 @@ function LoadedCustomerInterviewCard({
   showTypeBadge = true,
   className,
 }: LoadedCustomerInterviewCardProps) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

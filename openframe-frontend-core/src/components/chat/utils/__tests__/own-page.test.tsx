@@ -9,6 +9,7 @@ import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-
 import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { sharedPageHref } from '../../../../utils/shared-pages';
 import { MarkdownEngine } from '../../../ui/markdown';
+import { CaseStudyCard } from '../../entity-cards/case-study-card';
 import { useContentCardLink } from '../../entity-cards/use-content-card-link';
 import { NavLinkAnchorViaRuntime, useNavigateViaRuntime } from '../../nav-link-anchor-via-runtime';
 import { resolveRecordDestination } from '../card-destination';
@@ -107,6 +108,20 @@ describe('a cited record', () => {
     );
     expect(result.current).toMatchObject({ href: OWN, target: undefined });
   });
+});
+
+describe('a record card', () => {
+  it.each(['default', 'portrait', 'sm', 'menu', 'result'] as const)(
+    "links to the host's own page on the %s card",
+    size => {
+      const metrics = [{ value: '50%', label: 'of routine tasks automated' }];
+      const study = { id: 1, title: 'How Acme cut ticket time', summary: null, featured_image: null, metrics };
+      render(<CaseStudyCard study={study} href={TERMS} size={size} placeholderUrl={null} />, { wrapper: inRuntime() });
+      const links = screen.getAllByRole('link');
+      expect(links.map(link => link.getAttribute('href'))).toEqual(links.map(() => OWN));
+      for (const link of links) expect(link).not.toHaveAttribute('target');
+    },
+  );
 });
 
 describe('a link in a document', () => {

@@ -215,7 +215,7 @@ export function OnboardingGuideCard(props: OnboardingGuideCardProps) {
 
 function LoadedOnboardingGuideCard({
   guide,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -224,8 +224,8 @@ function LoadedOnboardingGuideCard({
   showTypeBadge = true,
   className,
 }: LoadedOnboardingGuideCardProps) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,
