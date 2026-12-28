@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSourcePart } from '../../../chat-protocol/chat-message';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { makeEmbedderComposeContentUrl } from '../../../utils/content-href';
-import { resolveSearchResultAction } from '../../shared/doc-search/resolve-search-result-action';
+import { resolveSearchResultAction } from '../../shared/record-search/resolve-search-result-action';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { ChatMessageSources } from '../chat-message-sources';
 import { recordRowOf, resolveRecordDestination } from '../utils/card-destination';

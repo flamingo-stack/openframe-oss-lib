@@ -25,8 +25,8 @@ const THE_SENTENCE =
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -70,7 +70,7 @@ function answerChat(how: 'close' | 'error') {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      if (String(url).includes('/api/docs/chat') && init?.method === 'POST') {
+      if (String(url).includes('/api/chat') && init?.method === 'POST') {
         const next = answers.shift();
         return Promise.resolve({ ok: true, status: 200, body: next?.() } as unknown as Response);
       }

@@ -15,7 +15,7 @@
  *   - `currentPlatform()` → `useRequiredChatRuntime().source`.
  *   - `useNavLinkViaRuntime`/`NavLinkAnchor` → chip-anchor rewrite via
  *     `executeNavigation` + lib's `NavLinkAnchorViaRuntime`.
- *   - `useDocChat(source)` → `useSseChatAdapter()` (reads source from runtime).
+ *   - `useSseChatAdapter(source)` → `useSseChatAdapter()` (reads source from runtime).
  *   - `tableIdForDocumentType` import deleted (dead per audit).
  *   - `renderChatInlineEntityCard` imported from lib's entity-cards barrel.
  *   - `useCloseOnNavigation` signature is `(close, pathname)` — pass `null`
@@ -81,7 +81,7 @@ import type { MingoDialogStatus } from './mingo-chat-list-shared';
 import { ChatDialogModals } from './mingo-chat-modals';
 import { MingoChatRail } from './mingo-chat-rail';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
-import { type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
+import { DEFAULT_ASSISTANT_NAME, type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
 import { NavLinkAnchorViaRuntime } from './nav-link-anchor-via-runtime';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
 import {
@@ -1698,7 +1698,8 @@ function EmbeddableChatInner({
   // same feel as the surface flip. Switching dialogs stays "conversation" so
   // streaming messages don't re-trigger the fade.
   const contentViewKey = hasConversation ? 'conversation' : 'new-chat';
-  const sourceLabel = source === 'flamingo' ? 'Knowledge Base' : 'Data Room';
+  // The panel's accessible name: the assistant's own, as its greeting says it.
+  const panelLabel = assistant.name ?? DEFAULT_ASSISTANT_NAME;
 
   // The message a running turn writes, the one its transport names, as the thread reads it.
   const writingIndex = writingMessageIndex(messages, writingMessageId);
@@ -2612,7 +2613,7 @@ function EmbeddableChatInner({
           drawer-shell branch below, so it's accessible regardless of host. */}
       {shell === 'none' && (
         <VisuallyHidden>
-          <DialogPrimitive.Title>{sourceLabel} AI Assistant</DialogPrimitive.Title>
+          <DialogPrimitive.Title>{panelLabel}</DialogPrimitive.Title>
         </VisuallyHidden>
       )}
       {body}
@@ -2636,7 +2637,7 @@ function EmbeddableChatInner({
           className="mingo-chat-content w-screen !bg-ods-bg shadow-2xl focus:outline-none focus-visible:outline-none md:w-auto"
         >
           <VisuallyHidden>
-            <DialogPrimitive.Title>{sourceLabel} AI Assistant</DialogPrimitive.Title>
+            <DialogPrimitive.Title>{panelLabel}</DialogPrimitive.Title>
           </VisuallyHidden>
           {body}
         </DrawerContent>
