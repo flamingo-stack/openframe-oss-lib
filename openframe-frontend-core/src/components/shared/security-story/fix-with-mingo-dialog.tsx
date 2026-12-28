@@ -31,6 +31,7 @@ import {
 import { useAgentIdentityName } from '../../agent-identity';
 import { MingoLink } from '../../mingo-link';
 import { Button } from '../../ui/button';
+import { Card } from '../../ui/card';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
 import { P } from '../../ui/typography';
 import { providerMailto, selfCheckMailto, stepsMailto, storyTryFreeUrl } from './security-story-links';
@@ -124,9 +125,9 @@ export function FixWithMingoDialog({
         {script && (
           <div className="flex flex-col gap-[var(--spacing-system-sf)]">
             <P>What {agentName} will do</P>
-            <div className="rounded-lg border border-ods-accent p-[var(--spacing-system-mf)]">
+            <Card variant="fact" accent className="p-[var(--spacing-system-mf)]">
               <SecurityStoryScriptSteps script={script} />
-            </div>
+            </Card>
             {story.fixDisruption && <P tone="secondary">{beforeYouRunSummary(story.fixDisruption)}</P>}
           </div>
         )}

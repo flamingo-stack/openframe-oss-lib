@@ -1,76 +1,56 @@
 'use client';
 
 import type { SecurityStory } from '../../../types/security-story';
-import { SECURITY_STORY_FIX_LABEL, seeHowAgentFixesLabel } from '../../../utils/security-story-copy';
-import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
-import { MingoLink } from '../../mingo-link';
+import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
+import { hasSecurityStoryFixPage } from '../../../utils/security-story-url';
+import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P, Span } from '../../ui/typography';
 import { FixWithMingoButton } from './fix-with-mingo-button';
 import { SecurityStoryEmailStepsButton } from './security-story-email-steps-button';
-import { securityStoryReaderCopy, type SecurityStoryFixHost } from './security-story-host-facts';
+import { SecurityStoryFixLink } from './security-story-fix-link';
+import { securityStoryReaderCopy, type SecurityStoryHostFacts } from './security-story-host-facts';
+import { StoryParagraph } from './security-story-paragraph';
+
+/** The lines the fix in one sentence usually takes in the card. */
+const FIX_LINES = 4;
 
 /**
  * The fix card, beside the article (after the steps in one column): the fix in one sentence, the story's one main action
  * (the assistant doing it), or handing the steps to a person, and the way to see the assistant do it.
  */
-export function SecurityStoryActionRail({
-  story,
-  host,
-  fixHref,
-}: {
-  story: SecurityStory;
-  host: SecurityStoryFixHost;
-  /** The story's "How Mingo fixes it" page; null on a host without one, or a story with nothing to fix. */
-  fixHref: string | null;
-}) {
+export function SecurityStoryActionRail({ story, host }: { story: SecurityStory; host: SecurityStoryHostFacts }) {
+  // What a story may lack is drawn while it is read: most have it. Each part is its own loading form.
   const loading = useLoadingScope();
-  const copy = securityStoryReaderCopy(host);
   return (
-    <div
+    <Card
+      as="aside"
+      variant="fact"
+      accent
       aria-label="What to do now"
-      role="complementary"
-      className="flex flex-col gap-[var(--spacing-system-mf)] rounded-lg border border-ods-accent bg-ods-card p-[var(--spacing-system-lf)]"
+      className="flex flex-col gap-[var(--spacing-system-mf)] p-[var(--spacing-system-lf)]"
     >
       {(loading || story.fixLine) && (
-        <>
-          <Span size="h5" tone="secondary">
-            {SECURITY_STORY_FIX_LABEL}
-          </Span>
-          {loading ? <TextLineSkeleton type="h3" lines={4} className="w-full" /> : <P size="h3">{story.fixLine}</P>}
-        </>
+        <Span size="h5" tone="secondary">
+          {SECURITY_STORY_FIX_LABEL}
+        </Span>
       )}
-      {loading ? (
-        <InteractiveSkeleton.Button className="w-full" />
-      ) : (
-        <FixWithMingoButton
-          story={story}
-          {...(host.runInMingo
-            ? { runInMingo: host.runInMingo }
-            : {
-                priceLine: host.priceLine,
-                trialDays: host.trialDays,
-                downloadUrl: host.downloadUrl,
-                sourceTag: host.sourceTag,
-              })}
-          fullWidth
-        />
-      )}
+      <StoryParagraph size="h3" text={story.fixLine} lines={FIX_LINES} />
+      <FixWithMingoButton story={story} {...host} fullWidth />
       {(loading || story.script) && (
         <P tone="secondary" className="text-center">
           or
         </P>
       )}
-      {loading ? (
-        <InteractiveSkeleton.Button className="w-full" />
-      ) : (
-        <SecurityStoryEmailStepsButton story={story} label={copy.emailSteps} className="w-full" />
+      <SecurityStoryEmailStepsButton
+        story={story}
+        label={securityStoryReaderCopy(host).emailSteps}
+        className="w-full"
+      />
+      {/* The steps themselves are beside this card, so only the page that shows the assistant at work is offered. */}
+      {host.fixPage && (loading || hasSecurityStoryFixPage(story)) && (
+        <SecurityStoryFixLink story={story} fixPage className="self-center" />
       )}
-      {fixHref && (
-        <MingoLink href={fixHref} className="self-center">
-          {seeHowAgentFixesLabel}
-        </MingoLink>
-      )}
-    </div>
+    </Card>
   );
 }

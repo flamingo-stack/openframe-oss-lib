@@ -4,16 +4,18 @@
  * `<FixWithMingoButton>`: THE Fix button of a story, wherever one is offered (a story page's rail, a home's lead story).
  * It owns its dialog (`FixWithMingoDialog`) and its open state, so a host passes the story and its own facts
  * (`SecurityStoryFixHost`) and nothing else. On a host with its own Mingo (`runInMingo`) it hands over the story's
- * command and opens no dialog. A story with no Mingo prompt offers no button.
+ * command and opens no dialog. A story with no Mingo prompt offers no button. In a loading scope it is its own box.
  */
 
 import { useState } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
+import { cn } from '../../../utils/cn';
 import { SECURITY_STORY_AGENT } from '../../../utils/security-story-copy';
 import { useAgentIdentityName } from '../../agent-identity';
 import { AgentMark } from '../../agent-mark';
-import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button';
+import { useLoadingScope } from '../../ui/loading-scope';
 import { FixWithMingoDialog } from './fix-with-mingo-dialog';
 import { securityStoryReaderCopy, type SecurityStoryFixHost } from './security-story-host-facts';
 
@@ -43,6 +45,8 @@ export function FixWithMingoButton({
   // The assistant's name is its identity's (`useAgentIdentityName`); until it is read, the label's skeleton.
   const agentName = useAgentIdentityName(SECURITY_STORY_AGENT);
   const { script } = story;
+  if (useLoadingScope())
+    return <InteractiveSkeleton.Button size={size} className={cn(fullWidth && 'w-full', className)} />;
   if (!script) return null;
   return (
     <>

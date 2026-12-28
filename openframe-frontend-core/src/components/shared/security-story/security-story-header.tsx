@@ -6,12 +6,12 @@ import type { SecurityStory } from '../../../types/security-story';
 import { SECURITY_STORY_FOR_YOU_LABEL, securityStoryCrumb } from '../../../utils/security-story-copy';
 import { EntityTagBadges } from '../../features/entity-tag-badges';
 import { BackButton } from '../../layout/back-button';
-import { TextLinesByBreakpointSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { PageBreadcrumbs } from '../../navigation/page-breadcrumbs';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { DownloadButton } from '../../ui/download-button';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { P, Span } from '../../ui/typography';
+import { Span } from '../../ui/typography';
 import { UrgencyBadge } from '../urgency/urgency-badge';
 import { SecurityStoryByline } from './security-story-checkers';
 import { SecurityStoryCover } from './security-story-cover';
@@ -24,6 +24,7 @@ import {
 import { SecurityStoryKindTile } from './security-story-kind-tile';
 import { META_ROW_CLASS } from './security-story-meta-row';
 import { storyParents } from './security-story-page-frame';
+import { StoryParagraph } from './security-story-paragraph';
 
 /**
  * A story title's and lead's typical lines, measured over every published story. The loaded text keeps at least this
@@ -44,6 +45,7 @@ const STORY_TAGS_SKELETON_COUNT = 2;
 
 /** The dates and the sources as sentences: "Reported Nov 27, 2026. Published Dec 10, 2026. 4 sources". */
 function StoryFacts({ story }: { story: SecurityStory }) {
+  if (useLoadingScope()) return <TextLineSkeleton type="h6" as="span" className="w-56" />;
   const facts = securityStoryFacts(story);
   return (
     // Each fact keeps its words together, so a wrap never leaves "sources" alone on a line.
@@ -55,6 +57,17 @@ function StoryFacts({ story }: { story: SecurityStory }) {
         </span>
       ))}
     </Span>
+  );
+}
+
+/** A story's tags, each a link to the list of its stories; nothing for a story with none. */
+function StoryTags({ tags, listHref }: { tags: SecurityStory['tags']; listHref: string }) {
+  const loading = useLoadingScope();
+  if (!loading && !tags?.length) return null;
+  return (
+    <nav aria-label="Tags">
+      <EntityTagBadges tags={tags} basePath={listHref} skeletonCount={STORY_TAGS_SKELETON_COUNT} />
+    </nav>
   );
 }
 
@@ -85,7 +98,7 @@ function StoryNotice({ story }: { story: SecurityStory }) {
  * The top of a story page: where it stands on its site (a trail of links; in a host with a frame of its own, OpenFrame,
  * the way back to its list), a withdrawn or archived story's notice, one row of facts (its kind, the urgency, the dates
  * and the sources, the quiet PDF download; `metaRef`: where the phone's bottom bar starts), then the title, its lead, who
- * it is for, the byline and the tags beside the story's picture.
+ * it is for, the byline and the tags beside the story's picture. Each part draws its own loading form.
  */
 export function SecurityStoryHeader({
   story,
@@ -118,56 +131,34 @@ export function SecurityStoryHeader({
       {/* The urgency, the dates and the sources lead, as on every card: the most decision-relevant fact first. */}
       <div ref={metaRef} className="flex flex-wrap items-center justify-between gap-[var(--spacing-system-sf)]">
         <div className={META_ROW_CLASS}>
-          <SecurityStoryKindTile kind={story.kind} loading={loading} />
-          <UrgencyBadge urgency={story.urgency} loading={loading} />
-          {loading ? <TextLineSkeleton type="h6" as="span" className="w-56" /> : <StoryFacts story={story} />}
+          <SecurityStoryKindTile kind={story.kind} />
+          <UrgencyBadge urgency={story.urgency} />
+          <StoryFacts story={story} />
         </div>
         {/* A utility, so a quiet link in the story's own first line (the hub's PDF rule), never a header action. */}
         {pdfUrl && !loading && <DownloadButton data-loading-optional href={pdfUrl} label="Download PDF" />}
       </div>
       <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xlf)] content-lg:flex-row content-lg:items-center">
         <div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-system-mf)]">
-          {loading ? (
-            <TextLinesByBreakpointSkeleton type="h1" lines={TITLE_LINES} />
-          ) : (
-            <h1 className={`${TITLE_MIN_HEIGHT} text-ods-text-primary text-h1`}>{story.title}</h1>
-          )}
-          {loading ? (
-            <TextLinesByBreakpointSkeleton type="h4" lines={LEAD_LINES} />
-          ) : (
-            story.subtitle && (
-              <P size="h4" tone="secondary" className={LEAD_MIN_HEIGHT}>
-                {story.subtitle}
-              </P>
-            )
-          )}
-          {loading ? (
-            <TextLinesByBreakpointSkeleton type="h4" lines={FOR_YOU_LINES} />
-          ) : (
-            story.forYou && (
-              <P size="h4">
+          <StoryParagraph as="h1" size="h1" text={story.title} lines={TITLE_LINES} className={TITLE_MIN_HEIGHT} />
+          <StoryParagraph tone="secondary" text={story.subtitle} lines={LEAD_LINES} className={LEAD_MIN_HEIGHT} />
+          <StoryParagraph
+            before={
+              <>
                 <Span size="h3" tone="accent">
                   {SECURITY_STORY_FOR_YOU_LABEL}
                 </Span>{' '}
-                {story.forYou}
-              </P>
-            )
-          )}
+              </>
+            }
+            text={story.forYou}
+            lines={FOR_YOU_LINES}
+          />
           {/* Who edited and who checked it, as a publisher states it. */}
-          <SecurityStoryByline story={loading ? undefined : story} policyHref={factCheckPolicyHref} />
+          <SecurityStoryByline story={story} policyHref={factCheckPolicyHref} />
           {/* What it is about. Each tag leads to the list of its stories. */}
-          {(loading || !!story.tags?.length) && (
-            <nav aria-label="Tags">
-              <EntityTagBadges tags={story.tags} basePath={listHref} skeletonCount={STORY_TAGS_SKELETON_COUNT} />
-            </nav>
-          )}
+          <StoryTags tags={story.tags} listHref={listHref} />
         </div>
-        <SecurityStoryCover
-          variant="story"
-          story={loading ? null : story}
-          loading={loading}
-          className="content-lg:shrink-0"
-        />
+        <SecurityStoryCover variant="story" story={story} className="content-lg:shrink-0" />
       </div>
     </header>
   );

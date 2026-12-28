@@ -18,9 +18,9 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { FilterPill } from '../../ui/filter-pill';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P, Span } from '../../ui/typography';
+import { SecurityStoryFactCard } from './security-story-fact-card';
 import { SecurityStoryFigureTile } from './security-story-figure-tile';
 import { SecurityStoryImpactTile } from './security-story-impact-tile';
-import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
 /** The figure tiles every story's cost grid draws, in order. */
 const IMPACT_TILE_LABELS = [
@@ -84,10 +84,6 @@ function DisruptionTile({ disruption, loading }: { disruption?: FixDisruption | 
     />
   );
 }
-const AT_RISK_CLASS = cn(
-  SECURITY_STORY_FACT_CARD_CLASS,
-  'flex flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]',
-);
 
 /**
  * "What it could cost a company like yours": first what THIS story puts at risk (the story's own fact), then the figures
@@ -107,12 +103,7 @@ export function StoryImpact({
   if (useLoadingScope()) {
     return (
       <div className="flex flex-col gap-[var(--spacing-system-mf)]">
-        <div className={AT_RISK_CLASS}>
-          <Span size="h5" tone="secondary">
-            {SECURITY_STORY_AT_RISK_LABEL}
-          </Span>
-          <TextLineSkeleton type="h3" className="w-3/4" />
-        </div>
+        <SecurityStoryFactCard label={SECURITY_STORY_AT_RISK_LABEL} size="h3" lines={1} />
         <div className={cn(STORY_GRID_CLASS, STORY_COLUMNS_CLASS[SKELETON_TILES])}>
           {[IMPACT_TILE_LABELS[0], IMPACT_TILE_LABELS[1]].map(label => (
             <SecurityStoryFigureTile key={label} caption={label} loading />
@@ -133,12 +124,9 @@ export function StoryImpact({
     <div className="flex flex-col gap-[var(--spacing-system-mf)]">
       {/* The story's own fact first; the industry averages below it are context, never this attack's price. */}
       {impact.data && (
-        <div className={AT_RISK_CLASS}>
-          <Span size="h5" tone="secondary">
-            {SECURITY_STORY_AT_RISK_LABEL}
-          </Span>
-          <P size="h3">{impact.data.value}</P>
-        </div>
+        <SecurityStoryFactCard label={SECURITY_STORY_AT_RISK_LABEL} size="h3">
+          {impact.data.value}
+        </SecurityStoryFactCard>
       )}
       {!impact.money && impact.revenueBands.length > 1 && (
         <div

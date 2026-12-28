@@ -2,15 +2,13 @@
 
 import { Fragment, type ReactNode, useRef } from 'react';
 
-import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
 import {
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
   SECURITY_STORY_STEPS_SECTION_ID,
 } from '../../../utils/security-story-copy';
-import { hasSecurityStoryFixPage, securityStoryFixPageHref } from '../../../utils/security-story-url';
-import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { PageSection } from '../../layout/page-section';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { FixDisruptionPanel } from '../fix-disruption/fix-disruption-panel';
@@ -21,7 +19,6 @@ import { SecurityStoryHeader } from './security-story-header';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
 import {
-  securityStoryBackHref,
   securityStoryReaderCopy,
   type SecurityStoryBackButton,
   type SecurityStoryHostFacts,
@@ -71,15 +68,6 @@ export function SecurityStoryBody({
   const barVisible = useSecurityStoryPhoneBar({ metaRef, railRef });
   const sources = story.evidence.map(item => ({ item }));
   const copy = securityStoryReaderCopy(host);
-  // The story's own address on this host, which its "How Mingo fixes it" page is under.
-  const link = useContentCardLink({
-    type: SECURITY_STORY_DOCUMENT_TYPE,
-    slug: story.slug,
-    basePath: securityStoryBackHref(backButton),
-    url: story.url,
-  });
-  const fixHref =
-    !loading && host.fixPage && hasSecurityStoryFixPage(story) ? securityStoryFixPageHref(link.href) : null;
   // A site's: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the app, and the
   // chat's message box holds that edge.
   const phoneBar = host.runInMingo ? null : <SecurityStoryPhoneActionBar story={story} visible={barVisible} />;
@@ -104,7 +92,7 @@ export function SecurityStoryBody({
 
         <div className="min-w-0 content-lg:col-start-2 content-lg:row-span-2 content-lg:row-start-1">
           <div ref={railRef} className={STICKY_CARD_CLASS}>
-            <SecurityStoryActionRail story={story} host={host} fixHref={fixHref} />
+            <SecurityStoryActionRail story={story} host={host} />
           </div>
         </div>
 

@@ -4,10 +4,10 @@ import type { ReactNode } from 'react';
 
 import { cn } from '../../../utils/cn';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
+import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { splitFigure } from './security-story-figures';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
-import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
 /** A tile's meter: a row of blocks, the filled ones in the accent, with one line under it. */
 export interface SecurityStoryTileMeter {
@@ -35,7 +35,6 @@ export interface SecurityStoryImpactTileProps {
   className?: string;
 }
 
-const FRAME_CLASS = cn(SECURITY_STORY_FACT_CARD_CLASS, 'flex flex-col @container');
 /** A tile under 250px (three a row beside the fix card on a small desktop) has less padding, and `NARROW_VALUE_CLASS`. */
 const BODY_CLASS =
   'flex flex-1 flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)] @[250px]:p-[var(--spacing-system-lf)]';
@@ -91,7 +90,7 @@ export function SecurityStoryImpactTile({
 }: SecurityStoryImpactTileProps) {
   const loading = useLoadingScope() || !!loadingProp || headline == null;
   return (
-    <div className={cn(FRAME_CLASS, className)}>
+    <Card variant="fact" className={cn('flex flex-col @container', className)}>
       <div className={BODY_CLASS}>
         <span className={cn(ONE_LINE_CLASS, 'text-ods-text-secondary text-h5')}>{caption}</span>
         {loading ? (
@@ -127,6 +126,6 @@ export function SecurityStoryImpactTile({
           </>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

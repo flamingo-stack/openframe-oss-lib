@@ -19,6 +19,7 @@ import { normalizeDomain } from '../../../utils/generic-domain-utils';
 import { INLINE_LINK_CLASS, SECURITY_STORY_POST_ROLE_LABELS } from '../../../utils/security-story-copy';
 import { XLogoIcon } from '../../icons-v2-generated/brand-logos/x-logo-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SquareAvatar } from '../../ui/square-avatar';
 import { Span, typographyClass } from '../../ui/typography';
@@ -28,7 +29,6 @@ import {
   type SecurityStoryEvidenceStory,
 } from './security-story-evidence-story-link';
 import { storyDate } from './security-story-figures';
-import { SECURITY_STORY_FACT_CARD_CLASS } from './security-story-page-frame';
 
 const FRAME_CLASS = 'flex h-full flex-col gap-[var(--spacing-system-xsf)] p-[var(--spacing-system-mf)]';
 const HEAD_CLASS = 'flex items-center gap-[var(--spacing-system-sf)]';
@@ -109,7 +109,7 @@ export function SecurityStoryEvidenceCard({
 }: SecurityStoryEvidenceCardProps) {
   if (useLoadingScope() || loading || !item) {
     return (
-      <div data-loading-item className={cn(SECURITY_STORY_FACT_CARD_CLASS, className)} aria-hidden="true">
+      <Card variant="fact" data-loading-item className={className} aria-hidden="true">
         <div className={FRAME_CLASS}>
           <div className={HEAD_CLASS}>
             <SquareAvatar variant="round" size="md" loading />
@@ -123,7 +123,7 @@ export function SecurityStoryEvidenceCard({
             <TextLineSkeleton type="h6" className={story ? 'w-4/5' : 'w-1/4'} />
           </div>
         </div>
-      </div>
+      </Card>
     );
   }
   const who = item.authorName ?? item.publisher ?? evidenceHost(item.url);
@@ -132,12 +132,7 @@ export function SecurityStoryEvidenceCard({
   const date = storyDate(item.publishedAt);
   const clamp: CSSProperties | undefined = textLines ? { WebkitLineClamp: textLines } : undefined;
   return (
-    <div
-      id={id}
-      tabIndex={id ? -1 : undefined}
-      data-loading-item
-      className={cn(SECURITY_STORY_FACT_CARD_CLASS, className)}
-    >
+    <Card variant="fact" id={id} tabIndex={id ? -1 : undefined} data-loading-item className={className}>
       <div className={FRAME_CLASS}>
         <Link href={item.url} target="_blank" rel="noopener noreferrer" className={cn(HEAD_CLASS, 'group/head')}>
           <SquareAvatar
@@ -191,6 +186,6 @@ export function SecurityStoryEvidenceCard({
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
