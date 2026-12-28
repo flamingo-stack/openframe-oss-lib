@@ -13,10 +13,15 @@ import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditedWork;
+import com.openframe.audit.test.RecordedAudit;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
+import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
@@ -64,6 +69,7 @@ import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.tag.TagEntityType.KNOWLEDGE_ARTICLE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -825,5 +831,40 @@ class ApiAuditTest {
     private AuditCall runCall() {
         verify(auditedMethodRunner).run(callCaptor.capture(), any());
         return callCaptor.getValue();
+    }
+
+    @Test
+    void lookUp_recordFound_returnsItAndStoresNothing() {
+        // setup
+        RecordedAudit audit = RecordedAudit.withoutRecords();
+
+        // execution
+        String found = new ApiAudit(audit.runner(), audit.recorder())
+                .lookUp(TICKET_ASSIGN, AuditTargetType.TICKET, "t-1", Map.of(), () -> "ticket");
+
+        // verifications
+        assertThat(found).isEqualTo("ticket");
+        assertThat(audit.events()).isEmpty();
+    }
+
+    @Test
+    void lookUp_recordMissing_storesTheRefusalOfTheActionOnceAndThrowsOn() {
+        // setup
+        RecordedAudit audit = RecordedAudit.withoutRecords();
+        ApiAudit recorded = new ApiAudit(audit.runner(), audit.recorder());
+        NotFoundException missing = new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: n-1");
+
+        // execution
+        assertThatThrownBy(() -> recorded.lookUp(TICKET_ASSIGN, AuditTargetType.TICKET, "t-1",
+                Map.of("noteIds", List.of("n-1")), () -> {
+                    throw missing;
+                })).isSameAs(missing);
+
+        // verifications
+        assertThat(audit.events()).singleElement()
+                .extracting(AuditEvent::getAction, AuditEvent::getOutcome, AuditEvent::getReason,
+                        AuditEvent::getTargetType, AuditEvent::getTargetId, AuditEvent::getDetails)
+                .containsExactly(TICKET_ASSIGN.getName(), AuditOutcome.REFUSED, "Note not found: n-1",
+                        AuditTargetType.TICKET, "t-1", Map.of("noteIds", List.of("n-1")));
     }
 }

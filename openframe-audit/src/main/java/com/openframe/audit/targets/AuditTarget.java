@@ -23,6 +23,8 @@ public record AuditTarget<T>(AuditTargetType type,
                              Set<String> maskedFields,
                              boolean secretId,
                              Map<String, AuditAction> childActions,
+                             Map<String, Function<T, Object>> shownFields,
+                             boolean createdByFirstSave,
                              Container<?, T> container) {
 
     public static final String TENANT_ID_FIELD = "tenantId";
@@ -31,13 +33,13 @@ public record AuditTarget<T>(AuditTargetType type,
 
     public static <T> AuditTarget<T> of(AuditTargetType type, Class<T> documentType, Function<T, String> name) {
         return new AuditTarget<>(type, documentType, MONGO_ID_FIELD, name, _ -> null, _ -> null, _ -> null,
-                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), null);
+                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), Map.of(), false, null);
     }
 
     public static <T> AuditTarget<T> embedded(AuditTargetType type, Class<T> elementType, Container<?, T> container,
                                               Function<T, String> name) {
         return new AuditTarget<>(type, elementType, ELEMENT_ID_FIELD, name, _ -> null, _ -> null, _ -> null,
-                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), container);
+                AuditTarget::targetTenantIdOf, Set.of(), Set.of(), false, Map.of(), Map.of(), false, container);
     }
 
     public boolean keyedByTenant() {

@@ -1,6 +1,7 @@
 package com.openframe.audit.targets;
 
 import com.mongodb.ReadPreference;
+import com.openframe.data.service.AuditTenantResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -18,6 +19,7 @@ public class AuditTargetRepository {
 
     private final MongoTemplate mongoTemplate;
     private final AuditTargetRegistry targets;
+    private final AuditTenantResolver tenantResolver;
 
     public Optional<LoadedTarget> load(List<AuditTarget<?>> candidates, String id) {
         return candidates.stream()

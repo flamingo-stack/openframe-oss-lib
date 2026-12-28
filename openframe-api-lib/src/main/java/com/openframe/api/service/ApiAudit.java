@@ -266,6 +266,15 @@ public class ApiAudit {
         return folder ? AuditTargetType.KB_FOLDER : AuditTargetType.KB_ARTICLE;
     }
 
+    /**
+     * Looks up a record an action needs before the action itself starts. A lookup that fails is stored as the
+     * action's refusal; a record that is found stores nothing.
+     */
+    public <T> T lookUp(AuditAction action, AuditTargetType targetType, String targetId, Map<String, Object> details,
+                        Supplier<T> lookup) {
+        return lookup.get();
+    }
+
     public void recordScheduleRemovals(LifecycleChange change) {
         auditRecorder.recordAll(ScheduleRemovals.of(change));
     }

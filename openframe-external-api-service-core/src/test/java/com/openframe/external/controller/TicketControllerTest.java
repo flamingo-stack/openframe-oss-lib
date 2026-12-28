@@ -19,8 +19,17 @@ import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.exception.ticket.TicketRequesterRefusedException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.audit.test.RecordedAudit;
+import com.openframe.core.exception.BaseGlobalExceptionHandler;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.audit.AuditTargetType;
+import com.openframe.external.exception.GlobalExceptionHandler;
 import com.openframe.external.exception.TicketNoteNotFoundException;
 import com.openframe.api.service.ticket.TicketDedupService;
 import com.openframe.api.service.ticket.TicketFilterService;
@@ -73,6 +82,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
 import static com.openframe.external.support.ExternalApiMockMvc.USER_ID;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -124,6 +134,10 @@ class TicketControllerTest {
     @Mock
     private TicketDedupService ticketDedupService;
 
+    private final RecordedAudit audit = RecordedAudit.withoutRecords(GlobalExceptionHandler.class,
+            BaseGlobalExceptionHandler.class);
+    private final ApiAudit apiAudit = new ApiAudit(audit.runner(), audit.recorder());
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -131,7 +145,7 @@ class TicketControllerTest {
         mockMvc = ExternalApiMockMvc.standalone(new TicketController(
                 ticketService, ticketFilterService, ticketStatusService, ticketTagService, ticketNoteService,
                 ticketStatisticsService, ticketLifecycleService, ticketReadService, new TicketMapper(),
-                principalResolver, ticketDedupService));
+                principalResolver, ticketDedupService, apiAudit));
     }
 
     @Test
@@ -961,6 +975,88 @@ class TicketControllerTest {
                 .andExpect(jsonPath("$.message").value("Ticket note not found: n-1"));
 
         verifyNoInteractions(ticketNoteService);
+    }
+
+    @ParameterizedTest
+    @MethodSource("tagChanges")
+    void tagChangeOnUnknownTicketIsAuditedOnceAsRefused(String method, AuditAction action) throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketReadService.requireTicket(same(principal), eq("missing"))).thenThrow(new TicketNotFoundException("missing"));
+
+        mockMvc.perform(request(HttpMethod.valueOf(method), BASE + "/missing/tags/tag-1"))
+                .andExpect(status().isNotFound());
+
+        assertRefused(action, "missing", Map.of("tagIds", List.of("tag-1")),
+                new TicketNotFoundException("missing").getMessage());
+    }
+
+    private static Stream<Arguments> tagChanges() {
+        return Stream.of(Arguments.of("POST", AuditAction.TICKET_TAG_ADD),
+                Arguments.of("DELETE", AuditAction.TICKET_TAG_REMOVE));
+    }
+
+    @Test
+    void addNoteToUnknownTicketIsAuditedOnceAsRefused() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketReadService.requireTicket(same(principal), eq("missing"))).thenThrow(new TicketNotFoundException("missing"));
+
+        mockMvc.perform(jsonRequest(post(BASE + "/missing/notes"), body("content", "Hello")))
+                .andExpect(status().isNotFound());
+
+        assertRefused(AuditAction.TICKET_NOTE_ADD, "missing", null, new TicketNotFoundException("missing").getMessage());
+    }
+
+    @ParameterizedTest
+    @MethodSource("noteChanges")
+    void changeOfAnUnknownNoteIsAuditedOnceAsRefused(String method, AuditAction action) throws Exception {
+        resolvedPrincipal();
+        when(ticketReadService.requireNote(TICKET_ID, "n-1")).thenThrow(new TicketNoteNotFoundException("n-1"));
+
+        mockMvc.perform(jsonRequest(request(HttpMethod.valueOf(method), BASE + "/" + TICKET_ID + "/notes/n-1"),
+                        body("content", "Edited")))
+                .andExpect(status().isNotFound());
+
+        assertRefused(action, TICKET_ID, Map.of("noteIds", List.of("n-1")), "Ticket note not found: n-1");
+    }
+
+    // A person limited to some customers does not see the note's ticket: the note service answers "not found" too.
+    @ParameterizedTest
+    @MethodSource("noteChanges")
+    void changeOfANoteHiddenFromTheCallerIsAuditedOnceAsRefused(String method, AuditAction action) throws Exception {
+        resolvedPrincipal();
+        when(ticketNoteService.requireNote("n-1"))
+                .thenThrow(new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: n-1"));
+
+        mockMvc.perform(jsonRequest(request(HttpMethod.valueOf(method), BASE + "/" + TICKET_ID + "/notes/n-1"),
+                        body("content", "Edited")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TICKET_NOTE_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Note not found: n-1"));
+
+        assertRefused(action, TICKET_ID, Map.of("noteIds", List.of("n-1")), "Note not found: n-1");
+    }
+
+    private static Stream<Arguments> noteChanges() {
+        return Stream.of(Arguments.of("PUT", AuditAction.TICKET_NOTE_UPDATE),
+                Arguments.of("DELETE", AuditAction.TICKET_NOTE_DELETE));
+    }
+
+    @Test
+    void readOfAnUnknownTicketIsNotAudited() throws Exception {
+        AuthPrincipal principal = resolvedPrincipal();
+        when(ticketReadService.requireTicket(same(principal), eq("missing"))).thenThrow(new TicketNotFoundException("missing"));
+
+        mockMvc.perform(get(BASE + "/missing")).andExpect(status().isNotFound());
+
+        assertThat(audit.events()).isEmpty();
+    }
+
+    private void assertRefused(AuditAction action, String targetId, Map<String, Object> details, String reason) {
+        assertThat(audit.events()).singleElement()
+                .extracting(AuditEvent::getAction, AuditEvent::getOutcome, AuditEvent::getReason,
+                        AuditEvent::getTargetType, AuditEvent::getTargetId, AuditEvent::getDetails)
+                .containsExactly(action.getName(), AuditOutcome.REFUSED, reason, AuditTargetType.TICKET, targetId,
+                        details);
     }
 
     @Test

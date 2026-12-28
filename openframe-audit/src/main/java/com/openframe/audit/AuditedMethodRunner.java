@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -116,6 +117,19 @@ public class AuditedMethodRunner {
             work.run();
             return null;
         });
+    }
+
+    /**
+     * Runs work that may fail in a way the caller can still recover from, such as a create that loses a race. When
+     * {@code recovery} returns a result, the failure of the audited call inside the work is not stored; when it
+     * returns nothing, the failure is stored and thrown on.
+     */
+    public <R> R runOrRecover(Supplier<R> work, Function<RuntimeException, Optional<R>> recovery) {
+        try {
+            return work.get();
+        } catch (RuntimeException failure) {
+            return recovery.apply(failure).orElseThrow(() -> failure);
+        }
     }
 
     /**

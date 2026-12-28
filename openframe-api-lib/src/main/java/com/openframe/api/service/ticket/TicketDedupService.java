@@ -3,6 +3,7 @@ package com.openframe.api.service.ticket;
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketRepeatDigest;
 import com.openframe.data.repository.ticket.TicketRepository;
@@ -29,6 +30,7 @@ public class TicketDedupService {
     private final TicketService ticketService;
     private final TicketRepository ticketRepository;
     private final TicketNoteService ticketNoteService;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public TicketCreation createOrRepeat(AuthPrincipal principal, CreateTicketInput input) {
         String dedupKey = TicketDedupKeys.normalize(input.getDedupKey());

@@ -5,6 +5,7 @@ import com.openframe.api.dto.knowledgebase.FolderChildrenAction;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseAttachmentUpload;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseFilterCriteria;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
@@ -60,6 +61,7 @@ public class KnowledgeBaseController {
     private final KnowledgeBaseReadService knowledgeBaseReadService;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final ApiKeyPrincipalResolver principalResolver;
+    private final ApiAudit apiAudit;
 
     // ---------------------------------------------------------------- items
 

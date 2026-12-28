@@ -8,6 +8,7 @@ import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ticket.*;
 import com.openframe.core.dto.ErrorResponse;
 import com.openframe.core.exception.ValidationException;
@@ -72,6 +73,7 @@ public class TicketController {
     private final TicketMapper ticketMapper;
     private final ApiKeyPrincipalResolver principalResolver;
     private final TicketDedupService ticketDedupService;
+    private final ApiAudit apiAudit;
 
     @Operation(summary = "Get list of tickets",
             description = "Retrieve a cursor-paginated list of tickets with optional filtering, search and sorting. " +
