@@ -30,6 +30,7 @@ export * from './auth';
 // Content types
 export * from './blog';
 export * from './entity-author';
+export * from './entity-list';
 export * from './case-study';
 export * from './entity-platform';
 export * from './customer-interview';

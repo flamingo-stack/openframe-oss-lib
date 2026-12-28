@@ -1,11 +1,11 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 import { LoadingRegion } from '../loading/loading-region';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from './button';
 import { Drawer, DrawerBody, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from './drawer';
+import { Form } from './form';
 import { UnsavedChangesChip } from './modal-guarded-close';
 
 const SKELETON_FIELD_WIDTHS = ['w-24', 'w-32', 'w-20', 'w-40', 'w-28', 'w-36'];
@@ -103,9 +103,8 @@ export function AdminFormDrawer({
         </DrawerHeader>
 
         <DrawerBody>
-          <form
+          <Form
             id={formId}
-            {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}
             className="flex flex-col gap-[var(--spacing-system-lf)]"
             onSubmit={e => {
               e.preventDefault();
@@ -129,7 +128,7 @@ export function AdminFormDrawer({
             ) : (
               children
             )}
-          </form>
+          </Form>
         </DrawerBody>
 
         {error && (

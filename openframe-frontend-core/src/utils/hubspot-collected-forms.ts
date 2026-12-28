@@ -12,8 +12,7 @@
  * no business seeing.
  *
  * `data-hs-do-not-collect` is the script's own opt-out, checked at bind time,
- * so an opted-out form is never observed. Spread these props onto EVERY
- * `<form>` that is not itself a HubSpot form — the attribute must never be
- * spelled by hand at a call site.
+ * so an opted-out form is never observed. The lib's `Form` (`components/ui/form`)
+ * carries it, so every form that is one has it; never spell it at a call site.
  */
 export const HUBSPOT_DO_NOT_COLLECT_FORM_PROPS = { 'data-hs-do-not-collect': 'true' } as const;

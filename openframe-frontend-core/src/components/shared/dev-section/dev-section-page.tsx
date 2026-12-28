@@ -17,6 +17,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { useHelpCenterTitleSize } from '../../../contexts/help-center-title-size-context';
 import { useRouter } from '../../../embed-shims/next-navigation';
 import {
   OPENFRAME_DEV_SECTIONS,
@@ -64,6 +65,7 @@ export function DevSectionPage({
   subtitle,
   shell = true,
 }: DevSectionPageProps) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
   const section = OPENFRAME_DEV_SECTIONS[sectionKey];
 
@@ -81,15 +83,16 @@ export function DevSectionPage({
 
   const inner = (
     // Unified header: title/description route through the canonical (frozen)
-    // `PageLayout` `TitleBlock` (text-h2) — same as FAQ / Legal / detail pages —
-    // so every help-center surface shares one header. `DevSectionView` then
+    // `PageLayout` `TitleBlock` — same as FAQ / Legal / detail pages, sized by the
+    // host's `HelpCenterTitleSizeProvider` — so every help-center surface shares
+    // one header. `DevSectionView` then
     // renders ONLY its search + filter controls (`showHeading={false}`), no
     // duplicate title. (The hero icon is intentionally dropped: TitleBlock is
     // frozen and renders title-only.)
     <PageLayout
       title={title ?? section.hero.title}
       subtitle={subtitle ?? section.hero.description}
-      titleSize="h1"
+      titleSize={titleSize}
       titleWrap
       backButton={backCfg}
     >

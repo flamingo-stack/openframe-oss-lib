@@ -138,14 +138,16 @@ package, so **edit the rules only here**:
 
 @src/ODS_TOKEN_RULES.md
 
-### 3. Links and pictures are the boxed primitives, never raw tags
+### 3. Links, pictures and forms are the library's primitives, never raw tags
 
 A link is `Link` from `src/embed-shims/next-link`, a picture is `Image` from `src/embed-shims/next-image`.
 Never write a raw `<a>` or `<img>` in a component: the boxed ones are the host's router link and image
 optimizer where a host registered them, and a plain anchor or image everywhere else, so one component is
 right in every host.
 
-- Lint enforces both: `flamingo/no-raw-anchor` and `@next/next/no-img-element`. The only exemptions are the
+- A form is `Form` from `src/components/ui/form`: it opts out of HubSpot's collected-forms script, which otherwise
+  reads every form on a page. Give it `noValidate` when the form words its own errors.
+- Lint enforces all three: `flamingo/no-raw-anchor`, `@next/next/no-img-element` and `flamingo/no-raw-form`. The only exemptions are the
   named blocks in `eslint.config.mjs` (the primitives' own fallbacks, a `blob:` preview).
 - The boxed `Image` is also where a picture gets its address and its credential (`useAuthedImage`,
   `src/hooks/use-authed-image-src.ts`, over `useAuthedAsset`). The host's `EmbedAuthAdapter.resolveAssetUrl` moves a
