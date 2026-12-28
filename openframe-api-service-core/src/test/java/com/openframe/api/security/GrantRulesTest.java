@@ -133,6 +133,81 @@ class GrantRulesTest {
     }
 
     @Test
+    void editRole_ownRole_refusedEvenWithinTheCallersLevels() {
+        when(roleService.requireRole("manager")).thenReturn(custom("manager", TICKETS_MANAGE));
+
+        assertRefused(() -> rules.canEditRole("manager", AccessLevels.none(), manager()), GrantRefusal.OWN_ROLE);
+        assertRefused(() -> rules.canEditRole("manager", null, manager()), GrantRefusal.OWN_ROLE);
+    }
+
+    @Test
+    void deleteRole_ownRole_refused() {
+        when(roleService.requireRole("manager")).thenReturn(custom("manager", TICKETS_MANAGE));
+
+        assertRefused(() -> rules.canDeleteRole("manager", manager()), GrantRefusal.OWN_ROLE);
+    }
+
+    @Test
+    void editRole_ownCustomRoleHoldingEverything_refusedBeforeTheHoldsEverythingShortcut() {
+        Authentication everything = enforce("u1", "full", AccessLevels.highest(), CustomerScope.allCustomers());
+
+        assertRefused(() -> rules.canEditRole("full", AccessLevels.none(), everything), GrantRefusal.OWN_ROLE);
+        assertRefused(() -> rules.canDeleteRole("full", everything), GrantRefusal.OWN_ROLE);
+        assertThat(rules.canEditRole("helpdesk", AccessLevels.none(), everything)).isTrue();
+    }
+
+    @Test
+    void editRole_ownTechnicianRole_refused() {
+        Authentication technicianManager = enforce("u1", "TECHNICIAN",
+                BuiltInRole.TECHNICIAN.getTemplateLevels().with(Area.USERS_AND_ROLES, Level.MANAGE),
+                CustomerScope.allCustomers());
+
+        assertRefused(() -> rules.canEditRole("TECHNICIAN", null, technicianManager), GrantRefusal.OWN_ROLE);
+    }
+
+    @Test
+    void editRole_ownLockedRole_leftToTheServiceAsBefore() {
+        assertThat(rules.canEditRole("ADMIN", null, enforce("u1", BuiltInRole.ADMIN))).isTrue();
+        assertThat(rules.canEditRole("OWNER", null, enforce("u1", BuiltInRole.OWNER))).isTrue();
+        assertThat(rules.canDeleteRole("ADMIN", modeOff("u1", "ADMIN"))).isTrue();
+    }
+
+    @Test
+    void ownerAndAdmin_editAndDeleteOtherRoles_asBefore() {
+        for (Authentication caller : List.of(enforce("u1", BuiltInRole.OWNER), enforce("u1", BuiltInRole.ADMIN),
+                modeOff("u1", "OWNER"))) {
+            assertThat(rules.canEditRole("TECHNICIAN", AccessLevels.none(), caller)).isTrue();
+            assertThat(rules.canEditRole("READ_ONLY", BuiltInRole.READ_ONLY.getTemplateLevels(), caller)).isTrue();
+            assertThat(rules.canEditRole("helpdesk", AccessLevels.highest(), caller)).isTrue();
+            assertThat(rules.canDeleteRole("helpdesk", caller)).isTrue();
+        }
+    }
+
+    @Test
+    void editRole_anotherRoleWithinCaller_stillAllowed() {
+        when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
+
+        assertThat(rules.canEditRole("helpdesk", AccessLevels.of(Map.of(Area.TICKETS, Level.VIEW)), manager()))
+                .isTrue();
+    }
+
+    @Test
+    void apiKey_cannotEditItsOwnersRole_butMayEditAnother() {
+        User owner = User.builder().id("u1").tenantId("tenant-1").status(UserStatus.ACTIVE)
+                .access(AccessAssignment.builder().roleId("manager").build()).build();
+        when(userAccessService.requirePerson("u1")).thenReturn(owner);
+        when(roleService.requireRole("helpdesk")).thenReturn(HELPDESK);
+        when(roleService.requireRole("key-role")).thenReturn(custom("key-role", TICKETS_MANAGE));
+        Authentication key = enforce("u1", new Access.WithRole(PrincipalType.API_KEY, "key-role", TICKETS_MANAGE,
+                CustomerScope.allCustomers()));
+
+        assertRefused(() -> rules.canEditRole("manager", null, key), GrantRefusal.OWN_ROLE);
+        assertRefused(() -> rules.canDeleteRole("manager", key), GrantRefusal.OWN_ROLE);
+        assertThat(rules.canEditRole("helpdesk", null, key)).isTrue();
+        assertThat(rules.canEditRole("key-role", null, key)).isTrue();
+    }
+
+    @Test
     void grantableRoles_admin_everythingButOwner() {
         assertThat(rules.grantableRoles(enforce("u1", BuiltInRole.ADMIN))).extracting(RoleView::id)
                 .containsExactly("ADMIN", "TECHNICIAN", "READ_ONLY", "helpdesk", "devices");

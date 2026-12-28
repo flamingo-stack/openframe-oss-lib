@@ -26,6 +26,7 @@ import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.Level;
 import com.openframe.security.access.Permissions;
+import com.openframe.security.access.PrincipalType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -39,9 +40,9 @@ import java.util.function.Supplier;
 /**
  * The grant rules (design doc #55, section 3), called from {@code @PreAuthorize} on role edits, employee access
  * edits, invitations, the default for new people and API key creation: every level at or below the caller's,
- * customers from the caller's only, never the caller themselves, never the Owner. The {@code can*} methods
- * answer true or throw {@link GrantNotAllowedException} with the reason; the {@code decide*} methods answer
- * without throwing, for the {@code canEdit} and {@code reason} fields and the pickers.
+ * customers from the caller's only, never the caller themselves or the role they hold, never the Owner. The
+ * {@code can*} methods answer true or throw {@link GrantNotAllowedException} with the reason; the {@code decide*}
+ * methods answer without throwing, for the {@code canEdit} and {@code reason} fields and the pickers.
  */
 @Component("grantRules")
 @RequiredArgsConstructor
@@ -65,17 +66,21 @@ public class GrantRules {
                 .orElseGet(GrantRules::noAccess));
     }
 
-    /** An edit of a role: its current levels and the new ones (null keeps them) at or below the caller's. */
+    /**
+     * An edit of a role: not the role the signed-in person holds, and its current levels and the new ones (null
+     * keeps them) at or below the caller's.
+     */
     public boolean canEditRole(String roleId, AccessLevels newLevels, Authentication authentication) {
         if (!managesPeople(authentication)) {
             return false;
         }
         return allowed(withRole(authentication)
-                .map(caller -> decideRoleEdit(roleId, newLevels, caller))
+                .map(caller -> firstRefusal(decideNotOwnRole(roleId, caller, authentication),
+                        () -> decideRoleEdit(roleId, newLevels, caller)))
                 .orElseGet(GrantRules::noAccess));
     }
 
-    /** Deleting a role: its levels at or below the caller's. */
+    /** Deleting a role: not the role the signed-in person holds, and its levels at or below the caller's. */
     public boolean canDeleteRole(String roleId, Authentication authentication) {
         return canEditRole(roleId, null, authentication);
     }
@@ -340,6 +345,35 @@ public class GrantRules {
         return caller.has(Area.USERS_AND_ROLES, Level.MANAGE)
                 ? GrantDecision.allowed()
                 : GrantDecision.refused(GrantRefusal.NO_PERMISSION);
+    }
+
+    /**
+     * Nobody edits or deletes the role they hold, Owner and Admin included through any role that is not locked
+     * (a custom role with every area at its highest level holds everything, so this comes first). Owner and Admin
+     * themselves are locked and left to the service, which refuses them as before. For an API key the role is its
+     * owner's: the key acts for the person. A key with a role of its own may still edit that role, within the
+     * key's levels, since no person holds it through the key.
+     */
+    private GrantDecision decideNotOwnRole(String roleId, Access.WithRole caller, Authentication authentication) {
+        boolean locked = BuiltInRole.byId(roleId).map(BuiltInRole::isLocked).orElse(false);
+        if (locked || !StringUtils.hasText(roleId)) {
+            return GrantDecision.allowed();
+        }
+        return roleId.equals(ownRoleId(caller, authentication))
+                ? GrantDecision.refused(GrantRefusal.OWN_ROLE)
+                : GrantDecision.allowed();
+    }
+
+    /**
+     * The role the signed-in person holds: the caller's own for a person or Mingo acting for one, the owner's stored
+     * role for an API key.
+     */
+    private String ownRoleId(Access.WithRole caller, Authentication authentication) {
+        if (caller.type() != PrincipalType.API_KEY) {
+            return caller.roleId();
+        }
+        User owner = userAccessService.requirePerson(CallerAccess.requireUserId(authentication));
+        return UserAccessService.assignmentOf(owner).roleId();
     }
 
     private GrantDecision decideRoleEdit(String roleId, AccessLevels newLevels, Access.WithRole caller) {
