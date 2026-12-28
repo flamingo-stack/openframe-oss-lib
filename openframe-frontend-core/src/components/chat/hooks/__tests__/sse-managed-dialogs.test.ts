@@ -209,6 +209,83 @@ describe('useSseChatAdapter — managed conversation list', () => {
     expect(result.current.messages.map(m => m.role)).toEqual(['user', 'assistant']);
   });
 
+  describe('Stop before the server has named the chat', () => {
+    /** A chat whose first request answers only when told to; every later one answers at once. */
+    async function stoppedEarly() {
+      const { calls } = mockFetch({ streams: [wireTurn('conv-new', 'Second answer.')] });
+      const answered = globalThis.fetch;
+      let signal: AbortSignal | undefined;
+      let respond = () => {};
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+        if (url !== baseEndpoints.chatStreamUrl || signal) return answered(url, init);
+        calls.push({ url, init: init ?? {} });
+        signal = init?.signal ?? undefined;
+        return new Promise<Response>((resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          respond = () =>
+            resolve({
+              ok: true,
+              status: 200,
+              body: streamOf(wireTurn('conv-new', 'Never read.')),
+            } as unknown as Response);
+        });
+      });
+      const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(managedRuntime) });
+      let first: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        first = result.current.sendMessage('first question');
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(signal).toBeDefined());
+      act(() => result.current.stopMessage());
+      const settle = () =>
+        act(async () => {
+          respond();
+          await first;
+        });
+      const idsSent = () =>
+        calls.filter(c => c.url === baseEndpoints.chatStreamUrl).map(c => JSON.parse(String(c.init.body)).id as string);
+      return { result, settle, idsSent, requestEnded: () => signal?.aborted === true };
+    }
+
+    it('stops at once, and the chat still learns its id', async () => {
+      const { result, settle, requestEnded } = await stoppedEarly();
+      expect(result.current.streamingPhase).toBe('idle');
+      await settle();
+      expect(result.current.activeDialogId).toBe('conv-new');
+      expect(result.current.messages.map(m => textOfParts(m.parts)).join('')).not.toContain('Never read.');
+      expect(requestEnded()).toBe(true);
+    });
+
+    it('a message sent before the id is here waits for it, and goes into the same chat', async () => {
+      const { result, settle, idsSent } = await stoppedEarly();
+      let second: Promise<boolean | void> = Promise.resolve();
+      await act(async () => {
+        second = result.current.sendMessage('second question');
+        await Promise.resolve();
+      });
+      expect(idsSent()).toHaveLength(1);
+      await settle();
+      await act(async () => {
+        await second;
+      });
+      expect(idsSent()[1]).toBe('conv-new');
+      expect(result.current.messages.filter(m => m.role === 'user').map(m => textOfParts(m.parts))).toEqual([
+        'first question',
+        'second question',
+      ]);
+      expect(textOfParts(result.current.messages[result.current.messages.length - 1].parts)).toBe('Second answer.');
+    });
+
+    it('a chat left before its id is here stays left', async () => {
+      const { result, settle, requestEnded } = await stoppedEarly();
+      act(() => result.current.clearMessages());
+      expect(requestEnded()).toBe(true);
+      await settle();
+      expect(result.current.activeDialogId ?? null).toBeNull();
+    });
+  });
+
   it('a started playbook goes beside the text a person reads, and a plain message carries none', async () => {
     const { calls } = mockFetch({ streams: [wireTurn('c', 'One.'), wireTurn('c', 'Two.')] });
     const { result } = renderHook(() => useSseChatAdapter(), { wrapper: makeWrapper(plainRuntime) });
