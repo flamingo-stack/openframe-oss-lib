@@ -243,7 +243,9 @@ describe('useSseChatAdapter — managed conversation list', () => {
           await first;
         });
       const idsSent = () =>
-        calls.filter(c => c.url === baseEndpoints.chatStreamUrl).map(c => JSON.parse(String(c.init.body)).id as string);
+        calls
+          .filter(c => c.url === baseEndpoints.chatStreamUrl)
+          .map(c => (JSON.parse(String(c.init.body)) as { id: string }).id);
       return { result, settle, idsSent, requestEnded: () => signal?.aborted === true };
     }
 
