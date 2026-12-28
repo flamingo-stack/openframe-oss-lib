@@ -47,6 +47,7 @@ import { LoadingItems } from '../ui/loading-scope';
 import { UnifiedPagination } from '../unified-pagination';
 import { HelpCenterCard } from './help-center-card';
 import { HelpCenterCreateForm } from './help-center-create-form';
+import { type HelpCenterFormLayout, HelpCenterFormLayoutContext } from './help-center-form-layout-context';
 import { useTicketActions } from './hooks/use-ticket-actions';
 import { TICKETS_PAGE_SIZE, useTicketsList } from './hooks/use-tickets-list';
 import type { AnyTicket, OptimisticTicket, TicketsCacheSlot } from './types';
@@ -69,9 +70,25 @@ export interface HelpCenterListProps {
    *  `DevSectionPage`). Default true. Pass false when the host layout already
    *  provides the page container (avoids a nested `<main>`). */
   shell?: boolean;
+  /** The "Open a new ticket" form's look, one of `<ContactForm layout>`'s. Default `default`. */
+  formLayout?: HelpCenterFormLayout;
 }
 
-export function HelpCenterList({ toast = defaultToast, backButton, title, shell }: HelpCenterListProps = {}) {
+export function HelpCenterList({ formLayout = 'default', ...props }: HelpCenterListProps = {}) {
+  return (
+    <HelpCenterFormLayoutContext.Provider value={formLayout}>
+      <HelpCenterListForViewer {...props} />
+    </HelpCenterFormLayoutContext.Provider>
+  );
+}
+
+/** The list for whoever is looking: its loading form until that is known, the sign-in line, or their tickets. */
+function HelpCenterListForViewer({
+  toast = defaultToast,
+  backButton,
+  title,
+  shell,
+}: Omit<HelpCenterListProps, 'formLayout'>) {
   const identity = useChatIdentity();
   const searchParams = useSearchParams();
   const router = useRouter();

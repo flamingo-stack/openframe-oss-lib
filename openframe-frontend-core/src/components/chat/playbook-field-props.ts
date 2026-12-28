@@ -2,7 +2,7 @@ import type { ChatPlaybookField, ChatPlaybookOption } from '../../chat-protocol/
 
 /** What every control of a playbook's form takes: the question, its answer so far, and where a change goes. */
 export interface PlaybookFieldProps {
-  /** The playbook's name, for the records a record question lists. */
+  /** The playbook's command without its slash (`devices disk-scan`), for the records a record question lists. */
   command: string;
   field: ChatPlaybookField;
   value: readonly ChatPlaybookOption[];

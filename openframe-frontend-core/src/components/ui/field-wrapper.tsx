@@ -68,6 +68,9 @@ export interface FieldWrapperProps {
  */
 export const fieldLabelId = (htmlFor: string): string => `${htmlFor}-label`;
 
+/** The id `FieldWrapper` gives its message when it names a control (`htmlFor`): the control's `aria-describedby`. */
+export const fieldErrorId = (htmlFor: string): string => `${htmlFor}-error`;
+
 const errorVariantClasses = {
   error: 'text-ods-error',
   warning: 'text-ods-warning',
@@ -118,6 +121,7 @@ const FieldWrapper = forwardRef<HTMLDivElement, FieldWrapperProps>(
         {children}
         {error && (
           <p
+            id={htmlFor ? fieldErrorId(htmlFor) : undefined}
             className={cn(
               'absolute bottom-0 left-0 right-0 translate-y-full truncate text-h6',
               errorVariantClasses[errorVariant],

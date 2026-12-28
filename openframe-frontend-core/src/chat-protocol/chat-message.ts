@@ -207,9 +207,9 @@ export interface ChatSuggestionGroup {
 }
 
 /**
- * Quick actions the assistant offers inline, as chips grouped under captions (`SuggestionsDisplay`); picking one sends
- * its `prompt` (else its `label`). THE one shape for inline quick actions: a turn carries it (the server's answer to
- * `/what-can-you-do`, the command the chat's "What to ask?" sends).
+ * Quick actions the assistant offers inline, as chips grouped under captions (`SuggestionsDisplay`); what picking one
+ * sends is `sentByChip`'s to say. THE one shape for inline quick actions: a turn carries it (the server's answer to
+ * "What to ask?").
  */
 export interface ChatSuggestionsPart {
   type: 'data-suggestions';
@@ -444,8 +444,10 @@ export interface ChatMessageMetadata {
   progress?: ChatProgressRow[];
   author?: ChatMessageAuthor;
   contextItems?: ChatContextItem[];
-  /** The playbook a quick action started with this message (`/slow-laptop`): operators see it beside the time. */
-  playbookCommand?: string;
+  /** The playbook this message started, typed or tapped (`/slow-laptop`), as the server says it: operators see it beside
+   *  the time. An answer's `start` chunk carries its question's, and null when the one its question named started
+   *  nothing (a chip of a playbook that is gone). */
+  playbookCommand?: string | null;
   /** The files an OpenFrame (Mingo, Fae) user message carries, as the host maps its backend parts into them. */
   openframeAttachments?: OpenFrameMessageAttachment[];
   /** A system row that is a ticket receipt: the thread draws it as one centred chip ("2 FILES ADDED TO TICKET #1003"). */
@@ -934,9 +936,11 @@ const METADATA_FIELDS: Record<'stored-row' | 'stream', Record<string, FieldReade
     kind: value => (value === 'approval_receipt' ? value : undefined),
     aborted: value => (value === true ? value : undefined),
     sourceCount: numberField,
+    playbookCommand: stringField,
   },
   stream: {
     conversationId: stringField,
+    playbookCommand: value => (value === null ? null : stringField(value)),
     model: stringField,
     modelLabel: stringField,
     provider: stringField,

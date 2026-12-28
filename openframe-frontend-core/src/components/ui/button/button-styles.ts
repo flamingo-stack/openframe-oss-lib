@@ -52,11 +52,13 @@ export const buttonSurfaceClasses = {
   // States, from the element's attributes: `data-state="active"` holds the accent (a filter trigger with filters
   // applied). `data-tone="neutral"` takes the primary text on hover instead of the accent (a secondary text action:
   // "Select all", "Mark all read"); `data-tone="primary"` sits in the primary text and takes the accent on hover (a
-  // value that opens something: an info row's link, a breadcrumb).
+  // value that opens something: an info row's link, a breadcrumb). `data-tone="accent"` sits in the accent, underlined
+  // on hover and faded while pressed (`MingoLink`, whose surface makes the accent Mingo's own colour).
   link: [
     'bg-transparent text-ods-text-secondary hover:bg-transparent hover:text-ods-accent active:bg-transparent active:text-ods-accent-active disabled:bg-transparent disabled:text-ods-text-disabled aria-disabled:bg-transparent aria-disabled:text-ods-text-disabled',
     'data-[tone=neutral]:hover:text-ods-text-primary',
     'data-[tone=primary]:text-ods-text-primary data-[tone=primary]:hover:text-ods-accent',
+    'data-[tone=accent]:text-ods-accent data-[tone=accent]:underline-offset-4 data-[tone=accent]:hover:text-ods-accent data-[tone=accent]:hover:underline data-[tone=accent]:active:text-ods-accent data-[tone=accent]:active:opacity-80',
     'data-[state=active]:text-ods-accent data-[state=active]:hover:text-ods-accent data-[tone=neutral]:data-[state=active]:hover:text-ods-accent',
   ].join(' '),
   // A bare glyph control with no surface (a composer's send / add-context, a copy, a close, a field's clear): the
@@ -134,6 +136,9 @@ export type ButtonSurfaceVariant = keyof typeof buttonSurfaceClasses;
  */
 export const BUTTON_SIZE_CLASS = {
   default: 'h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12',
+  // A quieter `default` for a run of equal choices in a narrow card (a sign-in window's providers): 40px with the 14px
+  // label. A phone keeps the 44px tap height, where `default`'s own label is 14px already.
+  medium: 'h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-xs)] text-h3 md:h-10 md:text-h6',
   small: 'h-6 p-[var(--spacing-system-xs)] text-h5 md:h-8',
   // The CHILD is the affordance (a badge, a chip, a thumbnail): the button
   // contributes the hit target, the focus ring and the keyboard/ARIA
@@ -159,6 +164,8 @@ export const BUTTON_SIZE_CLASS = {
   // Pair with variant="transparent" for the ghost treatment.
   // `BUTTON_ICON_SM_SIZE` states the same 32px for a layout that must clear one.
   'icon-sm': 'h-8 w-8 p-[var(--spacing-system-xxs)] [&_svg]:h-4 [&_svg]:w-4',
+  // A 40px icon button with a 20px glyph (the base's), at every breakpoint: a bordered row of links under a name.
+  'icon-md': 'h-10 w-10 p-0',
   // 20px inline glyph for affordances that sit INSIDE a line of text —
   // an info hint beside a badge, a copy glyph after an id. `icon-sm`'s
   // 32px target is correct for a metadata row but visually swamps a
@@ -281,6 +288,16 @@ export const BUTTON_KIND_CLASS = {
     'hover:text-ods-text-primary data-[state=active]:text-ods-text-primary',
     'data-[emphasis=fade]:data-[state=active]:bg-gradient-to-b data-[emphasis=fade]:data-[state=active]:from-transparent data-[emphasis=fade]:data-[state=active]:to-[color-mix(in_srgb,var(--color-accent-primary)_10%,transparent)]',
     'data-[emphasis=fade]:hover:bg-gradient-to-b data-[emphasis=fade]:hover:from-transparent data-[emphasis=fade]:hover:to-[color-mix(in_srgb,var(--color-accent-primary)_10%,transparent)]',
+    'disabled:cursor-not-allowed disabled:text-ods-text-disabled',
+    TAB_FOCUS_CLASS,
+    '[&_svg]:shrink-0',
+  ].join(' '),
+  // A tab drawn as a row of a vertical list (`VerticalTabList`, which draws the open row's ground and accent line as a
+  // layer of its own, so it can fade): its whole label from the left, wrapping.
+  tabRow: [
+    'group/row relative isolate flex w-full shrink-0 items-center gap-[var(--spacing-system-sf)] border-l-2 border-transparent p-[var(--spacing-system-mf)] text-left',
+    'bg-transparent text-ods-text-secondary text-h4 transition-colors duration-300',
+    'hover:text-ods-text-primary data-[state=active]:text-ods-text-primary',
     'disabled:cursor-not-allowed disabled:text-ods-text-disabled',
     TAB_FOCUS_CLASS,
     '[&_svg]:shrink-0',

@@ -10,7 +10,7 @@ import { SEO_DESCRIPTION_MAX_LENGTH } from '../../utils/seo-description';
 // SSOT for the field cap (server-safe constant). The seo_title renders as the
 // page <title> verbatim (no brand suffix), so this is the full ~60-char budget.
 import { SEO_TITLE_MAX_LENGTH } from '../../utils/seo-title';
-import { Input, Textarea, Label, Button, Field } from '../ui';
+import { Input, Textarea, Label, Button, Field, TagsInput } from '../ui';
 import { AIGeneratedBadge } from '../ui/ai-generated-badge';
 import { ConfidenceBadge } from './ai-enrich/ConfidenceBadge';
 import { LinkSharePreviews } from './link-share-preview';
@@ -21,10 +21,11 @@ import { LinkSharePreviews } from './link-share-preview';
 const SEO_MEDIA_BOX_HEIGHT = 'h-[280px]';
 
 export interface SEOEditorPreviewProps {
-  // SEO fields - must be strings (not undefined)
+  // SEO fields
   seoTitle: string;
   seoDescription: string;
-  seoKeywords: string;
+  /** A list, never one text split on commas. */
+  seoKeywords: string[];
   ogImageUrl: string;
 
   // Auto-populate sources - must be strings (not undefined)
@@ -35,7 +36,7 @@ export interface SEOEditorPreviewProps {
   // Change handlers
   onSeoTitleChange: (value: string) => void;
   onSeoDescriptionChange: (value: string) => void;
-  onSeoKeywordsChange: (value: string) => void;
+  onSeoKeywordsChange: (value: string[]) => void;
   onOgImageUrlChange: (value: string) => void;
 
   // Upload handler (provided by parent since it needs API endpoint)
@@ -194,13 +195,12 @@ export function SEOEditorPreview({
           }
         >
           {f => (
-            <Input
+            <TagsInput
               {...f}
-              value={seoKeywords || ''}
-              onChange={e => onSeoKeywordsChange(e.target.value)}
+              value={seoKeywords}
+              onChange={onSeoKeywordsChange}
               disabled={disabled}
-              placeholder="Enter SEO keywords..."
-              className="border-ods-border bg-ods-bg text-ods-text-primary"
+              placeholder="Add a keyword"
             />
           )}
         </Field>

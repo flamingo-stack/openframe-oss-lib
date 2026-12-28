@@ -191,7 +191,7 @@ public class FleetMdmCacheService {
         log.debug("Evicted policy cache for policy_id: {} tenant: {}", policyId, eventTenantId);
     }
 
-    @Cacheable(value = "fleetPolicyCache", key = "#policyId", unless = "#result == null || !#result.isPresent()")
+    @Cacheable(value = "fleetPolicyCache", key = "#policyId", unless = "#result == null")
     public Optional<Policy> getPolicyById(Long policyId) {
         return getPolicyById(policyId, null);
     }
@@ -199,7 +199,7 @@ public class FleetMdmCacheService {
     /**
      * Tenant-aware variant for the shared cluster (see class javadoc; tenant-scoped cache key).
      */
-    @Cacheable(value = "fleetPolicyCache", key = "(#eventTenantId ?: 'default') + ':' + #policyId", unless = "#result == null || !#result.isPresent()")
+    @Cacheable(value = "fleetPolicyCache", key = "(#eventTenantId ?: 'default') + ':' + #policyId", unless = "#result == null")
     public Optional<Policy> getPolicyById(Long policyId, String eventTenantId) {
         log.debug("Cache miss for policy_id: {}, calling Fleet MDM API", policyId);
         try {

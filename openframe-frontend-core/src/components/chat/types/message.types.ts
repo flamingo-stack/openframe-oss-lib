@@ -317,7 +317,7 @@ export interface TextMessageData extends MessageDataBase {
    *  `[{ type, id }]`; rows missing `id` are dropped by the history
    *  processor, so `id` is optional here. */
   contextItems?: Array<{ type?: string; id?: string }>;
-  /** The playbook a quick action started with the message (`/slow-laptop`). */
+  /** The playbook the message started, typed or tapped (`/slow-laptop`). */
   playbookCommand?: string | null;
 }
 

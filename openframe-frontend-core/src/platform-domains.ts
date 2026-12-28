@@ -43,6 +43,7 @@ export const PLATFORM_DOMAINS: readonly PlatformDomainEntry[] = [
   { key: 'people-hub', defaultUrl: 'https://people-hub.flamingo.so', envVar: 'NEXT_PUBLIC_PEOPLE_HUB_URL' },
   { key: 'coding-hub', defaultUrl: 'https://coding-hub.flamingo.so', envVar: 'NEXT_PUBLIC_CODING_HUB_URL' },
   { key: 'security-hub', defaultUrl: 'https://security-hub.flamingo.so', envVar: 'NEXT_PUBLIC_SECURITY_HUB_URL' },
+  { key: 'investment-hub', defaultUrl: 'https://investment-hub.flamingo.so', envVar: 'NEXT_PUBLIC_INVESTMENT_HUB_URL' },
   { key: 'openmsp', defaultUrl: 'https://www.openmsp.ai', envVar: 'NEXT_PUBLIC_OPENMSP_URL' },
   { key: 'opensec', defaultUrl: 'https://www.opensec.ai', envVar: 'NEXT_PUBLIC_OPENSEC_URL' },
   // ORDERING INVARIANT (first-wins, load-bearing): `flamingo` MUST precede `universal`.
@@ -82,11 +83,10 @@ type _MissingKey = Exclude<PlatformName, (typeof PLATFORM_DOMAINS)[number]['key'
 const _exhaustive: [_MissingKey] extends [never] ? true : false = true;
 void _exhaustive;
 
-// ── Env overrides (the ONLY place env URLs enter — literal-key inlined + compile-time-guarded) ──
+// ── Env overrides (the ONLY place env URLs enter — literal-key inlined, held complete by a test) ──
 // `process.env.NEXT_PUBLIC_X` is build-inlined ONLY with a LITERAL key, so the env-var name is the
-// irreducible two-copy (the registry `envVar` column + the literal access below). The `satisfies` makes
-// `tsc`/`next build` FAIL if this map is missing a registry env var OR carries a stale one (bidirectional).
-type EnvVarKey = (typeof PLATFORM_DOMAINS)[number]['envVar'];
+// irreducible two-copy (the registry `envVar` column + the literal access below). The type check
+// cannot catch a missing one (`envVar` is a plain string): `platform-domains.test.ts` does.
 const ENV_OVERRIDES = {
   NEXT_PUBLIC_MARKETING_HUB_URL: process.env.NEXT_PUBLIC_MARKETING_HUB_URL,
   NEXT_PUBLIC_COMPANY_HUB_URL: process.env.NEXT_PUBLIC_COMPANY_HUB_URL,
@@ -94,13 +94,16 @@ const ENV_OVERRIDES = {
   NEXT_PUBLIC_REVENUE_HUB_URL: process.env.NEXT_PUBLIC_REVENUE_HUB_URL,
   NEXT_PUBLIC_PEOPLE_HUB_URL: process.env.NEXT_PUBLIC_PEOPLE_HUB_URL,
   NEXT_PUBLIC_CODING_HUB_URL: process.env.NEXT_PUBLIC_CODING_HUB_URL,
+  NEXT_PUBLIC_SECURITY_HUB_URL: process.env.NEXT_PUBLIC_SECURITY_HUB_URL,
+  NEXT_PUBLIC_INVESTMENT_HUB_URL: process.env.NEXT_PUBLIC_INVESTMENT_HUB_URL,
   NEXT_PUBLIC_OPENMSP_URL: process.env.NEXT_PUBLIC_OPENMSP_URL,
+  NEXT_PUBLIC_OPENSEC_URL: process.env.NEXT_PUBLIC_OPENSEC_URL,
   NEXT_PUBLIC_FLAMINGO_URL: process.env.NEXT_PUBLIC_FLAMINGO_URL,
   NEXT_PUBLIC_TMCG_URL: process.env.NEXT_PUBLIC_TMCG_URL,
   NEXT_PUBLIC_MLG_URL: process.env.NEXT_PUBLIC_MLG_URL,
   NEXT_PUBLIC_OPENFRAME_URL: process.env.NEXT_PUBLIC_OPENFRAME_URL,
   NEXT_PUBLIC_OPENFRAME_DASHBOARD_URL: process.env.NEXT_PUBLIC_OPENFRAME_DASHBOARD_URL,
-} satisfies Record<EnvVarKey, string | undefined>;
+} satisfies Record<string, string | undefined>;
 
 /** The registry entry for a key (undefined for an unknown key). */
 export function byKey(key: string): PlatformDomainEntry | undefined {

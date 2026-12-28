@@ -31,6 +31,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims/next-navigation';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { useScrollToHash } from '../../hooks/use-scroll-to-hash';
@@ -420,6 +421,7 @@ function TrustCenterChrome({
   actions?: Array<{ label: string; variant: 'accent'; onClick: () => void }>;
   children: ReactNode;
 }) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
   const backCfg =
     backButton === false
@@ -430,7 +432,7 @@ function TrustCenterChrome({
       title={title}
       subtitle={subtitle}
       backButton={backCfg}
-      titleSize="h1"
+      titleSize={titleSize}
       titleWrap
       actions={actions}
       actionsVariant="primary-buttons"

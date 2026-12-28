@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMockSearchParams } from '../../../../vitest.setup';
+import { HelpCenterTitleSizeProvider } from '../../../contexts/help-center-title-size-context';
 import {
   TRUST_CENTER_TAGLINE,
   TRUST_CENTER_TITLE,
@@ -29,14 +30,14 @@ vi.mock('../../contact/contact-form', () => ({
   ContactForm: (props: {
     defaultValues?: { helpCategory?: string; message?: string };
     hideFields?: readonly string[];
-    successRedirectUrl?: string;
+    successText?: string;
     onSubmitSuccess?: () => void;
   }) => (
     <div data-testid="contact-form">
       <span data-testid="reason">{props.defaultValues?.helpCategory}</span>
       <span data-testid="message">{props.defaultValues?.message}</span>
       <span data-testid="hidden">{(props.hideFields ?? []).join('|')}</span>
-      <span data-testid="redirect">{JSON.stringify(props.successRedirectUrl)}</span>
+      <span data-testid="success">{props.successText}</span>
       <button type="button" onClick={props.onSubmitSuccess}>
         stub-submit
       </button>
@@ -222,8 +223,11 @@ describe('TrustCenterPage', () => {
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByTestId('reason')).toHaveTextContent('Security documents request');
     expect(within(dialog).getByTestId('hidden')).toHaveTextContent('companySize|referralSource|helpCategory');
-    expect(within(dialog).getByTestId('redirect')).toHaveTextContent('""');
+    // Once sent, the window stays open and the form says who answers; the visitor closes it.
+    expect(within(dialog).getByTestId('success')).toHaveTextContent('Our security team will follow up by email.');
     fireEvent.click(within(dialog).getByText('stub-submit'));
+    expect(screen.getByTestId('contact-form')).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByTestId('contact-form')).toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: 'Request SOC 2 report' }));
@@ -337,6 +341,22 @@ describe('TrustCenterPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: TRUST_CENTER_TITLE })).toBeInTheDocument();
     expect(screen.getAllByText(TRUST_CENTER_TAGLINE).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Flamingo/)).toBeNull();
+  });
+
+  it("sizes its title by the host's HelpCenterTitleSizeProvider: text-h1 without one, text-h2 under size h2", () => {
+    const { unmount } = render(<TrustCenterPage initialData={makeData()} />);
+    const title = () => screen.getByRole('heading', { level: 1, name: TRUST_CENTER_TITLE });
+    expect(title()).toHaveClass('text-h1');
+    expect(title()).not.toHaveClass('text-h2');
+    unmount();
+
+    render(
+      <HelpCenterTitleSizeProvider size="h2">
+        <TrustCenterPage initialData={makeData()} />
+      </HelpCenterTitleSizeProvider>,
+    );
+    expect(title()).toHaveClass('text-h2');
+    expect(title()).not.toHaveClass('text-h1');
   });
 
   it('documents: a Vanta link opens itself, a public Vanta file opens through the hub beside the endpoint, a gated one is requested', () => {

@@ -22,6 +22,12 @@ const routeStyles = require('../../scripts/route-styles.cjs') as {
     input: string;
     config: string;
   }) => Promise<(content: string | null) => Promise<string>>;
+  buildBase: (options: {
+    root: string;
+    input: string;
+    config: string;
+    assets: { dir: string; url: string };
+  }) => Promise<string>;
   styleBuildId: (options: { root: string; input: string; config: string; full: string }) => Promise<string>;
   writeRouteStyles: (options: {
     root: string;
@@ -779,6 +785,18 @@ describe('route-styles: an app that hands its base to RouteStyles', () => {
     );
     expect(full.indexOf('--gap')).toBeGreaterThanOrEqual(0);
     expect(full.indexOf('--gap')).toBeLessThan(full.indexOf('.underline'));
+  });
+
+  it("builds the base without reading the app's content: the same bytes, and no walk of its imports", async () => {
+    const assets = { dir: join(root, 'base-assets'), url: '/a' };
+    const input = 'app/globals.css';
+    const before = await routeStyles.buildBase({ root, input, config: 'tailwind.config.cjs', assets });
+    writeFileSync(
+      join(root, 'tailwind.lazy.config.cjs'),
+      "module.exports = { ...require('./tailwind.config.cjs'), get content() { throw new Error('the content was read') } }",
+    );
+    expect(await routeStyles.buildBase({ root, input, config: 'tailwind.lazy.config.cjs', assets })).toBe(before);
+    expect(before).toContain('--gap');
   });
 
   it('names the build by its base too: a change to the base or a file it names moves the complete sheet', async () => {

@@ -1,18 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArticleAuthorByline, AuthorDetailView } from '@flamingo-stack/openframe-frontend-core/components'
-import { RelatedContentSection } from '@flamingo-stack/openframe-frontend-core/components/related-content'
+import { ArticleAuthorByline, AuthorDetailView, EntityList } from '@flamingo-stack/openframe-frontend-core/components'
 import { extractItems } from '@flamingo-stack/openframe-frontend-core/utils'
-import type { EntityAuthor } from '@flamingo-stack/openframe-frontend-core/types'
-import { CONTENT_PREFIX } from '../../proxy/content-prefix.mjs'
+import type { EntityAuthor, EntityListGroupData, EntityListItem } from '@flamingo-stack/openframe-frontend-core/types'
 import { EP } from '../config/endpoints'
 import { PageError } from '../components/page-state'
 
 /**
  * Authors demo — the two author surfaces an embedder can host:
  *
- *   1. `<AuthorDetailView>` — the FULL author page body (identity + socials
- *      + bio + expertise) with the rail as children — exactly what the hub's
+ *   1. `<AuthorDetailView>` — the FULL author page body (breadcrumb, name,
+ *      role and bio, picture and links) with the list as children — exactly what the hub's
  *      /authors/[slug] renders.
  *   1b. `<ArticleAuthorByline>` — the end-of-article author-description card
  *      (avatar + linked name + job title + BIO). Fully embeddable: Link/Image
@@ -20,11 +18,9 @@ import { PageError } from '../components/page-state'
  *      `ChatRuntime.endpoints.imageProxyUrlPrefix` (`/content/api/image-proxy`
  *      here), and `fallbackBio` is plain copy (no hub config import).
  *
- *   2. `<RelatedContentSection authorId=…>` — AUTHOR mode: self-fetches ALL
- *      published content authored by the profile from
- *      `{apiBaseUrl}/api/related-content?authorId=…`, grouped per type with
- *      per-group pagination. Group rows resolve through the same per-type list
- *      endpoints the chat cards use (`buildListUrl`, based at `/content`).
+ *   2. `<EntityList>`: everything the author published, kind by kind, from
+ *      `/content/api/related-content?authorId=…`: each kind's exact count and
+ *      first page, then `&types=<kind>&page=<n>` for the next ones.
  *
  * Author DISCOVERY (this page's picker) reuses the hydrated `author` payload
  * the hub attaches to its public list rows (`/content/api/releases` →
@@ -60,19 +56,31 @@ function useDiscoveredAuthors() {
   })
 }
 
+/** What an author published: each kind's exact count and its first page. */
+function useAuthorContent(authorId: string | undefined) {
+  return useQuery({
+    queryKey: ['author-content', authorId],
+    enabled: !!authorId,
+    queryFn: () => readJson<{ groups: EntityListGroupData[] }>(EP.authorContent(authorId!)),
+  })
+}
+
+async function readJson<T>(url: string): Promise<T> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`Request failed (${res.status})`)
+  return res.json() as Promise<T>
+}
+
 export function AuthorsPage() {
   const { data: authors, error, isLoading } = useDiscoveredAuthors()
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  // Memoized — a fresh object every render would re-render every card.
-  const extras = useMemo(
-    () => ({ buildOgPlaceholderUrl: (title: string) => EP.ogPlaceholder(title) }),
-    [],
-  )
+  const selected = authors?.find((a) => a.id === selectedId) ?? authors?.[0]
+  const content = useAuthorContent(selected?.id)
 
   if (error) return <PageError title="Couldn't load authors" detail={(error as Error).message} />
   if (isLoading) return <div className="p-10 text-sm text-ods-text-secondary">Loading authors…</div>
-  if (!authors || authors.length === 0) {
+  if (!authors || !selected) {
     return (
       <PageError
         title="No authors found"
@@ -81,15 +89,13 @@ export function AuthorsPage() {
     )
   }
 
-  const selected = authors.find((a) => a.id === selectedId) ?? authors[0]
-
   return (
     <div className="space-y-8 p-6">
       <div>
         <h1 className="text-2xl font-semibold text-ods-text-primary">Authors</h1>
         <p className="mt-2 max-w-3xl text-sm text-ods-text-secondary">
-          The embeddable author byline (description card) + the author-scoped related-content
-          rail, both fed through <code>/content</code>. Pick an author discovered from the
+          The embeddable author byline (description card) + the list of what the author
+          published, both fed through <code>/content</code>. Pick an author discovered from the
           hub's release payloads:
         </p>
       </div>
@@ -112,12 +118,13 @@ export function AuthorsPage() {
         ))}
       </div>
 
-      {/* 1. The FULL embedded author page — `<AuthorDetailView>` (identity +
-            socials + bio + expertise) with the AUTHOR-mode rail as children:
+      {/* 1. The FULL embedded author page — `<AuthorDetailView>` (breadcrumb,
+            name, role and bio, picture and links) with what they published as children:
             the exact composition the hub's /authors/[slug] renders. The
-            release payload's author lacks socials/expertise (no public
-            authors API yet), so those sections collapse gracefully. */}
+            release payload's author lacks social links (no public
+            authors API yet), so its row shows the picture alone. */}
       <AuthorDetailView
+        parents={[{ label: 'Home', href: '/' }]}
         author={{
           id: selected.id ?? '',
           slug: selected.slug ?? '',
@@ -130,18 +137,19 @@ export function AuthorsPage() {
           socialLinks: [],
         }}
       >
-        {/* AUTHOR-mode rail — everything this profile authored, grouped per
-            type. Suggestion + per-group list fetches both ride apiBaseUrl
-            (= /content); card hrefs use the refs' hub URLs (cross-origin ⇒
-            new tab via the default link provider). */}
-        <RelatedContentSection
-          key={selected.id}
-          authorId={selected.id}
-          title={`Everything by ${selected.full_name}`}
-          columns={3}
-          apiBaseUrl={CONTENT_PREFIX}
-          extras={extras}
-        />
+        {/* Everything this profile published, kind by kind: a next page is one request for that page. */}
+        {content.error ? (
+          <PageError title="Couldn't load what this author published" detail={content.error.message} />
+        ) : (
+          <EntityList
+            key={selected.id}
+            groups={content.data?.groups ?? []}
+            loading={content.isLoading}
+            loadPage={async (type, page) =>
+              (await readJson<{ refs: EntityListItem[] }>(EP.authorContent(selected.id!, { types: type, page: String(page) }))).refs
+            }
+          />
+        )}
       </AuthorDetailView>
 
       {/* 2. The standalone byline card (end-of-article author description), its name plain text. */}
