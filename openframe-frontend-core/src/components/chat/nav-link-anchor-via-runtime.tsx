@@ -30,7 +30,13 @@ import { useRequiredChatRuntime } from '../../contexts/chat-runtime-context';
 import { useChatPanel } from './chat-panel-context';
 import { isModifierClick } from './utils/chat-nav-resolution';
 import { executeNavigation, executeNavigationImperative, executeNewTabNavigation } from './utils/execute-navigation';
-import { type NavLinkTarget, type NavOpenIn, navLinkTarget, newTabAnchorAttrs } from './utils/nav-anchor-props';
+import {
+  type NavLinkTarget,
+  type NavOpenIn,
+  navLinkTarget,
+  newTabAddress,
+  newTabAnchorAttrs,
+} from './utils/nav-anchor-props';
 import type { NewTabRel } from './utils/new-tab-rel';
 
 export interface NavLinkAnchorViaRuntimeProps extends Omit<
@@ -42,6 +48,8 @@ export interface NavLinkAnchorViaRuntimeProps extends Omit<
   targetPlatform?: string | null;
   /** The caller's explicit tab (an "open in new tab" control); absent = the rule decides. */
   openIn?: NavOpenIn;
+  /** `href` is a route of the host's own (see `navLinkTarget`): it opens on this site, in a new tab too. */
+  hostRoute?: boolean;
   className?: string;
   /** Optional — matches `NavLinkAnchorComponent`'s contract so the
    *  markdown-anchor slot can render an empty anchor (rare but legal). */
@@ -59,6 +67,8 @@ export interface NavLinkViaRuntimeInput {
   targetPlatform?: string | null;
   /** The caller's explicit tab (an admin preview always opens a new one); absent = the rule decides. */
   openIn?: NavOpenIn;
+  /** `href` is a route of the host's own (see `navLinkTarget`): it opens on this site, in a new tab too. */
+  hostRoute?: boolean;
   /** Runs before the navigation; `preventDefault()` cancels it. */
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
@@ -71,8 +81,12 @@ export interface NavLinkViaRuntimeProps {
 }
 
 /** The navigation decision ({@link navLinkTarget}) for a link rendered inside the chat runtime. */
-export function useNavLinkTarget(href: string, targetPlatform?: string | null, openIn?: NavOpenIn): NavLinkTarget {
-  return navLinkTarget(useRequiredChatRuntime(), href, targetPlatform, { openIn });
+export function useNavLinkTarget(
+  href: string,
+  targetPlatform?: string | null,
+  options: { openIn?: NavOpenIn; hostRoute?: boolean } = {},
+): NavLinkTarget {
+  return navLinkTarget(useRequiredChatRuntime(), href, targetPlatform, options);
 }
 
 /**
@@ -90,11 +104,16 @@ export function useNavLinkViaRuntime({
   path,
   targetPlatform,
   openIn,
+  hostRoute: ownRoute,
   onClick: onClickProp,
 }: NavLinkViaRuntimeInput): NavLinkViaRuntimeProps | null {
   const runtime = useRequiredChatRuntime();
   const panel = useChatPanel();
-  const { href: resolvedHref, isNewTab, hostRoute } = useNavLinkTarget(href ?? '', targetPlatform, openIn);
+  const {
+    href: resolvedHref,
+    isNewTab,
+    hostRoute,
+  } = useNavLinkTarget(href ?? '', targetPlatform, { openIn, hostRoute: ownRoute });
   if (href == null) return null;
 
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -145,7 +164,10 @@ export function useNavigateViaRuntime(): (input: NavigateViaRuntimeInput) => voi
         // Not an anchor, so the browser opens nothing itself: a modifier or middle click asks for a new tab, as it
         // does on a link. Another button (a right click) navigates nowhere.
         const button = modifierEvent.button ?? 0;
-        if (button === 0 || button === 1) executeNewTabNavigation({ runtime, href, targetPlatform });
+        if (button === 0 || button === 1) {
+          const address = newTabAddress(navLinkTarget(runtime, href, targetPlatform), href);
+          executeNewTabNavigation({ runtime, href: address, targetPlatform });
+        }
         return;
       }
       executeNavigationImperative({ runtime, href, path, targetPlatform, openIn });
@@ -156,8 +178,11 @@ export function useNavigateViaRuntime(): (input: NavigateViaRuntimeInput) => voi
 
 // Forwards its ref to the anchor, so a primitive that needs the element can wrap it (a menu row's `asChild`).
 export const NavLinkAnchorViaRuntime = forwardRef<HTMLAnchorElement, NavLinkAnchorViaRuntimeProps>(
-  function NavLinkAnchor({ href, path, targetPlatform, openIn, className, children, onClick, ...anchorAttrs }, ref) {
-    const linkProps = useNavLinkViaRuntime({ href, path, targetPlatform, openIn, onClick });
+  function NavLinkAnchor(
+    { href, path, targetPlatform, openIn, hostRoute, className, children, onClick, ...anchorAttrs },
+    ref,
+  ) {
+    const linkProps = useNavLinkViaRuntime({ href, path, targetPlatform, openIn, hostRoute, onClick });
     return (
       <a ref={ref} {...linkProps} {...anchorAttrs} className={className}>
         {children}

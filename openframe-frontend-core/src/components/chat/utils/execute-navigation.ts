@@ -30,7 +30,7 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { resolveExternalNavigation, stripSameOriginToPath } from './chat-nav-resolution';
-import { isSameOriginAbsoluteHref, type NavOpenIn, navLinkTarget } from './nav-anchor-props';
+import { isSameOriginAbsoluteHref, type NavOpenIn, navLinkTarget, newTabAddress } from './nav-anchor-props';
 import { newTabFeatures } from './new-tab-rel';
 
 /** Absolute `http(s)` URL pointing at an origin that is not ours. */
@@ -122,13 +122,12 @@ function runNavigation(
 ): void {
   // THE navigation decision (no runtime → same tab).
   const decided = navLinkTarget(runtime, address, targetPlatform, { hostRoute, openIn });
-  // The host's own page for the address is what is followed; any other link as it was given (in embed mode the opener
-  // makes it absolute itself).
-  const href = decided.hostRoute ? decided.href : address;
   if (decided.isNewTab) {
-    executeNewTabNavigation({ runtime, href, targetPlatform });
+    executeNewTabNavigation({ runtime, href: newTabAddress(decided, address), targetPlatform });
     return;
   }
+  // The host's own page for the address is what is followed; any other link as it was given.
+  const href = decided.hostRoute ? decided.href : address;
   // A FOREIGN href that the host's `decideNewTab` routed same-tab must reach the
   // router whole: stripping its origin pushes `/webinars/x` onto OUR origin and
   // 404s. Same-origin absolutes still get stripped, so an in-app soft nav stays
@@ -175,10 +174,8 @@ export function executeNavigation({
   // NavClickEvent from a chip tile may omit `button` and MUST be a primary click (navigate).
   if (event.button !== undefined && event.button !== 0) return false;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
-  if (
-    navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn }).isNewTab &&
-    anchorOpensIt(event, runtime, href, targetPlatform)
-  ) {
+  const decided = navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn });
+  if (decided.isNewTab && anchorOpensIt(event, runtime, newTabAddress(decided, href), targetPlatform)) {
     return true;
   }
   event.preventDefault();

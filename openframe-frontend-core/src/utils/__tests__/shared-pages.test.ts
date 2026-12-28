@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getPlatformCanonicalUrl } from '../../platform-domains';
+import { OPENFRAME_DEV_SECTIONS } from '../dev-sections/openframe-dev-sections';
 import { LEGAL_DOCUMENT_PATHS, LEGAL_DOCUMENT_TYPES } from '../legal-documents';
 import { SHARED_PAGE_PATHS, sharedPageHref, type SharedPageRoutes } from '../shared-pages';
 
@@ -103,4 +104,11 @@ describe('sharedPageHref', () => {
   it('lists the public path of every legal document', () => {
     expect(SHARED_PAGE_PATHS).toEqual(expect.arrayContaining(Object.values(LEGAL_DOCUMENT_PATHS)));
   });
+});
+
+it("holds every development list at the section's own address", () => {
+  const { roadmap, delivery, releases, onboarding } = OPENFRAME_DEV_SECTIONS;
+  expect(
+    [roadmap, delivery, releases, onboarding].map(section => sharedPageHref(`${OPENFRAME}${section.href}`, APP)),
+  ).toEqual([APP.roadmap, APP.delivery, APP.releases, APP.onboardingGuides]);
 });

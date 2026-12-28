@@ -114,6 +114,14 @@ export function navLinkTarget(
 }
 
 /**
+ * The address a new tab opens for a decision: a route of the host's own on this page's origin (a relative one is
+ * otherwise made absolute on the content site's), any other link as it was asked with.
+ */
+export function newTabAddress(decided: NavLinkTarget, asked: string): string {
+  return decided.hostRoute ? new URL(decided.href, document.baseURI).href : asked;
+}
+
+/**
  * Returns the `target` + `rel` attribute pair for an inner `<a>` based
  * on the new-tab decision. Spread directly into JSX:
  *   <a href={href} {...newTabAnchorAttrs(isNewTab)} />

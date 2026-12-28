@@ -2206,6 +2206,7 @@ function RecordChipBox({
       <NavLinkAnchorViaRuntime
         href={destination.url}
         targetPlatform={destination.targetPlatform}
+        hostRoute={destination.hostRoute}
         openIn="new-tab"
         aria-label="Open in new tab"
         className="text-inherit no-underline hover:text-ods-text-primary [&_svg]:inline [&_svg]:size-4 [&_svg]:align-[-0.2em]"

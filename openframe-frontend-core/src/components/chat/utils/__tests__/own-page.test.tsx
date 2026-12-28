@@ -10,6 +10,7 @@ import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { sharedPageHref } from '../../../../utils/shared-pages';
 import { MarkdownEngine } from '../../../ui/markdown';
 import { CaseStudyCard } from '../../entity-cards/case-study-card';
+import { RecordChip } from '../../entity-cards/dispatch';
 import { useContentCardLink } from '../../entity-cards/use-content-card-link';
 import { NavLinkAnchorViaRuntime, useNavigateViaRuntime } from '../../nav-link-anchor-via-runtime';
 import { resolveRecordDestination } from '../card-destination';
@@ -18,6 +19,7 @@ import { navLinkTarget } from '../nav-anchor-props';
 
 const TERMS = 'https://www.flamingo.run/payment-terms#refunds';
 const OWN = '/help/legal/payment#refunds';
+const ON_THIS_SITE = new URL(OWN, document.baseURI).href;
 const PRICING = 'https://www.flamingo.run/pricing';
 
 const navigate = vi.fn().mockReturnValue(true);
@@ -86,6 +88,24 @@ describe.each(['host', 'embed'] as const)('a click in %s mode', mode => {
     result.current({ href: PRICING });
     expect(openExternal).toHaveBeenCalledWith(PRICING);
   });
+
+  it("a click that asks for a new tab opens the host's own page there, on this site", () => {
+    const { result } = renderHook(() => useNavigateViaRuntime(), { wrapper: inRuntime(runtime()) });
+    result.current({ href: TERMS, modifierEvent: { button: 0, metaKey: true } });
+    expect(openExternal).toHaveBeenLastCalledWith(ON_THIS_SITE);
+    result.current({ href: PRICING, modifierEvent: { button: 0, metaKey: true } });
+    expect(openExternal).toHaveBeenLastCalledWith(PRICING);
+  });
+
+  it.each([TERMS, OWN])("a chip's new-tab control opens the host's own page of %s on this site", href => {
+    render(<RecordChip type="site_page" id="p" label="Payment Terms" href={href} />, { wrapper: inRuntime(runtime()) });
+    const newTab = screen.getByRole('link', { name: 'Open in new tab' });
+    expect(newTab).toHaveAttribute('href', OWN);
+    expect(newTab).toHaveAttribute('target', '_blank');
+    fireEvent.click(newTab);
+    expect(openExternal).toHaveBeenCalledWith(ON_THIS_SITE);
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });
 
 describe('a cited record', () => {
@@ -143,6 +163,13 @@ describe('a link in a document', () => {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
     }
+  });
+
+  it("keeps the author's nofollow on both", () => {
+    const html = `<a href="https://www.flamingo.run/trust-center" rel="nofollow">Ours</a> <a href="${PRICING}" rel="nofollow">Theirs</a>`;
+    render(<MarkdownEngine content={html} />, { wrapper: inRuntime() });
+    expect(screen.getByRole('link', { name: 'Ours' })).toHaveAttribute('rel', 'nofollow');
+    expect(screen.getByRole('link', { name: 'Theirs' })).toHaveAttribute('rel', expect.stringContaining('nofollow'));
   });
 
   it('is a plain link where no runtime is mounted', () => {
