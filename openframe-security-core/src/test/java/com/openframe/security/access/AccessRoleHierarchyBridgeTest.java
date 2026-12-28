@@ -112,7 +112,7 @@ class AccessRoleHierarchyBridgeTest {
     private static RoleHierarchy viewHierarchy() {
         RoleHierarchyImpl.Builder builder = RoleHierarchyImpl.withRolePrefix("");
         for (Area area : Area.values()) {
-            if (area.canSet(Level.VIEW)) {
+            if (area.canSet(Level.VIEW) && area.canSet(Level.MANAGE)) {
                 builder.role(area.permission(Level.MANAGE)).implies(area.permission(Level.VIEW));
             }
         }

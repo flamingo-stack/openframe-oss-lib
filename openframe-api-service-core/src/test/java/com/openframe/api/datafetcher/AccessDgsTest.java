@@ -74,17 +74,23 @@ class AccessDgsTest {
     }
 
     @Test
-    void accessCatalogue_unattendedAccessHasNoView_auditLogHidden() {
+    void accessCatalogue_unattendedAccessHasNoView_auditLogShownWithNoneAndView() {
         Map<String, Object> unattended = queryExecutor.executeAndExtractJsonPath(
                 "{ accessCatalogue { groups { areas { area levels hiddenInEditor } } } }",
                 "data.accessCatalogue.groups[0].areas[2]");
-        List<Boolean> auditLogHidden = queryExecutor.executeAndExtractJsonPath(
-                "{ accessCatalogue { groups { areas { area hiddenInEditor } } } }",
-                "data.accessCatalogue.groups[*].areas[?(@.area == 'AUDIT_LOG')].hiddenInEditor");
+        List<Map<String, Object>> auditLog = queryExecutor.executeAndExtractJsonPath(
+                "{ accessCatalogue { groups { areas { area levels hiddenInEditor } } } }",
+                "data.accessCatalogue.groups[*].areas[?(@.area == 'AUDIT_LOG')]");
+        List<Boolean> hidden = queryExecutor.executeAndExtractJsonPath(
+                "{ accessCatalogue { groups { areas { hiddenInEditor } } } }",
+                "data.accessCatalogue.groups[*].areas[*].hiddenInEditor");
 
         assertThat(unattended).containsEntry("area", "UNATTENDED_ACCESS")
                 .containsEntry("levels", List.of("NONE", "MANAGE"));
-        assertThat(auditLogHidden).containsExactly(true);
+        assertThat(auditLog).singleElement().satisfies(area -> assertThat(area)
+                .containsEntry("levels", List.of("NONE", "VIEW"))
+                .containsEntry("hiddenInEditor", false));
+        assertThat(hidden).isNotEmpty().containsOnly(false);
     }
 
     @Test

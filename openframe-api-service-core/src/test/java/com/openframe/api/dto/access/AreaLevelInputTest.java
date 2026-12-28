@@ -50,4 +50,24 @@ class AreaLevelInputTest {
                 .isInstanceOf(ValidationException.class)
                 .hasMessageContaining("UNATTENDED_ACCESS has no VIEW level");
     }
+
+    @Test
+    void toLevels_auditLogNoneOrView_accepted() {
+        // execution
+        AccessLevels view = AreaLevelInput.toLevels(List.of(new AreaLevelInput(Area.AUDIT_LOG, Level.VIEW)));
+        AccessLevels none = AreaLevelInput.toLevels(List.of(new AreaLevelInput(Area.AUDIT_LOG, Level.NONE)));
+
+        // verifications
+        assertThat(view.level(Area.AUDIT_LOG)).isEqualTo(Level.VIEW);
+        assertThat(none.level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
+        assertThat(AreaLevelInput.toLevels(List.of()).level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
+    }
+
+    @Test
+    void toLevels_auditLogManage_validationError() {
+        // execution & verifications
+        assertThatThrownBy(() -> AreaLevelInput.toLevels(List.of(new AreaLevelInput(Area.AUDIT_LOG, Level.MANAGE))))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("AUDIT_LOG has no MANAGE level");
+    }
 }
