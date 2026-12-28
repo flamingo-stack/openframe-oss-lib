@@ -1,74 +1,56 @@
 'use client';
 
-import { PHONE_FULL_WIDTH_CLASS } from '../../../styles/component-sizes';
 import type { SecurityStory } from '../../../types/security-story';
 import { SECURITY_STORY_FIX_LABEL } from '../../../utils/security-story-copy';
-import { ContentCardFrame } from '../../chat/entity-cards/content-card-frame';
-import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
+import { hasSecurityStoryFixPage } from '../../../utils/security-story-url';
+import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P, Span } from '../../ui/typography';
 import { FixWithMingoButton } from './fix-with-mingo-button';
-import { FixWithMingoNote } from './fix-with-mingo-note';
 import { SecurityStoryEmailStepsButton } from './security-story-email-steps-button';
-import {
-  securityStoryReaderCopy,
-  type SecurityStoryFixHost,
-  type SecurityStoryHostFacts,
-} from './security-story-host-facts';
+import { SecurityStoryFixLink } from './security-story-fix-link';
+import { securityStoryReaderCopy, type SecurityStoryHostFacts } from './security-story-host-facts';
+import { StoryParagraph } from './security-story-paragraph';
+
+/** The lines the fix in one sentence usually takes in the card. */
+const FIX_LINES = 4;
 
 /**
- * The fix card after "What to do": the fix in one sentence and its two actions, a pair of equal secondaries (the
- * brand's yellow is the site's one call to action, sign up), then what Mingo is and costs (`FixWithMingoNote`).
+ * The fix card, beside the article (after the steps in one column): the fix in one sentence, the story's one main action
+ * (the assistant doing it), or handing the steps to a person, and the way to see the assistant do it.
  */
-export function SecurityStoryActionRail({
-  story,
-  host,
-}: {
-  story: SecurityStory;
-  host: SecurityStoryFixHost & Pick<SecurityStoryHostFacts, 'disclosure'>;
-}) {
+export function SecurityStoryActionRail({ story, host }: { story: SecurityStory; host: SecurityStoryHostFacts }) {
+  // What a story may lack is drawn while it is read: most have it. Each part is its own loading form.
   const loading = useLoadingScope();
-  const copy = securityStoryReaderCopy(host);
   return (
-    <ContentCardFrame
-      as="div"
+    <Card
+      as="aside"
+      variant="fact"
+      accent
       aria-label="What to do now"
-      role="complementary"
       className="flex flex-col gap-[var(--spacing-system-mf)] p-[var(--spacing-system-lf)]"
     >
-      {loading ? (
-        <TextLineSkeleton type="h3" lines={2} className="w-full" />
-      ) : (
-        story.fixLine && (
-          <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-            <Span size="h5" tone="secondary">
-              {SECURITY_STORY_FIX_LABEL}
-            </Span>
-            <P size="h3">{story.fixLine}</P>
-          </div>
-        )
+      {(loading || story.fixLine) && (
+        <Span size="h5" tone="secondary">
+          {SECURITY_STORY_FIX_LABEL}
+        </Span>
       )}
-      <div className="flex flex-col gap-[var(--spacing-system-xsf)] content-md:flex-row">
-        {loading ? (
-          <>
-            <InteractiveSkeleton.Button className="w-full content-md:w-36" />
-            <InteractiveSkeleton.Button className="w-full content-md:w-36" />
-          </>
-        ) : (
-          <>
-            <SecurityStoryEmailStepsButton story={story} label={copy.emailSteps} />
-            <FixWithMingoButton
-              story={story}
-              {...(host.runInMingo
-                ? { runInMingo: host.runInMingo }
-                : { priceLine: host.priceLine, downloadUrl: host.downloadUrl, sourceTag: host.sourceTag })}
-              className={PHONE_FULL_WIDTH_CLASS}
-            />
-          </>
-        )}
-      </div>
-      {/* What Mingo is: said to a site's reader. In OpenFrame Mingo is beside the story, and the section above says it. */}
-      {!host.runInMingo && <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} />}
-    </ContentCardFrame>
+      <StoryParagraph size="h3" text={story.fixLine} lines={FIX_LINES} />
+      <FixWithMingoButton story={story} {...host} fullWidth />
+      {(loading || story.script) && (
+        <P tone="secondary" className="text-center">
+          or
+        </P>
+      )}
+      <SecurityStoryEmailStepsButton
+        story={story}
+        label={securityStoryReaderCopy(host).emailSteps}
+        className="w-full"
+      />
+      {/* The steps themselves are beside this card, so only the page that shows the assistant at work is offered. */}
+      {host.fixPage && (loading || hasSecurityStoryFixPage(story)) && (
+        <SecurityStoryFixLink story={story} fixPage className="self-center" />
+      )}
+    </Card>
   );
 }
