@@ -254,13 +254,38 @@ fn init_inner(
             DirectoryManager::new()
         };
 
-        if let Err(e) = dir_manager.perform_health_check() {
-            init_result = Err(std::io::Error::other(format!(
-                "Failed to initialize logging directories: {}",
-                e
-            )));
-            eprintln!("ERROR: Failed to initialize logging directories: {}", e);
-            return;
+        // The health check writes into the data folder, so a link a user planted there must go first.
+        #[cfg(windows)]
+        let locked = crate::platform::PermissionUtils::is_admin()
+            .then(|| crate::platform::secured_lock::apply_top(&dir_manager));
+        // The lock runs before there is a log, so what it did is logged once there is one.
+        let log_lock = || {
+            #[cfg(windows)]
+            if let Some(locked) = &locked {
+                crate::platform::secured_lock::log(locked);
+            }
+        };
+
+        match dir_manager.perform_health_check() {
+            // Logging opens nothing through the link and the other commands still run, though uninstall removes through it.
+            Err(e @ crate::platform::DirectoryError::Link(_)) => {
+                eprintln!("ERROR: {}; logging to stderr only", e);
+                let _ = tracing_subscriber::fmt()
+                    .with_writer(std::io::stderr)
+                    .with_ansi(false)
+                    .try_init();
+                log_lock();
+                return;
+            }
+            Err(e) => {
+                init_result = Err(std::io::Error::other(format!(
+                    "Failed to initialize logging directories: {}",
+                    e
+                )));
+                eprintln!("ERROR: Failed to initialize logging directories: {}", e);
+                return;
+            }
+            Ok(()) => {}
         }
 
         // Get the log file path from the directory manager
@@ -380,6 +405,7 @@ fn init_inner(
 
         // Force an initial log entry with explicit info level to ensure logging is working
         tracing::info!("OpenFrame logging system initialized");
+        log_lock();
         if !file_only {
             manual_log("INFO", "Logging system initialized");
         }

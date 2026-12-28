@@ -17,8 +17,10 @@ pub struct AgentConfigurationService {
 }
 
 impl AgentConfigurationService {
+    pub(crate) const FILE_NAME: &'static str = "agent_config.json";
+
     pub fn new(directory_manager: DirectoryManager) -> Result<Self> {
-        let config_file_path = directory_manager.secured_dir().join("agent_config.json");
+        let config_file_path = directory_manager.secured_dir().join(Self::FILE_NAME);
 
         directory_manager
             .ensure_directories()

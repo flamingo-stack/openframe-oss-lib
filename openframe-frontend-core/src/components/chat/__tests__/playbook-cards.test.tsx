@@ -133,7 +133,7 @@ describe('PlaybookStepsCard', () => {
     );
     expect(screen.getAllByText('Stopped')).toHaveLength(2);
     expect(screen.queryByText('Failed')).toBeNull();
-    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Stopped at step 2 of 3')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -158,6 +158,22 @@ describe('PlaybookStepsCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 2');
     expect(screen.getByText('Waits for an answer')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    ['failed', 'Failed at step 1 of 3'],
+    ['done', 'Ended at step 2 of 3'],
+    ['waiting', 'Step 1 of 3'],
+  ] as const)('a run nothing works on any more, its first step %s, says "%s"', (state, words) => {
+    const steps = run([
+      { text: 'Find', state },
+      { text: 'Compare', state: 'todo' },
+      { text: 'Report', state: 'todo' },
+    ]);
+    const { rerender } = render(<PlaybookStepsCard data={steps} liveness="ended" />);
+    expect(screen.getByRole('status')).toHaveTextContent(new RegExp(`^${words}$`));
+    rerender(<PlaybookStepsCard data={steps} liveness="running" />);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Step \d of 3$/);
   });
 
   it('says what the run is about before its steps, when it is written', () => {
