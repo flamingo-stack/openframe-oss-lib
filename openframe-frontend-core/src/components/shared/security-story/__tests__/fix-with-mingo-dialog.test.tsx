@@ -58,6 +58,16 @@ describe('FixWithMingoDialog', () => {
     expect(screen.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
   });
 
+  it('has room from the start for all it may come to say, and offers only what fits the moment', () => {
+    width(true);
+    draw();
+    const mayCome = ['Opening OpenFrame', /^Did OpenFrame open/, 'Email these steps to my IT person'];
+    // In the page before any click, so they take their room, and out of reach until it is their turn.
+    for (const line of mayCome) expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Email these steps to my IT person' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
   it('says at once on a phone that the app is a computer’s, with the way to send the check there', () => {
     width(false);
     draw();
