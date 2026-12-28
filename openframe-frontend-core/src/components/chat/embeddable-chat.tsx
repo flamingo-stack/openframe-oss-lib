@@ -1038,21 +1038,24 @@ function EmbeddableChatInner({
   // the send's own event (one batch with the composer's own clear, so it is
   // set by the render the id lands in) and dropped once the send settles either
   // way: a create that failed would otherwise leave it armed for the next real
-  // switch. Every send path goes through here — the composer, a clarification
-  // card, a quick-action chip.
-  const [namingNewChat, setNamingNewChat] = useState(false);
+  // switch. Counted, not flagged: after a Stop a second send can wait for the id
+  // the first one brings, and the first settles before that id is on screen.
+  // Every send path goes through here — the composer, a clarification card, a
+  // quick-action chip.
+  const [namingSends, setNamingSends] = useState(0);
   const onMessageSentRef = useRef(onMessageSent);
   useEffect(() => {
     onMessageSentRef.current = onMessageSent;
   });
   const sendMessage = useCallback(
     async (text: string, options?: UnifiedSendMessageOptions) => {
-      if (activeDialogId == null) setNamingNewChat(true);
+      const isNaming = activeDialogId == null;
+      if (isNaming) setNamingSends(count => count + 1);
       onMessageSentRef.current?.({ dialogId: activeDialogId ?? null });
       try {
         return await sendMessageRaw(text, options);
       } finally {
-        setNamingNewChat(false);
+        if (isNaming) setNamingSends(count => count - 1);
       }
     },
     [activeDialogId, sendMessageRaw],
@@ -1135,7 +1138,7 @@ function EmbeddableChatInner({
   } = useComposerScope({
     dialogId: scopeDialogId,
     isCreatingDialog,
-    isNaming: namingNewChat,
+    isNaming: namingSends > 0,
     hasStaged: contextItems.length > 0 || stagedAttachments.length > 0 || (openframeAttachments?.items.length ?? 0) > 0,
     onDialogCreated,
   });
