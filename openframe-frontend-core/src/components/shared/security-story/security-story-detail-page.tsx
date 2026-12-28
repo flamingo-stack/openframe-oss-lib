@@ -4,7 +4,7 @@
  * `<SecurityStoryDetailPage>`: one security story, the full page, driven only by `SecurityStory` data. It fetches its
  * own story (`${endpoint}/${slug}`, via `useSelfFetch`, like `<ReleaseDetailPage>`), or takes the server's
  * `initialData`, so every host mounts it the same way. What only the host knows comes as one prop (`host`): the download page,
- * its source tag, its price line, its disclosure and where else the Mingo prompt runs (`mcpLine`). The lib names no
+ * its source tag, its price line and its disclosure. The lib names no
  * site.
  *
  * Layout (`SecurityStoryBody`): the header, then the article beside the fix card, which stays in view while the article is

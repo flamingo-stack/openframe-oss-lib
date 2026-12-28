@@ -3,25 +3,17 @@
 import { Fragment, type ReactNode, useRef } from 'react';
 
 import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
-import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
 import {
-  agentActsLine,
-  seeHowAgentFixesLabel,
-  SECURITY_STORY_AGENT_SECTION_ID,
   SECURITY_STORY_DISRUPTION_SECTION_ID,
   SECURITY_STORY_DISRUPTION_TITLE,
   SECURITY_STORY_SECTION_TITLES,
   SECURITY_STORY_STEPS_SECTION_ID,
 } from '../../../utils/security-story-copy';
 import { hasSecurityStoryFixPage, securityStoryFixPageHref } from '../../../utils/security-story-url';
-import { AgentNameText, useAgentIdentityName } from '../../agent-identity';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { PageSection } from '../../layout/page-section';
-import { MingoLink } from '../../mingo-link';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { P } from '../../ui/typography';
 import { FixDisruptionPanel } from '../fix-disruption/fix-disruption-panel';
-import { FixWithMingoNote } from './fix-with-mingo-note';
 import { SecurityStoryActionRail } from './security-story-action-rail';
 import { StoryAffects } from './security-story-affects';
 import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
@@ -36,8 +28,6 @@ import {
 } from './security-story-host-facts';
 import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
-import { SecurityStoryMingoRun } from './security-story-mingo-run';
-import { MINGO } from './security-story-mingo-script';
 import { StoryParagraph } from './security-story-paragraph';
 import { SecurityStoryPhoneActionBar } from './security-story-phone-action-bar';
 import { StorySoftware } from './security-story-software';
@@ -55,7 +45,7 @@ const SECTIONS_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xxl)]';
 const STICKY_CARD_CLASS = '[@media(min-height:600px)]:content-lg:sticky [@media(min-height:600px)]:content-lg:top-24';
 
 /**
- * The body of a story page: the header, then the article (how to fix it, the assistant doing it, who it affects, what
+ * The body of a story page: the header, then the article (how to fix it, who it affects, what
  * happened, what it could cost, what fixing it disrupts, the sources and the details) beside the fix card, which stays in
  * view while the article is read. On a phone a bottom bar carries one action while neither the facts row nor the fix card
  * is on screen.
@@ -75,7 +65,6 @@ export function SecurityStoryBody({
   relatedContent?: ReactNode;
 }) {
   const loading = useLoadingScope();
-  const agentName = useAgentIdentityName(MINGO);
   // The phone's bottom bar: between the facts row and the fix card.
   const metaRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -111,39 +100,6 @@ export function SecurityStoryBody({
           <PageSection id={SECURITY_STORY_STEPS_SECTION_ID} title={SECURITY_STORY_SECTION_TITLES.steps}>
             <StorySteps steps={story.steps} />
           </PageSection>
-
-          {/* The assistant running the same fix, step by step: the shared scripted run, playing while it is on screen. */}
-          {(loading || story.script) && (
-            <PageSection
-              id={SECURITY_STORY_AGENT_SECTION_ID}
-              title={
-                <>
-                  Or let <AgentNameText agent={MINGO} /> act on it now
-                </>
-              }
-            >
-              <SecurityStoryMingoRun
-                script={story.script}
-                title={story.title}
-                mcp={host.mcpUrl ? { url: host.mcpUrl, setupHref: host.mcpSetupHref } : undefined}
-                loading={loading}
-              />
-              {story.script && story.fixDisruption && (
-                <P data-loading-optional>{beforeYouRunSummary(story.fixDisruption)}</P>
-              )}
-              {/* What the assistant is and costs, and that every step works without it: said to a site's reader. In
-                  OpenFrame it is beside the story, so only what it does is. */}
-              {!host.runInMingo && <FixWithMingoNote priceLine={host.priceLine} disclosure={host.disclosure} />}
-              {story.script && (
-                <P data-loading-optional tone="secondary">
-                  {host.runInMingo && agentName ? `${agentActsLine(agentName)} ` : null}The same playbook runs as{' '}
-                  {story.script.command} in <AgentNameText agent={MINGO} />
-                  {host.mcpLine ? `, ${host.mcpLine}` : ''}.
-                </P>
-              )}
-              {fixHref && <MingoLink href={fixHref}>{seeHowAgentFixesLabel}</MingoLink>}
-            </PageSection>
-          )}
         </div>
 
         <div className="min-w-0 content-lg:col-start-2 content-lg:row-span-2 content-lg:row-start-1">

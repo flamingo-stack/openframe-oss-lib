@@ -128,27 +128,12 @@ export const TRY_OPENFRAME_FREE_LABEL = 'Try OpenFrame free';
 /** The label of opening OpenFrame with a story's command ready, for a reader who has it. */
 export const LAUNCH_OPENFRAME_LABEL = 'Launch OpenFrame';
 /**
- * What the assistant is, said beside every Fix button (the reader has never heard of it), named by its identity. The
- * host's price line follows it (`FixWithMingoNote`).
- */
-export function agentLine(agentName: string): string {
-  return `${agentName} is OpenFrame's assistant. ${agentActsLine('It')}`;
-}
-/**
- * What the assistant does about a story, the same words wherever it is said (under the Fix button, in its window, on the
- * story page, a host's hero): it acts on the threat at once, on its own (finds and checks the computers), and the fix
+ * What the assistant does about a story, the same words wherever it is said (its window, a host's hero): it acts on the threat at once, on its own (finds and checks the computers), and the fix
  * itself waits for the person's OK. `subject` is who acts: the assistant's name, or "It" after a sentence that named it.
  */
 export function agentActsLine(subject: string): string {
   return `${subject} acts on a threat at once: it finds and checks your affected computers on its own, then fixes them as soon as you say OK.`;
 }
-/** What the assistant asks before the steps that change something, on its approval card. */
-export const AGENT_ASKS_BEFORE_CHANGES = 'Make these changes now?';
-/** Its first answer to a story's command. */
-export const AGENT_CHECKS_FIRST =
-  'Checking your computers now. I will show you what I find and ask before I change anything.';
-/** Said over the sample run a story's playbook holds. */
-export const SAMPLE_REPORT_INTRO = 'This is what the report looks like, from a made-up office:';
 /** What OpenFrame and its assistant are, the first words of the Fix dialog (the host's price line follows it). */
 export function fixWithAgentIntro(agentName: string): string {
   return `OpenFrame is ${BRAND_NAME}'s IT app; ${agentName} is its assistant.`;
@@ -185,9 +170,8 @@ export const SECURITY_STORY_FIX_LABEL = 'The fix';
 /** The words before who a story is for, on its cards ("For you if your company runs GeoServer"). */
 export const SECURITY_STORY_FOR_YOU_LABEL = 'For you if';
 
-/** The anchors of a story's fix on its page: what a person does, and the assistant doing the same. */
+/** The anchor of a story's fix on its page. */
 export const SECURITY_STORY_STEPS_SECTION_ID = 'story-steps';
-export const SECURITY_STORY_AGENT_SECTION_ID = 'story-agent';
 /** The heading over it, on the page and in the PDF; the short label is the level's. */
 /** The disruption section's anchor on the story page: the cost grid's disruption tile links to it. */
 export const SECURITY_STORY_DISRUPTION_SECTION_ID = 'story-disruption';

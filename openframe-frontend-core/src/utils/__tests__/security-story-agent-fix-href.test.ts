@@ -6,13 +6,13 @@ const steps = [{ text: 'Update it' }] as unknown as SecurityStory['steps'];
 const script = { command: '/opensec a', steps: [{ text: 'Find it', waitsForOk: false }] } as SecurityStory['script'];
 
 describe('securityStoryAgentFixHref', () => {
-  it('opens the assistant’s run, else the steps a person takes', () => {
-    expect(securityStoryAgentFixHref({ script, steps }, '/stories/a')).toBe('/stories/a#story-agent');
+  it('opens the steps on the story’s page where there is no page for it', () => {
+    expect(securityStoryAgentFixHref({ script, steps }, '/stories/a')).toBe('/stories/a#story-steps');
     expect(securityStoryAgentFixHref({ script: null, steps }, '/stories/a')).toBe('/stories/a#story-steps');
   });
   it('replaces an anchor the address already has', () => {
     expect(securityStoryAgentFixHref({ script, steps }, 'https://x.ai/stories/a?ref=1#top')).toBe(
-      'https://x.ai/stories/a?ref=1#story-agent',
+      'https://x.ai/stories/a?ref=1#story-steps',
     );
   });
   it('opens the story’s own page for it on a host that says it has those', () => {

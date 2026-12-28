@@ -49,14 +49,8 @@ export type SecurityStoryFixHost =
  * names no site.
  */
 export type SecurityStoryHostFacts = SecurityStoryFixHost & {
-  /** The host's disclosure under the Fix button (who makes the site, and what it sells). */
+  /** The host's disclosure beside the Fix button of the "How Mingo fixes it" page (that every step works without it). */
   disclosure?: string;
-  /** Where else the Mingo prompt runs, the host's words ("and in your AI tool through our MCP server"). */
-  mcpLine?: string;
-  /** The host's MCP server address: the Mingo window then shows the MCP call that reads the playbook. */
-  mcpUrl?: string;
-  /** The host's page on adding its MCP server to an AI tool, linked under the MCP view. */
-  mcpSetupHref?: string;
   /** The story as a PDF (the host's file route), offered as a quiet download beside the story's first line. */
   pdfUrl?: string;
   /**
@@ -68,7 +62,7 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   cveHref?: (cveId: string) => string;
   /**
    * The host serves a "How Mingo fixes it" page under each story (`<story>/fix`): the links to it then open that page.
-   * Left out, as in OpenFrame and the desk's preview, they lead to the same part of the story's own page.
+   * Left out, as in OpenFrame and the desk's preview, they lead to the steps on the story's own page.
    */
   fixPage?: boolean;
   /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the byline and "How this story was made". */

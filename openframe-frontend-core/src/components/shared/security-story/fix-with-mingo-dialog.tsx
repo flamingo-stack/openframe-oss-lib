@@ -21,6 +21,7 @@ import { aiPlaybookLink } from '../../../utils/openframe-app-link';
 import {
   EMAIL_STEPS_LABEL,
   agentActsLine,
+  SECURITY_STORY_AGENT,
   fixWithAgentIntro,
   fixWithAgentLabel,
   LAUNCH_OPENFRAME_LABEL,
@@ -33,7 +34,6 @@ import { Button } from '../../ui/button';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
 import { P } from '../../ui/typography';
 import { providerMailto, selfCheckMailto, stepsMailto, storyTryFreeUrl } from './security-story-links';
-import { MINGO } from './security-story-mingo-script';
 import { SecurityStoryScriptSteps } from './security-story-script';
 
 /** "these 5 steps", "this step". */
@@ -101,7 +101,7 @@ export function FixWithMingoDialog({
 
   const script = story.script;
   // Read from the server like the assistant's avatar; the root provider has it before the dialog can open.
-  const agentName = useAgentIdentityName(MINGO) ?? '';
+  const agentName = useAgentIdentityName(SECURITY_STORY_AGENT) ?? '';
   const tryFree = storyTryFreeUrl(downloadUrl, story.slug, sourceTag);
   const onOpenApp = () => {
     setOpening(true);

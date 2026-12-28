@@ -111,8 +111,6 @@ export interface SecurityStoryScript {
   asksFor: string;
   steps: DemoConversationStep[];
   example: string | null;
-  /** The conversation written for this story, which its page's window plays; null or left out until there is one. */
-  demo?: SecurityStoryFixExample | null;
 }
 
 /**

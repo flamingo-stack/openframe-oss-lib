@@ -109,9 +109,8 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    expect(headings.slice(0, 7)).toEqual([
+    expect(headings.slice(0, 6)).toEqual([
       'How to fix it.',
-      'Or let Mingo AI act on it now.',
       'Who this affects.',
       'What happened.',
       'What it could cost a company like yours.',
@@ -127,7 +126,7 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.queryByRole('link', { name: 'See how Mingo AI fixes it' })).not.toBeInTheDocument();
   });
 
-  it('links to "How Mingo fixes it" from the fix card and the run, only on a host that has the page', () => {
+  it('links to "How Mingo fixes it" from the fix card, only on a host that has the page', () => {
     const view = (story: typeof STORY, fixPage?: boolean) => (
       <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
         <SecurityStoryDetailPage initialData={story} host={{ ...HOST, fixPage }} />
@@ -135,7 +134,7 @@ describe('SecurityStoryDetailPage', () => {
     );
     const links = () => screen.queryAllByRole('link', { name: 'See how Mingo AI fixes it' });
     const { rerender } = render(view(STORY, true));
-    expect(links()).toHaveLength(2);
+    expect(links()).toHaveLength(1);
     for (const link of links()) expect(link.getAttribute('href')).toMatch(new RegExp(`/${STORY.slug}/fix$`));
     rerender(view({ ...STORY, withdrawn: true }, true));
     expect(links()).toHaveLength(0);
@@ -206,7 +205,6 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getAllByText('Email these steps')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Fix with Mingo' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Technical details/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/acts on a threat at once/)).toHaveLength(1);
     expect(screen.queryByText(/my IT person|For your IT person|is OpenFrame's assistant/)).not.toBeInTheDocument();
     rerender(at(HOST));
     expect(screen.getAllByText('Email these steps to my IT person')).toHaveLength(2);
@@ -329,15 +327,22 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/stories');
   });
 
-  it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
+  it('says what the fix may disrupt, every row answered, and repeats it in the Fix window', () => {
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </AgentIdentityProvider>,
+    );
     expect(screen.getByText('Disruption: Medium')).toBeInTheDocument();
     // Once in the cost grid's Cost of fixing it tile, once in the section's table.
     expect(screen.getAllByText('Restarts the computer or server')).toHaveLength(2);
     expect(screen.getByText('About 10 minutes per server')).toBeInTheDocument();
     expect(screen.getByText('Can be undone')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo' }));
     expect(
-      screen.getByText('Before you run: medium disruption, restarts the computer or server, can be undone.'),
+      within(screen.getByRole('dialog')).getByText(
+        'Before you run: medium disruption, restarts the computer or server, can be undone.',
+      ),
     ).toBeInTheDocument();
   });
 
