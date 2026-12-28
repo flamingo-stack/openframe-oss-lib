@@ -133,20 +133,14 @@ export function generateImageSizes(_url: string): string {
   return `(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw`;
 }
 
-/** The hub's generated picture of a title, at its own path or behind an embedder's proxy. */
-const GENERATED_CARD = /^[^?#]*\/og-placeholder(?:[?#]|$)/;
-
 /**
  * Whether an image must be served as it is, past the host's image optimizer
- * (`<Image unoptimized>`): a Google-hosted avatar (the optimizer's fetch of it is
- * refused, and Google already serves it at the size its URL asks for), an SVG
- * (a vector has nothing to resize) and a generated card (`/api/og-placeholder`:
- * `next/image` refuses its address and throws). The one rule for every avatar,
- * logo and cover.
+ * (`<Image unoptimized>`): a Google-hosted avatar, whose host refuses the
+ * optimizer's fetch and already serves it at the size its URL asks for. The one
+ * rule for every avatar. An SVG needs none: `next/image` handles it itself.
  */
 export function skipsImageOptimizer(url: string | null | undefined): boolean {
   if (!url) return false;
-  if (urlPathLooksLikeSvg(url) || GENERATED_CARD.test(url)) return true;
   try {
     const hostname = new URL(url.startsWith('//') ? `https:${url}` : url).hostname.toLowerCase();
     return hostname === 'googleusercontent.com' || hostname.endsWith('.googleusercontent.com');

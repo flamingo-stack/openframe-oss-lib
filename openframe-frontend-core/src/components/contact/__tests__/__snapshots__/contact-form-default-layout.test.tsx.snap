@@ -396,8 +396,13 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
             role="alert"
           />
           <div
-            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
+            >
+              We typically respond within 24 hours. We respect your privacy: no spam, ever.
+            </p>
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
               type="submit"
@@ -408,11 +413,6 @@ exports[`ContactForm default layout snapshot > full contact form, attachments of
                 Send message
               </span>
             </button>
-            <p
-              class="text-ods-text-secondary text-h6"
-            >
-              We typically respond within 24 hours. We respect your privacy: no spam, ever.
-            </p>
           </div>
         </div>
       </form>
@@ -812,8 +812,12 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
         <div
           class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
+          <p
+            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
+            role="alert"
+          />
           <div
-            class="flex items-center gap-[var(--spacing-system-xsf)]"
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
             <input
               accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
@@ -822,50 +826,41 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
               type="file"
             />
             <button
-              aria-label="Add attachments"
-              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 bg-transparent hover:bg-ods-bg-hover active:bg-ods-bg-active disabled:bg-transparent disabled:text-ods-text-disabled aria-disabled:bg-transparent aria-disabled:text-ods-text-disabled h-6 p-[var(--spacing-system-xs)] text-h5 md:h-8 [&_svg]:h-4 [&_svg]:w-4 shrink-0 !p-0 text-ods-text-muted hover:text-ods-text-primary !h-7 !w-7"
-              title="Add attachments"
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-card text-ods-text-primary hover:bg-ods-bg-hover active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border border-ods-border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
               type="button"
             >
               <span
                 class="contents"
               >
                 <span
-                  class="inline-flex items-center"
+                  class="inline-flex items-center text-ods-text-secondary"
                 >
                   <svg
-                    class="h-4 w-4"
+                    class=""
                     fill="none"
-                    height="24"
+                    height="20"
                     viewBox="0 0 24 24"
-                    width="24"
+                    width="20"
                     xmlns="http://www.w3.org/2000/svg"
                   >
                     <path
-                      d="M10.876 19v-5.874H5a1.125 1.125 0 0 1 0-2.25h5.876V5a1.125 1.125 0 0 1 2.25 0v5.876H19l.115.005a1.125 1.125 0 0 1 0 2.239l-.115.006h-5.874V19a1.125 1.125 0 0 1-2.25 0"
+                      d="M20.875 12a8.875 8.875 0 1 0-17.75 0 8.875 8.875 0 0 0 17.75 0m2.25 0c0 6.144-4.98 11.124-11.124 11.125S.875 18.145.875 12 5.856.875 12.001.875c6.143 0 11.124 4.981 11.124 11.126Z"
+                      fill="currentColor"
+                    />
+                    <path
+                      d="M10.876 16v-2.874H8a1.125 1.125 0 0 1 0-2.25h2.876V8a1.125 1.125 0 0 1 2.25 0v2.876h2.873l.116.005a1.125 1.125 0 0 1 0 2.239l-.115.006h-2.874v2.873a1.125 1.125 0 0 1-2.25 0Z"
                       fill="currentColor"
                     />
                   </svg>
                 </span>
+                Attach files
               </span>
             </button>
-            <span
-              class="text-ods-text-secondary text-h6"
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
             >
-              Attach files (optional)
-            </span>
-          </div>
-        </div>
-        <div
-          class="flex flex-col gap-[var(--spacing-system-xsf)]"
-        >
-          <p
-            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
-            role="alert"
-          />
-          <div
-            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
-          >
+              We typically respond within 24 hours. We respect your privacy: no spam, ever.
+            </p>
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
               type="submit"
@@ -876,11 +871,6 @@ exports[`ContactForm default layout snapshot > full contact form, attachments on
                 Send message
               </span>
             </button>
-            <p
-              class="text-ods-text-secondary text-h6"
-            >
-              We typically respond within 24 hours. We respect your privacy: no spam, ever.
-            </p>
           </div>
         </div>
       </form>
@@ -964,8 +954,13 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments of
             role="alert"
           />
           <div
-            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
+            >
+              The support team typically responds within one business day.
+            </p>
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
               type="submit"
@@ -976,11 +971,6 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments of
                 Open ticket
               </span>
             </button>
-            <p
-              class="text-ods-text-secondary text-h6"
-            >
-              The support team typically responds within one business day.
-            </p>
           </div>
         </div>
       </form>
@@ -1059,8 +1049,12 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments on
         <div
           class="flex flex-col gap-[var(--spacing-system-xsf)]"
         >
+          <p
+            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
+            role="alert"
+          />
           <div
-            class="flex items-center gap-[var(--spacing-system-xsf)]"
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
           >
             <input
               accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
@@ -1069,50 +1063,41 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments on
               type="file"
             />
             <button
-              aria-label="Add attachments"
-              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 bg-transparent hover:bg-ods-bg-hover active:bg-ods-bg-active disabled:bg-transparent disabled:text-ods-text-disabled aria-disabled:bg-transparent aria-disabled:text-ods-text-disabled h-6 p-[var(--spacing-system-xs)] text-h5 md:h-8 [&_svg]:h-4 [&_svg]:w-4 shrink-0 !p-0 text-ods-text-muted hover:text-ods-text-primary !h-7 !w-7"
-              title="Add attachments"
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-card text-ods-text-primary hover:bg-ods-bg-hover active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border border-ods-border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
               type="button"
             >
               <span
                 class="contents"
               >
                 <span
-                  class="inline-flex items-center"
+                  class="inline-flex items-center text-ods-text-secondary"
                 >
                   <svg
-                    class="h-4 w-4"
+                    class=""
                     fill="none"
-                    height="24"
+                    height="20"
                     viewBox="0 0 24 24"
-                    width="24"
+                    width="20"
                     xmlns="http://www.w3.org/2000/svg"
                   >
                     <path
-                      d="M10.876 19v-5.874H5a1.125 1.125 0 0 1 0-2.25h5.876V5a1.125 1.125 0 0 1 2.25 0v5.876H19l.115.005a1.125 1.125 0 0 1 0 2.239l-.115.006h-5.874V19a1.125 1.125 0 0 1-2.25 0"
+                      d="M20.875 12a8.875 8.875 0 1 0-17.75 0 8.875 8.875 0 0 0 17.75 0m2.25 0c0 6.144-4.98 11.124-11.124 11.125S.875 18.145.875 12 5.856.875 12.001.875c6.143 0 11.124 4.981 11.124 11.126Z"
+                      fill="currentColor"
+                    />
+                    <path
+                      d="M10.876 16v-2.874H8a1.125 1.125 0 0 1 0-2.25h2.876V8a1.125 1.125 0 0 1 2.25 0v2.876h2.873l.116.005a1.125 1.125 0 0 1 0 2.239l-.115.006h-2.874v2.873a1.125 1.125 0 0 1-2.25 0Z"
                       fill="currentColor"
                     />
                   </svg>
                 </span>
+                Attach files
               </span>
             </button>
-            <span
-              class="text-ods-text-secondary text-h6"
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
             >
-              Attach files (optional)
-            </span>
-          </div>
-        </div>
-        <div
-          class="flex flex-col gap-[var(--spacing-system-xsf)]"
-        >
-          <p
-            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
-            role="alert"
-          />
-          <div
-            class="flex flex-col items-start gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
-          >
+              The support team typically responds within one business day.
+            </p>
             <button
               class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
               type="submit"
@@ -1123,11 +1108,6 @@ exports[`ContactForm default layout snapshot > ticket form shape, attachments on
                 Open ticket
               </span>
             </button>
-            <p
-              class="text-ods-text-secondary text-h6"
-            >
-              The support team typically responds within one business day.
-            </p>
           </div>
         </div>
       </form>

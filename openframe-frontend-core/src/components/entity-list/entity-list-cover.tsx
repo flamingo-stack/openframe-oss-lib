@@ -7,7 +7,6 @@ import { useImageFallback } from '../../hooks/use-image-fallback';
 import { MEDIA_ASPECT } from '../../styles/component-sizes';
 import { fixedImageSlot } from '../../styles/image-sizes';
 import { cn } from '../../utils/cn';
-import { skipsImageOptimizer } from '../../utils/image-proxy';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
 
@@ -47,7 +46,6 @@ export function EntityListCover({ src, loading: loadingProp }: EntityListCoverPr
           src={cover.src}
           onLoad={onLoad}
           onError={cover.onError}
-          unoptimized={skipsImageOptimizer(cover.src)}
           alt=""
           fill
           sizes={fixedImageSlot('mark')}

@@ -6,7 +6,7 @@ import { accentSentenceMarks, SECTION_HEADING_CLASS } from '../layout/page-headi
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
-import { groupRefs, loadingGroupsOf, pageOf } from './group-refs';
+import { expectedGroups, groupRefs, pageOf } from './group-refs';
 import { type RelatedRefsSource, useRelatedRefs } from './use-related-refs';
 
 export interface RelatedContentSectionProps extends RelatedRefsSource {
@@ -39,13 +39,15 @@ export function RelatedContentSection({
   if (!loading && refs.length === 0 && !showWhenEmpty) return null;
 
   const groups = groupRefs(refs, { entityType, apiBaseUrl });
-  // The kinds the section was handed, else the ones it may hold.
-  const expected = groups.length > 0 ? groups.map(group => group.type) : (includeTypes ?? []);
-  const loadingGroups = loadingGroupsOf(
-    expected.filter(type => !excludeTypes?.includes(type)),
-    entityType,
-    source,
-  );
+  // While it is read: the kinds the section was handed, else the ones it may hold.
+  const kinds = groups.length > 0 ? groups.map(group => group.type) : (includeTypes ?? []);
+  const shown = loading
+    ? expectedGroups(
+        kinds.filter(type => !excludeTypes?.includes(type)),
+        entityType,
+        source,
+      )
+    : groups.map(group => ({ ...group, items: pageOf(groups, group.type, 1) }));
   return (
     <LoadingRegion as="section" label="Loading related content" announce={loading} className={SECTION_CLASS}>
       <h2 className={SECTION_HEADING_CLASS}>
@@ -57,10 +59,9 @@ export function RelatedContentSection({
           // Another set of records starts every group on its first page.
           key={refs.map(ref => `${ref.type}:${ref.id}`).join()}
           heading="nested"
-          groups={groups.map(group => ({ ...group, items: pageOf(groups, group.type, 1) }))}
+          groups={shown}
           loadPage={(type, page) => Promise.resolve(pageOf(groups, type, page))}
           loading={loading}
-          loadingGroups={loadingGroups.length > 0 ? loadingGroups : undefined}
         />
       ) : (
         emptyState

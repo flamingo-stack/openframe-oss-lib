@@ -12,7 +12,7 @@
  * `getAppConfig` / `getStoredRedditClickId`. Other embedders pass
  * whatever they have (or omit).
  *
- * What it does is `useContactForm`; how it looks is its fields, its actions (one per `layout`) and the message that
+ * What it does is `useContactForm`; how it looks is its fields, its actions row and the message that
  * takes its place once sent. The form stays under that message, hidden, so the card keeps one height.
  *
  * Field-hide + custom-submit + extra-top-field knobs let one form
@@ -28,12 +28,11 @@ import type { ChatAttachment } from '../../chat-protocol/attachment';
 import { type ContactFormData, defaultHelpCategoryOptions } from '../../schemas/contact-schema';
 import { cn } from '../../utils/cn';
 import type { FormRescueDefinition } from '../../utils/form-rescue';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 import { accentSentenceMarks, SECTION_HEADING_CLASS } from '../layout/page-heading';
 import type { ButtonProps } from '../ui/button';
+import { Form } from '../ui/form';
 import { HoneypotField } from '../ui/honeypot-field';
-import { ContactFormActions } from './contact-form-actions';
-import { ContactFormCardActions } from './contact-form-card-actions';
+import { ContactFormActions, type ContactFormLayout } from './contact-form-actions';
 import { ContactFormFields, type ContactFormHideableField } from './contact-form-fields';
 import { ContactFormSuccess } from './contact-form-success';
 import { useContactForm } from './use-contact-form';
@@ -75,9 +74,9 @@ export interface ContactFormProps {
    *  whichever sink owns the upload (e.g. `actions.submitTicket`'s
    *  `attachments` field for HubSpot Note engagements). */
   onCustomSubmit?: (data: ContactFormData, attachments: ChatAttachment[]) => Promise<void>;
-  /** Turn on the attachments bar (file `+` button + chip strip) using
+  /** Turn on the attachments bar ("Attach files" button + chip strip) using
    *  the same lib primitives the chat composer uses
-   *  (`<ChatAttachmentAddButton>` + `<ChatAttachmentChipStrip>` +
+   *  (`useChatAttachmentPicker` + `<ChatAttachmentChipStrip>` +
    *  `useChatAttachments`). When `false` (the default), the form
    *  doesn't render the bar AND the attachments array passed to
    *  `onCustomSubmit` is always empty. */
@@ -90,13 +89,12 @@ export interface ContactFormProps {
   extraTopField?: ReactNode;
 
   /** The form's look. `default` (the default): the contact form, a card with
-   *  roomy padding, the attach row under the message and the button on the
-   *  left. `card`: a form card for a page of an app, a
+   *  roomy padding and the buttons on the left, the footer line after them. `card`: a form card for a page of an app, a
    *  6px-radius bordered card on the base background, one `--spacing-system-l`
    *  rhythm between title, fields and actions, and an actions row with an
    *  outlined "Attach files" button, the footer line and the submit button in
    *  the last quarter. `noBorder` / `noPadding` apply to `default` only. */
-  layout?: 'default' | 'card';
+  layout?: ContactFormLayout;
   /** Default "Hit Us Up"; `''` for a form whose page has said it. */
   title?: string;
   subtitle?: string;
@@ -200,7 +198,6 @@ export function ContactForm({
         !noBorder && 'rounded-lg border border-ods-border bg-ods-card',
         !noPadding && 'p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]',
       );
-  const Actions = card ? ContactFormCardActions : ContactFormActions;
   return (
     <div className={cn('grid h-full', box)}>
       <div className={cn(CELL_CLASS, 'flex flex-col', rows, sent && 'invisible')} inert={sent}>
@@ -211,12 +208,7 @@ export function ContactForm({
           </div>
         )}
         {/* The form's own words say what is wrong, never the browser's bubble. */}
-        <form
-          noValidate
-          onSubmit={state.submit}
-          className={cn('flex flex-grow flex-col', rows)}
-          {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}
-        >
+        <Form noValidate onSubmit={state.submit} className={cn('flex flex-grow flex-col', rows)}>
           {/* Invisible honeypot — real users never fill it; bots that fill every field trip it. */}
           <HoneypotField {...state.honeypotInputProps} />
           {extraTopField}
@@ -227,16 +219,18 @@ export function ContactForm({
             messagePlaceholder={messagePlaceholder}
             pairClass={cn('grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)]', rows)}
           />
-          <Actions
+          <ContactFormActions
             state={state}
+            layout={layout}
             attachmentsEnabled={attachmentsEnabled}
+            showsFailure={!onCustomSubmit}
             submitNote={submitNote}
             footerText={footerText}
             submitLabel={submitLabel}
             buttonVariant={buttonVariant}
             buttonClassName={buttonClassName}
           />
-        </form>
+        </Form>
       </div>
       {sent && (
         <div className={CELL_CLASS}>

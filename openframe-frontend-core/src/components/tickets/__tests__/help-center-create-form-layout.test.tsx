@@ -60,12 +60,12 @@ describe('HelpCenterCreateForm layout', () => {
     expect(screen.getByRole('button', { name: 'Open ticket' })).toBeInTheDocument();
   });
 
-  it("default: the Subject label is the size of the form's own labels, and attaching files keeps its + button", () => {
+  it('default: the same labels, and the same actions row', () => {
     render(withRuntimes(<HelpCenterCreateForm actions={ACTIONS} sessionName="Ada" sessionEmail="ada@example.test" />));
     expect(screen.getByText('Subject')).toHaveClass('text-h4');
     expect(screen.getByText('Your message')).toHaveClass('text-h4');
-    expect(screen.getByRole('button', { name: 'Add attachments' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add attachments' })).toBeNull();
   });
 
   it('the loading form wears the same layout', () => {

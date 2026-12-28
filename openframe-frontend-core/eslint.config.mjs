@@ -469,13 +469,13 @@ export default defineConfig([
 
   {
     // A link is the boxed `Link` (`src/embed-shims/next-link`), the way a
-    // picture is the boxed `Image` (`@next/next/no-img-element`): see
+    // picture is the boxed `Image` (`@next/next/no-img-element`) and a form is `Form`: see
     // ./eslint-config/boxed-primitives.js. Tests and stories are not shipped.
-    name: 'openframe-frontend-core/boxed-link',
+    name: 'openframe-frontend-core/boxed-primitives',
     files: ['src/**/*.{jsx,tsx}'],
     ignores: ['**/*.{test,spec}.{jsx,tsx}', '**/__tests__/**', '**/*.stories.{jsx,tsx}'],
     plugins: { flamingo: flamingoPlugin },
-    rules: { 'flamingo/no-raw-anchor': 'error' },
+    rules: { 'flamingo/no-raw-anchor': 'error', 'flamingo/no-raw-form': 'error' },
   },
 
   {
@@ -484,6 +484,12 @@ export default defineConfig([
     name: 'openframe-frontend-core/link-primitives',
     files: ['src/embed-shims/next-link.tsx', 'src/components/chat/nav-link-anchor-via-runtime.tsx'],
     rules: { 'flamingo/no-raw-anchor': 'off' },
+  },
+
+  {
+    name: 'openframe-frontend-core/form-primitive',
+    files: ['src/components/ui/form.tsx'],
+    rules: { 'flamingo/no-raw-form': 'off' },
   },
 
   {

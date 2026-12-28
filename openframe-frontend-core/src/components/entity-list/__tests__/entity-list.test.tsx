@@ -122,6 +122,21 @@ describe('EntityList', () => {
     await waitFor(() => expect(titles()).toHaveLength(7));
   });
 
+  it('draws its own loading form: a full page while nothing is known, then the records in the same place', () => {
+    const rows = () => screen.queryAllByRole('listitem', { hidden: true }).length;
+    const { rerender } = render(<EntityList groups={[]} loadPage={vi.fn()} loading />);
+    expect(rows()).toBe(12);
+    // The kind is known before its records are: its name, and the rows expected of it.
+    const expected = { ...group(0), total: 3 };
+    rerender(<EntityList groups={[expected]} loadPage={vi.fn()} loading />);
+    expect(screen.getByRole('heading', { level: 2, hidden: true })).toHaveTextContent(/^Stories checked$/);
+    expect(rows()).toBe(3);
+    expect(titles()).toEqual([]);
+    rerender(<EntityList groups={[group(3)]} loadPage={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Stories checked (3)' })).toBeInTheDocument();
+    expect(titles()).toEqual(['Story 1', 'Story 2', 'Story 3']);
+  });
+
   it('is a part of a section with a title of its own when nested: the kind alone, one level down', () => {
     render(<EntityList groups={[group(7)]} loadPage={vi.fn()} heading="nested" />);
     expect(screen.getByRole('heading', { level: 3, name: 'Stories checked' })).toBeInTheDocument();

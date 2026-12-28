@@ -1,8 +1,7 @@
 /**
  * `<ContactForm layout="card">` is the app's form card (OpenFrame's Help Center, Support Tickets): a 6px-radius
- * bordered card on the base background, body-size labels, and an actions row whose outlined "Attach files" button
- * opens the same hidden file picker the default layout's `+` opens. The default layout keeps its `+` and its
- * "Attach files (optional)" caption (its markup is pinned in `contact-form-default-layout.test.tsx`).
+ * bordered card on the base background and body-size labels. Both looks have ONE actions row, with one "Attach files"
+ * button; only its places differ (the default's markup is pinned in `contact-form-default-layout.test.tsx`).
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -60,10 +59,12 @@ describe('ContactForm layout="card"', () => {
     expect(screen.getByText('Your message')).toHaveClass('text-h4');
     expect(screen.getByText('Your name')).toHaveClass('text-h4');
   });
+});
 
-  it('opens the hidden file picker from its outlined "Attach files" button', () => {
+describe.each(['default', 'card'] as const)('the actions row, layout="%s"', layout => {
+  it('opens the hidden file picker from its "Attach files" button', () => {
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
-    render(withRuntimes(<ContactForm layout="card" attachmentsEnabled />));
+    render(withRuntimes(<ContactForm layout={layout} attachmentsEnabled />));
 
     fireEvent.click(screen.getByRole('button', { name: 'Attach files' }));
 
@@ -74,28 +75,21 @@ describe('ContactForm layout="card"', () => {
     expect(picker).toHaveClass('hidden');
   });
 
-  it('has neither the "+" nor the "Attach files (optional)" caption of the default layout', () => {
-    render(withRuntimes(<ContactForm layout="card" attachmentsEnabled />));
-    expect(screen.queryByText('Attach files (optional)')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Add attachments' })).toBeNull();
+  it('keeps room for why a send failed, unless the host shows its own result', () => {
+    const { rerender } = render(withRuntimes(<ContactForm layout={layout} />));
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+    rerender(withRuntimes(<ContactForm layout={layout} onCustomSubmit={() => Promise.resolve()} />));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('draws no "Attach files" button when attachments are off', () => {
-    render(withRuntimes(<ContactForm layout="card" />));
+    render(withRuntimes(<ContactForm layout={layout} />));
     expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send message' })).toBeInTheDocument();
   });
 });
 
 describe('ContactForm default layout', () => {
-  it('keeps the "+" (aria-label "Add attachments", 28px) and the "Attach files (optional)" caption', () => {
-    render(withRuntimes(<ContactForm attachmentsEnabled />));
-    expect(screen.getByText('Attach files (optional)')).toBeInTheDocument();
-    const add = screen.getByRole('button', { name: 'Add attachments' });
-    expect(add).toHaveClass('!h-7', '!w-7');
-    expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
-  });
-
   it('is a card on the card background, unless it stands inside another box', () => {
     const classes = renderRootClasses({});
     expect(classes).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-ods-border', 'bg-ods-card']));

@@ -50,14 +50,16 @@ export interface ExpectedRows {
   sameTypeMinResults?: number;
 }
 
-/** The groups the loading form draws: one per kind the list may hold, with the rows asked for. */
-export function loadingGroupsOf(
+/** The groups held while the list is read: one per kind it may hold, with the rows asked for and no record yet. */
+export function expectedGroups(
   types: readonly string[],
   entityType: string | undefined,
   { minResults = GROUP_PAGE_SIZE, sameTypeMinResults = minResults }: ExpectedRows,
-) {
+): EntityListGroupData[] {
   return orderTypes(types, entityType).map(type => ({
+    type,
     label: getContentRefLabelOrTitleCase(type),
-    rows: Math.min(GROUP_PAGE_SIZE, isHostType(type, entityType) ? sameTypeMinResults : minResults),
+    total: isHostType(type, entityType) ? sameTypeMinResults : minResults,
+    items: [],
   }));
 }

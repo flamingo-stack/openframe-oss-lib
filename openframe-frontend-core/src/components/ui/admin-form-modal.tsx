@@ -1,10 +1,10 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 import { LoadingRegion } from '../loading/loading-region';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from './button';
+import { Form } from './form';
 import { UnsavedChangesChip, useGuardedClose } from './modal-guarded-close';
 import {
   ModalV2,
@@ -146,14 +146,12 @@ export function AdminFormModal({
 
       {/* A real <form>: Enter in a text input previously did nothing in every
           admin modal routed through this shell. */}
-      <form
+      <Form
         id={formId}
-        {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}
         // Inherit the ModalV2 flex chain — an unstyled form between the shell
         // and ModalV2Content made flex-1/min-h-0 inert, so tall modals pushed
         // the Cancel/Save footer past 90vh.
         className="flex min-h-0 flex-1 flex-col"
-
         onSubmit={e => {
           e.preventDefault();
           if (canSave && !saving) onSave();
@@ -217,7 +215,7 @@ export function AdminFormModal({
             {error}
           </p>
         )}
-      </form>
+      </Form>
 
       <ModalV2Footer>
         <div className="flex w-full items-center justify-between gap-[var(--spacing-system-xsf)]">

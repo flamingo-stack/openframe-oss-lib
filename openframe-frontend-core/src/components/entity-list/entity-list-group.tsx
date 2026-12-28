@@ -3,58 +3,69 @@
 import { useId, useRef, useState } from 'react';
 import type { EntityListGroupData, EntityListItem } from '../../types/entity-list';
 import { GROUP_PAGE_SIZE } from '../../utils/content-ref-groups';
-import { formatAbsoluteDate } from '../../utils/date-utils';
+import { SECTION_HEADING_CLASS } from '../layout/page-heading';
+import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { Pagination } from '../pagination';
 import { LoadError } from '../ui/error-state';
-import { EntityListCover } from './entity-list-cover';
-import {
-  ENTITY_LIST_GROUP_CLASS,
-  ENTITY_LIST_HEADING,
-  ENTITY_LIST_ROWS_CLASS,
-  ENTITY_LIST_TITLE_CLASS,
-  type EntityListHeading,
-} from './entity-list-layout';
+import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import { EntityListRow } from './entity-list-row';
-import { EntityListRowSkeletons } from './entity-list-row-skeletons';
-import { EntityListTitleLink } from './entity-list-title-link';
+
+/** A group's heading: a section of the page, or a part of a section that has a title of its own. */
+const HEADING = {
+  section: { tag: 'h2', className: SECTION_HEADING_CLASS },
+  nested: { tag: 'h3', className: 'text-h5 text-ods-text-secondary' },
+} as const;
 
 export interface EntityListGroupProps {
-  /** The records of one kind, with their first page. */
+  /** The records of one kind, with their first page. While `loading`: how many rows to hold (`total`), and the `label` when the kind is known. */
   group: EntityListGroupData;
   /** Reads another page of a kind (the first page is `group`'s own). */
   loadPage: (type: string, page: number) => Promise<EntityListItem[]>;
   /** `section`: a heading of the page, with how many there are. `nested`: under a title of its own, the kind alone. */
-  heading: EntityListHeading;
+  heading: keyof typeof HEADING;
+  /** The group is still being read: it draws its loading form. A loading scope does the same. */
+  loading?: boolean;
 }
 
 /** The records of one kind: a heading, a page of rows, and the pager past one page. */
-export function EntityListGroup({ group, loadPage, heading }: EntityListGroupProps) {
+export function EntityListGroup({ group, loadPage, heading, loading: loadingProp }: EntityListGroupProps) {
+  const { type, label, total, items } = group;
+  const loading = useLoadingScope() || !!loadingProp;
   const headingId = useId();
-  const { tag: Heading, className: headingClass } = ENTITY_LIST_HEADING[heading];
-  const totalPages = Math.ceil(group.total / GROUP_PAGE_SIZE);
+  const { tag: Heading, className: headingClass } = HEADING[heading];
+  const title = heading === 'section' ? `${label} (${total})` : label;
+  const totalPages = Math.ceil(total / GROUP_PAGE_SIZE);
   const [page, setPage] = useState(1);
-  /** The rows of `page`: `null` while they are read, `'failed'` when they could not be. */
-  const [rows, setRows] = useState<EntityListItem[] | null | 'failed'>(group.items);
-
+  /** The rows of a page past the first: `null` while they are read, `'failed'` when they could not be. */
+  const [answer, setAnswer] = useState<EntityListItem[] | null | 'failed'>(null);
   const shown = useRef(1);
 
   const show = async (next: number) => {
     shown.current = next;
     setPage(next);
-    setRows(next === 1 ? group.items : null);
+    setAnswer(null);
     if (next === 1) return;
-    const answer = await loadPage(group.type, next).catch(() => 'failed' as const);
+    const read = await loadPage(type, next).catch(() => 'failed' as const);
     // Only the page still being looked at: an earlier answer that arrives late is dropped.
-    if (shown.current === next) setRows(answer);
+    if (shown.current === next) setAnswer(read);
   };
 
-  const read = Array.isArray(rows) ? rows : [];
+  const rows = page === 1 ? items : answer;
+  const reading = loading || rows === null;
+  const read = !reading && Array.isArray(rows) ? rows : [];
   // Every page is as tall as the first: a short last page, and one that could not be read, keep the pager where it was.
-  const blank = totalPages > 1 && rows !== null ? GROUP_PAGE_SIZE - read.length : 0;
+  const blank = totalPages > 1 && !reading ? GROUP_PAGE_SIZE - read.length : 0;
   return (
-    <section aria-labelledby={headingId} className={ENTITY_LIST_GROUP_CLASS} data-loading-item>
+    <section
+      aria-labelledby={headingId}
+      aria-hidden={loading || undefined}
+      inert={loading || undefined}
+      className="flex flex-col gap-[var(--spacing-system-m)]"
+      data-loading-item
+    >
       <Heading id={headingId} className={headingClass}>
-        {heading === 'section' ? `${group.label} (${group.total})` : group.label}
+        {/* A kind that is not known yet has no name: a bar of its line. */}
+        {loading ? label || <TextLineSkeleton type="inherit" as="span" className="w-72 max-w-full" /> : title}
       </Heading>
       <div className="relative">
         {rows === 'failed' && (
@@ -62,26 +73,18 @@ export function EntityListGroup({ group, loadPage, heading }: EntityListGroupPro
             <LoadError message="This page could not be loaded." onRetry={() => show(page)} />
           </div>
         )}
-        <ul className={ENTITY_LIST_ROWS_CLASS} aria-busy={rows === null || undefined}>
-          {rows === null && <EntityListRowSkeletons count={GROUP_PAGE_SIZE} />}
+        <ul className="flex flex-col" aria-busy={reading || undefined}>
+          {reading && (
+            <LoadingItems count={loading ? Math.min(GROUP_PAGE_SIZE, total) : GROUP_PAGE_SIZE}>
+              {() => <EntityListRow loading />}
+            </LoadingItems>
+          )}
           {read.map(item => (
-            <EntityListRow
-              key={`${item.type}:${item.id}`}
-              data-loading-item
-              cover={<EntityListCover src={item.image_url} />}
-              title={<EntityListTitleLink item={item} />}
-              date={item.publishedAt && <time dateTime={item.publishedAt}>{formatAbsoluteDate(item.publishedAt)}</time>}
-            />
+            <EntityListRow key={`${item.type}:${item.id}`} item={item} />
           ))}
           {Array.from({ length: Math.max(0, blank) }, (_, index) => (
-            <EntityListRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: blank rows never reorder
-              key={`blank-${index}`}
-              aria-hidden
-              className="invisible"
-              cover={<EntityListCover />}
-              title={<span className={ENTITY_LIST_TITLE_CLASS} />}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: blank rows never reorder
+            <EntityListRow key={`blank-${index}`} />
           ))}
         </ul>
       </div>
