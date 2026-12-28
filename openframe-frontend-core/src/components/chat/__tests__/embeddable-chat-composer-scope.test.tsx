@@ -244,6 +244,43 @@ describe('EmbeddableChat — the composer belongs to the conversation on screen'
     expect(editor()).toHaveTextContent('');
   });
 
+  it('keeps the draft when the first send settles before the id lands and a second one is waiting for it', async () => {
+    const settle: Array<() => void> = [];
+    const sendMessage = vi.fn<UnifiedChatState['sendMessage']>(
+      () => new Promise<void>(resolve => settle.push(resolve)),
+    );
+    const onDialogCreated = vi.fn();
+    const handle = createRef<EmbeddableChatHandle>();
+    const { rerender } = renderPanel(createState({ activeDialogId: null, sendMessage }), handle, onDialogCreated);
+    act(() => handle.current?.startNewChat());
+
+    for (const question of ['first question', 'second question']) {
+      type(question);
+      fireEvent.keyDown(editor(), { key: 'Enter' });
+    }
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    type('and also');
+
+    await act(async () => {
+      settle[0]();
+      await Promise.resolve();
+    });
+    rerender(createState({ activeDialogId: 'd-new', messages: [MESSAGE], sendMessage }));
+    expect(editor()).toHaveTextContent('and also');
+    expect(onDialogCreated).toHaveBeenCalledExactlyOnceWith('d-new');
+
+    // Both settled: a real switch resets again.
+    await act(async () => {
+      settle[1]();
+      await Promise.resolve();
+    });
+    rerender(createState({ activeDialogId: null, sendMessage }));
+    act(() => handle.current?.startNewChat());
+    type('left behind');
+    rerender(createState({ activeDialogId: 'd-1', messages: [MESSAGE], sendMessage }));
+    expect(editor()).toHaveTextContent('');
+  });
+
   describe('a dialog a launcher creates (CU-17tkuw69k15)', () => {
     it('keeps what was typed on the new-chat surface, before the click and after it', () => {
       const onDialogCreated = vi.fn();

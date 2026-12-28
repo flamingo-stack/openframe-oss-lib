@@ -11,17 +11,17 @@ describe('MingoLink', () => {
   it('names the assistant as its identity does', () => {
     const { rerender } = render(
       <AgentIdentityProvider icons={identity('Mingo')}>
-        <MingoLink href="/stories/a#story-agent">{seeHowAgentFixesLabel}</MingoLink>
+        <MingoLink href="/stories/a/fix">{seeHowAgentFixesLabel}</MingoLink>
       </AgentIdentityProvider>,
     );
     const link = screen.getByRole('link', { name: 'See how Mingo fixes it' });
-    expect(link).toHaveAttribute('href', '/stories/a#story-agent');
+    expect(link).toHaveAttribute('href', '/stories/a/fix');
     expect(link).toHaveAttribute('data-accent', 'mingo');
     // Its own width: a column stretches a link without one, and centres its words.
     expect(link).toHaveClass('w-fit');
     rerender(
       <AgentIdentityProvider icons={identity('Bingo')}>
-        <MingoLink href="/stories/a#story-agent">{seeHowAgentFixesLabel}</MingoLink>
+        <MingoLink href="/stories/a/fix">{seeHowAgentFixesLabel}</MingoLink>
       </AgentIdentityProvider>,
     );
     expect(screen.getByRole('link', { name: 'See how Bingo fixes it' })).toBeInTheDocument();

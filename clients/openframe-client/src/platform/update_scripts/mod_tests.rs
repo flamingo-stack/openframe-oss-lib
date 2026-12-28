@@ -149,3 +149,32 @@ fn macos_update_script_is_ascii() {
         "UPDATER_PLIST_TEMPLATE must stay pure ASCII"
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_update_script_keeps_a_stamped_state_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let script = super::macos::UPDATE_SCRIPT_MACOS;
+    let functions =
+        &script[script.find("log() {").unwrap()..script.find("agent_uninstalled()").unwrap()];
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("update_state.json");
+    std::fs::write(&state, r#"{"phase": "updater_launched"}"#).unwrap();
+    std::fs::set_permissions(&state, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let status = std::process::Command::new("/bin/bash")
+        .arg("-c")
+        .arg(format!("{functions}\nset_update_phase verifying"))
+        .env("UPDATE_STATE_PATH", &state)
+        .status()
+        .unwrap();
+
+    assert!(status.success());
+    assert!(std::fs::read_to_string(&state)
+        .unwrap()
+        .contains(r#""phase": "verifying""#));
+    assert_eq!(
+        std::fs::metadata(&state).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
