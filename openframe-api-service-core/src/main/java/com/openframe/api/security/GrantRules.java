@@ -355,13 +355,21 @@ public class GrantRules {
      * key's levels, since no person holds it through the key.
      */
     private GrantDecision decideNotOwnRole(String roleId, Access.WithRole caller, Authentication authentication) {
-        boolean locked = BuiltInRole.byId(roleId).map(BuiltInRole::isLocked).orElse(false);
-        if (locked || !StringUtils.hasText(roleId)) {
+        if (isLeftToTheService(roleId)) {
             return GrantDecision.allowed();
         }
         return roleId.equals(ownRoleId(caller, authentication))
                 ? GrantDecision.refused(GrantRefusal.OWN_ROLE)
                 : GrantDecision.allowed();
+    }
+
+    /**
+     * Whether the own-role rule skips {@code roleId}: Owner and Admin are locked and the service refuses any edit
+     * of them, and a blank id is a role no one holds, which the service reports as not found.
+     */
+    private static boolean isLeftToTheService(String roleId) {
+        boolean locked = BuiltInRole.byId(roleId).map(BuiltInRole::isLocked).orElse(false);
+        return locked || !StringUtils.hasText(roleId);
     }
 
     /**

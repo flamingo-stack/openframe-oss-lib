@@ -81,11 +81,7 @@ public enum Area {
 
     /** The highest level a role may set on this area: {@code VIEW} for Audit log, {@code MANAGE} elsewhere. */
     public Level highestLevel() {
-        Level highest = Level.NONE;
-        for (Level level : levels) {
-            highest = Level.max(highest, level);
-        }
-        return highest;
+        return atMost(Level.MANAGE);
     }
 
     /**
