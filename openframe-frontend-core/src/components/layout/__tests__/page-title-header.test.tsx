@@ -19,9 +19,22 @@ describe('PageTitleHeader', () => {
     expect(screen.getByText('Questions?')).toHaveClass('text-h4', 'text-ods-text-panel-secondary');
   });
 
-  it('keeps the mark a title already ends in', () => {
-    render(<PageTitleHeader parents={parents} current="FAQ" title="Any questions?" />);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Any questions?');
+  const name = 'Ada';
+  it.each<[string, ReactNode, string]>([
+    ['text', 'Any questions?', 'Any questions?'],
+    ['parts', <>Contact {name}.</>, 'Contact Ada.'],
+    [
+      'an element inside parts',
+      <>
+        It just got <em>cheap.</em>
+      </>,
+      'It just got cheap.',
+    ],
+    ['parts that end in none', <>Contact {name}</>, 'Contact Ada.'],
+    ['a mark that is not the last', <>Contact {name}. We help</>, 'Contact Ada. We help.'],
+  ])('ends a title in one mark (%s)', (_, title, expected) => {
+    render(<PageTitleHeader parents={parents} current="FAQ" title={title} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(expected);
   });
 
   it.each([

@@ -37,7 +37,7 @@ function FormattedAnswer({ answer }: { answer: string }) {
       mounted = false;
     };
   }, []);
-  if (typeof window === 'undefined') return <ServerDrawn content={answer} />;
-  if (renderer) return createElement(renderer, { content: answer });
+  if (typeof window === 'undefined') return <ServerDrawn content={answer} size="note" />;
+  if (renderer) return createElement(renderer, { content: answer, size: 'note' });
   return <div ref={node} suppressHydrationWarning dangerouslySetInnerHTML={KEEP_MARKUP} />;
 }
