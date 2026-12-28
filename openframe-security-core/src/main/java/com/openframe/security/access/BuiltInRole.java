@@ -12,15 +12,15 @@ import static com.openframe.security.access.Level.MANAGE;
 import static com.openframe.security.access.Level.VIEW;
 
 /**
- * The four roles every tenant has: Owner and Admin locked at every area Manage, Technician and Read-only
- * editable templates (design doc #55).
+ * The four roles every tenant has: Owner and Admin locked at every area's highest level (Manage, View on the
+ * audit log), Technician and Read-only editable templates (design doc #55).
  */
 @Getter
 @RequiredArgsConstructor
 public enum BuiltInRole {
 
-    OWNER("OWNER", true, AccessLevels.allManage()),
-    ADMIN("ADMIN", true, AccessLevels.allManage()),
+    OWNER("OWNER", true, AccessLevels.highest()),
+    ADMIN("ADMIN", true, AccessLevels.highest()),
     TECHNICIAN("TECHNICIAN", false, technicianLevels()),
     READ_ONLY("READ_ONLY", false, readOnlyLevels());
 

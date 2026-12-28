@@ -377,9 +377,9 @@ public class GrantRules {
         return CallerAccess.withRole(authentication);
     }
 
-    /** Owner or Admin: every area at Manage and every customer, so any role and customers are within theirs. */
+    /** Owner or Admin: every area at its highest level and every customer, so any role and customers are within theirs. */
     static boolean holdsEverything(Access.WithRole caller) {
-        return caller.levels().equals(AccessLevels.allManage()) && caller.scope().all();
+        return caller.levels().equals(AccessLevels.highest()) && caller.scope().all();
     }
 
     /** Users and roles Manage, through the access role hierarchy (the legacy bridge included). */

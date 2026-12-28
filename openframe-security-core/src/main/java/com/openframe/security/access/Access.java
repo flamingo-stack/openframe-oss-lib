@@ -78,11 +78,11 @@ public sealed interface Access extends Serializable permits Access.WithRole, Acc
             BuiltInRole.byId(roleId).filter(BuiltInRole::isLocked).ifPresent(role -> requireLocked(role, type, levels, scope));
         }
 
-        /** Owner and Admin: every area at Manage, every customer, and the Owner only for a person or Mingo. */
+        /** Owner and Admin: every area at its highest level, every customer, and the Owner only for a person or Mingo. */
         private static void requireLocked(BuiltInRole role, PrincipalType type, AccessLevels levels,
                                           CustomerScope scope) {
             if (!hasEverything(role, levels, scope)) {
-                throw new IllegalArgumentException(role.getId() + " has every area at Manage and every customer");
+                throw new IllegalArgumentException(role.getId() + " has every area at its highest level and every customer");
             }
             if (role == BuiltInRole.OWNER && !MAY_BE_OWNER.contains(type)) {
                 throw new IllegalArgumentException(type + " cannot hold the Owner role");

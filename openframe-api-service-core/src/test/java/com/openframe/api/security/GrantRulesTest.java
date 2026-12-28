@@ -112,7 +112,7 @@ class GrantRulesTest {
 
     @Test
     void adminEditingAnyRole_noRoleLookupNeeded() {
-        assertThat(rules.canEditRole("whatever", AccessLevels.allManage(), enforce("u1", BuiltInRole.ADMIN))).isTrue();
+        assertThat(rules.canEditRole("whatever", AccessLevels.highest(), enforce("u1", BuiltInRole.ADMIN))).isTrue();
     }
 
     @Test

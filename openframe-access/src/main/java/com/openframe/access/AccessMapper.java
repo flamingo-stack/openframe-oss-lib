@@ -113,11 +113,15 @@ public class AccessMapper {
                 () -> log.debug("Skipping stored level {}={} unknown to this lib", areaName, levelName));
     }
 
-    /** The area and level a stored pair names, if this lib knows both. */
+    /**
+     * The area and level a stored pair names, if this lib knows both. A level above what the area has reads as
+     * the highest it has below (a Manage on Audit log, stored before the area stopped at View, reads as View); one
+     * with nothing below it but None (View on Unattended access) is skipped.
+     */
     private static Optional<Map.Entry<Area, Level>> knownLevel(String areaName, String levelName) {
         return enumOf(Area.class, areaName).flatMap(area -> enumOf(Level.class, levelName)
-                .filter(area::canSet)
-                .map(level -> Map.entry(area, level)));
+                .filter(level -> area.canSet(level) || area.atMost(level) != Level.NONE)
+                .map(level -> Map.entry(area, area.atMost(level))));
     }
 
     /** The customers an assignment names. */

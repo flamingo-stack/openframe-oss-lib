@@ -225,9 +225,9 @@ type AccessCatalogueArea {
     area: AccessArea!
     "Position across all areas, from 0."
     order: Int!
-    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW."
+    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW, AUDIT_LOG no MANAGE."
     levels: [AccessLevel!]!
-    "Kept in the catalogue but not shown in the editor yet (Audit log, until the audit trail ships)."
+    "Kept in the catalogue but not shown in the editor yet; false for every area today."
     hiddenInEditor: Boolean!
 }
 
@@ -247,7 +247,7 @@ type Role {
     description: String
     "One of the four roles every tenant has."
     builtIn: Boolean!
-    "Owner and Admin: every area at Manage, never edited."
+    "Owner and Admin: every area at its highest level (Manage; View on AUDIT_LOG), never edited."
     locked: Boolean!
     "The built-in role a custom role was copied from."
     template: ID
