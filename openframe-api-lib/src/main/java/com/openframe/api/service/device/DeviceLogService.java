@@ -11,6 +11,7 @@ import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.service.tenant.TenantDomainService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.core.logs.AgentLogBucket;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
@@ -129,7 +130,8 @@ public class DeviceLogService {
         }
 
         String tenantDomain = tenantDomainService.getTenantDomain();
-        String query = buildQuery(tenantDomain, devices, organizations, criteria, bucketed(from));
+        String query = buildQuery(tenantDomain, devices, visibleOrganizations(devices, organizations), criteria,
+                bucketed(from));
         int pageSize = pageSize(page.getLimit());
         log.debug("Querying device logs for machineIds: {}, organizationIds: {}, query: {}, start: {}, end: {}",
                 devices, organizations, query, startNanos, endNanos);
@@ -216,6 +218,15 @@ public class DeviceLogService {
      * One {@code |} stage per metadata key, its values chained with {@code or}. Separate stages AND together, so naming
      * devices and organizations keeps only lines that match both.
      */
+    /**
+     * The organizations a query reads for the caller. Named devices were already found through the customer filter,
+     * so their lines stay whole (older agents send no organization); without devices, a caller limited to some
+     * customers reads only lines stamped with one of theirs.
+     */
+    private static List<String> visibleOrganizations(List<String> devices, List<String> organizations) {
+        return devices.isEmpty() ? CallerCustomers.narrow(organizations) : organizations;
+    }
+
     private static void appendMetadataFilter(StringBuilder query, String key, List<String> values) {
         if (values.isEmpty()) {
             return;

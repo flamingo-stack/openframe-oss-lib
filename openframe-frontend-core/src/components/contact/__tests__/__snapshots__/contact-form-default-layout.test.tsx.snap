@@ -1,0 +1,1117 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ContactForm default layout snapshot > full contact form, attachments off 1`] = `
+<DocumentFragment>
+  <div
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
+  >
+    <div
+      class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
+    >
+      <div
+        class="flex flex-col gap-[var(--spacing-system-m)]"
+      >
+        <h2
+          class="text-h2 text-ods-text-primary"
+        >
+          Hit Us Up
+        </h2>
+      </div>
+      <form
+        class="flex flex-grow flex-col gap-[var(--spacing-system-xlf)]"
+        data-hs-do-not-collect="true"
+        novalidate=""
+      >
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute -m-px h-px w-px overflow-hidden p-0 opacity-0"
+        >
+          <input
+            autocomplete="off"
+            data-1p-ignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            data-lpignore="true"
+            name="form_extra_note"
+            readonly=""
+            tabindex="-1"
+            type="text"
+          />
+        </div>
+        <div
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
+        >
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="name"
+              id="name-label"
+            >
+              Your name
+              <span
+                aria-hidden="true"
+                class="text-ods-accent"
+              >
+                *
+              </span>
+            </label>
+            <label
+              class="flex w-full cursor-text items-center gap-2 border px-3 h-11 md:h-12 rounded-[6px] has-[:focus-visible]:outline-none group transition-colors duration-200 border-ods-border bg-ods-card has-[:focus]:border-ods-accent hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active [&>span]:has-[:disabled]:text-ods-text-disabled [&_svg]:has-[:disabled]:text-ods-text-disabled"
+            >
+              <input
+                aria-invalid="false"
+                aria-required="true"
+                class="min-w-0 flex-1 border-none bg-transparent outline-none text-h4 text-ods-text-primary placeholder:text-ods-text-secondary file:border-0 file:bg-transparent disabled:cursor-not-allowed disabled:text-ods-text-disabled disabled:placeholder:text-ods-border touch-manipulation [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_9999px_transparent_inset] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--color-text-primary)] [&:-webkit-autofill]:[caret-color:var(--color-text-primary)] [&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]"
+                id="name"
+                name="name"
+                placeholder="Jane Doe"
+              />
+            </label>
+          </div>
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="email"
+              id="email-label"
+            >
+              Email
+              <span
+                aria-hidden="true"
+                class="text-ods-accent"
+              >
+                *
+              </span>
+            </label>
+            <label
+              class="flex w-full cursor-text items-center gap-2 border px-3 h-11 md:h-12 rounded-[6px] has-[:focus-visible]:outline-none group transition-colors duration-200 border-ods-border bg-ods-card has-[:focus]:border-ods-accent hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active [&>span]:has-[:disabled]:text-ods-text-disabled [&_svg]:has-[:disabled]:text-ods-text-disabled"
+            >
+              <input
+                aria-invalid="false"
+                aria-required="true"
+                autocomplete="email"
+                class="min-w-0 flex-1 border-none bg-transparent outline-none text-h4 text-ods-text-primary placeholder:text-ods-text-secondary file:border-0 file:bg-transparent disabled:cursor-not-allowed disabled:text-ods-text-disabled disabled:placeholder:text-ods-border touch-manipulation [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_9999px_transparent_inset] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--color-text-primary)] [&:-webkit-autofill]:[caret-color:var(--color-text-primary)] [&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]"
+                id="email"
+                name="email"
+                placeholder="jane@company.com"
+                type="email"
+              />
+            </label>
+          </div>
+        </div>
+        <div
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
+        >
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="companySize"
+              id="companySize-label"
+            >
+              Company size
+            </label>
+            <button
+              aria-autocomplete="none"
+              aria-expanded="false"
+              aria-invalid="false"
+              class="flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none h-11 px-3 md:h-12 text-h4 border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent group disabled:!cursor-not-allowed disabled:bg-ods-bg disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border [&_svg]:disabled:text-ods-text-disabled cursor-pointer transition-colors duration-200 [&>span]:line-clamp-1"
+              data-placeholder=""
+              data-state="closed"
+              dir="ltr"
+              id="companySize"
+              role="combobox"
+              type="button"
+            >
+              <span
+                style="pointer-events: none;"
+              >
+                Select
+              </span>
+              <svg
+                aria-hidden="true"
+                class="shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-ods-accent"
+                fill="none"
+                height="24"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M17.204 8.205a1.125 1.125 0 1 1 1.591 1.59l-6 6c-.439.44-1.151.44-1.59 0l-6-6-.078-.085A1.125 1.125 0 0 1 6.71 8.127l.085.078L12 13.409z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+            <select
+              aria-hidden="true"
+              style="position: absolute; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;"
+              tabindex="-1"
+            >
+              <option
+                selected=""
+                value=""
+              />
+              <option
+                value="1-10"
+              >
+                1-10
+              </option>
+              <option
+                value="11-50"
+              >
+                11-50
+              </option>
+              <option
+                value="51-200"
+              >
+                51-200
+              </option>
+              <option
+                value="201-500"
+              >
+                201-500
+              </option>
+              <option
+                value="501-1000"
+              >
+                501-1000
+              </option>
+              <option
+                value="1001+"
+              >
+                1001+
+              </option>
+            </select>
+          </div>
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="referralSource"
+              id="referralSource-label"
+            >
+              How did you hear about us?
+            </label>
+            <button
+              aria-autocomplete="none"
+              aria-expanded="false"
+              aria-invalid="false"
+              class="flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none h-11 px-3 md:h-12 text-h4 border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent group disabled:!cursor-not-allowed disabled:bg-ods-bg disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border [&_svg]:disabled:text-ods-text-disabled cursor-pointer transition-colors duration-200 [&>span]:line-clamp-1"
+              data-placeholder=""
+              data-state="closed"
+              dir="ltr"
+              id="referralSource"
+              role="combobox"
+              type="button"
+            >
+              <span
+                style="pointer-events: none;"
+              >
+                Select
+              </span>
+              <svg
+                aria-hidden="true"
+                class="shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-ods-accent"
+                fill="none"
+                height="24"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M17.204 8.205a1.125 1.125 0 1 1 1.591 1.59l-6 6c-.439.44-1.151.44-1.59 0l-6-6-.078-.085A1.125 1.125 0 0 1 6.71 8.127l.085.078L12 13.409z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+            <select
+              aria-hidden="true"
+              style="position: absolute; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;"
+              tabindex="-1"
+            >
+              <option
+                selected=""
+                value=""
+              />
+              <option
+                value="Google"
+              >
+                Google
+              </option>
+              <option
+                value="LinkedIn"
+              >
+                LinkedIn
+              </option>
+              <option
+                value="Twitter/X"
+              >
+                Twitter/X
+              </option>
+              <option
+                value="Reddit"
+              >
+                Reddit
+              </option>
+              <option
+                value="Friend / Colleague"
+              >
+                Friend / Colleague
+              </option>
+              <option
+                value="Other"
+              >
+                Other
+              </option>
+            </select>
+          </div>
+        </div>
+        <div
+          class="relative flex w-full flex-col"
+        >
+          <label
+            class="block text-ods-text-primary text-h4 mb-1"
+            for="helpCategory"
+            id="helpCategory-label"
+          >
+            Choose your main interest
+            <span
+              aria-hidden="true"
+              class="text-ods-accent"
+            >
+              *
+            </span>
+          </label>
+          <button
+            aria-autocomplete="none"
+            aria-expanded="false"
+            aria-invalid="false"
+            aria-required="true"
+            class="flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none h-11 px-3 md:h-12 text-h4 border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent group disabled:!cursor-not-allowed disabled:bg-ods-bg disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border [&_svg]:disabled:text-ods-text-disabled cursor-pointer transition-colors duration-200 [&>span]:line-clamp-1"
+            data-placeholder=""
+            data-state="closed"
+            dir="ltr"
+            id="helpCategory"
+            role="combobox"
+            type="button"
+          >
+            <span
+              style="pointer-events: none;"
+            >
+              Choose your main interest
+            </span>
+            <svg
+              aria-hidden="true"
+              class="shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-ods-accent"
+              fill="none"
+              height="24"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M17.204 8.205a1.125 1.125 0 1 1 1.591 1.59l-6 6c-.439.44-1.151.44-1.59 0l-6-6-.078-.085A1.125 1.125 0 0 1 6.71 8.127l.085.078L12 13.409z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+          <select
+            aria-hidden="true"
+            style="position: absolute; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;"
+            tabindex="-1"
+          >
+            <option
+              selected=""
+              value=""
+            />
+            <option
+              value="Open-Source Alternatives"
+            >
+              Open-Source Alternatives
+            </option>
+            <option
+              value="Vendor Cost Reduction"
+            >
+              Vendor Cost Reduction
+            </option>
+            <option
+              value="MSP Best Practices"
+            >
+              MSP Best Practices
+            </option>
+            <option
+              value="Partnerships"
+            >
+              Partnerships
+            </option>
+            <option
+              value="Press"
+            >
+              Press
+            </option>
+            <option
+              value="Other"
+            >
+              Other
+            </option>
+          </select>
+        </div>
+        <div
+          class="relative flex w-full flex-col flex-grow"
+        >
+          <label
+            class="block text-ods-text-primary text-h4 mb-1"
+            for="message"
+            id="message-label"
+          >
+            Your message
+            <span
+              aria-hidden="true"
+              class="text-ods-accent"
+            >
+              *
+            </span>
+          </label>
+          <textarea
+            aria-invalid="false"
+            aria-required="true"
+            class="flex min-h-[96px] w-full rounded-[6px] border p-3 text-h4 focus:border-ods-accent focus-visible:outline-none touch-manipulation transition-colors duration-200 border-ods-border bg-ods-card text-ods-text-primary placeholder:text-ods-text-secondary hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active relative z-10 cursor-text resize-y flex-grow"
+            id="message"
+            name="message"
+            placeholder="Tell us what you need"
+            rows="4"
+          />
+        </div>
+        <div
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
+        >
+          <p
+            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
+            role="alert"
+          />
+          <div
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
+          >
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
+            >
+              We typically respond within 24 hours. We respect your privacy: no spam, ever.
+            </p>
+            <button
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
+              type="submit"
+            >
+              <span
+                class="contents"
+              >
+                Send message
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</DocumentFragment>
+`;
+
+exports[`ContactForm default layout snapshot > full contact form, attachments on 1`] = `
+<DocumentFragment>
+  <div
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
+  >
+    <div
+      class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
+    >
+      <div
+        class="flex flex-col gap-[var(--spacing-system-m)]"
+      >
+        <h2
+          class="text-h2 text-ods-text-primary"
+        >
+          Hit Us Up
+        </h2>
+      </div>
+      <form
+        class="flex flex-grow flex-col gap-[var(--spacing-system-xlf)]"
+        data-hs-do-not-collect="true"
+        novalidate=""
+      >
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute -m-px h-px w-px overflow-hidden p-0 opacity-0"
+        >
+          <input
+            autocomplete="off"
+            data-1p-ignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            data-lpignore="true"
+            name="form_extra_note"
+            readonly=""
+            tabindex="-1"
+            type="text"
+          />
+        </div>
+        <div
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
+        >
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="name"
+              id="name-label"
+            >
+              Your name
+              <span
+                aria-hidden="true"
+                class="text-ods-accent"
+              >
+                *
+              </span>
+            </label>
+            <label
+              class="flex w-full cursor-text items-center gap-2 border px-3 h-11 md:h-12 rounded-[6px] has-[:focus-visible]:outline-none group transition-colors duration-200 border-ods-border bg-ods-card has-[:focus]:border-ods-accent hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active [&>span]:has-[:disabled]:text-ods-text-disabled [&_svg]:has-[:disabled]:text-ods-text-disabled"
+            >
+              <input
+                aria-invalid="false"
+                aria-required="true"
+                class="min-w-0 flex-1 border-none bg-transparent outline-none text-h4 text-ods-text-primary placeholder:text-ods-text-secondary file:border-0 file:bg-transparent disabled:cursor-not-allowed disabled:text-ods-text-disabled disabled:placeholder:text-ods-border touch-manipulation [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_9999px_transparent_inset] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--color-text-primary)] [&:-webkit-autofill]:[caret-color:var(--color-text-primary)] [&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]"
+                id="name"
+                name="name"
+                placeholder="Jane Doe"
+              />
+            </label>
+          </div>
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="email"
+              id="email-label"
+            >
+              Email
+              <span
+                aria-hidden="true"
+                class="text-ods-accent"
+              >
+                *
+              </span>
+            </label>
+            <label
+              class="flex w-full cursor-text items-center gap-2 border px-3 h-11 md:h-12 rounded-[6px] has-[:focus-visible]:outline-none group transition-colors duration-200 border-ods-border bg-ods-card has-[:focus]:border-ods-accent hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active [&>span]:has-[:disabled]:text-ods-text-disabled [&_svg]:has-[:disabled]:text-ods-text-disabled"
+            >
+              <input
+                aria-invalid="false"
+                aria-required="true"
+                autocomplete="email"
+                class="min-w-0 flex-1 border-none bg-transparent outline-none text-h4 text-ods-text-primary placeholder:text-ods-text-secondary file:border-0 file:bg-transparent disabled:cursor-not-allowed disabled:text-ods-text-disabled disabled:placeholder:text-ods-border touch-manipulation [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_9999px_transparent_inset] [&:-webkit-autofill]:[-webkit-text-fill-color:var(--color-text-primary)] [&:-webkit-autofill]:[caret-color:var(--color-text-primary)] [&:-webkit-autofill]:[transition:background-color_9999s_ease-in-out_0s]"
+                id="email"
+                name="email"
+                placeholder="jane@company.com"
+                type="email"
+              />
+            </label>
+          </div>
+        </div>
+        <div
+          class="grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)] gap-[var(--spacing-system-xlf)]"
+        >
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="companySize"
+              id="companySize-label"
+            >
+              Company size
+            </label>
+            <button
+              aria-autocomplete="none"
+              aria-expanded="false"
+              aria-invalid="false"
+              class="flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none h-11 px-3 md:h-12 text-h4 border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent group disabled:!cursor-not-allowed disabled:bg-ods-bg disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border [&_svg]:disabled:text-ods-text-disabled cursor-pointer transition-colors duration-200 [&>span]:line-clamp-1"
+              data-placeholder=""
+              data-state="closed"
+              dir="ltr"
+              id="companySize"
+              role="combobox"
+              type="button"
+            >
+              <span
+                style="pointer-events: none;"
+              >
+                Select
+              </span>
+              <svg
+                aria-hidden="true"
+                class="shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-ods-accent"
+                fill="none"
+                height="24"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M17.204 8.205a1.125 1.125 0 1 1 1.591 1.59l-6 6c-.439.44-1.151.44-1.59 0l-6-6-.078-.085A1.125 1.125 0 0 1 6.71 8.127l.085.078L12 13.409z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+            <select
+              aria-hidden="true"
+              style="position: absolute; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;"
+              tabindex="-1"
+            >
+              <option
+                selected=""
+                value=""
+              />
+              <option
+                value="1-10"
+              >
+                1-10
+              </option>
+              <option
+                value="11-50"
+              >
+                11-50
+              </option>
+              <option
+                value="51-200"
+              >
+                51-200
+              </option>
+              <option
+                value="201-500"
+              >
+                201-500
+              </option>
+              <option
+                value="501-1000"
+              >
+                501-1000
+              </option>
+              <option
+                value="1001+"
+              >
+                1001+
+              </option>
+            </select>
+          </div>
+          <div
+            class="relative flex w-full flex-col"
+          >
+            <label
+              class="block text-ods-text-primary text-h4 mb-1"
+              for="referralSource"
+              id="referralSource-label"
+            >
+              How did you hear about us?
+            </label>
+            <button
+              aria-autocomplete="none"
+              aria-expanded="false"
+              aria-invalid="false"
+              class="flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none h-11 px-3 md:h-12 text-h4 border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent group disabled:!cursor-not-allowed disabled:bg-ods-bg disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border [&_svg]:disabled:text-ods-text-disabled cursor-pointer transition-colors duration-200 [&>span]:line-clamp-1"
+              data-placeholder=""
+              data-state="closed"
+              dir="ltr"
+              id="referralSource"
+              role="combobox"
+              type="button"
+            >
+              <span
+                style="pointer-events: none;"
+              >
+                Select
+              </span>
+              <svg
+                aria-hidden="true"
+                class="shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-ods-accent"
+                fill="none"
+                height="24"
+                viewBox="0 0 24 24"
+                width="24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M17.204 8.205a1.125 1.125 0 1 1 1.591 1.59l-6 6c-.439.44-1.151.44-1.59 0l-6-6-.078-.085A1.125 1.125 0 0 1 6.71 8.127l.085.078L12 13.409z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+            <select
+              aria-hidden="true"
+              style="position: absolute; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;"
+              tabindex="-1"
+            >
+              <option
+                selected=""
+                value=""
+              />
+              <option
+                value="Google"
+              >
+                Google
+              </option>
+              <option
+                value="LinkedIn"
+              >
+                LinkedIn
+              </option>
+              <option
+                value="Twitter/X"
+              >
+                Twitter/X
+              </option>
+              <option
+                value="Reddit"
+              >
+                Reddit
+              </option>
+              <option
+                value="Friend / Colleague"
+              >
+                Friend / Colleague
+              </option>
+              <option
+                value="Other"
+              >
+                Other
+              </option>
+            </select>
+          </div>
+        </div>
+        <div
+          class="relative flex w-full flex-col"
+        >
+          <label
+            class="block text-ods-text-primary text-h4 mb-1"
+            for="helpCategory"
+            id="helpCategory-label"
+          >
+            Choose your main interest
+            <span
+              aria-hidden="true"
+              class="text-ods-accent"
+            >
+              *
+            </span>
+          </label>
+          <button
+            aria-autocomplete="none"
+            aria-expanded="false"
+            aria-invalid="false"
+            aria-required="true"
+            class="flex w-full items-center justify-between gap-2 rounded-[6px] border text-left outline-none h-11 px-3 md:h-12 text-h4 border-ods-border bg-ods-card text-ods-text-primary data-[placeholder]:text-ods-text-secondary enabled:hover:border-ods-border-hover enabled:hover:bg-ods-bg-hover enabled:active:border-ods-border-active enabled:active:bg-ods-bg-active data-[state=open]:border-ods-accent data-[state=open]:hover:border-ods-accent group disabled:!cursor-not-allowed disabled:bg-ods-bg disabled:text-ods-text-disabled disabled:data-[placeholder]:text-ods-border [&_svg]:disabled:text-ods-text-disabled cursor-pointer transition-colors duration-200 [&>span]:line-clamp-1"
+            data-placeholder=""
+            data-state="closed"
+            dir="ltr"
+            id="helpCategory"
+            role="combobox"
+            type="button"
+          >
+            <span
+              style="pointer-events: none;"
+            >
+              Choose your main interest
+            </span>
+            <svg
+              aria-hidden="true"
+              class="shrink-0 text-ods-text-secondary transition-all duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-ods-accent"
+              fill="none"
+              height="24"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M17.204 8.205a1.125 1.125 0 1 1 1.591 1.59l-6 6c-.439.44-1.151.44-1.59 0l-6-6-.078-.085A1.125 1.125 0 0 1 6.71 8.127l.085.078L12 13.409z"
+                fill="currentColor"
+              />
+            </svg>
+          </button>
+          <select
+            aria-hidden="true"
+            style="position: absolute; border: 0px; width: 1px; height: 1px; padding: 0px; margin: -1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; word-wrap: normal;"
+            tabindex="-1"
+          >
+            <option
+              selected=""
+              value=""
+            />
+            <option
+              value="Open-Source Alternatives"
+            >
+              Open-Source Alternatives
+            </option>
+            <option
+              value="Vendor Cost Reduction"
+            >
+              Vendor Cost Reduction
+            </option>
+            <option
+              value="MSP Best Practices"
+            >
+              MSP Best Practices
+            </option>
+            <option
+              value="Partnerships"
+            >
+              Partnerships
+            </option>
+            <option
+              value="Press"
+            >
+              Press
+            </option>
+            <option
+              value="Other"
+            >
+              Other
+            </option>
+          </select>
+        </div>
+        <div
+          class="relative flex w-full flex-col flex-grow"
+        >
+          <label
+            class="block text-ods-text-primary text-h4 mb-1"
+            for="message"
+            id="message-label"
+          >
+            Your message
+            <span
+              aria-hidden="true"
+              class="text-ods-accent"
+            >
+              *
+            </span>
+          </label>
+          <textarea
+            aria-invalid="false"
+            aria-required="true"
+            class="flex min-h-[96px] w-full rounded-[6px] border p-3 text-h4 focus:border-ods-accent focus-visible:outline-none touch-manipulation transition-colors duration-200 border-ods-border bg-ods-card text-ods-text-primary placeholder:text-ods-text-secondary hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active relative z-10 cursor-text resize-y flex-grow"
+            id="message"
+            name="message"
+            placeholder="Tell us what you need"
+            rows="4"
+          />
+        </div>
+        <div
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
+        >
+          <p
+            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
+            role="alert"
+          />
+          <div
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
+          >
+            <input
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+              class="hidden"
+              multiple=""
+              type="file"
+            />
+            <button
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-card text-ods-text-primary hover:bg-ods-bg-hover active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border border-ods-border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
+              type="button"
+            >
+              <span
+                class="contents"
+              >
+                <span
+                  class="inline-flex items-center text-ods-text-secondary"
+                >
+                  <svg
+                    class=""
+                    fill="none"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    width="20"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="M20.875 12a8.875 8.875 0 1 0-17.75 0 8.875 8.875 0 0 0 17.75 0m2.25 0c0 6.144-4.98 11.124-11.124 11.125S.875 18.145.875 12 5.856.875 12.001.875c6.143 0 11.124 4.981 11.124 11.126Z"
+                      fill="currentColor"
+                    />
+                    <path
+                      d="M10.876 16v-2.874H8a1.125 1.125 0 0 1 0-2.25h2.876V8a1.125 1.125 0 0 1 2.25 0v2.876h2.873l.116.005a1.125 1.125 0 0 1 0 2.239l-.115.006h-2.874v2.873a1.125 1.125 0 0 1-2.25 0Z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </span>
+                Attach files
+              </span>
+            </button>
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
+            >
+              We typically respond within 24 hours. We respect your privacy: no spam, ever.
+            </p>
+            <button
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
+              type="submit"
+            >
+              <span
+                class="contents"
+              >
+                Send message
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</DocumentFragment>
+`;
+
+exports[`ContactForm default layout snapshot > ticket form shape, attachments off 1`] = `
+<DocumentFragment>
+  <div
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
+  >
+    <div
+      class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
+    >
+      <div
+        class="flex flex-col gap-[var(--spacing-system-m)]"
+      >
+        <h2
+          class="text-h2 text-ods-text-primary"
+        >
+          Open a new ticket
+        </h2>
+      </div>
+      <form
+        class="flex flex-grow flex-col gap-[var(--spacing-system-xlf)]"
+        data-hs-do-not-collect="true"
+        novalidate=""
+      >
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute -m-px h-px w-px overflow-hidden p-0 opacity-0"
+        >
+          <input
+            autocomplete="off"
+            data-1p-ignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            data-lpignore="true"
+            name="form_extra_note"
+            readonly=""
+            tabindex="-1"
+            type="text"
+          />
+        </div>
+        <input
+          aria-label="Subject"
+        />
+        <div
+          class="relative flex w-full flex-col flex-grow"
+        >
+          <label
+            class="block text-ods-text-primary text-h4 mb-1"
+            for="message"
+            id="message-label"
+          >
+            Your message
+            <span
+              aria-hidden="true"
+              class="text-ods-accent"
+            >
+              *
+            </span>
+          </label>
+          <textarea
+            aria-invalid="false"
+            aria-required="true"
+            class="flex min-h-[96px] w-full rounded-[6px] border p-3 text-h4 focus:border-ods-accent focus-visible:outline-none touch-manipulation transition-colors duration-200 border-ods-border bg-ods-card text-ods-text-primary placeholder:text-ods-text-secondary hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active relative z-10 cursor-text resize-y flex-grow"
+            id="message"
+            name="message"
+            placeholder="Tell us what you need"
+            rows="4"
+          />
+        </div>
+        <div
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
+        >
+          <p
+            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
+            role="alert"
+          />
+          <div
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
+          >
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
+            >
+              The support team typically responds within one business day.
+            </p>
+            <button
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
+              type="submit"
+            >
+              <span
+                class="contents"
+              >
+                Open ticket
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</DocumentFragment>
+`;
+
+exports[`ContactForm default layout snapshot > ticket form shape, attachments on 1`] = `
+<DocumentFragment>
+  <div
+    class="grid h-full rounded-lg border border-ods-border bg-ods-card p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]"
+  >
+    <div
+      class="col-start-1 row-start-1 min-w-0 flex flex-col gap-[var(--spacing-system-xlf)]"
+    >
+      <div
+        class="flex flex-col gap-[var(--spacing-system-m)]"
+      >
+        <h2
+          class="text-h2 text-ods-text-primary"
+        >
+          Open a new ticket
+        </h2>
+      </div>
+      <form
+        class="flex flex-grow flex-col gap-[var(--spacing-system-xlf)]"
+        data-hs-do-not-collect="true"
+        novalidate=""
+      >
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute -m-px h-px w-px overflow-hidden p-0 opacity-0"
+        >
+          <input
+            autocomplete="off"
+            data-1p-ignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            data-lpignore="true"
+            name="form_extra_note"
+            readonly=""
+            tabindex="-1"
+            type="text"
+          />
+        </div>
+        <input
+          aria-label="Subject"
+        />
+        <div
+          class="relative flex w-full flex-col flex-grow"
+        >
+          <label
+            class="block text-ods-text-primary text-h4 mb-1"
+            for="message"
+            id="message-label"
+          >
+            Your message
+            <span
+              aria-hidden="true"
+              class="text-ods-accent"
+            >
+              *
+            </span>
+          </label>
+          <textarea
+            aria-invalid="false"
+            aria-required="true"
+            class="flex min-h-[96px] w-full rounded-[6px] border p-3 text-h4 focus:border-ods-accent focus-visible:outline-none touch-manipulation transition-colors duration-200 border-ods-border bg-ods-card text-ods-text-primary placeholder:text-ods-text-secondary hover:border-ods-border-hover hover:bg-ods-bg-hover active:border-ods-border-active active:bg-ods-bg-active relative z-10 cursor-text resize-y flex-grow"
+            id="message"
+            name="message"
+            placeholder="Tell us what you need"
+            rows="4"
+          />
+        </div>
+        <div
+          class="flex flex-col gap-[var(--spacing-system-xsf)]"
+        >
+          <p
+            class="min-h-[2lh] text-ods-error text-h6 content-md:min-h-[1lh]"
+            role="alert"
+          />
+          <div
+            class="flex w-full flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:items-center content-md:gap-[var(--spacing-system-lf)]"
+          >
+            <input
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+              class="hidden"
+              multiple=""
+              type="file"
+            />
+            <button
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-card text-ods-text-primary hover:bg-ods-bg-hover active:bg-ods-bg-active disabled:bg-ods-card disabled:text-ods-text-disabled aria-disabled:bg-ods-card aria-disabled:text-ods-text-disabled data-[tone=accent]:hover:bg-ods-accent border border-ods-border hover:border-ods-border-hover active:border-ods-border-active disabled:border-ods-border aria-disabled:border-ods-border h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
+              type="button"
+            >
+              <span
+                class="contents"
+              >
+                <span
+                  class="inline-flex items-center text-ods-text-secondary"
+                >
+                  <svg
+                    class=""
+                    fill="none"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    width="20"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      d="M20.875 12a8.875 8.875 0 1 0-17.75 0 8.875 8.875 0 0 0 17.75 0m2.25 0c0 6.144-4.98 11.124-11.124 11.125S.875 18.145.875 12 5.856.875 12.001.875c6.143 0 11.124 4.981 11.124 11.126Z"
+                      fill="currentColor"
+                    />
+                    <path
+                      d="M10.876 16v-2.874H8a1.125 1.125 0 0 1 0-2.25h2.876V8a1.125 1.125 0 0 1 2.25 0v2.876h2.873l.116.005a1.125 1.125 0 0 1 0 2.239l-.115.006h-2.874v2.873a1.125 1.125 0 0 1-2.25 0Z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </span>
+                Attach files
+              </span>
+            </button>
+            <p
+              class="text-ods-text-secondary text-h6 order-last"
+            >
+              The support team typically responds within one business day.
+            </p>
+            <button
+              class="relative inline-flex items-center justify-center gap-[var(--spacing-system-xsf)] whitespace-nowrap rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ods-focus disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0 bg-ods-accent text-ods-text-on-accent hover:bg-ods-accent-hover active:bg-ods-accent-active disabled:bg-ods-disabled aria-disabled:bg-ods-disabled h-11 px-[var(--spacing-system-m)] py-[var(--spacing-system-sf)] text-h3 md:h-12 w-full content-md:w-auto"
+              type="submit"
+            >
+              <span
+                class="contents"
+              >
+                Open ticket
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</DocumentFragment>
+`;

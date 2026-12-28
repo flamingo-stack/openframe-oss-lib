@@ -4,7 +4,7 @@ import com.openframe.data.document.clientconfiguration.ClientFeatureFlag;
 import com.openframe.data.document.clientconfiguration.OpenFrameClientConfiguration;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.nats.delivery.ClientFeatureFlagsDeliverySeed;
-import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.service.OpenFrameClientConfigurationService;
 import com.openframe.delivery.config.DeliveryProperties;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +24,7 @@ public class AgentRegistrationClientFeatureFlagsService {
 
     private final OpenFrameClientConfigurationService clientConfigurationService;
     private final DeliveryProperties deliveryProperties;
-    private final DeliveryRouter deliveryRouter;
+    private final DeviceCommandSender deviceCommandSender;
 
     public void process(String machineId) {
         if (!deliveryProperties.isEnabled(DeliveryType.CLIENT_FEATURE_FLAGS)) {
@@ -33,8 +33,8 @@ public class AgentRegistrationClientFeatureFlagsService {
         try {
             OpenFrameClientConfiguration configuration = clientConfigurationService.get();
             Map<String, ClientFeatureFlag> flags = requireNonNullElse(configuration.getFeatureFlags(), Map.of());
-            ClientFeatureFlagsDeliverySeed seed = ClientFeatureFlagsDeliverySeed.forMachine(machineId, flags);
-            deliveryRouter.dispatch(seed);
+            deviceCommandSender.setFeatureFlags(machineId, flags,
+                    () -> ClientFeatureFlagsDeliverySeed.forMachine(machineId, flags));
         } catch (RuntimeException e) {
             // the registration itself must not fail on this: the next release reaches the machine anyway
             log.error("Failed to send the client feature flags on registration: machineId={}", machineId, e);

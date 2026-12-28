@@ -102,7 +102,9 @@ class AccessMapperTest {
                 user(assignment("TECHNICIAN", organizations("org-1"))), roles);
 
         assertThat(technician.roleId()).isEqualTo("TECHNICIAN");
-        assertThat(technician.levels()).isEqualTo(BuiltInRole.TECHNICIAN.getTemplateLevels());
+        // decision 2: named customers leave Monitoring at none
+        assertThat(technician.levels())
+                .isEqualTo(BuiltInRole.TECHNICIAN.getTemplateLevels().with(Area.MONITORING, Level.NONE));
         assertThat(technician.scope()).isEqualTo(CustomerScope.of(Set.of("org-1")));
     }
 
@@ -260,5 +262,14 @@ class AccessMapperTest {
 
     private static Role role(Map<String, String> levels) {
         return Role.builder().tenantId(TENANT).levels(new HashMap<>(levels)).build();
+    }
+
+    @Test
+    void monitoring_onlyWithEveryCustomer() {
+        AccessLevels technician = BuiltInRole.TECHNICIAN.getTemplateLevels();
+
+        assertThat(AccessMapper.withinScope(technician, CustomerScope.of(java.util.Set.of("org-a")))
+                .level(Area.MONITORING)).isEqualTo(Level.NONE);
+        assertThat(AccessMapper.withinScope(technician, CustomerScope.allCustomers())).isEqualTo(technician);
     }
 }

@@ -4,6 +4,7 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.installer.InstallCode;
+import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.data.document.user.User;
@@ -148,6 +149,30 @@ class OssAuditTargetsTest {
 
         // verifications
         assertThat(target.ignoredFields()).contains("enrolledVia");
+    }
+
+    @Test
+    void targets_runOfAPackage_namedAfterThePackage() {
+        // setup
+        ScriptExecution run = ScriptExecution.builder().executionId("execution-1").packageName("firefox").build();
+
+        // execution
+        AuditTarget<?> target = targetOf(ScriptExecution.class);
+
+        // verifications
+        assertThat(target.nameOf(run)).isEqualTo("firefox");
+    }
+
+    @Test
+    void targets_runOfAScript_namedAfterItsExecution() {
+        // setup
+        ScriptExecution run = ScriptExecution.builder().executionId("execution-1").build();
+
+        // execution
+        AuditTarget<?> target = targetOf(ScriptExecution.class);
+
+        // verifications
+        assertThat(target.nameOf(run)).isEqualTo("execution-1");
     }
 
     private AuditTarget<?> targetOf(Class<?> documentType) {

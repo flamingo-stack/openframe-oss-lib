@@ -74,6 +74,8 @@ interface PushButtonSelectorProps<Id extends SelectableOptionId = string> {
   /** Whether the option rows carry a description line, for the skeleton drawn before the rows arrive (default
    *  true; with rows given, the rows decide). */
   optionDescriptions?: boolean;
+  /** Whether the option rows carry an icon, for the same skeleton (default true; with rows given, the rows decide). */
+  optionIcons?: boolean;
   sections?: SectionDefinition[]; // Optional sections for grouping options
   /** Built-in server-side search input (see PushButtonSelectorSearch). */
   search?: PushButtonSelectorSearch;
@@ -110,20 +112,28 @@ const OPTION_ICON_BOX_CLASS = `flex ${TILE_SIZE.sm} shrink-0 items-center justif
 /** An option row's resting surface (not selected, not disabled). */
 const OPTION_IDLE_SURFACE_CLASS = 'border-ods-border bg-ods-bg';
 
-/** One option row while it is read: the row's own frame, an icon box, its name (and description) lines and the
+/** What an option row holds beside its name: each part makes the row taller, so its skeleton draws only what it has. */
+interface OptionRowShape {
+  /** A description line under the name (default true). */
+  description?: boolean;
+  /** An icon before the name (default true). */
+  icon?: boolean;
+}
+
+/** One option row while it is read: the row's own frame, its icon box, its name (and description) lines and the
  *  selection box. */
 function OptionRowSkeleton({
   description = true,
+  icon = true,
   ...props
-}: {
-  description?: boolean;
+}: OptionRowShape & {
   [key: `data-${string}`]: unknown;
 }) {
   return (
     <div className={cn(OPTION_FRAME_CLASS, OPTION_IDLE_SURFACE_CLASS)} {...loadingItemProps(props)}>
       <div className={OPTION_ROW_CLASS}>
         <div className={OPTION_LEAD_CLASS}>
-          <UnifiedSkeleton className={OPTION_ICON_BOX_CLASS} />
+          {icon && <UnifiedSkeleton className={OPTION_ICON_BOX_CLASS} />}
           <div className="min-w-0 flex-1">
             <TextLineSkeleton type="h6" className="w-24" />
             {description && <TextLineSkeleton type="h6" className="w-36" />}
@@ -148,18 +158,49 @@ function SectionHeader({ section }: { section: SectionDefinition }) {
   );
 }
 
-/** Option rows while they are read, grouped under the real section headers when there are sections. */
+/** The options under their sections, those with none at the end: THE list, whichever way its rows are drawn. */
+function OptionList<Id extends SelectableOptionId>({
+  options,
+  sections,
+  renderOption,
+}: {
+  options: SelectableOption<Id>[];
+  sections?: SectionDefinition[];
+  renderOption: (option: SelectableOption<Id>) => React.ReactNode;
+}) {
+  if (!sections || sections.length === 0) {
+    return <div className={OPTION_LIST_CLASS}>{options.map(renderOption)}</div>;
+  }
+  const ungrouped = options.filter(option => !option.section);
+  return (
+    <div className={SECTIONED_LIST_CLASS}>
+      {sections.map(section => {
+        const own = options.filter(option => option.section === section.id);
+        if (own.length === 0) return null;
+        return (
+          <div key={section.id} className={SECTION_CLASS}>
+            <SectionHeader section={section} />
+            <div className={SECTION_CLASS}>{own.map(renderOption)}</div>
+          </div>
+        );
+      })}
+      {ungrouped.length > 0 && <div className={SECTION_CLASS}>{ungrouped.map(renderOption)}</div>}
+    </div>
+  );
+}
+
+/** Option rows nobody knows yet, spread over the real section headers when there are sections. */
 function OptionListSkeleton({
   count,
   sections,
-  description,
+  shape,
 }: {
   count: number;
   sections?: SectionDefinition[];
-  description?: boolean;
+  shape: OptionRowShape;
 }) {
   const rows = (n: number) => (
-    <LoadingItems count={n}>{() => <OptionRowSkeleton description={description} data-loading-item />}</LoadingItems>
+    <LoadingItems count={n}>{() => <OptionRowSkeleton {...shape} data-loading-item />}</LoadingItems>
   );
   if (!sections || sections.length === 0) return <div className={OPTION_LIST_CLASS}>{rows(count)}</div>;
   const perSection = Math.max(1, Math.round(count / sections.length));
@@ -176,15 +217,11 @@ function OptionListSkeleton({
 }
 
 interface PushButtonSelectorSkeletonProps {
-  /** How many option rows to draw (the selector's `skeletonCount`). */
-  count?: number;
+  /** The option rows, drawn as skeletons. */
+  children: React.ReactNode;
   /** The selector's title and help text: static copy, drawn as they are. */
   title?: string;
   helpText?: string;
-  /** Sections, whose headers are drawn as they are, each over its share of the rows. */
-  sections?: SectionDefinition[];
-  /** Whether the rows carry a description line under the name (default true). */
-  description?: boolean;
   /** The loading state announces itself (`LoadingRegion`). `false` inside another loading region. Default `true`. */
   region?: boolean;
   className?: string;
@@ -195,18 +232,16 @@ interface PushButtonSelectorSkeletonProps {
  * row a skeleton of the row. `PushButtonSelector` draws it while `isLoading` and in a loading scope.
  */
 function PushButtonSelectorSkeleton({
-  count = PUSH_BUTTON_SELECTOR_SKELETON_OPTIONS,
+  children,
   title,
   helpText,
-  sections,
-  description,
   region = true,
   className,
 }: PushButtonSelectorSkeletonProps) {
   return (
     <LoadingRegion label="Loading options" announce={region} className={cn(SELECTOR_STACK_CLASS, className)}>
       {title && <h3 className={SELECTOR_TITLE_CLASS}>{title}</h3>}
-      <OptionListSkeleton count={count} sections={sections} description={description} />
+      {children}
       {helpText && <div className={SELECTOR_HELP_CLASS}>{helpText}</div>}
     </LoadingRegion>
   );
@@ -238,6 +273,7 @@ export function PushButtonSelector<Id extends SelectableOptionId = string>({
   error = null,
   skeletonCount = PUSH_BUTTON_SELECTOR_SKELETON_OPTIONS,
   optionDescriptions = true,
+  optionIcons = true,
   sections,
   search,
   lazyLoad,
@@ -252,8 +288,11 @@ export function PushButtonSelector<Id extends SelectableOptionId = string>({
   // A loading scope is a loading state of its own: the selector draws its skeleton, whatever `isLoading` says.
   const inScope = useLoadingScope();
   const loading = isLoading || inScope;
-  // The rows' skeleton takes the given rows' shape (a name only, or a name and a description) when there are rows.
-  const skeletonDescription = options.length > 0 ? options.some(option => !!option.description) : optionDescriptions;
+  // The rows' skeleton takes the given rows' shape (an icon, a description, or a name alone) when there are rows.
+  const skeletonShape: OptionRowShape =
+    options.length > 0
+      ? { description: options.some(option => !!option.description), icon: options.some(option => !!option.icon) }
+      : { description: optionDescriptions, icon: optionIcons };
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const lazyHasMore = lazyLoad?.hasMore ?? false;
@@ -301,14 +340,25 @@ export function PushButtonSelector<Id extends SelectableOptionId = string>({
   // whole-component swap, byte-identical.
   if (loading && !framed) {
     return (
-      <PushButtonSelectorSkeleton
-        count={inScope && options.length > 0 ? options.length : skeletonCount}
-        title={title}
-        helpText={helpText}
-        sections={sections}
-        description={skeletonDescription}
-        className={className}
-      />
+      <PushButtonSelectorSkeleton title={title} helpText={helpText} className={className}>
+        {inScope && options.length > 0 ? (
+          // The options are known, only what surrounds them is read: every row is its own, at its own height.
+          <OptionList
+            options={options}
+            sections={sections}
+            renderOption={option => (
+              <OptionRowSkeleton
+                key={option.id}
+                description={!!option.description}
+                icon={!!option.icon}
+                data-loading-item
+              />
+            )}
+          />
+        ) : (
+          <OptionListSkeleton count={skeletonCount} sections={sections} shape={skeletonShape} />
+        )}
+      </PushButtonSelectorSkeleton>
     );
   }
   if (error && !framed) {
@@ -418,53 +468,12 @@ export function PushButtonSelector<Id extends SelectableOptionId = string>({
     return optionEl;
   };
 
-  // Group options by section if sections are provided
-  const renderOptionsContent = () => {
-    if (!sections || sections.length === 0) {
-      // No sections - render flat list
-      return <div className={OPTION_LIST_CLASS}>{options.map(renderOption)}</div>;
-    }
-
-    // Group options by section
-    const optionsBySection = new Map<string, SelectableOption<Id>[]>();
-    const ungroupedOptions: SelectableOption<Id>[] = [];
-
-    options.forEach(option => {
-      if (option.section) {
-        const existing = optionsBySection.get(option.section) || [];
-        optionsBySection.set(option.section, [...existing, option]);
-      } else {
-        ungroupedOptions.push(option);
-      }
-    });
-
-    return (
-      <div className={SECTIONED_LIST_CLASS}>
-        {/* Render sections in order */}
-        {sections.map(section => {
-          const sectionOptions = optionsBySection.get(section.id) || [];
-          if (sectionOptions.length === 0) return null;
-
-          return (
-            <div key={section.id} className={SECTION_CLASS}>
-              <SectionHeader section={section} />
-              <div className={SECTION_CLASS}>{sectionOptions.map(renderOption)}</div>
-            </div>
-          );
-        })}
-
-        {/* Render ungrouped options at the end */}
-        {ungroupedOptions.length > 0 && <div className="space-y-2">{ungroupedOptions.map(renderOption)}</div>}
-      </div>
-    );
-  };
-
   // ~82px per row: enough skeleton rows to fill the fixed viewport, so the
   // loading state occupies the SAME height as the loaded list.
   const framedSkeletonCount = lazyLoad ? Math.max(skeletonCount, 4) : skeletonCount;
   const listContent = loading ? (
     <LoadingRegion label="Loading options" announce={!inScope}>
-      <OptionListSkeleton count={framedSkeletonCount} sections={sections} description={skeletonDescription} />
+      <OptionListSkeleton count={framedSkeletonCount} sections={sections} shape={skeletonShape} />
     </LoadingRegion>
   ) : error ? (
     <PushButtonSelectorError message={error} />
@@ -473,7 +482,7 @@ export function PushButtonSelector<Id extends SelectableOptionId = string>({
       {options.length === 0 && emptyMessage !== undefined ? (
         <div className="text-ods-text-secondary text-h6">{emptyMessage}</div>
       ) : (
-        renderOptionsContent()
+        <OptionList options={options} sections={sections} renderOption={renderOption} />
       )}
       {lazyLoad ? (
         <>
@@ -481,7 +490,7 @@ export function PushButtonSelector<Id extends SelectableOptionId = string>({
           {/* The next page while it is read: one more option row's skeleton under the list. */}
           {lazyLoad.isFetchingMore ? (
             <LoadingRegion label="Loading more options">
-              <OptionRowSkeleton />
+              <OptionRowSkeleton {...skeletonShape} />
             </LoadingRegion>
           ) : null}
         </>

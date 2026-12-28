@@ -15,6 +15,7 @@ import org.bson.Document;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -50,6 +51,8 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     private static final String FIELD_EXPIRES_AT = "expiresAt";
     private static final String FIELD_FAILURE = "failure";
     private static final String FIELD_ERROR = "error";
+    private static final String FIELD_PARENT_EVENT_ID = "parentEventId";
+    private static final String FIELD_ROOT_EVENT_ID = "rootEventId";
 
     private static final Sort OLDEST_DUE_FIRST = Sort.by(FIELD_DUE_AT);
 
@@ -138,6 +141,9 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
                 .unset(FIELD_FINISHED_AT)
                 .unset(FIELD_FAILURE)
                 .unset(FIELD_ERROR);
+        if (delivery.getParentEventId() == null) {
+            update.unset(FIELD_PARENT_EVENT_ID).unset(FIELD_ROOT_EVENT_ID);
+        }
         document.forEach((field, value) -> setField(update, field, value));
         Query notOutranked = notOutranked(delivery);
         try {
@@ -192,9 +198,9 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     }
 
     @Override
-    public boolean markDone(String id, String dispatchId, Set<DeliveryStatus> from, Instant finishedAt, Instant expiresAt) {
+    public Optional<MachineDelivery> markDone(String id, String dispatchId, Set<DeliveryStatus> from, Instant finishedAt, Instant expiresAt) {
         Update update = closed(DeliveryStatus.DONE, finishedAt, expiresAt);
-        return updateOne(thisDispatch(id, from, dispatchId), update);
+        return updateAndReturn(thisDispatch(id, from, dispatchId), update);
     }
 
     @Override
@@ -211,12 +217,12 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     }
 
     @Override
-    public boolean markFailed(String id, String dispatchId, Set<DeliveryStatus> from, DeliveryFailure failure, String error, Instant finishedAt, Instant expiresAt) {
+    public Optional<MachineDelivery> markFailed(String id, String dispatchId, Set<DeliveryStatus> from, DeliveryFailure failure, String error, Instant finishedAt, Instant expiresAt) {
         Update update = closed(DeliveryStatus.FAILED, finishedAt, expiresAt)
                 .set(FIELD_FAILURE, failure)
                 .set(FIELD_ERROR, error);
         Criteria agentHadIt = publishedDispatch(id, from, dispatchId);
-        return updateOne(agentHadIt, update);
+        return updateAndReturn(agentHadIt, update);
     }
 
     // back to PENDING for a later run; the dispatchId stays until that run is published, so a late DONE still closes the row
@@ -328,5 +334,12 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
         Query query = new Query(criteria);
         UpdateResult result = mongoTemplate.updateFirst(query, update, MachineDelivery.class);
         return result.getModifiedCount() > 0;
+    }
+
+    private Optional<MachineDelivery> updateAndReturn(Criteria criteria, Update update) {
+        Query query = new Query(criteria);
+        FindAndModifyOptions returnNew = FindAndModifyOptions.options().returnNew(true);
+        MachineDelivery updated = mongoTemplate.findAndModify(query, update, returnNew, MachineDelivery.class);
+        return Optional.ofNullable(updated);
     }
 }

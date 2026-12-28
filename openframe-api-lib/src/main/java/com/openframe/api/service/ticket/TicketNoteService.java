@@ -10,6 +10,7 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -110,9 +111,18 @@ public class TicketNoteService {
                 .toList();
     }
 
+    /**
+     * The note, by id. Notes carry no customer of their own: for a person limited to some customers a note whose
+     * ticket they cannot see is not found, as the ticket itself is not. A caller who is not limited is not checked.
+     */
     public TicketNote requireNote(String noteId) {
         return noteRepository.findById(noteId)
+                .filter(this::onVisibleTicket)
                 .orElseThrow(() -> new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: " + noteId));
+    }
+
+    private boolean onVisibleTicket(TicketNote note) {
+        return CallerCustomers.restriction().isEmpty() || ticketRepository.existsById(note.getTicketId());
     }
 
     private void validateTicketExists(String ticketId) {

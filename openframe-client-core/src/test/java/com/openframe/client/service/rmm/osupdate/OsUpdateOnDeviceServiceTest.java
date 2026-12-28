@@ -1,6 +1,7 @@
 package com.openframe.client.service.rmm.osupdate;
 
 import com.openframe.client.metrics.OsUpdateInstallMetrics;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.osupdate.notification.OsUpdateInstallFailedSpec;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
@@ -121,6 +122,7 @@ class OsUpdateOnDeviceServiceTest {
     @Mock private OsUpdateRepository osUpdateRepository;
     @Mock private NotificationEmitter notificationEmitter;
     @Mock private OsUpdateInstallOutcomeService osUpdateInstallOutcomeService;
+    @Mock private AgentAudit agentAudit;
 
     @Captor private ArgumentCaptor<List<OsUpdateOnDevice>> osUpdateOnDevicesCaptor;
     @Captor private ArgumentCaptor<Instant> oldestWaitedCaptor;
@@ -141,7 +143,8 @@ class OsUpdateOnDeviceServiceTest {
     void setUp() {
         service = new OsUpdateOnDeviceService(osUpdateOnDeviceRepository, osUpdateInstallRequestDeviceRepository,
                 deviceOsUpdateHistoryService, deliveryTracker, deliveryProperties, machineRepository, osUpdateRepository,
-                notificationEmitter, osUpdateInstallOutcomeService, osUpdateInstallMetrics, INSTALL_ANSWER_TIMEOUT);
+                notificationEmitter, osUpdateInstallOutcomeService, osUpdateInstallMetrics, agentAudit,
+                INSTALL_ANSWER_TIMEOUT);
         machine = new Machine();
         machine.setTenantId(TENANT_ID);
         machine.setMachineId(MACHINE_ID);
@@ -399,6 +402,7 @@ class OsUpdateOnDeviceServiceTest {
         List<DeviceOsUpdateHistoryEntry> history = List.of(oldFailure);
         OsUpdateOnDevice restartPending =
                 row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, null, null, null);
+        restartPending.setRestartPendingRequestId(REQUEST_ID);
         stubStored(List.of(restartPending));
         stubRetained(history, history);
         DeviceOsPendingUpdate pendingUpdate = pending(EARLIER_INSTALL);
@@ -411,9 +415,9 @@ class OsUpdateOnDeviceServiceTest {
         // verifications
         verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
         assertThat(osUpdateOnDevicesCaptor.getValue())
-                .extracting(OsUpdateOnDevice::getStatus)
-                .containsExactly(OsUpdateOnDeviceStatus.RESTART_PENDING);
-        verifyNoInteractions(osUpdateInstallOutcomeService);
+                .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getRestartPendingRequestId)
+                .containsExactly(tuple(OsUpdateOnDeviceStatus.RESTART_PENDING, REQUEST_ID));
+        verifyNoInteractions(osUpdateInstallOutcomeService, agentAudit);
     }
 
     @Test
@@ -421,7 +425,9 @@ class OsUpdateOnDeviceServiceTest {
         // setup
         OsUpdateOnDevice restartPending =
                 row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, LATER_INSTALL, null, null);
+        restartPending.setRestartPendingRequestId(REQUEST_ID);
         stubStored(List.of(restartPending));
+        stubCommand(sentCommand);
         stubRetained(NO_HISTORY, NO_HISTORY);
         DeviceOsPendingUpdate pendingUpdate = pending(null);
         pendingUpdate.setRebootRequired(false);
@@ -434,11 +440,13 @@ class OsUpdateOnDeviceServiceTest {
         verify(osUpdateOnDeviceRepository).saveAll(osUpdateOnDevicesCaptor.capture());
         assertThat(osUpdateOnDevicesCaptor.getValue())
                 .extracting(OsUpdateOnDevice::getStatus, OsUpdateOnDevice::getLastInstallFailedAt,
-                        OsUpdateOnDevice::getLastInstallErrorCode, OsUpdateOnDevice::getFailedInstallCount)
+                        OsUpdateOnDevice::getLastInstallErrorCode, OsUpdateOnDevice::getFailedInstallCount,
+                        OsUpdateOnDevice::getRestartPendingRequestId)
                 .containsExactly(tuple(OsUpdateOnDeviceStatus.FAILED, REPORT_RECEIVED_AT,
-                        OsUpdateOnDeviceService.ROLLED_BACK_ERROR_CODE, 1));
+                        OsUpdateOnDeviceService.ROLLED_BACK_ERROR_CODE, 1, null));
         verifyNoInteractions(osUpdateInstallOutcomeService);
         assertThat(installResults("rolled_back", "none")).isEqualTo(1);
+        verify(agentAudit).recordOsUpdateFailedAtRestart(sentCommand, IDENTIFIER);
     }
 
     @Test
@@ -1180,6 +1188,7 @@ class OsUpdateOnDeviceServiceTest {
         OsUpdateOnDevice failedBefore = installingRow(EARLIER_INSTALL, ERROR_CODE);
         failedBefore.setIdentifier(OTHER_IDENTIFIER);
         stubUnansweredInstalls(neverFailed, failedBefore);
+        stubCommand(sentCommand);
 
         // execution
         int closedCount = service.closeUnansweredInstalls();
@@ -1194,6 +1203,8 @@ class OsUpdateOnDeviceServiceTest {
                         tuple(IDENTIFIER, OsUpdateOnDeviceStatus.NOT_INSTALLED, null, null),
                         tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.FAILED, null, null));
         assertThat(closedCount).isEqualTo(2);
+        verify(agentAudit).recordOsUpdateUnanswered(sentCommand, IDENTIFIER, INSTALL_ANSWER_TIMEOUT);
+        verify(agentAudit).recordOsUpdateUnanswered(sentCommand, OTHER_IDENTIFIER, INSTALL_ANSWER_TIMEOUT);
     }
 
     @Test
@@ -1277,6 +1288,7 @@ class OsUpdateOnDeviceServiceTest {
     void applyInstallResult_installed_rowSavedAsInstalledWhenReceivedNoLongerPendingOrFailedOrInstalling() {
         // setup
         OsUpdateOnDevice stored = installingRow(EARLIER_INSTALL, ERROR_CODE);
+        stored.setRestartPendingRequestId(OTHER_REQUEST_ID);
         stubStoredUpdate(stored);
         OsUpdateInstallResultMessage installed =
                 installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
@@ -1302,6 +1314,7 @@ class OsUpdateOnDeviceServiceTest {
         OsUpdateOnDevice expected =
                 row("id-1", OsUpdateOnDeviceStatus.RESTART_PENDING, DISCOVERED_AT, EARLIER_INSTALL, null, null);
         expected.setVersion(VERSION);
+        expected.setRestartPendingRequestId(REQUEST_ID);
 
         // execution
         service.applyInstallResult(MACHINE_ID, restartPending, RESULT_RECEIVED_AT);
@@ -1335,6 +1348,8 @@ class OsUpdateOnDeviceServiceTest {
         // setup
         OsUpdateOnDevice stored = installingRow(null, null);
         stubStoredUpdate(stored);
+        OsUpdate osUpdate = OsUpdate.builder().id(OS_UPDATE_ID).build();
+        stubOsUpdates(List.of(osUpdate));
         sentCommand.setCreatedAt(INSTALLING_SINCE);
         when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
                 .thenReturn(Optional.of(sentCommand));
@@ -1358,6 +1373,7 @@ class OsUpdateOnDeviceServiceTest {
                         OsUpdateOnDevice::getInstallRequestId)
                 .containsExactly(tuple(OTHER_IDENTIFIER, OsUpdateOnDeviceStatus.INSTALLING, REQUEST_ID));
         assertThat(stored.getStatus()).isEqualTo(OsUpdateOnDeviceStatus.FAILED);
+        verify(agentAudit).recordOsUpdateFailed(sentCommand, OS_UPDATE_ID);
     }
 
     @Test
@@ -1377,6 +1393,7 @@ class OsUpdateOnDeviceServiceTest {
         // verifications
         verify(osUpdateInstallRequestDeviceRepository, never()).save(any(OsUpdateInstallRequestDevice.class));
         verify(osUpdateOnDeviceRepository, never()).saveAll(any());
+        verify(agentAudit).recordOsUpdateInstalled(sentCommand, IDENTIFIER);
     }
 
     @Test
@@ -1518,9 +1535,11 @@ class OsUpdateOnDeviceServiceTest {
     }
 
     @Test
-    void applyInstallResult_updateWithoutARow_nothingSaved() {
+    void applyInstallResult_updateWithoutARow_nothingSavedAndTheResultStillAudited() {
         // setup
         stubStoredUpdate(null);
+        sentCommand.setStatus(OsUpdateInstallRequestDeviceStatus.ACCEPTED);
+        stubCommand(sentCommand);
         OsUpdateInstallResultMessage installed =
                 installResult(OsUpdateInstallResultMessage.Outcome.INSTALLED, null);
 
@@ -1529,6 +1548,7 @@ class OsUpdateOnDeviceServiceTest {
 
         // verifications
         verify(osUpdateOnDeviceRepository, never()).save(any(OsUpdateOnDevice.class));
+        verify(agentAudit).recordOsUpdateInstalled(sentCommand, IDENTIFIER);
     }
 
     @ParameterizedTest
@@ -1647,6 +1667,7 @@ class OsUpdateOnDeviceServiceTest {
                         OsUpdateOnDevice::getInstallingSince, OsUpdateOnDevice::getInstallStartBefore,
                         OsUpdateOnDevice::getLastInstallFailedAt)
                 .containsExactly(OsUpdateOnDeviceStatus.FAILED, null, null, null, EARLIER_INSTALL);
+        verify(agentAudit).recordOsUpdateNotStarted(accepted, IDENTIFIER);
     }
 
     @ParameterizedTest
@@ -2369,6 +2390,11 @@ class OsUpdateOnDeviceServiceTest {
         Optional<OsUpdateOnDevice> storedOsUpdateOnDevice = Optional.ofNullable(stored);
         when(osUpdateOnDeviceRepository.findByMachineIdAndIdentifier(MACHINE_ID, IDENTIFIER))
                 .thenReturn(storedOsUpdateOnDevice);
+    }
+
+    private void stubCommand(OsUpdateInstallRequestDevice command) {
+        when(osUpdateInstallRequestDeviceRepository.findByRequestIdAndMachineId(REQUEST_ID, MACHINE_ID))
+                .thenReturn(Optional.of(command));
     }
 
     private void stubOsUpdates(List<OsUpdate> osUpdates) {

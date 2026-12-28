@@ -8,6 +8,7 @@ import com.openframe.api.exception.ticket.InvalidTicketTransitionException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiAudit.TicketTransition;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
 import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
@@ -84,13 +85,16 @@ public class TicketLifecycleService {
      * {@code this} (the proxy would be bypassed and its settings silently ignored).
      */
     private Ticket doTransition(AuthPrincipal principal, TransitionTicketInput input, TransitionSource source) {
-        return apiAudit.transitionTicket(input, () -> transitionTicket(principal, input, source));
+        return apiAudit.transitionTicket(input,
+                transition -> transitionTicket(principal, input, source, transition));
     }
 
-    private Ticket transitionTicket(AuthPrincipal principal, TransitionTicketInput input, TransitionSource source) {
+    private Ticket transitionTicket(AuthPrincipal principal, TransitionTicketInput input, TransitionSource source,
+                                    TicketTransition transition) {
         TransitionContext context = loadContext(input.getTicketId());
         Ticket ticket = context.ticket();
         TicketStatusDefinition target = transitionPolicy.validateAndResolve(ticket, input.getToStatusId());
+        transition.statusesFound(context.currentStatus(), target);
 
         if (isSameStatus(context.currentStatus(), target)) {
             return context.ticket();

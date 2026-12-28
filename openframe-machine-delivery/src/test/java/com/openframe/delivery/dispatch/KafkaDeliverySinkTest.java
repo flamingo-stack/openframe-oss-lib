@@ -114,6 +114,24 @@ class KafkaDeliverySinkTest {
     }
 
     @Test
+    void accept_requestOfAnAuditedAction_linkToItsEventCarriedInTheHandOff() {
+        // setup
+        DeliveryRequest<TestPayload> linked = request.toBuilder()
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+
+        // execution
+        sink.accept(linked);
+
+        // verifications
+        verify(producer).sendAndAwaitMessage(eq(TOPIC), messageCaptor.capture(), eq(MACHINE_ID));
+        DeliveryDispatchMessage message = messageCaptor.getValue();
+        assertThat(message.getParentEventId()).isEqualTo("event-parent");
+        assertThat(message.getRootEventId()).isEqualTo("event-root");
+    }
+
+    @Test
     void accept_kafkaDown_countedAndRethrownToTheCaller() {
         // setup
         doThrow(new IllegalStateException("kafka down")).when(producer).sendAndAwaitMessage(eq(TOPIC), any(), eq(MACHINE_ID));

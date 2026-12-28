@@ -92,6 +92,9 @@ export type PolicyReviewData = {
 
 // ========== Tool Execution Types ==========
 
+/** How a playbook's run stands, as the thread knows it: a step still "doing" when nothing works on it any more says so. */
+export type PlaybookRunLiveness = 'running' | 'stopped' | 'ended';
+
 export interface ToolExecutionData {
   type: 'EXECUTING_TOOL' | 'EXECUTED_TOOL';
   integratedToolType: string;
@@ -111,9 +114,9 @@ export interface ToolExecutionData {
   result?: string;
   success?: boolean;
   /**
-   * The words of the row's status line where it is drawn as a card (the
-   * end-client view): e.g. "Fixed on its own". Omitted: "Working on it",
-   * "Done" or "Failed" by state.
+   * The run's own words for its state, e.g. "Fixed on its own": the status line of the end client's row, and said after the
+   * command in a technician's. Omitted: "Working on it", "Done" or "Failed" by state for the end client, the mark alone
+   * for a technician.
    */
   statusLabel?: string;
   /**
@@ -122,6 +125,9 @@ export interface ToolExecutionData {
    * a row of its own.
    */
   toolExecutionRequestId?: string;
+  /** When the call began and ended (ISO), for how long it took. */
+  startedAt?: string;
+  endedAt?: string;
 }
 
 // ========== Approval Request Types ==========
@@ -317,7 +323,7 @@ export interface TextMessageData extends MessageDataBase {
    *  `[{ type, id }]`; rows missing `id` are dropped by the history
    *  processor, so `id` is optional here. */
   contextItems?: Array<{ type?: string; id?: string }>;
-  /** The playbook a quick action started with the message (`/slow-laptop`). */
+  /** The playbook the message started, typed or tapped (`/slow-laptop`). */
   playbookCommand?: string | null;
 }
 

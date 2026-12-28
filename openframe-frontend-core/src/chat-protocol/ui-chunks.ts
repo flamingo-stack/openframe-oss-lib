@@ -39,8 +39,9 @@ import {
   type ChatPlaybookStepsPart,
   parsePlaybookInputs,
   parsePlaybookSteps,
+  playbookPlanId,
 } from './playbook';
-import type { ChatProgressStage } from './progress';
+import type { ChatProgress } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
 import { isRecord } from './wire-narrow';
 
@@ -48,13 +49,13 @@ import { isRecord } from './wire-narrow';
 // The chunk union
 // =============================================================================
 
-/** What a stage reports: `running` opens its row, `done` or `failed` closes it. Copy stays in `chatProgressLabel`. */
+/** What a stage reports: `running` when it starts, `done` or `failed` when it ends. Copy stays in `chatProgressLabel`. */
 export interface ChatProgressChunk {
   type: 'data-chat-progress';
   /** `<turn>:<stage>`. */
   id: string;
   transient: true;
-  data: { stage: ChatProgressStage; count?: number; state: 'running' | 'done' | 'failed' };
+  data: ChatProgress & { state: 'running' | 'done' | 'failed' };
 }
 
 /** A message the stream carries that is not the assistant's (Mingo): the reducer gives it a `ChatMessage` of its own. */
@@ -70,7 +71,7 @@ export interface ChatParticipantChunk {
     displayName?: string;
     userId?: string;
     contextItems?: Array<{ type: string; id: string; label: string }>;
-    /** The playbook a quick action started with the message. */
+    /** The playbook the message started, typed or tapped. */
     playbookCommand?: string;
     /** The files the message carries (OpenFrame chat attachments), drawn under its bubble. */
     attachments?: OpenFrameMessageAttachment[];
@@ -329,9 +330,15 @@ const REQUIRED_STRINGS: ReadonlyMap<string, readonly string[]> = new Map([
 
 /** The payloads read by a parser of their own: the part keeps what the parser returns, never the chunk as sent (a run's
  *  link is model output that becomes an href, and its parser drops an unsafe one). The stored-message reader does the same. */
-const PARSED_PAYLOADS: Partial<Record<string, (data: Record<string, unknown>) => object | null>> = {
-  'data-playbook-inputs': parsePlaybookInputs,
-  'data-playbook-steps': parsePlaybookSteps,
+const PARSED_PAYLOADS: Partial<Record<string, (chunk: Record<string, unknown>) => object | null>> = {
+  'data-playbook-inputs': ({ data }) => {
+    const form = parsePlaybookInputs(data);
+    return form && { data: form };
+  },
+  'data-playbook-steps': ({ id, data }) => {
+    const steps = parsePlaybookSteps(data);
+    return steps && { id: playbookPlanId(String(id), steps), data: steps };
+  },
 };
 
 /** Data parts a later chunk replaces in place, found by their `id`: one without an id cannot be read. */
@@ -361,6 +368,8 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
     case 'data-chat-progress':
       return (
         (CHAT_PROGRESS_STAGES as readonly unknown[]).includes(data.stage) &&
+        (data.sources === undefined ||
+          (Array.isArray(data.sources) && data.sources.every(name => typeof name === 'string'))) &&
         (data.state === 'running' || data.state === 'done' || data.state === 'failed')
       );
     case 'data-chat-participant':
@@ -385,8 +394,8 @@ function parseUiChunk(value: unknown): UiChunk | null {
     if (DATA_PARTS_KEYED_BY_ID.has(type) && typeof value.id !== 'string') return null;
     const parse = PARSED_PAYLOADS[type];
     if (parse) {
-      const data = parse(value.data);
-      return data ? ({ ...value, data } as unknown as UiChunk) : null;
+      const read = parse(value);
+      return read ? ({ ...value, ...read } as unknown as UiChunk) : null;
     }
     return isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
   }

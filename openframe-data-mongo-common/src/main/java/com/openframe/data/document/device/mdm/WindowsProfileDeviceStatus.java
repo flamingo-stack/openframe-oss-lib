@@ -10,7 +10,13 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
-/** Stores the latest delivery and failure state of a Windows profile on a PC. */
+/**
+ * Stores the latest delivery and failure state of a Windows profile on a PC.
+ * <p>
+ * Customer scope (design doc #55): a status carries no customer. It is written by the Fleet status projector (system
+ * work) and read only for a {@code WindowsMdmProfile} already read through the customer filter, whose customers are
+ * all inside a limited caller's scope; nothing looks it up by its own id or by device on a caller's behalf.
+ */
 @Data
 @Document(collection = "windows_profile_device_status")
 @CompoundIndex(name = "tenant_windows_profile_status",

@@ -65,4 +65,9 @@ class AccessArchitectureTest {
         assertThat(classes.stream().filter(javaClass -> javaClass.getSimpleName().endsWith("Controller")))
                 .hasSizeGreaterThanOrEqualTo(8);
     }
+
+    @Test
+    void rawMongoPathsNeedANamedExemption() {
+        AccessArchitectureRules.RAW_MONGO_NEEDS_A_NAMED_EXEMPTION.check(classes);
+    }
 }

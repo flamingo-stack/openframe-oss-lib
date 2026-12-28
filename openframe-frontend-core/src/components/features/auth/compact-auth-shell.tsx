@@ -28,8 +28,8 @@ export function CompactAuthShell({
   children,
   tagline = (
     <>
-      <span className="block">All your MSP ops in one place.</span>
-      <span className="block">Open-source, AI-ready, no vendor tax.</span>
+      <span className="block">The AI-native platform</span>
+      <span className="block">for MSPs and IT teams.</span>
     </>
   ),
   className,

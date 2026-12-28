@@ -6,6 +6,17 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
+
+/**
+ * A device's connection to an integrated tool (Fleet, MeshCentral and others) and the tool's own id for it.
+ * <p>
+ * Customer scope (design doc #55): a connection carries no customer; it is reached through its device. The device
+ * field loads it for devices read through the customer filter, {@code ToolConnectionService} answers a lookup by the
+ * connection's own id (the Relay node) or by device only for devices a limited caller can see, and the Fleet host
+ * lookups run for a device already read through the filter (lock, wipe, recovery key, host inventory), for the devices
+ * of customers read through it (Windows profiles), for a device being deleted, or as system work (disk encryption
+ * hosts, host software cache).
+ */
 @Data
 @Document(collection = "tool_connections")
 @CompoundIndexes({

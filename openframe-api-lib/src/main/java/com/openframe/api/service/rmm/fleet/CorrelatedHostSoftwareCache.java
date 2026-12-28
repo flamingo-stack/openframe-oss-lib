@@ -7,6 +7,7 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.model.FleetSoftware;
 import com.openframe.sdk.fleetmdm.model.Host;
 import com.openframe.sdk.fleetmdm.model.HostSearchRequest;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -16,11 +17,18 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.springframework.util.CollectionUtils.isEmpty;
 
+/**
+ * The Fleet hosts with their software and the device each one is, kept per tenant for a short while. The snapshot is
+ * loaded across every customer, whoever asks first, and narrowed to the caller's customers on every read, so one
+ * caller's view never reaches another (design doc #55, section 5).
+ */
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
 @RequiredArgsConstructor
@@ -39,9 +47,30 @@ public class CorrelatedHostSoftwareCache {
                            Map<Long, List<FleetSoftware>> softwareByHostId) {
     }
 
+    /** The hosts and devices the caller may see: every one for a caller with every customer. */
     public Snapshot snapshot(Function<HostSearchRequest, List<Host>> hostSearch) {
         String tenantId = tenantIdProvider.getTenantId();
-        return byTenant.get(tenantId, key -> load(key, hostSearch));
+        Snapshot everyCustomer = byTenant.get(tenantId,
+                key -> CallerCustomers.asSystem(() -> load(key, hostSearch)));
+        Optional<Set<String>> scope = CallerCustomers.restriction();
+        return scope.map(customers -> withinCustomers(everyCustomer, customers)).orElse(everyCustomer);
+    }
+
+    /** The hosts whose device belongs to one of {@code customers}, as the device's customer filter would keep them. */
+    private static Snapshot withinCustomers(Snapshot snapshot, Set<String> customers) {
+        Map<Long, Machine> machines = new LinkedHashMap<>();
+        snapshot.machinesByHostId().forEach((hostId, machine) -> {
+            if (machine.getOrganizationId() != null && customers.contains(machine.getOrganizationId())) {
+                machines.put(hostId, machine);
+            }
+        });
+        Map<Long, List<FleetSoftware>> software = new LinkedHashMap<>();
+        snapshot.softwareByHostId().forEach((hostId, installed) -> {
+            if (machines.containsKey(hostId)) {
+                software.put(hostId, installed);
+            }
+        });
+        return new Snapshot(machines, software);
     }
 
     public Map<Long, List<FleetSoftware>> softwareByHostId(Function<HostSearchRequest, List<Host>> hostSearch) {

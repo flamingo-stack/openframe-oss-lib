@@ -1,5 +1,7 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.CustomerScopeGuard;
+import com.openframe.data.service.OrganizationService;
 import com.openframe.api.service.installer.InstallerFilesService;
 import com.openframe.api.service.installer.InstallerLinkFileService;
 import com.openframe.api.service.installer.InstallerLinkRateLimiter;
@@ -28,6 +30,7 @@ class InstallerLinkControllersWiringTest {
     @Mock private InstallerFilesService installerFilesService;
     @Mock private InstallerLinkFileService installerLinkFileService;
     @Mock private InstallerLinkRateLimiter installerLinkRateLimiter;
+    @Mock private OrganizationService organizationService;
 
     private AnnotationConfigApplicationContext context;
 
@@ -38,6 +41,7 @@ class InstallerLinkControllersWiringTest {
         context.registerBean(InstallerFilesService.class, () -> installerFilesService);
         context.registerBean(InstallerLinkFileService.class, () -> installerLinkFileService);
         context.registerBean(InstallerLinkRateLimiter.class, () -> installerLinkRateLimiter);
+        context.registerBean(CustomerScopeGuard.class, () -> new CustomerScopeGuard(organizationService));
     }
 
     @AfterEach

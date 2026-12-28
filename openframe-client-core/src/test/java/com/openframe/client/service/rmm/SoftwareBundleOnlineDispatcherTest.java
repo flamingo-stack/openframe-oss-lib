@@ -1,5 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.SentRuns;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerState;
@@ -35,10 +37,13 @@ import org.mockito.ArgumentCaptor;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -60,16 +65,23 @@ class SoftwareBundleOnlineDispatcherTest {
     private final PackageUpdateDispatchService packageUpdateDispatchService = mock(PackageUpdateDispatchService.class);
 
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService = mock(PackageAutoUpdatePolicyService.class);
+    private final AgentAudit agentAudit = mock(AgentAudit.class);
 
     private final SoftwareBundleOnlineDispatcher dispatcher = new SoftwareBundleOnlineDispatcher(
             scriptRepository, registry, scriptExecutionRepository, softwareNatsPublisher, retryStore,
-            packageManagerAvailability, packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService);
+            packageManagerAvailability, packageUpdateEligibility, packageUpdateDispatchService, autoUpdatePolicyService,
+            agentAudit);
 
     private final Machine mac = machine("m-1", OsType.MAC_OS);
+    private SentRuns sentRuns;
 
     @BeforeEach
     void setUp() {
         when(packageManagerAvailability.isSoftwareManageable(mac)).thenReturn(true);
+        doAnswer(answerVoid((Object _, Object _, Supplier<SentRuns> work) -> sentRuns = work.get()))
+                .when(agentAudit).sendBundle(any(), any(), any());
+        when(agentAudit.parentEventId()).thenReturn("event-parent");
+        when(agentAudit.rootEventId()).thenReturn("event-root");
     }
 
     @Test
@@ -94,6 +106,7 @@ class SoftwareBundleOnlineDispatcherTest {
         assertThat(rows.getSoftwareBundleId()).isEqualTo("b-1");
         assertThat(rows.getInitiatedBy()).isEqualTo("user-1");
         verifyNoInteractions(scriptExecutionRepository, softwareNatsPublisher, retryStore);
+        assertThat(sentRuns).isEqualTo(new SentRuns(List.of("m-1"), List.of(rows.getExecutionId()), List.of("slack")));
     }
 
     @Test
@@ -131,6 +144,9 @@ class SoftwareBundleOnlineDispatcherTest {
         verify(softwareNatsPublisher).publishSoftware(eq("m-1"), any());
         verify(packageUpdateDispatchService, never()).dispatchAdminUpdate(any(), any(), any());
         verifyNoInteractions(autoUpdatePolicyService);
+        assertThat(rows.getValue().getParentEventId()).isEqualTo("event-parent");
+        assertThat(rows.getValue().getRootEventId()).isEqualTo("event-root");
+        assertThat(sentRuns.machineIds()).containsExactly("m-1");
     }
 
     @Test
@@ -147,6 +163,7 @@ class SoftwareBundleOnlineDispatcherTest {
         dispatcher.dispatch(bundle, mac);
 
         verifyNoInteractions(packageUpdateDispatchService, scriptExecutionRepository, softwareNatsPublisher);
+        assertThat(sentRuns).isEqualTo(SentRuns.none());
     }
 
     @Test
@@ -167,6 +184,7 @@ class SoftwareBundleOnlineDispatcherTest {
         dispatcher.dispatch(bundle, server);
 
         verifyNoInteractions(packageUpdateDispatchService, scriptExecutionRepository, softwareNatsPublisher);
+        assertThat(sentRuns).isEqualTo(SentRuns.none());
     }
 
     private static SoftwareBundle bundle(SoftwareAction action) {

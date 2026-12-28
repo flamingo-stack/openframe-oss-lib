@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
@@ -44,6 +45,6 @@ public class MachineDataLoader implements BatchLoader<String, Machine> {
             return machineIds.stream()
                     .map(id -> id == null ? null : machineMap.get(id))
                     .collect(Collectors.toList());
-        });
+        }, SecurityContextExecutors.commonPool());
     }
 }

@@ -174,6 +174,8 @@ public class ScheduleDeliveryRefresher {
                 .privilegeLevel(script.getPrivilegeLevel())
                 .timeoutSeconds(script.getDefaultTimeoutSeconds())
                 .initiatedBy(own.getInitiatedBy())
+                .parentEventId(own.getParentEventId())
+                .rootEventId(own.getRootEventId())
                 .source(ExecutionSource.SCHEDULED)
                 .status(ExecutionStatus.QUEUED)
                 .dispatchedAt(own.getDispatchedAt())

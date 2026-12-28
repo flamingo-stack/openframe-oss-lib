@@ -209,7 +209,7 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     expect(cell.innerHTML).toContain('ods-skeleton');
     expect(cell.innerHTML).toContain('h-28 w-28');
 
-    await act(async () => answer('https://storage.example/p1'));
+    await act(() => Promise.resolve(answer('https://storage.example/p1')));
     const thumbnail = within(images).getByRole('img', { name: 'shot.png' });
     expect(thumbnail).toHaveAttribute('src', 'https://storage.example/p1');
     expect(thumbnail).toHaveAttribute('width', '112');
@@ -285,7 +285,9 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     expect(resolve).toHaveBeenCalledTimes(1);
 
     unmount();
-    act(() => vi.advanceTimersByTime(OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS));
+    act(() => {
+      vi.advanceTimersByTime(OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
+    });
     render(shown());
     await settle();
     expect(resolve).toHaveBeenCalledTimes(2);
@@ -301,7 +303,9 @@ describe('OpenFrameMessageAttachments with a host that resolves pictures', () =>
     const view = render(<OpenFrameMessageAttachments attachments={[bare]} resolveAttachmentPreview={resolve} />);
     await settle();
 
-    act(() => vi.advanceTimersByTime(OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS));
+    act(() => {
+      vi.advanceTimersByTime(OPENFRAME_ATTACHMENT_PREVIEW_TTL_MS);
+    });
     // A thread re-read maps the same files into new objects, with a new inline resolver.
     view.rerender(
       <OpenFrameMessageAttachments attachments={[{ ...bare }]} resolveAttachmentPreview={a => resolve(a)} />,

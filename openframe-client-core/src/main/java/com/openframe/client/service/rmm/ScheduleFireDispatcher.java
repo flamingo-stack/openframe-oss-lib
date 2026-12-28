@@ -1,5 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.SentRuns;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
@@ -34,7 +36,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static org.springframework.util.CollectionUtils.isEmpty;
 
 @Component
 @RequiredArgsConstructor
@@ -57,6 +60,7 @@ public class ScheduleFireDispatcher {
     private final MachineRepository machineRepository;
     private final DeviceOnlineDispatchRepository dispatchRepository;
     private final ScriptDeliveryRetryStore retryStore;
+    private final AgentAudit agentAudit;
 
     public void dispatch(ScheduleScript schedule, Instant now) {
         List<String> targets = targetResolver.resolveTargetMachineIds(schedule);
@@ -69,13 +73,12 @@ public class ScheduleFireDispatcher {
         // the route before the engine is held here, the way it was, until that route is gone
         List<String> unheld = targets.stream().filter(machineId -> !isHeldOnRoute(machineId)).toList();
         Set<String> notOnline = notOnlineAmong(schedule.getTenantId(), unheld);
-        if (!notOnline.isEmpty()) {
-            List<String> heldHere = List.copyOf(notOnline);
-            handleNotOnlineTargets(schedule, heldHere, now);
-        }
+        List<String> missed = notOnline.isEmpty()
+                ? List.of() : handleNotOnlineTargets(schedule, List.copyOf(notOnline), now);
 
         List<String> toDispatch = targets.stream().filter(machineId -> !notOnline.contains(machineId)).toList();
         dispatch(schedule, toDispatch, now);
+        agentAudit.recordScheduleMissed(schedule, missed);
     }
 
     // one fire for a machine that is offline at its own moment: the batch waits on its route until the deadline
@@ -113,13 +116,14 @@ public class ScheduleFireDispatcher {
                 .collect(Collectors.toSet());
     }
 
-    private void handleNotOnlineTargets(ScheduleScript schedule, List<String> notOnline, Instant now) {
+    private List<String> handleNotOnlineTargets(ScheduleScript schedule, List<String> notOnline, Instant now) {
         if (isRetryOnReconnect(schedule)) {
             armReconnectRetry(schedule, notOnline, now);
-        } else {
-            log.info("Skipping {} non-online device(s) for schedule scheduleId={} tenantId={} (offlineBehavior=SKIP)",
-                    notOnline.size(), schedule.getId(), schedule.getTenantId());
+            return List.of();
         }
+        log.info("Skipping {} non-online device(s) for schedule scheduleId={} tenantId={} (offlineBehavior=SKIP)",
+                notOnline.size(), schedule.getId(), schedule.getTenantId());
+        return notOnline;
     }
 
     private void armReconnectRetry(ScheduleScript schedule, List<String> machineIds, Instant now) {
@@ -163,18 +167,25 @@ public class ScheduleFireDispatcher {
 
     // rule: what the batch does on its route for a machine that is not online, skip or wait for the reconnect
     private void dispatch(ScheduleScript schedule, List<String> machineIds, Instant now, ScheduleOfflineRule rule) {
-        List<String> scriptIds = schedule.getScriptIds();
-        if (scriptIds == null || scriptIds.isEmpty() || machineIds == null || machineIds.isEmpty()) {
-            log.info("Schedule scheduleId={} has no scripts or no target devices — nothing dispatched",
-                    schedule.getId());
+        if (isEmpty(machineIds)) {
+            log.info("Schedule scheduleId={} has no target devices — nothing dispatched", schedule.getId());
             return;
+        }
+        agentAudit.runScriptSchedule(schedule, machineIds, () -> dispatchScripts(schedule, machineIds, now, rule));
+    }
+
+    private SentRuns dispatchScripts(ScheduleScript schedule, List<String> machineIds, Instant now, ScheduleOfflineRule rule) {
+        List<String> scriptIds = schedule.getScriptIds();
+        if (isEmpty(scriptIds)) {
+            log.info("Schedule scheduleId={} has no scripts — nothing dispatched", schedule.getId());
+            return SentRuns.none();
         }
 
         List<Script> scripts = resolveRunnableScripts(schedule.getTenantId(), scriptIds);
         if (scripts.isEmpty()) {
             log.warn("Schedule scheduleId={} has no runnable scripts (all missing/inactive) — nothing dispatched",
                     schedule.getId());
-            return;
+            return SentRuns.none();
         }
 
         // the customer each device belongs to at the fire stays on its rows when the device later moves
@@ -188,6 +199,8 @@ public class ScheduleFireDispatcher {
 
         log.info("Dispatched schedule fire scheduleId={} executionId={} scripts={} machines={}",
                 fire.scheduleId(), fire.executionId(), scripts.size(), machineIds.size());
+        List<String> sentScriptIds = scripts.stream().map(Script::getId).toList();
+        return new SentRuns(machineIds, List.of(fire.executionId()), sentScriptIds);
     }
 
     /**
@@ -197,7 +210,7 @@ public class ScheduleFireDispatcher {
     private List<Script> resolveRunnableScripts(String tenantId, List<String> scriptIds) {
         Map<String, Script> byId = scriptRepository.findByTenantIdAndIdIn(tenantId, scriptIds).stream()
                 .filter(s -> s.getStatus() == ScriptStatus.ACTIVE)
-                .collect(Collectors.toMap(Script::getId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(Script::getId, Function.identity(), (a, _) -> a));
         return scriptIds.stream().distinct().map(byId::get).filter(Objects::nonNull).toList();
     }
 
@@ -218,23 +231,29 @@ public class ScheduleFireDispatcher {
     /** One RUNNING leaf row per (script, machine); mirrors the api-lib dispatch. */
     private void saveLeafRows(Fire fire) {
         List<ScriptExecution> rows = fire.scripts().stream()
-                .flatMap(script -> fire.machineIds().stream().map(machineId -> ScriptExecution.builder()
-                        .tenantId(fire.tenantId())
-                        .executionId(fire.executionId())
-                        .scriptId(script.getId())
-                        .scheduleId(fire.scheduleId())
-                        .machineId(machineId)
-                        .organizationId(fire.organizationByMachine().get(machineId))
-                        .privilegeLevel(script.getPrivilegeLevel())
-                        .timeoutSeconds(script.getDefaultTimeoutSeconds())
-                        .initiatedBy(fire.initiatedBy())
-                        .source(ExecutionSource.SCHEDULED)
-                        .status(ExecutionStatus.QUEUED)
-                        .dispatchedAt(fire.now())
-                        .statusChangedAt(fire.now())
-                        .build()))
+                .flatMap(script -> fire.machineIds().stream().map(machineId -> newLeafRow(fire, script, machineId)))
                 .toList();
         scriptExecutionRepository.saveAll(rows);
+    }
+
+    private ScriptExecution newLeafRow(Fire fire, Script script, String machineId) {
+        return ScriptExecution.builder()
+                .tenantId(fire.tenantId())
+                .executionId(fire.executionId())
+                .scriptId(script.getId())
+                .scheduleId(fire.scheduleId())
+                .machineId(machineId)
+                .organizationId(fire.organizationByMachine().get(machineId))
+                .privilegeLevel(script.getPrivilegeLevel())
+                .timeoutSeconds(script.getDefaultTimeoutSeconds())
+                .initiatedBy(fire.initiatedBy())
+                .source(ExecutionSource.SCHEDULED)
+                .status(ExecutionStatus.QUEUED)
+                .dispatchedAt(fire.now())
+                .statusChangedAt(fire.now())
+                .parentEventId(agentAudit.parentEventId())
+                .rootEventId(agentAudit.rootEventId())
+                .build();
     }
 
     /** Build the shared payload once, fan out ONE message per machine. */

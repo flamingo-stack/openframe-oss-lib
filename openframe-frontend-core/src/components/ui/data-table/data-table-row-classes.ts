@@ -41,6 +41,16 @@ const ROW_BOX_CLASS = 'overflow-hidden rounded-md border';
  * inside it and passes under the table's sticky header (`z-10`) instead of over it.
  */
 export const DATA_TABLE_ROW_FRAME_CLASS = `isolate ${ROW_BOX_CLASS} border-ods-border bg-ods-card`;
+/**
+ * The row whose details are open beside the table (a drawer): `DataTable.Body`'s `activeRowId`. Marked for the eye
+ * (`data-active`: the row's fill, `ACTIVE_ROW_FILL_CLASS`) and for assistive tech (`aria-current`).
+ */
+export function activeRowProps(active: boolean | undefined): { 'data-active'?: ''; 'aria-current'?: 'true' } {
+  return active ? { 'data-active': '', 'aria-current': 'true' } : {};
+}
+/** The open row's fill: on the card itself, and on every grid cell under a row marked `data-active`. */
+export const ACTIVE_ROW_FILL_CLASS = 'data-[active]:bg-ods-bg-active';
+export const ACTIVE_ROW_CELL_FILL_CLASS = '[[data-active]_&]:bg-ods-bg-active';
 /** A pad row (`PlaceholderRows`): the card's box with a transparent border, so it is the row's height and invisible. */
 export const DATA_TABLE_PAD_ROW_FRAME_CLASS = `pointer-events-none relative ${ROW_BOX_CLASS} border-transparent`;
 

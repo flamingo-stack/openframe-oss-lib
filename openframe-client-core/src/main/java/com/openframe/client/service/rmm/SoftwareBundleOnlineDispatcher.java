@@ -1,5 +1,7 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.auth.AgentAudit.SentRuns;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.DeliveryChannel;
 import com.openframe.data.document.rmm.script.ExecutionSource;
@@ -26,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,23 +47,30 @@ public class SoftwareBundleOnlineDispatcher {
     private final PackageUpdateEligibilityService packageUpdateEligibility;
     private final PackageUpdateDispatchService packageUpdateDispatchService;
     private final PackageAutoUpdatePolicyService autoUpdatePolicyService;
+    private final AgentAudit agentAudit;
 
     public void dispatch(SoftwareBundle bundle, Machine machine) {
         if (bundle.getPackages() == null || bundle.getPackages().isEmpty()) {
             return;
         }
+        agentAudit.sendBundle(bundle, machine.getMachineId(), () -> dispatchPackages(bundle, machine));
+    }
+
+    private SentRuns dispatchPackages(SoftwareBundle bundle, Machine machine) {
         if (!packageManagerAvailability.isSoftwareManageable(machine)) {
             log.info("Skipping software bundle bundleId={} for machineId={} — no usable package manager reported",
                     bundle.getId(), machine.getMachineId());
-            return;
+            return SentRuns.none();
         }
         boolean viaOrder = packageUpdateEligibility.isEligible(bundle.getAction(), machine);
+        List<SentRuns> sentRuns = new ArrayList<>();
         for (SoftwareBundlePackage pkg : bundle.getPackages()) {
-            dispatchPackage(bundle, pkg, machine, viaOrder);
+            sentRuns.add(dispatchPackage(bundle, pkg, machine, viaOrder));
         }
+        return SentRuns.merge(sentRuns);
     }
 
-    private void dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder) {
+    private SentRuns dispatchPackage(SoftwareBundle bundle, SoftwareBundlePackage pkg, Machine machine, boolean viaOrder) {
         String machineId = machine.getMachineId();
         PackageManagerHandler handler = packageManagerRegistry.handlerFor(pkg.getPackageManager());
         SoftwareScriptCode code = handler.scriptCode(bundle.getAction());
@@ -70,14 +80,14 @@ public class SoftwareBundleOnlineDispatcher {
         if (found.isEmpty()) {
             log.warn("Software script {} not seeded for tenant {} — skipping package {} of bundle {}",
                     code.canonicalName(), bundle.getTenantId(), pkg.getPackageName(), bundle.getId());
-            return;
+            return SentRuns.none();
         }
         Script script = found.get();
 
         if (!PackageManagerAvailability.isSupportedOn(machine, pkg.getPackageManager())) {
             log.debug("Skipping package {}/{} for machine {} — the device does not support {}",
                     pkg.getPackageManager(), pkg.getPackageName(), machineId, pkg.getPackageManager());
-            return;
+            return SentRuns.none();
         }
         OsType osType = machine.getOsType();
         if (osType == null || script.getSupportedPlatforms() == null
@@ -85,7 +95,7 @@ public class SoftwareBundleOnlineDispatcher {
             log.debug("Skipping package {}/{} for machine {} — OS {} not supported by {} ({})",
                     pkg.getPackageManager(), pkg.getPackageName(), machineId, osType,
                     code.canonicalName(), script.getSupportedPlatforms());
-            return;
+            return SentRuns.none();
         }
 
         String executionId = SoftwareExecutionId.forBundle(bundle.getId(), pkg.getPackageManager(), pkg.getPackageName());
@@ -102,12 +112,15 @@ public class SoftwareBundleOnlineDispatcher {
                 .packageName(pkg.getPackageName())
                 .softwareAction(bundle.getAction())
                 .softwareBundleId(bundle.getId())
+                .parentEventId(agentAudit.parentEventId())
+                .rootEventId(agentAudit.rootEventId())
                 .build();
+        SentRuns sent = new SentRuns(List.of(machineId), List.of(executionId), List.of(pkg.getPackageName()));
         if (viaOrder) {
             autoUpdatePolicyService.turnOn(rows, pkg.getBrewPackageType(), pkg.getSoftwareId(),
                     bundle.getAutoUpdate(), bundle.getUpdateSettings());
             packageUpdateDispatchService.dispatchAdminUpdate(rows, pkg.getBrewPackageType(), bundle.getUpdateSettings());
-            return;
+            return sent;
         }
 
         List<String> args = handler.buildArgs(pkg.getPackageName(), pkg.getBrewPackageType());
@@ -128,5 +141,6 @@ public class SoftwareBundleOnlineDispatcher {
 
         log.info("Dispatched software bundle fire bundleId={} executionId={} package={} manager={} action={} machine={}",
                 bundle.getId(), executionId, pkg.getPackageName(), pkg.getPackageManager(), bundle.getAction(), machineId);
+        return sent;
     }
 }

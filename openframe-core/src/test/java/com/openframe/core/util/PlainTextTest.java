@@ -94,6 +94,13 @@ class PlainTextTest {
         }
 
         @Test
+        void shouldKeepComparisonsThatAreNotTags() {
+            assertThat(PlainText.sanitize("Alert: cpu < 10 and ram > 90 on srv1"))
+                    .isEqualTo("Alert: cpu < 10 and ram > 90 on srv1");
+            assertThat(PlainText.sanitize("cpu<10 and ram>90")).isEqualTo("cpu<10 and ram>90");
+        }
+
+        @Test
         void shouldStripHeadingsAtLineStartAndMidLine() {
             assertThat(PlainText.sanitize("## Summary\nDisk is full")).isEqualTo("Summary Disk is full");
             assertThat(PlainText.sanitize("done ### next steps")).isEqualTo("done next steps");

@@ -5,7 +5,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CHAT_WIRE, readChatWire } from '../__fixtures__/hub-contracts';
-import { applyChunk, applyChunkToMessages, createWireState } from '../apply-chunk';
+import { applyChunk, createWireState } from '../apply-chunk';
+import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import {
   approvalStatusOf,
   isSourcePart,
@@ -928,8 +929,8 @@ describe('applyChunkToMessages: a stage left running ends with its turn', () => 
     role: 'assistant',
     metadata: {
       progress: [
-        { id: 't:understanding', stage: 'understanding', state: 'done' },
-        { id: 't:searching', stage: 'searching', count: 2, state: 'running' },
+        { id: 't:searching', stage: 'searching', count: 2, state: 'done' },
+        { id: 't:reading', stage: 'reading', count: 2, state: 'running' },
       ],
     },
     parts: [],

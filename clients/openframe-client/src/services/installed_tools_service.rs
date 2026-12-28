@@ -13,8 +13,10 @@ pub struct InstalledToolsService {
 }
 
 impl InstalledToolsService {
+    pub(crate) const FILE_NAME: &'static str = "installed_tools.json";
+
     pub fn new(directory_manager: DirectoryManager) -> Result<Self> {
-        let path = directory_manager.secured_dir().join("installed_tools.json");
+        let path = directory_manager.secured_dir().join(Self::FILE_NAME);
         directory_manager
             .ensure_directories()
             .with_context(|| "Failed to ensure secured directory exists")?;

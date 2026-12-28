@@ -23,6 +23,7 @@ import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -111,6 +112,7 @@ public class ScheduleScriptDeviceService {
             armDeviceOnline(tenantId, schedule, toAdd);
         }
 
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Set {} device(s) on script schedule id={} tenantId={} (+{} -{})",
                 requested.size(), scheduleId, tenantId, toAdd.size(), toRemove.size());
         return new ScheduleDeviceChange(List.copyOf(toAdd), List.copyOf(toRemove), switchedFromCriteria);
@@ -154,6 +156,7 @@ public class ScheduleScriptDeviceService {
             assignedRepository.saveAll(rows);
             armDeviceOnline(tenantId, schedule, rows.stream().map(ScheduleScriptMachineAssigned::getMachineId).collect(toSet()));
         }
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Added {} device(s) to script schedule id={} tenantId={}", rows.size(), scheduleId, tenantId);
         List<String> added = rows.stream().map(ScheduleScriptMachineAssigned::getMachineId).toList();
         return new ScheduleDeviceChange(added, List.of(), switchedFromCriteria);
@@ -178,6 +181,31 @@ public class ScheduleScriptDeviceService {
         }
     }
 
+    /**
+     * A device-list schedule belongs to the customers of its devices: without them it reads as "every device" and a
+     * person limited to some customers would not see a schedule made by an Admin for one of their customers
+     * (review: SPECIFIC schedules without organizationIds). The devices are read as a system job, so a device the
+     * caller cannot see still names its customer. With no device left the stored customers stay, so the
+     * schedule stays visible to whoever could see it.
+     */
+    private void stampDeviceCustomers(String tenantId, String scheduleId) {
+        Set<String> machineIds = assignedRepository.findByTenantIdAndScriptScheduleId(tenantId, scheduleId).stream()
+                .map(ScheduleScriptMachineAssigned::getMachineId)
+                .filter(java.util.Objects::nonNull)
+                .collect(toSet());
+        // every assigned device counts, also one the caller cannot see: the stamp is the schedule's, not the caller's view
+        List<String> customers = machineIds.isEmpty() ? List.of()
+                : CallerCustomers.asSystem(() -> machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds)).stream()
+                        .map(Machine::getOrganizationId)
+                        .filter(java.util.Objects::nonNull)
+                        .distinct()
+                        .sorted()
+                        .toList();
+        if (!customers.isEmpty()) {
+            scheduleRepository.setDeviceListCustomers(tenantId, scheduleId, customers, ScheduleDeviceSelectionMode.CRITERIA);
+        }
+    }
+
     public void requireSpecificSelection(String scheduleId) {
         requireSpecificSelection(tenantIdProvider.getTenantId(), scheduleId);
     }
@@ -195,6 +223,7 @@ public class ScheduleScriptDeviceService {
         assignedRepository.deleteByTenantIdAndScriptScheduleIdAndMachineIdIn(tenantId, scheduleId, ids);
         disarmDeviceOnline(tenantId, scheduleId, ids);
         deliveryRefresher.cancelForMachines(scheduleId, ids, DEVICE_REMOVED);
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Removed {} device(s) from script schedule id={} tenantId={}", removed.size(), scheduleId, tenantId);
         return removed;
     }

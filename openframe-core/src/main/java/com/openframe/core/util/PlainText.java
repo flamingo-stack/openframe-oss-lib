@@ -10,7 +10,8 @@ public class PlainText {
     public static final String ELLIPSIS = "…";
 
     // Rule order mirrors the web client's stripNotificationMarkup(); reorder here and the two surfaces drift.
-    private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
+    // A tag opens with a name, "/name", "!" or "?" right after "<", so a comparison such as "cpu < 10" stays text.
+    private static final Pattern HTML_TAG = Pattern.compile("<(?:/?[a-zA-Z]|[!?])[^>]*>");
     private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[([^\\]]*)]\\([^)]*\\)");
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[([^\\]]+)]\\([^)]*\\)");
     private static final Pattern EMPHASIS = Pattern.compile(

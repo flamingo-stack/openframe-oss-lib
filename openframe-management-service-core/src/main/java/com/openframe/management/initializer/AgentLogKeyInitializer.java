@@ -1,6 +1,7 @@
 package com.openframe.management.initializer;
 
 import com.openframe.core.agentkey.AgentLogKeyService;
+import com.openframe.management.service.ManagementAudit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -13,12 +14,13 @@ import org.springframework.stereotype.Component;
 public class AgentLogKeyInitializer implements ApplicationRunner {
 
     private final AgentLogKeyService logKeyService;
+    private final ManagementAudit managementAudit;
 
     @Override
     public void run(ApplicationArguments args) {
         try {
             log.info("Initializing agent log key...");
-            logKeyService.createIfMissing();
+            managementAudit.createAgentLogKey(logKeyService::createIfMissing);
             log.info("Agent log key initialization completed successfully");
         } catch (Exception e) {
             // Management must keep starting: the key is re-attempted on the next start.

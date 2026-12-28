@@ -16,6 +16,7 @@ import {
   type GridColumn,
   type GridLayout,
 } from './data-table-grid';
+import { activeRowProps } from './data-table-row-classes';
 import { DataTableRowExpander } from './data-table-row-tree';
 import { cancelAfterReactHandlers, isRowLinkControlClick } from './row-link-click';
 /**
@@ -51,6 +52,8 @@ export interface DataTableGridRowProps<T> {
   subRow?: ReactNode;
   /** A placeholder row the host put in the table while it loads: it draws its real cells in the loading scope. */
   drawsCells?: boolean;
+  /** The row whose details are open (`DataTable.Body`'s `activeRowId`): its cells filled, and `aria-current`. */
+  active?: boolean;
   [key: `data-${string}`]: unknown;
 }
 
@@ -96,9 +99,10 @@ function DataTableGridRowImpl<T>({
   expanded: _expanded,
   subRow,
   drawsCells: _drawsCells,
+  active,
   ...props
 }: DataTableGridRowProps<T> & { row: Row<T> }) {
-  const markers = loadingItemProps(props);
+  const markers = { ...loadingItemProps(props), ...activeRowProps(active) };
   const hasSubRow = subRow != null && subRow !== false;
   const isLinkMode = Boolean(href) && !onClick;
   // A sub-row carries its own controls, so it must not live inside the row's link: with one, the link wraps the cells.

@@ -29,7 +29,6 @@ import static com.openframe.data.document.audit.AuditAction.SOFTWARE_INSTALL;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_UPDATE;
 import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
-import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
 
 @RequiresPermission(Permissions.SOFTWARE_MANAGE)
@@ -40,17 +39,17 @@ import static com.openframe.graphql.relay.NodeType.MACHINE;
 @Validated
 public class SoftwareInstallUpdatedDataFetcher {
 
+    private static final String PACKAGE_NAMES = "T(String).join(', ', #result == null "
+            + "? #input.packages.![packageName ?: softwareId] : #result.![packageName])";
+
     private final SoftwareInstallUpdateManagementService softwareInstallUpdateManagementService;
     private final RelayIdCodec relayIdCodec;
 
     @DgsMutation
     @Audited(action = SOFTWARE_INSTALL, compare = false, storeIf = "!#result.isEmpty()",
-            targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            targetName = PACKAGE_NAMES, deviceId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
             details = {
-                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds"),
-                    @AuditDetail(key = PACKAGES,
-                            value = "#result == null ? #input.packages.![packageName ?: softwareId] "
-                                    + ": #result.![packageName]"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
                     @AuditDetail(key = EXECUTION_IDS, value = "#result.![executionId]")})
     public List<SoftwareDispatchResult> installSoftware(@InputArgument @Valid SoftwareManagementInput input) {
         return softwareInstallUpdateManagementService.install(input, getCurrentUserId(), ExecutionSource.PACKAGE_INSTALLATION);
@@ -58,12 +57,9 @@ public class SoftwareInstallUpdatedDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_UPDATE, compare = false, storeIf = "!#result.isEmpty()",
-            targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            targetName = PACKAGE_NAMES, deviceId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
             details = {
-                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds"),
-                    @AuditDetail(key = PACKAGES,
-                            value = "#result == null ? #input.packages.![packageName ?: softwareId] "
-                                    + ": #result.![packageName]"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
                     @AuditDetail(key = EXECUTION_IDS, value = "#result.![executionId]")})
     public List<SoftwareDispatchResult> updateSoftware(@InputArgument @Valid SoftwareManagementInput input) {
         return softwareInstallUpdateManagementService.update(input, getCurrentUserId(), ExecutionSource.PACKAGE_UPDATE);

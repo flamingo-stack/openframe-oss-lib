@@ -295,7 +295,7 @@ export function SingleCustomerTenantsTableView({
           />
         )}
         <DataTable.Header
-          stickyHeader={stickyHeaderOffset !== undefined}
+          stickyHeader={stickyHeaderOffset !== undefined ? true : undefined}
           stickyHeaderOffset={stickyHeaderOffset}
           rightSlot={drawn ? undefined : rowCount}
         />

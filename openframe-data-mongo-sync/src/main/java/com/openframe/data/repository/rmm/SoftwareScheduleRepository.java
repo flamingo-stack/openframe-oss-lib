@@ -4,7 +4,10 @@ import com.openframe.data.document.rmm.schedule.ScheduleScriptTrigger;
 import com.openframe.data.document.rmm.schedule.ScheduleTimeReference;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.script.ScriptStatus;
+import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.Update;
 import org.springframework.data.mongodb.repository.ReadPreference;
 import org.springframework.stereotype.Repository;
 
@@ -15,6 +18,15 @@ import java.util.Optional;
 
 @Repository
 public interface SoftwareScheduleRepository extends MongoRepository<SoftwareSchedule, String> {
+
+    /**
+     * Records the customers of a device-list schedule's devices in {@code deviceCriteria.organizationIds}, the field
+     * customer scope reads; the runner ignores the criteria of a device-list schedule, so targeting is unchanged.
+     */
+    @Query("{ 'tenantId': ?0, '_id': ?1, 'selectionMode': { '$ne': ?3 } }")
+    @Update("{ '$set': { 'deviceCriteria.organizationIds': ?2 } }")
+    long setDeviceListCustomers(String tenantId, String id, List<String> organizationIds,
+                                ScheduleDeviceSelectionMode criteriaMode);
 
     Optional<SoftwareSchedule> findByTenantIdAndId(String tenantId, String id);
 

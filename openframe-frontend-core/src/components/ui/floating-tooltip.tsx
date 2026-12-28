@@ -227,8 +227,10 @@ export function FloatingTooltip({
       >
         {children}
       </TriggerTag>
-      <FloatingPortal>
-        {isOpen && (
+      {/* The portal mounts with the bubble: a closed one would still append an empty node to `<body>`, one per
+          truncated cell of a table. */}
+      {isOpen && (
+        <FloatingPortal>
           <div
             ref={setFloating}
             style={{
@@ -274,8 +276,8 @@ export function FloatingTooltip({
               })}
             />
           </div>
-        )}
-      </FloatingPortal>
+        </FloatingPortal>
+      )}
     </>
   );
 }

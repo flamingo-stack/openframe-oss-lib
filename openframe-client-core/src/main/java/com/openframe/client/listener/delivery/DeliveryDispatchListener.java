@@ -107,6 +107,8 @@ public class DeliveryDispatchListener {
                 .dueAt(message.getDueAt())
                 .offlineBehavior(message.getOfflineBehavior())
                 .reconnectWindowSeconds(message.getReconnectWindowSeconds())
+                .parentEventId(message.getParentEventId())
+                .rootEventId(message.getRootEventId())
                 .build();
         sink.accept(request);
         processedCommandRepository.save(new ProcessedCommand(dispatchId, Instant.now()));

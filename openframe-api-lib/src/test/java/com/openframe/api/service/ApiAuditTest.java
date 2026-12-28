@@ -8,6 +8,7 @@ import com.openframe.api.dto.rmm.software.SoftwarePackageInput;
 import com.openframe.api.dto.rmm.software.SoftwareResponse;
 import com.openframe.api.dto.rmm.software.SubmitSoftwareBundleInput;
 import com.openframe.api.dto.rmm.software.TurnOnSoftwareAutoUpdateInput;
+import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.audit.AuditCall;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
@@ -450,7 +451,7 @@ class ApiAuditTest {
         apiAudit.submitBundle(bundleInput(SoftwareAction.INSTALL), List.of("m-win"), _ -> null);
 
         // verifications
-        assertThat(runCall().detailsOf().apply(null)).containsEntry("packages", List.of("slack"));
+        assertThat(runCall().targetNameOf().apply(null)).isEqualTo("slack");
     }
 
     @Test
@@ -465,7 +466,7 @@ class ApiAuditTest {
         apiAudit.submitBundle(input, List.of("m1"), _ -> null);
 
         // verifications
-        assertThat(runCall().detailsOf().apply(null)).containsEntry("packages", List.of("title-7"));
+        assertThat(runCall().targetNameOf().apply(null)).isEqualTo("title-7");
     }
 
     @Test
@@ -483,9 +484,10 @@ class ApiAuditTest {
         });
 
         // verifications
-        assertThat(runCall().detailsOf().apply(response))
-                .containsEntry("packages", List.of("slack"))
-                .containsEntry("executionIds", List.of("exec-slack"));
+        AuditCall call = runCall();
+        assertThat(call.targetNameOf().apply(response)).isEqualTo("slack");
+        assertThat(call.detailsOf().apply(response)).isEqualTo(Map.of("bundleIds", List.of("b1"),
+                "machineIds", List.of("m-mac", "m-win"), "executionIds", List.of("exec-slack")));
     }
 
     @Test
@@ -530,6 +532,7 @@ class ApiAuditTest {
         // verifications
         assertThat(runCall().detailsOf().apply(null))
                 .containsEntry("softwareAction", SoftwareAction.INSTALL)
+                .containsEntry("packages", List.of("slack"))
                 .containsEntry("startAt", NIGHTLY_START)
                 .containsEntry("repeat", 86_400L);
     }
@@ -547,24 +550,24 @@ class ApiAuditTest {
     }
 
     @Test
-    void submitBundle_nowOnOneDevice_targetsThatDeviceWithoutADeviceList() {
+    void submitBundle_nowOnOneDevice_storesThatDeviceWithoutADeviceList() {
         // execution
         apiAudit.submitBundle(bundleInput(SoftwareAction.INSTALL), List.of("m1"), _ -> null);
 
         // verifications
         AuditCall call = runCall();
-        assertThat(call.targetIdBeforeCall().get()).isEqualTo("m1");
+        assertThat(call.deviceIdOf().apply(null)).isEqualTo("m1");
         assertThat(call.detailsOf().apply(null)).doesNotContainKey("machineIds");
     }
 
     @Test
-    void submitBundle_nowOnSeveralDevices_storedWithoutATargetDeviceAndWithTheDeviceList() {
+    void submitBundle_nowOnSeveralDevices_storedWithoutOneDeviceAndWithTheDeviceList() {
         // execution
         apiAudit.submitBundle(bundleInput(SoftwareAction.INSTALL), List.of("m1", "m2"), _ -> null);
 
         // verifications
         AuditCall call = runCall();
-        assertThat(call.targetIdBeforeCall().get()).isNull();
+        assertThat(call.deviceIdOf().apply(null)).isNull();
         assertThat(call.detailsOf().apply(null)).containsEntry("machineIds", List.of("m1", "m2"));
     }
 
@@ -590,12 +593,38 @@ class ApiAuditTest {
     }
 
     @Test
-    void adoptSoftware_orderReachesOneOfTwoDevices_eventTargetsTheReachedDevice() {
+    void adoptSoftware_orderReachesOneOfTwoDevices_eventHasTheReachedDevice() {
         // execution
         apiAudit.adoptSoftware("42", List.of("mac-1", "mac-2"), _ -> null);
 
         // verifications
-        assertThat(runCall().targetIdOf().apply(List.of("mac-2"))).isEqualTo("mac-2");
+        assertThat(runCall().deviceIdOf().apply(List.of("mac-2"))).isEqualTo("mac-2");
+    }
+
+    @Test
+    void adoptSoftware_packageChosen_eventTargetsTheSoftwareByItsPackageName() {
+        // setup
+        auditRunsTheWork();
+
+        // execution
+        apiAudit.adoptSoftware("42", List.of("mac-1"), adoption -> {
+            adoption.packageChosen("postman");
+            return List.of("mac-1");
+        });
+
+        // verifications
+        AuditCall call = runCall();
+        assertThat(call.targetIdBeforeCall().get()).isEqualTo("42");
+        assertThat(call.targetNameOf().apply(null)).isEqualTo("postman");
+    }
+
+    @Test
+    void adoptSoftware_refused_eventHasTheAskedDevice() {
+        // execution
+        apiAudit.adoptSoftware("42", List.of("mac-1"), _ -> null);
+
+        // verifications
+        assertThat(runCall().deviceIdOf().apply(null)).isEqualTo("mac-1");
     }
 
     @Test
@@ -626,7 +655,29 @@ class ApiAuditTest {
         // verifications
         verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
         assertThat(entriesCaptor.getValue()).singleElement()
+                .returns(Map.of("toStatus", "name of st-wait"), AuditEntry::getDetails)
                 .returns(Map.of("statusId", new AuditChange("st-hold", "st-wait")), AuditEntry::getChanges);
+    }
+
+    @Test
+    void transitionTicket_statusesFound_storesTheirNames() {
+        // setup
+        TransitionTicketInput input = TransitionTicketInput.builder().ticketId("t-1").toStatusId("st-wait").build();
+        TicketStatusDefinition onHold = ticketStatus("st-hold", TicketStatusKind.CUSTOM);
+        TicketStatusDefinition waiting = ticketStatus("st-wait", TicketStatusKind.CUSTOM);
+        when(auditedMethodRunner.run(any(AuditCall.class), any()))
+                .thenAnswer(call -> call.<AuditedWork<Ticket, RuntimeException>>getArgument(1).run());
+
+        // execution
+        apiAudit.transitionTicket(input, transition -> {
+            transition.statusesFound(onHold, waiting);
+            return new Ticket();
+        });
+
+        // verifications
+        assertThat(runCall().detailsOf().apply(null))
+                .containsEntry("fromStatus", "name of st-hold")
+                .containsEntry("toStatus", "name of st-wait");
     }
 
     @Test
@@ -704,7 +755,7 @@ class ApiAuditTest {
     }
 
     private static TicketStatusDefinition ticketStatus(String id, TicketStatusKind kind) {
-        return TicketStatusDefinition.builder().id(id).kind(kind).build();
+        return TicketStatusDefinition.builder().id(id).name("name of " + id).kind(kind).build();
     }
 
     private static SubmitSoftwareBundleInput bundleInput(SoftwareAction action) {

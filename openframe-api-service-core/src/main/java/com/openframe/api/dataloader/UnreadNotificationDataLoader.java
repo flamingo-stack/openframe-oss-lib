@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.data.document.notification.NotificationEntityType;
 import com.openframe.notification.readstate.NotificationReadStateService;
@@ -31,7 +32,7 @@ public class UnreadNotificationDataLoader implements BatchLoader<UnreadNotificat
     @Override
     public CompletionStage<List<Integer>> load(List<UnreadNotificationKey> keys) {
         log.debug("Batch loading unread notification counts for {} entity/entities", keys.size());
-        return CompletableFuture.supplyAsync(() -> countsFor(keys));
+        return CompletableFuture.supplyAsync(() -> countsFor(keys), SecurityContextExecutors.commonPool());
     }
 
     private List<Integer> countsFor(List<UnreadNotificationKey> keys) {

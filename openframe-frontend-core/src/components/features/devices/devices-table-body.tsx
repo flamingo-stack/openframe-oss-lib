@@ -226,7 +226,7 @@ export function DevicesTableBody<T extends DeviceRow = DeviceRow>({
       )}
       {showHeader && (
         <DataTable.Header
-          stickyHeader={!!stickyHeaderOffset}
+          stickyHeader={stickyHeaderOffset ? true : undefined}
           stickyHeaderOffset={stickyHeaderOffset}
           rightSlot={
             metaRow ? undefined : <DataTable.RowCount itemName="device" totalCount={totalCount} loading={isLoading} />

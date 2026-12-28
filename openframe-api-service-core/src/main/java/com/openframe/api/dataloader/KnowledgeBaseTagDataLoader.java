@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
 import com.openframe.data.document.tag.Tag;
@@ -18,6 +19,6 @@ public class KnowledgeBaseTagDataLoader implements BatchLoader<String, List<Tag>
 
     @Override
     public CompletionStage<List<List<Tag>>> load(List<String> itemIds) {
-        return CompletableFuture.supplyAsync(() -> knowledgeBaseTagService.getTagsByItemIds(itemIds));
+        return CompletableFuture.supplyAsync(() -> knowledgeBaseTagService.getTagsByItemIds(itemIds), SecurityContextExecutors.commonPool());
     }
 }

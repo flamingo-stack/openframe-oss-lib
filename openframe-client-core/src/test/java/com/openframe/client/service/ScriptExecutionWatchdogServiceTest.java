@@ -1,8 +1,11 @@
 package com.openframe.client.service;
 
 import com.openframe.client.metrics.ScriptExecutionWatchdogMetrics;
+import com.openframe.client.service.rmm.watchdog.ExecutionTimeLimit;
 import com.openframe.client.service.rmm.watchdog.ScheduleJobExecutionWatchdogService;
 import com.openframe.client.service.rmm.watchdog.ScriptExecutionWatchdogService;
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.data.document.audit.AuditSystemActor;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -41,14 +44,19 @@ class ScriptExecutionWatchdogServiceTest {
     @Mock
     private ScheduleJobExecutionWatchdogService headerWatchdogService;
 
+    @Mock
+    private AgentAudit agentAudit;
+
     private ScriptExecutionWatchdogService service;
 
     @BeforeEach
     void setUp() {
+        ExecutionTimeLimit executionTimeLimit = new ExecutionTimeLimit();
+        ReflectionTestUtils.setField(executionTimeLimit, "graceSeconds", GRACE);
+        ReflectionTestUtils.setField(executionTimeLimit, "fallbackThresholdSeconds", FALLBACK);
         service = new ScriptExecutionWatchdogService(repository, headerWatchdogService,
-                new ScriptExecutionWatchdogMetrics(new SimpleMeterRegistry()));
-        ReflectionTestUtils.setField(service, "graceSeconds", GRACE);
-        ReflectionTestUtils.setField(service, "fallbackThresholdSeconds", FALLBACK);
+                new ScriptExecutionWatchdogMetrics(new SimpleMeterRegistry()), executionTimeLimit,
+                agentAudit);
     }
 
     @Test
@@ -151,6 +159,8 @@ class ScriptExecutionWatchdogServiceTest {
         assertThat(stuck.getError()).contains("180 seconds");   // 60 timeout + 120 grace
         // the healthy row is untouched
         assertThat(notStuck.getStatus()).isEqualTo(ExecutionStatus.RUNNING);
+        verify(agentAudit).recordRunExpired(stuck, AuditSystemActor.SCRIPT_EXECUTION_WATCHDOG,
+                "No answer in 1 minutes");
     }
 
     @Test

@@ -2,8 +2,8 @@
 
 /**
  * `<ContactForm />` — the canonical contact form used by every public
- * surface (TMCG join, case-study pitch, generic /contact, Help Center
- * ticket creation, etc.).
+ * surface (case-study pitch, generic /contact, Help Center ticket creation,
+ * access requests).
  *
  * Self-contained inside the lib — host-specific values (user id for
  * tracking, platform-specific contact reasons, reddit-click attribution
@@ -12,61 +12,34 @@
  * `getAppConfig` / `getStoredRedditClickId`. Other embedders pass
  * whatever they have (or omit).
  *
+ * What it does is `useContactForm`; how it looks is its fields, its actions row and the message that
+ * takes its place once sent. The form stays under that message, hidden, so the card keeps one height.
+ *
  * Field-hide + custom-submit + extra-top-field knobs let one form
  * serve both contact and ticket-creation flows without forking:
- *   - Contact page: rendered with all fields visible, built-in submit
- *     flow to `/api/contact` via `useContactSubmission`.
+ *   - Contact page: every field, sent to the host's contact endpoint.
  *   - Ticket page: hides name/email/companySize/referralSource/
  *     helpCategory; supplies `extraTopField` (a Subject input) +
  *     `onCustomSubmit` wired to `useTicketActions.submitTicket`.
  */
 
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo, useState, type ReactNode } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import type { ReactNode } from 'react';
 import type { ChatAttachment } from '../../chat-protocol/attachment';
-import { useContactSubmission } from '../../hooks/use-contact-submission';
-import { useHumanitySignals } from '../../hooks/use-humanity-signals';
-import { useRescuedForm } from '../../hooks/use-rescued-form';
-import {
-  ContactSchema,
-  type ContactFormData,
-  companySizeOptions,
-  referralSourceOptions,
-  defaultHelpCategoryOptions,
-} from '../../schemas/contact-schema';
+import { type ContactFormData, defaultHelpCategoryOptions } from '../../schemas/contact-schema';
+import { cn } from '../../utils/cn';
 import type { FormRescueDefinition } from '../../utils/form-rescue';
-import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
-import { ChatAttachmentAddButton, ChatAttachmentChipStrip } from '../chat/chat-attachment-bar';
-import { useChatAttachments } from '../chat/hooks/use-chat-attachments';
 import { accentSentenceMarks, SECTION_HEADING_CLASS } from '../layout/page-heading';
-import {
-  Button,
-  type ButtonProps,
-  Input,
-  Textarea,
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-  Label,
-} from '../ui';
+import type { ButtonProps } from '../ui/button';
+import { Form } from '../ui/form';
 import { HoneypotField } from '../ui/honeypot-field';
-import { RequiredMark } from '../ui/required-mark';
-
-/**
- * Fields the caller can suppress. Six values — every primary form
- * field plus `name` and `email` (newly hideable so ticket-creation
- * surfaces can hide them; they still need to validate, so the caller
- * MUST supply pre-filled values via `defaultValues` when hiding them).
- */
-export type ContactFormHideableField = 'name' | 'email' | 'companySize' | 'referralSource' | 'helpCategory' | 'message';
+import { ContactFormActions, type ContactFormLayout } from './contact-form-actions';
+import { ContactFormFields, type ContactFormHideableField } from './contact-form-fields';
+import { ContactFormSuccess } from './contact-form-success';
+import { useContactForm } from './use-contact-form';
 
 export interface ContactFormProps {
-  /** Host-side user id passed to `useContactSubmission` for attribution.
-   *  Hub wrapper passes `useAuth().user?.id`; lib's Help Center surface
-   *  passes `useChatIdentity().user?.id`. Omit for anon flows. */
+  /** Host-side user id the message is attributed to. The hub wrapper passes `useAuth().user?.id`; the lib's Help
+   *  Center `useChatIdentity().user?.id`. Omit for anonymous flows. */
   userId?: string;
   /** Platform-specific help-category dropdown options. Hub wrapper
    *  passes `getAppConfig().contact.contactReasons`. Defaults to the
@@ -91,9 +64,8 @@ export interface ContactFormProps {
    *  those fields are still validated by Zod even when not rendered. */
   defaultValues?: Partial<ContactFormData>;
   /** Optional custom submit handler. When provided, the form bypasses
-   *  the built-in `useContactSubmission` flow (no /api/contact call,
-   *  no success-redirect, no built-in toast) — the caller owns the
-   *  entire side-effect chain. Reset + `onSubmitSuccess` still fire
+   *  its own (no /api/contact call, no success message in its place, no
+   *  line on why it failed) — the caller owns the entire side-effect chain. Reset + `onSubmitSuccess` still fire
    *  on a successful await.
    *
    *  Receives the schema-validated form payload PLUS the ready
@@ -102,9 +74,9 @@ export interface ContactFormProps {
    *  whichever sink owns the upload (e.g. `actions.submitTicket`'s
    *  `attachments` field for HubSpot Note engagements). */
   onCustomSubmit?: (data: ContactFormData, attachments: ChatAttachment[]) => Promise<void>;
-  /** Turn on the attachments bar (file `+` button + chip strip) using
+  /** Turn on the attachments bar ("Attach files" button + chip strip) using
    *  the same lib primitives the chat composer uses
-   *  (`<ChatAttachmentAddButton>` + `<ChatAttachmentChipStrip>` +
+   *  (`useChatAttachmentPicker` + `<ChatAttachmentChipStrip>` +
    *  `useChatAttachments`). When `false` (the default), the form
    *  doesn't render the bar AND the attachments array passed to
    *  `onCustomSubmit` is always empty. */
@@ -116,34 +88,59 @@ export interface ContactFormProps {
    *  value back inside `onCustomSubmit`. */
   extraTopField?: ReactNode;
 
+  /** The form's look. `default` (the default): the contact form, a card with
+   *  roomy padding and the buttons on the left, the footer line after them. `card`: a form card for a page of an app, a
+   *  6px-radius bordered card on the base background, one `--spacing-system-l`
+   *  rhythm between title, fields and actions, and an actions row with an
+   *  outlined "Attach files" button, the footer line and the submit button in
+   *  the last quarter. `noBorder` / `noPadding` apply to `default` only. */
+  layout?: ContactFormLayout;
+  /** Default "Hit Us Up"; `''` for a form whose page has said it. */
   title?: string;
   subtitle?: string;
+  /** The line beside the button. Default: how fast we answer and that nothing is sold; `''` for none. */
   footerText?: string;
-  /** The empty message box's hint. Defaults to the open-source question the
-   *  MSP sites ask; a site with another subject states its own. */
+  /** The empty message box's hint. Default "Tell us what you need". */
   messagePlaceholder?: string;
-  /** A line of its own above the footer row (the footer text and the submit
-   *  button): what to leave out of a message, with its links. Omitted: no line. */
+  /** A line of its own above the button: what to leave out of a message, with its links. Omitted: no line. */
   submitNote?: ReactNode;
+  /** Inside another box: no frame of its own, and fields closer together. */
   noBorder?: boolean;
   noPadding?: boolean;
   buttonVariant?: ButtonProps['variant'];
   buttonClassName?: string;
-  /** Submit-button label. Defaults to "Send Message". Override for
-   *  ticket surfaces (e.g. "Open ticket"). */
+  /** Submit-button label. Default "Send message". Override for ticket surfaces (e.g. "Open ticket"). */
   submitLabel?: string;
-  /** Success-state submit-button label (shown briefly after submit on
-   *  the built-in flow). Defaults to "Message Sent!". Has no effect
-   *  when `onCustomSubmit` is provided — the caller owns success UX. */
+  /** Once sent, the message that takes the form's place says what happens next, in one line. Default: when we usually
+   *  answer. Not shown with `onCustomSubmit`: that caller shows its own result. */
+  successText?: string;
+  /** The button under it: where the visitor may go from here. Omitted: no button. */
+  successAction?: { label: string; href: string };
+  /** What says the message arrived, in place of "Thanks, we got your message." */
   submitSuccessLabel?: string;
-  successRedirectUrl?: string;
+  /** Also say it in a toast, with this after it ("Redirecting you to…"). Omitted: no toast, the message in the form's
+   *  place says it. */
   successToastMessage?: string;
+  /** Open this page shortly after the message is sent. Omitted: the visitor stays, with the message in the form's place. */
+  successRedirectUrl?: string;
   /** Form rescue (a half-filled form is saved so the team can follow up): the
    *  form's definition (`RESCUE_FORMS.contact`, or the host's own
    *  `defineRescueForm`). OPT-IN: omitted or `null` saves nothing, so a host that
    *  has not chosen rescue never starts storing what visitors type. */
   rescue?: FormRescueDefinition | null;
 }
+
+const NO_HIDDEN_FIELDS: ContactFormHideableField[] = [];
+
+/** The rows' distance: room for a field's line of error is always in it. */
+const ROWS_CLASS = {
+  page: 'gap-[var(--spacing-system-xlf)]',
+  inside: 'gap-[var(--spacing-system-lf)]',
+  card: 'gap-[var(--spacing-system-l)]',
+} as const;
+const CARD_BOX_CLASS = 'rounded-md border border-ods-border bg-ods-bg-base p-[var(--spacing-system-l)]';
+/** The form and the message that takes its place share one cell, so the card is one height whichever shows. */
+const CELL_CLASS = 'col-start-1 row-start-1 min-w-0';
 
 export function ContactForm({
   userId,
@@ -152,390 +149,94 @@ export function ContactForm({
   onSubmitSuccess,
   prefilledReason,
   prefilledMessage,
-  hideFields = [],
-  defaultValues: defaultValuesProp,
+  hideFields = NO_HIDDEN_FIELDS,
+  defaultValues,
   onCustomSubmit,
   extraTopField,
   attachmentsEnabled = false,
+  layout = 'default',
   title = 'Hit Us Up',
   subtitle,
-  footerText = 'We typically respond within 24 hours. We respect your privacy – no spam, ever.',
-  messagePlaceholder = 'Share your current challenges or questions about open-source alternatives...',
+  footerText = 'We typically respond within 24 hours. We respect your privacy: no spam, ever.',
+  messagePlaceholder = 'Tell us what you need',
   submitNote,
   noBorder = false,
   noPadding = false,
   buttonVariant = 'accent',
   buttonClassName = '',
-  submitLabel = 'Send Message',
-  submitSuccessLabel = 'Message Sent!',
-  successRedirectUrl = '/blog#community',
-  successToastMessage = 'Redirecting you to join our community...',
-  rescue: rescueForm = null,
+  submitLabel = 'Send message',
+  successText = 'We usually answer within 24 hours on working days.',
+  successAction,
+  submitSuccessLabel,
+  successToastMessage,
+  successRedirectUrl,
+  rescue = null,
 }: ContactFormProps = {}) {
-  // Attachments staging — same hook the chat composer + ticket
-  // detail-drawer composer use. Files upload to Supabase as soon as
-  // the user picks them; `readyAttachments` is the wire-shape array
-  // ready for the next submit. `hasInflightUploads` disables Send
-  // until every upload settles.
-  const attachments = useChatAttachments();
-  // Built-in contact-API flow. Hook is called unconditionally (rules
-  // of hooks); we just don't dispatch its `submit` when the caller
-  // passes `onCustomSubmit`. The hook owns its own toast + redirect
-  // chain so bypassing it cleanly hands all side-effects to the caller.
-  const builtInSubmission = useContactSubmission({
+  const state = useContactForm({
     userId,
-    successRedirectUrl,
-    successToastMessage,
-  });
-  // Independent in-flight tracker for the custom path — we can't reuse
-  // `builtInSubmission.isSubmitting` because that hook never sees a
-  // request when `onCustomSubmit` is active.
-  const [customSubmitting, setCustomSubmitting] = useState(false);
-
-  // Invisible bot-protection signals (honeypot + timing). Spread into the
-  // submit payload for BOTH the built-in and custom paths; reset on success.
-  const { honeypotInputProps, getSignals, resetSignals } = useHumanitySignals();
-
-  const isSubmitting = onCustomSubmit ? customSubmitting : builtInSubmission.isSubmitting;
-  // `isSuccess` only ever fires on the built-in path; custom callers
-  // own their own UX (no "Message Sent!" button-label flicker).
-  const isSuccess = onCustomSubmit ? false : builtInSubmission.isSuccess;
-
-  const form = useForm<ContactFormData>({
-    resolver: zodResolver(ContactSchema),
+    rdtCid,
+    onSubmitSuccess,
+    // The caller's own values win over the `prefilled*` ones: they are the authoritative seed for hidden fields.
     defaultValues: {
       ...(prefilledReason && { helpCategory: prefilledReason }),
       ...(prefilledMessage && { message: prefilledMessage }),
-      // Caller-supplied defaults win over the legacy `prefilled*` props
-      // (they're the authoritative seed for hidden fields).
-      ...defaultValuesProp,
+      ...defaultValues,
     },
+    hideFields,
+    onCustomSubmit,
+    attachmentsEnabled,
+    successToastMessage,
+    successRedirectUrl,
+    rescue,
   });
-  const {
-    register,
-    handleSubmit,
-    control,
-    formState: { errors },
-    reset,
-  } = form;
-
-  // Form rescue: only the fields the visitor can see are tracked, so a hidden
-  // prefilled value (a signed-in email, a fixed category) is never sent.
-  const rescueFieldNames = useMemo(
-    () =>
-      (['name', 'email', 'companySize', 'referralSource', 'helpCategory', 'message'] as const).filter(
-        field => !hideFields.includes(field),
-      ),
-    [hideFields],
-  );
-  const rescue = useRescuedForm(form, { rescue: rescueForm, fields: rescueFieldNames, getSignals });
-
-  const handleFormSubmit = async (data: ContactFormData) => {
-    if (isSubmitting) return;
-    if (attachmentsEnabled && attachments.hasInflightUploads) return;
-    try {
-      const payload = { ...data, ...(rdtCid && { rdt_cid: rdtCid }), ...getSignals(), ...rescue.submitFields() };
-      const readyAttachments = attachmentsEnabled ? attachments.readyAttachments : [];
-      if (onCustomSubmit) {
-        setCustomSubmitting(true);
-        try {
-          await onCustomSubmit(payload, readyAttachments);
-        } finally {
-          setCustomSubmitting(false);
-        }
-      } else {
-        await builtInSubmission.submit(payload);
-      }
-      rescue.complete();
-      onSubmitSuccess?.();
-      reset();
-      resetSignals();
-      if (attachmentsEnabled) attachments.clear();
-    } catch {
-      // Error toast is owned by the active flow:
-      //  - built-in: `useContactSubmission` toasts inside `submit()`.
-      //  - custom:   the caller toasts inside `onCustomSubmit`.
-      // Either way we swallow here so a thrown error doesn't crash the
-      // form tree (react-hook-form's onSubmit handler rejects upward).
-    }
-  };
-
-  const showName = !hideFields.includes('name');
-  const showEmail = !hideFields.includes('email');
-  const showNameEmailRow = showName || showEmail;
-  const showCompanySize = !hideFields.includes('companySize');
-  const showReferralSource = !hideFields.includes('referralSource');
-  const showHelpCategory = !hideFields.includes('helpCategory');
-  const showMessage = !hideFields.includes('message');
-
+  const { sent } = state;
+  const card = layout === 'card';
+  const rows = ROWS_CLASS[card ? 'card' : noBorder || noPadding ? 'inside' : 'page'];
+  const box = card
+    ? CARD_BOX_CLASS
+    : cn(
+        !noBorder && 'rounded-lg border border-ods-border bg-ods-card',
+        !noPadding && 'p-[var(--spacing-system-lf)] content-md:p-[var(--spacing-system-xlf)]',
+      );
   return (
-    <div
-      className={`flex h-full flex-col ${!noBorder ? 'rounded-2xl border border-ods-border content-md:rounded-3xl' : ''} ${!noPadding ? 'p-6 content-md:p-8 content-lg:p-10' : ''}`}
-    >
-      {(title || subtitle) && (
-        <div className="mb-6 content-md:mb-8">
-          {title && <h2 className={`${SECTION_HEADING_CLASS} mb-3 content-md:mb-4`}>{accentSentenceMarks(title)}</h2>}
-          {subtitle && <p className="text-ods-text-primary text-h4">{subtitle}</p>}
+    <div className={cn('grid h-full', box)}>
+      <div className={cn(CELL_CLASS, 'flex flex-col', rows, sent && 'invisible')} inert={sent}>
+        {(title || subtitle) && (
+          <div className="flex flex-col gap-[var(--spacing-system-m)]">
+            {title && <h2 className={SECTION_HEADING_CLASS}>{accentSentenceMarks(title)}</h2>}
+            {subtitle && <p className="text-ods-text-primary text-h4">{subtitle}</p>}
+          </div>
+        )}
+        {/* The form's own words say what is wrong, never the browser's bubble. */}
+        <Form noValidate onSubmit={state.submit} className={cn('flex flex-grow flex-col', rows)}>
+          {/* Invisible honeypot — real users never fill it; bots that fill every field trip it. */}
+          <HoneypotField {...state.honeypotInputProps} />
+          {extraTopField}
+          <ContactFormFields
+            form={state.form}
+            hideFields={hideFields}
+            helpCategoryOptions={helpCategoryOptions}
+            messagePlaceholder={messagePlaceholder}
+            pairClass={cn('grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)]', rows)}
+          />
+          <ContactFormActions
+            state={state}
+            layout={layout}
+            attachmentsEnabled={attachmentsEnabled}
+            showsFailure={!onCustomSubmit}
+            submitNote={submitNote}
+            footerText={footerText}
+            submitLabel={submitLabel}
+            buttonVariant={buttonVariant}
+            buttonClassName={buttonClassName}
+          />
+        </Form>
+      </div>
+      {sent && (
+        <div className={CELL_CLASS}>
+          <ContactFormSuccess title={submitSuccessLabel} text={successText} action={successAction} />
         </div>
       )}
-
-      <form
-        onSubmit={handleSubmit(handleFormSubmit, validationErrors => {
-          // When validation fails on a HIDDEN field (e.g. ticket form
-          // hides name/email/helpCategory and seeds them via
-          // `defaultValues`), there's no visible error UI for the user
-          // — the submit button just appears dead. Log so the broken
-          // defaultValues wiring is at least discoverable in DevTools.
-          console.warn(
-            '[ContactForm] submit blocked by validation:',
-            Object.fromEntries(Object.entries(validationErrors).map(([k, v]) => [k, v?.message ?? v])),
-          );
-        })}
-        className="flex flex-grow flex-col space-y-4 content-md:space-y-6"
-        {...HUBSPOT_DO_NOT_COLLECT_FORM_PROPS}
-      >
-        {/* Hidden inputs for fields that are required by `ContactSchema`
-            but suppressed from the visible UI via `hideFields`. Without
-            these, `register('name')` never runs, react-hook-form skips
-            the field at submit time, and Zod's required-string check
-            fails silently — the user clicks Submit and NOTHING visible
-            happens (no error, no network call). The caller-supplied
-            `defaultValues` seed the values; the hidden inputs just tell
-            RHF to include them in the submit payload. */}
-        {!showName && <input type="hidden" {...register('name')} />}
-        {!showEmail && <input type="hidden" {...register('email')} />}
-        {!showHelpCategory && <input type="hidden" {...register('helpCategory')} />}
-        {!showMessage && <input type="hidden" {...register('message')} />}
-
-        {/* Invisible honeypot — real users never fill it; bots that fill every field trip it. */}
-        <HoneypotField {...honeypotInputProps} />
-
-        {/* Extra top field (e.g. Subject for ticket forms). Rendered
-            outside the schema-driven layout so the caller fully owns
-            label / placeholder / state. */}
-        {extraTopField}
-
-        {showNameEmailRow && (
-          <div className="grid grid-cols-1 gap-4 content-md:grid-cols-2 content-md:gap-6">
-            {showName && (
-              <div className="flex flex-col">
-                <Label htmlFor="name">
-                  Your Name
-                  <RequiredMark />
-                </Label>
-                <Input
-                  id="name"
-                  type="text"
-                  {...register('name')}
-                  placeholder="Jane Doe"
-                  aria-invalid={!!errors.name}
-                  aria-required
-                  aria-describedby="name-error"
-                  className="h-12 border-ods-border bg-ods-card px-3 text-ods-text-primary placeholder-ods-text-secondary"
-                />
-                {errors.name && (
-                  <span id="name-error" className="mt-1 text-ods-error text-h6">
-                    {errors.name.message}
-                  </span>
-                )}
-              </div>
-            )}
-            {showEmail && (
-              <div className="flex flex-col">
-                <Label htmlFor="email">
-                  Email
-                  <RequiredMark />
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  {...register('email')}
-                  placeholder="jane@company.com"
-                  aria-invalid={!!errors.email}
-                  aria-required
-                  aria-describedby="email-error"
-                  className="h-12 border-ods-border bg-ods-card px-3 text-ods-text-primary placeholder-ods-text-secondary"
-                />
-                {errors.email && (
-                  <span id="email-error" className="mt-1 text-ods-error text-h6">
-                    {errors.email.message}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {(showCompanySize || showReferralSource) && (
-          <div className="grid grid-cols-1 gap-4 content-md:grid-cols-2 content-md:gap-6">
-            {showCompanySize && (
-              <div className="flex flex-col">
-                <Label htmlFor="companySize">Company Size</Label>
-                <Controller
-                  control={control}
-                  name="companySize"
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value ?? ''}>
-                      <SelectTrigger
-                        id="companySize"
-                        aria-label="Company Size"
-                        className="h-12 border-ods-border bg-ods-card px-3 text-ods-text-primary"
-                      >
-                        <SelectValue placeholder="Select company size" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {companySizeOptions.map(opt => (
-                          <SelectItem key={opt} value={opt}>
-                            {opt}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {errors.companySize && (
-                  <span id="companySize-error" className="mt-1 text-ods-error text-h6">
-                    {errors.companySize.message}
-                  </span>
-                )}
-              </div>
-            )}
-            {showReferralSource && (
-              <div className="flex flex-col">
-                <Label htmlFor="referralSource">How did you hear about us?</Label>
-                <Controller
-                  control={control}
-                  name="referralSource"
-                  render={({ field }) => (
-                    <Select onValueChange={field.onChange} value={field.value ?? ''}>
-                      <SelectTrigger
-                        id="referralSource"
-                        aria-label="Referral Source"
-                        className="h-12 border-ods-border bg-ods-card px-3 text-ods-text-primary"
-                      >
-                        <SelectValue placeholder="Select an option" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {referralSourceOptions.map(opt => (
-                          <SelectItem key={opt} value={opt}>
-                            {opt}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-                {errors.referralSource && (
-                  <span id="referralSource-error" className="mt-1 text-ods-error text-h6">
-                    {errors.referralSource.message}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {showHelpCategory && (
-          <div className="flex flex-col">
-            <Label htmlFor="helpCategory">
-              Choose your main interest
-              <RequiredMark />
-            </Label>
-            <Controller
-              control={control}
-              name="helpCategory"
-              render={({ field }) => (
-                <Select onValueChange={field.onChange} value={field.value ?? ''}>
-                  <SelectTrigger
-                    id="helpCategory"
-                    aria-label="Help Category"
-                    aria-required
-                    className="h-12 border-ods-border bg-ods-card px-3 text-ods-text-primary"
-                  >
-                    <SelectValue placeholder="Choose your main interest" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {helpCategoryOptions.map(opt => (
-                      <SelectItem key={opt} value={opt}>
-                        {opt}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {errors.helpCategory && (
-              <span id="helpCategory-error" className="mt-1 text-ods-error text-h6">
-                {errors.helpCategory.message}
-              </span>
-            )}
-          </div>
-        )}
-
-        {showMessage && (
-          <div className="flex flex-grow flex-col">
-            <Label htmlFor="message">
-              Your Message
-              <RequiredMark />
-            </Label>
-            <Textarea
-              id="message"
-              {...register('message')}
-              placeholder={messagePlaceholder}
-              aria-invalid={!!errors.message}
-              aria-required
-              aria-describedby="message-error"
-              className="h-full flex-grow border-ods-border bg-ods-card text-ods-text-primary placeholder-ods-text-secondary"
-            />
-            {errors.message && (
-              <span id="message-error" className="mt-1 text-ods-error text-h6">
-                {errors.message.message}
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Attachments — only renders when `attachmentsEnabled` is on.
-            Uses the SAME chip strip + add button + staging hook the
-            chat composer and ticket-drawer composer use, so the visual
-            chip styling + upload-progress UX are identical everywhere
-            attachments appear. */}
-        {attachmentsEnabled && (
-          <div className="flex flex-col gap-2">
-            <ChatAttachmentChipStrip
-              attachments={attachments.attachments}
-              onRemove={attachments.removeAttachment}
-              disabled={isSubmitting}
-            />
-            <div className="flex items-center gap-2">
-              <ChatAttachmentAddButton
-                attachmentsEnabled
-                attachmentsCount={attachments.attachments.length}
-                onAddFiles={attachments.addFiles}
-                disabled={isSubmitting}
-              />
-              <span className="text-ods-text-secondary text-h6">Attach files (optional)</span>
-            </div>
-          </div>
-        )}
-
-        {submitNote && <p className="text-ods-text-secondary text-h6">{submitNote}</p>}
-
-        <div className="mt-auto flex w-full flex-col items-center justify-end gap-4 pt-2 content-md:flex-row content-md:gap-6">
-          {footerText && (
-            <p className="text-center text-ods-text-secondary text-h6 content-md:text-left">{footerText}</p>
-          )}
-          <Button
-            type="submit"
-            loading={isSubmitting}
-            disabled={isSubmitting || isSuccess || (attachmentsEnabled && attachments.hasInflightUploads)}
-            variant={buttonVariant}
-            className={`w-full content-md:w-auto ${buttonClassName}`}
-          >
-            {isSuccess ? submitSuccessLabel : submitLabel}
-          </Button>
-        </div>
-      </form>
     </div>
   );
 }

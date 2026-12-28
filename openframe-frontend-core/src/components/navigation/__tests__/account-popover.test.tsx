@@ -1,6 +1,7 @@
 import { fireEvent, isInaccessible, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { AccountPopover, type AccountPopoverEntry } from '../account-popover';
+import type { AccountPopoverEntry } from '../account-menu-items';
+import { AccountPopover } from '../account-popover';
 
 function entries(onLogout = vi.fn()): AccountPopoverEntry[] {
   return [

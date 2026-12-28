@@ -4,7 +4,7 @@
  * the page, the Fix dialog and the tests read one copy.
  */
 
-import type { SecurityStory, SecurityStoryMessage } from '../../../types/security-story';
+import type { SecurityStory } from '../../../types/security-story';
 import { withCampaignTags } from '../../../utils/campaign-url';
 import { mailtoHref } from '../../../utils/mailto';
 import { fixWithAgentLabel } from '../../../utils/security-story-copy';
@@ -35,16 +35,10 @@ export function stepsMailto(story: Pick<SecurityStory, 'title' | 'url' | 'steps'
   });
 }
 
-/** The message for the IT provider, when the story has one. */
-export function providerMessage(story: Pick<SecurityStory, 'messages'>): SecurityStoryMessage | null {
-  return story.messages.find(m => m.audience === 'it_provider') ?? null;
-}
-
 /** "My IT provider runs our computers": the story's message for the provider, its link filled in. */
-export function providerMailto(story: Pick<SecurityStory, 'title' | 'url' | 'messages' | 'steps'>): string {
-  const message = providerMessage(story);
-  const body = message
-    ? fillStoryLink(message.body, story.url)
+export function providerMailto(story: Pick<SecurityStory, 'title' | 'url' | 'providerMessage' | 'steps'>): string {
+  const body = story.providerMessage
+    ? fillStoryLink(story.providerMessage, story.url)
     : `A security problem was reported: ${story.url}. Can you check whether we are affected, and tell me by end of day what you did?`;
   return mailtoHref({
     subject: `Security: ${story.title}`,

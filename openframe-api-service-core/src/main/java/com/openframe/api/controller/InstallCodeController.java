@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.CustomerScopeGuard;
 import com.openframe.api.dto.installer.ActiveInstallerFilesResponse;
 import com.openframe.api.dto.installer.CreateInstallerLinkRequest;
 import com.openframe.api.dto.installer.InstallerLinkResponse;
@@ -34,12 +35,14 @@ public class InstallCodeController {
 
     private final InstallerLinkService installerLinkService;
     private final InstallerFilesService installerFilesService;
+    private final CustomerScopeGuard customerScopeGuard;
 
     @PostMapping("/links")
     @ResponseStatus(HttpStatus.CREATED)
     public InstallerLinkResponse createLink(@Valid @RequestBody CreateInstallerLinkRequest request,
                                             @AuthenticationPrincipal AuthPrincipal principal) {
         String organizationId = request.getOrganizationId();
+        customerScopeGuard.requireVisible(organizationId);
         String email = request.getEmail();
         String userId = principal.getId();
         InstallerLink link = installerLinkService.create(organizationId, email, userId);
@@ -52,6 +55,7 @@ public class InstallCodeController {
     @PostMapping("/revoke-all")
     public RevokedInstallerFilesResponse revokeAll(@Valid @RequestBody RevokeInstallerFilesRequest request) {
         String organizationId = request.getOrganizationId();
+        customerScopeGuard.requireVisible(organizationId);
         long revoked = installerFilesService.revokeAll(organizationId);
         return RevokedInstallerFilesResponse.builder()
                 .revoked(revoked)
@@ -60,6 +64,7 @@ public class InstallCodeController {
 
     @GetMapping("/active-files")
     public ActiveInstallerFilesResponse activeFiles(@RequestParam @NotBlank String organizationId) {
+        customerScopeGuard.requireVisible(organizationId);
         long count = installerFilesService.countActive(organizationId);
         return ActiveInstallerFilesResponse.builder()
                 .count(count)

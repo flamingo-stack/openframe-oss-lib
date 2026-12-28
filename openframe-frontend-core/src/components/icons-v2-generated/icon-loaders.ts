@@ -1283,7 +1283,6 @@ export const ICON_LOADERS: Readonly<Record<string, () => Promise<IconModule>>> =
   OpenmspLogoIcon: () => import('./logos/openmsp-logo-icon').then(module => ({ default: module.OpenmspLogoIcon })),
   OpensecMarkIcon: () => import('./logos/opensec-mark-icon').then(module => ({ default: module.OpensecMarkIcon })),
   OpsIcon: () => import('./interface/ops-icon').then(module => ({ default: module.OpsIcon })),
-  OpteryLogoIcon: () => import('./brand-logos/optery-logo-icon').then(module => ({ default: module.OpteryLogoIcon })),
   OsqueryLogoGreyIcon: () => import('./brand-logos/osquery-logo-grey-icon').then(module => ({ default: module.OsqueryLogoGreyIcon })),
   OsqueryLogoIcon: () => import('./brand-logos/osquery-logo-icon').then(module => ({ default: module.OsqueryLogoIcon })),
   OvenIcon: () => import('./household/oven-icon').then(module => ({ default: module.OvenIcon })),

@@ -74,7 +74,7 @@ pub(super) fn staged(secured: &Path, prefixes: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
-fn is_staged(path: &Path, secured: &Path, prefix: &str) -> bool {
+pub(super) fn is_staged(path: &Path, secured: &Path, prefix: &str) -> bool {
     let in_secured = path
         .parent()
         .is_some_and(|parent| parent.as_os_str().eq_ignore_ascii_case(secured.as_os_str()));

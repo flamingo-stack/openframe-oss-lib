@@ -52,9 +52,7 @@ const heading = () => screen.queryByRole('heading', { level: 1 });
 
 async function release(path: string) {
   await waitFor(() => expect(pending[path]).toBeDefined());
-  await act(async () => {
-    pending[path]();
-  });
+  await act(() => Promise.resolve(pending[path]()));
 }
 
 describe('DocViewer: opening another document', () => {
@@ -87,9 +85,7 @@ describe('DocViewer: opening another document', () => {
     expect(screen.getByTestId('body').textContent).toContain('Alpha body');
     expect(screen.getByRole('article').getAttribute('aria-busy')).toBe('true');
 
-    await act(async () => {
-      pending['beta.md']();
-    });
+    await act(() => Promise.resolve(pending['beta.md']()));
 
     await waitFor(() => expect(heading()?.textContent).toBe('Beta title'));
     expect(screen.getByTestId('body').textContent).toContain('Beta body');

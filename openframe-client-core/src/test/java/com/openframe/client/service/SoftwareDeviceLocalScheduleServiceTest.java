@@ -1,5 +1,6 @@
 package com.openframe.client.service;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.SoftwareDeviceLocalScheduleService;
 import com.openframe.client.service.rmm.SoftwareScheduleFireDispatcher;
 import com.openframe.data.document.device.DeviceStatus;
@@ -45,9 +46,11 @@ class SoftwareDeviceLocalScheduleServiceTest {
     private final MachineRepository machineRepository = mock(MachineRepository.class);
     private final ScheduleDeviceLocalDispatchRepository dispatchRepository = mock(ScheduleDeviceLocalDispatchRepository.class);
     private final SoftwareScheduleFireDispatcher fireDispatcher = mock(SoftwareScheduleFireDispatcher.class);
+    private final AgentAudit agentAudit = mock(AgentAudit.class);
 
     private final SoftwareDeviceLocalScheduleService service = new SoftwareDeviceLocalScheduleService(
-            scheduleRepository, targetResolver, machineRepository, dispatchRepository, fireDispatcher);
+            scheduleRepository, targetResolver, machineRepository, dispatchRepository, fireDispatcher,
+            agentAudit);
 
     {
         ReflectionTestUtils.setField(service, "catchupSeconds", 1800L);
@@ -62,7 +65,7 @@ class SoftwareDeviceLocalScheduleServiceTest {
 
         service.runDueDeviceLocalSchedules(now);
 
-        verify(fireDispatcher).dispatch(eq(schedule), eq(List.of("m-1")), eq(now));
+        verify(fireDispatcher).dispatch(eq(schedule), eq(List.of("m-1")));
         ArgumentCaptor<ScheduleLocalMachineTimeDispatch> sentinel = ArgumentCaptor.forClass(ScheduleLocalMachineTimeDispatch.class);
         verify(dispatchRepository).save(sentinel.capture());
         assertThat(sentinel.getValue().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.FIRED);
@@ -82,7 +85,7 @@ class SoftwareDeviceLocalScheduleServiceTest {
         service.runDueDeviceLocalSchedules(now);
 
         // verifications
-        verify(fireDispatcher, never()).dispatch(any(), anyList(), any());
+        verify(fireDispatcher, never()).dispatch(any(), anyList());
         verify(dispatchRepository, never()).save(any());
         InOrder reads = inOrder(targetResolver, machineRepository);
         reads.verify(targetResolver).resolveMachineIds(schedule);
@@ -98,7 +101,7 @@ class SoftwareDeviceLocalScheduleServiceTest {
 
         service.runDueDeviceLocalSchedules(now);
 
-        verify(fireDispatcher, never()).dispatch(any(), anyList(), any());
+        verify(fireDispatcher, never()).dispatch(any(), anyList());
         verify(dispatchRepository, never()).save(any());
     }
 
@@ -110,10 +113,11 @@ class SoftwareDeviceLocalScheduleServiceTest {
 
         service.runDueDeviceLocalSchedules(now);
 
-        verify(fireDispatcher, never()).dispatch(any(), anyList(), any());
+        verify(fireDispatcher, never()).dispatch(any(), anyList());
         ArgumentCaptor<ScheduleLocalMachineTimeDispatch> sentinel = ArgumentCaptor.forClass(ScheduleLocalMachineTimeDispatch.class);
         verify(dispatchRepository).save(sentinel.capture());
         assertThat(sentinel.getValue().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);
+        verify(agentAudit).recordScheduleMissed(any(SoftwareSchedule.class), eq(List.of("m-1")));
     }
 
     @Test
@@ -129,7 +133,7 @@ class SoftwareDeviceLocalScheduleServiceTest {
         service.runDueDeviceLocalSchedules(now);
 
         // verifications
-        verify(fireDispatcher, never()).dispatch(any(), anyList(), any());
+        verify(fireDispatcher, never()).dispatch(any(), anyList());
         ArgumentCaptor<ScheduleLocalMachineTimeDispatch> sentinel = ArgumentCaptor.forClass(ScheduleLocalMachineTimeDispatch.class);
         verify(dispatchRepository).save(sentinel.capture());
         assertThat(sentinel.getValue().getStatus()).isEqualTo(ScheduleDeviceLocalTimeDispatchStatus.MISSED);

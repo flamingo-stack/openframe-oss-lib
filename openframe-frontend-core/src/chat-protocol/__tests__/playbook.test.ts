@@ -5,10 +5,15 @@ import { type ChatPart, parseStoredParts, storablePartsOf } from '../chat-messag
 import {
   type ChatPlaybookInputsPart,
   type ChatPlaybookStepsPart,
+  commandAbout,
   parsePlaybookInputs,
   parsePlaybookSteps,
+  PLAYBOOK_WIRE_LIMITS,
   playbookCommand,
+  playbookOfMessage,
+  playbookStartedByChip,
   readPlaybookCommand,
+  sentByChip,
 } from '../playbook';
 import { createUiChunkDecoder, encodeUiChunk } from '../ui-chunks';
 
@@ -33,11 +38,66 @@ describe('a playbook command', () => {
     expect(playbookCommand({ name: 'release-email' }, { id: 'v1.9.0' })).toBe('/release-email v1.9.0');
   });
 
+  it('takes its record the same way through its group, and is unchanged with none', () => {
+    expect(commandAbout('/devices disk-cleanup', 'record://device/d-1')).toBe(
+      '/devices disk-cleanup record://device/d-1',
+    );
+    expect(commandAbout('/devices disk-cleanup')).toBe('/devices disk-cleanup');
+    expect(commandAbout('/devices disk-cleanup', null)).toBe('/devices disk-cleanup');
+  });
+
   it('is read back into its name and its whole record', () => {
     expect(readPlaybookCommand(playbookCommand({ name: 'opensec' }, { id: 'sharepoint toolshell' }))).toEqual({
       name: 'opensec',
       typed: 'sharepoint toolshell',
     });
+  });
+});
+
+describe('what a tap sends', () => {
+  const chip = { label: 'How long does setup take?', prompt: 'Explain the setup', playbook: '/faqs setup-time' };
+
+  it('is the words tapped, with the playbook they start beside them', () => {
+    expect(sentByChip(chip)).toEqual({ text: chip.label, playbook: { ref: '/faqs setup-time', start: 'chip' } });
+  });
+
+  it('carries what the page answers for it', () => {
+    const answers = { device: 'record://device/d-1' };
+    expect(playbookStartedByChip({ ...chip, answers })).toEqual({
+      ref: '/faqs setup-time',
+      start: 'chip',
+      inputs: answers,
+    });
+  });
+
+  it('is the prompt of a plain chip, else its label, and starts nothing', () => {
+    expect(sentByChip({ label: 'Plans', prompt: 'Compare the plans' })).toEqual({ text: 'Compare the plans' });
+    expect(sentByChip({ label: 'Plans' })).toEqual({ text: 'Plans' });
+    expect(playbookStartedByChip({})).toBeUndefined();
+  });
+});
+
+describe('the playbook a message starts', () => {
+  it.each([
+    ['a typed command', '/faqs setup-time', '/faqs setup-time'],
+    ['one with spaces around it', ' \n/faqs setup-time\t', '/faqs setup-time'],
+    ['words', 'How long does setup take?', undefined],
+    ['a command in the middle of words', 'see /faqs setup-time', undefined],
+    ['a name no command can have', '/Faqs setup-time', undefined],
+  ])('is read from %s', (_what, text, ref) => {
+    expect(playbookOfMessage(text)).toEqual(ref ? { ref } : undefined);
+  });
+
+  it('is the one named beside the words, whatever they are', () => {
+    const named = { ref: '/faqs setup-time', start: 'chip' as const };
+    expect(playbookOfMessage('How long does setup take?', named)).toBe(named);
+    expect(playbookOfMessage('/blogs pricing', named)).toBe(named);
+  });
+
+  it('is none past the longest address a request may carry', () => {
+    const longest = `/docs ${'a'.repeat(PLAYBOOK_WIRE_LIMITS.ref - '/docs '.length)}`;
+    expect(playbookOfMessage(longest)).toEqual({ ref: longest });
+    expect(playbookOfMessage(`${longest}a`)).toBeUndefined();
   });
 });
 

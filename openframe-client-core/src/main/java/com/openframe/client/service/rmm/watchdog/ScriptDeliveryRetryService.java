@@ -1,6 +1,7 @@
 package com.openframe.client.service.rmm.watchdog;
 
 import com.openframe.client.metrics.ScriptExecutionWatchdogMetrics;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.ScriptDeliveryRetryStore;
 import com.openframe.client.service.rmm.ScriptDeliveryRetryStore.RetryState;
 import com.openframe.data.document.delivery.DeliveryFailure;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.openframe.data.document.audit.AuditSystemActor.SCRIPT_DELIVERY_RETRY;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toSet;
 
@@ -47,6 +49,7 @@ public class ScriptDeliveryRetryService {
     private final DeliveryRepublisherRegistry deliveryRepublisherRegistry;
     private final MachineRepository machineRepository;
     private final DeliveryTracker deliveryTracker;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.execution.retry.size}")
     private int retrySize;
@@ -209,6 +212,7 @@ public class ScriptDeliveryRetryService {
             return;
         }
         scriptExecutionRepository.saveAll(failed);
+        failed.forEach(run -> agentAudit.recordRunExpired(run, SCRIPT_DELIVERY_RETRY, run.getError()));
         headerWatchdogService.finalizeAffectedHeaders(failed);
     }
 }

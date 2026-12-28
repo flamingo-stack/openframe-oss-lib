@@ -9,12 +9,17 @@ import { useLoadingScope } from './loading-scope';
 
 /** The bar's height in px: below the content `md` step, and from it (the bar switches on the content's width). */
 export const PROGRESS_BAR_HEIGHT = { mobile: 8, desktop: 24 } as const;
-/** The same heights as a class (8px, 24px from `content-md`), read by the bar's box and by its skeleton. */
-const PROGRESS_BAR_HEIGHT_CLASS = 'h-2 content-md:h-6';
+/**
+ * The box of the bar AND of its skeleton: one height for both, the host's own included, switched in CSS at the bar's
+ * step. So the bar takes the same room while it loads, before its segments are counted, and once they are drawn.
+ */
+const PROGRESS_BAR_BOX_CLASS = 'h-[var(--progress-bar-height-mobile)] w-full content-md:h-[var(--progress-bar-height)]';
 
-/** The bar while its value is read: one box at the bar's own height, switched at the bar's own step. */
-function ProgressBarSkeleton({ className }: { className?: string }) {
-  return <UnifiedSkeleton className={cn(PROGRESS_BAR_HEIGHT_CLASS, 'w-full rounded', className)} />;
+function progressBarBoxStyle(height: number, mobileHeight: number): React.CSSProperties {
+  return {
+    '--progress-bar-height': `${height}px`,
+    '--progress-bar-height-mobile': `${mobileHeight}px`,
+  } as React.CSSProperties;
 }
 
 type ProgressBarProps = {
@@ -43,7 +48,7 @@ type ProgressBarProps = {
   dimTrackFrom?: number;
   /** The empty segments' colour from `dimTrackFrom` (default `var(--color-bg-surface-active)`). */
   dimTrackColor?: string;
-  /** The value is still being read: the bar draws its `ProgressBarSkeleton` at its own height. A loading scope does
+  /** The value is still being read: the bar draws a skeleton at its own height. A loading scope does
    *  the same. */
   loading?: boolean;
 };
@@ -72,7 +77,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   const loading = useLoadingScope() || !!loadingProp;
   const isMdUp = useContentMdUp() ?? true;
   const effectiveSegmentWidth = isMdUp ? segmentWidth : mobileSegmentWidth;
-  const effectiveHeight = isMdUp ? height : mobileHeight;
+  const boxStyle = progressBarBoxStyle(height, mobileHeight);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [segmentCount, setSegmentCount] = useState(0);
@@ -96,7 +101,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     // `loading`: the box is mounted when the value arrives, so its segments are counted then.
   }, [effectiveSegmentWidth, segmentGap, loading]);
 
-  if (loading) return <ProgressBarSkeleton />;
+  if (loading) return <UnifiedSkeleton className={cn(PROGRESS_BAR_BOX_CLASS, 'rounded')} style={boxStyle} />;
 
   // Pick color based on thresholds using ODS design tokens
   const getColor = () => {
@@ -129,23 +134,15 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   return (
     <div
       ref={containerRef}
-      // The box holds the bar's height before its segments are counted: the default heights by the class the skeleton
-      // reads, a host's own by style.
-      className={cn(
-        'flex w-full',
-        height === PROGRESS_BAR_HEIGHT.desktop &&
-          mobileHeight === PROGRESS_BAR_HEIGHT.mobile &&
-          PROGRESS_BAR_HEIGHT_CLASS,
-      )}
-      style={{ gap: `${segmentGap}px` }}
+      className={cn('flex', PROGRESS_BAR_BOX_CLASS)}
+      style={{ ...boxStyle, gap: `${segmentGap}px` }}
     >
       {Array.from({ length: segmentCount }).map((_, i) => (
         <div
           key={i}
-          className="rounded"
+          className="h-full rounded"
           style={{
             width: `${effectiveSegmentWidth}px`,
-            height: `${effectiveHeight}px`,
             backgroundColor: segmentColor(i),
           }}
         />

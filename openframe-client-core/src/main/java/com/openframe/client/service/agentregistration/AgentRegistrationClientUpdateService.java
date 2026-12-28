@@ -3,7 +3,7 @@ package com.openframe.client.service.agentregistration;
 import com.openframe.data.document.clientconfiguration.OpenFrameClientConfiguration;
 import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.nats.delivery.ClientUpdateDeliverySeed;
-import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.service.OpenFrameClientConfigurationService;
 import com.openframe.delivery.config.DeliveryProperties;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +19,7 @@ public class AgentRegistrationClientUpdateService {
 
     private final OpenFrameClientConfigurationService clientConfigurationService;
     private final DeliveryProperties deliveryProperties;
-    private final DeliveryRouter deliveryRouter;
+    private final DeviceCommandSender deviceCommandSender;
 
     public void process(String machineId) {
         if (!deliveryProperties.isEnabled(DeliveryType.CLIENT_UPDATE)) {
@@ -27,8 +27,8 @@ public class AgentRegistrationClientUpdateService {
         }
         try {
             OpenFrameClientConfiguration configuration = clientConfigurationService.get();
-            ClientUpdateDeliverySeed seed = ClientUpdateDeliverySeed.forMachine(machineId, configuration);
-            deliveryRouter.dispatch(seed);
+            deviceCommandSender.updateClient(machineId, configuration,
+                    () -> ClientUpdateDeliverySeed.forMachine(machineId, configuration));
         } catch (RuntimeException e) {
             // the registration itself must not fail on this: the next release reaches the machine anyway
             log.error("Failed to send the client update on registration: machineId={}", machineId, e);

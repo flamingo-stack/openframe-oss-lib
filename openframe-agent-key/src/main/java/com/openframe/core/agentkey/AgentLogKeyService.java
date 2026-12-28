@@ -44,14 +44,15 @@ public class AgentLogKeyService {
         return new AgentKeyResponse(plainKey, savedKey.getCreatedAt());
     }
 
-    public void createIfMissing() {
+    public boolean createIfMissing() {
         if (logKeyRepository.existsAny()) {
             log.info("Agent log key already exists. Skipping key generation.");
-            return;
+            return false;
         }
 
         AgentLogKey savedKey = saveNewKey(keyGenerator.generate());
         log.info("Generated agent log key with ID: {}", savedKey.getId());
+        return true;
     }
 
     private AgentLogKey saveNewKey(String plainKey) {

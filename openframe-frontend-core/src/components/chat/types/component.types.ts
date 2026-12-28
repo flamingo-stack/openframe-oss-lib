@@ -8,12 +8,7 @@ import type {
   OpenFrameAttachmentProfile,
   OpenFrameMessageAttachment,
 } from '../../../chat-protocol/attachment-profiles';
-import type {
-  ChatMessage,
-  ChatMessageMetadata,
-  ChatPart,
-  OpenFrameTicketFilesReceipt,
-} from '../../../chat-protocol/chat-message';
+import type { ChatMessage, ChatPart, OpenFrameTicketFilesReceipt } from '../../../chat-protocol/chat-message';
 import type { SlashCommandSection } from '../../../chat-protocol/slash-command-sections';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
@@ -161,10 +156,9 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   actions?: ChatMessageActions;
   /** The approval tiers drawn while pending (`approvalDisplaysInline`). `undefined` draws every tier. */
   displayApprovalTypes?: readonly string[];
-  /** The stages of the turn (`metadata.progress`), drawn as one-line rows above its parts. */
-  progress?: ChatMessageMetadata['progress'];
-  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. */
-  interrupted?: boolean;
+  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. `ran` and
+   *  `unknown` are `metadata.interruptedApproval`. */
+  interrupted?: boolean | 'ran' | 'unknown';
   /**
    * Entity-context items attached to this (user) message. When present the
    * bubble renders a read-only chip strip beneath its text (Figma node
@@ -239,8 +233,8 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
   /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip. */
   openframeTicketFiles?: OpenFrameTicketFilesReceipt;
-  /** The playbook a quick action started with the message (`metadata.playbookCommand`): written beside its time, except
-   *  where the message is the command itself, and never to the end user (`approvalVariant` `client`). */
+  /** The playbook the message started, as the server says it (`metadata.playbookCommand`): written beside its time, and
+   *  never to the end user (`approvalVariant` `client`). */
   playbookCommand?: string;
 }
 
@@ -262,8 +256,8 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   /** The message `isTyping` is about, when the transport names it: a card's answer continues the card's message, which a
    *  newer answer may have followed. Unset or null, the last message. */
   writingMessageId?: string | null;
-  /** The line shown beside the pending-turn loader: what the turn is doing right
-   *  now ("Searching 28 sources"). Omitted, the loader cycles its generic phrases. */
+  /** The line shown beside the pending-turn loader: what the turn is doing right now, when the host knows. Omitted, it is
+   *  the turn's own newest stage ("Reading 12 results from Design Docs"), and before the first one the dots alone. */
   typingMessage?: string;
   smoothScroll?: boolean;
   autoScroll?: boolean;
@@ -421,10 +415,12 @@ export interface SlashCommandSummary {
   iconName?: string;
   /** The menu section the command is listed under, as the server names it (its key and heading). */
   section?: SlashCommandSection;
+  /** The server offers the command in the chat's own list too, beside "Start New Chat". */
+  pinned?: boolean;
   /** Empty-state chip-grid sort key. Undefined = NOT a chip (utility /
    *  thematic command — autocomplete dropdown only). Lower = earlier. */
   displayOrder?: number;
-  /** The playbook's address (`/release-email`). */
+  /** Its address, what a tap on it starts (`/release-email`). */
   ref?: string;
   /** The kind of record the command takes after it, in words ("release"). A space after such a command searches them. */
   recordType?: string;

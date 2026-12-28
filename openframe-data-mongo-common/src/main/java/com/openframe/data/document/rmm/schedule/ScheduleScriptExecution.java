@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.schedule;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.ScriptExecution;
@@ -20,6 +21,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped(field = "organizationIds", many = true)
 @Document(collection = "schedule_script_execution")
 @CompoundIndex(
         name = "tenant_executionId_unique",

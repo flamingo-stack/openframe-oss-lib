@@ -1,5 +1,6 @@
 package com.openframe.api.controller;
 
+import com.openframe.api.service.CustomerScopeGuard;
 import com.openframe.api.service.installer.InstallerDownload;
 import com.openframe.api.service.installer.InstallerDownloadService;
 import com.openframe.core.exception.BadRequestException;
@@ -27,11 +28,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class InstallerDownloadController {
 
     private final InstallerDownloadService installerDownloadService;
+    private final CustomerScopeGuard customerScopeGuard;
 
     @GetMapping("/download")
     public ResponseEntity<byte[]> download(@RequestParam @NotBlank String organizationId,
                                            @RequestParam String platform,
                                            @AuthenticationPrincipal AuthPrincipal principal) {
+        customerScopeGuard.requireVisible(organizationId);
         InstallerPlatform installerPlatform = InstallerPlatform.parse(platform)
                 .orElseThrow(() -> new BadRequestException("platform must be windows or macos"));
         String userId = principal.getId();

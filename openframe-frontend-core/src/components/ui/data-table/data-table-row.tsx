@@ -10,6 +10,8 @@ import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { loadingItemProps, useLoadingScope } from '../loading-scope';
 import { useDataTableContext } from './data-table';
 import {
+  ACTIVE_ROW_FILL_CLASS,
+  activeRowProps,
   DATA_TABLE_ROW_FRAME_CLASS,
   ROW_DESKTOP_SHELL_CLASS,
   ROW_HEIGHT_DESKTOP,
@@ -42,6 +44,8 @@ export interface DataTableRowProps<T> {
    */
   rowHeightClassName?: string;
   className?: string;
+  /** The row whose details are open (`DataTable.Body`'s `activeRowId`): filled, and `aria-current`. */
+  active?: boolean;
   /** Expandable content rendered below the cells, inside the same card. */
   subRow?: ReactNode;
   /** The row is open (`rowTree`), passed by the body: the row is memoised, so the chevron repaints. */
@@ -205,9 +209,10 @@ function DataTableRowImpl<T>({
   subRow,
   expanded: _expanded,
   drawsCells: _drawsCells,
+  active,
   ...props
 }: DataTableRowProps<T> & { row: Row<T> }) {
-  const markers = loadingItemProps(props);
+  const markers = { ...loadingItemProps(props), ...activeRowProps(active) };
   const hasSubRow = subRow != null && subRow !== false;
   // A sub-row carries its own interactive controls, so it must not live inside the
   // row-level <Link>; when present, the link wraps only the cells.
@@ -242,6 +247,7 @@ function DataTableRowImpl<T>({
 
   const containerClassName = cn(
     DATA_TABLE_ROW_FRAME_CLASS,
+    ACTIVE_ROW_FILL_CLASS,
     'text-inherit no-underline',
     // No entrance fade: a loaded row replaces its loading row in place. A fade from transparent left the slot
     // empty for a moment between the two (the loading row is gone at once), which read as loading twice.

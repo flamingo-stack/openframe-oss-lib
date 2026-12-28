@@ -1,5 +1,6 @@
 package com.openframe.api.service;
 
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.mapper.AuditEventViewMapper;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
@@ -33,7 +34,28 @@ public class AuditEventQueryFilterFactory {
         String tenantId = tenantIdProvider.getTenantId();
         Instant occurredFrom = latestOf(criteria.getOccurredFrom(), searchableFrom());
         AuditEventSearch search = hasText(criteria.getSearch()) ? searchOf(tenantId, criteria.getSearch().strip()) : null;
-        return mapper.toQueryFilter(criteria, tenantId, occurredFrom, search);
+        return withinCallerCustomers(mapper.toQueryFilter(criteria, tenantId, occurredFrom, search));
+    }
+
+    /**
+     * {@code filter} narrowed to the caller's customers when the caller is limited to some (design doc #55,
+     * section 5): only those customers' events, never the events without a customer. Unchanged otherwise.
+     */
+    public static AuditEventQueryFilter withinCallerCustomers(AuditEventQueryFilter filter) {
+        if (CallerCustomers.restriction().isEmpty()) {
+            return filter;
+        }
+        return filter.toBuilder()
+                .organizationIds(CallerCustomers.narrow(filter.getOrganizationIds()))
+                .withoutOrganization(false)
+                .build();
+    }
+
+    /** Whether the caller may see an event of {@code organizationId}: always when not limited, else only its own. */
+    public static boolean isWithinCallerCustomers(String organizationId) {
+        return CallerCustomers.restriction()
+                .map(allowed -> organizationId != null && allowed.contains(organizationId))
+                .orElse(true);
     }
 
     public Instant searchableFrom() {

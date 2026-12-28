@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.osupdate;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -22,6 +23,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "os_update_devices")
 @CompoundIndex(
         name = "tenant_machine_identifier",
@@ -114,6 +116,8 @@ public class OsUpdateOnDevice implements TenantScoped, Persistable<String> {
     // startBefore of the command the device is installing by: it is waited for until then and the answer timeout
     // after. Null = status is not INSTALLING, or that command had none.
     private Instant installStartBefore;
+
+    private String restartPendingRequestId;
 
     // WARNING: a row stored before the version field has none: without this it would be inserted again.
     @Override
