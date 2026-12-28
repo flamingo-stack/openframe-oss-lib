@@ -4,6 +4,8 @@ import com.openframe.core.fleet.FleetEndpointMatcher;
 import com.openframe.security.access.AccessCheck;
 import com.openframe.security.access.AccessRoleHierarchy;
 import com.openframe.security.access.Area;
+import com.openframe.security.access.CallerCustomers;
+import com.openframe.security.access.HasAccess;
 import com.openframe.security.access.Level;
 import com.openframe.security.access.Permissions;
 import org.springframework.http.HttpMethod;
@@ -20,6 +22,9 @@ import java.util.regex.Pattern;
  * to read and Manage to write. Anything else (another tool, a Fleet resource added to the allowlist later) needs
  * Settings Manage, as the proxy was Admin-only before roles. The proxy's own allowlist still decides which endpoints
  * exist at all ({@code ToolProxyPolicies}); this only decides who may call them.
+ *
+ * <p>A key limited to some customers is refused every call: the proxy runs each call as the tool's admin, and Fleet has
+ * no customer below the tenant, so nothing would keep such a key inside its customers (decision 2).
  *
  * <p>Builds its own {@link AccessCheck} rather than injecting one: the bean is a plain component, loaded in every
  * mode, and the access configuration that defines {@code AccessCheck} is imported only in {@code enforce}.
@@ -51,7 +56,14 @@ public class ToolProxyAccess {
      * @param authentication the API key's authentication
      */
     public boolean canCall(String toolId, String method, String requestUri, Authentication authentication) {
-        return accessCheck.has(authentication, permissionFor(toolId, method, requestUri));
+        return hasEveryCustomer(authentication)
+                && accessCheck.has(authentication, permissionFor(toolId, method, requestUri));
+    }
+
+    /** Whether {@code authentication} is not limited to some customers; an authentication without access is not. */
+    static boolean hasEveryCustomer(Authentication authentication) {
+        return !(authentication instanceof HasAccess hasAccess)
+                || CallerCustomers.restrictionOf(hasAccess.getAccess()).isEmpty();
     }
 
     /** The permission a call needs; {@link #UNMAPPED} for anything but a mapped Fleet resource. */
