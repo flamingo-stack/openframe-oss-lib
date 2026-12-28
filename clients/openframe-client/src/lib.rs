@@ -1055,9 +1055,6 @@ impl Client {
             }
         });
 
-        // Replay installs that failed midway and left a tool without its agent
-        self.tool_install_retry_service.start();
-
         self.update_handler_service.publish_running_version().await;
         self.tool_agent_update_service
             .publish_installed_versions()
@@ -1199,6 +1196,9 @@ impl Client {
             self.feature_flags.is_enabled(Feature::Chocolatey),
             self.runtime_gates.clone(),
         ));
+
+        // Replay installs that failed midway and left a tool without its agent
+        self.tool_install_retry_service.start();
 
         // Start tool connection processing manager
         self.tool_connection_processing_manager.run().await?;
