@@ -180,7 +180,7 @@ function ScriptCodePicture({ script }: { script: DemoScript }) {
  * out. The narrow rendering is the run alone: which devices, and how each went.
  */
 export default function ScriptsScreen({ compact = false }: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('scripts');
   const fixture = useMemo(() => buildScriptsFixture(cast), [cast]);
 
   if (compact) {

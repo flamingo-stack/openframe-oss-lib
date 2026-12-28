@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { ProductScreen } from '../components/product-demo';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import type { ProductScreenKey } from '../components/product-demo/screen-keys';
 import { AppWindowFrame } from '../components/ui/app-window-frame';
 import { PRODUCT_SCREEN_READABLE_WIDTH } from '../components/ui/product-screen-frame';
@@ -29,6 +30,11 @@ const meta = {
   component: HeroWindow,
   parameters: { layout: 'padded' },
   decorators: [
+    Story => (
+      <WithDemoCast>
+        <Story />
+      </WithDemoCast>
+    ),
     Story => (
       <div className="bg-ods-bg p-[var(--spacing-system-lf)]">
         <Story />

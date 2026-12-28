@@ -110,7 +110,26 @@ describe('UnifiedPagination', () => {
     replaceState.mockRestore();
   });
 
-  it('keeps buttons when the caller owns the URL', () => {
+  it('links pages for a caller that owns the URL and names its page param, and leaves the change to the caller', () => {
+    registerNavigation({
+      usePathname: () => '/stories',
+      useSearchParams: () => new URLSearchParams('urgency=now&p=3'),
+    });
+    const onPageChange = vi.fn();
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    render(
+      <UnifiedPagination currentPage={3} totalPages={5} onPageChange={onPageChange} syncUrl={false} pageParam="p" />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Page 1' }).getAttribute('href')).toBe('/stories?urgency=now');
+    expect(screen.getByRole('link', { name: 'Go to next page' }).getAttribute('href')).toBe('/stories?urgency=now&p=4');
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Page 4' }))).toBe(false);
+    expect(onPageChange).toHaveBeenCalledWith(4);
+    expect(replaceState).not.toHaveBeenCalled();
+    replaceState.mockRestore();
+  });
+
+  it('keeps buttons for a list whose page is not in the URL', () => {
     render(<UnifiedPagination currentPage={1} totalPages={5} onPageChange={() => {}} syncUrl={false} />);
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Page 2' })).toBeTruthy();

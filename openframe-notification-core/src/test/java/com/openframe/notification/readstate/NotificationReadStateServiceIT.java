@@ -67,6 +67,20 @@ class NotificationReadStateServiceIT extends BaseMongoIntegrationTest {
     }
 
     @Test
+    @DisplayName("Claimed deliveries count as unread only while the recipient can see a named customer")
+    void claimedRecipients_respectCustomerAccess() {
+        Notification notification = Notification.builder().id("notif-1").category(CAT_MINGO).build();
+        Set<String> customers = Set.of("customer-a", "customer-b");
+
+        Set<String> claimed = service.insertNewUnreadRecipients(notification, null, U, Set.of(ALICE), customers);
+
+        assertThat(claimed).containsExactly(ALICE);
+        assertThat(service.hasUnread(ALICE, U, Set.of("customer-a"))).isTrue();
+        assertThat(service.unreadCountsByCategory(ALICE, U, Set.of("customer-b"))).containsOnly(entry(CAT_MINGO, 1L));
+        assertThat(service.hasUnread(ALICE, U, Set.of("customer-c"))).isFalse();
+    }
+
+    @Test
     @DisplayName("Given an eager-created UNREAD row, when markRead is called, then hasUnread flips from true to false for the recipient")
     void unread_to_read_round_trip() {
         service.createForAudience("notif-1", CAT_TICKETS, "title", U, Set.of(ALICE));

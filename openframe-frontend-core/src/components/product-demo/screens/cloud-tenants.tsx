@@ -20,7 +20,7 @@ const getHref = () => '#';
  * grid would be cut past the card's edge, and a picture cannot scroll.
  */
 export default function CloudTenantsScreen({ compact = false }: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('cloud-tenants');
   const fixture = useMemo(() => buildCloudTenantsFixture(cast), [cast]);
   const table = (
     <TenantsTableView rows={fixture.rows} getHref={getHref} now={fixture.now} layout={compact ? 'cards' : 'grid'} />

@@ -16,7 +16,7 @@ const keepDraft = () => Promise.resolve(false);
  * picture has nowhere to go back to. The narrow rendering hides the chat.
  */
 export default function RemoteSessionScreen({ compact = false }: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('remote-session');
   const fixture = useMemo(() => buildRemoteSessionFixture(cast), [cast]);
   return (
     <div className="flex h-full flex-col bg-ods-bg">

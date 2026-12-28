@@ -24,7 +24,7 @@ import {
 import { cn } from '../../../utils/cn';
 import { resolveContentHref } from '../../../utils/content-href';
 import { countOf } from '../../../utils/count-of';
-import { pageCount, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
   SECURITY_STORY_URGENCY_PARAM,
@@ -57,7 +57,7 @@ const FILTER_MIN_STORIES = 2;
 const DEFAULT_ENDPOINT = '/api/stories';
 const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
 const SEARCH_PARAM_KEY = 'search';
-const PAGE_PARAM_KEY = 'page';
+const PAGE_PARAM_KEY = PAGE_PARAM;
 
 const NOTE_CLASS = 'min-w-0 text-ods-text-secondary text-h4';
 
@@ -123,12 +123,8 @@ export function SecurityStoriesView({
       if (value) params.set(key, value);
       else params.delete(key);
     });
-  // Page 1 is the list's own address (no `page`), as the pager's links spell it.
   const goToPage = (page: number) =>
-    writeParams(params => {
-      if (page <= 1) params.delete(PAGE_PARAM_KEY);
-      else params.set(PAGE_PARAM_KEY, String(page));
-    });
+    router.replace(pagedHref(pathname, searchParams, page, PAGE_PARAM_KEY), { scroll: false });
   const resetFilters = () =>
     writeParams(params => {
       for (const key of [PAGE_PARAM_KEY, SEARCH_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);
@@ -231,8 +227,9 @@ export function SecurityStoriesView({
             currentPage={currentPage}
             totalPages={stories.length > 0 ? totalPages : 0}
             onPageChange={goToPage}
-            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager writes no URL itself.
+            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager's controls link to it.
             syncUrl={false}
+            pageParam={PAGE_PARAM_KEY}
             reserveSpace
             className="flex w-full justify-center"
           />

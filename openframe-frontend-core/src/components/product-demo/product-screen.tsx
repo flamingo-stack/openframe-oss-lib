@@ -4,6 +4,7 @@ import { createElement, type ReactNode, useEffect, useState } from 'react';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope, LoadingWhen } from '../ui/loading-scope';
 import { ProductScreenFrame, type ProductScreenFrameProps } from '../ui/product-screen-frame';
+import { useProductDemoCasts } from './cast';
 import { PRODUCT_SCREEN_LOADERS } from './registry';
 import { PRODUCT_SCREEN_LABELS, type ProductScreenKey } from './screen-keys';
 import { PRODUCT_SCREEN_LOADING } from './screen-loading';
@@ -120,12 +121,14 @@ function ScreenLoading({ screen, compact }: { screen: ProductScreenKey; compact:
 /**
  * One product screen of the registry, in its frame. The screen's code is
  * downloaded when this mounts; until then the frame draws the screen in its
- * loading state. In a page's loading scope it stays in that state and fetches
- * nothing.
+ * loading state, and until the host has drawn who plays it
+ * (`ProductDemoCastProvider`). In a page's loading scope it stays in that state
+ * and fetches nothing.
  */
 export function ProductScreen({ screen, compact = false, ...frame }: ProductScreenProps) {
-  const loading = useLoadingScope();
-  useScreenCode(screen, !loading);
+  const inLoadingScope = useLoadingScope();
+  const loading = useProductDemoCasts() === null || inLoadingScope;
+  useScreenCode(screen, !inLoadingScope);
   const Screen = LOADED_SCREENS.get(screen);
   return (
     <ProductScreenShell screen={screen} compact={compact} {...frame}>

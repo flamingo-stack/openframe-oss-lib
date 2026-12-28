@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import DevicesScreen from '../components/product-demo/screens/devices';
 import { DevicesScreenView } from '../components/product-demo/screens/devices-view';
 import { ProductScreenFrame } from '../components/ui/product-screen-frame';
@@ -27,7 +28,13 @@ function frameWidth(width: number) {
 function Picture({ loading = false, compact = false }: { loading?: boolean; compact?: boolean }) {
   return (
     <ProductScreenFrame label="Devices" height={520} designWidth={1120} scaleFrom={480}>
-      {loading ? <DevicesScreenView compact={compact} loading /> : <DevicesScreen compact={compact} />}
+      {loading ? (
+        <DevicesScreenView compact={compact} loading />
+      ) : (
+        <WithDemoCast>
+          <DevicesScreen compact={compact} />
+        </WithDemoCast>
+      )}
     </ProductScreenFrame>
   );
 }
