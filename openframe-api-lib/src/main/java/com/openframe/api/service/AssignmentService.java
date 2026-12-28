@@ -63,12 +63,13 @@ public class AssignmentService {
             return counts;
         }
         Map<AssignmentTargetType, Long> visible = new EnumMap<>(AssignmentTargetType.class);
-        counts.forEach((targetType, count) -> {
-            long left = count - outsideTargetIds(itemId, targetType).size();
+        for (Map.Entry<AssignmentTargetType, Long> typeCount : counts.entrySet()) {
+            AssignmentTargetType targetType = typeCount.getKey();
+            long left = typeCount.getValue() - outsideTargetIds(itemId, targetType).size();
             if (left > 0) {
                 visible.put(targetType, left);
             }
-        });
+        }
         return visible;
     }
 

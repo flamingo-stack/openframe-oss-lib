@@ -102,12 +102,16 @@ public class NotificationReadStateService {
                                                     Collection<String> customers) {
         List<String> organizationIds = customers.isEmpty() ? null : customers.stream().sorted().toList();
         return recipientIds.stream()
-                .map(recipientId -> {
-                    NotificationReadState row = mapper.toUnreadRow(notification, entity, recipientType, recipientId);
-                    row.setOrganizationIds(organizationIds);
-                    return row;
-                })
+                .map(recipientId -> unreadRow(notification, entity, recipientType, recipientId, organizationIds))
                 .toList();
+    }
+
+    private NotificationReadState unreadRow(Notification notification, NotificationEntityRef entity,
+                                            RecipientType recipientType, String recipientId,
+                                            List<String> organizationIds) {
+        NotificationReadState row = mapper.toUnreadRow(notification, entity, recipientType, recipientId);
+        row.setOrganizationIds(organizationIds);
+        return row;
     }
 
     public boolean hasUnread(@NotBlank String recipientId, @NotNull RecipientType recipientType) {

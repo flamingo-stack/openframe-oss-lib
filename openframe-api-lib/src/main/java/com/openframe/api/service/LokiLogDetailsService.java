@@ -52,12 +52,14 @@ public class LokiLogDetailsService implements LogDetailsService {
      * with every customer.
      */
     private boolean inCallersCustomers(LogDetails details) {
-        Optional<Set<String>> restriction = CallerCustomers.restriction();
-        if (restriction.isEmpty()) {
-            return true;
-        }
+        return CallerCustomers.restriction()
+                .map(customers -> inCustomers(details, customers))
+                .orElse(true);
+    }
+
+    private boolean inCustomers(LogDetails details, Set<String> customers) {
         if (details.getOrganizationId() != null) {
-            return restriction.get().contains(details.getOrganizationId());
+            return customers.contains(details.getOrganizationId());
         }
         return details.getDeviceId() != null && machineRepository.findByMachineId(details.getDeviceId()).isPresent();
     }
