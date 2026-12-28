@@ -1,5 +1,6 @@
 use core::ffi::c_void;
 
+use anyhow::{anyhow, Result};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::JobObjects::{
@@ -34,6 +35,15 @@ impl JobHandle {
         }
     }
 
+    pub(super) fn empty() -> Result<Self> {
+        let job = Self::create().ok_or_else(|| anyhow!("failed to create a job object"))?;
+        Ok(JobHandle(Some(job)))
+    }
+
+    pub(super) fn raw(&self) -> HANDLE {
+        self.0.unwrap_or_default()
+    }
+
     pub(super) fn for_pid(pid: u32) -> Self {
         if pid == 0 {
             return JobHandle(None);
@@ -56,15 +66,18 @@ impl JobHandle {
     }
 
     pub(crate) fn for_handle(process: HANDLE) -> Self {
-        let Some(job) = Self::create() else {
-            return JobHandle(None);
+        let job = JobHandle(Self::create());
+        job.assign(process);
+        job
+    }
+
+    pub(super) fn assign(&self, process: HANDLE) {
+        let Some(job) = self.0 else {
+            return;
         };
-        unsafe {
-            if let Err(e) = AssignProcessToJobObject(job, process) {
-                tracing::warn!(error = %e, "AssignProcessToJobObject failed; process not in job (tree-kill degraded to single process)");
-            }
+        if let Err(e) = unsafe { AssignProcessToJobObject(job, process) } {
+            tracing::warn!(error = %e, "AssignProcessToJobObject failed; process not in job (tree-kill degraded to single process)");
         }
-        JobHandle(Some(job))
     }
 
     pub(crate) fn terminate(&self) {

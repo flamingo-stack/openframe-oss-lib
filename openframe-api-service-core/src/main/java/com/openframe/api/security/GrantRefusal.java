@@ -17,6 +17,9 @@ public enum GrantRefusal {
     /** Nobody changes their own role or customers. */
     SELF("You cannot change your own access"),
 
+    /** Nobody edits or deletes the role they hold. */
+    OWN_ROLE("You cannot change or delete your own role"),
+
     /** The Owner is never changed and never given. */
     OWNER("The Owner's access cannot be changed or given"),
 

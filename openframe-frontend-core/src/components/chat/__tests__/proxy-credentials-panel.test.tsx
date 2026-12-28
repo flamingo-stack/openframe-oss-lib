@@ -22,7 +22,7 @@ describe('ProxyCredentialsPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(applyProxyAuth('/api/docs/chat').headers).toEqual({
+    expect(applyProxyAuth('/api/chat').headers).toEqual({
       Authorization: 'Bearer fpk_openframe_abcdefghijklmnop',
       'Content-Type': 'application/json',
       'X-Chat-Act-As': 'jane@example.com',

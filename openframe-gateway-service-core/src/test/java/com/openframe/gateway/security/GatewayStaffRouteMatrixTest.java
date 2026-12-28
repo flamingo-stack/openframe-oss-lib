@@ -123,7 +123,7 @@ class GatewayStaffRouteMatrixTest {
     private static final String API = API_PREFIX + "/graphql";
     private static final String ROUTER = API_PREFIX + "/router/graphql";
     private static final String CHAT = CHAT_PREFIX + "/graphql";
-    private static final String CHAT_CONTENT = CHAT_PREFIX + "/content/api/docs/chat";
+    private static final String CHAT_CONTENT = CHAT_PREFIX + "/content/api/chat";
     private static final String CONTENT = CONTENT_PREFIX + "/api/tickets";
     private static final String TOOLS = TOOLS_PREFIX + "/fleetmdm-server/api/v1/fleet/hosts";
     private static final String TOOLS_AGENT = TOOLS_PREFIX + "/agent/fleetmdm-server/x";

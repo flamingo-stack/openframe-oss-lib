@@ -24,8 +24,8 @@ import type { ChatDialogCapabilities, UnifiedChatState } from '../../types/unifi
 import { useUnifiedChat } from '../use-unified-chat';
 
 const endpoints: ChatRuntime['endpoints'] = {
-  chatStreamUrl: '/api/docs/chat',
-  commandsUrl: '/api/docs/commands',
+  chatStreamUrl: '/api/chat',
+  commandsUrl: '/api/chat/commands',
   buildListUrl: () => null,
   attachmentUploadUrl: '/api/storage/generate-upload-url',
   attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -46,7 +46,7 @@ function wrapperFor(runtime: ChatRuntime, engine?: UnifiedChatState) {
 
 const plainRuntime: ChatRuntime = { endpoints, navigation: { mode: 'host' }, source: 'unifiedsrc' };
 const managedRuntime: ChatRuntime = {
-  endpoints: { ...endpoints, chatConversationsUrl: '/api/docs/chat/conversations' },
+  endpoints: { ...endpoints, chatConversationsUrl: '/api/chat/conversations' },
   navigation: { mode: 'host' },
   source: 'unifiedsrc',
 };

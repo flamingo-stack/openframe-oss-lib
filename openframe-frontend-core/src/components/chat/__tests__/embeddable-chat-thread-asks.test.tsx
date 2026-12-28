@@ -22,8 +22,8 @@ const { APPROVAL_STREAM, FIXTURE_PROPOSAL_ID } = WIRE ?? NO_CHAT_WIRE;
 const runtime: ChatRuntime = {
   source: 'hub',
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: (_type, ids) => `/api/cards?ids=${ids.join(',')}`,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -90,7 +90,7 @@ function answerChat() {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
-      if (String(url).includes('/api/docs/chat') && init?.method === 'POST') {
+      if (String(url).includes('/api/chat') && init?.method === 'POST') {
         posts.push(String(init.body));
         const body = posts.length === 1 ? streamOf(PROPOSAL) : heldStream();
         return Promise.resolve({ ok: true, status: 200, body } as unknown as Response);

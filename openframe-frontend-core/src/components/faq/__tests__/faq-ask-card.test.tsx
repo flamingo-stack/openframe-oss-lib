@@ -83,7 +83,7 @@ describe('FaqSection ask card', () => {
     renderFaq(RUNTIME, <FaqSection initialFaqs={FAQS} />);
 
     expect(screen.getByText('Still deciding?')).toBeInTheDocument();
-    expect(screen.getByText('Mingo answers from our docs and customer stories.')).toBeInTheDocument();
+    expect(screen.getByText('Mingo answers from our guides and customer stories.')).toBeInTheDocument();
     expect(await screen.findByText('How does pricing work?')).toBeInTheDocument();
   });
 

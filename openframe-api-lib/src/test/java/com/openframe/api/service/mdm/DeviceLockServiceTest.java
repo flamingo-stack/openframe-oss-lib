@@ -6,6 +6,7 @@ import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.device.DeviceDiskEncryption;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.DeviceStatus;
@@ -134,6 +135,20 @@ class DeviceLockServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
                 .isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
+    }
+
+    @Test
+    void lockWindowsDevice_bitLockerReportedOff_refusedWithoutCallingFleet() {
+        // setup
+        Machine machine = windowsMachine(DeviceStatus.MANAGED);
+        machine.setDiskEncryption(DeviceDiskEncryption.builder().recoveryKeyStored(true).bitLockerOn(false).build());
+        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.lockWindowsDevice(MACHINE_ID, USER_ID))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("BitLocker isn't protecting its system drive");
         verifyNoInteractions(deviceLockRecorder, fleetMdmClientProvider);
     }
 

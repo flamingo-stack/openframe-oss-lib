@@ -17,9 +17,12 @@ use windows::Win32::System::RemoteDesktop::{
     WTSQueryUserToken, WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW,
 };
 use windows::Win32::System::Threading::{
-    CreateProcessAsUserW, GetExitCodeProcess, ResumeThread, WaitForSingleObject, CREATE_NO_WINDOW,
-    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTF_USESHOWWINDOW,
-    STARTF_USESTDHANDLES, STARTUPINFOW,
+    CreateProcessAsUserW, DeleteProcThreadAttributeList, GetExitCodeProcess,
+    InitializeProcThreadAttributeList, ResumeThread, UpdateProcThreadAttribute,
+    WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
+    EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION,
+    PROC_THREAD_ATTRIBUTE_JOB_LIST, STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    STARTUPINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
@@ -142,45 +145,17 @@ fn run_as_blocking(
         make_inheritable(err_handle)?;
     }
 
-    let mut env_block = build_env_block(&token, &env_vars);
+    let env_block = build_env_block(&token, &env_vars);
 
-    let startup = STARTUPINFOW {
-        cb: core::mem::size_of::<STARTUPINFOW>() as u32,
-        dwFlags: STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW,
-        wShowWindow: SW_HIDE.0 as u16,
-        hStdInput: in_handle,
-        hStdOutput: out_handle,
-        hStdError: err_handle,
-        ..Default::default()
-    };
-
-    let mut wide: Vec<u16> = command_line
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    let mut process_info = PROCESS_INFORMATION::default();
-
-    let spawn = unsafe {
-        CreateProcessAsUserW(
-            token.0,
-            None,
-            PWSTR(wide.as_mut_ptr()),
-            None,
-            None,
-            TRUE,
-            CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
-            Some(env_block.as_mut_ptr() as *const core::ffi::c_void),
-            None,
-            &startup,
-            &mut process_info,
-        )
-    };
-    spawn.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
-
-    let job = JobHandle::for_handle(process_info.hProcess);
-    unsafe {
-        ResumeThread(process_info.hThread);
-    }
+    let job = JobHandle::empty()?;
+    let process_info = start_in_job(
+        &token,
+        &job,
+        &command_line,
+        &env_block,
+        [in_handle, out_handle, err_handle],
+        PROC_THREAD_ATTRIBUTE_JOB_LIST,
+    )?;
 
     let wait_ms = ((timeout_secs as u64).saturating_mul(1000)).min(u32::MAX as u64 - 1) as u32;
     let timed_out = unsafe { WaitForSingleObject(process_info.hProcess, wait_ms) == WAIT_TIMEOUT };
@@ -220,6 +195,85 @@ fn run_as_blocking(
         timed_out,
         agent_failure: None,
     }))
+}
+
+/// With `job_attribute` the process is in the job from its creation, so it cannot outlive a client that exits mid-launch.
+fn start_in_job(
+    token: &InteractiveToken,
+    job: &JobHandle,
+    command_line: &str,
+    env_block: &[u16],
+    [stdin, stdout, stderr]: [HANDLE; 3],
+    job_attribute: u32,
+) -> Result<PROCESS_INFORMATION> {
+    let mut wide: Vec<u16> = command_line
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let jobs = [job.raw()];
+    let mut process_info = PROCESS_INFORMATION::default();
+
+    unsafe {
+        let mut size = 0;
+        let _ = InitializeProcThreadAttributeList(Default::default(), 1, 0, &mut size);
+        let mut buffer = vec![0usize; size.div_ceil(core::mem::size_of::<usize>())];
+        let attributes = LPPROC_THREAD_ATTRIBUTE_LIST(buffer.as_mut_ptr().cast());
+        InitializeProcThreadAttributeList(attributes, 1, 0, &mut size)
+            .map_err(|e| anyhow!("InitializeProcThreadAttributeList failed: {e}"))?;
+
+        let in_job = UpdateProcThreadAttribute(
+            attributes,
+            0,
+            job_attribute as usize,
+            Some(jobs.as_ptr().cast()),
+            core::mem::size_of_val(&jobs),
+            None,
+            None,
+        );
+        // Windows before 10 / Server 2016 refuses the attribute; there the process joins the job after its creation, before it runs.
+        let (startup_size, start_flag) = match &in_job {
+            Ok(()) => (
+                core::mem::size_of::<STARTUPINFOEXW>(),
+                EXTENDED_STARTUPINFO_PRESENT,
+            ),
+            Err(e) => {
+                tracing::debug!(error = %e, "Cannot create the process inside its job, adding it before it runs");
+                (core::mem::size_of::<STARTUPINFOW>(), CREATE_SUSPENDED)
+            }
+        };
+        let startup = STARTUPINFOEXW {
+            StartupInfo: STARTUPINFOW {
+                cb: startup_size as u32,
+                dwFlags: STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW,
+                wShowWindow: SW_HIDE.0 as u16,
+                hStdInput: stdin,
+                hStdOutput: stdout,
+                hStdError: stderr,
+                ..Default::default()
+            },
+            lpAttributeList: attributes,
+        };
+        let started = CreateProcessAsUserW(
+            token.0,
+            None,
+            PWSTR(wide.as_mut_ptr()),
+            None,
+            None,
+            TRUE,
+            start_flag | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+            Some(env_block.as_ptr().cast()),
+            None,
+            core::ptr::from_ref(&startup).cast(),
+            &mut process_info,
+        );
+        DeleteProcThreadAttributeList(attributes);
+        started.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
+        if in_job.is_err() {
+            job.assign(process_info.hProcess);
+            ResumeThread(process_info.hThread);
+        }
+    }
+    Ok(process_info)
 }
 
 unsafe fn make_inheritable(handle: HANDLE) -> Result<()> {

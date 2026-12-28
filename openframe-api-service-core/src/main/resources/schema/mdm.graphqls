@@ -62,9 +62,9 @@ extend type Mutation {
     """BitLocker locks the system drive and the PC restarts to the BitLocker recovery screen, which
     shows the lock screen message of the PC's organization (organizationLockScreenMessage); it starts again only with
     the recovery key. Open apps close without asking and unsaved work is
-    lost; nothing is erased. Runs the next time the PC is online when it is offline. Needs BitLocker on the system
-    drive and its recovery key in OpenFrame. There is no unlock command: revealRecoveryKey gives the key to read to
-    the person at the PC. Only when LOCK is available in the device's mdm.actions."""
+    lost; nothing is erased. Runs the next time the PC is online when it is offline. Needs BitLocker to protect
+    the system drive and its recovery key in OpenFrame. There is no unlock command: revealRecoveryKey gives the key
+    to read to the person at the PC. Only when LOCK is available in the device's mdm.actions."""
     lockWindowsDevice(input: LockWindowsDeviceInput!): Machine!
 
     """Resets the PC to factory settings over MDM: every file, app and account is erased, the agent
@@ -233,7 +233,8 @@ type MdmDeviceActionAvailability {
 }
 
 enum MdmActionUnavailableReason {
-    """Lock and View recovery key need BitLocker on the system drive and its recovery key in OpenFrame."""
+    """OpenFrame holds no recovery key for the system drive or, for LOCK only, the PC last reported that BitLocker
+    doesn't protect it, e.g. while it is still encrypting."""
     NOT_ENCRYPTED
     """Commands can't reach a PC on the BitLocker recovery screen."""
     LOCKED
@@ -366,7 +367,7 @@ enum MdmDeviceAction {
 enum DiskEncryptionState {
     """BitLocker protects the system drive and its recovery key is in OpenFrame."""
     ENCRYPTED
-    """BitLocker is encrypting; the recovery key arrives when it finishes."""
+    """BitLocker is encrypting and doesn't protect the drive yet; the recovery key can already be in OpenFrame."""
     ENCRYPTING
     """Encryption finished on the PC; OpenFrame is checking it and storing the recovery key."""
     VERIFYING
