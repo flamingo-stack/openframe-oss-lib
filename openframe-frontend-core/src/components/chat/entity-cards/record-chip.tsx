@@ -1,14 +1,9 @@
 'use client';
 
-import { useChatRuntime, useRequiredChatRuntime } from '../../../contexts/chat-runtime-context';
+import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { InlineChip } from '../inline-chip';
-import { useMessageSourceOf } from '../message-citations';
-import { recordLinkTargetOf } from '../utils/card-destination';
-import { sourceRowInputOf } from '../utils/cited-sources';
-import { linkAddress, navLinkTarget } from '../utils/nav-anchor-props';
-import { isRelativeHref } from '../utils/new-tab-rel';
-import { recordChipMenu, useRecordDestination } from './dispatch';
-import { RecordChipBox } from './record-chip-box';
+import { HostRecordChip } from './host-record-chip';
+import { ResolvedRecordChip } from './resolved-record-chip';
 
 export interface RecordChipProps {
   type: string;
@@ -34,56 +29,10 @@ export function RecordChip(props: RecordChipProps) {
   const runtime = useChatRuntime();
   if (props.loading) return <InlineChip label="" loading />;
   if (!runtime) return <InlineChip label={props.label} />;
-  return props.href === undefined ? <ResolvedRecordChip {...props} /> : <HostRecordChip {...props} href={props.href} />;
-}
-
-/** The lib's chip: the record opens where its card opens (the card's row query, so a chip beside its card adds none). */
-function ResolvedRecordChip({ type, id, label }: RecordChipProps) {
-  const runtime = useRequiredChatRuntime();
-  // The message's own source part says where the record lives, as it does for its card: a row this platform cannot
-  // read leaves the chip its link.
-  const source = useMessageSourceOf(type, id);
-  const url = source ? (sourceRowInputOf(source).externalUrl ?? null) : null;
-  const { finalChatRef, hostRoute, isNewTab, path } = useRecordDestination({ type, id, title: label, url });
-  const href = finalChatRef.url ?? null;
-  return (
-    <RecordChipBox
-      record={finalChatRef}
-      label={label}
-      destination={recordLinkTargetOf({
-        url: href,
-        targetPlatform: finalChatRef.targetPlatform ?? null,
-        path,
-        hostRoute,
-        isNewTab,
-      })}
-      runtime={runtime}
-      menuOf={recordChipMenu}
-    />
-  );
-}
-
-/** A host's chip: the record opens on the host's own page for it. */
-function HostRecordChip({ type, id, label, href }: RecordChipProps & { href: string | null }) {
-  const runtime = useRequiredChatRuntime();
-  const target = href ? navLinkTarget(runtime, href, null, { hostRoute: isRelativeHref(href) }) : null;
-  const destination =
-    href && target
-      ? {
-          url: linkAddress(target, href),
-          targetPlatform: null,
-          path: null,
-          hostRoute: target.hostRoute,
-          isNewTab: target.isNewTab,
-        }
-      : null;
-  return (
-    <RecordChipBox
-      record={{ type, id, title: label, url: destination?.url ?? null }}
-      label={label}
-      destination={destination}
-      runtime={runtime}
-      menuOf={recordChipMenu}
-    />
+  const { type, id, label, href } = props;
+  return href === undefined ? (
+    <ResolvedRecordChip type={type} id={id} label={label} />
+  ) : (
+    <HostRecordChip type={type} id={id} label={label} href={href} />
   );
 }

@@ -93,6 +93,23 @@ describe.each(['host', 'embed'] as const)('a click in %s mode', mode => {
     const { result } = renderHook(() => useNavigateViaRuntime(), { wrapper: inRuntime(runtime()) });
     result.current({ href: TERMS, path: 'docs/terms.md' });
     expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ href: OWN, path: null }));
+    render(
+      <>
+        <NavLinkAnchorViaRuntime href={TERMS} path="docs/terms.md">
+          Theirs
+        </NavLinkAnchorViaRuntime>
+        <NavLinkAnchorViaRuntime href="/help/docs/setup.md" path="docs/setup.md" hostRoute>
+          Ours
+        </NavLinkAnchorViaRuntime>
+      </>,
+      { wrapper: inRuntime(runtime()) },
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Theirs' }));
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ href: OWN, path: null }));
+    fireEvent.click(screen.getByRole('link', { name: 'Ours' }));
+    expect(navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ href: '/help/docs/setup.md', path: 'docs/setup.md' }),
+    );
   });
 
   it("a click that asks for a new tab opens the host's own page there, on this site", () => {

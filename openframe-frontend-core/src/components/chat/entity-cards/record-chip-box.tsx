@@ -26,12 +26,7 @@ function RecordChipMenu({ menuGroups, label }: { menuGroups: ActionsMenuGroup[];
       triggerAriaLabel={ariaLabel}
       onCloseAutoFocus={event => event.preventDefault()}
       customTrigger={
-        <Button
-          variant="transparent"
-          type="button"
-          aria-label={ariaLabel}
-          className="!h-auto !min-h-0 !w-auto !min-w-0 !p-0 align-[-0.2em] text-ods-text-secondary hover:bg-transparent hover:text-ods-text-primary"
-        >
+        <Button variant="bare" size="wrap" type="button" aria-label={ariaLabel} className="align-[-0.2em]">
           <Ellipsis01Icon className="size-4" />
         </Button>
       }

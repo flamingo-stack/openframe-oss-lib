@@ -136,8 +136,8 @@ import { InvestorUpdateCard } from './investor-update-card';
 import { OnboardingGuideCard } from './onboarding-guide-card';
 import { defaultBuildProductReleaseCardProps } from './product-release-card-defaults';
 import { ProgramCard } from './program-card';
-import { RecordNavWrap } from './record-anchor';
 import { RecordChipBox } from './record-chip-box';
+import { RecordNavWrap } from './record-nav-wrap';
 import { RoadmapCard } from './roadmap-card';
 import { TaskTypeIcon } from './task-type-icon';
 

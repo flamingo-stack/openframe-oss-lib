@@ -117,7 +117,8 @@ export function useNavLinkViaRuntime({
       event: e,
       runtime,
       href: resolvedHref,
-      path,
+      // The host's own page in the address's place: `path` named the other one's document.
+      path: hostRoute && resolvedHref !== href ? null : path,
       targetPlatform,
       hostRoute,
       openIn,
