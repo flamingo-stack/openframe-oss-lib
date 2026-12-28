@@ -24,11 +24,13 @@ const ANSWER_READ_MS = 2000;
 const workMs = (text: string): number =>
   Math.min(STEP_MAX_MS, Math.max(STEP_MIN_MS, text.split(/\s+/).length * STEP_WORD_MS));
 
+const runIdOf = (conversationId: string): string => `${conversationId}-steps`;
+
 /** The step card with the step at `at` in `state`, the ones before it done and the ones after it to come. */
 function stepsPart({ id, run }: DemoConversationData, at: number, state: PlaybookStepState): ChatPlaybookStepsPart {
   return {
     type: 'data-playbook-steps',
-    id: `${id}-steps`,
+    id: runIdOf(id),
     data: {
       ref: '',
       title: run?.title ?? '',
@@ -45,22 +47,28 @@ export type DemoAnswer = 'approved' | 'rejected';
 /** The last word when a visitor says no. */
 const REJECTED_TEXT = 'OK, I did not change anything.';
 
-/** The approval card: it waits (`answer` null), then says who said yes, or that it was refused. */
+/** The approval card, in the step that asks: it waits (`answer` null), then says who said yes, or that it was refused. */
 function approvalPart(
   id: string,
   { question, approvedBy }: NonNullable<DemoConversationData['approval']>,
+  step: number,
   answer: DemoAnswer | null,
 ): ChatToolPart {
-  const base = { type: 'dynamic-tool', toolName: id, toolCallId: `${id}-approval`, title: '', input: {} } as const;
+  const base = {
+    type: 'dynamic-tool',
+    toolName: id,
+    toolCallId: `${id}-approval`,
+    title: '',
+    input: {},
+    toolMetadata: {
+      playbookStep: { runId: runIdOf(id), step },
+      ...(answer === 'approved' && approvedBy ? { resolvedByName: approvedBy } : {}),
+    },
+  } as const;
   const approval = { id: `${id}-approval`, requestReason: question };
   if (answer === null) return { ...base, state: 'approval-requested', approval };
   if (answer === 'rejected') return { ...base, state: 'output-denied', approval: { ...approval, approved: false } };
-  return {
-    ...base,
-    ...(approvedBy ? { toolMetadata: { resolvedByName: approvedBy } } : {}),
-    state: 'approval-responded',
-    approval: { ...approval, approved: true },
-  };
+  return { ...base, state: 'approval-responded', approval: { ...approval, approved: true } };
 }
 
 const say = (text: string): ChatPart => ({ type: 'text', text });
@@ -78,7 +86,7 @@ function answerParts(conversation: DemoConversationData, answer: DemoAnswer): Ch
     if (at === asksAt && approval) {
       parts.push(stepsPart(conversation, at, 'waiting'));
       if (findings) parts.push(say(findings));
-      parts.push(approvalPart(id, approval, null), approvalPart(id, approval, answer));
+      parts.push(approvalPart(id, approval, at, null), approvalPart(id, approval, at, answer));
       // The step moves with the yes, then the agent says so.
       if (approval.approved && answer === 'approved')
         parts.push(stepsPart(conversation, at, at < endsAt ? 'doing' : 'todo'), say(approval.approved));

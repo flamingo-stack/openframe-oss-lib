@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatPart } from '../../../chat-protocol/chat-message';
 import type { DemoConversationData } from '../../../types/demo-conversation';
@@ -118,6 +118,15 @@ describe('DemoConversation', () => {
       addListener: () => undefined,
       removeListener: () => undefined,
     }));
+    // The thread watches whether the step at work is in sight; here it always is.
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    vi.stubGlobal('CSS', { escape: (value: string) => value });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -139,7 +148,10 @@ describe('DemoConversation', () => {
     expect(screen.getByText('Find every server')).toBeInTheDocument();
     expect(screen.queryByText('Update 2 servers?')).not.toBeInTheDocument();
     play(2000);
-    expect(screen.getByText('Update 2 servers?')).toBeInTheDocument();
+    // Asked inside the step that needs the yes, as the product asks.
+    const step = screen.getByRole('listitem', { current: 'step' });
+    expect(within(step).getByText('Update them')).toBeInTheDocument();
+    expect(within(step).getByText('Update 2 servers?')).toBeInTheDocument();
     play(12_000);
     expect(screen.getByText('Both are updated.')).toBeInTheDocument();
   });
