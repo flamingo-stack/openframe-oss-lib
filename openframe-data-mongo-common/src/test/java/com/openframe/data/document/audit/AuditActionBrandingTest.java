@@ -22,7 +22,7 @@ class AuditActionBrandingTest {
     }
 
     @Test
-    void labelOf_brandingUpdate_brandingChanged() {
+    void labelOf_brandingUpdate_brandingNameChanged() {
         // setup
         String name = "branding.update";
 
@@ -30,16 +30,16 @@ class AuditActionBrandingTest {
         String label = AuditAction.labelOf(name);
 
         // verifications
-        assertThat(label).isEqualTo("Branding changed");
+        assertThat(label).isEqualTo("Branding name changed");
     }
 
     @Test
-    void namesHiddenFromTenant_brandingUpdate_notHidden() {
+    void actionsHiddenFromTenant_brandingUpdate_notHidden() {
         // setup
         String name = AuditAction.BRANDING_UPDATE.getName();
 
         // execution
-        boolean hidden = AuditAction.NAMES_HIDDEN_FROM_TENANT.contains(name);
+        boolean hidden = AuditAction.ACTIONS_HIDDEN_FROM_TENANT.contains(name);
 
         // verifications
         assertThat(hidden).isFalse();

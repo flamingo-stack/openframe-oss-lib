@@ -20,6 +20,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import static org.springframework.util.StringUtils.hasText;
+
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public abstract class GraphQLAuditEventMapper {
 
@@ -32,11 +34,12 @@ public abstract class GraphQLAuditEventMapper {
     @Mapping(target = "targetIds", source = "filter.targetIds", qualifiedByName = "idsOfAnyType")
     @Mapping(target = "organizationIds", source = "filter.organizationIds", qualifiedByName = "organizationIds")
     @Mapping(target = "deviceIds", source = "filter.deviceIds", qualifiedByName = "deviceIds")
-    @Mapping(target = "parentEventId", source = "filter.parentEventId", qualifiedByName = "eventId")
-    @Mapping(target = "rootEventId", source = "filter.rootEventId", qualifiedByName = "eventId")
+    @Mapping(target = "parentEventIds", source = "filter.parentEventId", qualifiedByName = "eventIds")
+    @Mapping(target = "rootEventIds", source = "filter.rootEventId", qualifiedByName = "eventIds")
     @Mapping(target = "remoteSessionIds", source = "filter.remoteSessionIds", qualifiedByName = "idsOfAnyType")
     @Mapping(target = "search", source = "search")
-    @Mapping(target = "withoutMingoChatTitles", ignore = true)
+    @Mapping(target = "excludedTargetId", ignore = true)
+    @Mapping(target = "withoutMessagesToAssistant", ignore = true)
     public abstract AuditEventFilterCriteria toFilterCriteria(AuditEventFilterInput filter, String search);
 
     public GenericConnection<GenericEdge<AuditEventSummary>> toConnection(GenericQueryResult<AuditEventSummary> result) {
@@ -56,6 +59,11 @@ public abstract class GraphQLAuditEventMapper {
     @Named("eventId")
     public String toEventId(String id) {
         return relayIdCodec.decodeOneOf(id, EVENT_NODE_TYPES);
+    }
+
+    @Named("eventIds")
+    protected List<String> toEventIds(String id) {
+        return hasText(id) ? List.of(toEventId(id)) : null;
     }
 
     @Named("organizationIds")

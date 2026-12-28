@@ -225,7 +225,7 @@ public class PinotQueryBuilder {
 
     public PinotQueryBuilder whereNotIn(String field, List<String> values) {
         validateFieldName(field);
-        return where(isNotIn(field, values));
+        return where(field + SQL_NOT_IN + listOf(values));
     }
 
     public PinotQueryBuilder whereNull(String field) {
@@ -280,21 +280,31 @@ public class PinotQueryBuilder {
         return IN_CONDITION.formatted(field, listOf(values));
     }
 
-    public static String isNotIn(String field, List<String> values) {
-        return field + SQL_NOT_IN + listOf(values);
-    }
-
     public static String isNull(String field) {
         return field + SQL_IS_NULL;
     }
 
     public static List<String> haveWordsStartingWith(List<String> fields, String text) {
-        List<String> words = wordsOf(text);
-        if (words.isEmpty()) {
-            return List.of();
-        }
-        String match = words.stream().map(word -> word + "*").collect(Collectors.joining(SQL_AND));
-        return fields.stream().map(field -> WORDS_CONDITION.formatted(field, match)).toList();
+        String wordsQuery = wordsOf(text).stream().map(word -> word + "*").collect(Collectors.joining(SQL_AND));
+        return matchWords(fields, wordsQuery);
+    }
+
+    public static List<String> haveWholeWords(List<String> fields, String text) {
+        String wordsQuery = String.join(SQL_AND, wordsOf(text));
+        return matchWords(fields, wordsQuery);
+    }
+
+    public static List<String> containAnyId(List<String> fields, List<String> ids) {
+        String wordsQuery = ids.stream()
+                .map(id -> "\"" + String.join(" ", wordsOf(id)) + "\"")
+                .collect(Collectors.joining(SQL_OR));
+        return matchWords(fields, wordsQuery);
+    }
+
+    private static List<String> matchWords(List<String> fields, String wordsQuery) {
+        return wordsQuery.isEmpty()
+                ? List.of()
+                : fields.stream().map(field -> WORDS_CONDITION.formatted(field, wordsQuery)).toList();
     }
 
     static List<String> wordsOf(String text) {

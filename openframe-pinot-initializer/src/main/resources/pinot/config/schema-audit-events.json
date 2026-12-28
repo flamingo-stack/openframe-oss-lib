@@ -38,7 +38,10 @@
     { "name": "actorEmailWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
     { "name": "onBehalfOfNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
     { "name": "approverNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
-    { "name": "targetNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 }
+    { "name": "targetNameWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "reasonWords", "dataType": "STRING", "singleValueField": true, "maxLength": 2048 },
+    { "name": "detailsWords", "dataType": "STRING", "singleValueField": true, "maxLength": 1048576 },
+    { "name": "changesWords", "dataType": "STRING", "singleValueField": true, "maxLength": 1048576 }
   ],
   "dateTimeFieldSpecs": [
     {

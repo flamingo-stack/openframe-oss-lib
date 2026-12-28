@@ -2,10 +2,21 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.mapper.AuditEventViewMapper;
+import com.openframe.data.document.user.User;
+import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.model.AuditEventSearch;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.user.UserListFilter;
+import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,10 +24,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,10 +41,33 @@ class AuditEventQueryFilterFactoryTest {
     private static final Instant THREE_MONTHS_AGO = Instant.parse("2026-08-31T10:00:00Z");
 
     @Mock private MachineRepository machineRepository;
+    @Mock private UserRepository userRepository;
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditEventViewMapper mapper;
     @Mock private AuditClock clock;
     @InjectMocks private AuditEventQueryFilterFactory factory;
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void create_callerLimitedToACustomer_asksOnlyForThatCustomersEvents() {
+        // setup
+        signInLimitedToOneCustomer();
+        AuditEventFilterCriteria children = AuditEventFilterCriteria.builder().parentEventIds(List.of("event-1")).build();
+        AuditEventQueryFilter ofEveryCustomer =
+                AuditEventQueryFilter.builder().tenantId("tenant-1").parentEventIds(List.of("event-1")).build();
+        when(mapper.toQueryFilter(children, "tenant-1", THREE_MONTHS_AGO, null)).thenReturn(ofEveryCustomer);
+
+        // execution
+        AuditEventQueryFilter filter = create(children);
+
+        // verifications
+        AuditEventQueryFilter ofThatCustomer = ofEveryCustomer.toBuilder().organizationIds(List.of("org-b")).build();
+        assertThat(filter).isEqualTo(ofThatCustomer);
+    }
 
     @ParameterizedTest
     @CsvSource({
@@ -65,29 +102,36 @@ class AuditEventQueryFilterFactoryTest {
     }
 
     @Test
-    void create_searchWithoutMingoChatTitles_passesItOn() {
-        // setup
-        AuditEventFilterCriteria criteria =
-                AuditEventFilterCriteria.builder().search("simon").withoutMingoChatTitles(true).build();
+    void create_searchByAFullName_findsOnlyTheUserWithExactlyThisName() {
+        User anna = User.builder().id("user-1").firstName("Anna").lastName("Smith").build();
+        User joanna = User.builder().id("user-2").firstName("Joanna").lastName("Smith").build();
+        User withoutName = User.builder().id("user-3").email("anna.smith@example.com").build();
+        UserListFilter byWords = new UserListFilter(null, null, null, "anna smith");
+        when(userRepository.findUsersPage(byWords, null, false, 100)).thenReturn(List.of(anna, joanna, withoutName));
+        AuditEventFilterCriteria criteria = AuditEventFilterCriteria.builder().search("anna smith").build();
         AuditEventSearch search =
-                AuditEventSearch.builder().text("simon").deviceIds(List.of()).withoutMingoChatTitles(true).build();
-        when(machineRepository.findMachineIdsByName("tenant-1", "simon")).thenReturn(List.of());
+                AuditEventSearch.builder().text("anna smith").deviceIds(List.of()).userIds(List.of("user-1")).build();
 
-        // execution
         create(criteria);
 
-        // verifications
         verify(mapper).toQueryFilter(criteria, "tenant-1", THREE_MONTHS_AGO, search);
     }
 
     private AuditEventSearch searchMatchingNames(String text) {
         when(machineRepository.findMachineIdsByName("tenant-1", text)).thenReturn(List.of("device-1"));
-        return AuditEventSearch.builder().text(text).deviceIds(List.of("device-1")).build();
+        return AuditEventSearch.builder().text(text).deviceIds(List.of("device-1")).userIds(List.of()).build();
     }
 
-    private void create(AuditEventFilterCriteria criteria) {
+    private AuditEventQueryFilter create(AuditEventFilterCriteria criteria) {
         when(clock.now()).thenReturn(NOW);
         when(tenantIdProvider.getTenantId()).thenReturn("tenant-1");
-        factory.create(criteria);
+        return factory.create(criteria);
+    }
+
+    private static void signInLimitedToOneCustomer() {
+        AuthPrincipal principal = AuthPrincipal.builder().id("user-1").roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.READ_ONLY.getId(),
+                BuiltInRole.READ_ONLY.getTemplateLevels(), CustomerScope.of(Set.of("org-b")));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
     }
 }

@@ -19,24 +19,25 @@ public class AuditEventFilterCriteria {
     List<AuditOutcome> outcomes;
     List<String> targetTypes;
     List<String> targetIds;
+    /**
+     * Holds the id of the chat the technician is in right now, so that when they ask the AI assistant to search for
+     * "Zoom", the AI assistant doesn't find events of that same chat.
+     */
+    String excludedTargetId;
     List<String> organizationIds;
     boolean withoutOrganization;
     List<String> deviceIds;
     String correlationId;
-    String parentEventId;
-    String rootEventId;
+    List<String> parentEventIds;
+    List<String> rootEventIds;
     List<String> remoteSessionIds;
     boolean topLevelOnly;
     String search;
     /**
-     * When true, {@link #search} leaves out what technicians wrote to Mingo in chats that only have the searched
-     * name in their title.
-     * <p>
-     * Every message of a chat is an audit event that carries the chat's title. After a few chats titled
-     * "Simon Achebe Sign-In", a search for Simon returns mostly those messages and not what Simon did.
-     * <p>
-     * Still found: messages Simon wrote himself, messages of end users to Fae, and other actions on a chat, such as
-     * archiving it.
+     * When a technician asks "What happened with Zoom?", the AI assistant finds what was done with Zoom, for example
+     * that it was installed on a PC. Without this field, it would also find what technicians asked the AI assistant
+     * about Zoom in any chat. These questions are still found by the technician's name. The field is false when the
+     * technician asks about the chats themselves, for example "Which chats were about Zoom?".
      */
-    boolean withoutMingoChatTitles;
+    boolean withoutMessagesToAssistant;
 }
