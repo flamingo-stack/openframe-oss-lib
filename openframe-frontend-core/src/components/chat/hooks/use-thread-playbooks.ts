@@ -18,7 +18,8 @@ export interface ThreadPlaybooks {
  *  "doing" is not being done. */
 function livenessOf(messages: readonly ChatMessage[], found: ThreadPlan, busy: boolean): PlaybookRunLiveness {
   const { current, stopped } = standingOf(messages, found);
-  if (busy && current) return 'running';
+  const running = busy && current;
+  if (running) return 'running';
   return stopped ? 'stopped' : 'ended';
 }
 

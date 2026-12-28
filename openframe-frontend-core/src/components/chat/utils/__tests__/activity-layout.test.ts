@@ -38,6 +38,13 @@ const call = (id: string, over: Partial<ChatPart> & { step?: number } = {}): Cha
 const failed = { state: 'output-error', errorText: 'no', output: undefined } as unknown as Partial<ChatPart>;
 
 describe('where a message draws its work', () => {
+  it('keeps a call on its own row when the wire sends a null step', () => {
+    const unassigned = Object.assign(call('unassigned'), { toolMetadata: { playbookStep: null } });
+    const layout = activityLayoutOf([plan, unassigned], false);
+    expect(layout.steps.size).toBe(0);
+    expect(layout.placed.size).toBe(0);
+  });
+
   it('puts a call, and the thought that led to it, under its step; text stays where it is', () => {
     const parts = [plan, thought, call('a', { step: 0 }), text('Found it.'), call('b', { step: 1 }), thought];
     const { steps, placed } = activityLayoutOf(parts, true);

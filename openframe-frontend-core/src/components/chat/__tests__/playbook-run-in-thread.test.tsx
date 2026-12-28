@@ -66,6 +66,19 @@ const show = (messages: ChatMessage[], props: object = {}) =>
 const steps = () => screen.getAllByRole('listitem');
 
 describe('a playbook run in the thread', () => {
+  it('keeps command arguments out of the client view when several calls finish together', () => {
+    const calls = ['a', 'b', 'c'].map(id =>
+      call(id, 0, {
+        title: undefined,
+        input: { command: 'private-command-body' },
+        toolMetadata: { toolExplanation: 'Checking the device' },
+      }),
+    );
+    show([message('m1', calls)], { approvalVariant: 'client', assistantType: 'fae' });
+    expect(screen.queryByText(/private-command-body/)).toBeNull();
+    expect(screen.getAllByText('Checking the device')).toHaveLength(3);
+  });
+
   it('shows each command under its step: the step at work is open, a finished one folds and still says what failed', () => {
     const failed = { state: 'output-error', errorText: 'no', output: undefined };
     show([message('m1', [plan('done', 'doing', 'todo'), call('df', 0, failed), call('rm', 1)])], { isTyping: true });

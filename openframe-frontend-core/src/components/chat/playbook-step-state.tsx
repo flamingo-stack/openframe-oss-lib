@@ -53,7 +53,9 @@ export function drawnStateOf(
   liveness: PlaybookRunLiveness,
   awaitsApproval: boolean,
 ): DrawnState {
-  if (awaitsApproval && !isBehind(step)) return 'approval';
-  if (step.state !== 'doing' || liveness === 'running') return step.state;
+  const pendingApproval = awaitsApproval && !isBehind(step);
+  if (pendingApproval) return 'approval';
+  const keepReportedState = step.state !== 'doing' || liveness === 'running';
+  if (keepReportedState) return step.state;
   return liveness === 'stopped' ? 'stopped' : 'unfinished';
 }

@@ -42,7 +42,8 @@ export function PlaybookPinnedStep({
   useEffect(() => {
     // Read again when the run moves on (each step is another element) and when a step begins: until then the thread marks none.
     const target = atWork && number > 0 ? stepElement(scrollRef.current, plan.id) : null;
-    if (!target || !scrollRef.current) return undefined;
+    const missingScrollTarget = !target || !scrollRef.current;
+    if (missingScrollTarget) return undefined;
     const observer = new IntersectionObserver(([entry]) => setOutOfSight(!entry.isIntersecting), {
       root: scrollRef.current,
     });
@@ -53,7 +54,8 @@ export function PlaybookPinnedStep({
     };
   }, [plan.id, number, atWork, scrollRef]);
 
-  if (!step || !outOfSight) return null;
+  const hidePinnedStep = !step || !outOfSight;
+  if (hidePinnedStep) return null;
   const state = drawnStateOf(step, 'running', awaitsApproval);
   const words = STEP_WORDS[state];
   return (

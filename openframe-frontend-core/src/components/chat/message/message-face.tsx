@@ -21,14 +21,16 @@ export function MessageFace({
   assistantIcon,
   assistantType,
 }: MessageFaceProps): ReactNode {
-  if (!isHuman && !avatar && assistantIcon) {
+  const showAssistantIcon = !isHuman && !avatar && assistantIcon;
+  if (showAssistantIcon) {
     return (
       <span title={displayName} className={cn('flex items-center justify-center', FACE_BOX)}>
         {assistantIcon}
       </span>
     );
   }
-  if (!isHuman && !avatar && assistantType) {
+  const showAgentMark = !isHuman && !avatar && assistantType;
+  if (showAgentMark) {
     return (
       <span role="img" aria-label={displayName} title={displayName} className={cn('inline-flex', FACE_BOX)}>
         <AgentMark agent={assistantType} className="h-full w-full rounded-full" />

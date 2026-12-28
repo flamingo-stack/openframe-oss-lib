@@ -14,7 +14,7 @@ import {
 export function groupAskRuns(parts: readonly ChatPart[]): Map<number, ChatAskPart['data'][]> {
   const runs = new Map<number, ChatAskPart['data'][]>();
   let headIndex = -1;
-  parts.forEach((part, index) => {
+  function addQuestion(part: ChatPart, index: number): void {
     if (part.type !== 'data-ask') {
       headIndex = -1;
       return;
@@ -25,7 +25,8 @@ export function groupAskRuns(parts: readonly ChatPart[]): Map<number, ChatAskPar
       return;
     }
     runs.get(headIndex)?.push(part.data);
-  });
+  }
+  parts.forEach(addQuestion);
   return runs;
 }
 
@@ -36,7 +37,7 @@ export function groupAskRuns(parts: readonly ChatPart[]): Map<number, ChatAskPar
 export function groupBatches(parts: readonly ChatPart[]): Map<number, ChatToolPart[]> {
   const heads = new Map<string, number>();
   const batches = new Map<number, ChatToolPart[]>();
-  parts.forEach((part, index) => {
+  function addBatchMember(part: ChatPart, index: number): void {
     if (!isToolPart(part)) return;
     const batchId = approvalBatchIdOf(part);
     if (batchId === undefined) return;
@@ -47,6 +48,7 @@ export function groupBatches(parts: readonly ChatPart[]): Map<number, ChatToolPa
     } else {
       batches.get(head)?.push(part);
     }
-  });
+  }
+  parts.forEach(addBatchMember);
   return batches;
 }

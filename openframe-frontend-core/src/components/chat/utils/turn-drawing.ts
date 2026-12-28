@@ -51,9 +51,12 @@ export function holdsOnlyCardsOfAnotherTier(
  * last is done. A tool that has answered: its row is done, and what follows it has not come yet.
  */
 function leavesTurnUnsaid(part: ChatPart | undefined): boolean {
-  if (part && isPlaybookPlan(part)) return !part.data.steps.some(isActiveStep);
-  if (!part || !isToolPart(part)) return false;
-  if (part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied') return true;
+  if (!part) return false;
+  if (isPlaybookPlan(part)) return !part.data.steps.some(isActiveStep);
+  if (!isToolPart(part)) return false;
+  const callEnded =
+    part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied';
+  if (callEnded) return true;
   return part.state === 'approval-responded' && part.approval.approved && approvalBatchIdOf(part) === undefined;
 }
 
@@ -100,7 +103,9 @@ export function turnNeedsLoader(
 ): boolean {
   const writing: ChatMessage | undefined = messages[writingIndex];
   const last = writing?.parts[writing.parts.length - 1];
-  if (isPausedOnApproval(last) || holdsAnswerInFlight(messages)) return false;
-  if (writing?.role !== 'assistant' || hasDrawnNothing(writing, variant)) return true;
+  const waitingOnApproval = isPausedOnApproval(last) || holdsAnswerInFlight(messages);
+  if (waitingOnApproval) return false;
+  const noVisibleAnswer = writing?.role !== 'assistant' || hasDrawnNothing(writing, variant);
+  if (noVisibleAnswer) return true;
   return leavesTurnUnsaid(last) || (variant === 'client' && last?.type === 'reasoning');
 }

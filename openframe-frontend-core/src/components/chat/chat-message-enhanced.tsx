@@ -93,7 +93,8 @@ const ChatMessageEnhanced = forwardRef<HTMLDivElement, ChatMessageEnhancedProps>
   // A system line (e.g. a technician joining) draws as an in-thread receipt card rather than as an author row with no
   // body.
   const systemText = author.systemLine || name;
-  if (isSystem && systemText) {
+  const showSystemEvent = isSystem && systemText;
+  if (showSystemEvent) {
     return (
       <div className={cn('relative', CHAT_MESSAGE_ROW_PADDING_CLASS, className)} {...row}>
         <SystemEventMessage text={systemText} timestamp={timestamp} />

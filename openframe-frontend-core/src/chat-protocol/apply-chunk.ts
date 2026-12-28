@@ -370,6 +370,26 @@ function isRejected(part: ChatToolPart): boolean {
   return approvalOf(part)?.approved === false;
 }
 
+/** Rejoin a stored result with the call that asked for approval on an earlier page. */
+export function joinToolCall(earlier: ChatToolPart, later: ChatToolPart): ChatToolPart {
+  if (isFinal(earlier)) return earlier;
+  const denied = isRejected(earlier) || later.state === 'output-denied';
+  if (denied) return deniedPartOf(earlier);
+  const toolMetadata = {
+    ...earlier.toolMetadata,
+    ...later.toolMetadata,
+    playbookStep: earlier.toolMetadata?.playbookStep ?? later.toolMetadata?.playbookStep,
+    startedAt: earlier.toolMetadata?.startedAt ?? later.toolMetadata?.startedAt,
+  };
+  const hasResult = later.state === 'output-available' || later.state === 'output-error';
+  if (hasResult) {
+    return { ...later, ...baseOf(earlier), input: earlier.input, toolMetadata, ...grantedApprovalOf(earlier) };
+  }
+  const keepEarlierState = later.state === 'input-available' || earlier.state === 'approval-responded';
+  if (keepEarlierState) return { ...earlier, toolMetadata };
+  return { ...later, input: earlier.input, toolMetadata };
+}
+
 function applyToolInput(parts: ChatPart[], chunk: Extract<UiChunk, { type: 'tool-input-available' }>): ChatPart[] {
   const index = parts.findIndex(part => isToolPart(part) && part.toolCallId === chunk.toolCallId);
   const title = chunk.title !== undefined ? { title: chunk.title } : {};

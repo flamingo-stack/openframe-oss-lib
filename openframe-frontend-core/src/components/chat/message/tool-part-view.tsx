@@ -32,10 +32,11 @@ export function ToolPartView({ part, index, view }: PartViewProps<'dynamic-tool'
   const { actions, assistantType, approvalVariant } = view;
   const batched = approvalBatchIdOf(part) !== undefined;
   const approvalRows = batched ? view.batches.get(index) : approvalStatusOf(part) ? [part] : undefined;
-  if (batched && !approvalRows) return null;
+  const drawnInBatch = batched && !approvalRows;
+  if (drawnInBatch) return null;
   if (!approvalRows) {
-    if (failedBeforeRunning(part) && part.state === 'output-error')
-      return <ErrorMessageDisplay title={part.errorText} />;
+    const showInputError = failedBeforeRunning(part) && part.state === 'output-error';
+    if (showInputError) return <ErrorMessageDisplay title={part.errorText} />;
     return (
       <ToolExecutionDisplay
         message={toolExecutionDataOf(part)}

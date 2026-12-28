@@ -20,13 +20,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return isRecord(value) && !Array.isArray(value);
 }
 
+function mergeField(current: unknown, value: unknown): unknown {
+  return isPlainObject(current) && isPlainObject(value) ? mergeDeep(current, value) : value;
+}
+
 /** Objects merge field by field (the SDK's rule for message metadata); anything else replaces. */
 export function mergeDeep(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(over)) {
-    if (value === undefined) continue;
-    const current = merged[key];
-    merged[key] = isPlainObject(current) && isPlainObject(value) ? mergeDeep(current, value) : value;
+    if (value !== undefined) merged[key] = mergeField(merged[key], value);
   }
   return merged;
 }

@@ -449,6 +449,7 @@ export interface ChatMessageMetadata {
   // Memory only.
   /** How the turn ended, when the stream said (`finish`). `interrupted` draws the notice `incomplete` draws. */
   finishReason?: ChatFinishReason;
+  interruptedApproval?: 'unknown' | 'ran';
   hidden?: boolean;
   progress?: ChatProgressRow[];
   author?: ChatMessageAuthor;
@@ -826,8 +827,10 @@ const STORED_PART_READERS: { [T in StoredPartType]: StoredPartReader<T> } = {
   },
   'data-playbook-steps': raw => {
     const data = parsePlaybookSteps(raw.data);
-    if (!data || typeof raw.id !== 'string') return null;
-    return { type: 'data-playbook-steps', id: playbookPlanId(raw.id, data), data };
+    const id = raw.id;
+    const invalidPlan = !data || typeof id !== 'string';
+    if (invalidPlan) return null;
+    return { type: 'data-playbook-steps', id: playbookPlanId(id, data), data };
   },
 };
 

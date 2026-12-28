@@ -53,11 +53,13 @@ function progressOf(
   awaitsApproval: ((step: number) => boolean) | undefined,
 ): string {
   const place = `step ${currentStepNumber(steps)} of ${steps.length}`;
-  if (steps.some(step => step.state === 'stopped') || (liveness === 'stopped' && !steps.every(isBehind)))
-    return `Stopped at ${place}`;
+  const stoppedBeforeCompletion =
+    steps.some(step => step.state === 'stopped') || (liveness === 'stopped' && !steps.every(isBehind));
+  if (stoppedBeforeCompletion) return `Stopped at ${place}`;
   if (!steps.every(isBehind)) {
     const waits = steps.some((step, index) => step.state === 'waiting' || awaitsApproval?.(index));
-    if (liveness !== 'ended' || waits) return `Step${place.slice('step'.length)}`;
+    const showCurrentStep = liveness !== 'ended' || waits;
+    if (showCurrentStep) return `Step${place.slice('step'.length)}`;
     const failedAt = steps.map(step => step.state).lastIndexOf('failed');
     return failedAt === -1 ? `Ended at ${place}` : `Failed at step ${failedAt + 1} of ${steps.length}`;
   }

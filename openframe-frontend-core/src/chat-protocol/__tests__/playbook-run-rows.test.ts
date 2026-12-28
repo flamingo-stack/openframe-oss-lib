@@ -24,7 +24,7 @@ async function chunksOf(event: Record<string, unknown>): Promise<UiChunk[]> {
   if (body) for await (const chunk of readUiChunks(body)) read.push(chunk);
   return read.filter(({ type }) => type === event.type);
 }
-const call = (id: string): UiChunk => ({
+const call = (id: string): Extract<UiChunk, { type: 'tool-input-available' }> => ({
   type: 'tool-input-available',
   toolCallId: id,
   toolName: 'runCommand',
@@ -219,6 +219,35 @@ describe('a playbook run over several messages', () => {
   describe('when a page of history ends inside a step', () => {
     const later = (...turns: UiChunk[][]) => thread(...turns).map(message => ({ ...message, id: `n-${message.id}` }));
     const earlier = () => thread([steps('doing', 'todo'), call('a')]);
+
+    it('joins a pending approval to its result across a page boundary without replaying the call', () => {
+      const first = thread([
+        steps('doing', 'todo'),
+        call('a'),
+        { type: 'tool-approval-request', toolCallId: 'a', approvalId: 'gate' },
+      ]);
+      const last = later([
+        { ...call('a'), input: {} },
+        { type: 'tool-output-available', toolCallId: 'a', output: 'finished' },
+        steps('done', 'doing'),
+      ]);
+      const joined = withEarlierPage(first, last, null);
+      expect(callsIn(joined[0])).toEqual([['a', 0]]);
+      expect(joined[0].parts[1]).toMatchObject({
+        state: 'output-available',
+        approval: { id: 'gate', approved: true },
+        input: { command: 'a' },
+        output: 'finished',
+      });
+    });
+
+    it('keeps calls after an unchanged plan with the newer unrelated question', () => {
+      const newer = [question('u2', 'What time?'), ...later([steps('doing', 'todo'), call('clock')])];
+      const joined = withEarlierPage(earlier(), newer, null);
+      expect(callsIn(joined[0])).toEqual([['a', 0]]);
+      expect(callsIn(joined[2])).toEqual([['clock', undefined]]);
+      expect(currentPlanOf(joined)).toBeUndefined();
+    });
 
     it('files what the step went on to run under it, before what the next one ran', () => {
       const joined = withEarlierPage(

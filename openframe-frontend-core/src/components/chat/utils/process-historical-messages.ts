@@ -216,7 +216,7 @@ export function processHistoricalMessages(
     }
   };
 
-  rows.forEach((row, index) => {
+  const readRow = (row: HistoricalMessage, index: number): void => {
     if (chatTypeFilter && row.chatType !== chatTypeFilter) return;
     const entries = entriesOf(row);
 
@@ -325,8 +325,9 @@ export function processHistoricalMessages(
 
     // The next row is the user's, or there is none: this turn is complete.
     if (index === rows.length - 1 || isUserRow(rows[index + 1])) flushTurn();
-  });
+  };
 
+  rows.forEach(readRow);
   flushTurn();
 
   return { messages };

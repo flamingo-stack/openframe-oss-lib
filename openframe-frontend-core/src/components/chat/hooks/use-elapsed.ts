@@ -31,6 +31,7 @@ export function useElapsed(
       document.removeEventListener('visibilitychange', follow);
     };
   }, [ticking]);
-  if (!startedAt || (!running && !endedAt)) return null;
+  const missingTimeRange = !startedAt || (!running && !endedAt);
+  if (missingTimeRange) return null;
   return formatElapsed((endedAt ? Date.parse(endedAt) : now) - Date.parse(startedAt));
 }

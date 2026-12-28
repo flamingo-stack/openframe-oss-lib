@@ -1035,7 +1035,9 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                         message.role === 'assistant' &&
                         hasDrawnNothing(message, approvalVariant);
                       if (isEmptyPendingTurn) return null;
-                      if (message.role === 'assistant' && holdsOnlyCardsOfAnotherTier(message, displayApprovalTypes)) {
+                      const hiddenByApprovalTier =
+                        message.role === 'assistant' && holdsOnlyCardsOfAnotherTier(message, displayApprovalTypes);
+                      if (hiddenByApprovalTier) {
                         return null;
                       }
                       const ownedContent = renderAfterMessage?.(message, index);
@@ -1069,7 +1071,9 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                             renderEntityCard={renderEntityCard}
                             actions={index > lastUserMessageIndex ? actions : actionsWithoutAsk}
                             displayApprovalTypes={displayApprovalTypes}
-                            interrupted={metadata?.finishReason === 'interrupted'}
+                            interrupted={
+                              metadata?.finishReason === 'interrupted' && (metadata.interruptedApproval ?? true)
+                            }
                             NavLinkAnchor={NavLinkAnchor}
                             openframeAttachments={metadata?.openframeAttachments}
                             onOpenAttachment={onOpenAttachment}

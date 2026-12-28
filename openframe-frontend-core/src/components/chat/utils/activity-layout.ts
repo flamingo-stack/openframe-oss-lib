@@ -33,7 +33,9 @@ const isFailedCall = (part: ChatPart) => isToolPart(part) && part.state === 'out
 /** A finished line nobody was asked about. An approval, whatever came of it, is never folded away. */
 function foldsAway(part: ChatPart): boolean {
   if (part.type === 'reasoning') return true;
-  if (!isToolPart(part) || part.toolMetadata?.batchId !== undefined || approvalStatusOf(part) !== null) return false;
+  if (!isToolPart(part)) return false;
+  const requiresOwnRow = part.toolMetadata?.batchId !== undefined || approvalStatusOf(part) !== null;
+  if (requiresOwnRow) return false;
   return (part.state === 'output-available' || part.state === 'output-error') && !failedBeforeRunning(part);
 }
 
@@ -81,11 +83,11 @@ export const callsOfRun = (parts: readonly ChatPart[], runId: string): number[] 
  * always the reader's, so it stays where it is and ends a fold. A message still being written folds nothing: a fold that
  * closes on work the reader is watching reads as the work having stopped.
  */
-export function activityLayoutOf(parts: readonly ChatPart[], writing: boolean): ActivityLayout {
+export function activityLayoutOf(parts: readonly ChatPart[], skipFolds: boolean): ActivityLayout {
   const layout: ActivityLayout = { steps: new Map(), folds: new Map(), placed: new Set() };
   const plans = new Map<string, number>();
   let thoughts: number[] = [];
-  parts.forEach((part, index) => {
+  function placeStepActivity(part: ChatPart, index: number): void {
     if (part.type === 'data-playbook-steps') plans.set(part.id, index);
     if (part.type === 'reasoning') {
       thoughts.push(index);
@@ -93,7 +95,8 @@ export function activityLayoutOf(parts: readonly ChatPart[], writing: boolean): 
     }
     const filed = isToolPart(part) ? part.toolMetadata?.playbookStep : undefined;
     const plan = filed && plans.get(filed.runId);
-    if (filed && plan !== undefined) {
+    const hasStep = !!filed && plan !== undefined;
+    if (hasStep) {
       const steps = layout.steps.get(plan) ?? new Map<number, number[]>();
       const held = [...thoughts.filter(thought => thought > plan), index];
       steps.set(filed.step, [...(steps.get(filed.step) ?? []), ...held]);
@@ -101,22 +104,25 @@ export function activityLayoutOf(parts: readonly ChatPart[], writing: boolean): 
       for (const place of held) layout.placed.add(place);
     }
     thoughts = [];
-  });
-  if (writing) return layout;
+  }
+  parts.forEach(placeStepActivity);
+  if (skipFolds) return layout;
 
   let run: number[] = [];
   const close = (): void => {
-    if (run.length >= FOLD_MIN && run.some(index => isToolPart(parts[index]))) {
+    const canFold = run.length >= FOLD_MIN && run.some(index => isToolPart(parts[index]));
+    if (canFold) {
       layout.folds.set(run[0], foldOf(parts, run));
       for (const index of run.slice(1)) layout.placed.add(index);
     }
     run = [];
   };
-  parts.forEach((part, index) => {
+  function groupActivity(part: ChatPart, index: number): void {
     if (layout.placed.has(index)) return;
     if (foldsAway(part)) run.push(index);
     else close();
-  });
+  }
+  parts.forEach(groupActivity);
   close();
   return layout;
 }

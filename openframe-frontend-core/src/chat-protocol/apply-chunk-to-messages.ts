@@ -42,7 +42,8 @@ export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiC
           (message.id === messageId ||
             message.parts.some(part => part.type === 'data-applied-rules' && part.data.messageId === messageId)),
       );
-      if (byId >= 0 || lastChunkStreamSeq === undefined) return byId;
+      const skipSequenceLookup = byId >= 0 || lastChunkStreamSeq === undefined;
+      if (skipSequenceLookup) return byId;
       return messages.findIndex(
         message => message.role === 'assistant' && message.metadata?.streamSeq === lastChunkStreamSeq,
       );
@@ -70,7 +71,8 @@ function enteringCall(
 ): { chunk: UiChunk; holder: number } {
   const found = currentPlanOf(messages);
   const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
-  if (!found || step === -1) return { chunk, holder: -1 };
+  const outsideActiveStep = !found || step === -1;
+  if (outsideActiveStep) return { chunk, holder: -1 };
   const toolMetadata = { ...chunk.toolMetadata, playbookStep: { runId: found.plan.id, step } };
   return { chunk: { ...chunk, toolMetadata }, holder: found.index };
 }
@@ -91,7 +93,8 @@ function withParts(message: ChatMessage, parts: ChatPart[]): ChatMessage {
 }
 
 function withMetadata(message: ChatMessage, over: ChatMessageMetadata | undefined): ChatMessage {
-  if (!over || Object.keys(over).length === 0) return message;
+  const noMetadata = !over || Object.keys(over).length === 0;
+  if (noMetadata) return message;
   const metadata = mergeDeep((message.metadata ?? {}) as Record<string, unknown>, over as Record<string, unknown>);
   return sameValue(message.metadata, metadata) ? message : { ...message, metadata: metadata };
 }
@@ -100,7 +103,8 @@ function withProgress(message: ChatMessage, chunk: ChatProgressChunk): ChatMessa
   const row: ChatProgressRow = { id: chunk.id, ...chunk.data };
   const rows = message.metadata?.progress ?? [];
   const index = rows.findIndex(existing => existing.id === chunk.id);
-  if (index !== -1 && sameValue(rows[index], row)) return message;
+  const unchanged = index !== -1 && sameValue(rows[index], row);
+  if (unchanged) return message;
   const progress = index === -1 ? [...rows, row] : replaceAt(rows, index, row);
   return { ...message, metadata: { ...message.metadata, progress } };
 }
@@ -155,9 +159,15 @@ function applyToHolder(messages: ChatMessage[], holder: number, chunk: UiChunk, 
   const applied = parts === message.parts ? messages : replaceAt(messages, holder, { ...message, parts });
   const isPlan = chunk.type === 'data-playbook-steps';
   // A run's news lands with its plan, but it cut the text being written: what follows is a new paragraph.
-  if (isPlan || chunk.type === 'tool-input-available') {
+  const breaksParagraph =
+    isPlan ||
+    chunk.type === 'tool-input-available' ||
+    chunk.type === 'tool-output-available' ||
+    chunk.type === 'tool-output-error';
+  if (breaksParagraph) {
     const current = messages[currentMessageIndex(messages, wire)];
-    if (current !== message && current?.parts[current.parts.length - 1]?.type === 'text') wire.setStartsParagraph(true);
+    const interruptedText = current !== message && current?.parts[current.parts.length - 1]?.type === 'text';
+    if (interruptedText) wire.setStartsParagraph(true);
   }
   // A server may repeat an open run's plan on an answer about something else: only a plan that moved says it went on.
   return isPlan && chunk.id !== undefined && applied !== messages
@@ -190,7 +200,8 @@ function applyStart(
   // The server names the message the client is already holding a placeholder for.
   const current = wire.messageId === null ? -1 : messages.findIndex(message => message.id === wire.messageId);
   wire.setMessageId(messageId);
-  if (current !== -1 && messages[current].parts.length === 0) {
+  const replacesPlaceholder = current !== -1 && messages[current].parts.length === 0;
+  if (replacesPlaceholder) {
     return replaceAt(messages, current, withMetadata({ ...messages[current], id: messageId }, messageMetadata));
   }
   return [...messages, withMetadata({ id: messageId, role: 'assistant', parts: [] }, messageMetadata)];
@@ -242,8 +253,9 @@ export function applyChunkToMessages(messages: ChatMessage[], chunk: UiChunk, wi
       return messages;
     default: {
       const held = messageHoldingChunk(messages, chunk);
-      if (held === -1 && chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined)
-        return messages;
+      const missingRuleTarget =
+        held === -1 && chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined;
+      if (missingRuleTarget) return messages;
       const entering =
         held === -1 && chunk.type === 'tool-input-available' ? enteringCall(messages, chunk) : { chunk, holder: held };
       return entering.holder === -1

@@ -64,53 +64,56 @@ export function useRecordCards({
   const [recordCardCache] = useState(() => new Map<string, CachedCard>());
   const recordCards = useMemo(() => {
     const byPart = new Map<number, MessageRecordCard[]>();
-    if ((!renderEntityCard && !hostRecordCard) || isHuman) return byPart;
+    const skipCards = (!renderEntityCard && !hostRecordCard) || isHuman;
+    if (skipCards) return byPart;
     if (!parts.some(part => part.type === 'data-record-cards')) return byPart;
     const names = new Map(recordLinksInParts(parts).map(record => [recordHref(record.type, record.id), record.label]));
     const cache = recordCardCache;
     // One card per record in a message, where it first shows: every wire and stored row can name a record again.
     const shown = new Set<string>();
-    parts.forEach((part, index) => {
-      if (part.type !== 'data-record-cards') return;
-      const cards: MessageRecordCard[] = [];
-      for (const uri of part.data.records) {
-        const record = parseRecordHref(uri);
-        if (!record) continue;
-        // The host's card for a type it knows; else the lib's. A type neither draws a card for (a device, a script)
-        // stays a chip in the text.
-        const render = hostRecordCard?.handles(record.type)
-          ? hostRecordCard.render
-          : record.type === 'video' || chatCardLabel(record.type)
-            ? renderEntityCard
-            : undefined;
-        if (!render) continue;
-        const key = recordHref(record.type, record.id);
-        if (shown.has(key)) continue;
-        shown.add(key);
-        const source = sourceByUri.get(key);
-        const label = names.get(key) ?? '';
-        let entry = cache.get(key);
-        if (!entry || entry.render !== render || entry.source !== source || entry.label !== label) {
-          const row = source ? sourceRowInputOf(source) : null;
-          const cardRef: ChatRef = {
-            type: record.type,
-            id: record.id,
-            title: source ? sourceTitleOf(source) : label,
-            url: row?.externalUrl ?? null,
-          };
-          const rendered = render(cardRef);
-          // A block card (a video) draws its block here.
-          const node =
-            isValidElement(rendered) && rendered.type === BlockCard
-              ? (rendered.props as BlockCardProps).children
-              : rendered;
-          entry = { render, source, label, node };
-          cache.set(key, entry);
-        }
-        if (entry.node != null) cards.push({ key, node: entry.node });
+    function cardFor(uri: string): MessageRecordCard[] {
+      const record = parseRecordHref(uri);
+      if (!record) return [];
+      // The host's card for a type it knows; else the lib's. A type neither draws a card for (a device, a script)
+      // stays a chip in the text.
+      const render = hostRecordCard?.handles(record.type)
+        ? hostRecordCard.render
+        : record.type === 'video' || chatCardLabel(record.type)
+          ? renderEntityCard
+          : undefined;
+      if (!render) return [];
+      const key = recordHref(record.type, record.id);
+      if (shown.has(key)) return [];
+      shown.add(key);
+      const source = sourceByUri.get(key);
+      const label = names.get(key) ?? '';
+      let entry = cache.get(key);
+      const needsRender = !entry || entry.render !== render || entry.source !== source || entry.label !== label;
+      if (needsRender) {
+        const row = source ? sourceRowInputOf(source) : null;
+        const cardRef: ChatRef = {
+          type: record.type,
+          id: record.id,
+          title: source ? sourceTitleOf(source) : label,
+          url: row?.externalUrl ?? null,
+        };
+        const rendered = render(cardRef);
+        // A block card (a video) draws its block here.
+        const node =
+          isValidElement(rendered) && rendered.type === BlockCard
+            ? (rendered.props as BlockCardProps).children
+            : rendered;
+        entry = { render, source, label, node };
+        cache.set(key, entry);
       }
+      return entry?.node == null ? [] : [{ key, node: entry.node }];
+    }
+    function collectCards(part: ChatPart, index: number): void {
+      if (part.type !== 'data-record-cards') return;
+      const cards = part.data.records.flatMap(cardFor);
       if (cards.length > 0) byPart.set(index, cards);
-    });
+    }
+    parts.forEach(collectCards);
     return byPart;
   }, [renderEntityCard, hostRecordCard, isHuman, parts, sourceByUri, recordCardCache]);
 

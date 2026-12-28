@@ -26,7 +26,8 @@ export function useMessageBodyView(
   );
   const askRuns = useMemo(() => groupAskRuns(parts), [parts]);
   const batches = useMemo(() => groupBatches(parts), [parts]);
-  const layout = useMemo(() => activityLayoutOf(parts, isTyping), [parts, isTyping]);
+  const skipFolds = isTyping || props.approvalVariant === 'client';
+  const layout = useMemo(() => activityLayoutOf(parts, skipFolds), [parts, skipFolds]);
   const email = useMemo(() => emailEnvelopeOf({ parts: allParts }), [allParts]);
   const recordCards = useRecordCards({ parts, sources, isHuman: author.isHuman, renderEntityCard });
   const markdown = useMessageMarkdown({ renderRecordChip, NavLinkAnchor });

@@ -6,7 +6,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, act } from '@testing-library/react';
+import { render, renderHook, act, screen } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NO_CHAT_WIRE, readChatWire } from '../../../../chat-protocol/__fixtures__/hub-contracts';
@@ -19,9 +19,17 @@ import {
   textOfParts,
   type ChatMessage,
 } from '../../../../chat-protocol/chat-message';
-import { encodeUiChunk, encodeUiDone, STREAM_CLOSE_GRACE_MS, type UiChunk } from '../../../../chat-protocol/ui-chunks';
+import {
+  CHAT_INTERRUPTED_NOTICE,
+  CHAT_INTERRUPTED_AFTER_RUN_NOTICE,
+  encodeUiChunk,
+  encodeUiDone,
+  STREAM_CLOSE_GRACE_MS,
+  type UiChunk,
+} from '../../../../chat-protocol/ui-chunks';
 import { ChatRuntimeContext, type ChatRuntime } from '../../../../contexts/chat-runtime-context';
-import { APPROVAL_REFUSED } from '../../engine/use-stream-turns';
+import { ChatMessageList } from '../../chat-message-list';
+import { APPROVAL_REFUSED, APPROVAL_OUTCOME_UNKNOWN } from '../../engine/use-stream-turns';
 import { approvalBatchViewOf } from '../../utils/tool-part-display';
 import { useSseChatAdapter } from '../use-sse-chat-adapter';
 
@@ -190,8 +198,61 @@ describe('an approval a playbook run asks for after a later question', () => {
   ];
   const FINISH: UiChunk = { type: 'finish', finishReason: 'stop' };
 
+  async function approveContinuedRun() {
+    const { result } = renderAdapter();
+    const send = (text: string) =>
+      act(async () => {
+        await result.current.sendMessage(text);
+      });
+    await send('/close');
+    await send('It is solved');
+    await act(async () => {
+      await result.current.actions.approve?.('c1');
+    });
+    return result;
+  }
+
+  it.each([true, false])(
+    'does not ask to repeat an approved action after a disconnect (received=%s)',
+    async received => {
+      let now = 1_700_000_000_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+      mockFetchResponses([
+        onUiWire([{ type: 'start', messageId: 'a1' }, plan('a1', 'waiting', 'todo'), ...says('t1', 'Why?'), FINISH]),
+        onUiWire([{ type: 'start', messageId: 'a2' }, plan('a2', 'done', 'doing'), ...CARD, FINISH]),
+        [
+          encodeUiChunk({ type: 'start' }),
+          ...(received ? [encodeUiChunk({ type: 'tool-output-available', toolCallId: 'c1', output: {} })] : []),
+        ],
+      ]);
+      const result = await approveContinuedRun();
+
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          disconnect() {}
+          unobserve() {}
+        },
+      );
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          observe() {}
+          disconnect() {}
+          unobserve() {}
+        },
+      );
+      render(createElement(ChatMessageList, { messages: result.current.messages, assistantType: 'mingo' }));
+      expect(screen.queryByText(CHAT_INTERRUPTED_NOTICE)).toBeNull();
+      expect(
+        screen.getByText(received ? CHAT_INTERRUPTED_AFTER_RUN_NOTICE : APPROVAL_OUTCOME_UNKNOWN, { selector: 'p' }),
+      ).toBeInTheDocument();
+    },
+  );
+
   it.each([
-    ['in the answer that asked for it', says('t2', 'Closing it now.'), 'Closing it now.Ticket closed.'],
+    ['in the answer that asked for it', says('t2', 'Closing it now.'), 'Closing it now.\n\nTicket closed.'],
     ['in an answer of its own when that one said nothing else', [], 'Ticket closed.'],
   ])('is answered under that question: %s', async (_where, words, answerText) => {
     let now = 1_700_000_000_000;
@@ -206,15 +267,7 @@ describe('an approval a playbook run asks for after a later question', () => {
         FINISH,
       ]),
     ]);
-    const { result } = renderAdapter();
-    for (const text of ['/close', 'It is solved']) {
-      await act(async () => {
-        await result.current.sendMessage(text);
-      });
-    }
-    await act(async () => {
-      await result.current.actions.approve?.('c1');
-    });
+    const result = await approveContinuedRun();
 
     const { messages } = result.current;
     expect(messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'user', 'assistant']);

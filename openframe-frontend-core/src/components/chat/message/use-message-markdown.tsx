@@ -13,7 +13,8 @@ import type { ChatMessageEnhancedProps } from '../types';
 
 /** The plain text of a link's children (its name), as markdown hands them to the `<a>` override. */
 function textOf(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  const isText = typeof node === 'string' || typeof node === 'number';
+  if (isText) return String(node);
   if (Array.isArray(node)) return node.map(textOf).join('');
   if (React.isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
   return '';
@@ -71,7 +72,8 @@ export function useMessageMarkdown({
         // When the host has NOT supplied `NavLinkAnchor` (e.g. the
         // flamingo hero-demo with mock content), fall back to a plain
         // `<a href>`.
-        if (typeof href === 'string' && NavLinkAnchor && !href.startsWith('#')) {
+        const useHostNavigation = typeof href === 'string' && NavLinkAnchor && !href.startsWith('#');
+        if (useHostNavigation) {
           return (
             <ChatMarkdownLink anchor={NavLinkAnchor} href={href} className={linkClassName} {...rest}>
               {children}

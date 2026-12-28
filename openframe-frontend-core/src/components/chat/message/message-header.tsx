@@ -20,7 +20,8 @@ interface MessageHeaderProps extends Pick<ChatMessageEnhancedProps, 'avatar' | '
 export function MessageHeader({ author, showAvatar, sentAt, sentAtMayCut, ...face }: MessageHeaderProps) {
   const { isUser, isHuman, isSystem, displayName, showName, showSelfName } = author;
   const hasFace = showAvatar && !isSystem;
-  if (!hasFace && !showName && !showSelfName) return null;
+  const emptyHeader = !hasFace && !showName && !showSelfName;
+  if (emptyHeader) return null;
   const nameLabel = <span className="min-w-0 truncate text-ods-open-yellow text-h6">{displayName}</span>;
   return (
     <div className={cn(CHAT_MESSAGE_HEADER_CLASS, isUser && 'justify-end')}>

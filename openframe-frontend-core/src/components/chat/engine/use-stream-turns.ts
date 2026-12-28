@@ -15,6 +15,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { approvalStatusOf, isToolPart, type ChatMessage, type ChatToolPart } from '../../../chat-protocol/chat-message';
+import type { UiChunk } from '../../../chat-protocol/ui-chunks';
 import type { UnifiedSendMessageOptions } from '../types/unified-chat-state.types';
 import type { WireCommandOverride } from '../utils/slash-dispatch-utils';
 import type { ChatThreadStore } from './chat-thread-store';
@@ -74,6 +75,36 @@ function continuedMessageOf(
   if (!card.parts.some(part => part.toolMetadata?.playbookStep)) return card.message;
   const last = messages[messages.length - 1];
   return last?.role === 'assistant' ? last : null;
+}
+
+function interruptedApprovalOf(
+  messages: readonly ChatMessage[],
+  turn: Extract<ChatStreamTurn, { kind: 'approval' }>,
+): 'unknown' | 'ran' | undefined {
+  if (!turn.parts.some(part => part.toolMetadata?.playbookStep)) return undefined;
+  if (messages[messages.length - 1]?.id === turn.message.id) return undefined;
+  const ids = new Set(turn.parts.map(part => part.toolCallId));
+  const calls = messages.flatMap(message => message.parts.filter(isToolPart)).filter(part => ids.has(part.toolCallId));
+  const hasUnknownOutcome = calls.some(
+    part => part.state === 'approval-responded' || approvalStatusOf(part) === 'unknown',
+  );
+  if (hasUnknownOutcome) return 'unknown';
+  return calls.some(part => approvalStatusOf(part) === 'approved') ? 'ran' : undefined;
+}
+
+function withApprovalOutcome(
+  chunk: UiChunk,
+  turn: ChatStreamTurn,
+  store: ChatThreadStore<string>,
+  key: string,
+): UiChunk {
+  const uninterrupted = chunk.type !== 'finish' || chunk.finishReason !== 'interrupted';
+  if (uninterrupted) return chunk;
+  const noApprovedAction = turn.kind !== 'approval' || !turn.approved;
+  if (noApprovedAction) return chunk;
+  store.flush();
+  const interruptedApproval = interruptedApprovalOf(store.snapshotOf(key).messages, turn);
+  return { ...chunk, messageMetadata: { ...chunk.messageMetadata, interruptedApproval } };
 }
 
 export interface StreamTurnSend extends UnifiedSendMessageOptions {
@@ -160,14 +191,18 @@ export function useStreamTurns({
       const chunks = await port.openTurn(turn, ctrl.signal);
       let minted = false;
       const thread = store.bind(key);
-      for await (const chunk of chunks) {
-        if (ctrl.signal.aborted) break;
+      const applyStreamChunk = (chunk: UiChunk) => {
         const dialogId = port.dialogIdOf?.(chunk) ?? null;
-        if (dialogId && dialogId !== portsRef.current.currentDialogId()) {
+        const createdDialog = dialogId && dialogId !== portsRef.current.currentDialogId();
+        if (createdDialog) {
           minted = true;
           portsRef.current.onMinted(dialogId, key, hidden);
         }
-        thread.apply({ chunks: [chunk] });
+        thread.apply({ chunks: [withApprovalOutcome(chunk, turn, store, key)] });
+      };
+      for await (const chunk of chunks) {
+        if (ctrl.signal.aborted) break;
+        applyStreamChunk(chunk);
       }
       return minted;
     },

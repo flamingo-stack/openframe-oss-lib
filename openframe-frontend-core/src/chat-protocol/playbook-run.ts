@@ -6,7 +6,8 @@
  *
  * Server-safe: no React, no browser APIs.
  */
-import { type ChatMessage, type ChatPart, isToolPart } from './chat-message';
+import { joinToolCall } from './apply-chunk';
+import { type ChatMessage, type ChatPart, type ChatToolPart, isToolPart } from './chat-message';
 import { sameValue } from './copy-on-write';
 import type { ChatPlaybookStep, ChatPlaybookStepsPart } from './playbook';
 
@@ -48,14 +49,19 @@ export function standingOf(messages: readonly ChatMessage[], { index, plan }: Th
 }
 
 /** The run the assistant's latest turn works on, or undefined. */
-export const currentPlanOf = (messages: readonly ChatMessage[]): ThreadPlan | undefined =>
-  plansOf(messages).find(found => standingOf(messages, found).current);
+export function currentPlanOf(messages: readonly ChatMessage[]): ThreadPlan | undefined {
+  const asked = messages.reduce((last, { role }, index) => (role === 'user' ? index : last), -1);
+  return plansOf(messages).find(
+    ({ plan, index }) => index > asked || messages[asked]?.metadata?.playbookRun === plan.id,
+  );
+}
 
 /** The thread after its last answer moved the run whose plan is in message `holder`: a question asked since the plan is
  *  marked as the one that run went on with. */
 export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, runId: string): ChatMessage[] {
   const asked = messages.reduce((last, { role }, index) => (role === 'user' ? index : last), -1);
-  if (asked <= holder || messages[asked].metadata?.playbookRun === runId) return messages;
+  const alreadyCurrent = asked <= holder || messages[asked].metadata?.playbookRun === runId;
+  if (alreadyCurrent) return messages;
   return messages.map((message, index) =>
     index === asked ? { ...message, metadata: { ...message.metadata, playbookRun: runId } } : message,
   );
@@ -65,29 +71,44 @@ export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, r
 export const isCallOfRun = (part: ChatPart, runId: string): boolean =>
   isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId;
 
-const isOfRun = (part: ChatPart, runId: string): boolean =>
-  isPlaybookPlan(part) ? part.id === runId : isCallOfRun(part, runId);
-
-/** The thread with a run's news in message `from` moved to the message that holds its plan. */
-function withNewsMoved(
-  messages: ChatMessage[],
-  holder: number,
-  from: number,
-  news: ChatPlaybookStepsPart,
-): ChatMessage[] {
-  const held = messages[holder].parts.find(
-    (part): part is ChatPlaybookStepsPart => isPlaybookPlan(part) && part.id === news.id,
-  );
-  const calls = messages[from].parts.filter(part => isCallOfRun(part, news.id));
-  const moved = messages.map((message, index) => {
-    if (index === from) return { ...message, parts: message.parts.filter(part => !isOfRun(part, news.id)) };
-    if (index !== holder) return message;
-    return {
-      ...message,
-      parts: [...message.parts.map(part => (part === held ? { ...held, data: news.data } : part)), ...calls],
-    };
+function appendCalls(parts: ChatPart[], calls: Iterable<ChatToolPart>): ChatPart[] {
+  const joined = parts.slice();
+  const positions = new Map<string, number>();
+  parts.forEach((part, index) => {
+    if (isToolPart(part)) positions.set(part.toolCallId, index);
   });
-  return sameValue(held?.data.steps, news.data.steps) ? moved : withRunOfLastQuestion(moved, holder, news.id);
+  function appendOrMergeCall(call: ChatToolPart): void {
+    const index = positions.get(call.toolCallId);
+    if (index === undefined) {
+      positions.set(call.toolCallId, joined.length);
+      joined.push(call);
+      return;
+    }
+    const earlier = joined[index];
+    if (isToolPart(earlier)) joined[index] = joinToolCall(earlier, call);
+  }
+
+  for (const call of calls) appendOrMergeCall(call);
+  return joined;
+}
+
+function withoutStep(call: ChatToolPart): ChatToolPart {
+  const { playbookStep: _step, ...toolMetadata } = call.toolMetadata ?? {};
+  return { ...call, toolMetadata };
+}
+
+function splitPlanUpdate(source: ChatPart[], plan: ChatPlaybookStepsPart, continuesRun: boolean) {
+  const calls: ChatToolPart[] = [];
+  const parts: ChatPart[] = [];
+  function filePart(part: ChatPart): void {
+    if (part === plan) return;
+    const belongsToRun = isToolPart(part) && isCallOfRun(part, plan.id);
+    if (!belongsToRun) parts.push(part);
+    else if (continuesRun) calls.push(part);
+    else parts.push(withoutStep(part));
+  }
+  for (const part of source) filePart(part);
+  return { calls, parts };
 }
 
 /**
@@ -97,16 +118,36 @@ function withNewsMoved(
  * The same thread is returned when no run is there twice.
  */
 export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | null = null): ChatMessage[] {
-  const thread = messages.reduce<ChatMessage[]>((read, message) => {
-    const from = read.length;
-    return message.parts.filter(isPlaybookPlan).reduce(
-      (list, plan) => {
-        const holder = read.findIndex(({ parts }) => parts.some(part => isPlaybookPlan(part) && part.id === plan.id));
-        return holder === -1 ? list : withNewsMoved(list, holder, from, plan);
-      },
-      [...read, message],
+  const thread = messages.slice();
+  const holders = new Map<string, number>();
+  let asked = -1;
+  function mergePlanUpdate(holder: number, from: number, news: ChatPlaybookStepsPart): void {
+    const original = thread[holder];
+    const held = original.parts.find(
+      (part): part is ChatPlaybookStepsPart => isPlaybookPlan(part) && part.id === news.id,
     );
-  }, []);
+    if (!held) return;
+    const changed = !sameValue(held.data.steps, news.data.steps);
+    const question = thread[asked];
+    const resumed = asked <= holder || question.metadata?.playbookRun === news.id;
+    const continuesRun = changed || resumed;
+    const { calls, parts } = splitPlanUpdate(thread[from].parts, news, continuesRun);
+    thread[from] = { ...thread[from], parts };
+    if (!continuesRun) return;
+    if (!resumed) thread[asked] = { ...question, metadata: { ...question.metadata, playbookRun: news.id } };
+    const updated = original.parts.map(part => (part === held ? { ...held, data: news.data } : part));
+    thread[holder] = { ...original, parts: appendCalls(updated, calls) };
+  }
+
+  function registerPlan(plan: ChatPlaybookStepsPart, index: number): void {
+    const holder = holders.get(plan.id);
+    if (holder === undefined) holders.set(plan.id, index);
+    else if (holder !== index) mergePlanUpdate(holder, index, plan);
+  }
+  messages.forEach((message, index) => {
+    if (message.role === 'user') asked = index;
+    for (const plan of message.parts.filter(isPlaybookPlan)) registerPlan(plan, index);
+  });
   if (thread.every((message, index) => message === messages[index])) return messages;
   return thread.filter(
     ({ id, parts }, index) => parts.length > 0 || id === writingId || messages[index].parts.length === 0,
@@ -121,19 +162,23 @@ export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | n
 export function withEarlierPage(earlier: ChatMessage[], later: ChatMessage[], writingId: string | null): ChatMessage[] {
   const found = currentPlanOf(earlier);
   const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
-  if (!found || step === -1) return withOnePlanPerRun([...earlier, ...later], writingId);
+  const noActiveStep = !found || step === -1;
+  if (noActiveStep) return withOnePlanPerRun([...earlier, ...later], writingId);
 
   const parts = later.flatMap<ChatPart | 'question'>(({ role, parts: read }) =>
     role === 'user' ? ['question'] : read,
   );
   const end = parts.findIndex(part => part === 'question' || isPlaybookPlan(part));
-  const cut = new Map<ChatPart, ChatPart>();
-  for (const part of end === -1 ? parts : parts.slice(0, end)) {
-    if (part === 'question' || !isToolPart(part) || part.toolMetadata?.playbookStep) continue;
-    cut.set(part, { ...part, toolMetadata: { ...part.toolMetadata, playbookStep: { runId: found.plan.id, step } } });
+  const cut = new Map<ChatPart, ChatToolPart>();
+  const playbookStep = { runId: found.plan.id, step };
+  const pageStart = end === -1 ? parts : parts.slice(0, end);
+  const unassigned = (part: ChatPart | 'question'): part is ChatToolPart =>
+    part !== 'question' && isToolPart(part) && !part.toolMetadata?.playbookStep;
+  for (const part of pageStart.filter(unassigned)) {
+    cut.set(part, { ...part, toolMetadata: { ...part.toolMetadata, playbookStep } });
   }
   const holder = (message: ChatMessage, index: number): ChatMessage =>
-    index === found.index ? { ...message, parts: [...message.parts, ...cut.values()] } : message;
+    index === found.index ? { ...message, parts: appendCalls(message.parts, cut.values()) } : message;
   const rest = later.flatMap(message => {
     const kept = message.parts.filter(part => !cut.has(part));
     if (kept.length === message.parts.length) return [message];

@@ -157,7 +157,7 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   /** The approval tiers drawn while pending (`approvalDisplaysInline`). `undefined` draws every tier. */
   displayApprovalTypes?: readonly string[];
   /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. */
-  interrupted?: boolean;
+  interrupted?: boolean | 'ran' | 'unknown';
   /**
    * Entity-context items attached to this (user) message. When present the
    * bubble renders a read-only chip strip beneath its text (Figma node

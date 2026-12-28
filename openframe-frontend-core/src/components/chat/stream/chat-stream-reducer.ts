@@ -1464,12 +1464,11 @@ export function createChatStreamReducer(options: ChatStreamReducerOptions = {}):
       // render a blank bubble. Remove the trailing assistant message if it still has no parts. A cut turn stays: its row
       // is where the reader learns the answer never came.
       const last = messages[messages.length - 1];
-      if (
-        last &&
-        last.role === 'assistant' &&
-        last.parts.length === 0 &&
-        last.metadata?.finishReason !== 'interrupted'
-      ) {
+      const emptyAnswer = last?.role === 'assistant' && last.parts.length === 0;
+      const needsNotice =
+        last?.metadata?.finishReason === 'interrupted' && last.metadata.interruptedApproval !== 'unknown';
+      const removePlaceholder = emptyAnswer && !needsNotice;
+      if (removePlaceholder) {
         messages = messages.slice(0, -1);
       }
       wire.setMessageId(null);

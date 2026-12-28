@@ -8,7 +8,8 @@ export function withCallTime(
   toolCallId: string,
   now: (() => string) | undefined,
 ): ChatPart[] {
-  if (!now || parts === before) return parts;
+  const skipTiming = !now || parts === before;
+  if (skipTiming) return parts;
   const index = parts.findIndex(part => isToolPart(part) && part.toolCallId === toolCallId);
   if (index === -1) return parts;
   const part = parts[index] as ChatToolPart;

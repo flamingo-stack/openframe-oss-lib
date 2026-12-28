@@ -17,10 +17,17 @@ import type { MessageBodyView } from './message-body.types';
  * that writes the notice itself). An approval nobody knows the end of says the one thing to do itself, check before trying
  * again. Under an approval that ran the words after it were cut, and "ask again" would run it twice.
  */
-function interruptedNoticeOf(parts: MessageBodyView['parts']): string | null {
-  if (saysStreamEnded(textOfParts(parts))) return null;
-  if (parts.some(part => isToolPart(part) && approvalStatusOf(part) === 'unknown')) return null;
-  return holdsApprovalThatRan(parts) ? CHAT_INTERRUPTED_AFTER_RUN_NOTICE : CHAT_INTERRUPTED_NOTICE;
+function interruptedNoticeOf(
+  parts: MessageBodyView['parts'],
+  interrupted: MessageBodyProps['interrupted'],
+): string | null {
+  const skipNotice = !interrupted || interrupted === 'unknown' || saysStreamEnded(textOfParts(parts));
+  if (skipNotice) return null;
+  const hasUnknownOutcome = parts.some(part => isToolPart(part) && approvalStatusOf(part) === 'unknown');
+  if (hasUnknownOutcome) return null;
+  return interrupted === 'ran' || holdsApprovalThatRan(parts)
+    ? CHAT_INTERRUPTED_AFTER_RUN_NOTICE
+    : CHAT_INTERRUPTED_NOTICE;
 }
 
 interface MessageBodyProps extends Pick<ChatMessageEnhancedProps, 'interrupted'> {
@@ -30,7 +37,7 @@ interface MessageBodyProps extends Pick<ChatMessageEnhancedProps, 'interrupted'>
 /** The message's parts, in order. */
 export function MessageBody({ view, interrupted }: MessageBodyProps) {
   const { parts, layout, renderPart } = view;
-  const notice = interrupted ? interruptedNoticeOf(parts) : null;
+  const notice = interruptedNoticeOf(parts, interrupted);
   return (
     <div className={CHAT_MESSAGE_SEGMENTS_CLASS}>
       {parts.map((_part, index) => {
