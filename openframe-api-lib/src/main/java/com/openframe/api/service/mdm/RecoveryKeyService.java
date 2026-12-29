@@ -48,7 +48,8 @@ public class RecoveryKeyService {
     public RecoveryKey revealRecoveryKey(@NotBlank String machineId, @NotBlank String viewedBy) {
         Machine machine = deviceService.getByMachineId(machineId);
         boolean mac = machine.isMac();
-        if (!mac && machine.getOsType() != OsType.WINDOWS) {
+        boolean windows = machine.getOsType() == OsType.WINDOWS;
+        if (!windows && !mac) {
             throw new BadRequestException("Only a Windows PC or a Mac has a recovery key in OpenFrame");
         }
         if (machine.isWiped()) {

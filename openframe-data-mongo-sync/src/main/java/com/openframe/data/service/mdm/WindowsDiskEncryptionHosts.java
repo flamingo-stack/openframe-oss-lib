@@ -37,7 +37,7 @@ public class WindowsDiskEncryptionHosts {
         this.machineRepository = machineRepository;
         this.toolConnectionRepository = toolConnectionRepository;
         this.tenantIdProvider = tenantIdProvider;
-        this.osTypes = isEnabled(environment, MAC_MDM) && isEnabled(environment, WINDOWS_MDM_PROFILES)
+        this.osTypes = isMacMdmEnabled(environment)
                 ? EnumSet.of(OsType.WINDOWS, OsType.MAC_OS)
                 : EnumSet.of(OsType.WINDOWS);
     }
@@ -63,6 +63,10 @@ public class WindowsDiskEncryptionHosts {
                 .distinct()
                 .sorted()
                 .toList();
+    }
+
+    private static boolean isMacMdmEnabled(Environment environment) {
+        return isEnabled(environment, MAC_MDM) && isEnabled(environment, WINDOWS_MDM_PROFILES);
     }
 
     private static boolean isEnabled(Environment environment, String flag) {
