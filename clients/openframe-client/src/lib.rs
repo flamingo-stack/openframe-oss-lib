@@ -114,8 +114,8 @@ use crate::services::InstalledToolsService;
 use crate::services::MachineIdService;
 use crate::services::{
     AgentAuthService, AgentRegistrationService, InitialConfigurationService,
-    ToolCommandParamsResolver, ToolConnectionProcessingManager, ToolKillService, ToolOps,
-    ToolRunManager, ToolUninstallService, ToolUrlParamsResolver,
+    TacticalCleanupService, ToolCommandParamsResolver, ToolConnectionProcessingManager,
+    ToolKillService, ToolOps, ToolRunManager, ToolUninstallService, ToolUrlParamsResolver,
 };
 use crate::services::{
     LastKnownGoodService, LogKeyService, UpdateCleanupService, UpdateHandlerService,
@@ -210,6 +210,7 @@ pub struct Client {
     tool_installation_listener: CommandListener<ToolInstallationHandler>,
     tool_update_listener: CommandListener<ToolUpdateHandler>,
     tool_uninstall_listener: CommandListener<ToolUninstallHandler>,
+    tactical_cleanup_service: TacticalCleanupService,
     client_update_listener: CommandListener<ClientUpdateHandler>,
     client_uninstall_listener: CommandListener<ClientUninstallHandler>,
     package_update: Option<PackageUpdate>,
@@ -786,15 +787,23 @@ impl Client {
             ),
             command_context.clone(),
         );
+        let tool_uninstall_service = ToolUninstallService::new(
+            installed_tools_service.clone(),
+            tool_command_params_resolver.clone(),
+            tool_kill_service.clone(),
+            directory_manager.clone(),
+            tool_connection_service.clone(),
+        );
+        let tactical_cleanup_service = TacticalCleanupService::new(
+            installed_tools_service.clone(),
+            tool_uninstall_service.clone(),
+            tool_ops.clone(),
+            tool_run_manager.clone(),
+            installed_agent_message_publisher.clone(),
+        );
         let tool_uninstall_listener = CommandListener::new(
             ToolUninstallHandler::new(
-                ToolUninstallService::new(
-                    installed_tools_service.clone(),
-                    tool_command_params_resolver.clone(),
-                    tool_kill_service.clone(),
-                    directory_manager.clone(),
-                    tool_connection_service.clone(),
-                ),
+                tool_uninstall_service,
                 tool_run_manager.clone(),
                 tool_ops.clone(),
                 installed_agent_message_publisher.clone(),
@@ -921,6 +930,7 @@ impl Client {
             tool_installation_listener,
             tool_update_listener,
             tool_uninstall_listener,
+            tactical_cleanup_service,
             client_update_listener,
             client_uninstall_listener,
             package_update,
@@ -1056,6 +1066,7 @@ impl Client {
         self.tool_agent_update_service
             .publish_installed_versions()
             .await;
+        self.tactical_cleanup_service.start();
 
         if let Err(e) = self
             .nats_connection_manager
