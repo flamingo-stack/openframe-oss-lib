@@ -1,5 +1,5 @@
 use crate::models::installed_tool::{InstalledTool, ToolRecordState};
-use crate::platform::system_service;
+use crate::platform::{system_service, tactical_settings::TacticalSettings};
 use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::services::{
     InstalledAgentMessagePublisher, InstalledToolsService, ToolRunManager, ToolUninstallService,
@@ -90,8 +90,6 @@ impl TacticalCleanupService {
         // The uninstall deleted the record; without it no later start or release could finish what stays here
         self.installed_tools_service
             .save(InstalledTool {
-                // Without a type the client no longer asks the removed agent for its id
-                tool_type: String::new(),
                 pending_install: None,
                 state: ToolRecordState::Installed,
                 ..tool
@@ -133,18 +131,24 @@ struct TacticalInstall {
     customer_file: PathBuf,
     service: String,
     leftovers: Vec<PathBuf>,
+    settings: TacticalSettings,
 }
 
 impl TacticalInstall {
     fn on_this_os() -> Self {
         if cfg!(windows) {
-            let program_files =
-                std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
-            let folder = PathBuf::from(program_files).join("TacticalAgent");
+            let known_folder = |name, default: &str| {
+                PathBuf::from(std::env::var(name).unwrap_or_else(|_| default.to_string()))
+            };
+            let folder = known_folder("ProgramFiles", r"C:\Program Files").join("TacticalAgent");
             Self {
                 customer_file: folder.join("tacticalrmm.exe"),
                 service: "tacticalrmm".into(),
-                leftovers: vec![folder],
+                leftovers: vec![
+                    folder,
+                    known_folder("ProgramData", r"C:\ProgramData").join("TacticalRMM"),
+                ],
+                settings: TacticalSettings::of_this_device(),
             }
         } else {
             Self {
@@ -155,6 +159,7 @@ impl TacticalInstall {
                     "/etc/tacticalagent".into(),
                     "/var/log/tacticalagent.log".into(),
                 ],
+                settings: TacticalSettings::of_this_device(),
             }
         }
     }
@@ -164,6 +169,9 @@ impl TacticalInstall {
         let mut kept = Vec::new();
         if let Err(e) = system_service::remove_service(&self.service).await {
             kept.push(format!("service {}: {e:#}", self.service));
+        }
+        if let Err(e) = self.settings.remove().await {
+            kept.push(format!("{e:#}"));
         }
         for path in &self.leftovers {
             let removed = if path.is_dir() {

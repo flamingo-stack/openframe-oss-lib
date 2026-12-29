@@ -73,7 +73,6 @@ impl Fixture {
             installed_tools
                 .save(InstalledTool {
                     tool_agent_id: tool_agent_id.into(),
-                    tool_type: "TACTICAL_RMM".into(),
                     uninstallation_command_args: Some(cleanup.clone()),
                     ..Default::default()
                 })
@@ -105,12 +104,17 @@ impl Fixture {
         std::fs::write(folder.join("bin/nu"), b"").unwrap();
         std::fs::write(&config, b"").unwrap();
         std::fs::write(self.dir.path().join("customer"), b"").unwrap();
+        let name = format!(
+            "OpenFrameTest{}",
+            self.dir.path().file_name().unwrap().display()
+        );
         TacticalInstall {
             customer_file: self.dir.path().join(customer_file),
-            service: format!(
-                "OpenFrameTest{}",
-                self.dir.path().file_name().unwrap().display()
-            ),
+            #[cfg(unix)]
+            settings: TacticalSettings::of_this_device(),
+            #[cfg(windows)]
+            settings: windows_settings(&name),
+            service: name,
             leftovers: vec![folder, config],
         }
     }
@@ -139,6 +143,16 @@ impl Fixture {
     }
 }
 
+#[cfg(windows)]
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let name = self.dir.path().file_name().unwrap().display();
+        let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let _ = hkcu.delete_subkey_all(format!(r"Software\OpenFrameTest{name}"));
+        let _ = self.running_agent.kill();
+    }
+}
+
 /// Writes an agent that records its uninstall command, and returns that command.
 #[cfg(unix)]
 fn fake_agent(agent: &Path, ran: &Path, exit_code: i32) -> Vec<String> {
@@ -161,9 +175,62 @@ fn fake_agent(agent: &Path, ran: &Path, exit_code: i32) -> Vec<String> {
 }
 
 #[cfg(windows)]
-fn sc(args: &[&str]) -> bool {
-    let output = std::process::Command::new("sc.exe").args(args).output();
+const UPDATE_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
+
+/// The settings TacticalRMM leaves in Windows, in a key of this test under HKCU.
+#[cfg(windows)]
+fn windows_settings(name: &str) -> TacticalSettings {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let (machine, _) = hkcu.create_subkey(format!(r"Software\{name}")).unwrap();
+    machine.create_subkey(r"SOFTWARE\TacticalRMM\sub").unwrap();
+    let (policy, _) = machine.create_subkey(UPDATE_POLICY).unwrap();
+    policy.set_value("AUOptions", &1u32).unwrap();
+    policy.set_value("NoAutoUpdate", &0u32).unwrap();
+    TacticalSettings {
+        machine,
+        task_prefix: format!("{name}_"),
+    }
+}
+
+#[cfg(windows)]
+fn run(program: &str, args: &str) -> bool {
+    let output = std::process::Command::new(program)
+        .args(args.split(' '))
+        .output();
     output.unwrap().status.success()
+}
+
+/// Only on CI: they need an administrator and stay behind when the test fails.
+#[cfg(windows)]
+fn create_service_and_task(install: &TacticalInstall) {
+    let name = &install.service;
+    if std::env::var_os("CI").is_some() {
+        assert!(run(
+            "sc.exe",
+            &format!(r"create {name} binPath= C:\missing.exe")
+        ));
+        let task = format!("/create /tn {name}_1 /tr x /sc once /st 00:00");
+        assert!(run("schtasks.exe", &task));
+    }
+}
+
+#[cfg(windows)]
+fn assert_windows(install: &TacticalInstall, kept: bool, case: &str) {
+    let machine = &install.settings.machine;
+    let policy = machine.open_subkey(UPDATE_POLICY).unwrap();
+    let key = machine.open_subkey(r"SOFTWARE\TacticalRMM");
+    let updates_off = policy.get_value::<u32, _>("AUOptions");
+    assert_eq!((key.is_ok(), updates_off.is_ok()), (kept, kept), "{case}");
+    assert_eq!(policy.get_value::<u32, _>("NoAutoUpdate").unwrap(), 0);
+
+    if std::env::var_os("CI").is_some() {
+        let name = &install.service;
+        let service = run("sc.exe", &format!("query {name}"));
+        let task = run("schtasks.exe", &format!("/query /tn {name}_1"));
+        run("sc.exe", &format!("delete {name}"));
+        run("schtasks.exe", &format!("/delete /tn {name}_1 /f"));
+        assert_eq!((service, task), (kept, kept), "{case}");
+    }
 }
 
 /// Keeps a file in `folder` from being deleted until `unlock` runs.
@@ -200,28 +267,15 @@ async fn our_agent_is_removed_and_the_customers_own_is_kept() {
     ] {
         let mut f = Fixture::new(exit_code).await;
         let install = f.install(customer_file);
-        // Only on CI: it needs an administrator and leaves the service behind when the test fails
         #[cfg(windows)]
-        let real_service = std::env::var_os("CI").is_some();
-        #[cfg(windows)]
-        if real_service {
-            assert!(sc(&[
-                "create",
-                &install.service,
-                "binPath=",
-                r"C:\missing.exe"
-            ]));
-        }
+        create_service_and_task(&install);
 
         f.service.remove(&install).await.expect(case);
         f.service.remove(&install).await.expect(case);
 
         assert!(!f.agent_is_running(), "{case}");
         #[cfg(windows)]
-        if real_service {
-            assert_eq!(sc(&["query", &install.service]), customer_kept, "{case}");
-            sc(&["delete", &install.service]);
-        }
+        assert_windows(&install, customer_kept, case);
 
         // With the customer's own left, a later release has to be able to find the device
         let mut records = vec!["other-tool".to_string()];
@@ -264,9 +318,9 @@ async fn a_leftover_that_cannot_be_removed_is_tried_again_on_the_next_start() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        (record.state, record.pending_install, record.tool_type),
-        (ToolRecordState::Installed, None, String::new()),
-        "nothing may reinstall it or ask it for its id"
+        (record.state, record.pending_install),
+        (ToolRecordState::Installed, None),
+        "nothing may reinstall it"
     );
 
     f.service.remove(&install).await.unwrap();
