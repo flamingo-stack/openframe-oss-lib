@@ -3,6 +3,7 @@ package com.openframe.gateway.security;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
@@ -49,8 +50,8 @@ import static org.mockito.Mockito.mock;
 /**
  * The gateway's path rules with each {@code openframe.access.mode}, through real token conversion: off and shadow
  * answer exactly as today; enforce answers Admin, Owner and devices as today, lets a Technician whose token still
- * says {@code ADMIN} through on the service paths and NATS (as every person, the subject filter enforcing) and refuses them
- * the tools.
+ * says {@code ADMIN} through on the service paths and NATS (as every person, the subject filter enforcing) and on
+ * MeshCentral's remote sessions (with Remote sessions Manage), and refuses them every other tool.
  */
 class GatewayAccessModeRouteTest {
 
@@ -88,11 +89,17 @@ class GatewayAccessModeRouteTest {
             "SHADOW, /chat/x, 200, 200, 200, 200",
             "ENFORCE, /api/graphql, 200, 200, 200, 403",
             "ENFORCE, /tools/fleet/api/x, 200, 200, 403, 403",
-            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx, 200, 200, 403, 403",
-            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=1, 200, 200, 403, 403",
-            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=5, 200, 200, 403, 403",
-            "ENFORCE, /ws/tools/meshcentral-server/control.ashx, 200, 200, 403, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx, 200, 200, 200, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=1, 200, 200, 200, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/meshrelay.ashx?p=5, 200, 200, 200, 403",
+            "ENFORCE, /ws/tools/meshcentral-server/control.ashx, 200, 200, 200, 403",
+            "ENFORCE, /ws/tools/fleetmdm-server/x, 200, 200, 403, 403",
+            "ENFORCE, /tools/meshcentral-server/api/deviceStatus, 200, 200, 200, 403",
+            "ENFORCE, /tools/meshcentral-server/api/users, 200, 200, 403, 403",
+            "ENFORCE, /tools/fleetmdm-server/api/v1/fleet/hosts, 200, 200, 403, 403",
             "OFF, /ws/tools/meshcentral-server/control.ashx, 200, 200, 200, 403",
+            "OFF, /tools/meshcentral-server/api/deviceStatus, 200, 200, 200, 403",
+            "SHADOW, /tools/meshcentral-server/api/deviceStatus, 200, 200, 200, 403",
             "ENFORCE, /clients/api/agents/heartbeat, 403, 403, 403, 200",
             "ENFORCE, /ws/nats, 200, 200, 200, 200",
             "ENFORCE, /chat/x, 200, 200, 200, 200"
@@ -170,7 +177,7 @@ class GatewayAccessModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(mode), new StaffRouteAccess(mode, true)));
+                new MeshCentralSessionAccess(mode), new MeshCentralToolAccess(mode), new StaffRouteAccess(mode, true)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {

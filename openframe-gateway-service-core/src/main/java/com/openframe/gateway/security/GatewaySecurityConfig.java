@@ -4,6 +4,7 @@ import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.AccessModes;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
@@ -144,15 +145,25 @@ public class GatewaySecurityConfig {
     }
 
     /**
-     * {@code /ws/tools/**}: Admin and Owner as today; in enforce every MeshCentral socket but the control channel
-     * also needs Remote sessions Manage (design doc #55, section 5 "Gateway"). In shadow it resolves the caller's
-     * access to log whom enforce would refuse, so it takes the resolver when there is one.
+     * {@code /ws/tools/**}: Admin and Owner as today; in enforce MeshCentral's sockets follow Remote sessions Manage
+     * instead (a session needs it, the control channel takes it or {@code ROLE_ADMIN}), every other tool socket stays
+     * Admin and Owner (design doc #55, section 5 "Gateway"; CU-17tkuw6jdu1). In shadow it resolves the caller's access
+     * to log whom enforce would refuse, so it takes the resolver when there is one.
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
             AccessModes accessModes,
             ObjectProvider<ReactiveTokenAccess> tokenAccess) {
         return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable());
+    }
+
+    /**
+     * {@code /tools/**}: Admin and Owner in every mode, but for the MeshCentral device status read the remote-session
+     * pages make, which in enforce also takes Remote sessions Manage (CU-17tkuw6jdu1).
+     */
+    @Bean
+    public MeshCentralToolAccess meshCentralToolAccess(AccessModes accessModes) {
+        return new MeshCentralToolAccess(accessModes);
     }
 
     /**
@@ -197,11 +208,15 @@ public class GatewaySecurityConfig {
     }
 
     /**
-     * The gateway's path rules. {@code /tools/**} (the integrated-tools proxy: Fleet, MeshCentral and the rest) stays
-     * Admin and Owner only in every mode: the proxy calls each tool with that tool's own admin credential, and nothing
-     * behind the gateway checks a catalogue permission for the call, so letting a role below Admin through would hand it
-     * the tool's full admin rights (design doc #55, section 6). It opens per permission only once the proxy maps each
-     * call to an authority.
+     * The gateway's path rules. {@code /tools/**} and {@code /ws/tools/**} (the integrated-tools proxy: Fleet,
+     * MeshCentral and the rest) stay Admin and Owner only in every mode: the proxy calls each tool with that tool's own
+     * admin credential, and nothing behind the gateway checks a catalogue permission for the call, so letting a role
+     * below Admin through would hand it the tool's full admin rights (design doc #55, section 6). It opens per
+     * permission only where the gateway maps the call to an authority itself. So far that is MeshCentral's remote
+     * sessions in enforce (CU-17tkuw6jdu1): its session sockets and control channel ({@link MeshCentralSessionAccess})
+     * and the device status read the remote-session pages make ({@link MeshCentralToolAccess}) follow Remote sessions
+     * Manage. Nothing ties the device to the caller's customers there yet, so a role limited to some customers reaches
+     * every device's remote session (accepted gap, CU-17tkuw6jdu2). Fleet and every other tool stay Admin only.
      */
     @Bean
     public SecurityWebFilterChain springSecurityFilterChain(
@@ -210,6 +225,7 @@ public class GatewaySecurityConfig {
             AddAuthorizationHeaderFilter addAuthorizationHeaderFilter,
             WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
             MeshCentralSessionAccess meshCentralSessionAccess,
+            MeshCentralToolAccess meshCentralToolAccess,
             StaffRouteAccess staffRouteAccess
     ) {
         return http
@@ -243,8 +259,8 @@ public class GatewaySecurityConfig {
                         .pathMatchers(CHAT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CONTENT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(AGENT)
-                        // Admin only in every mode: see the method's javadoc
-                        .pathMatchers(TOOLS_PREFIX + "/**").hasRole(ADMIN)
+                        // Admin only in every mode, but MeshCentral's remote sessions in enforce: see the method's javadoc
+                        .pathMatchers(TOOLS_PREFIX + "/**").access(meshCentralToolAccess)
                         .pathMatchers(WS_TOOLS_PREFIX + "/**").access(meshCentralSessionAccess)
                         .pathMatchers("/**").permitAll()
                 )

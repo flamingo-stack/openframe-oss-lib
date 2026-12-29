@@ -21,17 +21,31 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Who may open a socket under {@code /ws/tools/**}: Admin and Owner, as today ({@code ROLE_ADMIN}). In
- * {@code enforce}, every MeshCentral socket under {@code /ws/tools/meshcentral-server/} also needs
- * {@link Permissions#REMOTE_SESSIONS_MANAGE}: the relays (desktop, terminal and files over {@code meshrelay.ashx},
- * {@code sshrelay}, {@code mstscrelay}, {@code devicefile}, {@code ipkvm} and the rest) and any endpoint MeshCentral
- * adds later, since the list is deny-by-default. The one exception is the control channel ({@code control.ashx}): it
- * opens no session itself (a session needs one of the gated relays), the gateway already bounds its commands
- * ({@code MeshControlCommandProperties}), and device actions such as reboot use it. Agents connect under
- * {@code /ws/tools/agent/} and are not matched. {@code shadow} answers with today's rule and logs whom enforce would
- * refuse: it resolves the caller's access as enforce would (today's token carries no catalogue permission, so it
- * cannot be read from the token), bounded by {@link AccessAwareJwtConverter#SHADOW_TIMEOUT}; {@code off} is today's
- * rule alone.
+ * Who may open a socket under {@code /ws/tools/**}. With the mode {@code off} or {@code shadow}: Admin and Owner, as
+ * today ({@code ROLE_ADMIN}). In {@code enforce}, MeshCentral's sockets under {@code /ws/tools/meshcentral-server/}
+ * follow {@link Permissions#REMOTE_SESSIONS_MANAGE} instead of the legacy role, so every role holding it (Technician
+ * and custom roles too, not only Admin and Owner) opens remote sessions (CU-17tkuw6jdu1):
+ * <ul>
+ *   <li>a session: the relays (desktop, terminal and files over {@code meshrelay.ashx}, {@code sshrelay},
+ *   {@code mstscrelay}, {@code devicefile}, {@code ipkvm} and the rest) and any endpoint MeshCentral adds later, since
+ *   the list is deny-by-default, needs {@link Permissions#REMOTE_SESSIONS_MANAGE}, whatever the legacy role;</li>
+ *   <li>the control channel ({@code control.ashx}): {@code ROLE_ADMIN} or {@link Permissions#REMOTE_SESSIONS_MANAGE}.
+ *   The remote window needs it to set a session up, it opens no session itself, the gateway already bounds its
+ *   commands ({@code MeshControlCommandProperties}), and device actions such as reboot use it.</li>
+ * </ul>
+ * Every other tool socket stays {@code ROLE_ADMIN}. Agents connect under {@code /ws/tools/agent/} and are not matched.
+ * No check ties the device to the caller's customers yet: a role limited to some customers reaches every device's
+ * session (accepted gap, CU-17tkuw6jdu2).
+ * <p>
+ * The relaxed rules hold only when the raw path, the decoded one and the decoded one with dot segments resolved all
+ * name MeshCentral: the tool proxy picks the tool from the decoded path, unresolved, so a spelling that names
+ * MeshCentral on one of them and another tool on the next falls back to the strictest rule (as before:
+ * {@code ROLE_ADMIN} and the session permission for anything that looks like a session, else {@code ROLE_ADMIN}).
+ * <p>
+ * {@code shadow} answers with today's rule and logs whom enforce would refuse: it resolves the caller's access as
+ * enforce would (today's token carries no catalogue permission, so it cannot be read from the token), bounded by
+ * {@link AccessAwareJwtConverter#SHADOW_TIMEOUT}. Enforce admits more people than today here, so shadow logs only
+ * the callers it admits today that enforce would refuse.
  */
 @Slf4j
 public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<AuthorizationContext> {
@@ -47,9 +61,25 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     /** Manage is the top level, so no role hierarchy is needed to read it. */
     private final ReactiveAuthorizationManager<AuthorizationContext> sessions =
             AuthorityReactiveAuthorizationManager.hasAuthority(Permissions.REMOTE_SESSIONS_MANAGE);
+    /** The control channel in enforce: the legacy role or the session permission. */
+    private final ReactiveAuthorizationManager<AuthorizationContext> control =
+            AuthorityReactiveAuthorizationManager.hasAnyAuthority(
+                    AccessAwareJwtConverter.ROLE_PREFIX + GatewaySecurityConfig.ADMIN, Permissions.REMOTE_SESSIONS_MANAGE);
 
     /** The resolver shadow compares against; none with the mode off or enforce, where it is never read. */
     private final ReactiveTokenAccess tokenAccess;
+
+    /** What a MeshCentral socket path is, as far as this gate is concerned. */
+    enum Socket {
+        /** A relay or any other MeshCentral endpoint that may open a session, on every spelling of the path. */
+        SESSION,
+        /** The control channel, on every spelling of the path. */
+        CONTROL,
+        /** One spelling says MeshCentral session and another says something else: the strictest rule. */
+        AMBIGUOUS_SESSION,
+        /** Not a MeshCentral socket, or one whose spellings disagree on anything but a session: today's rule. */
+        OTHER
+    }
 
     /** Off or enforce, or shadow without anything to compare against (it then logs nothing). */
     public MeshCentralSessionAccess(AccessMode mode) {
@@ -69,32 +99,55 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
 
     @Override
     public Mono<AuthorizationResult> authorize(Mono<Authentication> authentication, AuthorizationContext context) {
-        Mono<AuthorizationResult> admin = today.authorize(authentication, context);
+        AccessMode mode = modes.modeFor(context.getExchange());
+        if (mode == AccessMode.OFF) {
+            return today.authorize(authentication, context);
+        }
         ServerHttpRequest request = context.getExchange().getRequest();
         String path = request.getPath().value();
-        AccessMode mode = modes.modeFor(context.getExchange());
-        if (!isGatedSession(mode, path, request.getURI().getPath())) {
+        Socket socket = socketOf(path, request.getURI().getPath());
+        if (mode == AccessMode.SHADOW) {
+            return shadow(authentication, context, socket, path);
+        }
+        return switch (socket) {
+            case SESSION -> sessions.authorize(authentication, context);
+            case CONTROL -> control.authorize(authentication, context);
+            case AMBIGUOUS_SESSION -> today.authorize(authentication, context).flatMap(decision -> decision.isGranted()
+                    ? sessions.authorize(authentication, context)
+                    : Mono.just(decision));
+            case OTHER -> today.authorize(authentication, context);
+        };
+    }
+
+    /** Today's answer; for a MeshCentral socket today admits, a log line when enforce would refuse the caller. */
+    private Mono<AuthorizationResult> shadow(Mono<Authentication> authentication, AuthorizationContext context,
+                                             Socket socket, String path) {
+        Mono<AuthorizationResult> admin = today.authorize(authentication, context);
+        if (socket == Socket.OTHER) {
             return admin;
         }
-        if (mode == AccessMode.SHADOW) {
-            return admin.flatMap(decision -> decision.isGranted()
-                    ? logWouldRefuse(authentication, path).thenReturn(decision)
-                    : Mono.just(decision));
-        }
         return admin.flatMap(decision -> decision.isGranted()
-                ? sessions.authorize(authentication, context)
+                ? logWouldRefuse(authentication, socket, path).thenReturn(decision)
                 : Mono.just(decision));
     }
 
     /**
-     * A MeshCentral session with the mode on: the only requests this manager adds anything to. The raw path and the
-     * decoded one are both checked: the tool proxy picks the tool and the upstream path from the decoded path
-     * ({@code URI.getPath()}), so an encoded spelling such as {@code meshrelay%2Eashx} or {@code %6Deshcentral-server}
-     * reaches the relay and must not skip the gate. Dot segments are resolved before the decoded path is matched.
+     * Classifies a socket path from its raw spelling and its decoded one ({@code URI.getPath()}, which the tool proxy
+     * routes on), the decoded one also with {@code .} and {@code ..} resolved. An encoded spelling such as
+     * {@code meshrelay%2Eashx} or {@code %6Deshcentral-server} reaches the relay and must not skip the gate, and a
+     * spelling whose segments name MeshCentral on one form and another tool on the next must not borrow MeshCentral's
+     * relaxed rule.
      */
-    private static boolean isGatedSession(AccessMode mode, String rawPath, String decodedPath) {
-        return mode != AccessMode.OFF
-                && (isMeshCentralSession(rawPath) || isMeshCentralSession(decodedOf(decodedPath)));
+    static Socket socketOf(String rawPath, String decodedPath) {
+        String resolved = decodedOf(decodedPath);
+        boolean session = isMeshCentralSession(rawPath) || isMeshCentralSession(decodedPath)
+                || isMeshCentralSession(resolved);
+        boolean meshCentralOnEveryForm = isMeshCentralSocket(rawPath) && isMeshCentralSocket(decodedPath)
+                && isMeshCentralSocket(resolved);
+        if (session) {
+            return meshCentralOnEveryForm ? Socket.SESSION : Socket.AMBIGUOUS_SESSION;
+        }
+        return meshCentralOnEveryForm ? Socket.CONTROL : Socket.OTHER;
     }
 
     /** The decoded path with {@code .} and {@code ..} segments resolved; null stays null. */
@@ -103,14 +156,15 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     }
 
     /**
-     * Logs a caller today's rule admits whom enforce would refuse: the resolved access holds no {@code ADMIN}
-     * (Admin and Owner only) or no {@link Permissions#REMOTE_SESSIONS_MANAGE}. Never changes the answer and never
-     * waits longer than the converter's shadow lookup.
+     * Logs a caller today's rule admits whom enforce would refuse: on a session, an access without
+     * {@link Permissions#REMOTE_SESSIONS_MANAGE}; on the control channel, an access with neither that nor
+     * {@code ADMIN} (Admin and Owner). Never changes the answer and never waits longer than the converter's shadow
+     * lookup.
      */
-    private Mono<Void> logWouldRefuse(Mono<Authentication> authentication, String path) {
+    private Mono<Void> logWouldRefuse(Mono<Authentication> authentication, Socket socket, String path) {
         return authentication
                 .flatMap(caller -> accessOf(caller)
-                        .filter(access -> !wouldEnforceAdmit(access))
+                        .filter(access -> !wouldEnforceAdmit(socket, access))
                         .map(refused -> caller))
                 .doOnNext(caller -> log.warn("Access shadow: would refuse MeshCentral session {} for {}: no {}",
                         path, caller.getName(), Permissions.REMOTE_SESSIONS_MANAGE))
@@ -129,10 +183,16 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
         return tokenAccess.resolve(token.getToken()).timeout(AccessAwareJwtConverter.SHADOW_TIMEOUT);
     }
 
-    /** What enforce asks of a session: today's {@code ADMIN}, derived from the access, and the session permission. */
-    private static boolean wouldEnforceAdmit(Access access) {
-        return LegacyRoles.of(access).contains(LegacyRoles.ADMIN)
-                && access.authorities().contains(Permissions.REMOTE_SESSIONS_MANAGE);
+    /** What enforce asks of a MeshCentral socket, read from the resolved access. */
+    static boolean wouldEnforceAdmit(Socket socket, Access access) {
+        boolean sessions = access.authorities().contains(Permissions.REMOTE_SESSIONS_MANAGE);
+        boolean admin = LegacyRoles.of(access).contains(LegacyRoles.ADMIN);
+        return switch (socket) {
+            case SESSION -> sessions;
+            case CONTROL -> sessions || admin;
+            case AMBIGUOUS_SESSION -> sessions && admin;
+            case OTHER -> admin;
+        };
     }
 
     /** Logs that the session check could not run, once, and leaves today's answer in place. */
@@ -147,11 +207,16 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
      * case, a trailing slash); the tool segment ignores case too, so no spelling of the path skips the check.
      */
     static boolean isMeshCentralSession(String path) {
-        if (!isToolSocket(path)) {
+        if (!isMeshCentralSocket(path)) {
             return false;
         }
         String rest = path.substring(TOOLS_SOCKET_PREFIX.length());
-        return isMeshCentralTool(rest) && !isNotASession(rest.substring(rest.indexOf('/') + 1));
+        return !isNotASession(rest.substring(rest.indexOf('/') + 1));
+    }
+
+    /** A socket under {@code /ws/tools/} whose tool segment, any case, names MeshCentral. */
+    static boolean isMeshCentralSocket(String path) {
+        return isToolSocket(path) && isMeshCentralTool(path.substring(TOOLS_SOCKET_PREFIX.length()));
     }
 
     private static boolean isToolSocket(String path) {
