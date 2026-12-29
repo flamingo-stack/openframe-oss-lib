@@ -246,7 +246,7 @@ fn certificate_advice(host: &str, error: &CertificateError, seen: &Observation) 
         NotValidForName | NotValidForNameContext { .. } => format!("Another server answers for {host}: it has a certificate for a different name{issued_by}. Check the DNS settings of this device, and whether a Wi-Fi or guest network wants you to sign in on a web page first."),
         Expired | ExpiredContext { .. } => dates_advice(host, "has expired", seen, &issued_by),
         NotValidYet | NotValidYetContext { .. } => dates_advice(host, "is not valid yet", seen, &issued_by),
-        _ => format!("This device does not trust the certificate of {host}{issued_by}. If a firewall or antivirus inspects TLS, exclude this host from inspection. If none does, install the missing root certificate for the whole computer, on Windows in the 'Local Computer' store: the agent does not see the certificates of a single user."),
+        _ => format!("This device does not trust the certificate of {host}{issued_by}. If a firewall or antivirus inspects TLS, exclude this host from inspection. If none does, install the missing root certificate for the whole computer, on Windows in the 'Local Machine' store: the agent does not see the certificates of a single user."),
     }
 }
 

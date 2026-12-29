@@ -30,11 +30,14 @@ fn read_head(stream: &mut impl Read) -> String {
 
 /// A server with the HTTP client's TLS, and the requests it got. As a proxy it answers in place of every host.
 fn web_server(answer: String) -> (String, mpsc::Receiver<String>) {
-    web_server_for(usize::MAX, answer)
+    web_server_during(0..usize::MAX, answer)
 }
 
-/// Refuses every connection after the first `connections`.
-fn web_server_for(connections: usize, answer: String) -> (String, mpsc::Receiver<String>) {
+/// Ends every connection outside `served` at once.
+fn web_server_during(
+    served: std::ops::Range<usize>,
+    answer: String,
+) -> (String, mpsc::Receiver<String>) {
     let (certificate, key) = (SERVER_CERTIFICATE.as_bytes(), SERVER_KEY.as_bytes());
     let identity = native_tls::Identity::from_pkcs8(certificate, key).unwrap();
     let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
@@ -42,8 +45,11 @@ fn web_server_for(connections: usize, answer: String) -> (String, mpsc::Receiver
     let host = listener.local_addr().unwrap().to_string();
     let (received, requests) = mpsc::channel();
     std::thread::spawn(move || {
-        for stream in listener.incoming().take(connections) {
+        for (number, stream) in listener.incoming().enumerate() {
             let mut stream = stream.unwrap();
+            if !served.contains(&number) {
+                continue;
+            }
             let mut first = [0];
             if stream.peek(&mut first).is_ok() && first == *b"C" {
                 assert!(read_head(&mut stream).starts_with("CONNECT "));
@@ -110,8 +116,9 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
     std::thread::spawn(move || closing.incoming().for_each(drop));
     let refusing = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
     let refusing_host = refusing.unwrap().to_string();
-    // Ends after the TCP check, HTTPS and the look at the certificate.
-    let (failing_host, _requests) = web_server_for(3, answer(401, 0));
+    // The first four connections are the TCP check, HTTPS, the look at the certificate and NATS.
+    let (failing_host, _requests) = web_server_during(0..3, answer(401, 0));
+    let (recovering_host, _requests) = web_server_during(4..usize::MAX, answer(401, 0));
     // Longer than a DNS label can be, so it fails without a DNS query.
     let unresolvable = "a".repeat(64);
     use Code::*;
@@ -128,6 +135,13 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
         (&web_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
         // It answered without the proxy before it failed.
         (&failing_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
+        // It answers without the proxy again.
+        (
+            &recovering_host,
+            false,
+            Status::Info,
+            &[Dns, Tcp, Nats, Proxy],
+        ),
         // Local mode accepts the certificate, so HTTPS works.
         (
             &web_host,
@@ -307,7 +321,7 @@ fn each_nats_problem_gets_its_own_advice_on_one_line() {
             certificate(CertificateError::UnknownIssuer),
             nothing(),
             Status::Fail,
-            "root certificate for the whole computer, on Windows in the 'Local Computer' store",
+            "root certificate for the whole computer, on Windows in the 'Local Machine' store",
         ),
         (
             certificate(CertificateError::UnknownIssuer),
