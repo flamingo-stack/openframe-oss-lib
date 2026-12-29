@@ -15,7 +15,8 @@ export const MARKDOWN_LINK_CLASS =
 const isPageAddress = (href: string | undefined): href is string => !!href && /^(https?:)?\/\/|^\//i.test(href);
 
 /**
- * A link written in a text (an article, a document, a legal page): the link every other one of the app is. The one
+ * A link a person wrote (in an article, a document or a legal page, the preview card of one, a release's documentation
+ * link): the link every other one of the app is. The one
  * decision says where it goes and in which tab (`navLinkTarget`), and the one executor follows it
  * (`NavLinkAnchorViaRuntime`), so a page this host has too opens here (`navigation.ownPage`). Outside a runtime there is
  * nothing to route through: the browser follows it, in the tab the same decision names.
@@ -31,7 +32,7 @@ export function MarkdownAddressLink({
   className: string;
   /** The author's SEO tokens (`<a rel="nofollow">`, the editor's Nofollow choice) are kept; every other authored token is
    *  dropped, and a new-tab link always gets noopener noreferrer. */
-  authoredRel: string | undefined;
+  authoredRel?: string;
   onClick?: React.MouseEventHandler<HTMLAnchorElement>;
   children?: React.ReactNode;
 }): React.ReactElement {

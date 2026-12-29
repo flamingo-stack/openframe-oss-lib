@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { type OwnRoutes, ownRouteOf } from '../../../../utils/own-routes';
+import { OGLinkPreview } from '../../../embeds/og-link-preview';
 import { MarkdownEngine } from '../../../ui/markdown';
 import { CaseStudyCard } from '../../entity-cards/case-study-card';
 import { RecordChip } from '../../entity-cards/record-chip';
@@ -199,6 +200,16 @@ describe('a link in a document', () => {
     render(<MarkdownEngine content={html} />, { wrapper: inRuntime() });
     expect(screen.getByRole('link', { name: 'Ours' })).toHaveAttribute('rel', 'nofollow');
     expect(screen.getByRole('link', { name: 'Theirs' })).toHaveAttribute('rel', expect.stringContaining('nofollow'));
+  });
+
+  it("a pasted link's preview card opens the host's own page here too, and a news story in a new tab", () => {
+    const card = (url: string) => <OGLinkPreview url={url} curatedTitle="Card" enablePlaceholder={false} />;
+    const { rerender } = render(card('https://www.flamingo.run/trust-center'), { wrapper: inRuntime() });
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/help/trust-center');
+    expect(screen.getByRole('link')).not.toHaveAttribute('target');
+    rerender(card('https://news.example.com/story'));
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://news.example.com/story');
+    expect(screen.getByRole('link')).toHaveAttribute('target', '_blank');
   });
 
   it('is a plain link where no runtime is mounted', () => {

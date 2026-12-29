@@ -3,7 +3,6 @@
 import type React from 'react';
 import { useState, useEffect, Component, type ReactNode } from 'react';
 import Image from '../../embed-shims/next-image';
-import Link from '../../embed-shims/next-link';
 import { useImageEdgeColor } from '../../hooks';
 import { useCoverImageUrl } from '../../hooks/use-cover-image-url';
 import { ICON_SIZE, MEDIA_ASPECT, TILE_SIZE } from '../../styles/component-sizes';
@@ -11,6 +10,7 @@ import { IMAGE_FIXED_PX, IMAGE_SLOT } from '../../styles/image-sizes';
 import { cn } from '../../utils/cn';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
+import { MarkdownAddressLink } from '../ui/markdown/markdown-address-link';
 import { TruncateText } from '../ui/truncate-text';
 
 /**
@@ -495,10 +495,8 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
   if (isTile) {
     const name = publicationName || domainToTitle(domain);
     return (
-      <Link
+      <MarkdownAddressLink
         href={url}
-        target="_blank"
-        rel="noopener noreferrer"
         className={cn(TILE_FRAME_CLASS, 'group transition-colors hover:border-ods-accent')}
       >
         <div className={TILE_SOURCE_ROW_CLASS}>
@@ -528,7 +526,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
             {curatedDescription}
           </TruncateText>
         )}
-      </Link>
+      </MarkdownAddressLink>
     );
   }
 
@@ -537,15 +535,13 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
   if (isLocalhost) {
     return (
       <div className="my-6">
-        <Link
+        <MarkdownAddressLink
           href={url}
-          target="_blank"
-          rel="noopener noreferrer"
           className="inline-flex items-center gap-2 text-ods-accent transition-colors hover:text-ods-accent-hover"
         >
           <span className="underline">{url}</span>
           <ExternalLinkIcon size={14} />
-        </Link>
+        </MarkdownAddressLink>
       </div>
     );
   }
@@ -613,10 +609,8 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
     if (!hasImage) {
       return (
         <div className={COMPACT_OUTER_CLASS}>
-          <Link
+          <MarkdownAddressLink
             href={effectiveData.url}
-            target="_blank"
-            rel="noopener noreferrer"
             className={cn(COMPACT_ROW_CLASS, 'group transition-all duration-200 hover:border-ods-accent')}
           >
             <div className={COMPACT_ICON_BOX_CLASS}>
@@ -629,16 +623,14 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
               {description && <p className="truncate text-ods-text-secondary text-h6">{description}</p>}
             </div>
             <ExternalLinkIcon size={14} />
-          </Link>
+          </MarkdownAddressLink>
         </div>
       );
     }
     return (
       <div className="my-4">
-        <Link
+        <MarkdownAddressLink
           href={effectiveData.url}
-          target="_blank"
-          rel="noopener noreferrer"
           className={cn(COMPACT_FRAME_CLASS, 'group transition-colors hover:border-ods-accent')}
         >
           <div
@@ -667,7 +659,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
             )}
             <div className="mt-1 truncate text-ods-text-secondary text-h6">{effectiveData.siteName || ogDomain}</div>
           </div>
-        </Link>
+        </MarkdownAddressLink>
       </div>
     );
   }
@@ -675,10 +667,8 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
   if (!hasImage) {
     return (
       <div className="my-6 flex flex-1 flex-col">
-        <Link
+        <MarkdownAddressLink
           href={effectiveData.url}
-          target="_blank"
-          rel="noopener noreferrer"
           className="group flex flex-1 items-center gap-3 overflow-hidden rounded-lg border border-ods-border bg-ods-card px-4 py-3 transition-all duration-200 hover:border-ods-accent"
         >
           <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-ods-bg-surface">
@@ -689,7 +679,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
             {description && <TruncateText tone="secondary">{description}</TruncateText>}
           </div>
           <ExternalLinkIcon />
-        </Link>
+        </MarkdownAddressLink>
       </div>
     );
   }
@@ -698,10 +688,8 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
     // `flex-1` lets the card stretch when the caller places it in a flex column
     // inside a stretching grid (equal row heights); inert in block flow.
     <div className={DEFAULT_OUTER_CLASS}>
-      <Link
+      <MarkdownAddressLink
         href={effectiveData.url}
-        target="_blank"
-        rel="noopener noreferrer"
         className={cn(DEFAULT_FRAME_CLASS, 'group transition-colors hover:border-ods-accent')}
       >
         <div
@@ -758,7 +746,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
             </div>
           </div>
         </div>
-      </Link>
+      </MarkdownAddressLink>
     </div>
   );
 };
