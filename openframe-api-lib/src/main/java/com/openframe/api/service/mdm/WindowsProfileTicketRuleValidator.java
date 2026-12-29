@@ -1,9 +1,10 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.core.exception.BadRequestException;
+import com.openframe.data.document.access.UserType;
 import com.openframe.data.document.device.mdm.MdmProfileIncidentRule;
 import com.openframe.data.document.ticket.TicketStatusKind;
-import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
 import com.openframe.data.repository.user.UserRepository;
@@ -12,7 +13,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.Set;
 
-/** Checks that a profile can use the ticket status and technician chosen in its workspace. */
+/**
+ * Checks that a profile can use the ticket status and technician chosen in its workspace. Any active staff member of
+ * the workspace may be the technician, whatever their role, as when a ticket is assigned by hand (design doc #55):
+ * a Technician or a custom role keeps no legacy role in {@code roles}.
+ */
 @Component
 @RequiredArgsConstructor
 public class WindowsProfileTicketRuleValidator {
@@ -33,9 +38,14 @@ public class WindowsProfileTicketRuleValidator {
         }
         if (assigneeId != null && users.findById(assigneeId)
                 .filter(user -> tenant.equals(user.getTenantId()) && user.getStatus() == UserStatus.ACTIVE)
-                .filter(user -> UserRole.effective(user.getRoles()).contains(UserRole.ADMIN))
+                .filter(WindowsProfileTicketRuleValidator::isStaff)
                 .isEmpty()) {
             throw new BadRequestException("Choose an active technician from this workspace");
         }
+    }
+
+    /** Whether {@code user} is staff: a person without a stored role is, as before roles. */
+    private static boolean isStaff(User user) {
+        return user.getAccess() == null || user.getAccess().getUserType() != UserType.CLIENT;
     }
 }
