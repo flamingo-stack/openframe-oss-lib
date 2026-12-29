@@ -13,35 +13,35 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class WindowsMdmMachinesTest {
+class MdmMachinesTest {
 
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, names = {"PENDING", "ONLINE", "OFFLINE", "MANAGED"})
-    void isInMdm_enrolledWindowsPcInTheOrganization_inMdm(DeviceStatus status) {
+    void isInMdm_enrolledPcOrMacInTheOrganization_inMdm(DeviceStatus status) {
         // execution / verifications
-        assertThat(WindowsMdmMachines.isInMdm(machine(OsType.WINDOWS, status, DeviceMdmEnrollmentState.MANAGED))).isTrue();
+        assertThat(MdmMachines.isInMdm(machine(OsType.WINDOWS, status, DeviceMdmEnrollmentState.MANAGED))).isTrue();
+        assertThat(MdmMachines.isInMdm(machine(OsType.MAC_OS, status, DeviceMdmEnrollmentState.MANAGED))).isTrue();
     }
 
     @ParameterizedTest
     @EnumSource(value = DeviceStatus.class, names = {"PENDING_DELETION", "DELETED", "ARCHIVED", "WIPED"})
     void isInMdm_pcLeftTheOrganization_notInMdm(DeviceStatus status) {
         // execution / verifications
-        assertThat(WindowsMdmMachines.isInMdm(machine(OsType.WINDOWS, status, DeviceMdmEnrollmentState.MANAGED))).isFalse();
+        assertThat(MdmMachines.isInMdm(machine(OsType.WINDOWS, status, DeviceMdmEnrollmentState.MANAGED))).isFalse();
     }
 
     @Test
-    void isInMdm_notWindowsNotEnrolledOrWiped_notInMdm() {
+    void isInMdm_unknownOsNotEnrolledOrWiped_notInMdm() {
         // setup
         Machine wiped = machine(OsType.WINDOWS, DeviceStatus.ONLINE, DeviceMdmEnrollmentState.MANAGED);
         wiped.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
 
         // execution / verifications
-        assertThat(WindowsMdmMachines.isInMdm(machine(OsType.MAC_OS, DeviceStatus.ONLINE, DeviceMdmEnrollmentState.MANAGED)))
+        assertThat(MdmMachines.isInMdm(machine(null, DeviceStatus.ONLINE, DeviceMdmEnrollmentState.MANAGED))).isFalse();
+        assertThat(MdmMachines.isInMdm(machine(OsType.WINDOWS, DeviceStatus.ONLINE, DeviceMdmEnrollmentState.PENDING)))
                 .isFalse();
-        assertThat(WindowsMdmMachines.isInMdm(machine(OsType.WINDOWS, DeviceStatus.ONLINE, DeviceMdmEnrollmentState.PENDING)))
-                .isFalse();
-        assertThat(WindowsMdmMachines.isInMdm(machine(OsType.WINDOWS, DeviceStatus.ONLINE, null))).isFalse();
-        assertThat(WindowsMdmMachines.isInMdm(wiped)).isFalse();
+        assertThat(MdmMachines.isInMdm(machine(OsType.WINDOWS, DeviceStatus.ONLINE, null))).isFalse();
+        assertThat(MdmMachines.isInMdm(wiped)).isFalse();
     }
 
     private static Machine machine(OsType osType, DeviceStatus status, DeviceMdmEnrollmentState enrollmentState) {

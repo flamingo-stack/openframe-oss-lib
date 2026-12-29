@@ -13,7 +13,7 @@ import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.service.mdm.DiskEncryptionStates;
-import com.openframe.data.service.mdm.WindowsMdmMachines;
+import com.openframe.data.service.mdm.MdmMachines;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -73,7 +73,7 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
                     .toList();
             assertThat(matched).as(state.name()).isEqualTo(expected);
         }
-        long inMdm = machines.stream().filter(WindowsMdmMachines::isInMdm).count();
+        long inMdm = machines.stream().filter(MdmMachines::isInMdm).count();
         assertThat(repository.count(TENANT_ID, List.of(NORTHWIND), DiskEncryptionStates.IN_MDM)).isEqualTo(inMdm);
     }
 
@@ -137,6 +137,9 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
                         DeviceDiskEncryption encryption = DeviceDiskEncryption.builder().required(required)
                                 .conversionStatus(conversion).recoveryKeyStored(keyStored).error(error).build();
                         machines.add(machine("m" + index++, NORTHWIND, TENANT_ID, encryption));
+                        Machine mac = machine("mac" + index, NORTHWIND, TENANT_ID, encryption);
+                        mac.setOsType(OsType.MAC_OS);
+                        machines.add(mac);
                     }
                 }
             }
@@ -147,10 +150,10 @@ class DiskEncryptionDeviceRepositoryIT extends BaseMongoIntegrationTest {
         archived.setStatus(DeviceStatus.ARCHIVED);
         Machine wiped = machine("wiped", NORTHWIND, TENANT_ID, encrypted());
         wiped.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
-        Machine mac = machine("mac", NORTHWIND, TENANT_ID, encrypted());
-        mac.setOsType(OsType.MAC_OS);
+        Machine unknownOs = machine("unknown-os", NORTHWIND, TENANT_ID, encrypted());
+        unknownOs.setOsType(null);
         Machine noDiskEncryption = machine("no-disk-encryption", NORTHWIND, TENANT_ID, null);
-        machines.addAll(List.of(pendingEnrollment, archived, wiped, mac, noDiskEncryption));
+        machines.addAll(List.of(pendingEnrollment, archived, wiped, unknownOs, noDiskEncryption));
         return machines;
     }
 

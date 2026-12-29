@@ -34,8 +34,9 @@ import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 @RequiredArgsConstructor
 public class RecoveryKeyService {
 
-    // fleetd encrypts only the system drive.
-    private static final String SYSTEM_DRIVE = "C:";
+    // Only the system drive is encrypted.
+    private static final String WINDOWS_SYSTEM_DRIVE = "C:";
+    private static final String MAC_SYSTEM_DRIVE = "/";
 
     private final DeviceService deviceService;
     private final FleetHostIdResolver fleetHostIdResolver;
@@ -46,8 +47,9 @@ public class RecoveryKeyService {
     @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId")
     public RecoveryKey revealRecoveryKey(@NotBlank String machineId, @NotBlank String viewedBy) {
         Machine machine = deviceService.getByMachineId(machineId);
-        if (machine.getOsType() != OsType.WINDOWS) {
-            throw new BadRequestException("Only a Windows device has a BitLocker recovery key in OpenFrame");
+        boolean mac = machine.isMac();
+        if (!mac && machine.getOsType() != OsType.WINDOWS) {
+            throw new BadRequestException("Only a Windows PC or a Mac has a recovery key in OpenFrame");
         }
         if (machine.isWiped()) {
             throw new BadRequestException("The device was wiped: the wipe erased the drive its recovery key opened");
@@ -55,17 +57,22 @@ public class RecoveryKeyService {
         long hostId = fleetHostIdResolver.resolve(machineId);
         HostEncryptionKey stored = readKey(hostId);
         String storedKey = stored.key();
-        BitLockerRecoveryPassword password = BitLockerRecoveryPassword.parse(storedKey);
-        String recoveryScreenKey = password.asOnRecoveryScreen();
+        String recoveryScreenKey = mac ? storedKey.strip() : bitLockerRecoveryScreenKey(storedKey);
+        String drive = mac ? MAC_SYSTEM_DRIVE : WINDOWS_SYSTEM_DRIVE;
         recordViewed(machine, viewedBy);
-        log.info("BitLocker recovery key revealed for machineId={}, Fleet host {}", machineId, hostId);
+        log.info("Recovery key revealed for machineId={}, Fleet host {}", machineId, hostId);
         return RecoveryKey.builder()
                 .machineId(machineId)
                 .key(recoveryScreenKey)
                 .keyProtectorId(stored.keyProtectorId())
-                .drive(SYSTEM_DRIVE)
+                .drive(drive)
                 .storedAt(stored.storedAt())
                 .build();
+    }
+
+    private static String bitLockerRecoveryScreenKey(String storedKey) {
+        BitLockerRecoveryPassword password = BitLockerRecoveryPassword.parse(storedKey);
+        return password.asOnRecoveryScreen();
     }
 
     private void recordViewed(Machine machine, String viewedBy) {
@@ -82,7 +89,7 @@ public class RecoveryKeyService {
         try {
             return fleetMdmClientProvider.client().getHostEncryptionKey(hostId);
         } catch (FleetMdmNotFoundException missing) {
-            throw new NotFoundException("OpenFrame holds no BitLocker recovery key for this device");
+            throw new NotFoundException("OpenFrame holds no recovery key for this device");
         }
     }
 }

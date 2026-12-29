@@ -509,16 +509,41 @@ class DeviceMdmServiceTest {
     }
 
     @Test
-    void mdmOf_managedMac_offersLockAndWipeAndHasNoBitLocker() {
+    void mdmOf_managedMacNotRequiredToEncrypt_offersLockAndWipe() {
+        // setup
+        Machine machine = mac(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setStatus(DeviceStatus.ONLINE);
+
         // execution
-        DeviceMdmResponse mdm = service.mdmOf(mac(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+        DeviceMdmResponse mdm = service.mdmOf(machine);
 
         // verifications
         assertThat(mdm.getPlatform()).isEqualTo(MdmPlatform.MAC_OS);
         assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
-        assertThat(mdm.getDiskEncryption()).isNull();
+        assertThat(mdm.getDiskEncryption().getState()).isEqualTo(DiskEncryptionState.NOT_REQUIRED);
         assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked(),
-                new MdmDeviceActionAvailability(WIPE));
+                new MdmDeviceActionAvailability(WIPE), new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
+    }
+
+    @Test
+    void mdmOf_macWithItsKeyStored_encryptedAndOffersTheKey() {
+        // setup
+        Machine machine = mac(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setStatus(DeviceStatus.ONLINE);
+        machine.setDiskEncryption(DeviceDiskEncryption.builder()
+                .required(true)
+                .recoveryKeyStored(true)
+                .recoveryKeyStoredAt(ENROLLED_AT)
+                .build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getDiskEncryption().getState()).isEqualTo(DiskEncryptionState.ENCRYPTED);
+        assertThat(mdm.getDiskEncryption().getRecoveryKeyStoredAt()).isEqualTo(ENROLLED_AT);
+        assertThat(mdm.getDiskEncryption().getBitLockerOn()).isNull();
+        assertThat(mdm.getActions()).contains(new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY));
     }
 
     @ParameterizedTest
@@ -537,7 +562,8 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, lockReason),
                 new MdmDeviceActionAvailability(UNLOCK),
-                new MdmDeviceActionAvailability(WIPE, lockReason));
+                new MdmDeviceActionAvailability(WIPE, lockReason),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @Test
@@ -553,7 +579,7 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
         assertThat(mdm.getLock().getError()).isEqualTo("Refused");
         assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked(),
-                new MdmDeviceActionAvailability(WIPE));
+                new MdmDeviceActionAvailability(WIPE), new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     @Test
@@ -569,7 +595,8 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, WIPED),
                 new MdmDeviceActionAvailability(UNLOCK, WIPED),
-                new MdmDeviceActionAvailability(WIPE, WIPED));
+                new MdmDeviceActionAvailability(WIPE, WIPED),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, WIPED));
     }
 
     @Test
@@ -586,7 +613,8 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, MdmActionUnavailableReason.ACTION_PENDING),
                 notLocked(),
-                new MdmDeviceActionAvailability(WIPE, MdmActionUnavailableReason.ACTION_PENDING));
+                new MdmDeviceActionAvailability(WIPE, MdmActionUnavailableReason.ACTION_PENDING),
+                new MdmDeviceActionAvailability(VIEW_RECOVERY_KEY, NOT_ENCRYPTED));
     }
 
     private Machine mac(DeviceMdmEnrollment enrollment) {

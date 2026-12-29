@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(classes = MachineIntegrationTestApplication.class)
 @Tag("integration")
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
-class MachineRepositoryWindowsByOrganizationIT extends BaseMongoIntegrationTest {
+class MachineRepositoryOsTypesByOrganizationIT extends BaseMongoIntegrationTest {
 
     private static final String NORTHWIND = "win-org-it-northwind";
     private static final String HARBOR = "win-org-it-harbor";
@@ -42,7 +42,7 @@ class MachineRepositoryWindowsByOrganizationIT extends BaseMongoIntegrationTest 
     }
 
     @Test
-    void findByStatusInAndOsTypeAndOrganizationIdIn_returnsWindowsMachinesOfTheOrganizationsInTheStatuses() {
+    void findByStatusInAndOsTypeInAndOrganizationIdIn_returnsMachinesOfTheOrganizationsInTheStatuses() {
         // setup
         save("win-org-it-m-1", NORTHWIND, OsType.WINDOWS, DeviceStatus.MANAGED);
         save("win-org-it-m-2", HARBOR, OsType.WINDOWS, DeviceStatus.OFFLINE);
@@ -50,15 +50,16 @@ class MachineRepositoryWindowsByOrganizationIT extends BaseMongoIntegrationTest 
         save("win-org-it-m-4", NORTHWIND, OsType.WINDOWS, DeviceStatus.ARCHIVED);
         save("win-org-it-m-5", ACME, OsType.WINDOWS, DeviceStatus.MANAGED);
         save("win-org-it-m-6", NORTHWIND, OsType.WINDOWS, DeviceStatus.PENDING);
+        save("win-org-it-m-7", NORTHWIND, null, DeviceStatus.MANAGED);
 
         // execution
-        List<MachineIdView> machines = repository.findByStatusInAndOsTypeAndOrganizationIdIn(
-                DeviceStatus.CONNECTED, OsType.WINDOWS, List.of(NORTHWIND, HARBOR));
+        List<MachineIdView> machines = repository.findByStatusInAndOsTypeInAndOrganizationIdIn(
+                DeviceStatus.CONNECTED, List.of(OsType.WINDOWS, OsType.MAC_OS), List.of(NORTHWIND, HARBOR));
 
         // verifications
         assertThat(machines)
                 .extracting(MachineIdView::getMachineId)
-                .containsExactlyInAnyOrder("win-org-it-m-1", "win-org-it-m-2");
+                .containsExactlyInAnyOrder("win-org-it-m-1", "win-org-it-m-2", "win-org-it-m-3");
     }
 
     private void save(String machineId, String organizationId, OsType osType, DeviceStatus status) {

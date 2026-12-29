@@ -27,7 +27,7 @@ public class DiskEncryptionStates {
     private static final Set<BitLockerConversionStatus> ENCRYPTING = EnumSet.of(ENCRYPTION_IN_PROGRESS, ENCRYPTION_PAUSED);
 
     public static DiskEncryptionState of(Machine machine) {
-        if (!WindowsMdmMachines.isInMdm(machine)) {
+        if (!MdmMachines.isInMdm(machine)) {
             return DiskEncryptionState.NOT_MANAGED;
         }
         DeviceDiskEncryption encryption = machine.getDiskEncryption();
@@ -36,7 +36,9 @@ public class DiskEncryptionStates {
         }
         BitLockerConversionStatus conversion = encryption.getConversionStatus();
         boolean fullyEncrypted = conversion == FULLY_ENCRYPTED;
-        if (fullyEncrypted && encryption.isRecoveryKeyStored()) {
+        // Fleet stores a Mac's key only while its disk is encrypted; a Mac reports no conversion status
+        boolean encrypted = machine.isMac() || fullyEncrypted;
+        if (encrypted && encryption.isRecoveryKeyStored()) {
             return DiskEncryptionState.ENCRYPTED;
         }
         if (encryption.getError() != null) {

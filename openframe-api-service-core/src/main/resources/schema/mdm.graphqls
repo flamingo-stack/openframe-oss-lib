@@ -2,11 +2,12 @@ extend type Query {
     """Windows MDM for this workspace. It needs no setup: the agent enrolls every eligible PC."""
     mdmPlatforms: [MdmPlatformStatus!]!
 
-    """The built-in Disk encryption profile: which organizations' PCs in MDM must encrypt their system drive with
-    BitLocker, and how far they are. Its PCs: windowsDiskEncryptionDevices."""
+    """The built-in Disk encryption profile: which organizations' devices in MDM must encrypt their system drive, and how
+    far they are: PCs with BitLocker and, where Mac MDM is on, Macs with FileVault. Its devices:
+    windowsDiskEncryptionDevices."""
     windowsDiskEncryption: WindowsDiskEncryption!
 
-    """The PCs in MDM of the organizations that must encrypt, with each PC's BitLocker state, failed first."""
+    """The PCs and Macs in MDM of the organizations that must encrypt, with each one's encryption state, failed first."""
     windowsDiskEncryptionDevices(
         organizationIds: [String!]
         states: [DiskEncryptionState!]
@@ -55,8 +56,8 @@ extend type Query {
 }
 
 extend type Mutation {
-    """Sets which organizations' PCs in MDM must encrypt. An organization taken out decrypts nothing: BitLocker stays on
-    at its PCs and their recovery keys stay in OpenFrame; OpenFrame stops checking them."""
+    """Sets which organizations' PCs and, where Mac MDM is on, Macs in MDM must encrypt. An organization taken out decrypts
+    nothing: BitLocker and FileVault stay on and the recovery keys stay in OpenFrame; OpenFrame stops checking them."""
     updateWindowsDiskEncryption(input: UpdateWindowsDiskEncryptionInput!): WindowsDiskEncryption!
 
     """BitLocker locks the system drive and the PC restarts to the BitLocker recovery screen, which
@@ -91,11 +92,12 @@ extend type Mutation {
     as one); no other control characters. Locks sent from now on show it."""
     setOrganizationLockScreenMessage(organizationId: String!, message: String): OrganizationLockScreenMessage!
 
-    """Returns the BitLocker recovery key of the PC's system drive. Every call is recorded in the audit log and in
-    mdmDeviceEvents with the caller's name. The key is not kept anywhere else in OpenFrame and is never part of
-    Machine. A locked PC is unlocked with it: the person at the PC types it on the BitLocker recovery screen. When the
-    unlocked PC checks in, OpenFrame has BitLocker make a new recovery key; the read key stops opening the drive once
-    the new one is stored (RECOVERY_KEY_STORED). Rejected for a WIPED PC: the wipe erased the drive the key opened."""
+    """Returns the recovery key of the system drive: a PC's BitLocker key or a Mac's FileVault key. Every call is
+    recorded in the audit log and in mdmDeviceEvents with the caller's name. The key is not kept anywhere else in
+    OpenFrame and is never part of Machine. A locked PC is unlocked with it: the person at the PC types it on the
+    BitLocker recovery screen. When the unlocked PC checks in, OpenFrame has BitLocker make a new recovery key; the read
+    key stops opening the drive once the new one is stored (RECOVERY_KEY_STORED). A Mac's key stays the same after it was
+    read. Rejected for a WIPED device: the wipe erased the drive the key opened."""
     revealRecoveryKey(machineId: String!): RecoveryKey!
 
     """Returns the PIN that opens a locked Mac; also while the lock is pending, as a Mac can lock before its answer
@@ -222,10 +224,10 @@ type DeviceMdm {
     otherMdmName: String
     """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
-    """Every action of the device menu, in menu order, each with whether it can run now and why not. A Mac has only LOCK,
-    UNLOCK and WIPE. Show the unavailable ones greyed out with their reason."""
+    """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
+    unavailable ones greyed out with their reason."""
     actions: [MdmDeviceActionAvailability!]!
-    """BitLocker on the system drive; null for a Mac."""
+    """BitLocker or, on a Mac, FileVault on the system drive."""
     diskEncryption: DiskEncryption
     """The lock while it is pending or in force; null once the PC is unlocked or was never locked."""
     lock: DeviceLock
@@ -341,9 +343,9 @@ type DiskEncryptionOrganization {
     organizationId: String!
     organization: Organization
     required: Boolean!
-    """Its PCs in MDM. Null until OpenFrame reads the PCs' MDM states."""
+    """Its PCs and Macs in MDM. Null until OpenFrame reads their MDM states."""
     devicesInMdm: Int
-    """Its PCs whose state is ENCRYPTED. Null until OpenFrame reads the PCs' encryption states."""
+    """Its PCs and Macs whose state is ENCRYPTED. Null until OpenFrame reads their encryption states."""
     encryptedDevices: Int
 }
 
@@ -391,24 +393,25 @@ enum MdmDeviceAction {
     UNLOCK
     WIPE
     """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
-    wiped PC."""
+    wiped device."""
     VIEW_RECOVERY_KEY
 }
 
 enum DiskEncryptionState {
-    """BitLocker protects the system drive and its recovery key is in OpenFrame."""
+    """The system drive is encrypted and its recovery key is in OpenFrame."""
     ENCRYPTED
-    """BitLocker is encrypting and doesn't protect the drive yet; the recovery key can already be in OpenFrame."""
+    """BitLocker is encrypting and doesn't protect the drive yet; the recovery key can already be in OpenFrame.
+    Never a Mac's state."""
     ENCRYPTING
-    """Encryption finished on the PC; OpenFrame is checking it and storing the recovery key."""
+    """Encryption finished on the PC; OpenFrame is checking it and storing the recovery key. Never a Mac's state."""
     VERIFYING
-    """Required; BitLocker starts the next time the PC is online."""
+    """Required; BitLocker starts the next time the PC is online, FileVault the next time the Mac's user logs in."""
     PENDING
-    """BitLocker could not start; error says why."""
+    """BitLocker or FileVault could not start, or a Mac's recovery key is missing; error says why."""
     FAILED
-    """The PC's organization does not require encryption; OpenFrame does not change BitLocker on it."""
+    """The device's organization does not require encryption; OpenFrame does not change its encryption."""
     NOT_REQUIRED
-    """The PC is not in MDM, so OpenFrame does not manage its encryption."""
+    """The device is not in MDM, so OpenFrame does not manage its encryption."""
     NOT_MANAGED
 }
 
@@ -426,9 +429,10 @@ type DiskEncryption {
     state: DiskEncryptionState!
     """Whether BitLocker protects the system drive, as the PC last reported it, in every state; NOT_REQUIRED with
     false is a PC whose organization does not require encryption and whose drive is not encrypted. Null until the PC
-    reports."""
+    reports and always for a Mac."""
     bitLockerOn: Boolean
-    """The PC's reason when state is FAILED, e.g. no TPM found, as the PC reports it: free text, not a code."""
+    """The reason when state is FAILED, e.g. no TPM found, as the device or Fleet reports it: free text, not a code. A Mac
+    whose FileVault was on before it was required needs a new recovery key; the text has the command to run on it."""
     error: String
     """The system drive BitLocker protects, e.g. C:."""
     drive: String
@@ -465,13 +469,14 @@ type MacEnrollmentLink {
 
 type RecoveryKey {
     machineId: String!
-    """48 digits in eight groups of six, as the BitLocker recovery screen asks for them."""
+    """A PC's: 48 digits in eight groups of six, as the BitLocker recovery screen asks for them. A Mac's: the FileVault
+    personal recovery key, letters and digits."""
     key: String!
     """The Key ID of this key, e.g. {3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}. The BitLocker recovery screen shows its first
     8 characters, so the person at the PC and the technician can tell they have the same key. Null for a key the PC sent
-    before its Fleet agent sent Key IDs, until it sends a new key."""
+    before its Fleet agent sent Key IDs, until it sends a new key, and for a Mac's key."""
     keyProtectorId: String
-    """The drive the key opens: C:, the only drive OpenFrame encrypts."""
+    """The drive the key opens, the only one OpenFrame encrypts: C: on a PC, / on a Mac."""
     drive: String!
     storedAt: Instant!
 }
@@ -479,7 +484,7 @@ type RecoveryKey {
 type DiskEncryptionDeviceStatus {
     machine: Machine!
     state: DiskEncryptionState!
-    """The PC's reason when state is FAILED, e.g. no TPM found."""
+    """The reason when state is FAILED, e.g. no TPM found."""
     error: String
     updatedAt: Instant
     """DiskEncryption.incidentId of this PC."""
