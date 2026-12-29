@@ -75,7 +75,7 @@ export function DataAttribution(props: DataAttributionProps) {
 
 /** A caption across the data it is about: one row, and on a phone two short ones. */
 const LIVE_LINE_CLASS =
-  'flex flex-col gap-[var(--spacing-system-xsf)] text-ods-text-secondary text-h6 content-sm:flex-row content-sm:items-center content-sm:justify-between';
+  'flex flex-col gap-[var(--spacing-system-xxs)] text-ods-text-secondary text-h6 content-sm:flex-row content-sm:items-center content-sm:justify-between content-sm:gap-[var(--spacing-system-mf)]';
 /** Quiet on purpose: a caption never competes with the page's own action, so its links show themselves on hover. */
 const LIVE_LINK_CLASS = 'underline-offset-2 hover:text-ods-text-primary hover:underline';
 
