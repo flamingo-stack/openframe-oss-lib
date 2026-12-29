@@ -1,5 +1,9 @@
 package com.openframe.gateway.config.ws;
 
+import com.openframe.gateway.security.access.MeshCentralDeviceGuard;
+import com.openframe.gateway.security.access.MeshCentralDeviceScope;
+import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.CustomerScope;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilteringWebSocketSessionDecorator;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
@@ -18,6 +22,7 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,6 +41,9 @@ class WebSocketServiceSecurityDecoratorTest {
     private static final String CONTROL_REQUEST_PATH = "/ws/tools/meshcentral-server/control.ashx";
     private static final String RELAY_REQUEST_PATH = "/ws/tools/meshcentral-server/meshrelay.ashx";
     private static final String NATS_REQUEST_PATH = "/ws/nats";
+
+    /** What the authorization left on the exchange for a limited person; none by default. */
+    private MeshCentralDeviceGuard deviceGuard;
 
     @Test
     void wrapsClientSessionForFrameLogging_whenRequestPathMatchesFramePrefix() {
@@ -103,6 +111,23 @@ class WebSocketServiceSecurityDecoratorTest {
         WebSocketSession proxied = handleAndCaptureProxiedSession(logging, allowlistOn(), CONTROL_REQUEST_PATH);
 
         assertThat(proxied).isInstanceOf(LoggingWebSocketSessionDecorator.class);
+    }
+
+    /** A limited person's control channel is kept to their customers' devices, beneath the frame log. */
+    @Test
+    void wrapsTheControlChannelWithTheDeviceScope_whenTheAuthorizationLeftAGuard() {
+        deviceGuard = new MeshCentralDeviceGuard(AccessMode.ENFORCE, CustomerScope.of(Set.of("org-a")), "person-1", null);
+
+        WebSocketSession proxied = handleAndCaptureProxiedSession(noFrameLogging(), allowlistOn(), CONTROL_REQUEST_PATH);
+
+        assertThat(proxied).isInstanceOf(MeshControlDeviceScopeWebSocketSessionDecorator.class);
+    }
+
+    @Test
+    void doesNotWrapTheControlChannelWithTheDeviceScope_withoutAGuard() {
+        WebSocketSession proxied = handleAndCaptureProxiedSession(noFrameLogging(), allowlistOn(), CONTROL_REQUEST_PATH);
+
+        assertThat(proxied).isNotInstanceOf(MeshControlDeviceScopeWebSocketSessionDecorator.class);
     }
 
     @Test
@@ -179,9 +204,10 @@ class WebSocketServiceSecurityDecoratorTest {
         WebSocketServiceSecurityDecorator decorator =
                 new WebSocketServiceSecurityDecorator(defaultService, jwtReader, metrics, props,
                         meshProps, new tools.jackson.databind.ObjectMapper(), mock(RelayAccessWatcher.class),
-                        new RemoteSessionCapProperties(), natsSubjectFilter);
+                        new RemoteSessionCapProperties(), natsSubjectFilter, mock(MeshCentralDeviceScope.class));
 
         ServerWebExchange exchange = exchangeWithPath(requestPath);
+        when(exchange.<MeshCentralDeviceGuard>getAttribute(MeshCentralDeviceGuard.ATTRIBUTE)).thenReturn(deviceGuard);
         when(jwtReader.getSubject(exchange)).thenReturn(Optional.of("agent_x"));
         when(jwtReader.getExpiration(exchange)).thenReturn(Instant.now().plusSeconds(3600));
 

@@ -4,6 +4,7 @@ import com.openframe.gateway.config.ws.MeshControlCommandProperties;
 import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.AccessModes;
+import com.openframe.gateway.security.access.MeshCentralDeviceScope;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
@@ -151,15 +152,17 @@ public class GatewaySecurityConfig {
      * control command allowlist is enabled and enforcing), every other tool socket stays Admin and Owner (design doc
      * #55, section 5 "Gateway"; CU-17tkuw6jdu1). In shadow it resolves the caller's access to log whom enforce would
      * refuse, so it takes the resolver when there is one. A gateway without the allowlist's properties counts as not
-     * enforcing it.
+     * enforcing it. A person limited to some customers reaches only their devices' sessions and control commands
+     * ({@link MeshCentralDeviceScope}, CU-17tkuw6jdu2).
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
             AccessModes accessModes,
             ObjectProvider<ReactiveTokenAccess> tokenAccess,
-            ObjectProvider<MeshControlCommandProperties> meshControlCommandProperties) {
+            ObjectProvider<MeshControlCommandProperties> meshControlCommandProperties,
+            MeshCentralDeviceScope meshCentralDeviceScope) {
         return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable(),
-                isEnforcing(meshControlCommandProperties.getIfAvailable()));
+                isEnforcing(meshControlCommandProperties.getIfAvailable()), meshCentralDeviceScope);
     }
 
     /** Whether the control command allowlist drops what it does not allow; none at all counts as not enforcing. */
@@ -169,11 +172,13 @@ public class GatewaySecurityConfig {
 
     /**
      * {@code /tools/**}: Admin and Owner in every mode, but for the MeshCentral device status read the remote-session
-     * pages make, which in enforce also takes Remote sessions Manage (CU-17tkuw6jdu1).
+     * pages make, which in enforce also takes Remote sessions Manage (CU-17tkuw6jdu1), a limited person only for
+     * their customers' devices (CU-17tkuw6jdu2).
      */
     @Bean
-    public MeshCentralToolAccess meshCentralToolAccess(AccessModes accessModes) {
-        return new MeshCentralToolAccess(accessModes);
+    public MeshCentralToolAccess meshCentralToolAccess(AccessModes accessModes,
+                                                       MeshCentralDeviceScope meshCentralDeviceScope) {
+        return new MeshCentralToolAccess(accessModes, meshCentralDeviceScope);
     }
 
     /**
@@ -226,8 +231,8 @@ public class GatewaySecurityConfig {
      * sessions in enforce (CU-17tkuw6jdu1): its session sockets and, while the gateway's control command allowlist
      * enforces, its control channel ({@link MeshCentralSessionAccess})
      * and the device status read the remote-session pages make ({@link MeshCentralToolAccess}) follow Remote sessions
-     * Manage. Nothing ties the device to the caller's customers there yet, so a role limited to some customers reaches
-     * every device's remote session (accepted gap, CU-17tkuw6jdu2). Fleet and every other tool stay Admin only.
+     * Manage, a person limited to some customers only on their customers' devices (CU-17tkuw6jdu2). Fleet and every
+     * other tool stay Admin only.
      */
     @Bean
     public SecurityWebFilterChain springSecurityFilterChain(

@@ -1,5 +1,6 @@
 package com.openframe.gateway.config.ws;
 
+import com.openframe.gateway.security.access.MeshCentralDeviceScope;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilteringWebSocketSessionDecorator;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
@@ -39,6 +40,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -89,7 +91,8 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         sessionCap.setMaxDurationSeconds(SESSION_CAP.getSeconds());
         decorator = new WebSocketServiceSecurityDecorator(defaultWebSocketService, requestJwtReader,
                 gatewayTrafficMetrics, new WebSocketLoggingProperties(), new MeshControlCommandProperties(),
-                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter);
+                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter,
+                mock(MeshCentralDeviceScope.class));
     }
 
     @AfterEach

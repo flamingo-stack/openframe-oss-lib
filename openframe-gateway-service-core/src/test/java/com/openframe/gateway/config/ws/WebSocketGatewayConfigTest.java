@@ -1,5 +1,6 @@
 package com.openframe.gateway.config.ws;
 
+import com.openframe.gateway.security.access.MeshCentralDeviceScope;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +12,7 @@ import org.springframework.web.reactive.socket.server.WebSocketService;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class WebSocketGatewayConfigTest {
@@ -39,7 +41,7 @@ class WebSocketGatewayConfigTest {
         // execution
         WebSocketService service = config.webSocketServiceDecorator(requestJwtClaimsReader, defaultWebSocketService,
                 gatewayTrafficMetrics, loggingProperties, meshControlProperties, objectMapper, relayAccessWatcher,
-                sessionCap, natsSubjectFilter);
+                sessionCap, natsSubjectFilter, mock(MeshCentralDeviceScope.class));
 
         // verifications
         assertThat(service).isInstanceOf(WebSocketServiceSecurityDecorator.class);

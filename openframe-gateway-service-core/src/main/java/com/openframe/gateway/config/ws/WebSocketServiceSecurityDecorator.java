@@ -4,6 +4,8 @@ import tools.jackson.databind.ObjectMapper;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.metrics.WebSocketKind;
+import com.openframe.gateway.security.access.MeshCentralDeviceGuard;
+import com.openframe.gateway.security.access.MeshCentralDeviceScope;
 import com.openframe.gateway.tenant.TenantRoutingHeaders;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +22,7 @@ import reactor.util.context.ContextView;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -46,6 +49,8 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
     private final RelayAccessWatcher relayAccessWatcher;
     private final RemoteSessionCapProperties remoteSessionCapProperties;
     private final NatsSubjectFilter natsSubjectFilter;
+    /** Which customer a MeshCentral device belongs to, for a limited person's control channel. */
+    private final MeshCentralDeviceScope meshCentralDeviceScope;
 
     private final ConcurrentMap<String, SessionInfo> sessionRegistry = new ConcurrentHashMap<>();
     private record SessionInfo(Instant createdAt, String path, String sub) {}
@@ -97,6 +102,12 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         if (filtersMeshCommands) {
             delegate = new MeshControlFilteringWebSocketSessionDecorator(
                     delegate, path, tenantId(exchange), meshControlProperties, objectMapper);
+        }
+        Optional<MeshCentralDeviceGuard> deviceGuard = MeshCentralDeviceGuard.of(exchange);
+        if (deviceGuard.isPresent()) {
+            // Left by the authorization for a person limited to some customers on the control channel only
+            delegate = new MeshControlDeviceScopeWebSocketSessionDecorator(
+                    delegate, path, deviceGuard.get(), meshCentralDeviceScope, objectMapper);
         }
         if (natsSubjectFilter.isEnabledFor(exchange)) {
             delegate = natsSubjectFilter.decorate(exchange, delegate, path, tenantId(exchange), context);
