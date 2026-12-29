@@ -139,7 +139,7 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/installer/ticket",
+    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/register/check", "/clients/api/installer/ticket",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
     void shouldNotInjectCookieTokenOnPublicClientPaths(String path) {
