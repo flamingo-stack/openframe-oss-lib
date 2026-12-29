@@ -59,6 +59,10 @@ impl Fixture {
         self.config.get_client_credentials().await.unwrap().1
     }
 
+    fn last_saved(&self) -> String {
+        self.saved.lock().unwrap().last().unwrap().1.clone()
+    }
+
     /// New secrets the server was asked to take, in order.
     fn requested(&self) -> Vec<String> {
         self.server
@@ -95,17 +99,24 @@ async fn the_client_secret_is_replaced_once() {
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
     assert_eq!(f.secret().await, new);
-    assert_eq!(*f.saved.lock().unwrap(), [("machine".to_string(), new)]);
+    let saved = |secret: &str| ("machine".to_string(), secret.to_string());
+    assert_eq!(*f.saved.lock().unwrap(), [saved("secret"), saved(&new)]);
 }
 
 #[tokio::test]
-async fn a_refused_replacement_keeps_the_current_secret_and_repeats_the_same_new_one() {
-    for status in [401, 403, 404, 500] {
+async fn a_failed_replacement_keeps_the_current_secret_and_repeats_the_same_new_one() {
+    for (status, retried_now) in [
+        (400, false),
+        (403, false),
+        (404, false),
+        (401, true),
+        (500, true),
+    ] {
         let f = Fixture::new(&[status, 200]).await;
 
-        assert!(f.replace().await.is_err());
+        assert_eq!(f.replace().await.is_err(), retried_now, "{status}");
         assert_eq!(f.secret().await, "secret", "{status}");
-        assert!(f.saved.lock().unwrap().is_empty());
+        assert_eq!(f.last_saved(), "secret", "{status}");
 
         f.replace().await.unwrap();
         let requested = f.requested();
@@ -129,7 +140,7 @@ async fn a_replacement_only_the_server_finished_still_authenticates() {
     assert_eq!(f.config.get_access_token().await.unwrap(), "new-access");
     // The reinstall record still has the old secret, so the next start replaces it again.
     f.replace().await.unwrap();
-    assert_eq!(f.secret().await, f.saved.lock().unwrap()[0].1);
+    assert_eq!(f.secret().await, f.last_saved());
 }
 
 #[tokio::test]
@@ -152,7 +163,10 @@ async fn a_replacement_not_saved_for_a_reinstall_is_repeated() {
 
     let failed = f
         .auth
-        .replace_client_secret(|_, _| anyhow::bail!("no access"))
+        .replace_client_secret(|_, secret| {
+            anyhow::ensure!(secret == "secret", "no access");
+            Ok(())
+        })
         .await;
 
     assert!(failed.is_err());
@@ -160,7 +174,21 @@ async fn a_replacement_not_saved_for_a_reinstall_is_repeated() {
     assert_eq!(f.secret().await, first);
     f.replace().await.unwrap();
     assert_ne!(f.secret().await, first);
-    assert_eq!(f.secret().await, f.saved.lock().unwrap()[0].1);
+    assert_eq!(f.secret().await, f.last_saved());
+}
+
+#[tokio::test]
+async fn the_server_is_not_asked_while_a_reinstall_could_not_get_the_new_secret() {
+    let f = Fixture::new(&[200]).await;
+
+    let failed = f
+        .auth
+        .replace_client_secret(|_, _| anyhow::bail!("no access"))
+        .await;
+
+    assert!(failed.is_err());
+    assert!(f.server.requests().is_empty());
+    assert_eq!(f.secret().await, "secret");
 }
 
 #[tokio::test]

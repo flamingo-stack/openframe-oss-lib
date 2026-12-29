@@ -64,6 +64,7 @@ use crate::platform::DirectoryManager;
 use crate::platform::DmgExtractor;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::agent_work::{AgentWork, RestartSignals, WindowsRestart};
+use crate::services::backend_call_retry::{retry_until_settled, RetryTiming};
 #[cfg(any(target_os = "macos", windows))]
 use crate::services::chat_channel_service::ChatChannelService;
 use crate::services::deactivation_service::DeactivationService;
@@ -1077,18 +1078,24 @@ impl Client {
 
         // After the update is confirmed: an older version it rolled back to could not finish a replacement.
         if data_folder_locked {
-            if let Err(e) = self
-                .auth_service
-                .replace_client_secret(
-                    crate::platform::machine_info_persistence::save_client_secret,
+            let auth_service = self.auth_service.clone();
+            let deactivation = self.deactivation_service.clone();
+            tokio::spawn(async move {
+                retry_until_settled(
+                    &deactivation,
+                    RetryTiming {
+                        initial: Duration::from_secs(30),
+                        max: Duration::from_secs(30 * 60),
+                    },
+                    "replace the client secret",
+                    || {
+                        auth_service.replace_client_secret(
+                            platform::machine_info_persistence::save_client_secret,
+                        )
+                    },
                 )
                 .await
-            {
-                warn!(
-                    "Failed to replace the client secret, the next start tries again: {:#}",
-                    e
-                );
-            }
+            });
         }
 
         self.feature_flags_listener.start().await?;

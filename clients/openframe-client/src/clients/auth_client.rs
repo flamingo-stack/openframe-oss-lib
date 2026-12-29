@@ -5,6 +5,7 @@ use reqwest::{
 };
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing::warn;
 
 use crate::models::AgentTokenResponse;
 use crate::services::deactivation_service::DeactivationService;
@@ -127,13 +128,13 @@ impl AuthClient {
         Ok(token_response)
     }
 
-    /// Asks the server to take `new_secret` instead of `current_secret`; asking again with the same `new_secret` succeeds.
+    /// Asks the server to take `new_secret` instead of `current_secret`, `false` when it won't; an `Err` is worth retrying with the same `new_secret`.
     pub async fn replace_client_secret(
         &self,
         access_token: &str,
         current_secret: &str,
         new_secret: &str,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let response = self
             .http_client
             .put(format!("{}/clients/agent/client-secret", self.base_url))
@@ -144,12 +145,17 @@ impl AuthClient {
             .await
             .context("Failed to send the client secret replacement")?;
 
-        let status = response.status();
-        anyhow::ensure!(
-            status.is_success(),
-            "The server refused the client secret replacement: HTTP {}",
-            status
-        );
-        Ok(())
+        match response.status() {
+            status if status.is_success() => Ok(true),
+            status @ (StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) => {
+                warn!(
+                    "The server won't replace the client secret: HTTP {}",
+                    status
+                );
+                Ok(false)
+            }
+            // 401 is mostly an expired access token.
+            status => anyhow::bail!("HTTP {}", status),
+        }
     }
 }

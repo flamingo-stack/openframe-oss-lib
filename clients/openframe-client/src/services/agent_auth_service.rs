@@ -49,10 +49,10 @@ impl AgentAuthService {
         self.authenticate_with_client_credentials().await
     }
 
-    /// Replaces the client secret once per device; the server then refuses the old one and the refresh tokens issued before.
+    /// Replaces the client secret once per device; the server then refuses the old one and the refresh tokens issued before. An `Err` is worth retrying.
     pub async fn replace_client_secret(
         &self,
-        save_for_reinstall: impl FnOnce(&str, &str) -> Result<()>,
+        save_for_reinstall: impl Fn(&str, &str) -> Result<()>,
     ) -> Result<()> {
         let Some((current, new)) = self
             .config_service
@@ -61,12 +61,21 @@ impl AgentAuthService {
         else {
             return Ok(());
         };
-        let access_token = self.config_service.get_access_token().await?;
-        self.auth_client
-            .replace_client_secret(&access_token, &current, &new)
-            .await?;
+        let machine_id = self.config_service.get_machine_id()?;
+        // Once the server has the new secret, one that cannot be saved is lost to a reinstall.
+        save_for_reinstall(&machine_id, &current)
+            .context("Failed to save the client secret for a reinstall")?;
 
-        let saved = save_for_reinstall(&self.config_service.get_machine_id()?, &new);
+        let access_token = self.config_service.get_access_token().await?;
+        if !self
+            .auth_client
+            .replace_client_secret(&access_token, &current, &new)
+            .await?
+        {
+            return Ok(());
+        }
+
+        let saved = save_for_reinstall(&machine_id, &new);
         self.config_service
             .adopt_pending_client_secret(saved.is_ok())
             .await?;
