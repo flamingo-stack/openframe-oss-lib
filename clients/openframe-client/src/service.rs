@@ -243,11 +243,11 @@ impl Service {
         }
     }
 
-    /// The whole data folder locked, and what the lock found logged; on Windows logging setup locks only its top folders.
-    pub(crate) async fn lock_data_folder(dir_manager: &DirectoryManager) {
-        crate::platform::secured_lock::log(
-            &crate::platform::secured_lock::apply(dir_manager).await,
-        );
+    /// Locks the whole data folder, logs what the lock found and says whether it succeeded; on Windows logging setup locks only its top folders.
+    pub(crate) async fn lock_data_folder(dir_manager: &DirectoryManager) -> bool {
+        let locked = crate::platform::secured_lock::apply(dir_manager).await;
+        crate::platform::secured_lock::log(&locked);
+        locked.1.is_ok()
     }
 
     /// The data folder before initial_config.json lands in secured: locked and, on Windows, `secured` emptied.
@@ -625,7 +625,7 @@ impl Service {
             return Err(e.into());
         }
         // Before registration and the awaiting-auth gate, so no secret is ever readable by users.
-        Self::lock_data_folder(&dir_manager).await;
+        let data_folder_locked = Self::lock_data_folder(&dir_manager).await;
 
         // Repair PATH registry type if corrupted by a previous version
         #[cfg(target_os = "windows")]
@@ -669,7 +669,7 @@ impl Service {
         let client = Client::new()?;
 
         // Start the client
-        client.start().await
+        client.start(data_folder_locked).await
     }
 
     /// Restart the service so a freshly written configuration is picked up now.

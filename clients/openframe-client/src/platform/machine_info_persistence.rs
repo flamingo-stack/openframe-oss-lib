@@ -9,7 +9,7 @@ use tracing::{info, warn};
 const RECORD_KEY: &str = "MachineInfo";
 
 /// Registration identity reused across reinstalls.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 pub struct PersistedMachineInfo {
     pub machine_id: String,
     pub client_secret: String,
@@ -38,6 +38,15 @@ pub fn write(machine_info: &PersistedMachineInfo) -> Result<()> {
     write_impl(machine_info)?;
     info!("Persisted reinstall machine_info");
     Ok(())
+}
+
+/// Saves a replaced client secret for the next reinstall, keeping the rest of the record.
+pub fn save_client_secret(machine_id: &str, client_secret: &str) -> Result<()> {
+    write(&PersistedMachineInfo {
+        machine_id: machine_id.to_string(),
+        client_secret: client_secret.to_string(),
+        ..read()?.unwrap_or_default()
+    })
 }
 
 /// Reads the persisted machine info.

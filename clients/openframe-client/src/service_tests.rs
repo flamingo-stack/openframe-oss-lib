@@ -159,7 +159,7 @@ async fn the_start_lock_leaves_secured_and_its_files_to_their_owner() {
         secured.clone(),
     );
 
-    super::Service::lock_data_folder(&directories).await;
+    assert!(super::Service::lock_data_folder(&directories).await);
 
     let mode =
         |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;

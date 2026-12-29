@@ -203,6 +203,7 @@ pub struct Client {
     config: Arc<RwLock<ClientConfiguration>>,
     directory_manager: DirectoryManager,
     registration_processor: RegistrationProcessor,
+    auth_service: AgentAuthService,
     auth_processor: InitialAuthenticationProcessor,
     nats_connection_manager: NatsConnectionManager,
     remote_access_message_listener: RemoteAccessMessageListener,
@@ -914,6 +915,7 @@ impl Client {
             config,
             directory_manager,
             registration_processor,
+            auth_service,
             auth_processor,
             nats_connection_manager,
             remote_access_message_listener,
@@ -966,7 +968,7 @@ impl Client {
         })
     }
 
-    pub async fn start(&self) -> Result<()> {
+    pub async fn start(&self, data_folder_locked: bool) -> Result<()> {
         info!("Starting OpenFrame Client");
 
         // Deactivation supervisor, started first so its commands drain even if the startup auth below blocks.
@@ -1071,6 +1073,22 @@ impl Client {
         if let Err(e) = self.update_handler_service.handle_pending_update().await {
             error!("Failed to handle pending update: {:#}", e);
             // Continue startup even if update handling fails - don't block the client
+        }
+
+        // After the update is confirmed: an older version it rolled back to could not finish a replacement.
+        if data_folder_locked {
+            if let Err(e) = self
+                .auth_service
+                .replace_client_secret(
+                    crate::platform::machine_info_persistence::save_client_secret,
+                )
+                .await
+            {
+                warn!(
+                    "Failed to replace the client secret, the next start tries again: {:#}",
+                    e
+                );
+            }
         }
 
         self.feature_flags_listener.start().await?;

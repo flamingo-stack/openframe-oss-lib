@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use tracing::info;
 
-use crate::clients::AuthClient;
+use crate::clients::{auth_client::ClientSecretRefused, AuthClient};
 use crate::models::AgentTokenResponse;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::shared_token_service::SharedTokenService;
@@ -49,6 +49,31 @@ impl AgentAuthService {
         self.authenticate_with_client_credentials().await
     }
 
+    /// Replaces the client secret once per device; the server then refuses the old one and the refresh tokens issued before.
+    pub async fn replace_client_secret(
+        &self,
+        save_for_reinstall: impl FnOnce(&str, &str) -> Result<()>,
+    ) -> Result<()> {
+        let Some((current, new)) = self
+            .config_service
+            .prepare_client_secret_replacement()
+            .await?
+        else {
+            return Ok(());
+        };
+        let access_token = self.config_service.get_access_token().await?;
+        self.auth_client
+            .replace_client_secret(&access_token, &current, &new)
+            .await?;
+
+        let saved = save_for_reinstall(&self.config_service.get_machine_id()?, &new);
+        self.config_service
+            .adopt_pending_client_secret(saved.is_ok())
+            .await?;
+        info!("Replaced the client secret");
+        saved.context("Failed to save the new client secret for a reinstall")
+    }
+
     async fn try_refresh_token_authentication(&self) -> Result<AgentTokenResponse> {
         let refresh_token = self.config_service.get_refresh_token().await?;
 
@@ -79,11 +104,27 @@ impl AgentAuthService {
     async fn authenticate_with_client_credentials(&self) -> Result<AgentTokenResponse> {
         let (client_id, client_secret) = self.config_service.get_client_credentials().await?;
 
-        let token_response = self
+        let mut result = self
             .auth_client
-            .authenticate_with_secret(client_id, client_secret)
-            .await
-            .context("Failed to authenticate using client credentials")?;
+            .authenticate_with_secret(client_id.clone(), client_secret)
+            .await;
+        if matches!(&result, Err(e) if e.is::<ClientSecretRefused>()) {
+            // The server may have taken a replacement whose answer never reached this device.
+            if let Some(pending) = self.config_service.get_pending_client_secret()? {
+                if let Ok(token_response) = self
+                    .auth_client
+                    .authenticate_with_secret(client_id, pending)
+                    .await
+                {
+                    info!("The server already uses the pending client secret");
+                    self.config_service
+                        .adopt_pending_client_secret(false)
+                        .await?;
+                    result = Ok(token_response);
+                }
+            }
+        }
+        let token_response = result.context("Failed to authenticate using client credentials")?;
 
         self.save_tokens_to_config(&token_response).await?;
 
@@ -106,3 +147,7 @@ impl AgentAuthService {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "agent_auth_service_tests.rs"]
+mod tests;
