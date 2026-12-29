@@ -388,6 +388,12 @@ export {
 } from './content-ref-groups';
 export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';
+export {
+  RECORD_FAQ_COUNT,
+  RECORD_RELATED_TYPES,
+  RELATED_OTHER_TYPES_COUNT,
+  RELATED_SAME_TYPE_COUNT,
+} from './record-suggestions';
 export { buildSuggestionUrl, type SuggestionUrlOptions } from './suggestion-url';
 
 // The shape of a host's own rule for a record's address (`runtime.composeContentUrl`: the hub's).

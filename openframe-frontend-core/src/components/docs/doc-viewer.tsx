@@ -8,6 +8,7 @@ import type { DocContent, DocNode, DocRenderHandlers, DocSourceId } from '../../
 import { cn } from '../../utils/cn';
 import { findDocumentNode, isOwnDocument, withoutTitleHeading } from '../../utils/doc-page-title';
 import { findDocNodeByPath, rootDocumentPath } from '../../utils/doc-tree-nav';
+import { SharedPageFaq } from '../faq/faq-section';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { MultiLevelNavigation, MobileNavigationDropdown } from '../navigation/multi-level-navigation';
@@ -482,6 +483,7 @@ function DocViewerContent({
             </div>
           )}
         </div>
+        <SharedPageFaq />
       </PageLayout>
     </div>
   );

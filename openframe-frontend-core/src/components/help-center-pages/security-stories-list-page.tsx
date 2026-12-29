@@ -10,6 +10,7 @@
 
 import type { ReactNode } from 'react';
 import type { SecurityStoryListResponse } from '../../types/security-story';
+import { SharedPageFaq } from '../faq/faq-section';
 import { PageShell } from '../layout/article-detail-layout';
 import { BackButton } from '../layout/back-button';
 import { SectionHeading } from '../layout/page-heading';
@@ -53,6 +54,7 @@ export function SecurityStoriesListPage({
         <SecurityStoriesView endpoint={storiesEndpoint} initialData={initialData} />
         {belowContent}
       </div>
+      <SharedPageFaq />
     </PageLayout>
   );
   return shell ? <PageShell>{page}</PageShell> : <div className="page-shell-content">{page}</div>;
