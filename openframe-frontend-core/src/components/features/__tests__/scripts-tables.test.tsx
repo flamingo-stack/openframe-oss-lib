@@ -253,7 +253,7 @@ describe('scripts tables', () => {
     expect(screen.getAllByText('SAM-T14').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getAllByText('Running')).toHaveLength(1);
-    // Four runs: the oldest stay out of the card.
-    expect(screen.queryByText('RECEPTION-01')).toBeNull();
+    // Every run of the night: the frame crops what does not fit, so a taller one is not left half empty.
+    expect(screen.getAllByText('RECEPTION-01').length).toBeGreaterThan(0);
   });
 });

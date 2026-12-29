@@ -1,5 +1,6 @@
 package com.openframe.api.datafetcher;
 
+import com.openframe.security.access.CallerCustomers;
 import com.netflix.graphql.dgs.*;
 import com.openframe.core.exception.BadRequestException;
 import graphql.schema.DataFetchingFieldSelectionSet;
@@ -82,7 +83,9 @@ public class NotificationDataFetcher {
     @DgsQuery
     public boolean hasUnreadNotifications() {
         NotificationRecipient r = recipientResolver.current();
-        return readStateService.hasUnread(r.id(), r.type());
+        return CallerCustomers.restriction()
+                .map(customers -> readStateService.hasUnread(r.id(), r.type(), customers))
+                .orElseGet(() -> readStateService.hasUnread(r.id(), r.type()));
     }
 
     @DgsQuery
@@ -90,7 +93,9 @@ public class NotificationDataFetcher {
         NotificationRecipient r = recipientResolver.current();
         String recipientId = r.id();
         RecipientType recipientType = r.type();
-        Map<NotificationCategory, Long> counts = readStateService.unreadCountsByCategory(recipientId, recipientType);
+        Map<NotificationCategory, Long> counts = CallerCustomers.restriction()
+                .map(customers -> readStateService.unreadCountsByCategory(recipientId, recipientType, customers))
+                .orElseGet(() -> readStateService.unreadCountsByCategory(recipientId, recipientType));
         return notificationMapper.toCategoryCounts(counts);
     }
 

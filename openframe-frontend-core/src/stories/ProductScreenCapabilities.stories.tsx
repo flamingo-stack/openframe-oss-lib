@@ -4,7 +4,6 @@ import { CapabilityExplorer, type CapabilityExplorerItem } from '../components/f
 import { PRODUCT_SCREEN_COMPACT_HEIGHT, ProductScreen } from '../components/product-demo';
 import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import type { ProductScreenKey } from '../components/product-demo/screen-keys';
-import { PRODUCT_SCREEN_READABLE_WIDTH } from '../components/ui/product-screen-frame';
 
 /** The screens of a product page's capabilities section, one job each. */
 const JOBS: readonly (CapabilityExplorerItem & { screen: ProductScreenKey })[] = [
@@ -73,7 +72,6 @@ function CapabilitiesSection({ initialJob }: { initialJob: ProductScreenKey }) {
             screen={job.screen}
             compact={compact}
             appType="openframe"
-            designWidth={compact ? undefined : PRODUCT_SCREEN_READABLE_WIDTH}
             height={compact ? PRODUCT_SCREEN_COMPACT_HEIGHT : '100%'}
             className={compact ? undefined : 'h-full'}
           />

@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.util.List;
+import java.util.Set;
 
 @Getter
 @Builder
@@ -21,4 +22,10 @@ public class NotificationReadStateFilter {
     private final String search;
     private final NotificationEntityType entityType;
     private final String entityId;
+
+    /**
+     * For a person limited to some customers, their customers: rows about other customers only are left out. Null
+     * for everyone else.
+     */
+    private final Set<String> customers;
 }

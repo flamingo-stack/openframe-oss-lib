@@ -49,6 +49,14 @@ class AudienceResolverTest {
     }
 
     @Test
+    @DisplayName("The customers an audience is about travel with its recipients, so their rows can name them; none for an audience about no customer")
+    void customers_travel_with_the_recipients() {
+        assertThat(resolver.resolve(Audience.users("u-1").forCustomers(Set.of("org-a", "org-b"))).getCustomers())
+                .containsExactlyInAnyOrder("org-a", "org-b");
+        assertThat(resolver.resolve(Audience.users("u-1")).getCustomers()).isEmpty();
+    }
+
+    @Test
     @DisplayName("The allActiveAdmins marker materializes to the current active admins")
     void marker_resolves_to_active_admins() {
         stubActiveAdmins("admin-1", "admin-2");

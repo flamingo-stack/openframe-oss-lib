@@ -3,7 +3,13 @@
 import { createElement, type ReactNode, useEffect, useState } from 'react';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope, LoadingWhen } from '../ui/loading-scope';
-import { ProductScreenFrame, type ProductScreenFrameProps } from '../ui/product-screen-frame';
+import {
+  PRODUCT_SCREEN_NARROW_UNDER,
+  PRODUCT_SCREEN_READABLE_WIDTH,
+  ProductScreenFrame,
+  type ProductScreenFrameProps,
+  type ProductScreenLayout,
+} from '../ui/product-screen-frame';
 import { useProductDemoCasts } from './cast';
 import { PRODUCT_SCREEN_LOADERS } from './registry';
 import { PRODUCT_SCREEN_LABELS, type ProductScreenKey } from './screen-keys';
@@ -55,18 +61,17 @@ const MIN_LAYOUT_WIDTH: Partial<Record<ProductScreenKey, number>> = {
 };
 
 /**
- * A compact screen that has no layout of its own for a card's width: the
- * remote desktop's control bar needs more room than a phone's card gives, so
- * its compact rendering is laid out at this width and scaled to the card, the
- * way a wide frame scales the full page.
+ * A compact screen that has no layout of its own for a phone's card: the
+ * remote desktop's control bar needs more room than such a card gives, or the
+ * device's name is gone, so there it is laid out at this width and scaled.
  */
-const COMPACT_LAYOUT_WIDTH: Partial<Record<ProductScreenKey, number>> = {
+const PHONE_LAYOUT_WIDTH: Partial<Record<ProductScreenKey, number>> = {
   'remote-session': 380,
 };
 
-export interface ProductScreenProps extends Omit<ProductScreenFrameProps, 'children' | 'label' | 'height'> {
+export interface ProductScreenProps extends Omit<ProductScreenFrameProps, 'layouts' | 'label' | 'height'> {
   screen: ProductScreenKey;
-  /** The narrow rendering in the short frame. */
+  /** Only the narrow rendering, in the short frame. Without it a frame too narrow for the full screen shows it anyway. */
   compact?: boolean;
   /** Overrides the registry's label. */
   label?: string;
@@ -74,35 +79,20 @@ export interface ProductScreenProps extends Omit<ProductScreenFrameProps, 'child
   height?: number | string;
 }
 
-/** A screen's frame: its label, height and layout width, shared by the screen and by its loading state. */
-function ProductScreenShell({
-  screen,
-  compact = false,
-  label,
-  height,
-  designWidth,
-  children,
-  ...frame
-}: ProductScreenProps & { children: ReactNode }) {
-  const frameHeight = height ?? (compact ? PRODUCT_SCREEN_COMPACT_HEIGHT : PRODUCT_SCREEN_HEIGHT);
-  const minWidth = compact ? undefined : MIN_LAYOUT_WIDTH[screen];
-  const compactWidth = compact ? COMPACT_LAYOUT_WIDTH[screen] : undefined;
-  const layoutWidth =
-    compactWidth ??
-    // A screen with a minimum keeps it whether or not the host names a width (the frame's default is narrower).
-    (minWidth !== undefined ? Math.max(designWidth ?? minWidth, minWidth) : designWidth);
-  return (
-    <ProductScreenFrame
-      {...frame}
-      designWidth={layoutWidth}
-      // Scaled at every width below its layout width: there is no narrower layout to fall to.
-      {...(compactWidth !== undefined && { scaleFrom: 0 })}
-      label={label ?? PRODUCT_SCREEN_LABELS[screen]}
-      height={frameHeight}
-    >
-      {children}
-    </ProductScreenFrame>
-  );
+/** The renderings of a screen its frame chooses from: the full screen while it is readable, then the narrow one. */
+function layoutsOf(
+  screen: ProductScreenKey,
+  onlyCompact: boolean,
+  render: (compact: boolean) => ReactNode,
+): ProductScreenLayout[] {
+  const narrow = { children: render(true), width: PRODUCT_SCREEN_READABLE_WIDTH };
+  if (onlyCompact) {
+    // A card is short, so a wide one (a tablet's) shows the screen scaled, not the top of an unscaled one.
+    const card = { ...narrow, from: PRODUCT_SCREEN_NARROW_UNDER };
+    const phoneWidth = PHONE_LAYOUT_WIDTH[screen];
+    return phoneWidth === undefined ? [card] : [card, { ...narrow, width: phoneWidth, from: 0 }];
+  }
+  return [{ children: render(false), width: MIN_LAYOUT_WIDTH[screen] ?? PRODUCT_SCREEN_READABLE_WIDTH }, narrow];
 }
 
 /** What a screen draws while its code loads: its own view in its loading state (`PRODUCT_SCREEN_LOADING`), else the
@@ -125,15 +115,24 @@ function ScreenLoading({ screen, compact }: { screen: ProductScreenKey; compact:
  * (`ProductDemoCastProvider`). In a page's loading scope it stays in that state
  * and fetches nothing.
  */
-export function ProductScreen({ screen, compact = false, ...frame }: ProductScreenProps) {
+export function ProductScreen({ screen, compact = false, label, height, ...frame }: ProductScreenProps) {
   const inLoadingScope = useLoadingScope();
   const loading = useProductDemoCasts() === null || inLoadingScope;
   useScreenCode(screen, !inLoadingScope);
   const Screen = LOADED_SCREENS.get(screen);
   return (
-    <ProductScreenShell screen={screen} compact={compact} {...frame}>
-      {/* The arrived screen is a module's component, kept in `LOADED_SCREENS`: never created during render. */}
-      {loading || !Screen ? <ScreenLoading screen={screen} compact={compact} /> : createElement(Screen, { compact })}
-    </ProductScreenShell>
+    <ProductScreenFrame
+      {...frame}
+      label={label ?? PRODUCT_SCREEN_LABELS[screen]}
+      height={height ?? (compact ? PRODUCT_SCREEN_COMPACT_HEIGHT : PRODUCT_SCREEN_HEIGHT)}
+      layouts={layoutsOf(screen, compact, narrow =>
+        // The arrived screen is a module's component, kept in `LOADED_SCREENS`: never created during render.
+        loading || !Screen ? (
+          <ScreenLoading screen={screen} compact={narrow} />
+        ) : (
+          createElement(Screen, { compact: narrow })
+        ),
+      )}
+    />
   );
 }
