@@ -150,7 +150,7 @@ class FleetRegistrationRecoveryIT {
                 return new FleetMdmClient(fleetUrl, "synthetic-local-token");
             }
         };
-        MachineWriter writer = new MachineWriter(template, absent(), absent());
+        MachineWriter writer = new MachineWriter(template, absent(), absent(), absent());
         FleetHostFactsWriter facts = new FleetHostFactsWriter(machines, writer);
         FleetMdmAgentIdTransformer transformer = new FleetMdmAgentIdTransformer(clients, facts);
         events = mock(ApplicationEventPublisher.class);

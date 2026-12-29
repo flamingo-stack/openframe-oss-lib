@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.openframe.data.service.machine.MachineFields.COMPUTER_NAME;
@@ -33,10 +34,12 @@ import static com.openframe.data.service.machine.MachineFields.DIRECTORY_SOURCES
 import static com.openframe.data.service.machine.MachineFields.DIRECTORY_USER_IDS;
 import static com.openframe.data.service.machine.MachineFields.DIRECTORY_USER_LINK;
 import static com.openframe.data.service.machine.MachineFields.DIRECTORY_USER_NAME;
+import static com.openframe.data.service.machine.MachineFields.HOSTNAME;
 import static com.openframe.data.service.machine.MachineFields.LAST_SEEN;
 import static com.openframe.data.service.machine.MachineFields.MANUFACTURER;
 import static com.openframe.data.service.machine.MachineFields.MODEL;
 import static com.openframe.data.service.machine.MachineFields.NICKNAME;
+import static com.openframe.data.service.machine.MachineFields.ORGANIZATION_ID;
 import static com.openframe.data.service.machine.MachineFields.OS_UUID;
 import static com.openframe.data.service.machine.MachineFields.SERIAL_NUMBER;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
@@ -44,8 +47,10 @@ import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -58,7 +63,7 @@ class MachineWriterTest {
     @BeforeEach
     void setUp() {
         template = mock(MongoTemplate.class);
-        writer = new MachineWriter(template, absent(), absent());
+        writer = new MachineWriter(template, absent(), absent(), absent());
     }
 
     // Publishing off: no OutboxPublisher bean.
@@ -245,7 +250,7 @@ class MachineWriterTest {
         MachineAggregateSpec spec = mock(MachineAggregateSpec.class);
         ObjectProvider<OutboxPublisher> publisherProvider = present(publisher);
         ObjectProvider<MachineAggregateSpec> specProvider = present(spec);
-        MachineWriter publishingWriter = new MachineWriter(template, publisherProvider, specProvider);
+        MachineWriter publishingWriter = new MachineWriter(template, publisherProvider, specProvider, absent());
         Machine stored = new Machine();
         storedDocumentIs(stored);
 
@@ -261,7 +266,7 @@ class MachineWriterTest {
         MachineAggregateSpec spec = mock(MachineAggregateSpec.class);
         ObjectProvider<OutboxPublisher> publisherProvider = present(publisher);
         ObjectProvider<MachineAggregateSpec> specProvider = present(spec);
-        MachineWriter publishingWriter = new MachineWriter(template, publisherProvider, specProvider);
+        MachineWriter publishingWriter = new MachineWriter(template, publisherProvider, specProvider, absent());
         Machine stored = new Machine();
         stored.setId("doc-1");
         when(template.findOne(any(Query.class), eq(Machine.class))).thenReturn(stored);
@@ -269,6 +274,63 @@ class MachineWriterTest {
         publishingWriter.update("m1", machineUpdate().set(NICKNAME, "Reception iMac"));
 
         verify(publisher).publishChangedByIds(eq(spec), eq(List.of("doc-1")), any());
+    }
+
+    // The stream services cache these three, so a new insight would otherwise carry the old hostname until the TTL.
+    @Test
+    void aNewHostname_nicknameOrOrganization_dropsTheCachedInfo() {
+        MachineCacheInvalidator invalidator = mock(MachineCacheInvalidator.class);
+        MachineWriter invalidatingWriter = new MachineWriter(template, absent(), absent(), presentIfAvailable(invalidator));
+        storedDocumentIs(cachedMachine());
+
+        invalidatingWriter.update("m1", machineUpdate().set(HOSTNAME, "datumpc01"));
+        invalidatingWriter.update("m1", machineUpdate().set(NICKNAME, "Front desk"));
+        invalidatingWriter.update("m1", machineUpdate().set(ORGANIZATION_ID, "org-2"));
+
+        verify(invalidator, times(3)).invalidateAfterCommit("m1");
+    }
+
+    // A reinstall sends the hostname and organization the machine already has; a heartbeat sends neither.
+    @Test
+    void theSameValues_orOtherFields_keepTheCachedInfo() {
+        MachineCacheInvalidator invalidator = mock(MachineCacheInvalidator.class);
+        MachineWriter invalidatingWriter = new MachineWriter(template, absent(), absent(), presentIfAvailable(invalidator));
+        storedDocumentIs(cachedMachine());
+
+        invalidatingWriter.update("m1", machineUpdate().set(HOSTNAME, "DESKTOP-1").set(ORGANIZATION_ID, "org-1"));
+        invalidatingWriter.update("m1", machineUpdate().set(STATUS, DeviceStatus.OFFLINE));
+
+        verifyNoInteractions(invalidator);
+    }
+
+    @Test
+    void aWriteThatMatchedNothing_keepsTheCachedInfo() {
+        MachineCacheInvalidator invalidator = mock(MachineCacheInvalidator.class);
+        MachineWriter invalidatingWriter = new MachineWriter(template, absent(), absent(), presentIfAvailable(invalidator));
+        storedDocumentIs(null);
+
+        invalidatingWriter.update("gone", machineUpdate().set(HOSTNAME, "datumpc01"));
+
+        verifyNoInteractions(invalidator);
+    }
+
+    private static Machine cachedMachine() {
+        Machine machine = new Machine();
+        machine.setMachineId("m1");
+        machine.setHostname("DESKTOP-1");
+        machine.setOrganizationId("org-1");
+        return machine;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> presentIfAvailable(T bean) {
+        ObjectProvider<T> provider = mock(ObjectProvider.class);
+        doAnswer(invocation -> {
+            Consumer<T> consumer = invocation.getArgument(0);
+            consumer.accept(bean);
+            return null;
+        }).when(provider).ifAvailable(any());
+        return provider;
     }
 
     // A field added to MachineEvent must be added to EVENT_PATHS too, or its writes would not be published.

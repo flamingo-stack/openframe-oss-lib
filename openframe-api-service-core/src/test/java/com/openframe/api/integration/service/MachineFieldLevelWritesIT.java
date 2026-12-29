@@ -92,7 +92,7 @@ class MachineFieldLevelWritesIT {
         template = new MongoTemplate(client, "test");
         storedMachines = new MongoRepositoryFactory(template).getRepository(MachineRepository.class,
                 RepositoryFragments.just(new CustomMachineRepositoryImpl(template, new ClientVersionThreshold("1.6.0"))));
-        machineWriter = new MachineWriter(template, absent(), absent());
+        machineWriter = new MachineWriter(template, absent(), absent(), absent());
     }
 
     // Publishing off: no OutboxPublisher bean.

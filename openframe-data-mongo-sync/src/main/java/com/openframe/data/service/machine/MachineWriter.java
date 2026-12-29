@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -39,6 +40,8 @@ public class MachineWriter {
     // Present only while publishing is on: a write here must reach the projections like a MachineRepository save.
     private final ObjectProvider<OutboxPublisher> outboxPublisher;
     private final ObjectProvider<MachineAggregateSpec> machineSpec;
+    // Present only while Redis is on: the stream services cache the hostname, nickname and organization of a machine.
+    private final ObjectProvider<MachineCacheInvalidator> cacheInvalidator;
 
     public Optional<MachineWriteResult> update(String machineId, MachineUpdate update) {
         return update(machineId, null, update);
@@ -75,6 +78,7 @@ public class MachineWriter {
 
         Machine after = copyOf(before);
         update.applyTo(after);
+        invalidateCacheIfChanged(machineId, before, after);
 
         log.debug("Updated machineId={}, fields={}", machineId, update.paths());
         return Optional.of(new MachineWriteResult(before, after));
@@ -103,6 +107,17 @@ public class MachineWriter {
         }
         List<String> ids = List.of(id);
         return publisher.publishChangedByIds(spec, ids, write);
+    }
+
+    // Compared by value: a reinstall writes the same hostname and organization again, which leaves the cached info right.
+    private void invalidateCacheIfChanged(String machineId, Machine before, Machine after) {
+        boolean sameCachedInfo = Objects.equals(before.getHostname(), after.getHostname())
+                && Objects.equals(before.getNickname(), after.getNickname())
+                && Objects.equals(before.getOrganizationId(), after.getOrganizationId());
+        if (sameCachedInfo) {
+            return;
+        }
+        cacheInvalidator.ifAvailable(invalidator -> invalidator.invalidateAfterCommit(machineId));
     }
 
     private String findIdByMachineId(String machineId) {

@@ -292,7 +292,7 @@ class ScheduleDeviceMutationIT {
                 repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
                 repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class), inventory, projection,
-                new MachineWriter(mongoTemplate, absent(), absent()),
+                new MachineWriter(mongoTemplate, absent(), absent(), absent()),
                 new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory()),
                 osStateRepository(),
                 osPendingUpdateRepository(),
@@ -344,7 +344,7 @@ class ScheduleDeviceMutationIT {
                 repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
                 repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class), inventory, projection,
-                new MachineWriter(mongoTemplate, absent(), absent()),
+                new MachineWriter(mongoTemplate, absent(), absent(), absent()),
                 new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory()),
                 osStateRepository(),
                 osPendingUpdateRepository(),
@@ -352,7 +352,7 @@ class ScheduleDeviceMutationIT {
                 osUpdateOnDeviceRepository(),
                 mock(MdmDeviceEventRepository.class), mock(WindowsProfileDeviceStatusRepository.class),
                 mock(FleetHostDeletionRequests.class));
-        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent()),
+        DeviceWipeRecorder recorder = new DeviceWipeRecorder(new MachineWriter(mongoTemplate, absent(), absent(), absent()),
                 new MdmDeviceEventRecorder(mongoTemplate), cleanup);
 
         // execution
@@ -380,7 +380,7 @@ class ScheduleDeviceMutationIT {
                 repositoryFactory.getRepository(SoftwareScheduleMachineAssignedRepository.class);
         SoftwareScheduleOnlineDispatchRepository reconnects =
                 repositoryFactory.getRepository(SoftwareScheduleOnlineDispatchRepository.class);
-        MachineWriter writer = new MachineWriter(mongoTemplate, absent(), absent());
+        MachineWriter writer = new MachineWriter(mongoTemplate, absent(), absent(), absent());
         DeletedMachineCleanup cleanup = new DeletedMachineCleanup(
                 repositoryFactory.getRepository(ScriptScheduleMachineAssignedRepository.class), scriptSchedules(),
                 repositoryFactory.getRepository(DeviceOnlineDispatchRepository.class), assignments, softwareSchedules(),
@@ -434,7 +434,7 @@ class ScheduleDeviceMutationIT {
         machine.setMachineId(machineId);
         machine.setStatus(DeviceStatus.MANAGED);
         Machine enrolled = machines.save(machine);
-        MachineWriter writer = new MachineWriter(mongoTemplate, absent(), absent());
+        MachineWriter writer = new MachineWriter(mongoTemplate, absent(), absent(), absent());
         ScheduleMutationTransaction transaction = new ScheduleMutationTransaction(mongoTemplate.getMongoDatabaseFactory());
         SoftwareScheduleMachineAssignedRepository assignments =
                 repositoryFactory.getRepository(SoftwareScheduleMachineAssignedRepository.class);
