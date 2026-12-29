@@ -85,6 +85,13 @@ impl InstalledToolsService {
             .await
     }
 
+    pub async fn clear_uninstallation_command(&self, tool_agent_id: &str) -> Result<bool> {
+        self.modify(tool_agent_id, |tool| {
+            tool.uninstallation_command_args = None
+        })
+        .await
+    }
+
     async fn modify(
         &self,
         tool_agent_id: &str,
