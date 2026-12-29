@@ -11,8 +11,9 @@ import java.util.List;
  *
  * @param groups       the editor sections, in order
  * @param dependencies the levels that need another level
+ * @param permissions  every permission a check may require, in catalogue order (the {@code AccessPermission} values)
  */
-public record AccessCatalogueView(List<Group> groups, List<Dependency> dependencies) {
+public record AccessCatalogueView(List<Group> groups, List<Dependency> dependencies, List<String> permissions) {
 
     /**
      * One editor section.
