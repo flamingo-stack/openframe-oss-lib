@@ -29,6 +29,7 @@ import { PageShell } from '../../layout/article-detail-layout';
 import { PageLayout } from '../../layout/page-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { SharedRecordSuggestions } from '../../related-content/record-suggestions';
 import { Card, CardContent } from '../../ui/card';
 import { FadePreview } from '../../ui/fade-preview';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -707,7 +708,9 @@ export function ReleaseDetailPage({
        * future server-built slot would warn with no clue pointing at this line.
        * A keyed Fragment emits no DOM, so output is byte-identical either way.
        */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
+      <Fragment key="related-content">
+        {relatedContent ?? <SharedRecordSuggestions type="product_release" id={String(view.id ?? '')} />}
+      </Fragment>
     </PageLayout>
   );
   // The loading state is the page itself in a scope, announced once unless a host's scope already did.

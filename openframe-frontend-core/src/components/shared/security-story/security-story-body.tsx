@@ -10,6 +10,7 @@ import {
   SECURITY_STORY_STEPS_SECTION_ID,
 } from '../../../utils/security-story-copy';
 import { PageSection } from '../../layout/page-section';
+import { SharedRecordSuggestions } from '../../related-content/record-suggestions';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { FixDisruptionPanel } from '../fix-disruption/fix-disruption-panel';
 import { SecurityStoryActionRail } from './security-story-action-rail';
@@ -156,7 +157,9 @@ export function SecurityStoryBody({
       {!loading && phoneBar}
 
       {/* Keyed for the same reason as the release page's slot (a server-built slot crossing the RSC boundary). */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
+      <Fragment key="related-content">
+        {relatedContent ?? <SharedRecordSuggestions type="security_advisory" id={story.id} />}
+      </Fragment>
     </article>
   );
 }

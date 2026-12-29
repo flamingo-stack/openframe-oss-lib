@@ -45,6 +45,7 @@ import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import { SharedRecordSuggestions } from '../related-content/record-suggestions';
 import { ArticleAuthorByline } from '../shared/article-author-byline';
 import { LoadError } from '../ui/error-state';
 import { useLoadingScope } from '../ui/loading-scope';
@@ -353,7 +354,9 @@ export function OnboardingGuideDetailView({
        * auto-key every consumer's children and change reconciliation identity for
        * all of them, and that file carries an explicit FROZEN contract.
        */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
+      <Fragment key="related-content">
+        {relatedContent ?? <SharedRecordSuggestions type="onboarding_guide" id={view.id} />}
+      </Fragment>
     </PageLayout>
   );
   // The loading state is the page itself in a scope, announced once unless a host's scope already did.

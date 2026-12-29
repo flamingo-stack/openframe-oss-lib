@@ -7,7 +7,7 @@ import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
 import { expectedGroups, groupRefs, pageOf } from './group-refs';
-import { type RelatedRefsSource, useRelatedRefs } from './use-related-refs';
+import { type RelatedRefsSource, useRelatedContentEndpoint, useRelatedRefs } from './use-related-refs';
 
 export interface RelatedContentSectionProps extends RelatedRefsSource {
   title?: string;
@@ -33,12 +33,13 @@ export function RelatedContentSection({
   emptyState = <p className="text-ods-text-secondary text-h4">No related content yet.</p>,
   ...source
 }: RelatedContentSectionProps) {
-  const { entityType, includeTypes, excludeTypes, apiBaseUrl = '' } = source;
+  const { entityType, includeTypes, excludeTypes } = source;
+  const { base } = useRelatedContentEndpoint(source.apiBaseUrl);
   const { refs, isLoading } = useRelatedRefs(source);
   const loading = useLoadingScope() || !!loadingProp || (isLoading && refs.length === 0);
   if (!loading && refs.length === 0 && !showWhenEmpty) return null;
 
-  const groups = groupRefs(refs, { entityType, apiBaseUrl });
+  const groups = groupRefs(refs, { entityType, apiBaseUrl: base });
   // While it is read: the kinds the section was handed, else the ones it may hold.
   const kinds = groups.length > 0 ? groups.map(group => group.type) : (includeTypes ?? []);
   const shown = loading

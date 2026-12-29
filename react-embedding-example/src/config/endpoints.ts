@@ -37,6 +37,7 @@ export const EP = {
   askPrompts: `${CONTENT}/playbooks/questions`,
   // The FAQ list: every <FaqSection> without a base of its own, and the shared pages' own FAQ blocks.
   faqs: `${CONTENT}/faqs`,
+  relatedContent: `${CONTENT}/related-content`,
   // Icon images: `<icons>/<name>?theme=light|dark` draws a library icon as a PNG (`entityIconImages` builds the urls).
   icons: `${CONTENT}/icons`,
   search: `${CONTENT}/search`,
