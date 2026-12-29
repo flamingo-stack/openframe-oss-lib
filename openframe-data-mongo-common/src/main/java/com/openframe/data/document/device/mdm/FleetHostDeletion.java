@@ -11,7 +11,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
-/** A deleted Windows device whose Fleet host is still to be deleted, once its agent no longer runs. */
+/** A deleted Windows PC or Mac whose Fleet host is still to be deleted, once its agent no longer runs. */
 @Data
 @Builder
 @NoArgsConstructor

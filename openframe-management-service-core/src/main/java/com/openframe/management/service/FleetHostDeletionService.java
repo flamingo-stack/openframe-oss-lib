@@ -29,7 +29,7 @@ import java.util.Optional;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
- * Deletes the Fleet host of a deleted Windows device once Fleet has not heard from it for the configured delay, so a
+ * Deletes the Fleet host of a deleted Windows PC or Mac once Fleet has not heard from it for the configured delay, so a
  * fleetd that still runs is not enrolled again as a new host.
  */
 @Slf4j
