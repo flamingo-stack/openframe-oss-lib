@@ -4,7 +4,7 @@ use anyhow::Result;
 #[cfg(windows)]
 use {
     super::{powershell::get_powershell_path, process_command::tokio_command},
-    anyhow::{ensure, Context},
+    anyhow::{bail, ensure, Context},
     std::{io::ErrorKind, process::Stdio, time::Duration},
     winreg::{enums::*, RegKey},
 };
@@ -36,9 +36,10 @@ impl TacticalSettings {
 
     #[cfg(windows)]
     pub(crate) async fn remove(&self) -> Result<()> {
-        let registry = self.remove_registry();
-        self.remove_tasks().await?;
-        registry
+        match (self.remove_registry(), self.remove_tasks().await) {
+            (Err(registry), Err(tasks)) => bail!("{registry:#}; {tasks:#}"),
+            (registry, tasks) => registry.and(tasks),
+        }
     }
 
     #[cfg(windows)]
@@ -74,7 +75,13 @@ impl TacticalSettings {
         let output = tokio::time::timeout(
             TASKS_TIMEOUT,
             tokio_command(get_powershell_path())
-                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                ])
+                .args(["-Command", &script])
                 .stdin(Stdio::null())
                 .kill_on_drop(true)
                 .output(),
