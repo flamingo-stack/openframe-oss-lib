@@ -59,6 +59,7 @@ export interface OnboardingGuideDetailViewProps {
   /** Self-fetch: builds the GET url for a single guide (the api route).
    *  e.g. `(s) => \`/content/api/onboarding-guides/${s}\``. */
   guideEndpoint?: (slug: string) => string;
+  /** The guides beside this one, from a host that read them itself. Without it they are the ones the guide answers. */
   related?: OnboardingGuide[];
   /** Link target for the author name in the metadata grid — the host
    *  computes it (public author page; absent ⇒ plain text). */
@@ -187,7 +188,7 @@ export function OnboardingGuideDetailView({
   initialData,
   slug,
   guideEndpoint,
-  related = [],
+  related,
   MarkdownRenderer = RichMarkdownRenderer,
   renderRelatedCard,
   backHref,
@@ -331,7 +332,7 @@ export function OnboardingGuideDetailView({
       />
 
       {/* Related — same-section, ordered by step. */}
-      <RelatedGuides section={view.section} related={related} renderCard={renderRelatedCardFn} />
+      <RelatedGuides section={view.section} related={related ?? view.related ?? []} renderCard={renderRelatedCardFn} />
 
       {/*
        * Host slot — cross-type related-content / FAQ rail.
