@@ -90,17 +90,18 @@ public class FleetToolAccess implements ReactiveAuthorizationManager<Authorizati
             return today.authorize(authentication, context);
         }
         ServerHttpRequest request = context.getExchange().getRequest();
-        Optional<String> permission = permissionOf(request);
+        Optional<String> mapped = permissionOf(request);
+        if (mapped.isEmpty()) {
+            return today.authorize(authentication, context);
+        }
+        String permission = mapped.orElseThrow();
         if (mode == AccessMode.SHADOW) {
             return shadow(authentication, context, permission, request);
-        }
-        if (permission.isEmpty()) {
-            return today.authorize(authentication, context);
         }
         return authentication
                 .filter(Authentication::isAuthenticated)
                 .map(caller -> (AuthorizationResult) new AuthorizationDecision(
-                        reaches(caller.getAuthorities(), permission.get())))
+                        reaches(caller.getAuthorities(), permission)))
                 .defaultIfEmpty(new AuthorizationDecision(false));
     }
 
@@ -112,12 +113,18 @@ public class FleetToolAccess implements ReactiveAuthorizationManager<Authorizati
         String method = request.getMethod().name();
         String decoded = request.getURI().getPath();
         Optional<String> raw = permissionOf(method, request.getPath().value());
-        if (raw.isEmpty()
-                || !raw.equals(permissionOf(method, decoded))
-                || !raw.equals(permissionOf(method, decoded == null ? null : StringUtils.cleanPath(decoded)))) {
-            return Optional.empty();
-        }
-        return raw;
+        return everyFormAgrees(method, raw, decoded) ? raw : Optional.empty();
+    }
+
+    /**
+     * Whether the raw path maps to a permission and the decoded path, with and without its dot segments resolved, maps
+     * to the same one: a spelling whose forms disagree must not borrow the relaxed rule.
+     */
+    private static boolean everyFormAgrees(String method, Optional<String> raw, String decoded) {
+        String resolved = decoded == null ? null : StringUtils.cleanPath(decoded);
+        return raw.isPresent()
+                && raw.equals(permissionOf(method, decoded))
+                && raw.equals(permissionOf(method, resolved));
     }
 
     /** The permission of one form of the path; empty unless it is under the Fleet root and mapped. */
@@ -128,16 +135,13 @@ public class FleetToolAccess implements ReactiveAuthorizationManager<Authorizati
         return FleetPermissions.permissionFor(method, path.substring(FLEET_TOOL_PREFIX.length()));
     }
 
-    /** Today's answer; for a mapped call, a log line when enforce would answer the caller otherwise. */
+    /** Today's answer for a mapped call, with a log line when enforce would answer the caller otherwise. */
     private Mono<AuthorizationResult> shadow(Mono<Authentication> authentication, AuthorizationContext context,
-                                             Optional<String> permission, ServerHttpRequest request) {
+                                             String permission, ServerHttpRequest request) {
         Mono<AuthorizationResult> admin = today.authorize(authentication, context);
-        if (permission.isEmpty()) {
-            return admin;
-        }
         String call = request.getMethod().name() + " " + request.getPath().value();
         return admin.flatMap(decision ->
-                logIfEnforceDiffers(authentication, decision.isGranted(), permission.get(), call).thenReturn(decision));
+                logIfEnforceDiffers(authentication, decision.isGranted(), permission, call).thenReturn(decision));
     }
 
     /**
