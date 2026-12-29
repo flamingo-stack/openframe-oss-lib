@@ -47,4 +47,5 @@ export {
   type HelpCenterTitleSizeProviderProps,
 } from './help-center-title-size-context';
 
+export { SiteNavLinkProvider, useSiteNavLink } from './site-nav-link-context';
 export { useOuterOrDefault } from './use-outer-or-default';
