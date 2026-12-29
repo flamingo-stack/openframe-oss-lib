@@ -153,7 +153,7 @@ function MingoChatHistoryRow({
   const owner = dialog?.owner;
   const hasAvatar = !loading && !!(owner?.name || owner?.avatarUrl);
   // Keep the `⋯` visible while its menu is open — once Radix moves focus into
-  // the portalled content the row loses hover/focus-within.
+  // the portalled content the row loses its hover and focus.
   const [menuOpen, setMenuOpen] = useState(false);
 
   const menuItems = dialog
@@ -240,7 +240,7 @@ function MingoChatHistoryRow({
               onClick={e => e.stopPropagation()}
               className={cn(
                 'peer/menu absolute inset-0 transition-opacity max-md:hidden',
-                menuOpen ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover/row:opacity-100',
+                menuOpen ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 has-[:focus-visible]:opacity-100',
               )}
             >
               <ActionsMenuDropdown
@@ -280,7 +280,7 @@ function MingoChatHistoryRow({
                 hasMenu &&
                   (menuOpen
                     ? 'pointer-events-none opacity-0'
-                    : 'md:group-hover/row:pointer-events-none md:group-hover/row:opacity-0 md:peer-[:focus-within]/menu:pointer-events-none md:peer-[:focus-within]/menu:opacity-0'),
+                    : 'md:group-hover/row:pointer-events-none md:group-hover/row:opacity-0 md:peer-has-[:focus-visible]/menu:pointer-events-none md:peer-has-[:focus-visible]/menu:opacity-0'),
               )}
             >
               <SquareAvatar
