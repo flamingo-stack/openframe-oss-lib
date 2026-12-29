@@ -11,7 +11,8 @@ record DeviceMdmMenu(Machine machine) {
 
     private static final List<MdmDeviceAction> WINDOWS_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
             MdmDeviceAction.WIPE, MdmDeviceAction.VIEW_RECOVERY_KEY);
-    private static final List<MdmDeviceAction> MAC_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK);
+    private static final List<MdmDeviceAction> MAC_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
+            MdmDeviceAction.WIPE);
 
     List<MdmDeviceActionAvailability> actions() {
         List<MdmDeviceAction> offered = machine.isMac() ? MAC_ACTIONS : WINDOWS_ACTIONS;

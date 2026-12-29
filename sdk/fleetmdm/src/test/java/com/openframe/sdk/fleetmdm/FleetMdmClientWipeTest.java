@@ -49,6 +49,24 @@ class FleetMdmClientWipeTest {
     }
 
     @Test
+    void wipeMacHost_postsAnEmptyObjectToHostWipeEndpoint() throws Exception {
+        // setup
+        stubStatus(200);
+        FleetMdmClient client = new FleetMdmClient("https://fleet.example.com", "token", httpClient);
+
+        // execution
+        client.wipeMacHost(42L);
+
+        // verifications
+        ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(httpClient).send(captor.capture(), any());
+        HttpRequest request = captor.getValue();
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.uri()).hasToString("https://fleet.example.com/api/v1/fleet/hosts/42/wipe");
+        assertThat(bodyOf(request)).isEqualTo("{}");
+    }
+
+    @Test
     void wipeHost_foreignOrMissingHost_throwsNotFound() throws Exception {
         // setup
         stubResponse(404, "{\"message\":\"Resource Not Found\"}");

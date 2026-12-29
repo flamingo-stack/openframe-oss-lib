@@ -509,7 +509,7 @@ class DeviceMdmServiceTest {
     }
 
     @Test
-    void mdmOf_managedMac_offersOnlyLockAndHasNoBitLocker() {
+    void mdmOf_managedMac_offersLockAndWipeAndHasNoBitLocker() {
         // execution
         DeviceMdmResponse mdm = service.mdmOf(mac(enrollment(DeviceMdmEnrollmentState.MANAGED)));
 
@@ -517,7 +517,8 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getPlatform()).isEqualTo(MdmPlatform.MAC_OS);
         assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
         assertThat(mdm.getDiskEncryption()).isNull();
-        assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked());
+        assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked(),
+                new MdmDeviceActionAvailability(WIPE));
     }
 
     @ParameterizedTest
@@ -535,7 +536,8 @@ class DeviceMdmServiceTest {
         assertThat(mdm.getStatus()).isEqualTo(status);
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, lockReason),
-                new MdmDeviceActionAvailability(UNLOCK));
+                new MdmDeviceActionAvailability(UNLOCK),
+                new MdmDeviceActionAvailability(WIPE, lockReason));
     }
 
     @Test
@@ -550,7 +552,8 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
         assertThat(mdm.getLock().getError()).isEqualTo("Refused");
-        assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked());
+        assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked(),
+                new MdmDeviceActionAvailability(WIPE));
     }
 
     @Test
@@ -565,7 +568,25 @@ class DeviceMdmServiceTest {
         // verifications
         assertThat(mdm.getActions()).containsExactly(
                 new MdmDeviceActionAvailability(LOCK, WIPED),
-                new MdmDeviceActionAvailability(UNLOCK, WIPED));
+                new MdmDeviceActionAvailability(UNLOCK, WIPED),
+                new MdmDeviceActionAvailability(WIPE, WIPED));
+    }
+
+    @Test
+    void mdmOf_macWithAWipePending_offersNeitherLockNorAnotherWipe() {
+        // setup
+        Machine machine = mac(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPE_PENDING).build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.WIPE_PENDING);
+        assertThat(mdm.getActions()).containsExactly(
+                new MdmDeviceActionAvailability(LOCK, MdmActionUnavailableReason.ACTION_PENDING),
+                notLocked(),
+                new MdmDeviceActionAvailability(WIPE, MdmActionUnavailableReason.ACTION_PENDING));
     }
 
     private Machine mac(DeviceMdmEnrollment enrollment) {

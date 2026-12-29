@@ -6,6 +6,7 @@ import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.service.mdm.DeviceWipeRecorder;
+import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.model.WindowsWipeType;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.ObjLongConsumer;
 import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.DEVICE_WIPE;
@@ -30,13 +32,24 @@ public class DeviceWipeService {
     @Audited(action = DEVICE_WIPE, targetId = "#machineId")
     public Machine wipeWindowsDevice(@NotBlank String machineId, @NotBlank String confirmation, @NotBlank String requestedBy) {
         Machine machine = fleetDeviceRequests.requireManagedWindowsDevice(machineId, "Only a managed Windows device can be wiped");
+        return wipe(machine, confirmation, requestedBy,
+                (fleet, hostId) -> fleet.wipeHost(hostId, WindowsWipeType.DO_WIPE_PROTECTED));
+    }
+
+    @Audited(action = DEVICE_WIPE, targetId = "#machineId")
+    public Machine wipeMacDevice(@NotBlank String machineId, @NotBlank String confirmation, @NotBlank String requestedBy) {
+        Machine machine = fleetDeviceRequests.requireManagedMac(machineId, "Only a managed Mac can be wiped");
+        return wipe(machine, confirmation, requestedBy, FleetMdmClient::wipeMacHost);
+    }
+
+    private Machine wipe(Machine machine, String confirmation, String requestedBy, ObjLongConsumer<FleetMdmClient> fleetCall) {
         String typedName = confirmation.strip();
         if (!isNameOf(machine, typedName)) {
             throw new BadRequestException("The confirmation does not match the device's name");
         }
         DeviceWipe wipe = pendingWipe(requestedBy);
-        return fleetDeviceRequests.send(machineId, wipe, deviceWipeRecorder,
-                (fleet, hostId) -> fleet.wipeHost(hostId, WindowsWipeType.DO_WIPE_PROTECTED));
+        String machineId = machine.getMachineId();
+        return fleetDeviceRequests.send(machineId, wipe, deviceWipeRecorder, fleetCall);
     }
 
     private static DeviceWipe pendingWipe(String requestedBy) {

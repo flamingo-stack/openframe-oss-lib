@@ -34,24 +34,26 @@ class FleetHostDeletionRequestsTest {
     @Mock private FleetHostDeletionRepository deletions;
     @InjectMocks private FleetHostDeletionRequests requests;
 
-    @Test
-    void request_windowsPcWithAFleetHost_queuesTheHost() {
+    @ParameterizedTest
+    @EnumSource(value = OsType.class, names = {"WINDOWS", "MAC_OS"})
+    void request_pcOrMacWithAFleetHost_queuesTheHost(OsType osType) {
         // setup
+        Machine machine = windowsPc();
+        machine.setOsType(osType);
         givenFleetConnection("42");
 
         // execution
-        requests.request(windowsPc());
+        requests.request(machine);
 
         // verifications
         verify(deletions).request(eq(TENANT_ID), eq(MACHINE_ID), eq(ENROLLMENT_ID), eq(42L), any());
     }
 
-    @ParameterizedTest
-    @EnumSource(value = OsType.class, names = "WINDOWS", mode = EnumSource.Mode.EXCLUDE)
-    void request_notAWindowsPc_queuesNothing(OsType osType) {
+    @Test
+    void request_machineOfAnUnknownOs_queuesNothing() {
         // setup
         Machine machine = windowsPc();
-        machine.setOsType(osType);
+        machine.setOsType(null);
 
         // execution
         requests.request(machine);

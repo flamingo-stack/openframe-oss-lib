@@ -4,8 +4,10 @@ import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.fleet.FleetHostIdResolver;
 import com.openframe.api.service.rmm.fleet.FleetMdmClientProvider;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
@@ -298,6 +300,76 @@ class DeviceWipeServiceTest {
         verify(deviceWipeRecorder, never()).takeBack(any());
     }
 
+    @Test
+    void wipeMacDevice_confirmedManagedMac_recordsThePendingWipeAndAsksFleet() {
+        // setup
+        givenDeviceOnHost(mac(DeviceStatus.MANAGED));
+        givenFleet();
+
+        // execution
+        Machine result = service.wipeMacDevice(MACHINE_ID, HOSTNAME, USER_ID);
+
+        // verifications
+        InOrder order = inOrder(deviceWipeRecorder, fleet);
+        order.verify(deviceWipeRecorder).recordRequested(eq(MACHINE_ID), written.capture(), any(Instant.class));
+        order.verify(fleet).wipeMacHost(HOST_ID);
+        order.verifyNoMoreInteractions();
+        assertThat(result.getWipe()).isEqualTo(written.getValue());
+        assertThat(result.getWipe().getState()).isEqualTo(DeviceWipeState.WIPE_PENDING);
+        assertThat(result.getWipe().getRequestedBy()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void wipeMacDevice_confirmationOfAnotherName_refusedWithoutCallingFleet() {
+        // setup
+        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(mac(DeviceStatus.MANAGED)));
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.wipeMacDevice(MACHINE_ID, "another-mac", USER_ID))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("The confirmation does not match the device's name");
+        verifyNoInteractions(fleetMdmClientProvider, deviceWipeRecorder);
+    }
+
+    @Test
+    void wipeMacDevice_windowsPcOrDeletedMac_refusedWithoutCallingFleet() {
+        // setup
+        when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(windowsMachine(DeviceStatus.MANAGED)),
+                Optional.of(mac(DeviceStatus.DELETED)));
+
+        // execution / verifications
+        for (int device = 0; device < 2; device++) {
+            assertThatThrownBy(() -> service.wipeMacDevice(MACHINE_ID, HOSTNAME, USER_ID))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage("Only a managed Mac can be wiped");
+        }
+        verifyNoInteractions(fleetMdmClientProvider, deviceWipeRecorder);
+    }
+
+    @Test
+    void wipeMacDevice_refusedByFleet_takesBackTheWipeAndRethrows() {
+        // setup
+        givenDeviceOnHost(mac(DeviceStatus.MANAGED));
+        givenFleet();
+        FleetMdmApiException refusal = new FleetMdmApiException("refused", 422, "{}");
+        doThrow(refusal).when(fleet).wipeMacHost(HOST_ID);
+
+        // execution / verifications
+        assertThatThrownBy(() -> service.wipeMacDevice(MACHINE_ID, HOSTNAME, USER_ID)).isSameAs(refusal);
+        verify(deviceWipeRecorder).takeBack(any(MachineWriteResult.class));
+    }
+
+    @Test
+    void wipeMacDevice_isAuditedAsAWipe() throws Exception {
+        // setup
+        Audited audited = DeviceWipeService.class.getMethod("wipeMacDevice", String.class, String.class, String.class)
+                .getAnnotation(Audited.class);
+
+        // execution / verifications
+        assertThat(audited.action()).isEqualTo(AuditAction.DEVICE_WIPE);
+        assertThat(audited.targetId()).isEqualTo("#machineId");
+    }
+
     private FleetMdmApiException givenFleetAnswersWipe(Machine machine, int status) {
         givenDeviceOnHost(machine);
         givenFleet();
@@ -322,6 +394,12 @@ class DeviceWipeServiceTest {
         stored = machine;
         when(deviceService.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
         when(fleetHostIdResolver.resolve(MACHINE_ID)).thenReturn(HOST_ID);
+    }
+
+    private static Machine mac(DeviceStatus status) {
+        Machine machine = windowsMachine(status);
+        machine.setOsType(OsType.MAC_OS);
+        return machine;
     }
 
     private static Machine windowsMachine(DeviceStatus status) {

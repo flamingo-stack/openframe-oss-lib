@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.Optional;
 
-/** Queues the Fleet host of a deleted Windows device for deletion. */
+/** Queues the Fleet host of a deleted Windows PC or Mac for deletion. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -23,7 +23,8 @@ public class FleetHostDeletionRequests {
     private final FleetHostDeletionRepository deletions;
 
     public void request(Machine machine) {
-        if (machine.getOsType() != OsType.WINDOWS || machine.getTenantId() == null) {
+        boolean inFleetMdm = machine.getOsType() == OsType.WINDOWS || machine.isMac();
+        if (!inFleetMdm || machine.getTenantId() == null) {
             return;
         }
         fleetHostIdOf(machine.getMachineId()).ifPresent(hostId -> queue(machine, hostId));
