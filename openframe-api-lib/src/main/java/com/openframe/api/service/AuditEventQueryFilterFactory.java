@@ -70,7 +70,7 @@ public class AuditEventQueryFilterFactory {
     }
 
     private AuditEventFilterCriteria withEveryIdOfPeople(AuditEventFilterCriteria criteria) {
-        AuditPersonIds ids = namesPeople(criteria) ? personIds.getIfAvailable() : null;
+        AuditPersonIds ids = hasPersonTargets(criteria) ? personIds.getIfAvailable() : null;
         if (ids == null) {
             return criteria;
         }
@@ -85,7 +85,7 @@ public class AuditEventQueryFilterFactory {
         return criteria.toBuilder().targetIds(everyId).build();
     }
 
-    private static boolean namesPeople(AuditEventFilterCriteria criteria) {
+    private static boolean hasPersonTargets(AuditEventFilterCriteria criteria) {
         List<String> targetTypes = criteria.getTargetTypes();
         List<String> targetIds = criteria.getTargetIds();
         String personType = AuditTargetType.PERSON.name();
