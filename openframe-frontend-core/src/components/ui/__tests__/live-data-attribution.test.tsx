@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SOURCES_ROW_FACES } from '../../../types/data-sync';
-import { DataAttribution } from '../data-attribution';
+import { LiveDataAttribution } from '../live-data-attribution';
 
 const sources = ['CISA', 'The Record', 'Rapid7'].map(name => ({
   key: name,
@@ -15,10 +15,10 @@ const channels = [
   { label: 'RSS', href: '/developers#rss' },
 ];
 
-describe('DataAttribution, live', () => {
+describe('LiveDataAttribution', () => {
   it('counts the sources, pictures them and names every way to get the data', () => {
     const { container } = render(
-      <DataAttribution live={{ total: 57, sources }} sourcesHref="/leaderboard" channels={channels} />,
+      <LiveDataAttribution live={{ total: 57, sources }} sourcesHref="/leaderboard" channels={channels} />,
     );
     expect(container).toHaveTextContent('CISA, The Record and 55 more');
     expect(container).toHaveTextContent('Also available over MCP, API and RSS');
@@ -29,24 +29,24 @@ describe('DataAttribution, live', () => {
 
   it('says only what a platform serves', () => {
     const { container, rerender } = render(
-      <DataAttribution live={{ total: 3, sources }} sourcesHref="/leaderboard" channels={channels.slice(2)} />,
+      <LiveDataAttribution live={{ total: 3, sources }} sourcesHref="/leaderboard" channels={channels.slice(2)} />,
     );
     expect(container).toHaveTextContent('Also available over RSS');
-    rerender(<DataAttribution live={{ total: 3, sources }} sourcesHref="/leaderboard" />);
+    rerender(<LiveDataAttribution live={{ total: 3, sources }} sourcesHref="/leaderboard" />);
     expect(container).not.toHaveTextContent('Also available');
   });
 
   it('holds as many faces while it loads as it draws', () => {
-    const html = renderToStaticMarkup(<DataAttribution loading live={null} sourcesHref="/leaderboard" />);
+    const html = renderToStaticMarkup(<LiveDataAttribution loading live={null} sourcesHref="/leaderboard" />);
     expect(html.match(/data-loading-item/g)).toHaveLength(SOURCES_ROW_FACES);
   });
 
   it('keeps its words while the sources are read, and draws nothing when they could not be', () => {
     const { container, rerender } = render(
-      <DataAttribution loading live={null} sourcesHref="/leaderboard" channels={channels} />,
+      <LiveDataAttribution loading live={null} sourcesHref="/leaderboard" channels={channels} />,
     );
     expect(container).toHaveTextContent(/^Live from\s*Also available over MCP, API and RSS$/);
-    rerender(<DataAttribution live={null} sourcesHref="/leaderboard" channels={channels} />);
+    rerender(<LiveDataAttribution live={null} sourcesHref="/leaderboard" channels={channels} />);
     expect(container).toBeEmptyDOMElement();
   });
 });
