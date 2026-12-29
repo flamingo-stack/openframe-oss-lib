@@ -29,6 +29,7 @@ public class TicketQueryFilterMapper {
                 .organizationIds(filter.getOrganizationIds())
                 .deviceIds(filter.getDeviceIds())
                 .assigneeIds(filter.getAssigneeIds())
+                .unassigned(filter.getUnassigned())
                 .activity(activity)
                 .escalatedByUser(filter.getEscalatedByUser())
                 .hasPendingApproval(filter.getHasPendingApproval())
