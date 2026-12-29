@@ -100,41 +100,46 @@ impl InstallationInitialConfigService {
 
         // Only resolve local CA path via mkcert if running in local mode
         if params.local_mode {
-            info!("Resolving mkcert CAROOT during install (local mode enabled)...");
-            let output = std_command("mkcert")
-                .arg("-CAROOT")
-                .output()
-                .context("Failed to execute 'mkcert -CAROOT' during install")?;
-
-            if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                return Err(anyhow!(
-                    "'mkcert -CAROOT' failed with status {}: {}",
-                    output.status,
-                    stderr
-                ));
-            }
-
-            let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if root.is_empty() {
-                return Err(anyhow!("'mkcert -CAROOT' returned empty output"));
-            }
-
-            let ca = PathBuf::from(&root).join("rootCA.pem");
-            if !ca.exists() {
-                return Err(anyhow!(
-                    "rootCA.pem not found at {} (from mkcert -CAROOT)",
-                    ca.to_string_lossy()
-                ));
-            }
-
-            cfg.local_ca_cert_path = ca.to_string_lossy().to_string();
+            cfg.local_ca_cert_path = Self::local_ca_cert_path()?;
             info!("Resolved local CA cert path: {}", cfg.local_ca_cert_path);
         } else {
             info!("Skipping mkcert CAROOT resolution (local mode disabled)");
         }
 
         Ok(cfg)
+    }
+
+    /// The certificate authority mkcert made on this machine, which signs the dev server's certificate.
+    pub(crate) fn local_ca_cert_path() -> Result<String> {
+        info!("Resolving mkcert CAROOT during install (local mode enabled)...");
+        let output = std_command("mkcert")
+            .arg("-CAROOT")
+            .output()
+            .context("Failed to execute 'mkcert -CAROOT' during install")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(anyhow!(
+                "'mkcert -CAROOT' failed with status {}: {}",
+                output.status,
+                stderr
+            ));
+        }
+
+        let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if root.is_empty() {
+            return Err(anyhow!("'mkcert -CAROOT' returned empty output"));
+        }
+
+        let ca = PathBuf::from(&root).join("rootCA.pem");
+        if !ca.exists() {
+            return Err(anyhow!(
+                "rootCA.pem not found at {} (from mkcert -CAROOT)",
+                ca.to_string_lossy()
+            ));
+        }
+
+        Ok(ca.to_string_lossy().to_string())
     }
 }
 
