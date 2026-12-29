@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use tracing::{error, info, warn};
 
 pub(crate) const TACTICAL_TOOL_AGENT_ID: &str = "tacticalrmm-agent";
-const TACTICAL_SERVICE: &str = "tacticalrmm";
 
 /// Temporary (CU-17tkuw6hpgj): removes our TacticalRMM agent; delete with `clear_uninstallation_command` once devices are clean.
 #[derive(Clone)]
@@ -88,18 +87,20 @@ impl TacticalCleanupService {
                 .await?;
             self.uninstall(self.reserve()?).await?;
         }
-        if !only_ours {
-            info!("Our TacticalRMM agent removed, the one that may be the customer's is kept");
-            return Ok(());
-        }
-        // The uninstall deleted the record; without it the next start would not finish what fails here
+        // The uninstall deleted the record; without it no later start or release could finish what stays here
         self.installed_tools_service
             .save(InstalledTool {
+                // Without a type the client no longer asks the removed agent for its id
+                tool_type: String::new(),
                 pending_install: None,
                 state: ToolRecordState::Installed,
                 ..tool
             })
             .await?;
+        if !only_ours {
+            info!("Our TacticalRMM agent removed, the one that may be the customer's is kept");
+            return Ok(());
+        }
         install.remove_leftovers().await?;
         self.installed_tools_service
             .delete_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
@@ -130,6 +131,7 @@ impl TacticalCleanupService {
 /// What TacticalRMM's installer leaves outside our folder; `customer_file` is there only when the customer installed it.
 struct TacticalInstall {
     customer_file: PathBuf,
+    service: String,
     leftovers: Vec<PathBuf>,
 }
 
@@ -141,11 +143,13 @@ impl TacticalInstall {
             let folder = PathBuf::from(program_files).join("TacticalAgent");
             Self {
                 customer_file: folder.join("tacticalrmm.exe"),
+                service: "tacticalrmm".into(),
                 leftovers: vec![folder],
             }
         } else {
             Self {
                 customer_file: "/Library/LaunchDaemons/tacticalagent.plist".into(),
+                service: "tacticalagent".into(),
                 leftovers: vec![
                     "/opt/tacticalagent".into(),
                     "/etc/tacticalagent".into(),
@@ -158,8 +162,8 @@ impl TacticalInstall {
     /// Tries every leftover; the error names those that stay.
     async fn remove_leftovers(&self) -> Result<()> {
         let mut kept = Vec::new();
-        if let Err(e) = system_service::remove_service(TACTICAL_SERVICE).await {
-            kept.push(format!("service {TACTICAL_SERVICE}: {e:#}"));
+        if let Err(e) = system_service::remove_service(&self.service).await {
+            kept.push(format!("service {}: {e:#}", self.service));
         }
         for path in &self.leftovers {
             let removed = if path.is_dir() {
@@ -184,7 +188,6 @@ impl TacticalInstall {
     }
 }
 
-// Not on Windows, where the code under test would delete a real `tacticalrmm` service.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "tactical_cleanup_service_tests.rs"]
 mod tests;

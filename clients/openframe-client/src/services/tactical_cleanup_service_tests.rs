@@ -6,10 +6,17 @@ use crate::services::{
     ToolCommandParamsResolver, ToolConnectionService, ToolKillService,
 };
 use crate::test_support::{connection_manager, status_outbox};
-use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use tempfile::TempDir;
+use tokio::sync::{Mutex, MutexGuard};
+
+/// Stopping the agent stops every process with its folder and file name, another test's too.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::const_new(());
 
 struct Fixture {
+    _alone: MutexGuard<'static, ()>,
+    #[cfg(windows)]
+    running_agent: std::process::Child,
     dir: TempDir,
     directories: DirectoryManager,
     installed_tools: InstalledToolsService,
@@ -19,6 +26,7 @@ struct Fixture {
 impl Fixture {
     /// TacticalRMM, whose uninstall command records its run and exits with `exit_code`, next to another tool.
     async fn new(exit_code: i32) -> Self {
+        let alone = ONE_AT_A_TIME.lock().await;
         let dir = tempfile::tempdir().unwrap();
         let directories = DirectoryManager::with_custom_dirs(
             dir.path().join("logs"),
@@ -58,30 +66,30 @@ impl Fixture {
             InstalledAgentMessagePublisher::new(status_outbox(publisher, &directories).0),
         );
 
+        let agent = directories.get_agent_path(TACTICAL_TOOL_AGENT_ID);
+        std::fs::create_dir_all(agent.parent().unwrap()).unwrap();
+        let cleanup = fake_agent(&agent, &dir.path().join("ran"), exit_code);
         for tool_agent_id in [TACTICAL_TOOL_AGENT_ID, "other-tool"] {
             installed_tools
                 .save(InstalledTool {
                     tool_agent_id: tool_agent_id.into(),
-                    uninstallation_command_args: Some(vec!["-m".into(), "cleanup".into()]),
+                    tool_type: "TACTICAL_RMM".into(),
+                    uninstallation_command_args: Some(cleanup.clone()),
                     ..Default::default()
                 })
                 .await
                 .unwrap();
         }
-        let agent = directories.get_agent_path(TACTICAL_TOOL_AGENT_ID);
-        std::fs::create_dir_all(agent.parent().unwrap()).unwrap();
-        let ran = dir.path().join("ran");
-        std::fs::write(
-            &agent,
-            format!(
-                "#!/bin/sh\necho \"$@\" >> '{}'\nexit {exit_code}\n",
-                ran.display()
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).unwrap();
 
         Self {
+            _alone: alone,
+            // Waits for input that never comes, so it runs until it is stopped
+            #[cfg(windows)]
+            running_agent: std::process::Command::new(&agent)
+                .args(["/c", "set /p x="])
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap(),
             dir,
             directories,
             installed_tools,
@@ -99,12 +107,25 @@ impl Fixture {
         std::fs::write(self.dir.path().join("customer"), b"").unwrap();
         TacticalInstall {
             customer_file: self.dir.path().join(customer_file),
+            service: format!(
+                "OpenFrameTest{}",
+                self.dir.path().file_name().unwrap().display()
+            ),
             leftovers: vec![folder, config],
         }
     }
 
+    fn agent_is_running(&mut self) -> bool {
+        #[cfg(windows)]
+        return self.running_agent.try_wait().unwrap().is_none();
+        #[cfg(unix)]
+        false
+    }
+
     fn commands_run(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("ran")).unwrap_or_default()
+        std::fs::read_to_string(self.dir.path().join("ran"))
+            .unwrap_or_default()
+            .replace("\r\n", "\n")
     }
 
     async fn left(&self) -> (bool, Vec<String>) {
@@ -118,23 +139,97 @@ impl Fixture {
     }
 }
 
+/// Writes an agent that records its uninstall command, and returns that command.
+#[cfg(unix)]
+fn fake_agent(agent: &Path, ran: &Path, exit_code: i32) -> Vec<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let script = format!(
+        "#!/bin/sh\necho \"$@\" >> '{}'\nexit {exit_code}\n",
+        ran.display()
+    );
+    std::fs::write(agent, script).unwrap();
+    std::fs::set_permissions(agent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    vec!["-m".into(), "cleanup".into()]
+}
+
+#[cfg(windows)]
+fn fake_agent(agent: &Path, ran: &Path, exit_code: i32) -> Vec<String> {
+    let system = std::env::var("SystemRoot").unwrap();
+    std::fs::copy(format!(r"{system}\System32\cmd.exe"), agent).unwrap();
+    let command = format!("echo -m cleanup>>{}&exit {exit_code}", ran.display());
+    vec!["/c".into(), command]
+}
+
+#[cfg(windows)]
+fn sc(args: &[&str]) -> bool {
+    let output = std::process::Command::new("sc.exe").args(args).output();
+    output.unwrap().status.success()
+}
+
+/// Keeps a file in `folder` from being deleted until `unlock` runs.
+#[cfg(unix)]
+fn lock(folder: &Path) -> impl FnOnce() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = folder.join("bin");
+    let set_mode =
+        move |mode| std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(mode)).unwrap();
+    set_mode(0o500);
+    move || set_mode(0o700)
+}
+
+#[cfg(windows)]
+fn lock(folder: &Path) -> impl FnOnce() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let open = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(folder.join("bin/nu"))
+        .unwrap();
+    move || drop(open)
+}
+
 #[tokio::test]
 async fn our_agent_is_removed_and_the_customers_own_is_kept() {
     for (case, customer_file, exit_code, commands_run, customer_kept) in [
         ("only ours", "missing", 0, "-m cleanup\n", false),
         ("the customer has one too", "customer", 0, "", true),
-        // A file as the parent folder makes the check itself fail
+        // A file as the parent folder makes the check itself fail, on Windows it only means not found
+        #[cfg(unix)]
         ("cannot tell", "customer/file", 0, "", true),
         ("the command fails", "missing", 1, "-m cleanup\n", false),
     ] {
-        let f = Fixture::new(exit_code).await;
+        let mut f = Fixture::new(exit_code).await;
         let install = f.install(customer_file);
+        // Only on CI: it needs an administrator and leaves the service behind when the test fails
+        #[cfg(windows)]
+        let real_service = std::env::var_os("CI").is_some();
+        #[cfg(windows)]
+        if real_service {
+            assert!(sc(&[
+                "create",
+                &install.service,
+                "binPath=",
+                r"C:\missing.exe"
+            ]));
+        }
 
         f.service.remove(&install).await.expect(case);
         f.service.remove(&install).await.expect(case);
 
+        assert!(!f.agent_is_running(), "{case}");
+        #[cfg(windows)]
+        if real_service {
+            assert_eq!(sc(&["query", &install.service]), customer_kept, "{case}");
+            sc(&["delete", &install.service]);
+        }
+
+        // With the customer's own left, a later release has to be able to find the device
+        let mut records = vec!["other-tool".to_string()];
+        if customer_kept {
+            records.push(TACTICAL_TOOL_AGENT_ID.into());
+        }
         assert_eq!(f.commands_run(), commands_run, "{case}");
-        assert_eq!(f.left().await, (false, vec!["other-tool".into()]), "{case}");
+        assert_eq!(f.left().await, (false, records), "{case}");
         for path in &install.leftovers {
             assert_eq!(path.exists(), customer_kept, "{case}: {}", path.display());
         }
@@ -148,18 +243,14 @@ async fn a_leftover_that_cannot_be_removed_is_tried_again_on_the_next_start() {
     let [folder, config] = &install.leftovers[..] else {
         panic!("a folder and a file");
     };
-    let set_mode = |mode| {
-        std::fs::set_permissions(folder.join("bin"), std::fs::Permissions::from_mode(mode)).unwrap()
-    };
-
     f.installed_tools
         .mark_installing(TACTICAL_TOOL_AGENT_ID, Some(serde_json::json!({})))
         .await
         .unwrap();
 
-    set_mode(0o500);
+    let unlock = lock(folder);
     let error = f.service.remove(&install).await.unwrap_err().to_string();
-    set_mode(0o700);
+    unlock();
 
     assert!(error.contains(&folder.display().to_string()), "{error}");
     assert!(!error.contains(&config.display().to_string()), "{error}");
@@ -173,9 +264,9 @@ async fn a_leftover_that_cannot_be_removed_is_tried_again_on_the_next_start() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        (record.state, record.pending_install),
-        (ToolRecordState::Installed, None),
-        "nothing may reinstall it"
+        (record.state, record.pending_install, record.tool_type),
+        (ToolRecordState::Installed, None, String::new()),
+        "nothing may reinstall it or ask it for its id"
     );
 
     f.service.remove(&install).await.unwrap();
