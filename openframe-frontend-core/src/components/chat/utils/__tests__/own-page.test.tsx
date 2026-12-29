@@ -152,10 +152,9 @@ describe('a cited record', () => {
   });
 
   it("a content card's address and click agree", () => {
-    const { result } = renderHook(
-      () => useContentCardLink({ type: 'site_page', slug: 'payment-terms', basePath: '/pages', url: TERMS }),
-      { wrapper: inRuntime() },
-    );
+    const { result } = renderHook(() => useContentCardLink({ type: 'site_page', slug: 'payment-terms', url: TERMS }), {
+      wrapper: inRuntime(),
+    });
     expect(result.current).toMatchObject({ href: OWN, target: undefined });
   });
 });

@@ -23,7 +23,7 @@ export const SECURITY_STORY_URGENCY_PARAM = 'urgency';
 export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStoryUrgency): string {
   return `${basePath}?${SECURITY_STORY_URGENCY_PARAM}=${SECURITY_STORY_URGENCY_URL_VALUES[urgency]}`;
 }
-/** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
+/** The path of the stories' list on a site that serves them. */
 export const SECURITY_STORY_BASE_PATH = '/stories';
 
 /** The last part of a story's "How Mingo fixes it" page, on a site that has it: `<story>/fix`. */

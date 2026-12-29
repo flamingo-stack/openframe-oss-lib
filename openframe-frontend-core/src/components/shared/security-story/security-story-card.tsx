@@ -19,7 +19,6 @@ import Link from '../../../embed-shims/next-link';
 import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStorySummary } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { SECURITY_STORY_FOR_YOU_LABEL } from '../../../utils/security-story-copy';
-import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 import {
   CONTENT_CARD_FRAME_CLASS,
   CONTENT_CARD_SKELETON_FRAME_CLASS,
@@ -90,20 +89,12 @@ export interface SecurityStoryCardProps {
   story?: SecurityStorySummary;
   /** The story is still read: the card draws its own skeleton (also in a loading scope). */
   loading?: boolean;
-  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
-  basePath?: string;
   /** See `SecurityStoryCardSize`. */
   size?: SecurityStoryCardSize;
   className?: string;
 }
 
-export function SecurityStoryCard({
-  story,
-  loading,
-  basePath = SECURITY_STORY_BASE_PATH,
-  size = 'default',
-  className,
-}: SecurityStoryCardProps) {
+export function SecurityStoryCard({ story, loading, size = 'default', className }: SecurityStoryCardProps) {
   const inScope = useLoadingScope();
   const Body = size === 'digest' ? DigestBody : CardBody;
   if (inScope || loading || !story)
@@ -115,7 +106,7 @@ export function SecurityStoryCard({
       </div>
     );
   return (
-    <StoryLink story={story} basePath={basePath} className={cn(SIZE_FRAME_CLASS[size], className)}>
+    <StoryLink story={story} className={cn(SIZE_FRAME_CLASS[size], className)}>
       <article className={cn(BODY_CLASS, SIZE_BODY_CLASS[size])}>
         <Body story={story} />
       </article>
@@ -126,16 +117,14 @@ export function SecurityStoryCard({
 /** The card's frame, which is the link to its story. */
 function StoryLink({
   story,
-  basePath,
   className,
   children,
 }: {
   story: SecurityStorySummary;
-  basePath: string;
   className?: string;
   children: ReactNode;
 }) {
-  const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
+  const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, url: story.url });
   return (
     <Link {...link} className={cn(CONTENT_CARD_FRAME_CLASS, NAV_FOCUS_CLASS, className)}>
       {children}

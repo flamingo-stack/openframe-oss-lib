@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type ComposeContentUrl, resolveContentHref } from '../content-href';
 
-const row = { type: 'product_release', slug: 'v1-2-0', basePath: '/releases' };
+const row = { type: 'product_release', slug: 'v1-2-0' };
 const URL_OF_ROW = 'https://www.flamingo.run/releases/v1-2-0';
 
 describe('resolveContentHref', () => {
@@ -12,9 +12,8 @@ describe('resolveContentHref', () => {
     });
   });
 
-  it("is under the page's own path for a row with no address", () => {
-    expect(resolveContentHref(undefined, row)).toEqual({ href: '/releases/v1-2-0', targetPlatform: null });
-    expect(resolveContentHref(undefined, { ...row, url: null }).href).toBe('/releases/v1-2-0');
+  it('is none for a record with no page, never a guessed path', () => {
+    expect(resolveContentHref(undefined, { ...row, url: null })).toEqual({ href: '', targetPlatform: null });
   });
 
   it("is the host's own rule's answer when it has one", () => {

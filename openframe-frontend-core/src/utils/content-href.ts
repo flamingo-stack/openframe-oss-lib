@@ -51,18 +51,17 @@ export function detailSlugOf(url: string): string | null {
 
 /**
  * Where a page view's record opens: by the host's own rule when it wires one, else at the address the server answers.
- * A row with no address is a record of the page it is on, under that page's own path. No platform is named: the link
- * decision then asks whether this host has the page, and goes by the address's origin for the tab.
+ * No platform is named: the link decision then asks whether this host has the page, and goes by the address's origin for
+ * the tab.
  */
 export function resolveContentHref(
   composeContentUrl: ComposeContentUrl | undefined,
   args: {
     type: string;
     slug: string;
-    basePath: string;
     platforms?: ComposeContentUrlInput['platforms'];
-    /** The record's address as the server answers it (a list row's `url`), the same the chat's cards open. */
-    url?: string | null;
+    /** The record's address as the server answers it, the same the chat's cards open. None: a record with no page. */
+    url: string | null | undefined;
   },
 ): ComposedContentUrl {
   return composeContentUrl
@@ -72,5 +71,5 @@ export function resolveContentHref(
         platforms: args.platforms,
         ...(args.url ? { externalUrl: args.url } : {}),
       })
-    : { href: args.url || `${args.basePath}/${args.slug}`, targetPlatform: null };
+    : { href: args.url ?? '', targetPlatform: null };
 }

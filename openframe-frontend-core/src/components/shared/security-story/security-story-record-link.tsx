@@ -11,7 +11,7 @@ import { useContentCardLink } from '../../chat/entity-cards/use-content-card-lin
 export function StoryRecordLink({
   name,
   ...record
-}: { name: string } & Pick<Parameters<typeof useContentCardLink>[0], 'type' | 'slug' | 'basePath' | 'url'>) {
+}: { name: string } & Pick<Parameters<typeof useContentCardLink>[0], 'type' | 'slug' | 'url'>) {
   const link = useContentCardLink(record);
   return (
     <Link {...link} className={INLINE_LINK_CLASS}>

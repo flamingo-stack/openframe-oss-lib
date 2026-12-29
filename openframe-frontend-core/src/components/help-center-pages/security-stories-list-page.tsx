@@ -3,8 +3,8 @@
 /**
  * `<SecurityStoriesListPage>`: the full Latest page of security stories, the page chrome (`PageShell` + `PageLayout`)
  * around the common back control (`BackButton`), the page's heading (`SectionHeading`, whose intro wraps on every width) and the
- * self-contained `<SecurityStoriesView>`. Hosts configure the api route, the detail `basePath` and an optional SSR
- * first page; story → detail navigation flows through `runtime.composeContentUrl`. A host with its own page chrome
+ * self-contained `<SecurityStoriesView>`. Hosts configure the api route and an optional SSR
+ * first page; a card opens the address the server answers for its story. A host with its own page chrome
  * composes `<SecurityStoriesView>` directly.
  */
 
@@ -23,8 +23,6 @@ export const SECURITY_STORIES_LIST_SUBTITLE =
 export interface SecurityStoriesListPageProps {
   /** GET list endpoint. Default `/api/stories`. */
   storiesEndpoint?: string;
-  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
-  basePath?: string;
   /** Optional SSR hydrate for the first page. */
   initialData?: SecurityStoryListResponse;
   /** Back-button config. Default: none (the list is a top-level page). */
@@ -39,7 +37,6 @@ export interface SecurityStoriesListPageProps {
 
 export function SecurityStoriesListPage({
   storiesEndpoint,
-  basePath,
   initialData,
   backButton,
   title = SECURITY_STORIES_LIST_TITLE,
@@ -53,7 +50,7 @@ export function SecurityStoriesListPage({
         {/* The same back control a story page has (`BackButton`, a link that returns the way the browser's does). */}
         {backButton && <BackButton label={backButton.label ?? 'Back'} href={backButton.href ?? '/'} historyBack />}
         <SectionHeading level="page" title={title} intro={subtitle} />
-        <SecurityStoriesView endpoint={storiesEndpoint} basePath={basePath} initialData={initialData} />
+        <SecurityStoriesView endpoint={storiesEndpoint} initialData={initialData} />
         {belowContent}
       </div>
     </PageLayout>
