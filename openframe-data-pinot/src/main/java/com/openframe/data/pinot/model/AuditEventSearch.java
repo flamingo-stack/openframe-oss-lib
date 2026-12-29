@@ -10,4 +10,6 @@ import java.util.List;
 public class AuditEventSearch {
     String text;
     List<String> deviceIds;
+    List<String> userIds;
+    boolean withoutMessagesToAssistant;
 }

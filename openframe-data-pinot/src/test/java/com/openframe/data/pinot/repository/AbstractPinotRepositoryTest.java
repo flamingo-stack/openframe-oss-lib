@@ -1,7 +1,9 @@
 package com.openframe.data.pinot.repository;
 
 import com.openframe.data.pinot.repository.exception.PinotQueryException;
+import com.openframe.data.pinot.repository.exception.PinotQueryTimeoutException;
 import org.apache.pinot.client.Connection;
+import org.apache.pinot.client.PinotClientException;
 import org.apache.pinot.client.ResultSet;
 import org.apache.pinot.client.ResultSetGroup;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,12 +11,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -66,6 +71,33 @@ class AbstractPinotRepositoryTest {
                     .thenThrow(new RuntimeException("broker down"));
             assertThrows(PinotQueryException.class,
                     () -> repository.doExecuteQuery("SELECT 1", rs -> i -> "x"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {240, 250, 400, 427})
+        void executeQuery_pinotRanOutOfTime_failsAsTimeout(int errorCode) {
+            // setup
+            PinotClientException timedOut = pinotError(errorCode);
+            when(pinotConnection.execute("SELECT 1")).thenThrow(timedOut);
+
+            // execution, verifications
+            assertThatThrownBy(() -> repository.doExecuteQuery("SELECT 1", _ -> _ -> "x"))
+                    .isExactlyInstanceOf(PinotQueryTimeoutException.class)
+                    .hasMessageStartingWith("Failed to execute Pinot query: ")
+                    .hasCause(timedOut);
+        }
+
+        @Test
+        void executeQuery_pinotRefusedTheQuery_doesNotFailAsTimeout() {
+            // setup
+            PinotClientException refused = pinotError(150);
+            when(pinotConnection.execute("SELECT 1")).thenThrow(refused);
+
+            // execution, verifications
+            assertThatThrownBy(() -> repository.doExecuteQuery("SELECT 1", _ -> _ -> "x"))
+                    .isExactlyInstanceOf(PinotQueryException.class)
+                    .hasMessageStartingWith("Failed to execute Pinot query: ")
+                    .hasCause(refused);
         }
     }
 
@@ -191,6 +223,10 @@ class AbstractPinotRepositoryTest {
             assertEquals(1, map.get("name"));
             assertEquals(2, map.get("status"));
         }
+    }
+
+    private static PinotClientException pinotError(int errorCode) {
+        return new PinotClientException("[{\"errorCode\":" + errorCode + ",\"message\":\"failed\"}]");
     }
 
     /**

@@ -18,14 +18,16 @@ public class AuditEventQueryFilter {
     List<String> outcomes;
     List<String> targetTypes;
     List<String> targetIds;
+    String excludedTargetId;
     List<String> organizationIds;
     boolean withoutOrganization;
     List<String> deviceIds;
     String correlationId;
-    String parentEventId;
-    String rootEventId;
+    List<String> parentEventIds;
+    List<String> rootEventIds;
     List<String> remoteSessionIds;
     boolean topLevelOnly;
     AuditEventSearch search;
     boolean withDetails;
+    boolean withChanges;
 }

@@ -5,7 +5,7 @@ import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventFilterOption;
 import com.openframe.api.dto.audit.AuditEventFilters;
 import com.openframe.data.document.organization.Organization;
-import com.openframe.data.pinot.model.AuditEventColumn;
+import com.openframe.data.pinot.model.AuditEventCountColumn;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.repository.PinotAuditEventRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -61,17 +61,17 @@ class AuditEventFacetServiceTest {
 
     static Stream<Arguments> facets() {
         return Stream.of(
-                Arguments.of(ACTOR_TYPES, AuditEventColumn.ACTOR_TYPE, EVERY_FILTER.toBuilder().actorTypes(null).build()),
-                Arguments.of(ACTIONS, AuditEventColumn.ACTION, EVERY_FILTER.toBuilder().actions(null).build()),
-                Arguments.of(OUTCOMES, AuditEventColumn.OUTCOME, EVERY_FILTER.toBuilder().outcomes(null).build()),
-                Arguments.of(TARGET_TYPES, AuditEventColumn.TARGET_TYPE, EVERY_FILTER.toBuilder().targetTypes(null).build()),
-                Arguments.of(ORGANIZATIONS, AuditEventColumn.ORGANIZATION_ID,
+                Arguments.of(ACTOR_TYPES, AuditEventCountColumn.ACTOR_TYPE, EVERY_FILTER.toBuilder().actorTypes(null).build()),
+                Arguments.of(ACTIONS, AuditEventCountColumn.ACTION, EVERY_FILTER.toBuilder().actions(null).build()),
+                Arguments.of(OUTCOMES, AuditEventCountColumn.OUTCOME, EVERY_FILTER.toBuilder().outcomes(null).build()),
+                Arguments.of(TARGET_TYPES, AuditEventCountColumn.TARGET_TYPE, EVERY_FILTER.toBuilder().targetTypes(null).build()),
+                Arguments.of(ORGANIZATIONS, AuditEventCountColumn.ORGANIZATION_ID,
                         EVERY_FILTER.toBuilder().organizationIds(null).withoutOrganization(false).build()));
     }
 
     @ParameterizedTest
     @MethodSource("facets")
-    void getFilters_oneListAsked_countsOnlyItAndWithoutItsOwnFilter(AuditEventFacet facet, AuditEventColumn column,
+    void getFilters_oneListAsked_countsOnlyItAndWithoutItsOwnFilter(AuditEventFacet facet, AuditEventCountColumn column,
                                                                       AuditEventQueryFilter withoutItsOwn) {
         filters(facet);
 
@@ -91,7 +91,7 @@ class AuditEventFacetServiceTest {
     void getFilters_customers_areLabelledByNameOrByIdWhenDeleted() {
         AuditEventQueryFilter everyCustomer =
                 EVERY_FILTER.toBuilder().organizationIds(null).withoutOrganization(false).build();
-        when(auditEventRepository.countEventsBy(AuditEventColumn.ORGANIZATION_ID, everyCustomer))
+        when(auditEventRepository.countEventsBy(AuditEventCountColumn.ORGANIZATION_ID, everyCustomer))
                 .thenReturn(Map.of("org-1", 2, "org-gone", 3));
         when(organizationRepository.findByOrganizationIdIn(Set.of("org-1", "org-gone")))
                 .thenReturn(List.of(Organization.builder().organizationId("org-1").name("Acme").build()));

@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -90,6 +91,16 @@ class PinotTableConfigTest {
         assertReplicaConsensusWithoutCap(task);
         assertThat(table.path("upsertConfig").has("deleteRecordColumn")).isFalse();
         assertThat(table.path("upsertConfig").has("snapshot")).isFalse();
+    }
+
+    @Test
+    void auditEventsKeepsLongDetailsWithoutADictionary() throws IOException {
+        JsonNode table = read("table-config-audit-events-realtime.json", new MockEnvironment());
+        List<String> withoutDictionary = table.path("tableIndexConfig").path("noDictionaryColumns").valueStream()
+                .map(JsonNode::asString)
+                .toList();
+
+        assertThat(withoutDictionary).contains("details", "changes");
     }
 
     private static void assertReplicaConsensusWithoutCap(JsonNode task) {

@@ -42,6 +42,19 @@ class PinotQueryBuilderConditionsTest {
     }
 
     @Test
+    void haveWholeWords_severalWords_asksForAllOfThemAsTheyAre() {
+        assertThat(PinotQueryBuilder.haveWholeWords(List.of("details"), "Kai nov"))
+                .containsExactly("(TEXT_MATCH(detailsWords, 'kai AND nov') AND details IS NOT NULL)");
+    }
+
+    @Test
+    void containAnyId_severalIds_asksForOneOfThemWithItsPartsInOrder() {
+        assertThat(PinotQueryBuilder.containAnyId(List.of("details", "changes"), List.of("5A1E-00", "5a1e-01")))
+                .containsExactly("(TEXT_MATCH(detailsWords, '\"5a1e 00\" OR \"5a1e 01\"') AND details IS NOT NULL)",
+                        "(TEXT_MATCH(changesWords, '\"5a1e 00\" OR \"5a1e 01\"') AND changes IS NOT NULL)");
+    }
+
+    @Test
     void isEqual_spacesAroundAPastedValue_areDropped() {
         assertThat(PinotQueryBuilder.isEqual("correlationId", " abc\n"))
                 .isEqualTo("(correlationId = 'abc' AND correlationId IS NOT NULL)");

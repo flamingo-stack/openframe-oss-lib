@@ -1,6 +1,7 @@
 package com.openframe.data.pinot.repository;
 
 import com.openframe.data.pinot.repository.exception.PinotQueryException;
+import com.openframe.data.pinot.repository.exception.PinotQueryTimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pinot.client.Connection;
 import org.apache.pinot.client.ResultSet;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -25,6 +27,7 @@ public abstract class AbstractPinotRepository {
 
     // What Pinot returns for a STRING column a row never had (e.g. a dimension added after the row was published).
     protected static final String PINOT_NULL = "null";
+    private static final Pattern TIMEOUT_ERROR_CODE = Pattern.compile("\"errorCode\":(240|250|400|427)\\b");
 
     protected final Connection pinotConnection;
 
@@ -49,7 +52,7 @@ public abstract class AbstractPinotRepository {
                     .collect(Collectors.toList());
         } catch (Exception e) {
             log.error("Error executing Pinot query: {}", query, e);
-            throw new PinotQueryException("Failed to execute Pinot query: " + e.getMessage(), e);
+            throw failure("Failed to execute Pinot query: " + e.getMessage(), e);
         }
     }
 
@@ -87,7 +90,7 @@ public abstract class AbstractPinotRepository {
             return options;
         } catch (Exception e) {
             log.error("Error executing Pinot query: {}", query, e);
-            throw new PinotQueryException("Failed to execute Pinot query: " + e.getMessage(), e);
+            throw failure("Failed to execute Pinot query: " + e.getMessage(), e);
         }
     }
 
@@ -106,7 +109,7 @@ public abstract class AbstractPinotRepository {
             return 0;
         } catch (Exception e) {
             log.error("Error executing Pinot count query: {}", query, e);
-            throw new PinotQueryException("Failed to execute Pinot count query: " + e.getMessage(), e);
+            throw failure("Failed to execute Pinot count query: " + e.getMessage(), e);
         }
     }
 
@@ -124,6 +127,11 @@ public abstract class AbstractPinotRepository {
             return null;
         }
         return resultSet.getString(rowIndex, columnIndex);
+    }
+
+    private static PinotQueryException failure(String message, Exception e) {
+        boolean timedOut = TIMEOUT_ERROR_CODE.matcher(message).find();
+        return timedOut ? new PinotQueryTimeoutException(message, e) : new PinotQueryException(message, e);
     }
 
     protected static String readNullableString(ResultSet resultSet, int rowIndex, Map<String, Integer> columnIndexMap,

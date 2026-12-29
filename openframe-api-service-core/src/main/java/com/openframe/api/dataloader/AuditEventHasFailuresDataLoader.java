@@ -22,8 +22,8 @@ public class AuditEventHasFailuresDataLoader implements BatchLoader<String, Bool
 
     @Override
     public CompletionStage<List<Boolean>> load(List<String> eventIds) {
-        Set<String> chainsWithFailures = auditEventQueryService.findChainsWithFailures(eventIds);
-        List<Boolean> flagsInOrder = eventIds.stream().map(chainsWithFailures::contains).toList();
+        Set<String> withFailedDescendants = auditEventQueryService.findEventsWithFailedDescendants(eventIds);
+        List<Boolean> flagsInOrder = eventIds.stream().map(withFailedDescendants::contains).toList();
         return CompletableFuture.completedFuture(flagsInOrder);
     }
 }

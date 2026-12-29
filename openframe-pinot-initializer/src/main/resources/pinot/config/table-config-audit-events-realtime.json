@@ -32,11 +32,16 @@
     "nullHandlingEnabled": true,
     "optimizeDictionary": true,
     "noDictionaryColumns": [
+      "details",
+      "changes",
       "actorNameWords",
       "actorEmailWords",
       "onBehalfOfNameWords",
       "approverNameWords",
-      "targetNameWords"
+      "targetNameWords",
+      "reasonWords",
+      "detailsWords",
+      "changesWords"
     ],
     "invertedIndexColumns": [
       "tenantId",
@@ -108,6 +113,30 @@
       "properties": {
         "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
       }
+    },
+    {
+      "name": "reasonWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    },
+    {
+      "name": "detailsWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
+    },
+    {
+      "name": "changesWords",
+      "encodingType": "RAW",
+      "indexTypes": ["TEXT"],
+      "properties": {
+        "luceneAnalyzerClass": "org.apache.lucene.analysis.core.WhitespaceAnalyzer"
+      }
     }
   ],
   "ingestionConfig": {
@@ -131,6 +160,18 @@
       {
         "columnName": "targetNameWords",
         "transformFunction": "lower(regexpReplace(regexpReplace(normalize(targetName, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "reasonWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(reason, 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "detailsWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(regexpReplace(details, '\"[^\"\\\\]*\"\\s*:|\\\\[\\\\bfnrt]', ' '), 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
+      },
+      {
+        "columnName": "changesWords",
+        "transformFunction": "lower(regexpReplace(regexpReplace(normalize(regexpReplace(changes, '\"[^\"\\\\]*\"\\s*:|\\\\[\\\\bfnrt]', ' '), 'NFD'), '\\p{M}+', ''), '[^\\p{L}\\p{N}]+', ' '))"
       }
     ]
   },

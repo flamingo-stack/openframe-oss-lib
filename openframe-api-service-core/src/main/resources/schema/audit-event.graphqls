@@ -1,8 +1,13 @@
 extend type Query {
-    """Audit events of the tenant from the last 92 days, by time in the given `direction`. `search` finds, ignoring
-    case, the events where every word of it begins a word of one name: of the actor, its email, the person it acted
-    for, the approver or the target; the events of the devices whose name contains it; and the event with exactly that
-    id or correlation id."""
+    """The tenant's audit events of the last 92 days, sorted by time in the given `direction`.
+    `search` ignores case and finds an event by any of these:
+    - the name of the actor, its email, or the name of the person it acted for, of the approver or of the target. The
+      beginning of each word is enough: "joh smi" finds John Smith;
+    - the full name a technician has now, also when the event has the name they had before;
+    - the details, the changes or the reason. The words must be whole there;
+    - the name of its device, or a part of that name (see `deviceIds`);
+    - the full id or correlation id, or the full IP address of the actor.
+    When several words are searched, one name, the details, the changes or the reason must have all of them."""
     auditEvents(
         filter: AuditEventFilterInput
         search: String
@@ -37,6 +42,8 @@ input AuditEventFilterInput {
     organizationIds: [ID!]
     """true: the events of no customer (the tenant's own), together with those of organizationIds when given."""
     withoutOrganization: Boolean
+    """The events of these devices. For up to 100 devices, also the events that mention a device only in their details or
+    changes, for example when it was added to a schedule."""
     deviceIds: [ID!]
     correlationId: String
     """The children of this event."""

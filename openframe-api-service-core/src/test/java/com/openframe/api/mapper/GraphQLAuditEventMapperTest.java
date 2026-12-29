@@ -1,10 +1,12 @@
 package com.openframe.api.mapper;
 
+import com.openframe.api.dto.audit.AuditEventFilterCriteria;
 import com.openframe.api.dto.audit.AuditEventFilterInput;
 import com.openframe.graphql.relay.InvalidRelayIdException;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -53,6 +55,44 @@ class GraphQLAuditEventMapperTest {
         assertThatThrownBy(() -> mapper.toFilterCriteria(filter, null))
                 .isInstanceOf(InvalidRelayIdException.class)
                 .hasMessage(expectedMessage);
+    }
+
+    @Test
+    void toFilterCriteria_parentEvent_isTheStoredId() {
+        // setup
+        String parentEventId = CODEC.encode(NodeType.AUDIT_EVENT, "event-1");
+        AuditEventFilterInput filter = filter(input -> input.setParentEventId(parentEventId));
+
+        // execution
+        AuditEventFilterCriteria criteria = mapper.toFilterCriteria(filter, null);
+
+        // verifications
+        assertThat(criteria.getParentEventIds()).containsExactly("event-1");
+    }
+
+    @Test
+    void toFilterCriteria_rootEvent_isTheStoredId() {
+        // setup
+        String rootEventId = CODEC.encode(NodeType.AUDIT_EVENT, "event-1");
+        AuditEventFilterInput filter = filter(input -> input.setRootEventId(rootEventId));
+
+        // execution
+        AuditEventFilterCriteria criteria = mapper.toFilterCriteria(filter, null);
+
+        // verifications
+        assertThat(criteria.getRootEventIds()).containsExactly("event-1");
+    }
+
+    @Test
+    void toFilterCriteria_noParentEvent_doesNotFilterByIt() {
+        // setup
+        AuditEventFilterInput filter = new AuditEventFilterInput();
+
+        // execution
+        AuditEventFilterCriteria criteria = mapper.toFilterCriteria(filter, null);
+
+        // verifications
+        assertThat(criteria.getParentEventIds()).isNull();
     }
 
     @ParameterizedTest

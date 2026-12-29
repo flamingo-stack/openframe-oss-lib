@@ -12,7 +12,7 @@ import com.openframe.data.document.audit.AuditActorType;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.organization.Organization;
-import com.openframe.data.pinot.model.AuditEventColumn;
+import com.openframe.data.pinot.model.AuditEventCountColumn;
 import com.openframe.data.pinot.model.AuditEventQueryFilter;
 import com.openframe.data.pinot.repository.PinotAuditEventRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -37,11 +37,11 @@ import static com.openframe.api.dto.audit.AuditEventFacet.ORGANIZATIONS;
 import static com.openframe.api.dto.audit.AuditEventFacet.OUTCOMES;
 import static com.openframe.api.dto.audit.AuditEventFacet.TARGET_TYPES;
 import static com.openframe.api.dto.audit.AuditEventFacet.WITHOUT_ORGANIZATION_COUNT;
-import static com.openframe.data.pinot.model.AuditEventColumn.ACTION;
-import static com.openframe.data.pinot.model.AuditEventColumn.ACTOR_TYPE;
-import static com.openframe.data.pinot.model.AuditEventColumn.ORGANIZATION_ID;
-import static com.openframe.data.pinot.model.AuditEventColumn.OUTCOME;
-import static com.openframe.data.pinot.model.AuditEventColumn.TARGET_TYPE;
+import static com.openframe.data.pinot.model.AuditEventCountColumn.ACTION;
+import static com.openframe.data.pinot.model.AuditEventCountColumn.ACTOR_TYPE;
+import static com.openframe.data.pinot.model.AuditEventCountColumn.ORGANIZATION_ID;
+import static com.openframe.data.pinot.model.AuditEventCountColumn.OUTCOME;
+import static com.openframe.data.pinot.model.AuditEventCountColumn.TARGET_TYPE;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
@@ -65,9 +65,11 @@ public class AuditEventFacetService {
         this.facetExecutor = SecurityContextExecutors.propagating(facetExecutor);
     }
 
-    public CompletableFuture<AuditEventFilters> getFilters(AuditEventFilterCriteria criteria,
-                                                           Set<AuditEventFacet> facets) {
-        AuditEventQueryFilter filter = filterFactory.create(criteria);
+    public CompletableFuture<AuditEventFilters> getFilters(AuditEventFilterCriteria criteria, Set<AuditEventFacet> facets) {
+        return getFilters(filterFactory.create(criteria), facets);
+    }
+
+    public CompletableFuture<AuditEventFilters> getFilters(AuditEventQueryFilter filter, Set<AuditEventFacet> facets) {
         AuditEventQueryFilter everyOrganization = AuditEventQueryFilterFactory.withinCallerCustomers(
                 filter.toBuilder().organizationIds(null).withoutOrganization(false).build());
         AuditEventQueryFilter noOrganization = everyOrganization.toBuilder().withoutOrganization(true).build();
@@ -99,7 +101,7 @@ public class AuditEventFacetService {
     }
 
     private CompletableFuture<Map<String, Integer>> counts(Set<AuditEventFacet> facets, AuditEventFacet facet,
-                                                           AuditEventColumn column, AuditEventQueryFilter filter) {
+                                                           AuditEventCountColumn column, AuditEventQueryFilter filter) {
         return query(facets, facet, Map.of(), () -> auditEventRepository.countEventsBy(column, filter));
     }
 
