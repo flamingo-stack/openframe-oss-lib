@@ -50,8 +50,10 @@ async function openMenu(row: string | RegExp) {
   button().focus();
   fireEvent.keyDown(button(), { key: 'Enter' });
   const item = await screen.findByRole('menuitem', { name: row });
-  // The menu gives its first row the focus a frame after it opens.
-  await waitFor(() => expect(item).toHaveFocus());
+  // The menu gives its first row the focus a frame after it opens. A submenu's row has it before that: without the
+  // wait, the frame would take the focus back from the submenu.
+  await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  expect(item).toHaveFocus();
   return item;
 }
 
