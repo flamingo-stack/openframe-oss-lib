@@ -119,7 +119,26 @@ describe('isAppMediaUrl and the app\u2019s URL fetchers', () => {
     expect(isAppMediaUrl(`/api/og-scraper?url=${LEAK}`)).toBe(false);
     expect(isAppMediaUrl(`/api/blog/og-scraper?url=${LEAK}`)).toBe(false);
     expect(isAppMediaUrl(`/api/video-poster?src=${LEAK}`)).toBe(false);
-    expect(isAppMediaUrl(`/images/cover.png?src=${LEAK}`)).toBe(false);
+    expect(isAppMediaUrl(`/api/og-placeholder?title=T&src=${LEAK}`)).toBe(false);
+  });
+
+  it('rejects a generated image that is given a source to fetch, whatever its name and spelling', () => {
+    for (const path of [
+      '/images/cover.png',
+      '/content/images/opengraph.png',
+      '/images/article-16x9.png',
+      '/images/cover%2Epng',
+      '/images//cover.png/',
+    ]) {
+      expect(isAppMediaUrl(`${path}?title=T&src=${LEAK}`)).toBe(false);
+      expect(isAppMediaUrl(`${path}?%73rc=${LEAK}`)).toBe(false);
+    }
+  });
+
+  it('accepts a picture in a folder of that name, and a generated cover, which fetch nothing', () => {
+    expect(isAppMediaUrl('/images/logo.png')).toBe(true);
+    expect(isAppMediaUrl('/knowledge-base/images/banner.png?v=2')).toBe(true);
+    expect(isAppMediaUrl('/content/images/cover.png?title=T')).toBe(true);
   });
 
   it('rejects them behind a prefix: a tenant proxies /content/ to the hub', () => {
