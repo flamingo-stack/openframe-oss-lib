@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  type KeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useRef } from 'react';
 
 import { MEASURE_LAYER_CLASS, useAutoLimitTags } from '../../hooks/ui/use-auto-limit-tags';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
@@ -18,6 +11,7 @@ import { Button } from './button';
 import { HiddenTagsPopup } from './hidden-tags-popup';
 import { leftUnderBadge } from './left-under-badge';
 import { Tag } from './tag';
+import { useHiddenTagsList } from './use-hidden-tags-list';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -100,22 +94,12 @@ export function TagSearchInput<T = string>({
   });
 
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsPopupRef = useRef<HTMLDivElement>(null);
-  const [showHiddenTags, setShowHiddenTags] = useState(false);
-
-  // ---- Close hidden tags popup on outside click ----
-  useEffect(() => {
-    if (!showHiddenTags) return undefined;
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!hiddenTagsRef.current?.contains(target) && !hiddenTagsPopupRef.current?.contains(target)) {
-        setShowHiddenTags(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showHiddenTags]);
+  const {
+    isOpen: showHiddenTags,
+    setIsOpen: setShowHiddenTags,
+    listRef: hiddenTagsPopupRef,
+    onEscape: closeHiddenTagsOnEscape,
+  } = useHiddenTagsList({ fieldRef: wrapperRef, badgeRef });
 
   // The popup is rendered OUTSIDE the overflow-hidden tag row, so it has to be
   // pushed across to sit under the `+N` badge. Measured in a layout effect
@@ -197,7 +181,7 @@ export function TagSearchInput<T = string>({
 
           {/* "+N" overflow badge */}
           {hiddenCount > 0 && (
-            <div ref={hiddenTagsRef} className="shrink-0">
+            <div className="shrink-0">
               <Button
                 variant="chip"
                 ref={badgeRef}
@@ -256,6 +240,7 @@ export function TagSearchInput<T = string>({
           ref={hiddenTagsPopupRef}
           items={hiddenTags}
           disabled={disabled}
+          onEscape={closeHiddenTagsOnEscape}
           onRemove={value => {
             onTagRemove(value as T);
             if (hiddenCount <= 1) setShowHiddenTags(false);

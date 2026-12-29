@@ -7,7 +7,6 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -25,6 +24,7 @@ import { HiddenTagsPopup } from './hidden-tags-popup';
 import { leftUnderBadge } from './left-under-badge';
 import { SearchInputResults, searchResultRowId } from './search-input-results';
 import { Tag } from './tag';
+import { useHiddenTagsList } from './use-hidden-tags-list';
 import { useSearchCollapse } from './use-search-collapse';
 
 /**
@@ -257,21 +257,12 @@ export function SearchInput({
   });
 
   // ---- Hidden tags popup ----
-  const hiddenTagsRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsPopupRef = useRef<HTMLDivElement>(null);
-  const [showHiddenTags, setShowHiddenTags] = useState(false);
-
-  useEffect(() => {
-    if (!showHiddenTags) return undefined;
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!hiddenTagsRef.current?.contains(target) && !hiddenTagsPopupRef.current?.contains(target)) {
-        setShowHiddenTags(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showHiddenTags]);
+  const {
+    isOpen: showHiddenTags,
+    setIsOpen: setShowHiddenTags,
+    listRef: hiddenTagsPopupRef,
+    onEscape: closeHiddenTagsOnEscape,
+  } = useHiddenTagsList({ fieldRef: containerRef, badgeRef });
 
   // The popup is rendered OUTSIDE the overflow-hidden chip row, so it has to be
   // pushed across to sit under the `+N` badge. Measured in a layout effect
@@ -474,7 +465,7 @@ export function SearchInput({
 
               {/* "+N" overflow badge */}
               {hiddenCount > 0 && (
-                <div ref={hiddenTagsRef} className="shrink-0">
+                <div className="shrink-0">
                   <Button
                     variant="chip"
                     ref={badgeRef}
@@ -482,7 +473,8 @@ export function SearchInput({
                     aria-expanded={showHiddenTags}
                     onClick={e => {
                       e.stopPropagation();
-                      setShowHiddenTags(prev => !prev);
+                      if (!showHiddenTags) setIsOpen(false);
+                      setShowHiddenTags(!showHiddenTags);
                     }}
                     aria-label={`${hiddenCount} more selected filters`}
                   >
@@ -597,6 +589,7 @@ export function SearchInput({
         <HiddenTagsPopup
           ref={hiddenTagsPopupRef}
           items={hiddenChips.map(chip => ({ label: chip.label, value: chip.id }))}
+          onEscape={closeHiddenTagsOnEscape}
           onRemove={removedTag => {
             onFilterRemove?.(removedTag as string);
             if (hiddenCount <= 1) setShowHiddenTags(false);
