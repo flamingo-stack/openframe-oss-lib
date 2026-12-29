@@ -12,6 +12,7 @@ fn main() -> anyhow::Result<()> {
             &manageability,
             os_updates::read_stability().as_ref(),
             true,
+            false,
         ),
         "inventory": inventory,
     });
