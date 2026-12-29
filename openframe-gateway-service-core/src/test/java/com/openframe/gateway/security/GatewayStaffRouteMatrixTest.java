@@ -2,6 +2,7 @@ package com.openframe.gateway.security;
 
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
@@ -69,8 +70,9 @@ import static org.mockito.Mockito.mock;
  *   <li>off and shadow: exactly today's chain (compared, path by path and caller by caller, with a copy of the chain
  *   as it was before the change), so a person below Admin is refused everywhere a role is needed;</li>
  *   <li>enforce: every person passes {@code /api}, {@code /chat} and {@code /content}, and NATS while the subject
- *   filter is enabled and enforcing (Admin and devices only otherwise); the tools stay Admin only; devices, API keys and anonymous
- *   callers answer as today.</li>
+ *   filter is enabled and enforcing (Admin and devices only otherwise); the tools stay Admin only, but for MeshCentral's
+ *   remote sessions (relay, control channel, device status read), which follow Remote sessions Manage; devices, API
+ *   keys and anonymous callers answer as today.</li>
  * </ul>
  */
 class GatewayStaffRouteMatrixTest {
@@ -128,6 +130,9 @@ class GatewayStaffRouteMatrixTest {
     private static final String TOOLS = TOOLS_PREFIX + "/fleetmdm-server/api/v1/fleet/hosts";
     private static final String TOOLS_AGENT = TOOLS_PREFIX + "/agent/fleetmdm-server/x";
     private static final String MESH_RELAY = WS_TOOLS_PREFIX + "/meshcentral-server/meshrelay.ashx";
+    private static final String MESH_CONTROL = WS_TOOLS_PREFIX + "/meshcentral-server/control.ashx";
+    private static final String MESH_DEVICE_STATUS = TOOLS_PREFIX + "/meshcentral-server/api/deviceStatus";
+    private static final String MESH_OTHER_HTTP = TOOLS_PREFIX + "/meshcentral-server/api/users";
     private static final String WS_TOOLS_AGENT = WS_TOOLS_PREFIX + "/agent/meshcentral-server/agent.ashx";
     private static final String CLIENTS = CLIENTS_PREFIX + "/api/agents/heartbeat";
     private static final String CLIENT_TOKEN = CLIENTS_PREFIX + "/oauth/token";
@@ -137,8 +142,8 @@ class GatewayStaffRouteMatrixTest {
     private static final String INSTALLER_FILE_INFO = INSTALLER_FILE + "/info";
 
     private static final List<String> ROUTES = List.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT, NATS_WS_ENDPOINT_PATH,
-            NATS_API_WS_ENDPOINT_PATH, TOOLS, TOOLS_AGENT, MESH_RELAY, WS_TOOLS_AGENT, CLIENTS, CLIENT_TOKEN,
-            EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
+            NATS_API_WS_ENDPOINT_PATH, TOOLS, TOOLS_AGENT, MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS, MESH_OTHER_HTTP,
+            WS_TOOLS_AGENT, CLIENTS, CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     private static final List<String> BELOW_ADMIN = List.of("technician", "read-only", "custom", "custom-all", "no-role");
     private static final List<String> NO_BEARER = List.of("api-key", "anonymous");
@@ -149,8 +154,8 @@ class GatewayStaffRouteMatrixTest {
 
     /** Admin and Owner, in every mode: everything but the device routes. */
     private static final Set<String> ADMIN_PASSES = Set.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT,
-            NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH, TOOLS, MESH_RELAY, CLIENT_TOKEN, EXTERNAL_API, FRONTEND,
-            INSTALLER_FILE, INSTALLER_FILE_INFO);
+            NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH, TOOLS, MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS,
+            MESH_OTHER_HTTP, CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     /** A device, in every mode. */
     private static final Set<String> DEVICE_PASSES = Set.of(CHAT, CHAT_CONTENT, CONTENT, NATS_WS_ENDPOINT_PATH,
@@ -160,6 +165,12 @@ class GatewayStaffRouteMatrixTest {
     /** A person below Admin in enforce: the service paths, where the services check each operation. */
     private static final Set<String> STAFF_PASSES_IN_ENFORCE = Set.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT,
             CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
+
+    /** MeshCentral's remote sessions, which a person below Admin reaches in enforce with Remote sessions Manage. */
+    private static final Set<String> REMOTE_SESSIONS = Set.of(MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS);
+
+    /** The people below Admin who hold Remote sessions Manage: the Technician. */
+    private static final Set<String> HOLD_REMOTE_SESSIONS_MANAGE = Set.of("technician");
 
     /** NATS, which a person below Admin reaches in enforce only while the subject filter scopes them. */
     private static final Set<String> NATS = Set.of(NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH);
@@ -173,7 +184,8 @@ class GatewayStaffRouteMatrixTest {
                     rows.add(Arguments.of(mode, natsFilterEnforcing, "admin", route, ADMIN_PASSES.contains(route) ? 200 : 403));
                     rows.add(Arguments.of(mode, natsFilterEnforcing, "device", route, DEVICE_PASSES.contains(route) ? 200 : 403));
                     for (String person : BELOW_ADMIN) {
-                        rows.add(Arguments.of(mode, natsFilterEnforcing, person, route, belowAdmin(mode, natsFilterEnforcing, route)));
+                        rows.add(Arguments.of(mode, natsFilterEnforcing, person, route,
+                                belowAdmin(mode, natsFilterEnforcing, person, route)));
                     }
                     for (String caller : NO_BEARER) {
                         rows.add(Arguments.of(mode, natsFilterEnforcing, caller, route, OPEN.contains(route) ? 200 : 401));
@@ -184,11 +196,12 @@ class GatewayStaffRouteMatrixTest {
         return rows.stream();
     }
 
-    private static int belowAdmin(AccessMode mode, boolean natsFilterEnforcing, String route) {
+    private static int belowAdmin(AccessMode mode, boolean natsFilterEnforcing, String person, String route) {
         if (mode != AccessMode.ENFORCE) {
             return OPEN.contains(route) ? 200 : 403;
         }
-        boolean passes = STAFF_PASSES_IN_ENFORCE.contains(route) || (natsFilterEnforcing && NATS.contains(route));
+        boolean passes = STAFF_PASSES_IN_ENFORCE.contains(route) || (natsFilterEnforcing && NATS.contains(route))
+                || (HOLD_REMOTE_SESSIONS_MANAGE.contains(person) && REMOTE_SESSIONS.contains(route));
         return passes ? 200 : 403;
     }
 
@@ -227,7 +240,8 @@ class GatewayStaffRouteMatrixTest {
 
     private static WebFilterChainProxy chain(AccessMode mode, boolean natsFilterEnforcing) {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
-                resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode),
+                resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode, null, true),
+                new MeshCentralToolAccess(mode),
                 new StaffRouteAccess(mode, natsFilterEnforcing)));
     }
 
@@ -261,7 +275,7 @@ class GatewayStaffRouteMatrixTest {
                         .pathMatchers(CONTENT_PREFIX + "/**").hasAnyRole(agent, admin)
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(agent)
                         .pathMatchers(TOOLS_PREFIX + "/**").hasRole(admin)
-                        .pathMatchers(WS_TOOLS_PREFIX + "/**").access(new MeshCentralSessionAccess(mode))
+                        .pathMatchers(WS_TOOLS_PREFIX + "/**").hasRole(admin)
                         .pathMatchers("/**").permitAll())
                 .build();
         return new WebFilterChainProxy(today);
