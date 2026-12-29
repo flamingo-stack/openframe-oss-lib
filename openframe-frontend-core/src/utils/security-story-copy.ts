@@ -13,7 +13,6 @@ import {
   type SecurityStoryKind,
   type SecurityStoryPostRole,
   type SecurityStorySummary,
-  type SecurityStoryTrend,
   type SecurityStoryUrgency,
 } from '../types/security-story';
 import { formatCompactMetric } from './format';
@@ -142,11 +141,6 @@ export function fixWithAgentIntro(agentName: string): string {
 export function urgencyTotal(counts: Partial<Record<SecurityStoryUrgency, number>>): number {
   return SECURITY_STORY_URGENCIES.reduce((sum, u) => sum + (counts[u] ?? 0), 0);
 }
-export const SECURITY_STORY_TREND_LABELS: Record<SecurityStoryTrend, string> = {
-  rising: 'Rising',
-  steady: 'Steady',
-  cooling: 'Cooling',
-};
 export const SECURITY_STORY_KIND_LABELS: Record<SecurityStoryKind, string> = {
   weakness: 'Software weakness',
   ransomware: 'Used by ransomware gangs',
