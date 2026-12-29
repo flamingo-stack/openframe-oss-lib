@@ -165,3 +165,29 @@ async fn the_start_lock_leaves_secured_and_its_files_to_their_owner() {
         |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!((mode(&secured), mode(&file)), (0o700, 0o600));
 }
+
+#[test]
+fn an_install_without_parameters_stops_only_over_a_connected_agent() {
+    use crate::installation_initial_config_service::InstallConfigParams;
+    let dir = tempfile::tempdir().unwrap();
+    let dm = crate::test_support::directories(&dir);
+    let install = |reinstall| {
+        super::Service::install_configuration(InstallConfigParams::default(), reinstall, &dm)
+    };
+    // First install, then an agent that still waits for `auth`
+    assert!(install(false).unwrap().is_none());
+    assert!(install(true).unwrap().is_none());
+
+    crate::services::InitialConfigurationService::new(dm.clone())
+        .unwrap()
+        .save(&crate::models::InitialConfiguration {
+            server_host: "acme.openframe.ai".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let err = install(true).unwrap_err();
+    assert!(err.to_string().contains("already has a connected agent"));
+    // Left behind by a removed service
+    assert!(install(false).unwrap().is_none());
+}
