@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentIdentityProvider } from '../../../agent-identity';
-import { SecurityStoryDeck, type SecurityStoryDeckProps } from '../security-story-deck';
+import { SecurityStoryDeck, securityStoryDeckRoom, type SecurityStoryDeckProps } from '../security-story-deck';
 import { storyCardDate } from '../security-story-figures';
 import { STORY } from './fixtures';
 
@@ -13,9 +13,10 @@ const STORIES = ['One', 'Two', 'Three'].map(name => ({
   url: `https://site-a.test/stories/${name.toLowerCase()}`,
 }));
 
-const deck = (props: SecurityStoryDeckProps) => (
+/** The deck, loading as many cards as it holds stories. */
+const deck = (props: Partial<SecurityStoryDeckProps>) => (
   <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
-    <SecurityStoryDeck {...props} />
+    <SecurityStoryDeck skeletonCount={STORIES.length} {...props} />
   </AgentIdentityProvider>
 );
 /** The short titles on the edges that show: every card's but the front one's. */
@@ -59,9 +60,10 @@ describe('SecurityStoryDeck', () => {
     ];
     const loaded = places();
     expect(edges()).toEqual(['two', 'three', 'four', 'five']);
-    expect(new Set(loaded).size).toBe(6);
+    expect(new Set(loaded).size).toBe(five.length + 1);
+    expect(loaded[0]).toBe(`${securityStoryDeckRoom(five.length)}px`);
     expect(loaded.join(' ')).not.toContain('invisible');
-    rerender(deck({ loading: true, skeletonCount: 5 }));
+    rerender(deck({ loading: true, skeletonCount: five.length }));
     expect(places()).toEqual(loaded);
   });
 
@@ -87,6 +89,15 @@ describe('SecurityStoryDeck', () => {
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.queryByRole('button', { hidden: true })).toBeNull();
+  });
+});
+
+describe('securityStoryDeckRoom', () => {
+  it('grows by the same edge for each card behind the front one, and one story or none takes no room', () => {
+    const [none, one, two, five] = [0, 1, 2, 5].map(securityStoryDeckRoom);
+    expect([none, one]).toEqual([0, 0]);
+    expect(two).toBeGreaterThan(0);
+    expect(five).toBe(4 * (two ?? 0));
   });
 });
 
