@@ -125,6 +125,7 @@ public class ScheduleScriptDeviceService {
     @Transactional
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_ADD, targetId = "#scheduleId", compare = false,
             storeIf = "!#result.isEmpty()",
+            deviceId = "singleDevice(#result == null ? #machineIds : #result.added())",
             details = {
                     @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result.added()"),
                     @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null")})
@@ -165,6 +166,7 @@ public class ScheduleScriptDeviceService {
     /** Removes selected devices from a script schedule that uses an explicit device list. */
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_REMOVE, targetId = "#scheduleId", compare = false,
             storeIf = "!#result.isEmpty()",
+            deviceId = "singleDevice(#result == null ? #machineIds : #result)",
             details = @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result"))
     public List<String> removeDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();

@@ -7,8 +7,9 @@ import org.springframework.context.annotation.FilterType;
 
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@ComponentScan(basePackageClasses = AuditAutoConfiguration.class,
-        excludeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE,
-                classes = AuditAutoConfiguration.class))
+@ComponentScan(
+        basePackageClasses = AuditAutoConfiguration.class,
+        excludeFilters = @ComponentScan.Filter(
+                type = FilterType.ASSIGNABLE_TYPE, classes = AuditAutoConfiguration.class))
 public class AuditAutoConfiguration {
 }

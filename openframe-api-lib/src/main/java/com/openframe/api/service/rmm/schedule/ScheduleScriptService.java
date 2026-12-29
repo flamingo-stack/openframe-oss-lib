@@ -55,6 +55,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.OFFLINE_BEHAVIOR;
 import static com.openframe.data.document.audit.AuditDetailKey.RECONNECT_WINDOW_SECONDS;
 import static com.openframe.data.document.audit.AuditDetailKey.REPEAT;
 import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.SELECTION_MODE;
 import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.SUPPORTED_PLATFORMS;
 import static com.openframe.data.document.audit.AuditDetailKey.TIME_REFERENCE;
@@ -237,7 +238,8 @@ public class ScheduleScriptService {
                     @AuditDetail(key = OFFLINE_BEHAVIOR, value = "#input.offlineBehavior", onlyWhenNoResult = true),
                     @AuditDetail(key = RECONNECT_WINDOW_SECONDS,
                             value = "#input.reconnectWindowSeconds", onlyWhenNoResult = true),
-                    @AuditDetail(key = TIME_REFERENCE, value = "#input.timeReference", onlyWhenNoResult = true)})
+                    @AuditDetail(key = TIME_REFERENCE, value = "#input.timeReference", onlyWhenNoResult = true),
+                    @AuditDetail(key = SELECTION_MODE, value = "#input.selectionMode", onlyWhenNoResult = true)})
     public ScriptScheduleResponse update(UpdateScriptScheduleInput input) {
         String id = input.getId();
         String tenantId = tenantIdProvider.getTenantId();

@@ -48,6 +48,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
 import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
 import static com.openframe.data.document.audit.AuditDetailKey.SUPPORTED_PLATFORMS;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
 
 @Slf4j
 @Service
@@ -73,7 +74,8 @@ public class ScriptService {
                     @AuditDetail(key = SUPPORTED_PLATFORMS,
                             value = "#input.supportedPlatforms", onlyWhenNoResult = true),
                     @AuditDetail(key = DEFAULT_TIMEOUT_SECONDS,
-                            value = "#input.defaultTimeoutSeconds", onlyWhenNoResult = true)})
+                            value = "#input.defaultTimeoutSeconds", onlyWhenNoResult = true),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true)})
     public ScriptResponse create(CreateScriptInput input, String createdBy, ScriptCreationSource creationSource) {
         String tenantId = tenantIdProvider.getTenantId();
 
@@ -214,7 +216,8 @@ public class ScriptService {
                     @AuditDetail(key = SUPPORTED_PLATFORMS,
                             value = "#input.supportedPlatforms", onlyWhenNoResult = true),
                     @AuditDetail(key = DEFAULT_TIMEOUT_SECONDS,
-                            value = "#input.defaultTimeoutSeconds", onlyWhenNoResult = true)})
+                            value = "#input.defaultTimeoutSeconds", onlyWhenNoResult = true),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true)})
     public ScriptResponse update(UpdateScriptInput input) {
         String id = input.getId();
         String tenantId = tenantIdProvider.getTenantId();

@@ -16,8 +16,6 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static com.openframe.data.document.tag.TagEntityType.SCRIPT;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,7 +39,7 @@ class ScriptTagServiceReplaceTagsTest {
         service.replaceTags(SCRIPT_ID, null);
 
         // verifications
-        verify(apiAudit).recordScriptTagChanges(eq(SCRIPT_ID), eq(Set.of("t1")), eq(Set.of()), any());
+        verify(apiAudit).recordScriptTagChanges(SCRIPT_ID, Set.of("t1"), Set.of());
     }
 
     @Test

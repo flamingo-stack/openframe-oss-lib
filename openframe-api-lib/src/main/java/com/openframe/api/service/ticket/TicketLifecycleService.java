@@ -93,12 +93,13 @@ public class TicketLifecycleService {
                                     TicketTransition transition) {
         TransitionContext context = loadContext(input.getTicketId());
         Ticket ticket = context.ticket();
-        TicketStatusDefinition target = transitionPolicy.validateAndResolve(ticket, input.getToStatusId());
+        TicketStatusDefinition target = transitionPolicy.resolveTarget(input.getToStatusId());
         transition.statusesFound(context.currentStatus(), target);
 
         if (isSameStatus(context.currentStatus(), target)) {
             return context.ticket();
         }
+        transitionPolicy.validate(ticket, target);
         validateManualTransition(ticket, target, source);
 
         boolean reopening = isReopening(context.currentStatus(), target);
@@ -271,7 +272,7 @@ public class TicketLifecycleService {
                 .flatMap(Optional::stream)
                 .toList();
         log.info("Archived {} of {} resolved tickets (lifecycle)", archivedTickets.size(), resolvedTickets.size());
-        apiAudit.recordTicketsArchived(archivedTickets, archived);
+        apiAudit.recordTicketsMovedToStatus(archivedTickets, resolved, archived);
         List<String> archivedIds = archivedTickets.stream().map(Ticket::getId).toList();
         listeners.forEach(listener -> listener.onTicketsArchived(archivedIds, principal));
         return archivedIds;

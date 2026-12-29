@@ -146,7 +146,9 @@ public class AgentAudit {
         AuditCall auditCall = AuditCall.of(REGISTRATION_TICKET_ISSUE, null, Map.of())
                 .withTargetIdOf(issued -> ((IssuedTicket) issued).installCode().getId())
                 .withDetailsOf(issued -> issued instanceof IssuedTicket ticket
-                        ? Map.of(REGISTRATION_TICKET_ID.getKey(), ticket.ticketId(), PLATFORM.getKey(), platform)
+                        ? Map.of(
+                                REGISTRATION_TICKET_ID.getKey(), ticket.ticketId(),
+                                PLATFORM.getKey(), platform)
                         : Map.of(PLATFORM.getKey(), platform))
                 .withRepeatKey(clientIp)
                 .withActorOf(_ -> AuditActor.system());
@@ -257,7 +259,9 @@ public class AgentAudit {
                 .outcome(outcome.outcome())
                 .reason(outcome.reason())
                 .targetId(machineId)
-                .details(Map.of(VIA.getKey(), AuditVia.TOKEN.getValue(), GRANT_TYPE.getKey(), grantType))
+                .details(Map.of(
+                        VIA.getKey(), AuditVia.TOKEN.getValue(),
+                        GRANT_TYPE.getKey(), grantType))
                 .build(), grantType + ":" + Objects.requireNonNullElse(clientId, "-"));
     }
 
@@ -268,7 +272,6 @@ public class AgentAudit {
                                        BiPredicate<String, AgentKeyResponse> markFetched) {
         String machineId = machineIdOf(auditRecorder.context().actor());
         AuditCall auditCall = AuditCall.of(AGENT_LOG_KEY_VIEW, null)
-                .withDeviceIdOf(_ -> machineId)
                 .withStoreIf(fetched -> ((FetchedLogKey) fetched).firstFetch());
         return auditedMethodRunner.run(auditCall, () -> fetchKey(machineId, current, markFetched)).key();
     }
@@ -598,11 +601,10 @@ public class AgentAudit {
 
     private void recordOsUpdateAnswer(OsUpdateInstallRequestDevice command, String osUpdateId,
                                       AuditOutcome outcome, String reason) {
-        String machineId = command.getMachineId();
-        AuditActor device = AuditActor.fromAgent(machineId, List.of(), command.getTenantId());
+        AuditActor device = AuditActor.fromAgent(command.getMachineId(), List.of(), command.getTenantId());
         AuditContext deviceContext = auditRecorder.context(device)
                 .withParent(command.getParentEventId(), command.getRootEventId());
-        String answerKey = String.join(":", command.getRequestId(), machineId, osUpdateId);
+        String answerKey = command.getRequestId() + ":" + osUpdateId;
         auditRecorder.recordOnce(osUpdateEndOf(command, osUpdateId, outcome, reason), answerKey,
                 deviceContext, ONCE_WINDOW);
     }

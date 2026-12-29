@@ -252,7 +252,7 @@ class TicketStatusServiceTest {
 
             deleteHoldInto(techRequired, untitled);
 
-            verify(apiAudit).recordTicketsMovedToStatus(List.of(untitled), techRequired);
+            verify(apiAudit).recordTicketsMovedToStatus(List.of(untitled), onHold, techRequired);
         }
 
         @Test
@@ -263,7 +263,7 @@ class TicketStatusServiceTest {
 
             deleteHoldInto(waiting, printer);
 
-            verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), waiting);
+            verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), onHold, waiting);
         }
 
         @Test
@@ -300,7 +300,7 @@ class TicketStatusServiceTest {
 
             verify(ticketRepository).reassignTicketsToStatus("st-hold", "st-tech", TECH_REQUIRED);
             verify(statusRepository).delete(onHold);
-            verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), techRequired);
+            verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), onHold, techRequired);
         }
 
         @Test

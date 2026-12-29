@@ -113,6 +113,10 @@ public class Ticket implements TenantScoped {
         return lastActivityAt != null ? lastActivityAt : createdAt;
     }
 
+    public String requesterProfileId() {
+        return requesterPerson == null ? null : requesterPerson.getProfileId();
+    }
+
     public boolean isAiDisabled() {
         return statusKind != null && statusKind != TicketStatusKind.AI_ASSISTANCE;
     }

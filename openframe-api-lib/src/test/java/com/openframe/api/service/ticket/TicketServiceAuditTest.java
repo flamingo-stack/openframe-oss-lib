@@ -77,13 +77,58 @@ class TicketServiceAuditTest {
     }
 
     @Test
-    void updateTicket_refused_keepsTheAskedTitleDeviceCustomerAssigneeAndTagsInTheDetails() {
+    void updateTicket_refused_keepsTheAskedTitleDeviceCustomerAssigneeRequesterAndTagsInTheDetails() {
         audited().updateTicket(ADMIN, "t-1", UpdateTicketInput.builder().id("t-1").title("Printer offline")
-                .deviceId("device-other").organizationId("org-1").assigneeId("u-1").tagIds(List.of("tag-1")).build());
+                .deviceId("device-other").organizationId("org-1").assigneeId("u-1").requesterId("u-2")
+                .tagIds(List.of("tag-1")).build());
 
-        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "title", "Printer offline", "deviceId", "device-other", "organizationId", "org-1",
-                "assigneeId", "u-1", "tagIds", List.of("tag-1")));
+        assertThat(capturedCall().detailsOf().apply(null))
+                .containsAllEntriesOf(Map.of(
+                        "title", "Printer offline",
+                        "deviceId", "device-other",
+                        "organizationId", "org-1",
+                        "assigneeId", "u-1",
+                        "requesterId", "u-2",
+                        "tagIds", List.of("tag-1")))
+                .containsEntry("sentEmpty", null)
+                .hasSize(7);
+    }
+
+    @Test
+    void updateTicket_refusedWithAnEmptyTagList_saysThatItWasSentEmpty() {
+        // setup
+        UpdateTicketInput input = UpdateTicketInput.builder().id("t-1").tagIds(List.of()).build();
+
+        // execution
+        audited().updateTicket(ADMIN, "t-1", input);
+
+        // verifications
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("sentEmpty", List.of("tagIds"));
+    }
+
+    @Test
+    void updateTicket_refusedWithoutATagList_saysNothingAboutTags() {
+        // setup
+        UpdateTicketInput input = UpdateTicketInput.builder().id("t-1").title("Printer offline").build();
+
+        // execution
+        audited().updateTicket(ADMIN, "t-1", input);
+
+        // verifications
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("sentEmpty", null);
+    }
+
+    @Test
+    void updateTicket_savedWithAnEmptyTagList_leavesTheAskedValuesToTheChanges() {
+        // setup
+        UpdateTicketInput input = UpdateTicketInput.builder().id("t-1").tagIds(List.of()).build();
+        Ticket saved = Ticket.builder().id("t-1").build();
+
+        // execution
+        audited().updateTicket(ADMIN, "t-1", input);
+
+        // verifications
+        assertThat(capturedCall().detailsOf().apply(saved)).isEmpty();
     }
 
     @Test

@@ -93,7 +93,7 @@ class TicketLifecycleServiceArchiveFilterTest {
         List<String> archivedIds = service.archiveResolvedTickets(admin, null);
 
         assertThat(archivedIds).containsExactly("t-1");
-        verify(apiAudit).recordTicketsArchived(List.of(asArchived), archived);
+        verify(apiAudit).recordTicketsMovedToStatus(List.of(asArchived), resolved, archived);
     }
 
     @Test
@@ -109,7 +109,7 @@ class TicketLifecycleServiceArchiveFilterTest {
         List<String> archivedIds = service.archiveResolvedTickets(admin, null);
 
         assertThat(archivedIds).containsExactly("t-1");
-        verify(apiAudit).recordTicketsArchived(List.of(printer), archived);
+        verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), resolved, archived);
     }
 
     @Test

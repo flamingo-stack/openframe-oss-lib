@@ -45,7 +45,8 @@ public class LockScreenMessageService {
     }
 
     @Audited(action = ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE, targetId = "#organizationId", compare = false,
-            storeIfUnchanged = true, details = @AuditDetail(key = MESSAGE, value = "#message"))
+            storeIfUnchanged = true,
+            details = @AuditDetail(key = MESSAGE, value = "#message?.isBlank() == false ? #message : ''"))
     public OrganizationLockScreenMessage setLockScreenMessage(@NotBlank String organizationId, String message,
                                                               @NotBlank String updatedBy) {
         Optional<String> text = LockScreenMessageText.of(message);

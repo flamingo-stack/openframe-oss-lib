@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import static com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode.SPECIFIC;
 import static com.openframe.data.document.rmm.schedule.ScheduleOfflineBehavior.RETRY_ON_RECONNECT;
 import static com.openframe.data.document.rmm.schedule.ScheduleScriptTrigger.DATE_TIME;
 import static com.openframe.data.document.rmm.schedule.ScheduleTimeReference.DEVICE_LOCAL;
@@ -75,7 +76,7 @@ class ScheduleScriptServiceAuditTest {
         assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "name", "Weekly Cleanup", "startAt", START_AT, "repeat", 1000L, "trigger", DATE_TIME,
                 "scriptIds", SCRIPT_IDS, "supportedPlatforms", List.of(WINDOWS), "offlineBehavior", RETRY_ON_RECONNECT,
-                "reconnectWindowSeconds", 600L, "timeReference", DEVICE_LOCAL));
+                "reconnectWindowSeconds", 600L, "timeReference", DEVICE_LOCAL, "selectionMode", SPECIFIC));
     }
 
     private ScheduleScriptService audited() {
@@ -109,6 +110,7 @@ class ScheduleScriptServiceAuditTest {
         input.setName("Weekly Cleanup");
         input.setStartAt(START_AT);
         input.setRepeat(1000L);
+        input.setSelectionMode(SPECIFIC);
         input.setTrigger(DATE_TIME);
         input.setScriptIds(SCRIPT_IDS);
         input.setSupportedPlatforms(List.of(WINDOWS));

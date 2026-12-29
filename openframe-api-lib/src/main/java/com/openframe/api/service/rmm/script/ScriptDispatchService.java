@@ -144,7 +144,7 @@ public class ScriptDispatchService {
     }
 
     @Audited(action = SCRIPT_RUN, targetId = "#input.scriptId", compare = false,
-            deviceId = SELF + ".singleDevice(#input.machineIds)",
+            deviceId = "singleDevice(#input.machineIds)",
             details = {
                     @AuditDetail(key = UNSAVED_DRAFT, value = DRAFT + " ? true : null"),
                     @AuditDetail(key = SHELL, value = DRAFT + " ? (#result?.script()?.shell ?: #input.shell) : null"),
@@ -189,7 +189,7 @@ public class ScriptDispatchService {
      * correlates to no execution rows.
      */
     @Audited(action = SCRIPT_SCHEDULE_RUN, targetId = "#scheduleId", compare = false,
-            deviceId = SELF + ".singleDevice(#result.machineIds())",
+            deviceId = "singleDevice(#result.machineIds())",
             details = {
                     @AuditDetail(key = EXECUTION_IDS, value = "{#result.response().executionId}"),
                     @AuditDetail(key = MACHINE_IDS, value = "#result.machineIds().size() > 1 ? #result.machineIds() : null"),
@@ -328,10 +328,6 @@ public class ScriptDispatchService {
     public static boolean argsOverridden(ScriptResponse script, List<String> args) {
         return args != null && !ScriptArgsTokenizer.tokenize(args)
                 .equals(ScriptArgsTokenizer.tokenize(Objects.requireNonNullElse(script.getDefaultArgs(), List.of())));
-    }
-
-    public static String singleDevice(List<String> machineIds) {
-        return machineIds.size() == 1 ? machineIds.getFirst() : null;
     }
 
     // the delivery engine stores the batch: its secrets stay encrypted until the wire form

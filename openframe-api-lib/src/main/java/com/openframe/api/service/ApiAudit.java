@@ -4,6 +4,7 @@ import com.openframe.api.dto.knowledgebase.UpdateArticleCommand;
 import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleResponse;
 import com.openframe.api.dto.rmm.software.SoftwareBundleScheduleInput;
+import com.openframe.api.dto.rmm.software.SoftwarePackageInput;
 import com.openframe.api.dto.rmm.software.SoftwareResponse;
 import com.openframe.api.dto.rmm.software.SubmitSoftwareBundleInput;
 import com.openframe.api.dto.rmm.software.TurnOnSoftwareAutoUpdateInput;
@@ -14,9 +15,9 @@ import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.targets.OssAuditTargets;
 import com.openframe.audit.targets.ScheduleRemovals;
-import com.openframe.audit.targets.ToolCredentialParts;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
+import com.openframe.data.document.assignment.ItemAssignment;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditOutcome;
@@ -35,7 +36,6 @@ import com.openframe.data.document.ticket.TempAttachment;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
-import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolConnection;
 import com.openframe.data.document.tool.ToolType;
@@ -44,6 +44,8 @@ import com.openframe.data.model.audit.FleetCallResult;
 import com.openframe.data.model.audit.FleetProxyCall;
 import com.openframe.data.model.audit.ToolAnswer;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
+import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.service.rmm.DeletedMachineCleanup.LifecycleChange;
@@ -52,6 +54,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -125,15 +128,18 @@ import static com.openframe.data.document.audit.AuditDetailKey.METHOD;
 import static com.openframe.data.document.audit.AuditDetailKey.MOVE_TO_ROOT;
 import static com.openframe.data.document.audit.AuditDetailKey.NAME;
 import static com.openframe.data.document.audit.AuditDetailKey.NOTE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.OFFLINE_BEHAVIOR;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.PACKAGES;
 import static com.openframe.data.document.audit.AuditDetailKey.PARENT_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.PATH;
 import static com.openframe.data.document.audit.AuditDetailKey.REASON;
+import static com.openframe.data.document.audit.AuditDetailKey.RECONNECT_WINDOW_SECONDS;
 import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
 import static com.openframe.data.document.audit.AuditDetailKey.REOPEN_REASON;
 import static com.openframe.data.document.audit.AuditDetailKey.REPEAT;
 import static com.openframe.data.document.audit.AuditDetailKey.REQUESTER_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.SENT_EMPTY;
 import static com.openframe.data.document.audit.AuditDetailKey.SOFTWARE_ACTION;
 import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS;
@@ -146,6 +152,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.TARGET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TARGET_NAMES;
 import static com.openframe.data.document.audit.AuditDetailKey.TARGET_TYPE;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TIME_REFERENCE;
 import static com.openframe.data.document.audit.AuditDetailKey.TO_STATUS;
 import static com.openframe.data.document.audit.AuditDetailKey.TO_STATUS_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.UPDATE_MODE;
@@ -159,6 +166,8 @@ public class ApiAudit {
 
     private final AuditedMethodRunner auditedMethodRunner;
     private final AuditRecorder auditRecorder;
+    private final TagRepository tagRepository;
+    private final KnowledgeBaseItemRepository knowledgeBaseItemRepository;
     private final IntegratedToolRepository toolRepository;
     private final ToolConnectionRepository toolConnectionRepository;
     private final MachineRepository machineRepository;
@@ -171,20 +180,21 @@ public class ApiAudit {
         return auditRecorder.rootEventId();
     }
 
-    public <T> T assignItem(AssignmentItemType itemType, String itemId, AssignmentTargetType targetType,
-                            String targetId, String targetName, Supplier<T> assign) {
-        AuditCall auditCall = auditCallOfAssignment(LINK_CREATE, itemType, itemId, targetType, targetId, targetName);
+    public ItemAssignment assignItem(ItemAssignment assignment, Supplier<ItemAssignment> assign) {
+        AuditCall auditCall = auditCallOfAssignment(LINK_CREATE, assignment);
         return auditedMethodRunner.run(auditCall, assign::get);
     }
 
-    private static AuditCall auditCallOfAssignment(AuditAction action, AssignmentItemType itemType, String itemId,
-                                                   AssignmentTargetType targetType, String targetId,
-                                                   String targetName) {
-        Map<String, Object> details = Map.of(TARGET_TYPE.getKey(), auditTypeOf(targetType),
-                TARGET_IDS.getKey(), List.of(targetId), TARGET_NAMES.getKey(), List.of(targetName));
+    private static AuditCall auditCallOfAssignment(AuditAction action, ItemAssignment assignment) {
+        AssignmentTargetType targetType = assignment.getTargetType();
+        String targetId = assignment.getTargetId();
+        Map<String, Object> details = Map.of(
+                TARGET_TYPE.getKey(), auditTypeOf(targetType),
+                TARGET_IDS.getKey(), List.of(targetId),
+                TARGET_NAMES.getKey(), List.of(assignment.getDisplayName()));
         String linkedOrganizationId = targetType == AssignmentTargetType.ORGANIZATION ? targetId : null;
         String linkedDeviceId = targetType == AssignmentTargetType.DEVICE ? targetId : null;
-        return AuditCall.of(action, auditTypeOf(itemType), itemId, details)
+        return AuditCall.of(action, auditTypeOf(assignment.getItemType()), assignment.getItemId(), details)
                 .withCompare(false)
                 .withIgnoresTargetOrganizationAndDevice(linkedOrganizationId != null || linkedDeviceId != null)
                 .withOrganizationIdOf(_ -> linkedOrganizationId)
@@ -209,16 +219,17 @@ public class ApiAudit {
         };
     }
 
-    public void unassignItem(AssignmentItemType itemType, String itemId, AssignmentTargetType targetType,
-                             String targetId, String targetName, Runnable unassign) {
-        AuditCall auditCall = auditCallOfAssignment(LINK_DELETE, itemType, itemId, targetType, targetId, targetName);
+    public void unassignItem(ItemAssignment assignment, Runnable unassign) {
+        AuditCall auditCall = auditCallOfAssignment(LINK_DELETE, assignment);
         auditedMethodRunner.runWithoutResult(auditCall, unassign);
     }
 
     public Tag createTag(String key, TagEntityType entityType, String description, String color, Supplier<Tag> create) {
         Map<String, Object> details = new HashMap<>();
         details.put(ENTITY_TYPE.getKey(), entityType);
-        withAskedValues(details, key, description, color);
+        details.put(KEY.getKey(), key);
+        details.put(DESCRIPTION.getKey(), description);
+        details.put(COLOR.getKey(), color);
         AuditCall auditCall = AuditCall.of(TAG_CREATE, null, details)
                 .withCompare(false)
                 .withTargetIdInResult(true)
@@ -227,52 +238,51 @@ public class ApiAudit {
         return auditedMethodRunner.run(auditCall, create::get);
     }
 
-    private static Map<String, Object> withAskedValues(Map<String, Object> details, String key,
-                                                       String description, String color) {
-        details.put(KEY.getKey(), key);
-        details.put(DESCRIPTION.getKey(), description);
-        details.put(COLOR.getKey(), color);
+    public void recordTagRemovals(Tag tag, List<String> entityIds) {
+        switch (tag.getEntityType()) {
+            case TICKET -> auditRecorder.recordAll(tagRemovalEvents(TICKET_TAG_REMOVE, entityIds, tag));
+            case SCRIPT -> auditRecorder.recordAll(tagRemovalEvents(SCRIPT_TAG_REMOVE, entityIds, tag));
+            case KNOWLEDGE_ARTICLE -> auditRecorder.recordAllWithoutLoadingTargets(kbTagRemovalEvents(entityIds, tag));
+            case DEVICE -> log.debug("Tag {} was on devices, only its deletion is recorded", tag.getId());
+        }
+    }
+
+    private static List<AuditEntry> tagRemovalEvents(AuditAction action, List<String> targetIds, Tag tag) {
+        Map<String, Object> details = tagDetails(tag.getId(), tag);
+        return targetIds.stream()
+                .map(targetId -> successEvent(action, targetId).details(details).build())
+                .toList();
+    }
+
+    private static Map<String, Object> tagDetails(String tagId, Tag tag) {
+        Map<String, Object> details = new HashMap<>();
+        details.put(TAG_IDS.getKey(), List.of(tagId));
+        details.put(TAG_KEYS.getKey(), tag == null ? null : List.of(tag.getKey()));
         return details;
     }
 
-    public void recordTagRemovals(Tag tag, List<String> entityIds,
-                                  Function<List<String>, List<KnowledgeBaseItem>> itemsById) {
-        auditRecorder.recordAll(removalEventsOf(tag, entityIds, itemsById));
+    private static AuditEntry.AuditEntryBuilder successEvent(AuditAction action, String targetId) {
+        return AuditEntry.builder()
+                .action(action)
+                .outcome(AuditOutcome.SUCCESS)
+                .targetId(targetId);
     }
 
-    private List<AuditEntry> removalEventsOf(Tag tag, List<String> entityIds,
-                                             Function<List<String>, List<KnowledgeBaseItem>> itemsById) {
-        return switch (tag.getEntityType()) {
-            case TICKET -> entityIds.stream()
-                    .map(ticketId -> removalEventOf(TICKET_TAG_REMOVE, AuditTargetType.TICKET, ticketId, tag))
-                    .toList();
-            case SCRIPT -> entityIds.stream()
-                    .map(scriptId -> removalEventOf(SCRIPT_TAG_REMOVE, AuditTargetType.SCRIPT, scriptId, tag))
-                    .toList();
-            case KNOWLEDGE_ARTICLE -> knowledgeBaseRemovalEventsOf(tag, entityIds, itemsById);
-            case DEVICE -> List.of();
-        };
-    }
-
-    private static List<AuditEntry> knowledgeBaseRemovalEventsOf(Tag tag, List<String> itemIds,
-                                                                 Function<List<String>, List<KnowledgeBaseItem>> itemsById) {
-        List<KnowledgeBaseItem> items = itemsById.apply(itemIds);
+    private List<AuditEntry> kbTagRemovalEvents(List<String> itemIds, Tag tag) {
+        List<KnowledgeBaseItem> items = knowledgeBaseItemRepository.findAllById(itemIds);
         int gone = itemIds.size() - items.size();
         if (gone > 0) {
             log.info("Tag {} was on {} knowledge base item(s) that no longer exist", tag.getId(), gone);
         }
-        return items.stream()
-                .map(item -> removalEventOf(KB_ITEM_TAG_REMOVE, kbTargetTypeOf(item), item.getId(), tag))
-                .toList();
+        Map<String, Object> details = tagDetails(tag.getId(), tag);
+        return items.stream().map(item -> kbTagRemovalEvent(item, details)).toList();
     }
 
-    private static AuditEntry removalEventOf(AuditAction action, AuditTargetType targetType, String entityId, Tag tag) {
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetType(targetType)
-                .targetId(entityId)
-                .details(Map.of(TAG_IDS.getKey(), List.of(tag.getId()), TAG_KEYS.getKey(), List.of(tag.getKey())))
+    private static AuditEntry kbTagRemovalEvent(KnowledgeBaseItem item, Map<String, Object> details) {
+        return successEvent(KB_ITEM_TAG_REMOVE, item.getId())
+                .targetType(kbTargetTypeOf(item))
+                .targetName(item.getName())
+                .details(details)
                 .build();
     }
 
@@ -285,56 +295,51 @@ public class ApiAudit {
         auditRecorder.recordAll(ScheduleRemovals.of(change));
     }
 
-    public KnowledgeBaseItem renameKbItem(String id, KnowledgeBaseItemType type, Supplier<KnowledgeBaseItem> rename) {
-        return auditedMethodRunner.run(renameActionOf(type), id, rename);
+    public KnowledgeBaseItem renameKbItem(KnowledgeBaseItem item, Supplier<KnowledgeBaseItem> rename) {
+        return auditedMethodRunner.run(updateActionOf(item.getType()), item.getId(), rename);
     }
 
-    private static AuditAction renameActionOf(KnowledgeBaseItemType type) {
+    private static AuditAction updateActionOf(KnowledgeBaseItemType type) {
         return type == KnowledgeBaseItemType.FOLDER ? KB_FOLDER_RENAME : KB_ARTICLE_UPDATE;
     }
 
-    public void archiveKbArticles(List<KnowledgeBaseItem> articles, String folderId, Runnable archive) {
-        List<AuditEntry> archived = articles.stream().map(article -> archiveEventOf(article, folderId)).toList();
+    public void archiveKbArticles(List<KnowledgeBaseItem> articles, Runnable archive) {
+        List<AuditEntry> archived = articles.stream().map(ApiAudit::kbArchiveEvent).toList();
         archive.run();
         auditRecorder.recordAllWithoutLoadingTargets(archived);
     }
 
-    private static AuditEntry archiveEventOf(KnowledgeBaseItem article, String folderId) {
-        AuditChange parentChange = new AuditChange(folderId, null);
+    private static AuditEntry kbArchiveEvent(KnowledgeBaseItem article) {
+        String folderId = article.getParentId();
         KnowledgeBaseArticleStatus status = article.getStatus();
         if (status == KnowledgeBaseArticleStatus.ARCHIVED) {
-            return childEvent(KB_ITEM_MOVE, article.getId())
-                    .targetType(AuditTargetType.KB_ARTICLE)
-                    .targetName(article.getName())
-                    .changes(Map.of(PARENT_ID.getKey(), parentChange))
-                    .build();
+            return kbMoveEvent(article, folderId, null);
         }
-        return childEvent(KB_ARTICLE_ARCHIVE, article.getId())
+        Map<String, AuditChange> changes = Map.of(
+                STATUS.getKey(), new AuditChange(status, KnowledgeBaseArticleStatus.ARCHIVED),
+                PARENT_ID.getKey(), new AuditChange(folderId, null));
+        return successEvent(KB_ARTICLE_ARCHIVE, article.getId())
                 .targetName(article.getName())
-                .changes(Map.of(STATUS.getKey(), new AuditChange(status, KnowledgeBaseArticleStatus.ARCHIVED),
-                        PARENT_ID.getKey(), parentChange))
+                .changes(changes)
                 .build();
     }
 
-    private static AuditEntry.AuditEntryBuilder childEvent(AuditAction action, String itemId) {
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(itemId);
+    private static AuditEntry kbMoveEvent(KnowledgeBaseItem item, String parentBefore, String parent) {
+        return successEvent(KB_ITEM_MOVE, item.getId())
+                .targetType(kbTargetTypeOf(item))
+                .targetName(item.getName())
+                .changes(Map.of(PARENT_ID.getKey(), new AuditChange(parentBefore, parent)))
+                .build();
     }
 
     public void recordKbFolderDeleted(KnowledgeBaseItem folder) {
-        auditRecorder.record(childEvent(KB_FOLDER_DELETE, folder.getId()).targetName(folder.getName()).build());
+        AuditEntry entry = successEvent(KB_FOLDER_DELETE, folder.getId()).targetName(folder.getName()).build();
+        auditRecorder.recordAllWithoutLoadingTargets(List.of(entry));
     }
 
-    public void recordKbChildrenMoved(List<KnowledgeBaseItem> children, String currentFolderId,
-                                      String targetFolderId) {
+    public void recordKbChildrenMoved(List<KnowledgeBaseItem> children, String folderIdBefore) {
         List<AuditEntry> moves = children.stream()
-                .map(child -> childEvent(KB_ITEM_MOVE, child.getId())
-                        .targetType(kbTargetTypeOf(child))
-                        .targetName(child.getName())
-                        .changes(Map.of(PARENT_ID.getKey(), new AuditChange(currentFolderId, targetFolderId)))
-                        .build())
+                .map(child -> kbMoveEvent(child, folderIdBefore, child.getParentId()))
                 .toList();
         auditRecorder.recordAllWithoutLoadingTargets(moves);
     }
@@ -342,46 +347,58 @@ public class ApiAudit {
     public KnowledgeBaseItem updateKbArticle(UpdateArticleCommand cmd, KnowledgeBaseItemType type,
                                              Supplier<KnowledgeBaseItem> update) {
         Map<String, Object> requested = requestedDetails(cmd);
-        AuditCall auditCall = AuditCall.of(renameActionOf(type), cmd.getId(), requested)
+        AuditCall auditCall = AuditCall.of(updateActionOf(type), cmd.getId())
                 .withDetailsOf(saved -> saved == null ? requested : Map.of());
         return auditedMethodRunner.run(auditCall, update::get);
     }
 
     private static Map<String, Object> requestedDetails(UpdateArticleCommand cmd) {
-        Map<String, Object> details = new HashMap<>();
+        Map<String, List<String>> tagsAndLinks = new HashMap<>();
+        tagsAndLinks.put(TAG_IDS.getKey(), cmd.getTagIds());
+        tagsAndLinks.put(ORGANIZATION_IDS.getKey(), cmd.getAssignedOrganizationIds());
+        tagsAndLinks.put(DEVICE_IDS.getKey(), cmd.getAssignedDeviceIds());
+        tagsAndLinks.put(TICKET_IDS.getKey(), cmd.getAssignedTicketIds());
+        tagsAndLinks.put(ARTICLE_IDS.getKey(), cmd.getAssignedKnowledgeArticleIds());
+
+        Map<String, Object> details = new HashMap<>(tagsAndLinks);
+        details.put(SENT_EMPTY.getKey(), keysOfEmptyLists(tagsAndLinks));
         details.put(NAME.getKey(), cmd.getName());
         details.put(SUMMARY.getKey(), cmd.getSummary());
         details.put(PARENT_ID.getKey(), cmd.getParentId());
         details.put(MOVE_TO_ROOT.getKey(), cmd.isMoveToRoot() ? Boolean.TRUE : null);
         details.put(STATUS.getKey(), cmd.getStatus());
-        details.put(TAG_IDS.getKey(), cmd.getTagIds());
-        details.put(ORGANIZATION_IDS.getKey(), cmd.getAssignedOrganizationIds());
-        details.put(DEVICE_IDS.getKey(), cmd.getAssignedDeviceIds());
-        details.put(TICKET_IDS.getKey(), cmd.getAssignedTicketIds());
-        details.put(ARTICLE_IDS.getKey(), cmd.getAssignedKnowledgeArticleIds());
         details.put(ATTACHMENT_TEMP_IDS.getKey(), cmd.getAttachmentTempIds());
         details.put(DELETE_ATTACHMENT_IDS.getKey(), cmd.getDeleteAttachmentIds());
         return details;
     }
 
-    public void recordKbStatusAndMove(KnowledgeBaseItem saved, KnowledgeBaseArticleStatus statusBefore,
-                                      String parentBefore) {
-        String id = saved.getId();
-        KnowledgeBaseArticleStatus status = saved.getStatus();
-        if (statusBefore != status) {
-            auditRecorder.record(childEvent(statusAction(statusBefore, status), id)
-                    .changes(Map.of(STATUS.getKey(), new AuditChange(statusBefore, status)))
-                    .build());
-        }
-        if (!Objects.equals(parentBefore, saved.getParentId())) {
-            auditRecorder.record(childEvent(KB_ITEM_MOVE, id)
-                    .targetType(kbTargetTypeOf(saved))
-                    .changes(Map.of(PARENT_ID.getKey(), new AuditChange(parentBefore, saved.getParentId())))
-                    .build());
-        }
+    private static List<String> keysOfEmptyLists(Map<String, List<String>> lists) {
+        return lists.entrySet().stream()
+                .filter(entry -> List.of().equals(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .sorted()
+                .toList();
     }
 
-    private static AuditAction statusAction(KnowledgeBaseArticleStatus before, KnowledgeBaseArticleStatus after) {
+    public void recordKbStatusAndMove(KnowledgeBaseItem saved, KnowledgeBaseArticleStatus statusBefore,
+                                      String parentBefore) {
+        List<AuditEntry> entries = new ArrayList<>();
+        KnowledgeBaseArticleStatus status = saved.getStatus();
+        if (statusBefore != status) {
+            AuditEntry statusChange = successEvent(statusActionOf(statusBefore, status), saved.getId())
+                    .targetName(saved.getName())
+                    .changes(Map.of(STATUS.getKey(), new AuditChange(statusBefore, status)))
+                    .build();
+            entries.add(statusChange);
+        }
+        String parent = saved.getParentId();
+        if (!Objects.equals(parentBefore, parent)) {
+            entries.add(kbMoveEvent(saved, parentBefore, parent));
+        }
+        auditRecorder.recordAllWithoutLoadingTargets(entries);
+    }
+
+    private static AuditAction statusActionOf(KnowledgeBaseArticleStatus before, KnowledgeBaseArticleStatus after) {
         if (after == KnowledgeBaseArticleStatus.ARCHIVED) {
             return KB_ARTICLE_ARCHIVE;
         }
@@ -392,39 +409,36 @@ public class ApiAudit {
     }
 
     public void recordKbAttachmentsDeleted(String articleId, List<KnowledgeBaseItemAttachment> attachments) {
+        recordKbAttachmentChange(KB_ATTACHMENT_DELETE, articleId, attachments);
+    }
+
+    private void recordKbAttachmentChange(AuditAction action, String articleId,
+                                          List<KnowledgeBaseItemAttachment> attachments) {
         if (attachments.isEmpty()) {
             return;
         }
         List<String> ids = attachments.stream().map(KnowledgeBaseItemAttachment::getId).toList();
         List<String> fileNames = attachments.stream().map(KnowledgeBaseItemAttachment::getFileName).toList();
-        auditRecorder.record(childEvent(KB_ATTACHMENT_DELETE, articleId)
-                .details(Map.of(ATTACHMENT_IDS.getKey(), ids, FILE_NAMES.getKey(), fileNames))
-                .build());
+        Map<String, Object> details = Map.of(
+                ATTACHMENT_IDS.getKey(), ids,
+                FILE_NAMES.getKey(), fileNames);
+        AuditEntry entry = successEvent(action, articleId).details(details).build();
+        auditRecorder.record(entry);
     }
 
-    public KnowledgeBaseItem changeKbArticleStatus(String id, KnowledgeBaseArticleStatus before,
-                                                   KnowledgeBaseArticleStatus status,
+    public KnowledgeBaseItem changeKbArticleStatus(KnowledgeBaseItem article, KnowledgeBaseArticleStatus status,
                                                    Supplier<KnowledgeBaseItem> change) {
-        return auditedMethodRunner.run(statusAction(before, status), id, change);
+        return auditedMethodRunner.run(statusActionOf(article.getStatus(), status), article.getId(), change);
     }
 
-    public KnowledgeBaseItem moveKbItem(String id, KnowledgeBaseItem item, String parentId,
-                                        Supplier<KnowledgeBaseItem> move) {
+    public KnowledgeBaseItem moveKbItem(KnowledgeBaseItem item, String parentId, Supplier<KnowledgeBaseItem> move) {
         Map<String, Object> details = new HashMap<>();
         details.put(PARENT_ID.getKey(), parentId);
-        return auditedMethodRunner.run(KB_ITEM_MOVE, kbTargetTypeOf(item), id, details, move);
+        return auditedMethodRunner.run(KB_ITEM_MOVE, kbTargetTypeOf(item), item.getId(), details, move);
     }
 
     public void addKbItemTag(String itemId, KnowledgeBaseItem item, String tagId, Tag tag, BooleanSupplier add) {
         auditedMethodRunner.runWhenChanged(KB_ITEM_TAG_ADD, kbTargetTypeOf(item), itemId, tagDetails(tagId, tag), add);
-    }
-
-    private static Map<String, Object> tagDetails(String tagId, Tag tag) {
-        Map<String, Object> details = new HashMap<>(Map.of(TAG_IDS.getKey(), List.of(tagId)));
-        if (tag != null) {
-            details.put(TAG_KEYS.getKey(), List.of(tag.getKey()));
-        }
-        return details;
     }
 
     public void removeKbItemTag(String itemId, KnowledgeBaseItem item, String tagId, Tag tag,
@@ -435,24 +449,15 @@ public class ApiAudit {
     }
 
     public void recordKbAttachmentsAdded(String articleId, List<KnowledgeBaseItemAttachment> saved) {
-        if (saved.isEmpty()) {
-            return;
-        }
-        List<String> ids = saved.stream().map(KnowledgeBaseItemAttachment::getId).toList();
-        List<String> fileNames = saved.stream().map(KnowledgeBaseItemAttachment::getFileName).toList();
-        auditRecorder.record(AuditEntry.builder()
-                .action(KB_ATTACHMENT_ADD)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(articleId)
-                .details(Map.of(ATTACHMENT_IDS.getKey(), ids, FILE_NAMES.getKey(), fileNames))
-                .build());
+        recordKbAttachmentChange(KB_ATTACHMENT_ADD, articleId, saved);
     }
 
     public void recordKbAttachmentMoveFailed(String articleId, TempAttachment temp, Exception failure) {
-        auditRecorder.recordFailure(AuditEntry.builder()
+        AuditEntry.AuditEntryBuilder entry = AuditEntry.builder()
                 .action(KB_ATTACHMENT_ADD)
                 .targetId(articleId)
-                .details(Map.of(FILE_NAMES.getKey(), List.of(temp.getFileName()))), failure);
+                .details(Map.of(FILE_NAMES.getKey(), List.of(temp.getFileName())));
+        auditRecorder.recordFailure(entry, failure);
     }
 
     public DispatchResponse cancelExecution(String machineId, String executionId, Supplier<String> executionRowId,
@@ -466,34 +471,34 @@ public class ApiAudit {
         return auditedMethodRunner.run(auditCall, cancel::get);
     }
 
-    public void recordScriptTagChanges(String scriptId, Set<String> before, Set<String> after,
-                                       Function<List<String>, List<Tag>> tagsById) {
+    public void recordScriptTagChanges(String scriptId, Set<String> before, Set<String> after) {
         List<String> added = after.stream().filter(tagId -> !before.contains(tagId)).toList();
         List<String> removed = before.stream().filter(tagId -> !after.contains(tagId)).toList();
-        if (added.isEmpty() && removed.isEmpty()) {
-            return;
-        }
-        List<String> changedTagIds = Stream.of(added, removed).flatMap(Collection::stream).toList();
-        Map<String, String> keys = tagsById.apply(changedTagIds).stream()
-                .collect(Collectors.toMap(Tag::getId, Tag::getKey));
-        List<AuditEntry> entries = Stream.concat(
-                        added.stream().map(tagId -> tagEntry(SCRIPT_TAG_ADD, scriptId, tagId, keys.get(tagId))),
-                        removed.stream().map(tagId -> tagEntry(SCRIPT_TAG_REMOVE, scriptId, tagId, keys.get(tagId))))
-                .toList();
-        auditRecorder.recordAll(entries);
+        recordTagChanges(scriptId, SCRIPT_TAG_ADD, added, SCRIPT_TAG_REMOVE, removed);
     }
 
-    private static AuditEntry tagEntry(AuditAction action, String scriptId, String tagId, String tagKey) {
-        Map<String, Object> details = new HashMap<>(Map.of(TAG_IDS.getKey(), List.of(tagId)));
-        if (tagKey != null) {
-            details.put(TAG_KEYS.getKey(), List.of(tagKey));
+    private void recordTagChanges(String targetId, AuditAction addAction, List<String> added, AuditAction removeAction,
+                                  List<String> removed) {
+        List<String> changedTagIds = Stream.of(added, removed).flatMap(Collection::stream).toList();
+        if (changedTagIds.isEmpty()) {
+            return;
         }
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(scriptId)
-                .details(details)
-                .build();
+        Map<String, Tag> tags = tagRepository.findAllById(changedTagIds).stream()
+                .collect(Collectors.toMap(Tag::getId, Function.identity()));
+        Stream<AuditEntry> additions = tagEvents(addAction, targetId, added, tags);
+        Stream<AuditEntry> removals = tagEvents(removeAction, targetId, removed, tags);
+        List<AuditEntry> events = Stream.concat(additions, removals).toList();
+        auditRecorder.recordAll(events);
+    }
+
+    private static Stream<AuditEntry> tagEvents(AuditAction action, String targetId, List<String> tagIds,
+                                                Map<String, Tag> tags) {
+        return tagIds.stream().map(tagId -> tagEvent(action, targetId, tagId, tags.get(tagId)));
+    }
+
+    private static AuditEntry tagEvent(AuditAction action, String targetId, String tagId, Tag tag) {
+        Map<String, Object> details = tagDetails(tagId, tag);
+        return successEvent(action, targetId).details(details).build();
     }
 
     public static final class BundleSubmit {
@@ -506,12 +511,12 @@ public class ApiAudit {
             details.put(AUTO_UPDATE.getKey(), autoUpdate != null && autoUpdate.isEnabled() ? true : null);
         }
 
-        public void scheduled(List<SoftwareBundlePackage> packages) {
+        public void packagesChosen(List<SoftwareBundlePackage> packages) {
             packageNames = SoftwareBundlePackage.namesOf(packages);
         }
 
         public void sent(List<SoftwareBundlePackage> packages, List<String> executionIds) {
-            packageNames = SoftwareBundlePackage.namesOf(packages);
+            packagesChosen(packages);
             details.put(EXECUTION_IDS.getKey(), executionIds);
         }
     }
@@ -538,10 +543,14 @@ public class ApiAudit {
 
     private static List<String> askedPackageNamesOf(SubmitSoftwareBundleInput input) {
         return input.getPackages().stream()
-                .map(softwarePackage -> hasText(softwarePackage.getPackageName())
-                        ? softwarePackage.getPackageName() : softwarePackage.getSoftwareId())
+                .map(ApiAudit::askedPackageNameOf)
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    private static String askedPackageNameOf(SoftwarePackageInput softwarePackage) {
+        String packageName = softwarePackage.getPackageName();
+        return hasText(packageName) ? packageName : softwarePackage.getSoftwareId();
     }
 
     private static AuditCall auditCallOfSubmit(SubmitSoftwareBundleInput input, List<String> machineIds,
@@ -566,6 +575,10 @@ public class ApiAudit {
                 .withDeviceIdOf(_ -> machineId);
     }
 
+    private static String onlyMachineOf(List<String> machineIds) {
+        return machineIds.size() == 1 ? machineIds.getFirst() : null;
+    }
+
     private static Map<String, Object> scheduleDetailsOf(BundleSubmit submitted, SoftwareBundleScheduleInput schedule,
                                                          Object result) {
         Map<String, Object> details = new HashMap<>(submitted.details);
@@ -573,6 +586,9 @@ public class ApiAudit {
         if (result == null) {
             details.put(START_AT.getKey(), schedule.getStartAt());
             details.put(REPEAT.getKey(), schedule.getRepeat());
+            details.put(OFFLINE_BEHAVIOR.getKey(), schedule.getOfflineBehavior());
+            details.put(RECONNECT_WINDOW_SECONDS.getKey(), schedule.getReconnectWindowSeconds());
+            details.put(TIME_REFERENCE.getKey(), schedule.getTimeReference());
         }
         return details;
     }
@@ -621,47 +637,43 @@ public class ApiAudit {
 
         private final Map<String, Object> details = new HashMap<>();
         private String packageName;
+        private List<String> machineIds;
 
         public void packageChosen(String packageName) {
             this.packageName = packageName;
         }
 
         public void sent(List<String> targets, String executionId) {
-            details.put(MACHINE_IDS.getKey(), severalMachinesOf(targets));
+            setMachineIds(targets);
             details.put(EXECUTION_IDS.getKey(), List.of(executionId));
+        }
+
+        private void setMachineIds(List<String> machineIds) {
+            this.machineIds = machineIds;
+            details.put(MACHINE_IDS.getKey(), machineIds.size() > 1 ? machineIds : null);
         }
     }
 
     public List<String> adoptSoftware(String softwareId, List<String> machineIds,
                                       Function<SoftwareAdopt, List<String>> adopt) {
         SoftwareAdopt adoption = new SoftwareAdopt();
-        Map<String, Object> details = adoption.details;
-        details.put(MACHINE_IDS.getKey(), severalMachinesOf(machineIds));
-        AuditCall auditCall = AuditCall.of(SOFTWARE_ADOPT, softwareId, details)
+        adoption.setMachineIds(machineIds);
+        AuditCall auditCall = AuditCall.of(SOFTWARE_ADOPT, softwareId, adoption.details)
                 .withCompare(false)
                 .withTargetNameOf(_ -> adoption.packageName)
-                .withDeviceIdOf(targets -> onlyMachineOf(targets == null ? machineIds : (List<?>) targets));
+                .withDeviceIdOf(_ -> onlyMachineOf(adoption.machineIds));
         return auditedMethodRunner.run(auditCall, () -> adopt.apply(adoption));
-    }
-
-    private static String onlyMachineOf(List<?> targets) {
-        return targets.size() == 1 ? (String) targets.getFirst() : null;
-    }
-
-    private static List<String> severalMachinesOf(List<String> machineIds) {
-        return machineIds.size() > 1 ? machineIds : null;
     }
 
     public void recordSoftwareScheduleDevicesChanged(String scheduleId, ScheduleDeviceChange change) {
         if (change.isEmpty()) {
             return;
         }
-        auditRecorder.record(AuditEntry.builder()
-                .action(SOFTWARE_SCHEDULE_DEVICES_SET)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(scheduleId)
-                .details(Map.of(ADDED.getKey(), change.added(), REMOVED.getKey(), change.removed()))
-                .build());
+        Map<String, Object> details = Map.of(
+                ADDED.getKey(), change.added(),
+                REMOVED.getKey(), change.removed());
+        AuditEntry entry = successEvent(SOFTWARE_SCHEDULE_DEVICES_SET, scheduleId).details(details).build();
+        auditRecorder.record(entry);
     }
 
     public static final class TicketTransition {
@@ -684,127 +696,84 @@ public class ApiAudit {
         return auditedMethodRunner.run(auditCall, () -> transition.apply(ticketTransition));
     }
 
-    public void recordTicketsArchived(List<Ticket> archivedTickets, TicketStatusDefinition archived) {
-        List<AuditEntry> events = archivedTickets.stream()
-                .map(ticket -> archiveEventOf(ticket, archived))
+    public void recordTicketsMovedToStatus(List<Ticket> tickets, TicketStatusDefinition from,
+                                           TicketStatusDefinition to) {
+        List<AuditEntry> events = tickets.stream()
+                .map(ticket -> ticketStatusEvent(ticket, from, to))
                 .toList();
         auditRecorder.recordAllWithoutLoadingTargets(events);
     }
 
-    private static AuditEntry archiveEventOf(Ticket ticket, TicketStatusDefinition archived) {
-        return AuditEntry.builder()
-                .action(TICKET_STATUS_CHANGE)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticket.getId())
-                .targetName(OssAuditTargets.ticketName(ticket))
-                .organizationId(ticket.getOrganizationId())
-                .deviceId(ticket.getDeviceId())
-                .details(Map.of(TO_STATUS.getKey(), archived.getName()))
-                .changes(Map.of(STATUS_ID.getKey(), new AuditChange(ticket.getStatusId(), archived.getId()),
-                        STATUS_KIND.getKey(),
-                        new AuditChange(kindName(ticket.getStatusKind()), kindName(archived.getKind()))))
-                .build();
-    }
-
-    private static String kindName(TicketStatusKind kind) {
-        return kind == null ? null : kind.name();
-    }
-
-    public void recordTicketsMovedToStatus(List<Ticket> moved, TicketStatusDefinition replacement) {
-        List<AuditEntry> events = moved.stream()
-                .map(ticket -> statusChangeEventOf(ticket, replacement))
-                .toList();
-        auditRecorder.recordAllWithoutLoadingTargets(events);
-    }
-
-    private static AuditEntry statusChangeEventOf(Ticket ticket, TicketStatusDefinition replacement) {
+    private static AuditEntry ticketStatusEvent(Ticket ticket, TicketStatusDefinition from,
+                                                TicketStatusDefinition to) {
+        Map<String, Object> details = Map.of(
+                FROM_STATUS.getKey(), from.getName(),
+                TO_STATUS.getKey(), to.getName());
         Map<String, AuditChange> changes = new HashMap<>();
-        changes.put(STATUS_ID.getKey(), new AuditChange(ticket.getStatusId(), replacement.getId()));
-        if (ticket.getStatusKind() != replacement.getKind()) {
-            changes.put(STATUS_KIND.getKey(),
-                    new AuditChange(kindName(ticket.getStatusKind()), kindName(replacement.getKind())));
+        changes.put(STATUS_ID.getKey(), new AuditChange(ticket.getStatusId(), to.getId()));
+        if (ticket.getStatusKind() != to.getKind()) {
+            changes.put(STATUS_KIND.getKey(), new AuditChange(ticket.getStatusKind(), to.getKind()));
         }
-        return AuditEntry.builder()
-                .action(TICKET_STATUS_CHANGE)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticket.getId())
-                .targetName(OssAuditTargets.ticketName(ticket))
-                .organizationId(ticket.getOrganizationId())
-                .deviceId(ticket.getDeviceId())
-                .details(Map.of(TO_STATUS.getKey(), replacement.getName()))
-                .changes(changes)
-                .build();
+        return ticketEvent(TICKET_STATUS_CHANGE, ticket).details(details).changes(changes).build();
     }
 
-    public TicketNote updateTicketNote(TicketNote note, String content, Supplier<TicketNote> update) {
-        boolean changed = !content.equals(note.getContent());
-        AuditCall auditCall = AuditCall.of(TICKET_NOTE_UPDATE, note.getTicketId(),
-                        Map.of(NOTE_IDS.getKey(), List.of(note.getId())))
+    private static AuditEntry.AuditEntryBuilder ticketEvent(AuditAction action, Ticket ticket) {
+        return successEvent(action, ticket.getId())
+                .targetName(OssAuditTargets.ticketName(ticket))
+                .organizationId(ticket.getOrganizationId())
+                .deviceId(ticket.getDeviceId());
+    }
+
+    public TicketNote updateTicketNote(TicketNote note, boolean unchanged, Supplier<TicketNote> update) {
+        Map<String, Object> details = Map.of(NOTE_IDS.getKey(), List.of(note.getId()));
+        AuditCall auditCall = AuditCall.of(TICKET_NOTE_UPDATE, note.getTicketId(), details)
                 .withCompare(false)
-                .withStoreIf(_ -> changed);
+                .withStoreIf(_ -> !unchanged);
         return auditedMethodRunner.run(auditCall, update::get);
     }
 
     public void deleteTicketNote(TicketNote note, Runnable delete) {
         Map<String, Object> details = Map.of(NOTE_IDS.getKey(), List.of(note.getId()));
-        AuditCall auditCall = AuditCall.of(TICKET_NOTE_DELETE, TICKET, note.getTicketId(), details).withCompare(false);
+        AuditCall auditCall = AuditCall.of(TICKET_NOTE_DELETE, note.getTicketId(), details).withCompare(false);
         auditedMethodRunner.runWithoutResult(auditCall, delete);
     }
 
-    public void recordTicketAssigneeChange(String ticketId, String assigneeId, String assigneeBefore,
-                                           String assigneeNameBefore, Ticket saved) {
-        if (Objects.equals(assigneeBefore, saved.getAssignedTo())) {
+    public void recordTicketAssigneeChange(Ticket saved, String assigneeBefore, String assigneeNameBefore) {
+        String assignee = saved.getAssignedTo();
+        if (Objects.equals(assigneeBefore, assignee)) {
             return;
         }
-        auditRecorder.record(AuditEntry.builder()
-                .action(TICKET_ASSIGN)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticketId)
-                .details(Map.of(ASSIGNEE_ID.getKey(), assigneeId))
-                .changes(Map.of(ASSIGNED_TO.getKey(), new AuditChange(assigneeBefore, saved.getAssignedTo()),
-                        ASSIGNED_NAME.getKey(), new AuditChange(assigneeNameBefore, saved.getAssignedName())))
-                .build());
+        Map<String, AuditChange> changes = Map.of(
+                ASSIGNED_TO.getKey(), new AuditChange(assigneeBefore, assignee),
+                ASSIGNED_NAME.getKey(), new AuditChange(assigneeNameBefore, saved.getAssignedName()));
+        AuditEntry entry = ticketEvent(TICKET_ASSIGN, saved)
+                .details(Map.of(ASSIGNEE_ID.getKey(), assignee))
+                .changes(changes)
+                .build();
+        auditRecorder.recordAllWithoutLoadingTargets(List.of(entry));
     }
 
-    public void recordTicketRequesterChange(String ticketId, String requesterIdBefore, String requesterId) {
+    public void recordTicketRequesterChange(Ticket saved, String requesterIdBefore) {
+        String requesterId = saved.requesterProfileId();
         if (Objects.equals(requesterIdBefore, requesterId)) {
             return;
         }
-        auditRecorder.record(AuditEntry.builder()
-                .action(requesterId == null ? TICKET_REQUESTER_UNLINK : TICKET_REQUESTER_SET)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticketId)
+        AuditEntry entry = ticketEvent(requesterId == null ? TICKET_REQUESTER_UNLINK : TICKET_REQUESTER_SET, saved)
                 .changes(Map.of(REQUESTER_ID.getKey(), new AuditChange(requesterIdBefore, requesterId)))
-                .build());
+                .build();
+        auditRecorder.recordAllWithoutLoadingTargets(List.of(entry));
     }
 
-    public boolean addTicketTag(String ticketId, String tagId, Tag tag, BooleanSupplier add) {
-        return auditedMethodRunner.runWhenChanged(TICKET_TAG_ADD, TICKET, ticketId, tagDetails(tagId, tag), add);
+    public void addTicketTag(String ticketId, String tagId, Tag tag, BooleanSupplier add) {
+        auditedMethodRunner.runWhenChanged(TICKET_TAG_ADD, TICKET, ticketId, tagDetails(tagId, tag), add);
     }
 
-    public boolean removeTicketTag(String ticketId, String tagId, Tag tag, BooleanSupplier remove) {
-        return auditedMethodRunner.runWhenChanged(TICKET_TAG_REMOVE, TICKET, ticketId, tagDetails(tagId, tag), remove);
+    public void removeTicketTag(String ticketId, String tagId, Tag tag, BooleanSupplier remove) {
+        auditedMethodRunner.runWhenChanged(TICKET_TAG_REMOVE, TICKET, ticketId, tagDetails(tagId, tag), remove);
     }
 
-    public void recordTicketTagAdded(String ticketId, String tagId, Tag tag) {
-        recordTicketTagChange(TICKET_TAG_ADD, ticketId, tagId, tag);
-    }
-
-    private void recordTicketTagChange(AuditAction action, String ticketId, String tagId, Tag tag) {
-        auditRecorder.record(AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticketId)
-                .details(tagDetails(tagId, tag))
-                .build());
-    }
-
-    public void recordTicketTagRemoved(String ticketId, String tagId, Tag tag) {
-        recordTicketTagChange(TICKET_TAG_REMOVE, ticketId, tagId, tag);
-    }
-
-    public void recordToolCredentialViews(List<IntegratedTool> tools) {
-        auditRecorder.recordAll(ToolCredentialParts.views(tools));
+    public void recordTicketTagChanges(String ticketId, List<String> added, List<String> removed) {
+        recordTagChanges(ticketId, TICKET_TAG_ADD, added, TICKET_TAG_REMOVE, removed);
     }
 
     public Map<String, String> admitToolCall(String toolId, String method, String toolPath,

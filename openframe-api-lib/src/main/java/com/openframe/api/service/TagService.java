@@ -12,7 +12,6 @@ import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.security.access.CallerCustomers;
@@ -43,7 +42,6 @@ public class TagService {
     private final TagRepository tagRepository;
     private final TagAssignmentRepository tagAssignmentRepository;
     private final ApiAudit apiAudit;
-    private final KnowledgeBaseItemRepository knowledgeBaseItemRepository;
     private final MachineRepository machineRepository;
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
@@ -327,7 +325,7 @@ public class TagService {
                 .toList();
         tagAssignmentRepository.deleteByTagId(tagId);
         tagRepository.deleteById(tagId);
-        apiAudit.recordTagRemovals(tag, entityIds, knowledgeBaseItemRepository::findAllById);
+        apiAudit.recordTagRemovals(tag, entityIds);
         log.info("Tag deleted with cascade: {}", tagId);
         return new DeletedTag(tag.getEntityType(), entityIds.size());
     }

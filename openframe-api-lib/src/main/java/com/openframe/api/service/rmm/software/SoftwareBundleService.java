@@ -199,6 +199,7 @@ public class SoftwareBundleService {
         requireVisibleDevices(machineIds);
         rejectAdopt(input.getAction());
         List<SoftwareBundlePackage> packages = toDomainPackages(input.getPackages());
+        submitted.packagesChosen(packages);
         validatePackages(packages);
         Map<String, OsType> deviceOsTypes = requireEligibleDeviceOsTypes(machineIds, packages);
         PackageUpdateSettings updateSettings = PackageUpdateSettingsMapper.updateSettings(input.getAction(), input.getUpdateSettings());
@@ -215,7 +216,6 @@ public class SoftwareBundleService {
             entity.setMode(SoftwareBundleMode.SCHEDULED);
             entity.setStartAt(input.getSchedule().getStartAt());
             submitScheduled(entity, input, actor);
-            submitted.scheduled(packages);
         } else {
             entity.setMode(SoftwareBundleMode.NOW);
             entity.setParentEventId(apiAudit.parentEventId());

@@ -20,6 +20,7 @@ public enum AuditSystemActor {
     FLEET("Fleet"),
     GOOGLE_WORKSPACE_SYNC("google-workspace-sync"),
     GUARDRAIL_TEMPLATE_SYNC("guardrail-template-sync"),
+    INCIDENT_TICKET_RESOLUTION("incident-ticket-resolution"),
     INSIGHT_SNOOZE_EXPIRY("insight-snooze-expiry"),
     MESHCENTRAL("MeshCentral"),
     MICROSOFT_365_SYNC("microsoft-365-sync"),

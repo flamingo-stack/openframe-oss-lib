@@ -87,6 +87,18 @@ class AuditExpressionsTest {
     }
 
     @Test
+    void evaluate_singleDeviceOfOneId_returnsThatId() {
+        assertThat(expressions.evaluate("singleDevice(#ids)", ARCHIVE_ALL, new Object[]{List.of("m-1")}, null))
+                .isEqualTo("m-1");
+    }
+
+    @Test
+    void evaluate_singleDeviceOfSeveralIds_returnsNull() {
+        assertThat(expressions.evaluate("singleDevice(#ids)", ARCHIVE_ALL, new Object[]{List.of("m-1", "m-2")}, null))
+                .isNull();
+    }
+
+    @Test
     void isConditionMet_conditionTrue_returnsTrue() {
         assertThat(expressions.isConditionMet("#result.changed", ADD_TAG, TAG_ARGUMENTS, new TicketPayload(TICKET, true)))
                 .isTrue();

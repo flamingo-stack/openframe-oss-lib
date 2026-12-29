@@ -22,7 +22,6 @@ import com.openframe.data.document.auth.AppleUserToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.tenant.Tenant;
-import com.openframe.data.document.user.UserRole;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
@@ -207,7 +206,7 @@ public class AuthAudit {
 
     public AuthUser restoreUser(AuthUser user, String via, Supplier<AuthUser> work) {
         AuditCall auditCall = AuditCall.of(USER_RESTORE, user.getId(), Map.of(VIA.getKey(), via))
-                .withRepeatKey(ClientIp.current() + ":" + user.getId())
+                .withRepeatKey(ClientIp.current())
                 .withTenantIdOf(_ -> user.getTenantId())
                 .withActorOf(_ -> actorOf(user));
         return auditedMethodRunner.run(auditCall, work::get);
@@ -225,7 +224,7 @@ public class AuthAudit {
         });
     }
 
-    public void recordLinkFailed(AuthUser user, String provider, Exception failure) {
+    public void recordLinkFailed(AuthUser user, String provider) {
         tryToRecord(SSO_IDENTITY_LINK, () -> recordLinkNotWritten(user, provider, UNEXPECTED_FAILURE));
     }
 
@@ -235,7 +234,7 @@ public class AuthAudit {
                 .reason(outcome.reason())
                 .details(Map.of(PROVIDER.getKey(), provider))
                 .build();
-        auditRecorder.recordOnce(entry, provider + ":" + user.getId(), auditRecorder.context(actorOf(user)), ONCE_WINDOW);
+        auditRecorder.recordOnce(entry, provider, auditRecorder.context(actorOf(user)), ONCE_WINDOW);
     }
 
     public void checkInvitation(AuthInvitation invitation, String providerEmail, Runnable check) {
@@ -355,12 +354,12 @@ public class AuthAudit {
         record(AUTH_EMAIL_VERIFICATION_REQUEST, owner, Map.of());
     }
 
-    public void recordVerificationMailFailed(AuthUser owner, Exception failure) {
+    public void recordVerificationMailFailed(AuthUser owner) {
         tryToRecord(AUTH_EMAIL_VERIFICATION_REQUEST, () -> auditRecorder.record(
                 failureEventOf(AUTH_EMAIL_VERIFICATION_REQUEST, owner), actorOf(owner)));
     }
 
-    public void recordFailedByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail, Exception failure) {
+    public void recordFailedByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail) {
         tryToRecord(action, () -> auditRecorder.recordOnce(failureEventOf(action, user), user.getId(),
                 auditRecorder.context(unprovenActor(typedEmail)), ONCE_WINDOW));
     }
@@ -380,7 +379,7 @@ public class AuthAudit {
 
     public void changePassword(AuthUser user, Supplier<Integer> work) {
         AuditCall auditCall = AuditCall.of(AUTH_PASSWORD_CHANGE, user.getId())
-                .withRepeatKey(ClientIp.current() + ":" + user.getId())
+                .withRepeatKey(ClientIp.current())
                 .withTenantIdOf(_ -> user.getTenantId())
                 .withActorOf(_ -> actorOf(user))
                 .withDetailsOf(revoked -> revoked == null
@@ -415,8 +414,7 @@ public class AuthAudit {
         if (auditRecorder.inSystemJob()) {
             return AuditActor.system();
         }
-        List<String> roles = UserRole.effective(user.getRoles()).stream().map(UserRole::name).toList();
-        return AuditActor.fromUser(user.getId(), user.getEmail(), roles, user.getTenantId(),
+        return AuditActor.fromUser(user.getId(), user.getEmail(), user.heldRoles(), user.getTenantId(),
                 tenantResolver.superTenantId());
     }
 

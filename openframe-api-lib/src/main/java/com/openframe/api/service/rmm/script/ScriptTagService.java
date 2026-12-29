@@ -112,7 +112,7 @@ public class ScriptTagService {
                 .collect(Collectors.toSet());
         Set<String> after = tagIds == null ? Set.of() : new HashSet<>(tagIds);
         applyTags(scriptId, tagIds);
-        apiAudit.recordScriptTagChanges(scriptId, before, after, tagRepository::findAllById);
+        apiAudit.recordScriptTagChanges(scriptId, before, after);
     }
 
     private void applyTags(String scriptId, List<String> tagIds) {

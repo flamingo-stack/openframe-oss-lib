@@ -4,7 +4,6 @@ import com.openframe.api.dto.NotificationSettingsView;
 import com.openframe.api.dto.NotificationTypeSetting;
 import com.openframe.api.dto.NotificationTypeSettingInput;
 import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditedWork;
@@ -15,7 +14,6 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
-import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,7 +32,6 @@ import java.util.function.BooleanSupplier;
 import static com.openframe.data.document.audit.AuditAction.AUTH_PASSWORD_LOGIN_TOGGLE;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_DELETE;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_TOGGLE;
-import static com.openframe.data.document.audit.AuditActorType.USER;
 import static com.openframe.data.document.notification.NotificationSettingGroup.MINGO_MESSAGES;
 import static com.openframe.data.document.notification.NotificationSettingGroup.TICKET_ASSIGNED;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,8 +46,6 @@ class ApiServiceAuditTest {
 
     private static final IllegalStateException NOT_A_USER =
             new IllegalStateException("Notification settings belong to users only");
-    private static final AuditActor CALLER =
-            new AuditActor(USER, "u-1", "Jane Doe", "jane@acme.io", List.of("ADMIN"), "tenant-1", null, null);
     private static final List<NotificationTypeSettingInput> MINGO_MESSAGES_MUTED = List.of(
             new NotificationTypeSettingInput(TICKET_ASSIGNED, true),
             new NotificationTypeSettingInput(MINGO_MESSAGES, false));
@@ -64,11 +59,7 @@ class ApiServiceAuditTest {
     @Captor
     private ArgumentCaptor<AuditCall> callCaptor;
     @Captor
-    private ArgumentCaptor<AuditedWork<Object, RuntimeException>> contextWorkCaptor;
-    @Captor
     private ArgumentCaptor<AuditedWork<Object, RuntimeException>> ownAccountDeleteWorkCaptor;
-    @Captor
-    private ArgumentCaptor<AuditActor> actorCaptor;
     @InjectMocks
     private ApiServiceAudit apiServiceAudit;
 
@@ -302,22 +293,6 @@ class ApiServiceAuditTest {
     }
 
     @Test
-    void deleteOwnAccount_signedInUser_eventKeepsTheirIdWithoutNameOrEmail() {
-        // setup
-        when(auditRecorder.context()).thenReturn(new AuditContext(CALLER, null, null));
-
-        // execution
-        apiServiceAudit.deleteOwnAccount("u-1", () -> true);
-
-        // verifications
-        verify(auditRecorder).context(actorCaptor.capture());
-        assertThat(actorCaptor.getValue())
-                .returns("u-1", AuditActor::id)
-                .returns(null, AuditActor::name)
-                .returns(null, AuditActor::email);
-    }
-
-    @Test
     void deleteOwnAccount_refused_storesNoDeletedStatus() {
         // execution
         AuditCall call = ownAccountDeleteCall(() -> true);
@@ -351,10 +326,7 @@ class ApiServiceAuditTest {
     }
 
     private AuditCall ownAccountDeleteCall(BooleanSupplier delete) {
-        when(auditRecorder.context()).thenReturn(new AuditContext(CALLER, null, null));
         apiServiceAudit.deleteOwnAccount("u-1", delete);
-        verify(auditRecorder).runInContext(any(), contextWorkCaptor.capture());
-        contextWorkCaptor.getValue().run();
         verify(auditedMethodRunner).run(callCaptor.capture(), ownAccountDeleteWorkCaptor.capture());
         return callCaptor.getValue();
     }

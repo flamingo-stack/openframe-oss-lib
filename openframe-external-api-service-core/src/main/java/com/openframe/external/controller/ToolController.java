@@ -1,6 +1,5 @@
 package com.openframe.external.controller;
 
-import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ToolService;
 import com.openframe.api.dto.tool.ToolFilterCriteria;
 import com.openframe.external.web.ApiCaller;
@@ -29,7 +28,6 @@ public class ToolController {
 
     private final ToolService toolService;
     private final ToolMapper toolMapper;
-    private final ApiAudit apiAudit;
 
     @Operation(summary = "Get integrated tools", description = "Retrieve integrated tools with optional filtering")
     @GetMapping
@@ -63,7 +61,6 @@ public class ToolController {
         
         var result = toolService.queryTools(filterCriteria, search,
                                            SortInput.from(sortField, sortDirection));
-        apiAudit.recordToolCredentialViews(result.getTools());
         return toolMapper.toToolsResponse(result);
     }
 

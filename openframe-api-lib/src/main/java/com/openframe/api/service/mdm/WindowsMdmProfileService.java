@@ -204,7 +204,7 @@ public class WindowsMdmProfileService {
     @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId",
             details = {
                     @AuditDetail(key = ORGANIZATION_IDS, value = "#organizationIds", onlyWhenNoResult = true),
-                    @AuditDetail(key = INCIDENT_RULE, value = "#incidentRule", onlyWhenNoResult = true)})
+                    @AuditDetail(key = INCIDENT_RULE, value = "#incidentRule?.toString()", onlyWhenNoResult = true)})
     public WindowsMdmProfile update(String profileId, List<String> organizationIds, MdmProfileIncidentRule incidentRule) {
         return update(profileId, organizationIds, incidentRule, null);
     }
@@ -230,7 +230,7 @@ public class WindowsMdmProfileService {
     }
 
     @Audited(action = WINDOWS_MDM_PROFILE_UPDATE, targetId = "#profileId",
-            details = @AuditDetail(key = INCIDENT_RULE, value = "#incidentRule", onlyWhenNoResult = true))
+            details = @AuditDetail(key = INCIDENT_RULE, value = "#incidentRule?.toString()", onlyWhenNoResult = true))
     public WindowsMdmProfile updateIncidentRule(String profileId, MdmProfileIncidentRule incidentRule) {
         MdmProfileIncidentRule rule = validateRule(incidentRule);
         return withActive(profileId, profile -> update(profile, profile.getOrganizationIds(), rule));
@@ -357,7 +357,7 @@ public class WindowsMdmProfileService {
 
     @Audited(action = WINDOWS_MDM_PROFILE_DEFAULTS,
             details = {
-                    @AuditDetail(key = INCIDENT_RULE, value = "#rule"),
+                    @AuditDetail(key = INCIDENT_RULE, value = "#rule?.toString()"),
                     @AuditDetail(key = APPLY_TO_EXISTING, value = "#applyToExisting ? true : null")})
     public MdmProfileIncidentRule updateDefaults(MdmProfileIncidentRule rule, boolean applyToExisting) {
         validateRule(rule);

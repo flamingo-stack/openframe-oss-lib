@@ -57,6 +57,8 @@ public class TicketNoteService {
     }
 
     @Transactional
+    @Audited(action = TICKET_NOTE_ADD, targetId = "#note.ticketId", compare = false,
+            details = @AuditDetail(key = NOTE_IDS, value = "{#result.id}"))
     public TicketNote saveSystemNote(TicketNote note) {
         return noteRepository.save(note);
     }
@@ -65,16 +67,16 @@ public class TicketNoteService {
     public TicketNote updateNote(AuthPrincipal principal, @NotBlank String noteId, @NotBlank String content) {
         log.info("Updating note {} by: {}", noteId, principal.getDisplayName());
         TicketNote note = requireNote(noteId);
-        return apiAudit.updateTicketNote(note, content, () -> update(principal, note, content));
+        boolean unchanged = content.equals(note.getContent());
+        return apiAudit.updateTicketNote(note, unchanged, () -> update(principal, note, content, unchanged));
     }
 
-    private TicketNote update(AuthPrincipal principal, TicketNote note, String content) {
+    private TicketNote update(AuthPrincipal principal, TicketNote note, String content, boolean unchanged) {
         validateAdminAccess(principal);
         requireAuthor(note, principal, "Only the author can update this note");
-        boolean changed = !content.equals(note.getContent());
         note.setContent(content);
         TicketNote saved = noteRepository.save(note);
-        if (changed) {
+        if (!unchanged) {
             ticketActivityService.recordActivity(note.getTicketId());
         }
         return saved;

@@ -47,18 +47,17 @@ public class TicketTransitionPolicyValidator {
     private final TicketStatusHistoryRepository historyRepository;
     private final ObjectProvider<TicketClientConversationGate> conversationGate;
 
-    public TicketStatusDefinition validateAndResolve(Ticket ticket, String toStatusId) {
-        TicketStatusDefinition target = resolveTarget(toStatusId);
-        TicketStatusKind currentKind = ticket.getStatusKind();
-        TicketStatusKind targetKind = target.getKind();
-        if (isSameStatus(ticket, target)) {
-            return target;
-        }
+    public TicketStatusDefinition resolveTarget(String toStatusId) {
+        return statusRepository.findById(toStatusId)
+                .orElseThrow(() -> new TicketStatusNotFoundException(toStatusId));
+    }
+
+    public void validate(Ticket ticket, TicketStatusDefinition target) {
         assertNotLockedByPendingApproval(ticket);
-        if (!isAllowedKindTransition(currentKind, targetKind) || !mayReopenInto(ticket, target)) {
+        TicketStatusKind targetKind = target.getKind();
+        if (!isAllowedKindTransition(ticket.getStatusKind(), targetKind) || !mayReopenInto(ticket, target)) {
             throw buildInvalidTransition(ticket, targetKind);
         }
-        return target;
     }
 
     public List<TicketStatusDefinition> allowedNext(Ticket ticket) {
@@ -165,15 +164,6 @@ public class TicketTransitionPolicyValidator {
     /** AI Handling is the assistant's stage — automated flows enter it, pickers never offer it. */
     private boolean isManuallySelectable(TicketStatusDefinition status) {
         return status.getKind() != AI_ASSISTANCE;
-    }
-
-    private TicketStatusDefinition resolveTarget(String toStatusId) {
-        return statusRepository.findById(toStatusId)
-                .orElseThrow(() -> new TicketStatusNotFoundException(toStatusId));
-    }
-
-    private boolean isSameStatus(Ticket ticket, TicketStatusDefinition target) {
-        return target.getId() != null && target.getId().equals(ticket.getStatusId());
     }
 
     private boolean isSameStatusId(TicketStatusDefinition status, Ticket ticket) {

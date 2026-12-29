@@ -62,7 +62,7 @@ class TicketServiceUpdateAssigneeTest {
 
         service.updateTicket(ADMIN, TICKET_ID, UpdateTicketInput.builder().id(TICKET_ID).assigneeId("u-new").build());
 
-        verify(apiAudit).recordTicketAssigneeChange(TICKET_ID, "u-new", "u-old", "Name u-old", ticket);
+        verify(apiAudit).recordTicketAssigneeChange(ticket, "u-old", "Name u-old");
     }
 
     @Test
@@ -72,7 +72,7 @@ class TicketServiceUpdateAssigneeTest {
 
         service.updateTicket(ADMIN, TICKET_ID, UpdateTicketInput.builder().id(TICKET_ID).assigneeId("u-1").build());
 
-        verify(apiAudit).recordTicketAssigneeChange(TICKET_ID, "u-1", "u-1", "Name u-1", ticket);
+        verify(apiAudit).recordTicketAssigneeChange(ticket, "u-1", "Name u-1");
     }
 
     private Ticket givenTicketAssignedTo(String assigneeId) {

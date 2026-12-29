@@ -15,6 +15,7 @@ import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.AuditedWork;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
+import com.openframe.data.document.assignment.ItemAssignment;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditTargetType;
@@ -39,6 +40,8 @@ import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditEntry.AuditEntryBuilder;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
+import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import org.junit.jupiter.api.Test;
@@ -55,6 +58,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,16 +72,20 @@ import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_ADD;
 import static com.openframe.data.document.audit.AuditAction.KB_ITEM_MOVE;
 import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.LINK_DELETE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
+import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
 import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
 import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
 import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
+import static com.openframe.data.document.rmm.schedule.ScheduleOfflineBehavior.RETRY_ON_RECONNECT;
+import static com.openframe.data.document.rmm.schedule.ScheduleTimeReference.DEVICE_LOCAL;
 import static com.openframe.data.document.tag.TagEntityType.KNOWLEDGE_ARTICLE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -94,7 +102,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ApiAuditTest {
 
-    private static final AssignmentItemType ARTICLE = AssignmentItemType.KNOWLEDGE_ARTICLE;
     private static final Map<String, Object> REMOVED_TAG_DETAILS =
             Map.of("tagIds", List.of("tag-9"), "tagKeys", List.of("urgent"));
     private static final Tag KB_TAG = Tag.builder().id("tag-1").key("env").build();
@@ -109,6 +116,10 @@ class ApiAuditTest {
     @Mock
     private AuditRecorder auditRecorder;
     @Mock
+    private TagRepository tagRepository;
+    @Mock
+    private KnowledgeBaseItemRepository knowledgeBaseItemRepository;
+    @Mock
     private IntegratedToolRepository toolRepository;
     @Mock
     private ToolConnectionRepository toolConnectionRepository;
@@ -121,8 +132,6 @@ class ApiAuditTest {
     @Captor
     private ArgumentCaptor<List<AuditEntry>> entriesCaptor;
     @Captor
-    private ArgumentCaptor<AuditEntry> entryCaptor;
-    @Captor
     private ArgumentCaptor<AuditEntryBuilder> failedEntryCaptor;
     @Captor
     private ArgumentCaptor<AuditCall> callCaptor;
@@ -132,7 +141,7 @@ class ApiAuditTest {
     @Test
     void assignItem_linkedToACustomer_eventFiledUnderThatCustomer() {
         // execution
-        apiAudit.assignItem(ARTICLE, "a1", AssignmentTargetType.ORGANIZATION, "o1", "Dunder Mifflin", () -> null);
+        apiAudit.assignItem(articleLinkTo(AssignmentTargetType.ORGANIZATION, "o1", "Dunder Mifflin"), () -> null);
 
         // verifications
         assertThat(runCall())
@@ -144,7 +153,7 @@ class ApiAuditTest {
     @Test
     void assignItem_linkedToADevice_eventFiledUnderThatDevice() {
         // execution
-        apiAudit.assignItem(ARTICLE, "a1", AssignmentTargetType.DEVICE, "m1", "Reception PC", () -> null);
+        apiAudit.assignItem(articleLinkTo(AssignmentTargetType.DEVICE, "m1", "Reception PC"), () -> null);
 
         // verifications
         assertThat(runCall())
@@ -156,7 +165,7 @@ class ApiAuditTest {
     @Test
     void assignItem_linkedToATicket_eventKeepsTheCustomerAndDeviceOfTheItem() {
         // execution
-        apiAudit.assignItem(ARTICLE, "a1", AssignmentTargetType.TICKET, "t1", "42", () -> null);
+        apiAudit.assignItem(articleLinkTo(AssignmentTargetType.TICKET, "t1", "42"), () -> null);
 
         // verifications
         assertThat(runCall().ignoresTargetOrganizationAndDevice()).isFalse();
@@ -165,20 +174,38 @@ class ApiAuditTest {
     @Test
     void assignItem_articleLinked_eventTargetsTheArticle() {
         // execution
-        apiAudit.assignItem(ARTICLE, "a1", AssignmentTargetType.ORGANIZATION, "o1", "Dunder Mifflin", () -> null);
+        apiAudit.assignItem(articleLinkTo(AssignmentTargetType.ORGANIZATION, "o1", "Dunder Mifflin"), () -> null);
 
         // verifications
         assertThat(runCall().targetType()).isEqualTo(AuditTargetType.KB_ARTICLE);
     }
 
     @Test
+    void unassignItem_articleLinkedToACustomer_deleteEventNamesThatCustomer() {
+        // execution
+        apiAudit.unassignItem(articleLinkTo(AssignmentTargetType.ORGANIZATION, "o1", "Dunder Mifflin"), () -> {
+        });
+
+        // verifications
+        verify(auditedMethodRunner).runWithoutResult(callCaptor.capture(), any());
+        Map<String, Object> details = Map.of(
+                "targetType", AuditTargetType.ORGANIZATION,
+                "targetIds", List.of("o1"),
+                "targetNames", List.of("Dunder Mifflin"));
+        assertThat(callCaptor.getValue())
+                .returns(LINK_DELETE, AuditCall::action)
+                .returns("a1", call -> call.targetIdBeforeCall().get())
+                .returns(details, call -> call.detailsOf().apply(null));
+    }
+
+    @Test
     void recordTagRemovals_ticketTag_oneRemovalEventPerTicket() {
         // execution
-        apiAudit.recordTagRemovals(removedTag(TagEntityType.TICKET), List.of("ticket-1", "ticket-2"), _ -> List.of());
+        apiAudit.recordTagRemovals(removedTag(TagEntityType.TICKET), List.of("ticket-1", "ticket-2"));
 
         // verifications
         assertThat(recordedEntries())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetType,
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::targetTypeOrDefault,
                         AuditEntry::getTargetId, AuditEntry::getDetails)
                 .containsExactly(
                         tuple(TICKET_TAG_REMOVE, SUCCESS, AuditTargetType.TICKET, "ticket-1", REMOVED_TAG_DETAILS),
@@ -188,52 +215,75 @@ class ApiAuditTest {
     @Test
     void recordTagRemovals_scriptTag_scriptRemovalEvents() {
         // execution
-        apiAudit.recordTagRemovals(removedTag(TagEntityType.SCRIPT), List.of("script-1"), _ -> List.of());
+        apiAudit.recordTagRemovals(removedTag(TagEntityType.SCRIPT), List.of("script-1"));
 
         // verifications
         assertThat(recordedEntries())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getTargetId)
+                .extracting(AuditEntry::getAction, AuditEntry::targetTypeOrDefault, AuditEntry::getTargetId)
                 .containsExactly(tuple(SCRIPT_TAG_REMOVE, AuditTargetType.SCRIPT, "script-1"));
     }
 
     @Test
     void recordTagRemovals_knowledgeBaseItemGone_removalEventOnlyForTheRemainingItem() {
         // setup
-        KnowledgeBaseItem folder = KnowledgeBaseItem.builder().id("folder-1").type(KnowledgeBaseItemType.FOLDER).build();
-        Map<List<String>, List<KnowledgeBaseItem>> stored = Map.of(List.of("folder-1", "folder-gone"), List.of(folder));
+        when(knowledgeBaseItemRepository.findAllById(List.of("folder-1", "folder-gone")))
+                .thenReturn(List.of(kbFolder("folder-1", "Guides")));
 
         // execution
-        apiAudit.recordTagRemovals(removedTag(KNOWLEDGE_ARTICLE), List.of("folder-1", "folder-gone"), stored::get);
+        apiAudit.recordTagRemovals(removedTag(KNOWLEDGE_ARTICLE), List.of("folder-1", "folder-gone"));
 
         // verifications
-        assertThat(recordedEntries())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getTargetId)
-                .containsExactly(tuple(KB_ITEM_TAG_REMOVE, AuditTargetType.KB_FOLDER, "folder-1"));
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getTargetId,
+                        AuditEntry::getTargetName, AuditEntry::getDetails)
+                .containsExactly(tuple(KB_ITEM_TAG_REMOVE, AuditTargetType.KB_FOLDER, "folder-1", "Guides",
+                        REMOVED_TAG_DETAILS));
     }
 
     @Test
     void recordTagRemovals_deviceTag_noChildEvents() {
         // execution
-        apiAudit.recordTagRemovals(removedTag(TagEntityType.DEVICE), List.of("m-1"), _ -> List.of());
+        apiAudit.recordTagRemovals(removedTag(TagEntityType.DEVICE), List.of("m-1"));
 
         // verifications
-        verify(auditRecorder).recordAll(List.of());
+        verifyNoInteractions(auditRecorder);
     }
 
     @ParameterizedTest
     @CsvSource({"FOLDER, KB_FOLDER_RENAME", "ARTICLE, KB_ARTICLE_UPDATE"})
     void renameKbItem_itemType_renamedUnderTheActionOfItsType(KnowledgeBaseItemType type, AuditAction action) {
+        // setup
+        KnowledgeBaseItem item = KnowledgeBaseItem.builder().id("item-1").type(type).build();
+
         // execution
-        apiAudit.renameKbItem("item-1", type, () -> null);
+        apiAudit.renameKbItem(item, () -> null);
 
         // verifications
         verify(auditedMethodRunner).run(eq(action), eq("item-1"), any(Supplier.class));
     }
 
     @Test
-    void archiveKbArticles_publishedArticle_recordsItsArchiveWithTheParentChange() {
+    void changeKbArticleStatus_archivedArticle_runsUnderUnarchive() {
+        // setup
+        KnowledgeBaseItem archived = kbArticle(KnowledgeBaseArticleStatus.ARCHIVED);
+
         // execution
-        apiAudit.archiveKbArticles(List.of(kbArticle(KnowledgeBaseArticleStatus.PUBLISHED)), "folder-3", () -> {
+        apiAudit.changeKbArticleStatus(archived, KnowledgeBaseArticleStatus.PUBLISHED, () -> null);
+
+        // verifications
+        verify(auditedMethodRunner).run(eq(AuditAction.KB_ARTICLE_UNARCHIVE), eq("article-1"), any(Supplier.class));
+    }
+
+    @Test
+    void archiveKbArticles_publishedArticle_recordsItsArchiveWithTheParentChange() {
+        // setup
+        KnowledgeBaseItem article = savedArticle(KnowledgeBaseArticleStatus.PUBLISHED, "folder-3");
+
+        // execution
+        apiAudit.archiveKbArticles(List.of(article), () -> {
+            article.setStatus(KnowledgeBaseArticleStatus.ARCHIVED);
+            article.setParentId(null);
         });
 
         // verifications
@@ -241,7 +291,7 @@ class ApiAuditTest {
         assertThat(entriesCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetName,
                         AuditEntry::getChanges)
-                .containsExactly(tuple(KB_ARTICLE_ARCHIVE, "article-1", "VPN setup", Map.of(
+                .containsExactly(tuple(KB_ARTICLE_ARCHIVE, "a1", "VPN setup", Map.of(
                         "status", new AuditChange(KnowledgeBaseArticleStatus.PUBLISHED, KnowledgeBaseArticleStatus.ARCHIVED),
                         "parentId", new AuditChange("folder-3", null))));
     }
@@ -249,7 +299,7 @@ class ApiAuditTest {
     @Test
     void archiveKbArticles_alreadyArchivedArticle_recordsOnlyItsMove() {
         // execution
-        apiAudit.archiveKbArticles(List.of(kbArticle(KnowledgeBaseArticleStatus.ARCHIVED)), "folder-1", () -> {
+        apiAudit.archiveKbArticles(List.of(savedArticle(KnowledgeBaseArticleStatus.ARCHIVED, "folder-1")), () -> {
         });
 
         // verifications
@@ -257,15 +307,19 @@ class ApiAuditTest {
         assertThat(entriesCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetType,
                         AuditEntry::getChanges)
-                .containsExactly(tuple(KB_ITEM_MOVE, "article-1", AuditTargetType.KB_ARTICLE,
+                .containsExactly(tuple(KB_ITEM_MOVE, "a1", AuditTargetType.KB_ARTICLE,
                         Map.of("parentId", new AuditChange("folder-1", null))));
     }
 
     @Test
     void recordKbChildrenMoved_articleAndSubFolder_recordsAMoveOfEachChildWithItsType() {
+        // setup
+        KnowledgeBaseItem article = savedArticle(KnowledgeBaseArticleStatus.DRAFT, "folder-2");
+        KnowledgeBaseItem subFolder = kbFolder("folder-3", "Guides");
+        subFolder.setParentId("folder-2");
+
         // execution
-        apiAudit.recordKbChildrenMoved(List.of(kbArticle(KnowledgeBaseArticleStatus.DRAFT), kbFolder("folder-3", "Guides")),
-                "folder-1", "folder-2");
+        apiAudit.recordKbChildrenMoved(List.of(article, subFolder), "folder-1");
 
         // verifications
         verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
@@ -273,7 +327,7 @@ class ApiAuditTest {
                 .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetType,
                         AuditEntry::getTargetName, AuditEntry::getChanges)
                 .containsExactly(
-                        tuple(KB_ITEM_MOVE, "article-1", AuditTargetType.KB_ARTICLE, "VPN setup",
+                        tuple(KB_ITEM_MOVE, "a1", AuditTargetType.KB_ARTICLE, "VPN setup",
                                 Map.of("parentId", new AuditChange("folder-1", "folder-2"))),
                         tuple(KB_ITEM_MOVE, "folder-3", AuditTargetType.KB_FOLDER, "Guides",
                                 Map.of("parentId", new AuditChange("folder-1", "folder-2"))));
@@ -302,7 +356,30 @@ class ApiAuditTest {
                 .containsEntry("parentId", "f2")
                 .containsEntry("moveToRoot", true)
                 .containsEntry("organizationIds", List.of("o1"))
-                .containsEntry("attachmentTempIds", List.of("tmp1"));
+                .containsEntry("attachmentTempIds", List.of("tmp1"))
+                .containsEntry("sentEmpty", List.of());
+    }
+
+    @Test
+    void updateKbArticle_refusedWithEmptyLists_detailsNameTheTagsAndLinksToRemove() {
+        // setup
+        UpdateArticleCommand command = UpdateArticleCommand.builder()
+                .id("a1")
+                .tagIds(List.of())
+                .assignedOrganizationIds(List.of())
+                .assignedDeviceIds(List.of())
+                .assignedTicketIds(List.of())
+                .assignedKnowledgeArticleIds(List.of())
+                .attachmentTempIds(List.of())
+                .deleteAttachmentIds(List.of())
+                .build();
+
+        // execution
+        apiAudit.updateKbArticle(command, KnowledgeBaseItemType.ARTICLE, () -> null);
+
+        // verifications
+        assertThat(runCall().detailsOf().apply(null)).containsEntry("sentEmpty",
+                List.of("articleIds", "deviceIds", "organizationIds", "tagIds", "ticketIds"));
     }
 
     @Test
@@ -334,10 +411,11 @@ class ApiAuditTest {
         apiAudit.recordKbStatusAndMove(saved, before, "f1");
 
         // verifications
-        verify(auditRecorder).record(entryCaptor.capture());
-        assertThat(entryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getChanges)
-                .containsExactly(action, "a1", Map.of("status", new AuditChange(before, after)));
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getTargetName,
+                        AuditEntry::getChanges)
+                .containsExactly(tuple(action, "a1", "VPN setup", Map.of("status", new AuditChange(before, after))));
     }
 
     @Test
@@ -349,11 +427,12 @@ class ApiAuditTest {
         apiAudit.recordKbStatusAndMove(saved, KnowledgeBaseArticleStatus.DRAFT, "f1");
 
         // verifications
-        verify(auditRecorder).record(entryCaptor.capture());
-        assertThat(entryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getChanges)
-                .containsExactly(KB_ITEM_MOVE, AuditTargetType.KB_ARTICLE,
-                        Map.of("parentId", new AuditChange("f1", "f2")));
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetType, AuditEntry::getTargetName,
+                        AuditEntry::getChanges)
+                .containsExactly(tuple(KB_ITEM_MOVE, AuditTargetType.KB_ARTICLE, "VPN setup",
+                        Map.of("parentId", new AuditChange("f1", "f2"))));
     }
 
     @Test
@@ -365,13 +444,13 @@ class ApiAuditTest {
         apiAudit.recordKbStatusAndMove(saved, KnowledgeBaseArticleStatus.PUBLISHED, "f1");
 
         // verifications
-        verifyNoInteractions(auditRecorder);
+        verify(auditRecorder).recordAllWithoutLoadingTargets(List.of());
     }
 
     @Test
     void moveKbItem_toTheRoot_auditedWithNoParent() {
         // execution
-        apiAudit.moveKbItem("item-1", kbFolder("item-1", "Docs"), null, () -> null);
+        apiAudit.moveKbItem(kbFolder("item-1", "Docs"), null, () -> null);
 
         // verifications
         verify(auditedMethodRunner).run(eq(KB_ITEM_MOVE), eq(AuditTargetType.KB_FOLDER), eq("item-1"),
@@ -382,13 +461,16 @@ class ApiAuditTest {
     void addKbItemTag_unknownTag_refusalAuditedWithTheTagIdOnly() {
         // setup
         KnowledgeBaseItem article = KnowledgeBaseItem.builder().id("article-1").type(KnowledgeBaseItemType.ARTICLE).build();
+        Map<String, Object> details = new HashMap<>();
+        details.put("tagIds", List.of("tag-unknown"));
+        details.put("tagKeys", null);
 
         // execution
         apiAudit.addKbItemTag("article-1", article, "tag-unknown", null, () -> true);
 
         // verifications
         verify(auditedMethodRunner).runWhenChanged(eq(KB_ITEM_TAG_ADD), eq(AuditTargetType.KB_ARTICLE), eq("article-1"),
-                eq(Map.of("tagIds", List.of("tag-unknown"))), any());
+                eq(details), any());
     }
 
     @Test
@@ -420,11 +502,11 @@ class ApiAuditTest {
     @Test
     void recordScriptTagChanges_tagsChanged_recordsAnAddPerNewTagAndARemovePerDroppedTag() {
         // setup
-        Map<List<String>, List<Tag>> stored = Map.of(List.of("t3", "t1"),
+        when(tagRepository.findAllById(List.of("t3", "t1"))).thenReturn(
                 List.of(Tag.builder().id("t3").key("region").build(), Tag.builder().id("t1").key("env").build()));
 
         // execution
-        apiAudit.recordScriptTagChanges("script-1", Set.of("t1", "t2"), Set.of("t2", "t3"), stored::get);
+        apiAudit.recordScriptTagChanges("script-1", Set.of("t1", "t2"), Set.of("t2", "t3"));
 
         // verifications
         assertThat(recordedEntries())
@@ -437,20 +519,20 @@ class ApiAuditTest {
     @Test
     void recordScriptTagChanges_sameTags_recordsNothing() {
         // execution
-        apiAudit.recordScriptTagChanges("script-1", Set.of("t1", "t2"), Set.of("t1", "t2"), _ -> List.of());
+        apiAudit.recordScriptTagChanges("script-1", Set.of("t1", "t2"), Set.of("t1", "t2"));
 
         // verifications
-        verifyNoInteractions(auditRecorder);
+        verifyNoInteractions(tagRepository, auditRecorder);
     }
 
     @Test
     void recordScriptTagChanges_tagRecordNotFound_recordsTheEventWithoutTagKeys() {
         // execution
-        apiAudit.recordScriptTagChanges("script-1", Set.of(), Set.of("t1"), _ -> List.of());
+        apiAudit.recordScriptTagChanges("script-1", Set.of(), Set.of("t1"));
 
         // verifications
         assertThat(recordedEntries())
-                .extracting(AuditEntry::getAction, AuditEntry::getDetails)
+                .extracting(AuditEntry::getAction, AuditEntry::plainDetails)
                 .containsExactly(tuple(SCRIPT_TAG_ADD, Map.of("tagIds", List.of("t1"))));
     }
 
@@ -501,6 +583,27 @@ class ApiAuditTest {
 
         // verifications
         assertThat(runCall().targetNameOf().apply(null)).isEqualTo("title-7");
+    }
+
+    @Test
+    void submitBundle_refusedAfterThePackagesWereChosen_namesTheProgramNotTheAskedSoftware() {
+        // setup
+        auditRunsTheWork();
+        SoftwarePackageInput bySoftware = new SoftwarePackageInput();
+        bySoftware.setSoftwareId("title-7");
+        SubmitSoftwareBundleInput input = bundleInput(SoftwareAction.UPDATE);
+        input.setPackages(List.of(bySoftware));
+        SoftwareBundlePackage chrome = SoftwareBundlePackage.builder()
+                .packageManager(PackageManagerType.WINGET).packageName("Google.Chrome").build();
+
+        // execution
+        apiAudit.submitBundle(input, List.of("m1"), submitted -> {
+            submitted.packagesChosen(List.of(chrome));
+            return null;
+        });
+
+        // verifications
+        assertThat(runCall().targetNameOf().apply(null)).isEqualTo("Google.Chrome");
     }
 
     @Test
@@ -568,7 +671,10 @@ class ApiAuditTest {
                 .containsEntry("softwareAction", SoftwareAction.INSTALL)
                 .containsEntry("packages", List.of("slack"))
                 .containsEntry("startAt", NIGHTLY_START)
-                .containsEntry("repeat", 86_400L);
+                .containsEntry("repeat", 86_400L)
+                .containsEntry("offlineBehavior", RETRY_ON_RECONNECT)
+                .containsEntry("reconnectWindowSeconds", 7_200L)
+                .containsEntry("timeReference", DEVICE_LOCAL);
     }
 
     @Test
@@ -580,7 +686,8 @@ class ApiAuditTest {
         apiAudit.submitBundle(nightlySlackSchedule(), List.of("m1"), _ -> response);
 
         // verifications
-        assertThat(runCall().detailsOf().apply(response)).doesNotContainKeys("startAt", "repeat");
+        assertThat(runCall().detailsOf().apply(response)).doesNotContainKeys(
+                "startAt", "repeat", "offlineBehavior", "reconnectWindowSeconds", "timeReference");
     }
 
     @Test
@@ -627,12 +734,34 @@ class ApiAuditTest {
     }
 
     @Test
-    void adoptSoftware_orderReachesOneOfTwoDevices_eventHasTheReachedDevice() {
+    void adoptSoftware_orderReachesOneOfTwoDevices_eventHasOnlyTheReachedDevice() {
+        // setup
+        auditRunsTheWork();
+        List<String> reached = List.of("mac-2");
+
+        // execution
+        apiAudit.adoptSoftware("42", List.of("mac-1", "mac-2"), adoption -> {
+            adoption.sent(reached, "exec-1");
+            return reached;
+        });
+
+        // verifications
+        AuditCall call = runCall();
+        assertThat(call.deviceIdOf().apply(reached)).isEqualTo("mac-2");
+        assertThat(call.detailsOf().apply(reached))
+                .containsEntry("machineIds", null)
+                .containsEntry("executionIds", List.of("exec-1"));
+    }
+
+    @Test
+    void adoptSoftware_refusedOnTwoDevices_eventListsBothAskedDevices() {
         // execution
         apiAudit.adoptSoftware("42", List.of("mac-1", "mac-2"), _ -> null);
 
         // verifications
-        assertThat(runCall().deviceIdOf().apply(List.of("mac-2"))).isEqualTo("mac-2");
+        AuditCall call = runCall();
+        assertThat(call.deviceIdOf().apply(null)).isNull();
+        assertThat(call.detailsOf().apply(null)).containsEntry("machineIds", List.of("mac-1", "mac-2"));
     }
 
     @Test
@@ -662,34 +791,19 @@ class ApiAuditTest {
     }
 
     @Test
-    void adoptSoftware_orderReachesOneOfTwoDevices_storesNoDeviceList() {
-        // setup
-        auditRunsTheWork();
-        List<String> reached = List.of("mac-2");
-
-        // execution
-        apiAudit.adoptSoftware("42", List.of("mac-1", "mac-2"), adoption -> {
-            adoption.sent(reached, "exec-1");
-            return reached;
-        });
-
-        // verifications
-        assertThat(runCall().detailsOf().apply(reached)).containsEntry("machineIds", null);
-    }
-
-    @Test
-    void recordTicketsMovedToStatus_intoAnotherCustomStatus_storesOnlyTheStatusIdChange() {
+    void recordTicketsMovedToStatus_intoAnotherCustomStatus_storesBothNamesAndOnlyTheStatusIdChange() {
         // setup
         Ticket printer = Ticket.builder().id("t-1").title("Printer offline").statusId("st-hold")
                 .statusKind(TicketStatusKind.CUSTOM).build();
 
         // execution
-        apiAudit.recordTicketsMovedToStatus(List.of(printer), ticketStatus("st-wait", TicketStatusKind.CUSTOM));
+        apiAudit.recordTicketsMovedToStatus(List.of(printer), ticketStatus("st-hold", TicketStatusKind.CUSTOM),
+                ticketStatus("st-wait", TicketStatusKind.CUSTOM));
 
         // verifications
         verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
         assertThat(entriesCaptor.getValue()).singleElement()
-                .returns(Map.of("toStatus", "name of st-wait"), AuditEntry::getDetails)
+                .returns(Map.of("fromStatus", "name of st-hold", "toStatus", "name of st-wait"), AuditEntry::getDetails)
                 .returns(Map.of("statusId", new AuditChange("st-hold", "st-wait")), AuditEntry::getChanges);
     }
 
@@ -721,34 +835,36 @@ class ApiAuditTest {
                 .statusKind(TicketStatusKind.CUSTOM).build();
 
         // execution
-        apiAudit.recordTicketsMovedToStatus(List.of(printer), ticketStatus("st-tech", TicketStatusKind.TECH_REQUIRED));
+        apiAudit.recordTicketsMovedToStatus(List.of(printer), ticketStatus("st-hold", TicketStatusKind.CUSTOM),
+                ticketStatus("st-tech", TicketStatusKind.TECH_REQUIRED));
 
         // verifications
         verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
         assertThat(entriesCaptor.getValue()).singleElement()
                 .returns(Map.of("statusId", new AuditChange("st-hold", "st-tech"),
-                        "statusKind", new AuditChange("CUSTOM", "TECH_REQUIRED")), AuditEntry::getChanges);
+                        "statusKind", new AuditChange(TicketStatusKind.CUSTOM, TicketStatusKind.TECH_REQUIRED)),
+                        AuditEntry::getChanges);
     }
 
     @Test
-    void updateTicketNote_newContent_storesTheEvent() {
+    void updateTicketNote_changed_storesTheEvent() {
         // setup
         TicketNote note = ticketNote();
 
         // execution
-        apiAudit.updateTicketNote(note, "Customer called, waiting for logs", () -> note);
+        apiAudit.updateTicketNote(note, false, () -> note);
 
         // verifications
         assertThat(runCall().storeIf().test(note)).isTrue();
     }
 
     @Test
-    void updateTicketNote_sameContent_storesNoEvent() {
+    void updateTicketNote_unchanged_storesNoEvent() {
         // setup
         TicketNote note = ticketNote();
 
         // execution
-        apiAudit.updateTicketNote(note, "Call the customer back", () -> note);
+        apiAudit.updateTicketNote(note, true, () -> note);
 
         // verifications
         assertThat(runCall().storeIf().test(note)).isFalse();
@@ -757,18 +873,25 @@ class ApiAuditTest {
     @Test
     void recordTicketAssigneeChange_anotherAssignee_recordsTheAssignmentWithTheChange() {
         // setup
-        Ticket saved = Ticket.builder().id("t-1").assignedTo("u-new").assignedName("Name u-new").build();
+        Ticket saved = Ticket.builder().id("t-1").title("Printer offline").organizationId("org-1").deviceId("machine-1")
+                .assignedTo("u-new").assignedName("Name u-new").build();
 
         // execution
-        apiAudit.recordTicketAssigneeChange("t-1", "u-new", "u-old", "Name u-old", saved);
+        apiAudit.recordTicketAssigneeChange(saved, "u-old", "Name u-old");
 
         // verifications
-        verify(auditRecorder).record(entryCaptor.capture());
-        assertThat(entryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getDetails, AuditEntry::getChanges)
-                .containsExactly(TICKET_ASSIGN, "t-1", Map.of("assigneeId", "u-new"),
-                        Map.of("assignedTo", new AuditChange("u-old", "u-new"),
-                                "assignedName", new AuditChange("Name u-old", "Name u-new")));
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        Map<String, AuditChange> changes = Map.of(
+                "assignedTo", new AuditChange("u-old", "u-new"),
+                "assignedName", new AuditChange("Name u-old", "Name u-new"));
+        assertThat(entriesCaptor.getValue()).singleElement()
+                .returns(TICKET_ASSIGN, AuditEntry::getAction)
+                .returns("t-1", AuditEntry::getTargetId)
+                .returns("Printer offline", AuditEntry::getTargetName)
+                .returns("org-1", AuditEntry::getOrganizationId)
+                .returns("machine-1", AuditEntry::getDeviceId)
+                .returns(Map.of("assigneeId", "u-new"), AuditEntry::getDetails)
+                .returns(changes, AuditEntry::getChanges);
     }
 
     @Test
@@ -777,10 +900,27 @@ class ApiAuditTest {
         Ticket saved = Ticket.builder().id("t-1").assignedTo("u-1").assignedName("Name u-1").build();
 
         // execution
-        apiAudit.recordTicketAssigneeChange("t-1", "u-1", "u-1", "Name u-1", saved);
+        apiAudit.recordTicketAssigneeChange(saved, "u-1", "Name u-1");
 
         // verifications
         verifyNoInteractions(auditRecorder);
+    }
+
+    @Test
+    void recordTicketTagChanges_oneAddedAndOneRemoved_recordsBothInOneBatch() {
+        // setup
+        when(tagRepository.findAllById(List.of("t3", "t1"))).thenReturn(
+                List.of(Tag.builder().id("t3").key("vip").build(), Tag.builder().id("t1").key("urgent").build()));
+
+        // execution
+        apiAudit.recordTicketTagChanges("t-1", List.of("t3"), List.of("t1"));
+
+        // verifications
+        assertThat(recordedEntries())
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getDetails)
+                .containsExactly(
+                        tuple(TICKET_TAG_ADD, "t-1", Map.of("tagIds", List.of("t3"), "tagKeys", List.of("vip"))),
+                        tuple(TICKET_TAG_REMOVE, "t-1", Map.of("tagIds", List.of("t1"), "tagKeys", List.of("urgent"))));
     }
 
     @Test
@@ -929,6 +1069,16 @@ class ApiAuditTest {
                 .containsEntry("addedNames", List.of("LAPTOP-7F3A", "SRV-DB"));
     }
 
+    private static ItemAssignment articleLinkTo(AssignmentTargetType targetType, String targetId, String targetName) {
+        return ItemAssignment.builder()
+                .itemId("a1")
+                .itemType(AssignmentItemType.KNOWLEDGE_ARTICLE)
+                .targetType(targetType)
+                .targetId(targetId)
+                .displayName(targetName)
+                .build();
+    }
+
     private void refuseToolCall(RuntimeException refusal) {
         apiAudit.admitToolCall("fleetmdm-server", "DELETE", "/api/v1/fleet/hosts/42", () -> {
             throw refusal;
@@ -989,6 +1139,9 @@ class ApiAuditTest {
         schedule.setName("Nightly Slack");
         schedule.setStartAt(NIGHTLY_START);
         schedule.setRepeat(86_400L);
+        schedule.setOfflineBehavior(RETRY_ON_RECONNECT);
+        schedule.setReconnectWindowSeconds(7_200L);
+        schedule.setTimeReference(DEVICE_LOCAL);
         SubmitSoftwareBundleInput input = bundleInput(SoftwareAction.INSTALL);
         input.setSchedule(schedule);
         return input;
@@ -1005,6 +1158,7 @@ class ApiAuditTest {
         return KnowledgeBaseItem.builder()
                 .id("a1")
                 .type(KnowledgeBaseItemType.ARTICLE)
+                .name("VPN setup")
                 .parentId(parentId)
                 .status(status)
                 .build();

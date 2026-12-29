@@ -47,7 +47,7 @@ public class SoftwareInstallUpdatedDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_INSTALL, compare = false, storeIf = "!#result.isEmpty()",
-            targetName = PACKAGE_NAMES, deviceId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            targetName = PACKAGE_NAMES, deviceId = "singleDevice(#input.machineIds)",
             details = {
                     @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
                     @AuditDetail(key = EXECUTION_IDS, value = "#result.![executionId]")})
@@ -57,7 +57,7 @@ public class SoftwareInstallUpdatedDataFetcher {
 
     @DgsMutation
     @Audited(action = SOFTWARE_UPDATE, compare = false, storeIf = "!#result.isEmpty()",
-            targetName = PACKAGE_NAMES, deviceId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            targetName = PACKAGE_NAMES, deviceId = "singleDevice(#input.machineIds)",
             details = {
                     @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
                     @AuditDetail(key = EXECUTION_IDS, value = "#result.![executionId]")})

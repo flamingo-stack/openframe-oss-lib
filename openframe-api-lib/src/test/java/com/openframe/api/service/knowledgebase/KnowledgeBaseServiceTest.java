@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -74,8 +75,9 @@ class KnowledgeBaseServiceTest {
     @Test
     void publishArticle_archivedArticle_publishedUnderUnarchive() {
         // setup
-        givenSavableItem(article(ITEM_ID, "VPN setup", KnowledgeBaseArticleStatus.ARCHIVED));
-        givenStatusChangeRunsFrom(KnowledgeBaseArticleStatus.ARCHIVED);
+        KnowledgeBaseItem archived = article(ITEM_ID, "VPN setup", KnowledgeBaseArticleStatus.ARCHIVED);
+        givenSavableItem(archived);
+        givenPublishRunsFor(archived);
 
         // execution
         KnowledgeBaseItem published = service.publishArticle(ITEM_ID);
@@ -87,8 +89,9 @@ class KnowledgeBaseServiceTest {
     @Test
     void publishArticle_folder_refusedInsideTheAuditedWork() {
         // setup
-        when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder(ITEM_ID, "Docs")));
-        givenStatusChangeRunsFrom(null);
+        KnowledgeBaseItem folder = folder(ITEM_ID, "Docs");
+        when(repository.findById(ITEM_ID)).thenReturn(Optional.of(folder));
+        givenPublishRunsFor(folder);
 
         // execution
         assertThatThrownBy(() -> service.publishArticle(ITEM_ID))
@@ -119,8 +122,24 @@ class KnowledgeBaseServiceTest {
 
         // verifications
         verify(apiAudit).recordKbFolderDeleted(folder("folder-3", "Guides"));
-        verify(apiAudit).archiveKbArticles(batch.capture(), eq("folder-3"), any());
+        verify(apiAudit).archiveKbArticles(batch.capture(), any());
         assertThat(batch.getValue()).extracting(KnowledgeBaseItem::getId).containsExactly("article-1");
+    }
+
+    @Test
+    void deleteFolder_moveChildrenIntoAnotherFolder_recordsTheirMoveOutOfTheDeletedFolder() {
+        // setup
+        givenFolderWithChildren(article("article-1", "VPN setup", KnowledgeBaseArticleStatus.DRAFT));
+        when(repository.findById(TARGET_FOLDER_ID)).thenReturn(Optional.of(folder(TARGET_FOLDER_ID, "Guides")));
+
+        // execution
+        service.deleteFolder(FOLDER_ID, FolderChildrenAction.MOVE, TARGET_FOLDER_ID);
+
+        // verifications
+        verify(apiAudit).recordKbChildrenMoved(batch.capture(), eq(FOLDER_ID));
+        assertThat(batch.getValue())
+                .extracting(KnowledgeBaseItem::getId, KnowledgeBaseItem::getParentId)
+                .containsExactly(tuple("article-1", TARGET_FOLDER_ID));
     }
 
     private void givenSavableItem(KnowledgeBaseItem item) {
@@ -128,9 +147,9 @@ class KnowledgeBaseServiceTest {
         when(repository.save(item)).thenReturn(item);
     }
 
-    private void givenStatusChangeRunsFrom(KnowledgeBaseArticleStatus before) {
-        when(apiAudit.changeKbArticleStatus(eq(ITEM_ID), eq(before), eq(KnowledgeBaseArticleStatus.PUBLISHED), any()))
-                .thenAnswer(invocation -> invocation.<Supplier<KnowledgeBaseItem>>getArgument(3).get());
+    private void givenPublishRunsFor(KnowledgeBaseItem item) {
+        when(apiAudit.changeKbArticleStatus(eq(item), eq(KnowledgeBaseArticleStatus.PUBLISHED), any()))
+                .thenAnswer(invocation -> invocation.<Supplier<KnowledgeBaseItem>>getArgument(2).get());
     }
 
     private void givenFolderWithChildren(KnowledgeBaseItem... children) {

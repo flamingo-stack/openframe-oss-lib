@@ -47,6 +47,8 @@ import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TIME_ENTRY_UPDATE;
 import static com.openframe.data.document.audit.AuditDetailKey.DURATION_SECONDS;
+import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.SENT_EMPTY;
 import static com.openframe.data.document.audit.AuditDetailKey.STARTED_AT;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.USER_ID;
@@ -212,6 +214,9 @@ public class TimeEntryService {
                     @AuditDetail(key = USER_ID, value = "#cmd.userId", onlyWhenNoResult = true),
                     @AuditDetail(key = TICKET_IDS, value = "#cmd.ticketId?.isBlank() == false ? {#cmd.ticketId} : null",
                             onlyWhenNoResult = true),
+                    @AuditDetail(key = SENT_EMPTY,
+                            value = "#cmd.ticketId?.isBlank() == true ? {'ticketIds'} : null", onlyWhenNoResult = true),
+                    @AuditDetail(key = ORGANIZATION_ID, value = "#cmd.organizationId", onlyWhenNoResult = true),
                     @AuditDetail(key = DURATION_SECONDS, value = "#cmd.durationSeconds", onlyWhenNoResult = true),
                     @AuditDetail(key = STARTED_AT, value = "#cmd.startedAt", onlyWhenNoResult = true)})
     public TimeEntry updateTimeEntry(String actingUserId, UpdateTimeEntryCommand cmd) {

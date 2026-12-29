@@ -6,7 +6,6 @@ import com.openframe.api.dto.NotificationTypeSettingInput;
 import com.openframe.api.dto.audit.LogDetails;
 import com.openframe.api.dto.invitation.InvitationResponse;
 import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditContext;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.audit.targets.ToolCredentialParts;
@@ -18,7 +17,6 @@ import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.document.tool.ToolCredentials;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
-import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -77,7 +75,9 @@ public class ApiServiceAudit {
 
     public LogDetails viewLogDetails(String toolEventId, String toolType, String eventType, String ingestDay,
                                      Supplier<LogDetails> find) {
-        Map<String, Object> details = Map.of(TOOL_TYPE.getKey(), toolType, EVENT_TYPE.getKey(), eventType,
+        Map<String, Object> details = Map.of(
+                TOOL_TYPE.getKey(), toolType,
+                EVENT_TYPE.getKey(), eventType,
                 INGEST_DAY.getKey(), ingestDay);
         AuditCall auditCall = AuditCall.of(LOG_EVENT_VIEW, toolEventId, details)
                 .withOrganizationIdOf(result -> result instanceof LogDetails found ? found.getOrganizationId() : null)
@@ -91,8 +91,10 @@ public class ApiServiceAudit {
     }
 
     public void createOAuthClient(OAuthClient client, Supplier<OAuthClient> save) {
-        Map<String, Object> details = Map.of(CLIENT_ID.getKey(), client.getClientId(),
-                GRANT_TYPES.getKey(), List.of(client.getGrantTypes()), SCOPES.getKey(), List.of(client.getScopes()));
+        Map<String, Object> details = Map.of(
+                CLIENT_ID.getKey(), client.getClientId(),
+                GRANT_TYPES.getKey(), List.of(client.getGrantTypes()),
+                SCOPES.getKey(), List.of(client.getScopes()));
         AuditCall auditCall = AuditCall.of(PLATFORM_OAUTH_CLIENT_REGISTER, null, details)
                 .withCompare(false)
                 .withTargetIdInResult(true)
@@ -261,9 +263,7 @@ public class ApiServiceAudit {
                 .withStoreIf(Boolean.TRUE::equals)
                 .withDetailsOf(deleted -> Boolean.TRUE.equals(deleted)
                         ? Map.of(STATUS.getKey(), SELF_DELETED.name()) : Map.of());
-        AuditActor actorWithoutNameAndEmail = auditRecorder.context().actor().withName(null).withEmail(null);
-        AuditContext context = auditRecorder.context(actorWithoutNameAndEmail);
-        auditRecorder.runInContext(context, () -> auditedMethodRunner.run(auditCall, delete::getAsBoolean));
+        auditedMethodRunner.run(auditCall, delete::getAsBoolean);
     }
 
     public void recordOwnerDemoted(String requesterId, List<String> rolesBefore, List<String> rolesAfter) {

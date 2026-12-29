@@ -58,7 +58,7 @@ class ScriptServiceAuditTest {
 
         assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "creationSource", AI_ASSISTANT, "shell", BASH, "privilegeLevel", ELEVATED_USER,
-                "supportedPlatforms", List.of(MAC_OS), "defaultTimeoutSeconds", 300));
+                "supportedPlatforms", List.of(MAC_OS), "defaultTimeoutSeconds", 300, "tagIds", List.of("tag-1")));
     }
 
     @Test
@@ -67,7 +67,7 @@ class ScriptServiceAuditTest {
 
         assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "name", "Clear Temp Files", "shell", BASH, "privilegeLevel", ELEVATED_USER,
-                "supportedPlatforms", List.of(MAC_OS), "defaultTimeoutSeconds", 900));
+                "supportedPlatforms", List.of(MAC_OS), "defaultTimeoutSeconds", 900, "tagIds", List.of("tag-1")));
     }
 
     private ScriptService audited() {
@@ -88,6 +88,7 @@ class ScriptServiceAuditTest {
         input.setPrivilegeLevel(ELEVATED_USER);
         input.setSupportedPlatforms(List.of(MAC_OS));
         input.setDefaultTimeoutSeconds(300);
+        input.setTagIds(List.of("tag-1"));
         return input;
     }
 
@@ -99,6 +100,7 @@ class ScriptServiceAuditTest {
         input.setPrivilegeLevel(ELEVATED_USER);
         input.setSupportedPlatforms(List.of(MAC_OS));
         input.setDefaultTimeoutSeconds(900);
+        input.setTagIds(List.of("tag-1"));
         return input;
     }
 }

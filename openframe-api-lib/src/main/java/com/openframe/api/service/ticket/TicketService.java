@@ -31,7 +31,6 @@ import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
-import com.openframe.data.document.ticket.RequesterPerson;
 import com.openframe.data.document.ticket.AdminTicketOwner;
 import com.openframe.data.document.ticket.ClientTicketOwner;
 import com.openframe.data.document.ticket.Ticket;
@@ -86,6 +85,7 @@ import static com.openframe.data.document.audit.AuditDetailKey.INSIGHT_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.ORGANIZATION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.REQUESTER_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.SENT_EMPTY;
 import static com.openframe.data.document.audit.AuditDetailKey.STATUS_ID;
 import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
@@ -407,7 +407,10 @@ public class TicketService {
                     @AuditDetail(key = DEVICE_ID, value = "#input.deviceId", onlyWhenNoResult = true),
                     @AuditDetail(key = ORGANIZATION_ID, value = "#input.organizationId", onlyWhenNoResult = true),
                     @AuditDetail(key = ASSIGNEE_ID, value = "#input.assigneeId", onlyWhenNoResult = true),
-                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true)})
+                    @AuditDetail(key = REQUESTER_ID, value = "#input.requesterId", onlyWhenNoResult = true),
+                    @AuditDetail(key = TAG_IDS, value = "#input.tagIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = SENT_EMPTY,
+                            value = "#input.tagIds?.isEmpty() == true ? {'tagIds'} : null", onlyWhenNoResult = true)})
     public Ticket updateTicket(AuthPrincipal principal, @NotBlank String ticketId, UpdateTicketInput input) {
         validateAdminAccess(principal);
         log.info("Updating ticket {} by user: {}", ticketId, principal.getDisplayName());
@@ -421,7 +424,7 @@ public class TicketService {
             ticket.setDescription(input.getDescription());
         }
         String organizationIdBefore = ticket.getOrganizationId();
-        String requesterIdBefore = requesterIdOf(ticket);
+        String requesterIdBefore = ticket.requesterProfileId();
         if (input.getDeviceId() != null || input.getOrganizationId() != null) {
             populateDeviceAndOrganization(ticket, input.getDeviceId(), input.getOrganizationId());
         }
@@ -433,10 +436,8 @@ public class TicketService {
         }
 
         Ticket savedTicket = ticketRepository.save(ticket);
-        apiAudit.recordTicketAssigneeChange(ticketId, input.getAssigneeId(), assigneeBefore, assigneeNameBefore,
-                savedTicket);
-
-        apiAudit.recordTicketRequesterChange(savedTicket.getId(), requesterIdBefore, requesterIdOf(savedTicket));
+        apiAudit.recordTicketAssigneeChange(savedTicket, assigneeBefore, assigneeNameBefore);
+        apiAudit.recordTicketRequesterChange(savedTicket, requesterIdBefore);
 
         ticketTagService.syncTagAssignments(savedTicket.getId(), input.getTagIds());
 
@@ -759,11 +760,6 @@ public class TicketService {
         if (isAgent(principal) && filter != null && !isEmpty(filter.getRequesterIds())) {
             throw TicketRequesterRefusedException.forbidden();
         }
-    }
-
-    private static String requesterIdOf(Ticket ticket) {
-        RequesterPerson requester = ticket.getRequesterPerson();
-        return requester == null ? null : requester.getProfileId();
     }
 
     private void populateDeviceAndOrganization(Ticket ticket, String deviceId, String organizationId) {

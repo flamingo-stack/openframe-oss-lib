@@ -29,8 +29,9 @@ import static org.mockito.Mockito.verify;
 class TimeEntryServiceAuditTest {
 
     private static final Instant STARTED_AT = Instant.parse("2026-11-20T09:00:00Z");
-    private static final Map<String, Object> OWNER_TICKET_DURATION_AND_START = Map.of("userId", "employee-1",
-            "ticketIds", List.of("ticket-1"), "durationSeconds", 7200L, "startedAt", STARTED_AT);
+    private static final Map<String, Object> ASKED_VALUES = Map.of("userId", "employee-1",
+            "ticketIds", List.of("ticket-1"), "organizationId", "org-1", "durationSeconds", 7200L,
+            "startedAt", STARTED_AT);
     private static final TimeEntry SAVED_ENTRY = TimeEntry.builder().id("entry-1").build();
     private static final String EDITOR_ID = "admin-1";
 
@@ -57,28 +58,45 @@ class TimeEntryServiceAuditTest {
     }
 
     @Test
-    void updateTimeEntry_refused_keepsTheAskedOwnerTicketDurationAndStart() {
+    void updateTimeEntry_refused_keepsTheAskedOwnerTicketCustomerDurationAndStart() {
         // execution
-        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand("ticket-1"));
+        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand("ticket-1", "org-1"));
 
         // verifications
         assertThat(capturedCall().detailsOf().apply(null))
-                .containsExactlyInAnyOrderEntriesOf(OWNER_TICKET_DURATION_AND_START);
+                .containsAllEntriesOf(ASKED_VALUES)
+                .containsEntry("sentEmpty", null)
+                .hasSize(6);
     }
 
     @Test
-    void updateTimeEntry_refusedTicketRemoval_keepsNoTicketIds() {
+    void updateTimeEntry_refusedTicketAndCustomerRemoval_saysThatBothWereSentEmpty() {
         // execution
-        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand(""));
+        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand("", ""));
 
         // verifications
-        assertThat(capturedCall().detailsOf().apply(null)).extractingByKey("ticketIds").isNull();
+        assertThat(capturedCall().detailsOf().apply(null))
+                .containsEntry("ticketIds", null)
+                .containsEntry("sentEmpty", List.of("ticketIds"))
+                .containsEntry("organizationId", "");
+    }
+
+    @Test
+    void updateTimeEntry_refusedWithoutATicketOrCustomer_saysNothingAboutThem() {
+        // execution
+        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand(null, null));
+
+        // verifications
+        assertThat(capturedCall().detailsOf().apply(null))
+                .containsEntry("ticketIds", null)
+                .containsEntry("sentEmpty", null)
+                .containsEntry("organizationId", null);
     }
 
     @Test
     void updateTimeEntry_saved_storesNoDetails() {
         // execution
-        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand("ticket-1"));
+        audited().updateTimeEntry(EDITOR_ID, updateTimeEntryCommand("ticket-1", "org-1"));
 
         // verifications
         assertThat(capturedCall().detailsOf().apply(SAVED_ENTRY)).isEmpty();
@@ -109,8 +127,8 @@ class TimeEntryServiceAuditTest {
                 .startedAt(STARTED_AT).durationSeconds(7200).build();
     }
 
-    private static UpdateTimeEntryCommand updateTimeEntryCommand(String ticketId) {
+    private static UpdateTimeEntryCommand updateTimeEntryCommand(String ticketId, String organizationId) {
         return UpdateTimeEntryCommand.builder().id("entry-1").userId("employee-1").ticketId(ticketId)
-                .startedAt(STARTED_AT).durationSeconds(7200L).build();
+                .organizationId(organizationId).startedAt(STARTED_AT).durationSeconds(7200L).build();
     }
 }

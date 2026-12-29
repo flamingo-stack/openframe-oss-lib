@@ -689,7 +689,7 @@ class AgentAuditTest {
 
     @ParameterizedTest
     @MethodSource("osUpdateAnswers")
-    void recordOsUpdateAnswer_deviceAnswersForOneUpdate_storedOncePerCommandDeviceAndUpdate(
+    void recordOsUpdateAnswer_deviceAnswersForOneUpdate_storedOncePerCommandAndUpdate(
             TriConsumer<AgentAudit, OsUpdateInstallRequestDevice, String> answer, AuditOutcome outcome, String reason) {
         // setup
         contextOf(DEVICE);
@@ -698,7 +698,7 @@ class AgentAuditTest {
         answer.accept(audit, osUpdateCommand(), "update-1");
 
         // verifications
-        verify(auditRecorder).recordOnce(entryCaptor.capture(), eq("request-1:mach-7:update-1"),
+        verify(auditRecorder).recordOnce(entryCaptor.capture(), eq("request-1:update-1"),
                 eq(childContextOf(DEVICE)), eq(AuditConstants.ONCE_WINDOW));
         assertThat(entryCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason,

@@ -97,6 +97,35 @@ class SoftwareScheduleServiceAuditTest {
         assertThat(capturedCall().storeIf().test(List.of())).isFalse();
     }
 
+    @Test
+    void addDevices_onlyOneWasNew_thatDeviceIsTheDeviceOfTheEvent() {
+        audited().addDevices(SCHEDULE_ID, ASKED, ACTOR);
+
+        assertThat(capturedCall().deviceIdOf().apply(new ScheduleDeviceChange(List.of("m2"), List.of(), false)))
+                .isEqualTo("m2");
+    }
+
+    @Test
+    void addDevices_oneDeviceRefused_isTheDeviceOfTheEvent() {
+        audited().addDevices(SCHEDULE_ID, List.of("m1"), ACTOR);
+
+        assertThat(capturedCall().deviceIdOf().apply(null)).isEqualTo("m1");
+    }
+
+    @Test
+    void removeDevices_onlyOneWasAssigned_thatDeviceIsTheDeviceOfTheEvent() {
+        audited().removeDevices(SCHEDULE_ID, ASKED, ACTOR);
+
+        assertThat(capturedCall().deviceIdOf().apply(List.of("m2"))).isEqualTo("m2");
+    }
+
+    @Test
+    void removeDevices_oneDeviceRefused_isTheDeviceOfTheEvent() {
+        audited().removeDevices(SCHEDULE_ID, List.of("m1"), ACTOR);
+
+        assertThat(capturedCall().deviceIdOf().apply(null)).isEqualTo("m1");
+    }
+
     private SoftwareScheduleService audited() {
         AspectJProxyFactory proxyFactory = new AspectJProxyFactory(service);
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));

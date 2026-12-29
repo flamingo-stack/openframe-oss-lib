@@ -4,6 +4,7 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.installer.InstallCode;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.timetracking.TimeEntry;
@@ -173,6 +174,18 @@ class OssAuditTargetsTest {
 
         // verifications
         assertThat(target.nameOf(run)).isEqualTo("execution-1");
+    }
+
+    @Test
+    void targets_osUpdateSettings_readByTheTenantTheyBelongTo() {
+        // setup
+
+        // execution
+        AuditTarget<?> target = targetOf(OsUpdateSettings.class);
+
+        // verifications
+        assertThat(target.type()).isEqualTo(AuditTargetType.OS_UPDATE_SETTINGS);
+        assertThat(target.idField()).isEqualTo("tenantId");
     }
 
     private AuditTarget<?> targetOf(Class<?> documentType) {

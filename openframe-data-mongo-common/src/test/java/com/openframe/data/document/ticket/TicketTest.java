@@ -29,4 +29,26 @@ class TicketTest {
         // verifications
         assertThat(ticket.getType()).isEqualTo(TicketType.SUPPORT_REQUEST);
     }
+
+    @Test
+    void requesterProfileId_ticketWithARequester_isTheirProfile() {
+        // setup
+        RequesterPerson requester = RequesterPerson.of("profile-1", RequesterSource.EMAIL_SENDER);
+        Ticket ticket = Ticket.builder().requesterPerson(requester).build();
+
+        // execution
+        String profileId = ticket.requesterProfileId();
+
+        // verifications
+        assertThat(profileId).isEqualTo("profile-1");
+    }
+
+    @Test
+    void requesterProfileId_ticketWithoutARequester_isNull() {
+        // execution
+        String profileId = new Ticket().requesterProfileId();
+
+        // verifications
+        assertThat(profileId).isNull();
+    }
 }

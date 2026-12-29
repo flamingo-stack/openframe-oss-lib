@@ -50,6 +50,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.openframe.data.document.rmm.schedule.ScheduleOfflineBehavior.RETRY_ON_RECONNECT;
+import static com.openframe.data.document.rmm.schedule.ScheduleTimeReference.DEVICE_LOCAL;
 import static com.openframe.data.document.rmm.software.PackageUpdateMode.WAIT;
 import static com.openframe.data.document.rmm.software.SoftwareAction.UPDATE;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
@@ -83,6 +85,8 @@ class SoftwareScheduleDataFetcherTest {
     private static final String NAME_TAKEN = "Software schedule with name 'Nightly browser updates' already exists";
     private static final Instant START_AT = Instant.parse("2026-11-23T09:30:00Z");
     private static final long DAILY = 86_400L;
+    private static final Map<String, Object> ASKED_TIMING = Map.of("timeReference", DEVICE_LOCAL,
+            "offlineBehavior", RETRY_ON_RECONNECT, "reconnectWindowSeconds", 7_200L);
     private static final List<String> GLOBAL_MACHINE_IDS = List.of("gid-machine-1");
     private static final List<String> RAW_MACHINE_IDS = List.of("machine-1");
 
@@ -181,10 +185,13 @@ class SoftwareScheduleDataFetcherTest {
         assertThatThrownBy(() -> fetcher.createSoftwareSchedule(input, TECHNICIAN))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage(NAME_TAKEN);
-        assertThat(recordedDetails(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "machineIds", RAW_MACHINE_IDS, "softwareAction", UPDATE, "packages", List.of("firefox", "software-7"),
-                "startAt", START_AT, "repeat", DAILY, "updateMode", WAIT, "deadlineSeconds", 3_600L,
-                "countdownSeconds", 300, "autoUpdate", true));
+        assertThat(recordedDetails(null))
+                .containsAllEntriesOf(Map.of(
+                        "machineIds", RAW_MACHINE_IDS, "softwareAction", UPDATE,
+                        "packages", List.of("firefox", "software-7"), "startAt", START_AT, "repeat", DAILY,
+                        "updateMode", WAIT, "deadlineSeconds", 3_600L, "countdownSeconds", 300, "autoUpdate", true))
+                .containsAllEntriesOf(ASKED_TIMING)
+                .hasSize(12);
     }
 
     @Test
@@ -216,10 +223,48 @@ class SoftwareScheduleDataFetcherTest {
         assertThatThrownBy(() -> fetcher.updateSoftwareSchedule(input, TECHNICIAN))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage(NAME_TAKEN);
-        assertThat(recordedDetails(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "name", NAME, "startAt", START_AT, "repeat", DAILY, "softwareAction", UPDATE,
-                "packages", List.of("firefox", "software-7"), "machineIds", RAW_MACHINE_IDS, "updateMode", WAIT,
-                "deadlineSeconds", 3_600L, "countdownSeconds", 300, "autoUpdate", true));
+        assertThat(recordedDetails(null))
+                .containsAllEntriesOf(Map.of(
+                        "name", NAME, "startAt", START_AT, "repeat", DAILY, "softwareAction", UPDATE,
+                        "packages", List.of("firefox", "software-7"), "machineIds", RAW_MACHINE_IDS,
+                        "updateMode", WAIT, "deadlineSeconds", 3_600L, "countdownSeconds", 300, "autoUpdate", true))
+                .containsAllEntriesOf(ASKED_TIMING)
+                .containsEntry("sentEmpty", null)
+                .hasSize(14);
+    }
+
+    @Test
+    void updateSoftwareSchedule_refusedWithAnEmptyDeviceList_saysThatItWasSentEmpty() {
+        // setup
+        when(relayIdCodec.decode("gid-schedule-1", SOFTWARE_SCHEDULE)).thenReturn("schedule-1");
+        when(relayIdCodec.decodeAll(List.of(), MACHINE)).thenReturn(List.of());
+        when(scheduleService.update(updateInput("schedule-1", List.of()), "user-1"))
+                .thenThrow(new ConflictException(NAME_TAKEN));
+        SoftwareScheduleDataFetcher fetcher = auditedFetcher();
+        UpdateSoftwareScheduleInput input = updateInput("gid-schedule-1", List.of());
+
+        // execution / verifications
+        assertThatThrownBy(() -> fetcher.updateSoftwareSchedule(input, TECHNICIAN))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage(NAME_TAKEN);
+        assertThat(recordedDetails(null)).containsEntry("sentEmpty", List.of("machineIds"));
+    }
+
+    @Test
+    void updateSoftwareSchedule_refusedWithoutADeviceList_saysNothingAboutDevices() {
+        // setup
+        when(relayIdCodec.decode("gid-schedule-1", SOFTWARE_SCHEDULE)).thenReturn("schedule-1");
+        when(relayIdCodec.decodeAll(null, MACHINE)).thenReturn(null);
+        when(scheduleService.update(updateInput("schedule-1", null), "user-1"))
+                .thenThrow(new ConflictException(NAME_TAKEN));
+        SoftwareScheduleDataFetcher fetcher = auditedFetcher();
+        UpdateSoftwareScheduleInput input = updateInput("gid-schedule-1", null);
+
+        // execution / verifications
+        assertThatThrownBy(() -> fetcher.updateSoftwareSchedule(input, TECHNICIAN))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage(NAME_TAKEN);
+        assertThat(recordedDetails(null)).containsEntry("sentEmpty", null);
     }
 
     @Test
@@ -303,6 +348,9 @@ class SoftwareScheduleDataFetcherTest {
         input.setPackages(packages());
         input.setStartAt(START_AT);
         input.setRepeat(DAILY);
+        input.setTimeReference(DEVICE_LOCAL);
+        input.setOfflineBehavior(RETRY_ON_RECONNECT);
+        input.setReconnectWindowSeconds(7_200L);
         input.setMachineIds(machineIds);
         input.setUpdateSettings(updateSettings);
         input.setAutoUpdate(autoUpdateOn());
@@ -317,6 +365,9 @@ class SoftwareScheduleDataFetcherTest {
         input.setPackages(packages());
         input.setStartAt(START_AT);
         input.setRepeat(DAILY);
+        input.setTimeReference(DEVICE_LOCAL);
+        input.setOfflineBehavior(RETRY_ON_RECONNECT);
+        input.setReconnectWindowSeconds(7_200L);
         input.setMachineIds(machineIds);
         input.setUpdateSettings(waitAnHour());
         input.setAutoUpdate(autoUpdateOn());

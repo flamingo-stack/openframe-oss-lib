@@ -105,6 +105,35 @@ class ScheduleScriptDeviceServiceAuditTest {
                 .containsExactlyInAnyOrderEntriesOf(Map.of("machineIds", List.of("m-2")));
     }
 
+    @Test
+    void addDevices_onlyOneWasNew_thatDeviceIsTheDeviceOfTheEvent() {
+        audited().addDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
+
+        assertThat(capturedCall().deviceIdOf().apply(new ScheduleDeviceChange(List.of("m-2"), List.of(), false)))
+                .isEqualTo("m-2");
+    }
+
+    @Test
+    void addDevices_oneDeviceRefused_isTheDeviceOfTheEvent() {
+        audited().addDevices(SCHEDULE_ID, List.of("m-1"), "user-1");
+
+        assertThat(capturedCall().deviceIdOf().apply(null)).isEqualTo("m-1");
+    }
+
+    @Test
+    void removeDevices_onlyOneWasAssigned_thatDeviceIsTheDeviceOfTheEvent() {
+        audited().removeDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
+
+        assertThat(capturedCall().deviceIdOf().apply(List.of("m-2"))).isEqualTo("m-2");
+    }
+
+    @Test
+    void removeDevices_oneDeviceRefused_isTheDeviceOfTheEvent() {
+        audited().removeDevices(SCHEDULE_ID, List.of("m-1"), "user-1");
+
+        assertThat(capturedCall().deviceIdOf().apply(null)).isEqualTo("m-1");
+    }
+
     private ScheduleScriptDeviceService audited() {
         AspectJProxyFactory proxyFactory = new AspectJProxyFactory(deviceService);
         proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));

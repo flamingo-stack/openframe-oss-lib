@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class ScheduleRemovalsTest {
 
     @Test
-    void of_deviceInScriptAndSoftwareSchedules_removalUnderTheActionOfEachScheduleKind() {
+    void of_deviceInScriptAndSoftwareSchedules_removalOfTheDeviceUnderTheActionOfEachScheduleKind() {
         // setup
         Machine machine = new Machine();
         machine.setMachineId("m-1");
@@ -26,8 +26,8 @@ class ScheduleRemovalsTest {
 
         // verifications
         assertThat(removals)
-                .extracting(AuditEntry::getAction, AuditEntry::getTargetId)
-                .containsExactly(tuple(SCRIPT_SCHEDULE_DEVICES_REMOVE, "script-1"),
-                        tuple(SOFTWARE_SCHEDULE_DEVICES_REMOVE, "soft-1"));
+                .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getDeviceId)
+                .containsExactly(tuple(SCRIPT_SCHEDULE_DEVICES_REMOVE, "script-1", "m-1"),
+                        tuple(SOFTWARE_SCHEDULE_DEVICES_REMOVE, "soft-1", "m-1"));
     }
 }

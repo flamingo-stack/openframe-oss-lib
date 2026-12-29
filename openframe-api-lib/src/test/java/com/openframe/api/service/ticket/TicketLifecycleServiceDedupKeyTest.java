@@ -9,6 +9,8 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
+import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
@@ -29,7 +31,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -67,6 +68,7 @@ class TicketLifecycleServiceDedupKeyTest {
                 tenantIdProvider, ticketTagService, ticketIdsForFilter, ticketQueryFilterMapper,
                 ticketResolverStamp, historyService, List.of(listener), new ApiAudit(
                 mock(AuditedMethodRunner.class, CALLS_REAL_METHODS), mock(AuditRecorder.class),
+                mock(TagRepository.class), mock(KnowledgeBaseItemRepository.class),
                 mock(IntegratedToolRepository.class), mock(ToolConnectionRepository.class),
                 mock(MachineRepository.class)));
         ticket = Ticket.builder()
@@ -79,7 +81,7 @@ class TicketLifecycleServiceDedupKeyTest {
                 .build();
         when(ticketRepository.findById(TICKET_ID)).thenReturn(Optional.of(ticket));
         when(statusRepository.findById(resolved.getId())).thenReturn(Optional.of(resolved));
-        when(transitionPolicy.validateAndResolve(eq(ticket), eq(techRequired.getId()))).thenReturn(techRequired);
+        when(transitionPolicy.resolveTarget(techRequired.getId())).thenReturn(techRequired);
     }
 
     @Test

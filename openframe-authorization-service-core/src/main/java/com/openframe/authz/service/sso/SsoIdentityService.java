@@ -117,7 +117,7 @@ public class SsoIdentityService {
             authAudit.recordLinkRefused(user, provider, () -> isLinkedToAnotherUser(provider, subject.get(), user));
         } catch (Exception e) {
             log.warn("Failed to write sso identity link for user {}: {}", user.getId(), e.getMessage());
-            authAudit.recordLinkFailed(user, provider, e);
+            authAudit.recordLinkFailed(user, provider);
         }
     }
 

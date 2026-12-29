@@ -7,7 +7,6 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.audit.AuditAspect;
 import com.openframe.audit.AuditExpressions;
-import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.api.dto.device.MachineTag;
 import com.openframe.api.service.TagService.DeletedTag;
@@ -59,7 +58,6 @@ class TagServiceTest {
     @Mock private TagRepository tagRepository;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
     @Mock private ApiAudit apiAudit;
-    @Mock private KnowledgeBaseItemRepository knowledgeBaseItemRepository;
     @Mock private MachineRepository machineRepository;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
 
@@ -73,8 +71,7 @@ class TagServiceTest {
 
     @BeforeEach
     void setUp() {
-        tagService = new TagService(tagRepository, tagAssignmentRepository, apiAudit, knowledgeBaseItemRepository,
-                machineRepository);
+        tagService = new TagService(tagRepository, tagAssignmentRepository, apiAudit, machineRepository);
     }
 
     @Test
@@ -176,11 +173,23 @@ class TagServiceTest {
 
     @Test
     void deleteTag_ticketHeldTheTagTwice_countsEachTicketOnce() {
-        givenTagOn(TagEntityType.TICKET, "ticket-1", "ticket-1", "ticket-2");
+        givenTagOnTwoTickets();
 
         DeletedTag deleted = tagService.deleteTag("tag-9");
 
         assertThat(deleted).isEqualTo(new DeletedTag(TagEntityType.TICKET, 2));
+    }
+
+    @Test
+    void deleteTag_tagOnTickets_recordsItsRemovalFromEachTicketOnce() {
+        // setup
+        Tag urgent = givenTagOnTwoTickets();
+
+        // execution
+        tagService.deleteTag("tag-9");
+
+        // verifications
+        verify(apiAudit).recordTagRemovals(urgent, List.of("ticket-1", "ticket-2"));
     }
 
     @Test
@@ -213,12 +222,13 @@ class TagServiceTest {
         return callCaptor.getValue();
     }
 
-    private void givenTagOn(TagEntityType entityType, String... entityIds) {
-        Tag tag = Tag.builder().id("tag-9").key("urgent").entityType(entityType).build();
+    private Tag givenTagOnTwoTickets() {
+        Tag tag = Tag.builder().id("tag-9").key("urgent").entityType(TagEntityType.TICKET).build();
         when(tagRepository.findById("tag-9")).thenReturn(Optional.of(tag));
-        when(tagAssignmentRepository.findByTagId("tag-9")).thenReturn(Stream.of(entityIds)
+        when(tagAssignmentRepository.findByTagId("tag-9")).thenReturn(Stream.of("ticket-1", "ticket-1", "ticket-2")
                 .map(entityId -> TagAssignment.builder().entityId(entityId).build())
                 .toList());
+        return tag;
     }
 
     private void auditRunsTheCreate() {

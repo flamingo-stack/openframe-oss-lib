@@ -2,11 +2,16 @@ package com.openframe.api.service.ticket;
 
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.service.ApiAudit;
+import com.openframe.audit.AuditAspect;
+import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditExpressions;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessAuthentication;
 import com.openframe.security.access.BuiltInRole;
@@ -17,19 +22,25 @@ import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_ADD;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -51,6 +62,8 @@ class TicketNoteServiceTest {
     @Mock private TicketRepository ticketRepository;
     @Mock private TicketActivityService ticketActivityService;
     @Mock private ApiAudit apiAudit;
+    @Mock private AuditedMethodRunner auditedMethodRunner;
+    @Captor private ArgumentCaptor<AuditCall> callCaptor;
     @InjectMocks private TicketNoteService service;
 
     @Test
@@ -61,7 +74,7 @@ class TicketNoteServiceTest {
         assertThatThrownBy(() -> service.updateNote(agent(), NOTE_ID, NEW_TEXT))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Operation requires ADMIN access");
-        verify(apiAudit).updateTicketNote(eq(note), eq(NEW_TEXT), any());
+        verify(apiAudit).updateTicketNote(eq(note), eq(false), any());
         verify(noteRepository, never()).save(note);
     }
 
@@ -73,7 +86,7 @@ class TicketNoteServiceTest {
         assertThatThrownBy(() -> service.updateNote(admin("user-2"), NOTE_ID, NEW_TEXT))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Only the author can update this note");
-        verify(apiAudit).updateTicketNote(eq(note), eq(NEW_TEXT), any());
+        verify(apiAudit).updateTicketNote(eq(note), eq(false), any());
         verify(noteRepository, never()).save(note);
     }
 
@@ -148,6 +161,19 @@ class TicketNoteServiceTest {
         service.updateNote(admin(AUTHOR_ID), NOTE_ID, OLD_TEXT);
 
         verify(ticketActivityService, never()).recordActivity(anyString());
+    }
+
+    @Test
+    void updateNote_sameContent_auditedAsUnchanged() {
+        // setup
+        TicketNote note = existingNote();
+        runsTheAuditedWork();
+
+        // execution
+        service.updateNote(admin(AUTHOR_ID), NOTE_ID, OLD_TEXT);
+
+        // verifications
+        verify(apiAudit).updateTicketNote(eq(note), eq(true), any());
     }
 
     @Test
@@ -229,6 +255,22 @@ class TicketNoteServiceTest {
     }
 
     @Test
+    void saveSystemNote_noteOfATicket_auditedAsANoteAddedToThatTicket() {
+        // setup
+        TicketNote note = note(NEW_TEXT);
+
+        // execution
+        audited().saveSystemNote(note);
+
+        // verifications
+        verify(auditedMethodRunner).run(callCaptor.capture(), any());
+        AuditCall call = callCaptor.getValue();
+        assertThat(call.action()).isEqualTo(TICKET_NOTE_ADD);
+        assertThat(call.targetIdOf().apply(note)).isEqualTo(TICKET_ID);
+        assertThat(call.detailsOf().apply(note)).containsEntry("noteIds", List.of(NOTE_ID));
+    }
+
+    @Test
     void updateNote_newContent_returnsNoteWithNewContent() {
         TicketNote note = existingNote();
         runsTheAuditedWork();
@@ -250,7 +292,7 @@ class TicketNoteServiceTest {
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.deleteNote(admin(AUTHOR_ID), NOTE_ID))
                 .isInstanceOf(NotFoundException.class);
-        verify(apiAudit, never()).updateTicketNote(any(), any(), any());
+        verify(apiAudit, never()).updateTicketNote(any(), anyBoolean(), any());
         verify(apiAudit, never()).deleteTicketNote(any(), any());
     }
 
@@ -277,10 +319,16 @@ class TicketNoteServiceTest {
     }
 
     private static void signInScopedTo(String... organizationIds) {
-        AuthPrincipal principal = AuthPrincipal.builder().id(AUTHOR_ID).roles(java.util.List.of()).build();
+        AuthPrincipal principal = AuthPrincipal.builder().id(AUTHOR_ID).roles(List.of()).build();
         Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
                 BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
         SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
+    }
+
+    private TicketNoteService audited() {
+        AspectJProxyFactory proxyFactory = new AspectJProxyFactory(service);
+        proxyFactory.addAspect(new AuditAspect(auditedMethodRunner, new AuditExpressions(new RelayIdCodec())));
+        return proxyFactory.getProxy();
     }
 
     private TicketNote existingNote() {
@@ -294,7 +342,7 @@ class TicketNoteServiceTest {
     }
 
     private void runsTheAuditedWork() {
-        when(apiAudit.updateTicketNote(any(), any(), any()))
+        when(apiAudit.updateTicketNote(any(), anyBoolean(), any()))
                 .thenAnswer(invocation -> invocation.<Supplier<TicketNote>>getArgument(2).get());
     }
 

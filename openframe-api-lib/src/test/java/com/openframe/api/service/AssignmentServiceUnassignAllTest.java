@@ -39,10 +39,8 @@ class AssignmentServiceUnassignAllTest {
 
         service.unassignAllByType("a1", ORGANIZATION);
 
-        verify(apiAudit).unassignItem(eq(AssignmentItemType.KNOWLEDGE_ARTICLE), eq("a1"), eq(ORGANIZATION), eq("o1"),
-                eq("Customer o1"), any());
-        verify(apiAudit).unassignItem(eq(AssignmentItemType.KNOWLEDGE_ARTICLE), eq("a1"), eq(ORGANIZATION), eq("o2"),
-                eq("Customer o2"), any());
+        verify(apiAudit).unassignItem(eq(link("o1")), any());
+        verify(apiAudit).unassignItem(eq(link("o2")), any());
     }
 
     @Test
@@ -59,9 +57,9 @@ class AssignmentServiceUnassignAllTest {
     private void twoLinkedCustomers() {
         when(repository.findByItemIdAndTargetType("a1", ORGANIZATION)).thenReturn(List.of(link("o1"), link("o2")));
         doAnswer(invocation -> {
-            invocation.<Runnable>getArgument(5).run();
+            invocation.<Runnable>getArgument(1).run();
             return null;
-        }).when(apiAudit).unassignItem(any(), any(), any(), any(), any(), any());
+        }).when(apiAudit).unassignItem(any(), any());
     }
 
     private static ItemAssignment link(String targetId) {

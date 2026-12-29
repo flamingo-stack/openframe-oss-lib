@@ -126,23 +126,27 @@ public class AssignmentService {
     public ItemAssignment assignItem(String itemId, AssignmentItemType itemType,
                                       AssignmentTargetType targetType, String targetId) {
         return repository.findByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId)
-                .orElseGet(() -> {
-                    String displayName = resolveDisplayName(targetType, targetId);
-                    return apiAudit.assignItem(itemType, itemId, targetType, targetId, displayName,
-                            () -> createAssignment(itemId, itemType, targetType, targetId, displayName));
-                });
+                .orElseGet(() -> link(itemId, itemType, targetType, targetId));
     }
 
-    private ItemAssignment createAssignment(String itemId, AssignmentItemType itemType,
-                                            AssignmentTargetType targetType, String targetId, String displayName) {
-        log.info("Assigning {}:{} ({}) to {} {}", targetType, targetId, displayName, itemType, itemId);
+    private ItemAssignment link(String itemId, AssignmentItemType itemType, AssignmentTargetType targetType,
+                                String targetId) {
         ItemAssignment assignment = ItemAssignment.builder()
                 .itemId(itemId)
                 .itemType(itemType)
                 .targetType(targetType)
                 .targetId(targetId)
-                .displayName(displayName)
+                .displayName(resolveDisplayName(targetType, targetId))
                 .build();
+        return apiAudit.assignItem(assignment, () -> createAssignment(assignment));
+    }
+
+    private ItemAssignment createAssignment(ItemAssignment assignment) {
+        String itemId = assignment.getItemId();
+        AssignmentTargetType targetType = assignment.getTargetType();
+        String targetId = assignment.getTargetId();
+        log.info("Assigning {}:{} ({}) to {} {}", targetType, targetId, assignment.getDisplayName(),
+                assignment.getItemType(), itemId);
         try {
             return repository.save(assignment);
         } catch (DuplicateKeyException alreadyAssigned) {
@@ -159,11 +163,8 @@ public class AssignmentService {
     }
 
     private void unlink(ItemAssignment assignment) {
-        String itemId = assignment.getItemId();
-        AssignmentTargetType targetType = assignment.getTargetType();
-        String targetId = assignment.getTargetId();
-        apiAudit.unassignItem(assignment.getItemType(), itemId, targetType, targetId, assignment.getDisplayName(),
-                () -> repository.deleteByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId));
+        apiAudit.unassignItem(assignment, () -> repository.deleteByItemIdAndTargetTypeAndTargetId(
+                assignment.getItemId(), assignment.getTargetType(), assignment.getTargetId()));
     }
 
     /**

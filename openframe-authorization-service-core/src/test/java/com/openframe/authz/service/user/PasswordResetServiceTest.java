@@ -548,13 +548,13 @@ class PasswordResetServiceTest {
     @Test
     void createResetToken_mailNotSent_recordsTheFailureOnTheAccount() {
         accountWithPasswordLogin();
-        IllegalStateException notSent = new IllegalStateException("HubSpot API error: status=503");
-        doThrow(notSent).when(emailService).sendPasswordResetEmail(eq("ada@acme.com"), anyString());
+        doThrow(new IllegalStateException("HubSpot API error: status=503"))
+                .when(emailService).sendPasswordResetEmail(eq("ada@acme.com"), anyString());
 
         service.createResetToken("ada@acme.com");
 
         verify(authAudit).recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST,
-                activeUser("u1", "t1", "ada@acme.com"), "ada@acme.com", notSent);
+                activeUser("u1", "t1", "ada@acme.com"), "ada@acme.com");
     }
 
     @Test

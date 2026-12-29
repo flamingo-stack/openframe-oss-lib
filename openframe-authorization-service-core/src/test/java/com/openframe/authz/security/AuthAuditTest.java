@@ -503,7 +503,7 @@ class AuthAuditTest {
     }
 
     @Test
-    void recordLinkRefused_identityBoundToAnotherUser_refusesOncePerAccountAndProvider() {
+    void recordLinkRefused_identityBoundToAnotherUser_refusesOncePerProvider() {
         auditOnWithPlatformTenant();
 
         authAudit.recordLinkRefused(ada(), "google", () -> true);
@@ -511,7 +511,7 @@ class AuthAuditTest {
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(REFUSED, "IDENTITY_LINKED_TO_ANOTHER_USER");
-        assertThat(keyRecordedOnce()).isEqualTo("google:user-1");
+        assertThat(keyRecordedOnce()).isEqualTo("google");
     }
 
     @Test
@@ -527,7 +527,7 @@ class AuthAuditTest {
     void recordLinkFailed_linkNotWritten_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
 
-        authAudit.recordLinkFailed(ada(), "google", new DataAccessResourceFailureException("Mongo down"));
+        authAudit.recordLinkFailed(ada(), "google");
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
@@ -583,8 +583,7 @@ class AuthAuditTest {
     void recordFailedByUnprovenEmail_mailNotSent_storesAFailureWithTheFixedReasonOncePerAccount() {
         auditOnWithPlatformTenant();
 
-        authAudit.recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST, ada(), ADA_EMAIL,
-                new IllegalStateException("HubSpot API error: status=503"));
+        authAudit.recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST, ada(), ADA_EMAIL);
 
         assertThat(recordedOnce())
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
@@ -596,7 +595,7 @@ class AuthAuditTest {
     void recordVerificationMailFailed_mailNotSent_storesAFailureWithTheFixedReason() {
         auditOnWithPlatformTenant();
 
-        authAudit.recordVerificationMailFailed(ada(), new IllegalStateException("HubSpot API error: status=503"));
+        authAudit.recordVerificationMailFailed(ada());
 
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
         verify(auditRecorder).record(entry.capture(), any(AuditActor.class));
@@ -737,10 +736,10 @@ class AuthAuditTest {
     }
 
     @Test
-    void restoreUser_refusedRestore_keysByTheAddressAndTheAccount() {
+    void restoreUser_refused_refusalIsCountedPerClientAddress() {
         authAudit.restoreUser(ada(), "google", () -> null);
 
-        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7:user-1");
+        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7");
     }
 
     @Test
@@ -776,10 +775,10 @@ class AuthAuditTest {
     }
 
     @Test
-    void changePassword_passwordLoginTurnedOffAfterTheMail_refusalCountedPerClientAddressAndAccount() {
+    void changePassword_passwordLoginTurnedOffAfterTheMail_refusalIsCountedPerClientAddress() {
         authAudit.changePassword(ada(), () -> null);
 
-        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7:user-1");
+        assertThat(auditedCall().repeatKey()).isEqualTo("203.0.113.7");
     }
 
     @Test

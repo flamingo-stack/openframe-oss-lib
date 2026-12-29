@@ -315,7 +315,7 @@ public class KnowledgeBaseService {
     public KnowledgeBaseItem renameFolder(String id, String name) {
         log.info("Renaming knowledge base item {} to {}", id, name);
         KnowledgeBaseItem item = getById(id);
-        return apiAudit.renameKbItem(id, item.getType(), () -> rename(item, name));
+        return apiAudit.renameKbItem(item, () -> rename(item, name));
     }
 
     private KnowledgeBaseItem rename(KnowledgeBaseItem item, String name) {
@@ -498,8 +498,7 @@ public class KnowledgeBaseService {
 
     private KnowledgeBaseItem changeStatus(String id, KnowledgeBaseArticleStatus status, String folderRefusal) {
         KnowledgeBaseItem article = getById(id);
-        return apiAudit.changeKbArticleStatus(id, article.getStatus(), status,
-                () -> saveStatus(article, status, folderRefusal));
+        return apiAudit.changeKbArticleStatus(article, status, () -> saveStatus(article, status, folderRefusal));
     }
 
     private KnowledgeBaseItem saveStatus(KnowledgeBaseItem article, KnowledgeBaseArticleStatus status,
@@ -543,7 +542,7 @@ public class KnowledgeBaseService {
     public KnowledgeBaseItem moveToFolder(String id, String parentId) {
         log.info("Moving item {} to folder {}", id, parentId);
         KnowledgeBaseItem item = getById(id);
-        return apiAudit.moveKbItem(id, item, parentId, () -> move(item, parentId));
+        return apiAudit.moveKbItem(item, parentId, () -> move(item, parentId));
     }
 
     private KnowledgeBaseItem move(KnowledgeBaseItem item, String parentId) {
@@ -691,7 +690,7 @@ public class KnowledgeBaseService {
         }
         children.forEach(c -> c.setParentId(targetFolderId));
         repository.saveAll(children);
-        apiAudit.recordKbChildrenMoved(children, currentFolderId, targetFolderId);
+        apiAudit.recordKbChildrenMoved(children, currentFolderId);
     }
 
     /**
@@ -711,7 +710,7 @@ public class KnowledgeBaseService {
             }
         }
         if (!toArchive.isEmpty()) {
-            apiAudit.archiveKbArticles(toArchive, folderId, () -> archive(toArchive));
+            apiAudit.archiveKbArticles(toArchive, () -> archive(toArchive));
         }
     }
 

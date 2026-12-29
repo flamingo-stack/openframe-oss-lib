@@ -102,7 +102,7 @@ class AssignmentServiceAssignItemTest {
         assertThat(second).isSameAs(existing);
         verify(repository, times(1)).save(any());
         verify(repository, never()).delete(any());
-        verify(apiAudit).assignItem(eq(ARTICLE), eq("a1"), eq(ORGANIZATION), eq("o1"), eq("o1"), any());
+        verify(apiAudit).assignItem(any(), any());
     }
 
     @Test
@@ -160,21 +160,22 @@ class AssignmentServiceAssignItemTest {
     }
 
     @Test
-    void assignItem_linkedToADevice_eventFiledUnderThatDevice() {
+    void assignItem_targetNotAssignedYet_auditedAsTheLinkToThatTarget() {
+        // setup
         givenNotAssignedYet(DEVICE, "m1");
+        ItemAssignment link = ItemAssignment.builder()
+                .itemId("a1")
+                .itemType(ARTICLE)
+                .targetType(DEVICE)
+                .targetId("m1")
+                .displayName("m1")
+                .build();
 
+        // execution
         service.assignItem("a1", ARTICLE, DEVICE, "m1");
 
-        verify(apiAudit).assignItem(eq(ARTICLE), eq("a1"), eq(DEVICE), eq("m1"), eq("m1"), any());
-    }
-
-    @Test
-    void assignItem_linkedToATicket_eventKeepsTheCustomerAndDeviceOfTheItem() {
-        givenNotAssignedYet(TICKET, "t1");
-
-        service.assignItem("a1", ARTICLE, TICKET, "t1");
-
-        verify(apiAudit).assignItem(eq(ARTICLE), eq("a1"), eq(TICKET), eq("t1"), eq("t1"), any());
+        // verifications
+        verify(apiAudit).assignItem(eq(link), any());
     }
 
     @Test
@@ -217,7 +218,7 @@ class AssignmentServiceAssignItemTest {
     }
 
     private void auditRunsTheAssignment() {
-        when(apiAudit.assignItem(any(), any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<ItemAssignment>>getArgument(5).get());
+        when(apiAudit.assignItem(any(), any()))
+                .thenAnswer(call -> call.<Supplier<ItemAssignment>>getArgument(1).get());
     }
 }

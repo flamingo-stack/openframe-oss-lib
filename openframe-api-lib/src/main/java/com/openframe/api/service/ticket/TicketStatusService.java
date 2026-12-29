@@ -290,7 +290,7 @@ public class TicketStatusService {
         int reassigned = ticketRepository.reassignTicketsToStatus(
                 status.getId(), replacement.getId(), replacement.getKind());
         statusRepository.delete(status);
-        apiAudit.recordTicketsMovedToStatus(moved, replacement);
+        apiAudit.recordTicketsMovedToStatus(moved, status, replacement);
         log.info("Deleted custom status {} with {} tickets reassigned to {}",
                 status.getId(), reassigned, replacement.getId());
     }

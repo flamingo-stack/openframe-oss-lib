@@ -107,7 +107,7 @@ class SoftwareBundleServiceTest {
 
     @Captor private ArgumentCaptor<SoftwareBundle> softwareBundleCaptor;
     @Captor private ArgumentCaptor<List<SoftwareActionResult>> softwareActionResultsCaptor;
-    @Captor private ArgumentCaptor<List<SoftwareBundlePackage>> sentPackagesCaptor;
+    @Captor private ArgumentCaptor<List<SoftwareBundlePackage>> packagesCaptor;
 
     private SoftwareBundleService service;
 
@@ -240,6 +240,9 @@ class SoftwareBundleServiceTest {
                 .hasMessageContaining("m-intel");
         verify(bundleRepository, never()).save(any());
         verifyNoInteractions(machinePlatformResolver, onlineDispatchRepository);
+        verify(submitted).packagesChosen(packagesCaptor.capture());
+        assertThat(packagesCaptor.getValue()).extracting(SoftwareBundlePackage::getPackageName)
+                .containsExactly("slack");
     }
 
     @Test
@@ -544,9 +547,9 @@ class SoftwareBundleServiceTest {
         service.submit(submitInput(brewPkg("slack"), chrome), USER);
 
         // verifications
-        verify(submitted).sent(sentPackagesCaptor.capture(),
+        verify(submitted).sent(packagesCaptor.capture(),
                 eq(List.of(SoftwareExecutionId.forBundle(BUNDLE_ID, PackageManagerType.BREW, "slack"))));
-        assertThat(sentPackagesCaptor.getValue()).extracting(SoftwareBundlePackage::getPackageName)
+        assertThat(packagesCaptor.getValue()).extracting(SoftwareBundlePackage::getPackageName)
                 .containsExactly("slack");
     }
 

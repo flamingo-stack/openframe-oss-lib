@@ -5,7 +5,6 @@ import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.tool.ToolFilterCriteria;
 import com.openframe.api.dto.tool.ToolFilters;
 import com.openframe.api.dto.tool.ToolList;
-import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ToolService;
 import com.openframe.data.document.apikey.APIKeyType;
 import com.openframe.data.document.tool.IntegratedTool;
@@ -29,7 +28,6 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -59,7 +57,7 @@ class ToolControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = ExternalApiMockMvc.standalone(new ToolController(toolService, new ToolMapper(), mock(ApiAudit.class)));
+        mockMvc = ExternalApiMockMvc.standalone(new ToolController(toolService, new ToolMapper()));
     }
 
     @Test

@@ -9,14 +9,12 @@ import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,10 +39,7 @@ class TicketTagServiceSyncTest {
 
         service.syncTagAssignments(TICKET_ID, List.of("t2", "t3"));
 
-        InOrder order = inOrder(apiAudit);
-        order.verify(apiAudit).recordTicketTagRemoved(TICKET_ID, "t1", null);
-        order.verify(apiAudit).recordTicketTagAdded(TICKET_ID, "t3", null);
-        order.verifyNoMoreInteractions();
+        verify(apiAudit).recordTicketTagChanges(TICKET_ID, List.of("t3"), List.of("t1"));
     }
 
     @Test

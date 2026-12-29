@@ -20,7 +20,9 @@ import com.openframe.data.document.ticket.RequesterSource;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.tool.IntegratedToolRepository;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
@@ -40,6 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -80,7 +83,7 @@ class TicketServiceRequesterTest {
     @Mock private AuditRecorder auditRecorder;
     @Mock private TicketRequesters ticketRequesters;
     @Captor private ArgumentCaptor<Ticket> ticketCaptor;
-    @Captor private ArgumentCaptor<AuditEntry> entryCaptor;
+    @Captor private ArgumentCaptor<List<AuditEntry>> entriesCaptor;
 
     private TicketService service;
     private Ticket ticket;
@@ -90,7 +93,8 @@ class TicketServiceRequesterTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 ticketQueryFilterMapper, machineRepository, organizationRepository, userRepository, assignmentService,
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(),
-                new ApiAudit(auditedMethodRunner, auditRecorder, mock(IntegratedToolRepository.class),
+                new ApiAudit(auditedMethodRunner, auditRecorder, mock(TagRepository.class),
+                        mock(KnowledgeBaseItemRepository.class), mock(IntegratedToolRepository.class),
                         mock(ToolConnectionRepository.class), machineRepository),
                 ticketRequesters);
         ticket = Ticket.builder().id(TICKET_ID).organizationId(CUSTOMER).build();
@@ -236,11 +240,11 @@ class TicketServiceRequesterTest {
         service.updateTicket(ADMIN, TICKET_ID, input);
 
         // verifications
-        verify(auditRecorder).record(entryCaptor.capture());
-        assertThat(entryCaptor.getValue())
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getChanges)
-                .containsExactly(AuditAction.TICKET_REQUESTER_SET, TICKET_ID,
-                        Map.of("requesterId", new AuditChange(OLD_REQUESTER_ID, REQUESTER_ID)));
+                .containsExactly(tuple(AuditAction.TICKET_REQUESTER_SET, TICKET_ID,
+                        Map.of("requesterId", new AuditChange(OLD_REQUESTER_ID, REQUESTER_ID))));
     }
 
     @Test
@@ -259,11 +263,11 @@ class TicketServiceRequesterTest {
         service.updateTicket(ADMIN, TICKET_ID, input);
 
         // verifications
-        verify(auditRecorder).record(entryCaptor.capture());
-        assertThat(entryCaptor.getValue())
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue())
                 .extracting(AuditEntry::getAction, AuditEntry::getTargetId, AuditEntry::getChanges)
-                .containsExactly(AuditAction.TICKET_REQUESTER_UNLINK, TICKET_ID,
-                        Map.of("requesterId", new AuditChange(OLD_REQUESTER_ID, null)));
+                .containsExactly(tuple(AuditAction.TICKET_REQUESTER_UNLINK, TICKET_ID,
+                        Map.of("requesterId", new AuditChange(OLD_REQUESTER_ID, null))));
     }
 
     @Test
@@ -278,7 +282,7 @@ class TicketServiceRequesterTest {
 
         // verifications
         verify(ticketRequesters).apply(ticket, REQUESTER_ID, CUSTOMER);
-        verify(auditRecorder, never()).record(any(AuditEntry.class));
+        verifyNoInteractions(auditRecorder);
     }
 
     @Test

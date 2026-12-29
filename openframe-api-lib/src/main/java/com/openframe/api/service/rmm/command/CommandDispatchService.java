@@ -81,7 +81,7 @@ public class CommandDispatchService {
      * machine first ({@code initiatedBy} attributes the dispatch).
      */
     @Audited(action = COMMAND_RUN, compare = false,
-            targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            targetId = "singleDevice(#input.machineIds)",
             details = {
                     @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds"),
                     @AuditDetail(key = COMMAND, value = "#input.command"),

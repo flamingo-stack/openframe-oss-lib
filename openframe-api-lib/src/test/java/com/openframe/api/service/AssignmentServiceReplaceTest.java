@@ -87,15 +87,15 @@ class AssignmentServiceReplaceTest {
     }
 
     private void auditRunsTheAssignment() {
-        when(apiAudit.assignItem(any(), any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Supplier<ItemAssignment>>getArgument(5).get());
+        when(apiAudit.assignItem(any(), any()))
+                .thenAnswer(call -> call.<Supplier<ItemAssignment>>getArgument(1).get());
     }
 
     private void auditRunsTheUnassignment() {
         doAnswer(call -> {
-            call.<Runnable>getArgument(5).run();
+            call.<Runnable>getArgument(1).run();
             return null;
-        }).when(apiAudit).unassignItem(any(), any(), any(), any(), any(), any());
+        }).when(apiAudit).unassignItem(any(), any());
     }
 
     private static ItemAssignment assigned(String targetId) {

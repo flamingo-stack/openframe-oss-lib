@@ -32,6 +32,7 @@ public final class ScheduleRemovals {
                 .action(action)
                 .outcome(AuditOutcome.SUCCESS)
                 .targetId(scheduleId)
+                .deviceId(machineId)
                 .details(Map.of(MACHINE_IDS.getKey(), List.of(machineId)))
                 .build();
     }

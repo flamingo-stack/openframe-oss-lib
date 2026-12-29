@@ -3,6 +3,8 @@ package com.openframe.api.service.rmm.osupdate;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSettingsInput;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateSettingsResponse;
 import com.openframe.api.mapper.OsUpdateSettingsResponseMapper;
+import com.openframe.audit.AuditDetail;
+import com.openframe.audit.Audited;
 import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSettingsRepository;
@@ -12,6 +14,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+
+import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_SETTINGS_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.ADD_NEW_DEVICES_AUTOMATICALLY;
+import static com.openframe.data.document.audit.AuditDetailKey.INCIDENT_RULE;
 
 @Service
 @ConditionalOnProperty(name = "openframe.rmm.os-update.enabled", havingValue = "true")
@@ -28,6 +34,12 @@ public class OsUpdateSettingsService {
         return osUpdateSettingsResponseMapper.toResponse(osUpdateSettings);
     }
 
+    @Audited(action = OS_UPDATE_SETTINGS_UPDATE,
+            details = {
+                    @AuditDetail(key = ADD_NEW_DEVICES_AUTOMATICALLY,
+                            value = "#osUpdateSettingsInput.addNewDevicesAutomatically"),
+                    @AuditDetail(key = INCIDENT_RULE,
+                            value = "#osUpdateSettingsInput.incidentDefaults?.toString()")})
     public OsUpdateSettingsResponse updateSettings(OsUpdateSettingsInput osUpdateSettingsInput) {
         OsUpdateIncidentSettings incidentDefaults = osUpdateSettingsInput.getIncidentDefaults();
         if (incidentDefaults != null) {

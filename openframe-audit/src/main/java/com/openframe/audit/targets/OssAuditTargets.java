@@ -13,6 +13,7 @@ import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.document.rmm.osupdate.OsUpdateSettings;
 import com.openframe.data.document.rmm.schedule.ScheduleScript;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.script.Script;
@@ -48,6 +49,7 @@ import static com.openframe.data.document.audit.AuditTargetType.OAUTH_CLIENT;
 import static com.openframe.data.document.audit.AuditTargetType.ORGANIZATION;
 import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE;
 import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE_POLICY;
+import static com.openframe.data.document.audit.AuditTargetType.OS_UPDATE_SETTINGS;
 import static com.openframe.data.document.audit.AuditTargetType.ROLE;
 import static com.openframe.data.document.audit.AuditTargetType.SCRIPT;
 import static com.openframe.data.document.audit.AuditTargetType.SCRIPT_SCHEDULE;
@@ -95,11 +97,12 @@ public class OssAuditTargets implements AuditTargetProvider {
                         .withIgnoredFields(Set.of("contentHash"))
                         .withMaskedFields(Set.of("scriptBody", "envVars.value", "defaultArgs")),
                 AuditTarget.of(OS_UPDATE, OsUpdate.class, OsUpdate::getDisplayName),
-                AuditTarget.of(OS_UPDATE_POLICY, OsUpdatePolicy.class, OsUpdatePolicy::getName)
-                        .withIgnoredFields(Set.of("updatedAt")),
+                AuditTarget.of(OS_UPDATE_POLICY, OsUpdatePolicy.class, OsUpdatePolicy::getName),
+                AuditTarget.of(OS_UPDATE_SETTINGS, OsUpdateSettings.class, _ -> null)
+                        .withIdField(AuditTarget.TENANT_ID_FIELD),
                 AuditTarget.of(DISK_ENCRYPTION, WindowsDiskEncryptionSettings.class, _ -> null)
                         .withIdField(AuditTarget.TENANT_ID_FIELD)
-                        .withIgnoredFields(Set.of("updatedAt", "updatedBy", "generation", "lastResync")),
+                        .withIgnoredFields(Set.of("generation", "lastResync")),
                 AuditTarget.of(MDM_PROFILE, WindowsMdmProfile.class, WindowsMdmProfile::getName)
                         .withIgnoredFields(Set.of("nameKey", "leaseOwner", "leaseUntil", "assignmentGeneration",
                                 "pendingAssignment", "state", "automaticTicketEnabledAt"))
@@ -126,7 +129,7 @@ public class OssAuditTargets implements AuditTargetProvider {
                 AuditTarget.of(TIME_ENTRY, TimeEntry.class, OssAuditTargets::timeEntryName)
                         .withOrganizationId(TimeEntry::getOrganizationId),
                 AuditTarget.of(ROLE, Role.class, Role::getName)
-                        .withIgnoredFields(Set.of("version", "createdAt", "updatedAt")),
+                        .withIgnoredFields(Set.of("createdAt")),
                 AuditTarget.of(API_KEY, ApiKey.class, ApiKey::getName)
                         .withMaskedFields(Set.of("hashedKey")),
                 AuditTarget.of(INSTALL_CODE, InstallCode.class, OssAuditTargets::installCodeName)

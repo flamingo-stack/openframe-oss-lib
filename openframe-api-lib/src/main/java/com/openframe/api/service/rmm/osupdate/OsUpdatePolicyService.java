@@ -310,6 +310,7 @@ public class OsUpdatePolicyService {
     // WARNING: the policy itself is not saved: saving it would put back the settings read here over a concurrent
     // updatePolicy.
     @Audited(action = OS_UPDATE_POLICY_DEVICES_ADD, targetId = "#id", compare = false,
+            deviceId = "singleDevice(#machineIds)",
             details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
     public OsUpdatePolicyResponse addDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);
@@ -325,6 +326,7 @@ public class OsUpdatePolicyService {
     }
 
     @Audited(action = OS_UPDATE_POLICY_DEVICES_REMOVE, targetId = "#id", compare = false,
+            deviceId = "singleDevice(#machineIds)",
             details = @AuditDetail(key = MACHINE_IDS, value = "#machineIds"))
     public OsUpdatePolicyResponse removeDevices(String id, List<String> machineIds) {
         OsUpdatePolicy osUpdatePolicy = requirePolicy(id);

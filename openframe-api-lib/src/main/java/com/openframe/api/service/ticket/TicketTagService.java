@@ -61,8 +61,8 @@ public class TicketTagService {
     }
 
     @Transactional
-    public boolean addTagToTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String tagId) {
-        return apiAudit.addTicketTag(ticketId, tagId, tagOf(tagId), () -> assignTag(principal, ticketId, tagId));
+    public void addTagToTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String tagId) {
+        apiAudit.addTicketTag(ticketId, tagId, tagOf(tagId), () -> assignTag(principal, ticketId, tagId));
     }
 
     private Tag tagOf(String tagId) {
@@ -86,8 +86,8 @@ public class TicketTagService {
     }
 
     @Transactional
-    public boolean removeTagFromTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String tagId) {
-        return apiAudit.removeTicketTag(ticketId, tagId, tagOf(tagId), () -> unassignTag(principal, ticketId, tagId));
+    public void removeTagFromTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String tagId) {
+        apiAudit.removeTicketTag(ticketId, tagId, tagOf(tagId), () -> unassignTag(principal, ticketId, tagId));
     }
 
     private boolean unassignTag(AuthPrincipal principal, String ticketId, String tagId) {
@@ -119,7 +119,7 @@ public class TicketTagService {
                         .build())
                 .toList();
         tagAssignmentRepository.saveAll(assignments);
-        distinctIds.forEach(tagId -> apiAudit.recordTicketTagAdded(ticketId, tagId, tagOf(tagId)));
+        apiAudit.recordTicketTagChanges(ticketId, distinctIds, List.of());
     }
 
     @Transactional
@@ -138,8 +138,7 @@ public class TicketTagService {
         Set<String> newTagIds = new HashSet<>(distinctIds);
         List<String> removed = removeStaleAssignments(currentAssignments, newTagIds);
         List<String> added = addNewAssignments(ticketId, distinctIds, currentTagIds);
-        removed.forEach(tagId -> apiAudit.recordTicketTagRemoved(ticketId, tagId, tagOf(tagId)));
-        added.forEach(tagId -> apiAudit.recordTicketTagAdded(ticketId, tagId, tagOf(tagId)));
+        apiAudit.recordTicketTagChanges(ticketId, added, removed);
     }
 
     public List<String> getTicketIdsByTagIds(List<String> tagIds) {

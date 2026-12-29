@@ -88,6 +88,10 @@ public class AuditExpressions {
         };
     }
 
+    public String singleDevice(List<String> machineIds) {
+        return machineIds.size() == 1 ? machineIds.getFirst() : null;
+    }
+
     private static boolean isFromMissingResult(String expression, Object result) {
         Set<String> variables = variablesOf(expression);
         return result == null && variables.contains(RESULT_VARIABLE) && BUILT_IN_VARIABLES.containsAll(variables);

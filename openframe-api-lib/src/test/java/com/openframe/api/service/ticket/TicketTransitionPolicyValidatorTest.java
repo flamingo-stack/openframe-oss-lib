@@ -2,6 +2,7 @@ package com.openframe.api.service.ticket;
 
 import com.openframe.api.exception.ticket.InvalidTicketTransitionException;
 import com.openframe.api.exception.ticket.TicketStatusLockedByApprovalException;
+import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.service.ticket.spi.TicketClientConversationGate;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
@@ -91,32 +92,36 @@ class TicketTransitionPolicyValidatorTest {
     }
 
     @Test
-    void validateAndResolve_resolvedToCustom_allowed() {
+    void resolveTarget_unknownStatus_isNotFound() {
         // setup
-        when(statusRepository.findById(inProgress.getId())).thenReturn(Optional.of(inProgress));
+        when(statusRepository.findById("st-gone")).thenReturn(Optional.empty());
 
         // execution + verifications
-        assertThatCode(() -> validator.validateAndResolve(closedTicket(resolved), inProgress.getId()))
+        assertThatThrownBy(() -> validator.resolveTarget("st-gone")).isInstanceOf(TicketStatusNotFoundException.class);
+    }
+
+    @Test
+    void validate_resolvedToCustom_allowed() {
+        // execution + verifications
+        assertThatCode(() -> validator.validate(closedTicket(resolved), inProgress))
                 .doesNotThrowAnyException();
     }
 
     @Test
-    void validateAndResolve_faeTicketThatNeverLeftAi_allowed() {
+    void validate_faeTicketThatNeverLeftAi_allowed() {
         // setup — resolved straight from the assistant, never touched a human stage
-        when(statusRepository.findById(aiAssistance.getId())).thenReturn(Optional.of(aiAssistance));
         when(conversationGate.hasClientConversation(TICKET_ID)).thenReturn(true);
         when(historyRepository.findByTicketIdOrderByCreatedAtAsc(TICKET_ID))
                 .thenReturn(List.of(transition("AI_ASSISTANCE", "RESOLVED")));
 
         // execution + verifications
-        assertThatCode(() -> validator.validateAndResolve(closedTicket(resolved), aiAssistance.getId()))
+        assertThatCode(() -> validator.validate(closedTicket(resolved), aiAssistance))
                 .doesNotThrowAnyException();
     }
 
     @Test
-    void validateAndResolve_ticketThatVisitedTechnicians_rejected() {
+    void validate_ticketThatVisitedTechnicians_rejected() {
         // setup — the history shows an escalation; once people owned it, it returns to people
-        when(statusRepository.findById(aiAssistance.getId())).thenReturn(Optional.of(aiAssistance));
         when(conversationGate.hasClientConversation(TICKET_ID)).thenReturn(true);
         when(historyRepository.findByTicketIdOrderByCreatedAtAsc(TICKET_ID))
                 .thenReturn(List.of(transition("AI_ASSISTANCE", "TECH_REQUIRED"),
@@ -125,47 +130,44 @@ class TicketTransitionPolicyValidatorTest {
                 .thenReturn(List.of(aiAssistance, techRequired, resolved, archived));
 
         // execution + verifications
-        assertThatThrownBy(() -> validator.validateAndResolve(closedTicket(resolved), aiAssistance.getId()))
+        assertThatThrownBy(() -> validator.validate(closedTicket(resolved), aiAssistance))
                 .isInstanceOf(InvalidTicketTransitionException.class);
     }
 
     @Test
-    void validateAndResolve_preHistoryTicket_fallsBackToResolver() {
+    void validate_preHistoryTicket_fallsBackToResolver() {
         // setup — closed before the history existed: only an assistant closure is trusted
-        when(statusRepository.findById(aiAssistance.getId())).thenReturn(Optional.of(aiAssistance));
         when(conversationGate.hasClientConversation(TICKET_ID)).thenReturn(true);
         when(historyRepository.findByTicketIdOrderByCreatedAtAsc(TICKET_ID)).thenReturn(List.of());
         Ticket ticket = closedTicket(resolved);
         ticket.setResolvedBy(TicketResolver.END_USER);
 
         // execution + verifications
-        assertThatCode(() -> validator.validateAndResolve(ticket, aiAssistance.getId()))
+        assertThatCode(() -> validator.validate(ticket, aiAssistance))
                 .doesNotThrowAnyException();
     }
 
     @Test
-    void validateAndResolve_noConversationGateDeployed_reopenToAiRejected() {
+    void validate_noConversationGateDeployed_reopenToAiRejected() {
         // setup — a deployment without the conversational layer never reopens into the assistant
-        when(statusRepository.findById(aiAssistance.getId())).thenReturn(Optional.of(aiAssistance));
         when(gateProvider.getIfAvailable()).thenReturn(null);
         when(statusRepository.findAllByOrderByPositionAsc())
                 .thenReturn(List.of(aiAssistance, techRequired, resolved, archived));
 
         // execution + verifications
-        assertThatThrownBy(() -> validator.validateAndResolve(closedTicket(resolved), aiAssistance.getId()))
+        assertThatThrownBy(() -> validator.validate(closedTicket(resolved), aiAssistance))
                 .isInstanceOf(InvalidTicketTransitionException.class);
     }
 
     @Test
-    void validateAndResolve_techRequiredWithPendingApproval_rejectedNamingTheRequest() {
+    void validate_techRequiredWithPendingApproval_rejectedNamingTheRequest() {
         // setup
-        when(statusRepository.findById(inProgress.getId())).thenReturn(Optional.of(inProgress));
         when(conversationGate.findPendingApprovalRequestId(TICKET_ID)).thenReturn(Optional.of(APPROVAL_ID));
         Ticket ticket = closedTicket(techRequired);
 
         // execution
         TicketStatusLockedByApprovalException ex = assertThrows(TicketStatusLockedByApprovalException.class,
-                () -> validator.validateAndResolve(ticket, inProgress.getId()));
+                () -> validator.validate(ticket, inProgress));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("Ticket status is locked while approval request approval-1 "
@@ -176,53 +178,36 @@ class TicketTransitionPolicyValidatorTest {
     }
 
     @Test
-    void validateAndResolve_techRequiredWithPendingApproval_sameStatusStillPasses() {
+    void validate_techRequiredWithoutPendingApproval_allowed() {
         // setup
-        when(statusRepository.findById(techRequired.getId())).thenReturn(Optional.of(techRequired));
-        Ticket ticket = closedTicket(techRequired);
-
-        // execution
-        TicketStatusDefinition target = validator.validateAndResolve(ticket, techRequired.getId());
-
-        // verifications
-        assertThat(target).isEqualTo(techRequired);
-        verifyNoInteractions(conversationGate);
-    }
-
-    @Test
-    void validateAndResolve_techRequiredWithoutPendingApproval_allowed() {
-        // setup
-        when(statusRepository.findById(resolved.getId())).thenReturn(Optional.of(resolved));
         when(conversationGate.findPendingApprovalRequestId(TICKET_ID)).thenReturn(Optional.empty());
         Ticket ticket = closedTicket(techRequired);
 
         // execution + verifications
-        assertThatCode(() -> validator.validateAndResolve(ticket, resolved.getId()))
+        assertThatCode(() -> validator.validate(ticket, resolved))
                 .doesNotThrowAnyException();
     }
 
     @Test
-    void validateAndResolve_customStatusTicket_pendingApprovalNotConsulted() {
+    void validate_customStatusTicket_pendingApprovalNotConsulted() {
         // setup
-        when(statusRepository.findById(resolved.getId())).thenReturn(Optional.of(resolved));
         Ticket ticket = closedTicket(inProgress);
 
         // execution
-        validator.validateAndResolve(ticket, resolved.getId());
+        validator.validate(ticket, resolved);
 
         // verifications
         verify(conversationGate, never()).findPendingApprovalRequestId(TICKET_ID);
     }
 
     @Test
-    void validateAndResolve_noGateDeployed_techRequiredMovesFreely() {
+    void validate_noGateDeployed_techRequiredMovesFreely() {
         // setup
-        when(statusRepository.findById(resolved.getId())).thenReturn(Optional.of(resolved));
         when(gateProvider.getIfAvailable()).thenReturn(null);
         Ticket ticket = closedTicket(techRequired);
 
         // execution + verifications
-        assertThatCode(() -> validator.validateAndResolve(ticket, resolved.getId()))
+        assertThatCode(() -> validator.validate(ticket, resolved))
                 .doesNotThrowAnyException();
     }
 
