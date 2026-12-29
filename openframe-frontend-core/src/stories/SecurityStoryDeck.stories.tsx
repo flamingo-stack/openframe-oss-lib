@@ -7,6 +7,8 @@ const STORIES = [
   'GeoServer servers under attack',
   'Azure API Management under attack',
   "Microsoft's December update",
+  'mailcow email servers under attack',
+  'Halo2Shell hits HaloPSA',
 ].map((shortTitle, i) => ({ ...STORY, slug: `story-${i}`, title: `${shortTitle}: ${STORY.title}`, shortTitle }));
 
 /**
@@ -48,4 +50,4 @@ export const Narrow: Story = {
   ],
 };
 
-export const Loading: Story = { args: { loading: true } };
+export const Loading: Story = { args: { loading: true, skeletonCount: STORIES.length } };
