@@ -1,22 +1,18 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEndpointsRuntime } from '../../contexts/endpoints-runtime-context';
 import type { ContentRef } from '../../types/content-ref';
 import type { Faq } from '../../types/faq';
-import {
-  RECORD_FAQ_COUNT,
-  RELATED_OTHER_TYPES_COUNT,
-  RELATED_SAME_TYPE_COUNT,
-  SHARED_RECORD_RELATED_TYPES,
-  type SharedRecordType,
-} from '../../utils/record-suggestions';
+import { RECORD_FAQ_COUNT, RELATED_OTHER_TYPES_COUNT, RELATED_SAME_TYPE_COUNT } from '../../utils/record-suggestions';
 import { FaqSection, type FaqSkeletonShape } from '../faq/faq-section';
 import { useLoadingScope } from '../ui/loading-scope';
 import { RelatedContentSection } from './related-content-section';
 
 /** The FAQ while it is read: one group of the count asked for. Which categories they fall into is the data's. */
 const FAQ_SKELETON: FaqSkeletonShape = [{ rows: RECORD_FAQ_COUNT }];
+
+/** The two sections, 48px apart at every width. */
+const SECTIONS_CLASS = 'flex flex-col gap-[calc(2*var(--spacing-system-lf))]';
 
 /** What a loading state is handed, so that it reads nothing. Stable, so no section sees a new value. */
 const NO_REFS: ContentRef[] = [];
@@ -51,7 +47,7 @@ export function RecordSuggestions({
   initialRefs,
   initialFaqs,
   showRelatedWhenEmpty,
-  className = 'space-y-12',
+  className = SECTIONS_CLASS,
   children,
 }: RecordSuggestionsProps) {
   const loading = useLoadingScope();
@@ -78,15 +74,4 @@ export function RecordSuggestions({
       {children}
     </div>
   );
-}
-
-/**
- * The same, drawn by a record page of the library itself (a guide, a release, a security story), as `SharedPageFaq` is
- * by a list page: only where the host names its endpoints (`relatedContentUrl`, `faqsUrl`), and no page passes
- * anything. A host that fills the page's slot itself (the hub, which reads them on its server) names none.
- */
-export function SharedRecordSuggestions({ type, id }: { type: SharedRecordType; id: number | string }) {
-  const endpoints = useEndpointsRuntime();
-  if (!endpoints?.relatedContentUrl || !endpoints.faqsUrl) return null;
-  return <RecordSuggestions entityType={type} entityId={id} relatedTypes={SHARED_RECORD_RELATED_TYPES[type]} />;
 }

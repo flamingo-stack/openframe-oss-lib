@@ -29,7 +29,7 @@ import { PageShell } from '../../layout/article-detail-layout';
 import { PageLayout } from '../../layout/page-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
-import { SharedRecordSuggestions } from '../../related-content/record-suggestions';
+import { SharedRecordSuggestions } from '../../related-content/shared-record-suggestions';
 import { Card, CardContent } from '../../ui/card';
 import { FadePreview } from '../../ui/fade-preview';
 import { useLoadingScope } from '../../ui/loading-scope';
