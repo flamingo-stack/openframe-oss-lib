@@ -10,8 +10,8 @@ export interface WhatIShippedCardData extends EmployeeEntryCardData {
 
 interface LoadedWhatIShippedCardProps {
   entry: WhatIShippedCardData;
-  /** OG fallback cover. Caller computes it (hub: `useOgPlaceholderUrl`; related
-   *  rail: `extras.buildOgPlaceholderUrl`). */
+  /** Generated cover. Caller computes it (hub: `useCoverImageUrl`; related
+   *  rail: `extras.buildCoverImageUrl`). */
   placeholderUrl?: string | null;
   /** Owner action row (dashboard). Omit for a read-only card. */
   actions?: React.ReactNode;

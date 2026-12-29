@@ -5,7 +5,7 @@ import { useState, useEffect, Component, type ReactNode } from 'react';
 import Image from '../../embed-shims/next-image';
 import Link from '../../embed-shims/next-link';
 import { useImageEdgeColor } from '../../hooks';
-import { useOgPlaceholderUrl } from '../../hooks/use-og-placeholder-url';
+import { useCoverImageUrl } from '../../hooks/use-cover-image-url';
 import { ICON_SIZE, MEDIA_ASPECT, TILE_SIZE } from '../../styles/component-sizes';
 import { IMAGE_FIXED_PX, IMAGE_SLOT } from '../../styles/image-sizes';
 import { cn } from '../../utils/cn';
@@ -107,7 +107,7 @@ export interface OGLinkPreviewProps {
    *  `kicker`, headline, excerpt) drawn from the props alone, with NO image and
    *  NO scrape, for uniform press walls where outlet imagery is unreliable. */
   variant?: 'default' | 'compact' | 'tile';
-  /** The runtime's og-placeholder image (`useOgPlaceholderUrl`) when no image
+  /** The runtime's generated cover image (`useCoverImageUrl`) when no image
    *  resolves. Default true; the markdown renderer turns it off to keep doc
    *  cards lighter. */
   enablePlaceholder?: boolean;
@@ -455,7 +455,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
       : null);
 
   // The runtime's branded placeholder, last in the image chain below.
-  const placeholderImageUrl = useOgPlaceholderUrl({
+  const placeholderImageUrl = useCoverImageUrl({
     title: effectiveData?.title,
     siteName: effectiveData?.siteName || domain,
     enabled: enablePlaceholder && !isTile,
