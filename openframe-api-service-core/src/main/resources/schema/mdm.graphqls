@@ -79,6 +79,13 @@ extend type Mutation {
     Machine.status turns WIPED and the device stays in the device list until it is deleted."""
     wipeWindowsDevice(input: WipeWindowsDeviceInput!): Machine!
 
+    """Erases the Mac over MDM: every file, app and account, the agent too. Runs the next time the Mac is online when it
+    is offline. Cannot be cancelled or undone. Rejected unless confirmation matches the device's name. Needs the Mac
+    enrolled in OpenFrame's MDM, with or without Apple Business Manager. Rejected for a personal Mac (User Enrollment)
+    and while a lock or wipe is pending or in force. Once the Mac accepts it, Machine.status turns WIPED and the device
+    stays in the device list until it is deleted."""
+    wipeMacDevice(input: WipeMacDeviceInput!): Machine!
+
     """Sets the organization's own lock screen message; null or empty goes back to OpenFrame's fixed default text. Up to 240 characters,
     counted as Unicode code points (an emoji counts as one, not as two UTF-16 units), line breaks included (each counts
     as one); no other control characters. Locks sent from now on show it."""
@@ -208,8 +215,8 @@ type DeviceMdm {
     otherMdmName: String
     """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
-    """Every action of the device menu, in menu order, each with whether it can run now and why not. A Mac has only LOCK
-    and UNLOCK. Show the unavailable ones greyed out with their reason."""
+    """Every action of the device menu, in menu order, each with whether it can run now and why not. A Mac has only LOCK,
+    UNLOCK and WIPE. Show the unavailable ones greyed out with their reason."""
     actions: [MdmDeviceActionAvailability!]!
     """BitLocker on the system drive; null for a Mac."""
     diskEncryption: DiskEncryption
@@ -254,11 +261,11 @@ enum MdmActionUnavailableReason {
     NOT_ENCRYPTED
     """Commands can't reach a PC on the BitLocker recovery screen or a Mac that waits for its PIN."""
     LOCKED
-    """A lock or wipe is already waiting for the PC."""
+    """A lock or wipe is already waiting for the device."""
     ACTION_PENDING
     """The PC is not in MDM."""
     NOT_IN_MDM
-    """The PC was wiped and will not check in again."""
+    """The device was wiped and will not check in again."""
     WIPED
 }
 
@@ -522,27 +529,26 @@ type DeviceLock {
 }
 
 enum DeviceWipeState {
-    """Starts the next time the PC is online; cannot be cancelled."""
+    """Starts the next time the device is online; cannot be cancelled."""
     WIPE_PENDING
-    """The PC accepted the wipe and is resetting."""
+    """The device accepted the wipe and is erasing itself."""
     WIPED
-    """The PC refused the wipe. error holds the reason when Fleet reports one; it is usually null, so show a fallback
-    message."""
+    """The device refused the wipe or left MDM before it answered. error holds the reason."""
     FAILED
 }
 
 type DeviceWipe {
     state: DeviceWipeState!
-    """The reason when state is FAILED; null when Fleet reports none, which is the usual case."""
+    """The reason when state is FAILED: for a Mac Apple's own error when there is one, otherwise a general text."""
     error: String
     """The raw User.id of the technician who sent the wipe."""
     requestedBy: String!
     """The user requestedBy names; null once that user is gone."""
     requestedByUser: User
     requestedAt: Instant!
-    """When the PC accepted the wipe."""
+    """When the device accepted the wipe."""
     wipedAt: Instant
-    """When the PC refused the wipe; set when state is FAILED."""
+    """When the wipe failed; set when state is FAILED."""
     failedAt: Instant
 }
 
@@ -559,6 +565,12 @@ input WipeWindowsDeviceInput {
     """The device's name typed in full by the technician. It matches when, with leading and trailing spaces trimmed on
     both sides, it equals the device's nickname, display name or hostname exactly, case included; the wipe is
     rejected otherwise."""
+    confirmation: String!
+}
+
+input WipeMacDeviceInput {
+    machineId: String!
+    """The Mac's name typed in full by the technician; matches as in WipeWindowsDeviceInput."""
     confirmation: String!
 }
 

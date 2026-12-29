@@ -11,9 +11,11 @@ import com.openframe.api.security.GrantRules;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
 import com.openframe.api.datafetcher.mdm.LockScreenMessageDataFetcher;
+import com.openframe.api.datafetcher.mdm.MacWipeDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
 import com.openframe.api.dto.UpdateApiKeyRequest;
+import com.openframe.api.dto.device.mdm.WipeMacDeviceInput;
 import com.openframe.api.dto.device.mdm.WipeWindowsDeviceInput;
 import com.openframe.api.security.ApiKeyAccess;
 import com.openframe.api.service.ApiKeyService;
@@ -61,7 +63,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(
         classes = AdminEndpointsSecurityTest.AdminEndpointsApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
-        properties = "openframe.fe-feature-flag.windows-mdm-profiles=true")
+        properties = {"openframe.fe-feature-flag.windows-mdm-profiles=true",
+                "openframe.fe-feature-flag.mac-mdm=true"})
 class AdminEndpointsSecurityTest {
 
     private static final String KEY_ID = "key-1";
@@ -188,6 +191,7 @@ class AdminEndpointsSecurityTest {
         UpdateApiKeyRequest updateRequest = UpdateApiKeyRequest.builder().name("CI pipeline").build();
         SSOConfigRequest ssoRequest = new SSOConfigRequest();
         WipeWindowsDeviceInput wipeInput = WipeWindowsDeviceInput.builder().machineId("machine-1").build();
+        WipeMacDeviceInput macWipeInput = WipeMacDeviceInput.builder().machineId("machine-1").build();
         return Stream.of(
                 apiKeys("GET /api-keys", c -> c.getApiKeys(PRINCIPAL)),
                 apiKeys("POST /api-keys", c -> c.createApiKey(createRequest, PRINCIPAL)),
@@ -204,6 +208,8 @@ class AdminEndpointsSecurityTest {
                 sso("DELETE /sso/{provider}", c -> c.deleteConfig(PROVIDER)),
                 Named.of("mutation wipeWindowsDevice",
                         c -> c.getBean(DeviceWipeDataFetcher.class).wipeWindowsDevice(wipeInput, PRINCIPAL)),
+                Named.of("mutation wipeMacDevice",
+                        c -> c.getBean(MacWipeDataFetcher.class).wipeMacDevice(macWipeInput, PRINCIPAL)),
                 Named.of("mutation setOrganizationLockScreenMessage",
                         c -> c.getBean(LockScreenMessageDataFetcher.class)
                                 .setOrganizationLockScreenMessage("org-1", "Call IT", PRINCIPAL)));
@@ -219,7 +225,7 @@ class AdminEndpointsSecurityTest {
 
     @SpringBootConfiguration
     @EnableMethodSecurity
-    @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class,
+    @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class, MacWipeDataFetcher.class,
             ApiKeyAccess.class, AccessSecurityConfiguration.class, GrantRules.class,
             LockScreenMessageDataFetcher.class, ApiServiceAudit.class})
     static class AdminEndpointsApp {

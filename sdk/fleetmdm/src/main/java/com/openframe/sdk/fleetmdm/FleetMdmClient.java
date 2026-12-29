@@ -260,6 +260,10 @@ public class FleetMdmClient {
         postToHost(hostId, "wipe", payload);
     }
 
+    public void wipeMacHost(long hostId) {
+        postToHost(hostId, "wipe", Map.of());
+    }
+
     public void lockHost(long hostId, String message) {
         Map<String, Object> payload = Map.of(LOCK_MESSAGE_FIELD, message);
         postToHost(hostId, "lock", payload);

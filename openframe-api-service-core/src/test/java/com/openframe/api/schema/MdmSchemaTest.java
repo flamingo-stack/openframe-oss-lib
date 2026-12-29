@@ -439,6 +439,21 @@ class MdmSchemaTest {
     }
 
     @Test
+    void wipeMacDevice_requiresConfirmationAndReturnsTheDevice() {
+        // setup
+        GraphQLInputObjectType input = schema.getTypeAs("WipeMacDeviceInput");
+        GraphQLFieldDefinition mutation = schema.getMutationType().getFieldDefinition("wipeMacDevice");
+
+        // execution
+        String confirmation = GraphQLTypeUtil.simplePrint(input.getField("confirmation").getType());
+        String wiped = GraphQLTypeUtil.simplePrint(mutation.getType());
+
+        // verifications
+        assertThat(confirmation).isEqualTo("String!");
+        assertThat(wiped).isEqualTo("Machine!");
+    }
+
+    @Test
     void lock_hasNoUnlockCommand() {
         // setup
         GraphQLEnumType lockState = schema.getTypeAs("DeviceLockState");
