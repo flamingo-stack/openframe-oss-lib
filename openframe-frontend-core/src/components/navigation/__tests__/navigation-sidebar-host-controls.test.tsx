@@ -317,6 +317,129 @@ describe("NavigationSidebar overlay 'drawer': its row and its width", () => {
   });
 });
 
+describe("NavigationSidebar overlay 'drawer': a host button that opens and closes it", () => {
+  const sidebar = () => screen.getByRole('complementary', { name: 'Main navigation sidebar', hidden: true });
+  const button = () => screen.getByRole('button', { name: 'menu' });
+  const onChange = vi.fn();
+  function Host({ path = '/a', overlay = 'drawer' }: { path?: string; overlay?: 'drawer' | true | null }) {
+    const [open, setOpen] = useState(false);
+    const [reveal, setReveal] = useState(0);
+    const [dismiss, setDismiss] = useState(0);
+    return (
+      <>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => (open ? setDismiss(n => n + 1) : setReveal(n => n + 1))}
+        >
+          menu
+        </button>
+        <NavigationSidebar
+          config={{
+            variant: 'grouped',
+            items: [{ id: 'devices', label: 'Devices', icon, path: '/devices' }],
+            collapsed: false,
+            onCollapsedChange: vi.fn(),
+            onNavigate: vi.fn(),
+            desktopFromMd: true,
+            overlay: overlay ?? undefined,
+            revealSignal: reveal,
+            dismissSignal: dismiss,
+            currentPath: path,
+            onOverlayOpenChange: next => {
+              onChange(next);
+              setOpen(next);
+            },
+          }}
+        />
+      </>
+    );
+  }
+  beforeEach(() => {
+    onChange.mockClear();
+    viewport('tablet');
+  });
+  /** What the button says, and what is drawn. */
+  const state = () => [
+    button().getAttribute('aria-expanded') === 'true' ? 'expanded' : 'collapsed',
+    sidebar().classList.contains('md:hidden') ? 'hidden' : 'drawn',
+  ];
+  const OPEN = ['expanded', 'drawn'];
+  const CLOSED = ['collapsed', 'hidden'];
+
+  it('says nothing on mount, then opens on the first click and closes on the second', () => {
+    render(<Host />);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(button());
+    expect(state()).toEqual(OPEN);
+    fireEvent.click(button());
+    expect(state()).toEqual(CLOSED);
+    fireEvent.click(button());
+    expect(state()).toEqual(OPEN);
+    expect(onChange.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it.each([
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+    ['the scrim', () => fireEvent.click(screen.getByTestId('navigation-sidebar-scrim'))],
+    ['a pick', () => fireEvent.click(screen.getByRole('link', { name: 'Devices' }))],
+  ])('hears of a close by %s, so the next click opens it', (_, close) => {
+    render(<Host />);
+    fireEvent.click(button());
+    close();
+    expect(state()).toEqual(CLOSED);
+    fireEvent.click(button());
+    expect(state()).toEqual(OPEN);
+  });
+
+  it('hears of a close by a new page', () => {
+    const { rerender } = render(<Host />);
+    fireEvent.click(button());
+    rerender(<Host path="/b" />);
+    expect(state()).toEqual(CLOSED);
+    expect(onChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('hears of the drawer form ending while open, and starts closed when it is back', () => {
+    const { rerender } = render(<Host />);
+    fireEvent.click(button());
+    rerender(<Host overlay={null} />);
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    rerender(<Host />);
+    expect(state()).toEqual(CLOSED);
+    fireEvent.click(button());
+    expect(state()).toEqual(OPEN);
+  });
+
+  it('hears of an unmount while open', () => {
+    const { unmount } = render(<Host />);
+    fireEvent.click(button());
+    unmount();
+    expect(onChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('takes the focus in, and gives it back to the button on Escape', () => {
+    render(<Host />);
+    button().focus();
+    fireEvent.click(button());
+    // jsdom lays nothing out, so no row counts as focusable and the trap takes the panel itself.
+    expect(sidebar()).toHaveFocus();
+    const row = screen.getByRole('link', { name: 'Devices' });
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Escape' });
+    expect(button()).toHaveFocus();
+  });
+
+  it('leaves the focus alone in the tablet overlay, which its own toggle opens', () => {
+    render(<Host overlay />);
+    button().focus();
+    fireEvent.click(button());
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    expect(button()).toHaveFocus();
+    expect(sidebar()).not.toHaveAttribute('tabindex');
+  });
+});
+
 describe('NavigationSidebar desktopFromMd', () => {
   const sidebar = () => screen.getByRole('complementary', { name: 'Main navigation sidebar' });
   function Host({ desktopFromMd, overlay }: { desktopFromMd: boolean; overlay?: 'drawer' }) {

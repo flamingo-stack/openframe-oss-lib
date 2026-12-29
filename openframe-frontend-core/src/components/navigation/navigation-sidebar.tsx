@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode, RefObject } from 'react';
+import { useFocusTrap } from '../../hooks/ui/use-focus-trap';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
 import { useLocalStorage } from '../../hooks/ui/use-local-storage';
@@ -490,6 +491,24 @@ export function NavigationSidebar({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOverlayOpen, closeOverlay]);
 
+  // `'drawer'`: opened from the host's own button, far from the rows in the tab order, so focus goes
+  // in with it and comes back to that button on close, as in the phone burger menu. Escape is the
+  // listener's above.
+  useFocusTrap(asideRef, drawer && isOverlayOpen);
+
+  // `onOverlayOpenChange`: read off the state itself, not off the calls that set it, so no way of
+  // closing is missed: the form ending while open (the window widened) and the unmount included.
+  // Before the paint: the host's button turns with the overlay, and a quick second click finds it so.
+  const onOverlayOpenChangeRef = useRef(config.onOverlayOpenChange);
+  useIsomorphicLayoutEffect(() => {
+    onOverlayOpenChangeRef.current = config.onOverlayOpenChange;
+  });
+  useIsomorphicLayoutEffect(() => {
+    if (!isOverlayOpen) return undefined;
+    onOverlayOpenChangeRef.current?.(true);
+    return () => onOverlayOpenChangeRef.current?.(false);
+  }, [isOverlayOpen]);
+
   // The entry the user just clicked, held until the route commits.
   //
   // PENDING IS NOT ACTIVE, and keeping the two apart is the whole point. Active
@@ -797,6 +816,8 @@ export function NavigationSidebar({
           'data-[resizing]:transition-none',
           // A closed drawer is nothing at all.
           drawer && minimized && 'md:hidden',
+          // Script-focusable (`useFocusTrap`), never a stop of its own.
+          drawer && 'outline-none',
           // Snaps where its width moves the content: the desktop rail, and the
           // tablet overlay too when it pushes (its slot above snaps with it).
           !animateWidth &&
@@ -806,6 +827,7 @@ export function NavigationSidebar({
           config.className,
         )}
         ref={asideRef}
+        tabIndex={drawer ? -1 : undefined}
         style={expandedWidthStyle}
         aria-label="Main navigation sidebar"
         {...{ [NAVIGATION_SIDEBAR_ATTRIBUTE]: '' }}
