@@ -144,6 +144,21 @@ describe('a cited record', () => {
     expect(page(PRICING)).toMatchObject({ url: PRICING, isNewTab: true, hostRoute: false });
   });
 
+  it("names no document of the address the host's own page replaced", () => {
+    const composeContentUrl: ChatRuntime['composeContentUrl'] = ({ externalUrl }) => ({
+      href: externalUrl ?? '',
+      targetPlatform: null,
+    });
+    const runtime = { ...runtimeWith(), composeContentUrl } as ChatRuntime;
+    const doc = (externalUrl: string) =>
+      resolveRecordDestination(
+        { documentType: 'site_page', id: 'p', title: 'Page', path: 'terms.md', externalUrl },
+        runtime,
+      );
+    expect(doc(TERMS)).toMatchObject({ url: OWN, path: null });
+    expect(doc(PRICING)).toMatchObject({ url: PRICING, path: 'terms.md' });
+  });
+
   it("a content card's address and click agree", () => {
     const { result } = renderHook(
       () => useContentCardLink({ type: 'site_page', slug: 'payment-terms', basePath: '/pages', url: TERMS }),

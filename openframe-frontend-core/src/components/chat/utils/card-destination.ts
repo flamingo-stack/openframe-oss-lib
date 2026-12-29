@@ -126,9 +126,12 @@ export function resolveRecordDestination(row: SourceRowInput, runtime: ChatRunti
   const decided = navLinkTarget(runtime, destination.url, destination.targetPlatform, {
     hostRoute: destination.hostRoute,
   });
+  const url = linkAddress(decided, destination.url);
   return {
     ...destination,
-    url: linkAddress(decided, destination.url),
+    url,
+    // A page of the host's own in the address's place: `path` named the other one's document.
+    path: url === destination.url ? destination.path : null,
     hostRoute: decided.hostRoute,
     isNewTab: decided.isNewTab,
     cta,

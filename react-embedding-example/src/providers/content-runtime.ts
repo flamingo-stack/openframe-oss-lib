@@ -14,17 +14,24 @@ import { CONTENT_PREFIX } from '../../proxy/content-prefix.mjs'
 import { DOCS_BASE_ROUTE } from '../config/content'
 import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
 
+// A page each of our sites has for itself (its FAQs, its contact form): this app shows the one of the hub it is pointed
+// at, and another site's opens there.
+const ofThisHub =
+  (route: string): NonNullable<OwnRoutes[`/${string}`]> =>
+  (_matched, site) =>
+    site === null || site === platformOfUrl(HUB_PUBLIC_ORIGIN) ? route : null
+
 // THIS app's routes (see app-routes.tsx) by the path each page has on our sites, declared once. A record or a written
 // address of one of them opens here (a relative route, soft-navigated); every other opens where the hub answers, in a
 // new tab. A page added to the app is one line here, and nothing in the lib.
 const OWN_ROUTES: OwnRoutes = {
   '/onboarding-guides': '/onboarding-guides',
-  '/onboarding-guides/:slug': (slug) => `/onboarding-guides/${slug}`,
+  '/onboarding-guides/:slug': (slug) => `/onboarding-guides/${encodeURIComponent(slug)}`,
   '/releases': '/releases',
-  '/releases/:slug': (slug) => `/releases/${slug}`,
+  '/releases/:slug': (slug) => `/releases/${encodeURIComponent(slug)}`,
   '/stories': '/stories',
-  '/stories/:slug': (slug) => `/stories/${slug}`,
-  '/cves/:id': (id) => `/cves/${id}`,
+  '/stories/:slug': (slug) => `/stories/${encodeURIComponent(slug)}`,
+  '/cves/:id': (id) => `/cves/${encodeURIComponent(id)}`,
   '/case-studies': '/case-studies',
   '/authors': '/authors',
   '/knowledge-base': DOCS_BASE_ROUTE,
@@ -38,10 +45,9 @@ const OWN_ROUTES: OwnRoutes = {
   '/roadmap-and-releases?tab=product-releases': '/releases',
   '/trust-center': '/trust-center',
   '/download': '/download',
-  // Each of our sites has its own FAQs: this app shows the ones of the hub it is pointed at.
-  '/faqs': (_matched, site) => (site === null || site === platformOfUrl(HUB_PUBLIC_ORIGIN) ? '/faqs' : null),
+  '/faqs': ofThisHub('/faqs'),
   '/tickets': '/tickets',
-  '/contact': '/contact',
+  '/contact': ofThisHub('/contact'),
   ...Object.fromEntries(LEGAL_DOCUMENT_TYPES.map((docType) => [LEGAL_DOCUMENT_PATHS[docType], `/legal/${docType}`])),
 }
 

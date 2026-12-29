@@ -218,7 +218,7 @@ those pages it has. So it declares its routes **once**, by the path each page ha
 ```ts
 const OWN_ROUTES: OwnRoutes = {
   '/roadmap': '/roadmap',
-  '/releases/:slug': slug => `/releases/${slug}`,        // one record
+  '/releases/:slug': slug => `/releases/${encodeURIComponent(slug)}`, // one record
   '/knowledge-base/*': path => `/docs/${path}`,          // a tree
   '/roadmap-and-releases?tab=delivery': '/delivery',     // a page that is a tab there
 }
