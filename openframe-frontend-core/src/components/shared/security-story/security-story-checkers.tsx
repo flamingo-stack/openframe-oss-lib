@@ -89,6 +89,12 @@ function Names({ people }: { people: readonly SecurityStoryEditor[] }) {
 }
 
 /**
+ * The byline wraps on a phone, 12px words on 16px lines, where a link's usual underline (4px down) touches the line
+ * under it: here it sits closer to its words.
+ */
+const BYLINE_TEXT_CLASS = 'min-w-0 [&_a]:underline-offset-2';
+
+/**
  * A story page's byline, under its title: the people's photos, "Edited by" and the editor, "Fact checked by" and the
  * others (a single person's title after the name), the date it was last checked, and the host's page on how stories are
  * checked.
@@ -121,7 +127,7 @@ export function SecurityStoryByline({
   return (
     <div className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
       <AvatarStack people={facesOf(checkers)} max={CHECKER_FACES} size="sm" label={facesLabel(checkers)} />
-      <P size="h6" tone="secondary" className="min-w-0">
+      <P size="h6" tone="secondary" className={BYLINE_TEXT_CLASS}>
         {bylineGroups(checkers).map(({ label, people }, i) => (
           <Fragment key={label}>
             {i > 0 && ' · '}
@@ -133,7 +139,7 @@ export function SecurityStoryByline({
         {policy && (
           <>
             {' '}
-            <Link className={INLINE_LINK_CLASS} href={policy}>
+            <Link className={cn(INLINE_LINK_CLASS, 'whitespace-nowrap')} href={policy}>
               {HOW_WE_CHECK}
             </Link>
           </>

@@ -10,6 +10,7 @@ import { cn } from '../../utils/cn';
 import { EntityIcon } from '../icon-display';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { Button } from '../ui/button';
+import { Span } from '../ui/typography';
 import { MingoAiButton } from './mingo-ai-button';
 import { isMegaMenu, NavPanel, type NavPanelMotion } from './nav-panel';
 import { SiteMenuButton } from './site-menu-button';
@@ -256,17 +257,27 @@ export function SiteHeader({
         leading={leading}
         mobileTopBorder={false}
         logo={
-          logoHref
-            ? renderLink({
+          logoHref ? (
+            // The logo's link lies UNDER the logo, never around it: a lockup may hold a link of its own (its "by
+            // flamingo"), and a link inside a link is invalid HTML. Every click but that one's falls through to it.
+            <Span size="inherit" tone="inherit" className="relative flex min-w-0 items-center">
+              {renderLink({
                 link: { href: logoHref },
-                className: cn(
-                  'flex min-w-0 items-center rounded-md transition-opacity duration-200 hover:opacity-80',
-                  NAV_FOCUS_CLASS,
-                ),
+                className: cn('peer absolute inset-0 rounded-md', NAV_FOCUS_CLASS),
                 'aria-label': nav.brand.name,
-                children: logo,
-              })
-            : logo
+                children: null,
+              })}
+              <Span
+                size="inherit"
+                tone="inherit"
+                className="pointer-events-none relative flex min-w-0 items-center transition-opacity duration-200 peer-hover:opacity-80 [&_a]:pointer-events-auto"
+              >
+                {logo}
+              </Span>
+            </Span>
+          ) : (
+            logo
+          )
         }
         // The bar's side insets: 16px, 40px from `lg`; beside a leading cell the logo keeps 24px from it. `shrink` lets
         // the logo, never the CTA, give way on the narrowest phones.

@@ -1,14 +1,17 @@
 import type React from 'react';
 import Link from '../../embed-shims/next-link';
 import type { NavLink } from '../../types/navigation';
+import type { PlatformName } from '../../types/platform';
 
 /**
  * How a host renders one navigation link (Next `Link`, a unified-navigation
- * anchor). Every site navigation component takes one; omitted, links go
+ * anchor). Every site navigation component takes one, and a link drawn outside
+ * them reads the one the host states once (`SiteNavLinkProvider`); omitted, links go
  * through {@link defaultRenderSiteNavLink}.
  */
 export type SiteNavLinkRenderer = (props: {
-  link: Pick<NavLink, 'href' | 'external'>;
+  /** `targetPlatform`: which of our platforms the link leads to, by name. */
+  link: Pick<NavLink, 'href' | 'external'> & { targetPlatform?: PlatformName };
   className?: string;
   children: React.ReactNode;
   onClick?: (e: React.MouseEvent) => void;
