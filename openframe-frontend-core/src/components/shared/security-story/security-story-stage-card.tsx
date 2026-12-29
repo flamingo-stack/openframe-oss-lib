@@ -3,7 +3,6 @@
 import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { SECURITY_STORY_FOR_YOU_LABEL } from '../../../utils/security-story-copy';
-import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Button } from '../../ui/button/button';
@@ -62,13 +61,11 @@ const ACTIONS_CLASS =
 export function SecurityStoryStageCard({
   story,
   loading: loadingProp,
-  basePath = SECURITY_STORY_BASE_PATH,
   fixPage,
 }: {
   /** The story, in full (its fix decides where "See how Mingo fixes it" leads). Not needed while `loading`. */
   story?: SecurityStory;
   loading?: boolean;
-  basePath?: string;
   /** The host serves a "How Mingo fixes it" page under each story, which the link then opens. */
   fixPage?: boolean;
 }) {
@@ -129,17 +126,11 @@ export function SecurityStoryStageCard({
         </div>
         <div className={ACTIONS_CLASS}>
           {/* A story with nothing to fix offers only itself. */}
-          <SecurityStoryFixLink
-            story={story}
-            loading={loading}
-            basePath={basePath}
-            fixPage={fixPage}
-            className="whitespace-nowrap"
-          />
+          <SecurityStoryFixLink story={story} loading={loading} fixPage={fixPage} className="whitespace-nowrap" />
           {loading ? (
             <InteractiveSkeleton.Button className="w-full @[720px]:w-36" />
           ) : (
-            <ReadStoryButton story={story} basePath={basePath} />
+            <ReadStoryButton story={story} />
           )}
         </div>
       </div>
@@ -147,8 +138,8 @@ export function SecurityStoryStageCard({
   );
 }
 
-function ReadStoryButton({ story, basePath }: { story: SecurityStory; basePath: string }) {
-  const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
+function ReadStoryButton({ story }: { story: SecurityStory }) {
+  const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, url: story.url });
   return (
     <Button variant="accent" linkProps={link} className="w-full @[720px]:w-auto">
       Read the story

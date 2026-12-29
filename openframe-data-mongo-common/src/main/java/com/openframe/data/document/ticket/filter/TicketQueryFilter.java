@@ -25,6 +25,8 @@ public class TicketQueryFilter {
     private List<Integer> ticketNumbers;
     private List<String> organizationIds;
     private List<String> assigneeIds;
+    /** true also keeps tickets with no assignee, together with {@link #assigneeIds}; false and null do not filter. */
+    private Boolean unassigned;
     private List<String> tagIds;
     private List<String> deviceIds;
     private List<TicketCreationSource> creationSources;

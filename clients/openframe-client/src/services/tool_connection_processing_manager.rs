@@ -16,6 +16,7 @@ use crate::platform::process_tree::ProcessTree;
 use crate::platform::DirectoryManager;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::installed_tools_service::InstalledToolsService;
+use crate::services::tactical_cleanup_service::TACTICAL_TOOL_AGENT_ID;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
 use crate::services::tool_connection_message_publisher::ToolConnectionMessagePublisher;
 use crate::services::tool_connection_service::ToolConnectionService;
@@ -87,6 +88,11 @@ impl ToolConnectionProcessingManager {
 
         // Re-resolve and re-publish on every start: the agent id can change behind our back (tool re-key, db wipe) and the backend updates the mapping only when told.
         for tool in tools {
+            // `TacticalCleanupService` removes it, and its record can outlive its program
+            if tool.tool_agent_id == TACTICAL_TOOL_AGENT_ID {
+                continue;
+            }
+
             if tool.tool_type.is_empty() {
                 warn!(tool_agent_id = %tool.tool_agent_id, "Tool has no tool_type - skipping connection publish (the backend rejects empty tool types)");
                 continue;

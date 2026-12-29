@@ -116,7 +116,7 @@ export function InvestorUpdateCard(props: InvestorUpdateCardProps) {
 
 function LoadedInvestorUpdateCard({
   update,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -125,8 +125,8 @@ function LoadedInvestorUpdateCard({
   showTypeBadge = true,
   className,
 }: LoadedInvestorUpdateCardProps) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

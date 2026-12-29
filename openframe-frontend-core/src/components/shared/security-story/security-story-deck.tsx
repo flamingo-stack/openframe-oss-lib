@@ -1,6 +1,6 @@
 'use client';
 
-import type { PointerEventHandler, ReactNode } from 'react';
+import type { HTMLAttributes, PointerEventHandler, ReactNode } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { Button } from '../../ui/button/button';
@@ -8,18 +8,18 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
 import { SecurityStoryStageCard } from './security-story-stage-card';
 
-/**
- * Where a card stands, by how far it is from the front: each one behind is a step smaller and shows its top edge above
- * the one before it, 28px tall.
- */
-const SLOTS = [
-  { transform: 'none', scale: 1, order: 'z-30' },
-  { transform: 'translateY(-28px) scale(0.945)', scale: 0.945, order: 'z-20' },
-  { transform: 'translateY(-56px) scale(0.89)', scale: 0.89, order: 'z-10' },
-] as const;
-const slotOf = (depth: number) => SLOTS[Math.min(depth, SLOTS.length - 1)];
-/** The shade of an edge that shows, by its card's place: a wash over the card's own ground, gone 40px down. */
-const EDGE_SHADE = ['opacity-0', 'opacity-100', 'opacity-60'] as const;
+/** How much of a card behind shows above the one before it. */
+const EDGE_PX = 28;
+/** How much smaller each card is than the one before it. */
+const SCALE_STEP = 0.055;
+const scaleOf = (depth: number) => 1 - depth * SCALE_STEP;
+/** Where a card stands, by how far it is from the front, over the cards behind it. */
+const placeOf = (depth: number, count: number) => ({
+  transform: depth === 0 ? 'none' : `translateY(${-depth * EDGE_PX}px) scale(${scaleOf(depth)})`,
+  zIndex: count - depth,
+});
+/** The shade of an edge that shows: a wash over the card's own ground, gone 40px down, fainter on each card further back. */
+const edgeShade = (depth: number) => (depth === 0 ? 0 : 0.6 ** (depth - 1));
 
 /**
  * How the deck moves. ONE spring for everything that moves (`ease-spring`: no bounce), on `transform` and `opacity`
@@ -31,8 +31,12 @@ const MOVE_CLASS =
   'origin-top transition-transform [transition-duration:600ms] ease-spring motion-reduce:transition-none';
 const FADE_CLASS = 'transition-opacity duration-200 motion-reduce:transition-none';
 
-/** The room above the front card for the two edges behind it, kept however many stories there are. */
-const DECK_CLASS = 'isolate grid min-w-0 pt-14';
+const DECK_CLASS = 'isolate grid min-w-0';
+/**
+ * The room above the front card for the edges of the cards behind it, in px: how far down what stands beside a deck of
+ * `count` stories starts to be level with its front card.
+ */
+export const securityStoryDeckRoom = (count: number) => Math.max(count - 1, 0) * EDGE_PX;
 /** Frames and stories share ONE grid cell, so all of them, and the deck, are as tall as the tallest story. */
 const CELL_CLASS = 'min-w-0 [grid-area:1/1]';
 const FRAME_CLASS = cn(
@@ -40,8 +44,6 @@ const FRAME_CLASS = cn(
   MOVE_CLASS,
   'relative overflow-hidden rounded-2xl border border-ods-border bg-ods-card',
 );
-/** Over every frame, whichever is in front. */
-const STORY_CLASS = cn(CELL_CLASS, 'z-40');
 /**
  * Where a story that is not in front waits: a hint of its card's place behind, not the place itself. Two stories cross
  * for a tenth of a second, and this close together they read as one changing, where 28px apart they read as two texts.
@@ -49,21 +51,21 @@ const STORY_CLASS = cn(CELL_CLASS, 'z-40');
 const STORY_BEHIND = 'translateY(-8px) scale(0.985)';
 
 /** One card without its story: its ground, its border and the shade of its edge. */
-function DeckFrame({ depth, children }: { depth: number; children?: ReactNode }) {
-  const slot = slotOf(depth);
+function DeckFrame({
+  depth,
+  count,
+  children,
+  ...rest
+}: { depth: number; count: number; children?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      data-depth={depth}
-      className={cn(FRAME_CLASS, slot.order, depth >= SLOTS.length && 'invisible')}
-      style={{ transform: slot.transform }}
-    >
+    <div {...rest} data-depth={depth} className={FRAME_CLASS} style={placeOf(depth, count)}>
       <div
         aria-hidden="true"
         className={cn(
           'pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-ods-menu-hover to-transparent',
           FADE_CLASS,
-          EDGE_SHADE[Math.min(depth, EDGE_SHADE.length - 1)],
         )}
+        style={{ opacity: edgeShade(depth) }}
       />
       {children}
     </div>
@@ -71,15 +73,15 @@ function DeckFrame({ depth, children }: { depth: number; children?: ReactNode })
 }
 
 export interface SecurityStoryDeckProps {
-  /** The stories in full, in their order. Not needed while `loading`. */
+  /** The stories in full, in their order: a card each, so pass as many as should stand in the deck. Not needed while `loading`. */
   stories?: readonly SecurityStory[];
   /** The one in front. */
   index?: number;
   /** A card behind was pressed: bring this story to the front. */
   onSelect?: (index: number) => void;
   loading?: boolean;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
-  basePath?: string;
+  /** How many cards stand in the deck while it loads: as many as the stories it will hold. */
+  skeletonCount: number;
   /** The host serves a "How Mingo fixes it" page under each story: the link on its card opens that page. */
   fixPages?: boolean;
   className?: string;
@@ -88,7 +90,7 @@ export interface SecurityStoryDeckProps {
 }
 
 /**
- * A deck of stories: the open one in front, the next two standing behind it with their short titles on the edges that
+ * A deck of stories: the open one in front, every other standing behind it with their short titles on the edges that
  * show, each edge a way to bring its story to the front (the same as its tab in the list beside the deck; the keyboard
  * has the tabs). When the story changes, every card moves to its new place at once on one spring; under reduced motion
  * they change places with none.
@@ -100,7 +102,7 @@ export function SecurityStoryDeck({
   index = 0,
   onSelect,
   loading: loadingProp,
-  basePath,
+  skeletonCount,
   fixPages,
   className,
   ...hover
@@ -108,23 +110,28 @@ export function SecurityStoryDeck({
   const loading = useLoadingScope() || !!loadingProp;
   if (loading)
     return (
-      <div className={cn(DECK_CLASS, className)} aria-hidden="true">
-        {SLOTS.map((slot, depth) => (
-          <DeckFrame key={slot.scale} depth={depth} />
+      <div
+        className={cn(DECK_CLASS, className)}
+        style={{ paddingTop: securityStoryDeckRoom(skeletonCount) }}
+        aria-hidden="true"
+      >
+        {Array.from({ length: skeletonCount }, (_, depth) => (
+          <DeckFrame key={depth} data-loading-item depth={depth} count={skeletonCount} />
         ))}
-        <div className={STORY_CLASS}>
+        <div className={CELL_CLASS} style={{ zIndex: skeletonCount + 1 }}>
           <SecurityStoryStageCard loading />
         </div>
       </div>
     );
-  const depthOf = (i: number) => (i - index + stories.length) % stories.length;
+  const count = stories.length;
+  const depthOf = (i: number) => (i - index + count) % count;
   return (
-    <div className={cn(DECK_CLASS, className)} {...hover}>
+    <div className={cn(DECK_CLASS, className)} style={{ paddingTop: securityStoryDeckRoom(count) }} {...hover}>
       {stories.map((story, i) => {
         const depth = depthOf(i);
-        const { scale } = slotOf(depth);
+        const scale = scaleOf(depth);
         return (
-          <DeckFrame key={story.slug} depth={depth}>
+          <DeckFrame key={story.slug} data-loading-item depth={depth} count={count}>
             <Button
               variant="row"
               data-tone="link"
@@ -143,7 +150,7 @@ export function SecurityStoryDeck({
                 size="h6"
                 tone="secondary"
                 className={cn(MOVE_CLASS, 'min-w-0 origin-left truncate group-hover/edge:text-ods-text-primary')}
-                style={{ transform: `scale(${1 / scale})`, width: `${slotOf(1).scale * 100}%` }}
+                style={{ transform: `scale(${1 / scale})`, width: `${scale * 100}%` }}
               >
                 {story.shortTitle ?? story.title}
               </Span>
@@ -158,11 +165,12 @@ export function SecurityStoryDeck({
             key={story.slug}
             data-story
             inert={depth !== 0}
-            className={cn(STORY_CLASS, MOVE_CLASS)}
-            style={{ transform: depth === 0 ? 'none' : STORY_BEHIND }}
+            className={cn(CELL_CLASS, MOVE_CLASS)}
+            // Over every frame, whichever is in front.
+            style={{ transform: depth === 0 ? 'none' : STORY_BEHIND, zIndex: count + 1 }}
           >
             <div className={cn('h-full', FADE_CLASS, depth === 0 ? 'opacity-100' : 'opacity-0')}>
-              <SecurityStoryStageCard story={story} basePath={basePath} fixPage={fixPages} />
+              <SecurityStoryStageCard story={story} fixPage={fixPages} />
             </div>
           </div>
         );

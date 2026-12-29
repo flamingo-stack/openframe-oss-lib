@@ -292,6 +292,9 @@ export default defineConfig([
       // A story cover's square places: the contract is one box (its size classes) loading, with a picture, without one
       // and with a failed one, on a decorative, aria-hidden box no `screen` query reaches.
       'src/components/shared/security-story/__tests__/security-story-cover.test.tsx',
+      // A deck's cards behind: the contract is where each stands (its transform, its order), the same loading and
+      // loaded, on role-less frames no `screen` query reaches.
+      'src/components/shared/security-story/__tests__/security-story-deck.test.tsx',
       // A menu stops at the room its popup has: the contract is the width class on the menu's own frame, a role-less box
       // under the menu's role, which jsdom does not lay out and no `screen` query reaches.
       'src/components/ui/__tests__/actions-menu-width.test.tsx',

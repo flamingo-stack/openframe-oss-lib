@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.openframe.data.document.ticket.Ticket;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -50,6 +52,7 @@ class TicketRepositoryOperationsFilterTest {
     private static final String OWNER_ORGANIZATION_ID = "owner.organizationId";
     private static final String REQUESTER_ACCOUNT_ID = "requester.accountId";
     private static final String CREATED_AT = "createdAt";
+    private static final String ASSIGNED_TO = "assignedTo";
     private static final Set<String> ACCOUNT_IDS = Set.of("account-1", "account-2");
 
     @Mock private TenantAwareMongoTemplate mongoTemplate;
@@ -94,6 +97,64 @@ class TicketRepositoryOperationsFilterTest {
 
         // verifications
         assertThat(query).doesNotContainKey("requesterPerson.profileId");
+    }
+
+    @Test
+    void buildTicketQuery_unassignedAlone_onlyTicketsWithNoAssignee() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().unassigned(true).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(ASSIGNED_TO, new Document("$in", Arrays.asList((Object) null)));
+    }
+
+    @Test
+    void buildTicketQuery_unassignedWithAssignees_eitherGroup() {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder()
+                .assigneeIds(List.of("user-1"))
+                .unassigned(true)
+                .statusIds(List.of("st-open"))
+                .build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query)
+                .containsEntry(ASSIGNED_TO, new Document("$in", Arrays.asList(null, "user-1")))
+                .containsKey("statusId");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void buildTicketQuery_unassignedNotTrue_assigneesAsBefore(Boolean unassigned) {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().assigneeIds(List.of("user-1")).unassigned(unassigned).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).containsEntry(ASSIGNED_TO, new Document("$in", List.of("user-1")));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void buildTicketQuery_unassignedNotTrueWithoutAssignees_assigneeNotNarrowed(Boolean unassigned) {
+        // setup
+        TicketQueryFilter filter = TicketQueryFilter.builder().unassigned(unassigned).build();
+
+        // execution
+        Document query = repository.buildTicketQuery(filter, null, null, null).getQueryObject();
+
+        // verifications
+        assertThat(query).doesNotContainKey(ASSIGNED_TO);
     }
 
     @Test

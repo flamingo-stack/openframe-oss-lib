@@ -86,7 +86,7 @@ export {
 } from './nav-anchor-props';
 export { isCrossOriginUrl } from './is-cross-origin-url';
 export { isRelativeHref, newTabFeatures, newTabRel, type NewTabRel } from './new-tab-rel';
-export { decideNewTab, type DecideNewTabInput, type RuntimeMode } from './decide-new-tab';
+export { decideNewTab, type DecideNewTabInput } from './decide-new-tab';
 
 // Embed-surface auth moved to `utils/` (embed-proxy-auth-storage /
 // embed-authed-fetch) — import the Embed* names from

@@ -5,7 +5,8 @@ import { recordHref } from '../../../../chat-protocol/record-link';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { currentPageRecord } from '../../../../contexts/page-record';
 import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
-import { type ComposeContentUrl, makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
+import type { ComposeContentUrl } from '../../../../utils/content-href';
+import { ownRouteOf } from '../../../../utils/own-routes';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
@@ -212,14 +213,14 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
   });
 
-  /** The story inside a host: its composer says where a record opens, its navigation opens it. */
-  const inHost = (composeContentUrl: ComposeContentUrl) => {
+  /** The story inside a host, which opens its links; one with a rule of its own for an address wires it. */
+  const inHost = (composeContentUrl?: ComposeContentUrl, ownPage?: (href: string) => string | null) => {
     const navigate = vi.fn(() => true);
     const openExternal = vi.fn();
     const runtime = {
       endpoints: {},
       source: 'site-a',
-      navigation: { mode: 'host', navigate, openExternal },
+      navigation: { mode: 'host', navigate, openExternal, ownPage },
       composeContentUrl,
     } as unknown as ChatRuntime;
     render(
@@ -249,11 +250,8 @@ describe('SecurityStoryDetailPage', () => {
   });
 
   it("opens a person's page on its own site, the host's way, from an app that embeds the story", () => {
-    const { links, navigate, openExternal } = inHost(
-      makeEmbedderComposeContentUrl({
-        contentOrigin: 'https://hub.test',
-        routes: { securityStory: slug => `/in-app/stories?slug=${slug}` },
-      }),
+    const { links, navigate, openExternal } = inHost(undefined, href =>
+      ownRouteOf(href, { '/stories/:slug': slug => `/in-app/stories?slug=${slug}` }),
     );
     for (const link of links) {
       expect(link).toHaveAttribute('href', 'https://site-a.test/authors/ada-lovelace');
@@ -297,7 +295,7 @@ describe('SecurityStoryDetailPage', () => {
     ).toBeInTheDocument();
     expect(within(byline).getAllByRole('link', { name: 'Ada Lovelace' })[0]).toHaveAttribute(
       'href',
-      '/authors/ada-lovelace',
+      'https://site-a.test/authors/ada-lovelace',
     );
     expect(within(byline).getByRole('link', { name: 'How we fact check' })).toHaveAttribute(
       'href',

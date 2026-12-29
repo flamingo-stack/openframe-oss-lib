@@ -7,7 +7,6 @@ export const STORY: SecurityStory = {
   title: 'Attackers are taking over company SharePoint servers',
   subtitle: 'If your company runs its own SharePoint server, attackers can get in without a password.',
   urgency: 'act_today',
-  trend: 'steady',
   kind: 'weakness',
   fixLine: "Install Microsoft's July 2025 SharePoint update, then change the server's machine keys.",
   highlights: [

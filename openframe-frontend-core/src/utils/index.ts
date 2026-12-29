@@ -390,15 +390,8 @@ export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';
 export { buildSuggestionUrl, type SuggestionUrlOptions } from './suggestion-url';
 
-// The one embedder composer for the `runtime.composeContentUrl` seam: the host's own page for a record it has one
-// for, the server's address for every other. Pure + server-safe.
-export {
-  makeEmbedderComposeContentUrl,
-  type EmbedderContentRoutes,
-  buildDefaultHref,
-  type ComposeContentUrl,
-  type ComposedContentUrl,
-} from './content-href';
+// The shape of a host's own rule for a record's address (`runtime.composeContentUrl`: the hub's).
+export type { ComposeContentUrl, ComposedContentUrl } from './content-href';
 
 // Invisible bot-protection signals (honeypot + timing) — pure + server-safe so
 // the hub's per-route `verifyHuman` gate imports the SAME `evaluateHumanitySignals`
@@ -413,6 +406,7 @@ export * from './form-rescue';
 // Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
 export * from './comment-limits';
 export * from './legal-documents';
+export { mountedRoutes, type OwnRoutes, ownRouteOf } from './own-routes';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,
 // embed-URL conversion) — single home for all doc-viewer pure helpers across

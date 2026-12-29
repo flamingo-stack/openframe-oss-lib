@@ -5,8 +5,14 @@ import { type ComponentPropsWithoutRef, type ElementRef, type HTMLAttributes, fo
 
 import { cn } from '../../utils/cn';
 import { buttonVariants } from './button';
+import { FocusReturnProvider, useFocusReturn } from './focus-return';
 
-const AlertDialog = AlertDialogPrimitive.Root;
+const AlertDialog = (props: ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Root>) => (
+  <FocusReturnProvider open={props.open ?? props.defaultOpen}>
+    <AlertDialogPrimitive.Root {...props} />
+  </FocusReturnProvider>
+);
+AlertDialog.displayName = AlertDialogPrimitive.Root.displayName;
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 
@@ -30,11 +36,12 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 const AlertDialogContent = forwardRef<
   ElementRef<typeof AlertDialogPrimitive.Content>,
   ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => (
+>(({ className, onCloseAutoFocus, ...props }, ref) => (
   <AlertDialogPortal>
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
       ref={ref}
+      onCloseAutoFocus={useFocusReturn(onCloseAutoFocus)}
       className={cn(
         // Centered on the KEYBOARD-FREE area, not the layout viewport: nothing
         // resizes the viewport when a mobile software keyboard opens, so a

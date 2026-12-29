@@ -10,10 +10,11 @@
  */
 
 import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
-import { type ChatApprovalRuleScope, MESSAGE_TYPE, SCROLL_ANCHOR } from '../components/chat/types/message.types';
+import { MESSAGE_TYPE } from '../components/chat/types/message-kind.types';
+import { type ChatApprovalRuleScope, SCROLL_ANCHOR } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
-import { appliedRulesOf } from './applied-rules';
+import { appliedRulesOf, appliedSessionNotesOf } from './applied-rules';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -442,6 +443,9 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
             messageId,
             ...(typeof lastChunkStreamSeq === 'number' ? { lastChunkStreamSeq } : {}),
             ...(Array.isArray(raw.appliedMingoRules) ? { rules: appliedRulesOf(raw.appliedMingoRules) } : {}),
+            ...(Array.isArray(raw.appliedMingoSessionNotes)
+              ? { sessionNotes: appliedSessionNotesOf(raw.appliedMingoSessionNotes) }
+              : {}),
           },
         });
         break;

@@ -1,15 +1,12 @@
 /**
- * The server answers every record's url; a card and its chip open what the host's composer makes of it.
- *
- * Two contracts: the server's (a row's or a source part's absolute url is the destination, whoever carries it), and each
- * host's (hub, OpenFrame app, embedding example: chip and card give one href for every card type, and `hostRoute` is true
- * only for a relative route the composer claimed). The composers here are the shape each host wires; the hosts' own
- * suites pin their real ones.
+ * The server answers every record's url, and that is where its card and its chip open, whoever carries it. A host with a
+ * rule of its own for an address (the hub) answers another: one for every card type, and `hostRoute` is true only for a
+ * relative route it claimed. The rule here is the shape the hub wires; its own suite pins the real one.
  */
 
 import { describe, expect, it } from 'vitest';
 import { platformOfUrl } from '../../../../platform-domains';
-import { type ComposeContentUrl, makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
+import type { ComposeContentUrl } from '../../../../utils/content-href';
 import { buildListUrl } from '../../../../utils/list-url';
 import { DOC_TABLE_TYPES } from '../../../../utils/source-grouping';
 import type { ChatRef } from '../../chat-ref.types';
@@ -43,28 +40,6 @@ const hubCompose: ComposeContentUrl = ({ externalUrl }) => {
     : { href: externalUrl, targetPlatform: owner };
 };
 
-/** The OpenFrame app: hosted types, a doc by its tree path, a deep link of its own, the rest out. */
-const appCompose = makeEmbedderComposeContentUrl({
-  contentOrigin: FLAMINGO,
-  routes: {
-    onboardingGuide: slug => `/help-center/onboarding-guides/${slug}`,
-    release: slug => `/help-center/releases/${slug}`,
-    knowledgeBase: '/help-center/knowledge-base',
-    delivery: '/help-center/bug-fixes',
-    tickets: '/help-center/tickets',
-  },
-});
-
-/** The embedding example. */
-const embedCompose = makeEmbedderComposeContentUrl({
-  contentOrigin: FLAMINGO,
-  routes: {
-    onboardingGuide: slug => `/onboarding-guides/${slug}`,
-    release: slug => `/releases/${slug}`,
-    knowledgeBase: '/docs',
-  },
-});
-
 describe('resolveCardDestination: the server contract', () => {
   const ctx: SourceRowContext = {};
 
@@ -79,7 +54,7 @@ describe('resolveCardDestination: the server contract', () => {
     expect(buildListUrl(CHAT_CARD_REGISTRY[type].contentRefType ?? '', ['1']), 'and have a list endpoint').toBeTruthy();
     const onRef = resolveCardDestination({ chatRef: { ...bare(type, id), url }, ctx });
     const onRow = resolveCardDestination({ chatRef: bare(type, id), item: { url }, ctx });
-    expect(onRef).toEqual({ url, targetPlatform: 'flamingo', path: null, hostRoute: false });
+    expect(onRef).toEqual({ url, targetPlatform: null, path: null, hostRoute: false });
     expect(onRow).toEqual(onRef);
   });
 
@@ -109,25 +84,12 @@ describe('resolveCardDestination: the server contract', () => {
     });
     expect(out).toMatchObject({ url: null, hostRoute: false });
   });
-
-  it('names no platform for a third party, and the platform for a url on one of ours', () => {
-    expect(
-      resolveCardDestination({ chatRef: { ...bare('slack_message', '1'), url: 'https://x.slack.com/a' }, ctx })
-        .targetPlatform,
-    ).toBeNull();
-    expect(
-      resolveCardDestination({ chatRef: { ...bare('blog_post', '1'), url: `${FLAMINGO}/blog/a` }, ctx }).targetPlatform,
-    ).toBe('flamingo');
-  });
 });
 
 describe.each([
-  ['hub', hubCompose],
-  ['OpenFrame app', appCompose],
-  ['embedding example', embedCompose],
-])('resolveCardDestination: chip and card on the %s', (_host, composeContentUrl) => {
-  const ctx: SourceRowContext = { composeContentUrl };
-
+  ['the hub', { composeContentUrl: hubCompose }],
+  ['an embedder', {}],
+])('resolveCardDestination: chip and card on %s', (_host, ctx: SourceRowContext) => {
   it.each(TYPES)('%s: one href, on the ref and on the row', type => {
     const { id, url } = answerOf(type);
     const chip = resolveSourceRowCTA(
@@ -147,49 +109,6 @@ describe.each([
 });
 
 describe('resolveCardDestination: what a host claims', () => {
-  it('keeps the tree path of a doc the host serves', () => {
-    const { id, url } = answerOf('markdown');
-    const out = resolveCardDestination({
-      chatRef: { ...bare('markdown', id), url },
-      ctx: { composeContentUrl: appCompose },
-    });
-    expect(out).toMatchObject({
-      url: '/help-center/knowledge-base/guides/getting-started/install.md',
-      hostRoute: true,
-    });
-  });
-
-  it('a doc shown again from history opens by the tree path on its row, with no url', () => {
-    const { id, url } = answerOf('markdown');
-    const first = resolveCardDestination({
-      chatRef: { ...bare('markdown', id), url },
-      ctx: { composeContentUrl: appCompose },
-    });
-    const again = resolveCardDestination({
-      chatRef: bare('markdown', id),
-      item: { id, url: null, metadata: { path: id } },
-      ctx: { composeContentUrl: appCompose },
-    });
-    expect(again).toEqual({ ...first, path: id });
-  });
-
-  it('a type the host does not serve opens out, on the server url', () => {
-    const url = `${FLAMINGO}/blog/openframe-vs-atera`;
-    const out = resolveCardDestination({
-      chatRef: { ...bare('blog_post', '1108'), url },
-      ctx: { composeContentUrl: appCompose },
-    });
-    expect(out).toEqual({ url, targetPlatform: null, path: null, hostRoute: false });
-  });
-
-  it('a deep link of the host is its route', () => {
-    const out = resolveCardDestination({
-      chatRef: { ...bare('delivery_item', '86ak'), url: `${FLAMINGO}/delivery/86ak` },
-      ctx: { composeContentUrl: appCompose },
-    });
-    expect(out).toMatchObject({ url: '/help-center/bug-fixes?search=86ak', hostRoute: true });
-  });
-
   it("the hub's own platform stays on the preview: relative, the host's route", () => {
     const url = `${FLAMINGO}/blog/a`;
     expect(stripSameOriginToPath('/blog/a')).toBe('/blog/a');

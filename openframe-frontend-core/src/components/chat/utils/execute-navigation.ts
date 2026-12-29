@@ -3,7 +3,7 @@
 /**
  * THE single navigation-EXECUTION primitive for the whole lib.
  *
- * Link BUILDING is unified by `composeContentUrl`; the new-tab DECISION is
+ * A record's ADDRESS is the server's; where a link goes and in which tab is ONE decision,
  * `navLinkTarget` (nav-anchor-props). This is the third leg: ONE place
  * that EXECUTES a navigation — new tab or same tab, in the app through the host's
  * `runtime.navigation.navigate`, or by the browser when the host does not take it.
@@ -30,7 +30,14 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { resolveExternalNavigation, stripSameOriginToPath } from './chat-nav-resolution';
-import { isSameOriginAbsoluteHref, type NavOpenIn, navLinkTarget } from './nav-anchor-props';
+import {
+  docPathFor,
+  isSameOriginAbsoluteHref,
+  linkAddress,
+  type NavOpenIn,
+  navLinkTarget,
+  newTabAddress,
+} from './nav-anchor-props';
 import { newTabFeatures } from './new-tab-rel';
 
 /** Absolute `http(s)` URL pointing at an origin that is not ours. */
@@ -73,6 +80,9 @@ export interface ExecuteNavigationImperativeArgs {
   hostRoute?: boolean;
   /** The caller's explicit tab (see `navLinkTarget`). */
   openIn?: NavOpenIn;
+  /** The click itself asked for a new tab (a modifier or middle click): what the link opens anyway, in a tab of its own.
+   *  Not `openIn`, which is the link's own rule and keeps the address as written. */
+  clickedForNewTab?: boolean;
 }
 
 /**
@@ -114,19 +124,21 @@ function anchorOpensIt(
 /** Core: make the new-tab decision (when a runtime is present) and execute. */
 function runNavigation(
   runtime: ChatRuntime | null | undefined,
-  href: string,
+  address: string,
   path: string | null | undefined,
   targetPlatform: string | null | undefined,
   hostRoute?: boolean,
   openIn?: NavOpenIn,
+  clickedForNewTab = false,
 ): void {
   // THE navigation decision (no runtime → same tab).
-  const { isNewTab } = navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn });
-  if (isNewTab) {
-    executeNewTabNavigation({ runtime, href, targetPlatform });
+  const decided = navLinkTarget(runtime, address, targetPlatform, { hostRoute, openIn });
+  if (decided.isNewTab || clickedForNewTab) {
+    executeNewTabNavigation({ runtime, href: newTabAddress(decided, address), targetPlatform });
     return;
   }
-  // A FOREIGN href that the host's `decideNewTab` routed same-tab must reach the
+  const href = linkAddress(decided, address);
+  // A FOREIGN href the caller keeps in this tab (`openIn`, or its named platform) must reach the
   // router whole: stripping its origin pushes `/webinars/x` onto OUR origin and
   // 404s. Same-origin absolutes still get stripped, so an in-app soft nav stays
   // one. (`stripSameOriginToPath` itself strips unconditionally on purpose — the
@@ -145,7 +157,8 @@ function runNavigation(
   if (target.includes('#') && navigateSamePageHash(target, { headerOffset: STICKY_HEADER_OFFSET_PX })) {
     return;
   }
-  if (!runtime?.navigation.navigate?.({ href, path, targetPlatform })) window.location.assign(target);
+  const docPath = docPathFor(decided, address, path);
+  if (!runtime?.navigation.navigate?.({ href, path: docPath, targetPlatform })) window.location.assign(target);
 }
 
 /**
@@ -172,10 +185,8 @@ export function executeNavigation({
   // NavClickEvent from a chip tile may omit `button` and MUST be a primary click (navigate).
   if (event.button !== undefined && event.button !== 0) return false;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
-  if (
-    navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn }).isNewTab &&
-    anchorOpensIt(event, runtime, href, targetPlatform)
-  ) {
+  const decided = navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn });
+  if (decided.isNewTab && anchorOpensIt(event, runtime, newTabAddress(decided, href), targetPlatform)) {
     return true;
   }
   event.preventDefault();
@@ -194,6 +205,7 @@ export function executeNavigationImperative({
   targetPlatform,
   hostRoute,
   openIn,
+  clickedForNewTab,
 }: ExecuteNavigationImperativeArgs): void {
-  runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn);
+  runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn, clickedForNewTab);
 }

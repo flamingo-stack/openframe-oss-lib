@@ -10,7 +10,6 @@ import {
   type ReactElement,
   type ReactNode,
   forwardRef,
-  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -34,6 +33,7 @@ import { LoadingItems, useLoadingScope } from './loading-scope';
 import { useRememberedSelection, useSettledOptions } from './server-search-options';
 import { Tag } from './tag';
 import { TruncateText } from './truncate-text';
+import { useHiddenTagsList } from './use-hidden-tags-list';
 
 export interface AutocompleteOption<T = string> {
   label: string;
@@ -319,7 +319,6 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const viewportPadding = useViewportCollisionPadding();
   const containerRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsPopupRef = useRef<HTMLDivElement>(null);
 
   const isInvalid = invalid || !!error;
 
@@ -373,23 +372,12 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   const hiddenTags = multiple ? selectedOptions.slice(visibleCount) : [];
   const hiddenTagsCount = multiple ? selectedOptions.length - visibleCount : 0;
 
-  const [showHiddenTags, setShowHiddenTags] = useState(false);
-  const hiddenTagsRef = useRef<HTMLDivElement>(null);
-
-  // Close hidden tags list on outside click
-  useEffect(() => {
-    if (!showHiddenTags) return undefined;
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const inButton = hiddenTagsRef.current?.contains(target);
-      const inPopup = hiddenTagsPopupRef.current?.contains(target);
-      if (!inButton && !inPopup) {
-        setShowHiddenTags(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showHiddenTags]);
+  const {
+    isOpen: showHiddenTags,
+    setIsOpen: setShowHiddenTags,
+    listRef: hiddenTagsPopupRef,
+    onEscape: closeHiddenTagsOnEscape,
+  } = useHiddenTagsList({ fieldRef: containerRef, badgeRef });
 
   // Synchronously open dropdown, pre-filling input when clearOnOpen is false
   const openDropdown = () => {
@@ -663,7 +651,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
 
             {/* Overflow indicator button (multiple mode only) */}
             {multiple && hiddenTagsCount > 0 && (
-              <div ref={hiddenTagsRef} className="shrink-0">
+              <div className="shrink-0">
                 <Button
                   variant="chip"
                   ref={badgeRef}
@@ -671,10 +659,8 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                   aria-expanded={showHiddenTags}
                   onClick={e => {
                     e.stopPropagation();
-                    setShowHiddenTags(prev => {
-                      if (!prev) setIsOpen(false);
-                      return !prev;
-                    });
+                    if (!showHiddenTags) setIsOpen(false);
+                    setShowHiddenTags(!showHiddenTags);
                   }}
                 >
                   {getLimitTagsText(hiddenTagsCount)}
@@ -902,6 +888,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
             items={hiddenTags}
             disabled={disabled}
             className="left-auto right-0"
+            onEscape={closeHiddenTagsOnEscape}
             onRemove={value => {
               const newValue = valueArray.filter(v => v !== value);
               (props as AutocompleteMultipleProps<T>).onChange(newValue);

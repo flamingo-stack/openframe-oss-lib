@@ -1,12 +1,23 @@
 package com.openframe.external.architecture;
 
 import com.openframe.external.controller.TicketController;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.access.architecture.AccessArchitectureRules;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -66,8 +77,42 @@ class AccessArchitectureTest {
                 .hasSizeGreaterThanOrEqualTo(8);
     }
 
+    /**
+     * A controller's class-level permission is the read one; every POST, PUT, PATCH and DELETE under it must name
+     * its own write permission (or its own check), or a read-only key can change data through it.
+     */
+    @Test
+    void everyWriteEndpointNeedsMoreThanAViewPermission() {
+        List<String> violations = classes.stream()
+                .filter(javaClass -> javaClass.isAnnotatedWith(RestController.class))
+                .map(JavaClass::reflect)
+                .flatMap(AccessArchitectureTest::writesGatedOnlyByView)
+                .toList();
+
+        assertThat(violations).isEmpty();
+    }
+
     @Test
     void rawMongoPathsNeedANamedExemption() {
         AccessArchitectureRules.RAW_MONGO_NEEDS_A_NAMED_EXEMPTION.check(classes);
+    }
+
+    /** The write handlers of {@code controller} whose only access check is a class-level {@code *_VIEW} permission. */
+    private static Stream<String> writesGatedOnlyByView(Class<?> controller) {
+        RequiresPermission classLevel = controller.getAnnotation(RequiresPermission.class);
+        if (classLevel == null || !classLevel.value().endsWith("_VIEW")) {
+            return Stream.empty();
+        }
+        return Arrays.stream(controller.getDeclaredMethods())
+                .filter(AccessArchitectureTest::isWrite)
+                .filter(method -> !method.isAnnotationPresent(RequiresPermission.class)
+                        && !method.isAnnotationPresent(PreAuthorize.class))
+                .map(method -> controller.getSimpleName() + "." + method.getName() + " needs only "
+                        + classLevel.value());
+    }
+
+    private static boolean isWrite(Method method) {
+        return method.isAnnotationPresent(PostMapping.class) || method.isAnnotationPresent(PutMapping.class)
+                || method.isAnnotationPresent(PatchMapping.class) || method.isAnnotationPresent(DeleteMapping.class);
     }
 }

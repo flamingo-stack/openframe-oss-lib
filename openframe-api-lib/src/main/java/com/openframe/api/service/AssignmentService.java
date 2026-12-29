@@ -7,6 +7,10 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.exception.ticket.TicketNotFoundException;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.assignment.ItemAssignment;
@@ -151,9 +155,19 @@ public class AssignmentService {
         return repository.findItemIdsByTarget(itemType, target.targetType(), target.targetId());
     }
 
+    /**
+     * Links {@code targetId} to the item. A caller limited to some customers cannot link a target outside them: a
+     * customer not theirs, or a device or ticket of such a customer, answers "not found", as reading it does.
+     */
     @Transactional
     public ItemAssignment assignItem(String itemId, AssignmentItemType itemType,
                                       AssignmentTargetType targetType, String targetId) {
+        requireVisibleTargets(targetType, List.of(targetId));
+        return link(itemId, itemType, targetType, targetId);
+    }
+
+    private ItemAssignment link(String itemId, AssignmentItemType itemType,
+                                AssignmentTargetType targetType, String targetId) {
         return repository.findByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId)
                 .orElseGet(() -> {
                     String displayName = resolveDisplayName(targetType, targetId);
@@ -181,8 +195,14 @@ public class AssignmentService {
         }
     }
 
+    /** Unlinks {@code targetId} from the item; a target outside a limited caller's customers is not found. */
     @Transactional
     public void unassignItem(String itemId, AssignmentTargetType targetType, String targetId) {
+        requireVisibleTargets(targetType, List.of(targetId));
+        unlinkTarget(itemId, targetType, targetId);
+    }
+
+    private void unlinkTarget(String itemId, AssignmentTargetType targetType, String targetId) {
         log.info("Unassigning {}:{} from item {}", targetType, targetId, itemId);
         repository.findByItemIdAndTargetTypeAndTargetId(itemId, targetType, targetId).ifPresent(this::unlink);
     }
@@ -198,7 +218,8 @@ public class AssignmentService {
     /**
      * Makes the item's assignments of one target type exactly {@code targetIds}: assigns the missing
      * ones, unassigns the rest and leaves the ones already there alone. A caller limited to some customers
-     * cannot see, and so cannot send, links to a target outside their customers: those are kept.
+     * cannot see, and so cannot send, links to a target outside their customers: those are kept, and a new link to
+     * such a target is refused before any change.
      */
     @Transactional
     public void replaceAssignments(String itemId, AssignmentItemType itemType,
@@ -207,26 +228,27 @@ public class AssignmentService {
         Set<String> current = repository.findByItemIdAndTargetType(itemId, targetType).stream()
                 .map(ItemAssignment::getTargetId)
                 .collect(Collectors.toSet());
+        requireVisibleTargets(targetType, wanted.stream().filter(targetId -> !current.contains(targetId)).toList());
         Set<String> outside = outsideTargets(targetType, current);
 
         current.stream()
                 .filter(targetId -> !wanted.contains(targetId))
                 .filter(targetId -> !outside.contains(targetId))
-                .forEach(targetId -> unassignItem(itemId, targetType, targetId));
+                .forEach(targetId -> unlinkTarget(itemId, targetType, targetId));
         wanted.stream()
                 .filter(targetId -> !current.contains(targetId))
                 .forEach(targetId -> assignIfAbsent(itemId, itemType, targetType, targetId));
     }
 
     /**
-     * assignItem answers the existing row when the target was assigned in between; it only
+     * link answers the existing row when the target was assigned in between; it only
      * throws when that row is gone again by the time it is read, which here means an unassign
      * raced too. The wanted state is "assigned", and the next save will see it; not a failure.
      */
     private void assignIfAbsent(String itemId, AssignmentItemType itemType,
                                 AssignmentTargetType targetType, String targetId) {
         try {
-            assignItem(itemId, itemType, targetType, targetId);
+            link(itemId, itemType, targetType, targetId);
         } catch (DuplicateKeyException assignedAndUnassignedMeanwhile) {
             log.debug("{}:{} was assigned to item {} and unassigned again meanwhile", targetType, targetId, itemId);
         }
@@ -241,6 +263,49 @@ public class AssignmentService {
         links.stream()
                 .filter(link -> !outside.contains(link.getTargetId()))
                 .forEach(this::unlink);
+    }
+
+    /**
+     * Refuses, as "not found", when one of {@code targetIds} exists but is outside the customers of a caller limited
+     * to some: the check every link write makes before its first change. A target that does not exist is not refused
+     * here, as before. A caller with every customer is not checked.
+     *
+     * @throws RuntimeException the "not found" of the target's type ({@code ORGANIZATION_NOT_FOUND},
+     *                          {@code DEVICE_NOT_FOUND} or {@code TICKET_NOT_FOUND}) naming the first such target
+     */
+    public void requireVisibleTargets(AssignmentTargetType targetType, Collection<String> targetIds) {
+        if (targetIds == null) {
+            return;
+        }
+        Set<String> outside = outsideTargets(targetType, targetIds);
+        targetIds.stream()
+                .filter(outside::contains)
+                .findFirst()
+                .ifPresent(targetId -> {
+                    throw targetNotFound(targetType, targetId);
+                });
+    }
+
+    /**
+     * {@link #requireVisibleTargets} for the customer, device and ticket lists of one save (an article's or a
+     * ticket's), checked before its first write; articles are tenant-wide, so never outside.
+     */
+    public void requireVisibleTargets(Collection<String> organizationIds, Collection<String> deviceIds,
+                                      Collection<String> ticketIds) {
+        requireVisibleTargets(AssignmentTargetType.ORGANIZATION, organizationIds);
+        requireVisibleTargets(AssignmentTargetType.DEVICE, deviceIds);
+        requireVisibleTargets(AssignmentTargetType.TICKET, ticketIds);
+    }
+
+    private static RuntimeException targetNotFound(AssignmentTargetType targetType, String targetId) {
+        return switch (targetType) {
+            case ORGANIZATION -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND,
+                    "Organization not found with id: " + targetId);
+            case DEVICE -> new DeviceNotFoundException("Device not found: " + targetId);
+            case TICKET -> new TicketNotFoundException(targetId);
+            case KNOWLEDGE_ARTICLE -> new NotFoundException(ErrorCode.KNOWLEDGE_BASE_ITEM_NOT_FOUND,
+                    "Knowledge base item not found: " + targetId);
+        };
     }
 
     /** The item's link targets of one type that the caller cannot see; empty for a caller with every customer. */

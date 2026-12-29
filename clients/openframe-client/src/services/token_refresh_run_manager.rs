@@ -12,7 +12,7 @@ use crate::utils::server_clock::ServerClock;
 use openframe_common::auth::jwt;
 
 /// Device-vs-server clock difference worth a warning.
-const SKEW_WARN: Duration = Duration::from_secs(5 * 60);
+pub(crate) const SKEW_WARN: Duration = Duration::from_secs(5 * 60);
 
 /// Refresh timing; production values by default, shrunk in tests to run the real loop at millisecond scale.
 #[derive(Debug, Clone, Copy)]

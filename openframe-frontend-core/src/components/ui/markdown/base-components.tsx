@@ -2,25 +2,24 @@
 
 import type React from 'react';
 import type { Components, ExtraProps } from 'react-markdown';
-import Image from '../../../embed-shims/next-image';
 /**
  * Default react-markdown component map for the unified markdown engine.
  * ONE implementation of code blocks, headings, links, lists, tables etc.
  * Compositions layer on top via `componentOverrides` (spread LAST by the
  * engine, so caller overrides always win).
  */
-import Link from '../../../embed-shims/next-link';
+import Image from '../../../embed-shims/next-image';
 import { useAuthedImageSrc } from '../../../hooks/use-authed-image-src';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import type { ResolveLinkResult } from '../../../types/doc-source';
 import { cn } from '../../../utils/cn';
 import { slugifyHeadingText } from '../../../utils/markdown-heading-id';
-import { renderedLinkRel } from '../../../utils/markdown-link';
 import { getHashTargetElement, navigateSamePageHash, HUB_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { useLoadingScope } from '../loading-scope';
 import { ScrollShadow } from '../scroll-fade';
 import { ExternalMediaNotice } from './external-media-notice';
 import { extractText, resolveFallbackHeadingId, useAssignedHeadingIds, useHeadingId } from './heading-ids';
+import { MARKDOWN_LINK_CLASS, MarkdownAddressLink } from './markdown-address-link';
 import { MermaidDiagram } from './mermaid-diagram';
 import type { TextSizeElement } from './text-size';
 
@@ -342,17 +341,14 @@ export function buildBaseComponents({
       };
 
       return (
-        <Link
+        <MarkdownAddressLink
           href={href}
-          className={`relative text-ods-accent no-underline transition-colors duration-200 after:absolute after:-bottom-0.5 after:left-0 after:h-0.5 after:w-0 after:bg-ods-accent after:transition-all after:duration-300 after:content-[''] hover:after:w-full ${linkClassName || ''}`}
-          target={href?.startsWith('http') ? '_blank' : undefined}
-          // The author's SEO tokens (`<a rel="nofollow">`, the editor's Nofollow choice) are kept;
-          // every other authored token is dropped, and a new-tab link always gets noopener noreferrer.
-          rel={renderedLinkRel(authoredRel, href?.startsWith('http') ?? false)}
+          className={`${MARKDOWN_LINK_CLASS} ${linkClassName || ''}`}
+          authoredRel={authoredRel}
           onClick={inPageAnchorId !== null ? handleAnchorClick : undefined}
         >
           {children}
-        </Link>
+        </MarkdownAddressLink>
       );
     },
 

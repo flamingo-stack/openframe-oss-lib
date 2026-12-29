@@ -284,7 +284,7 @@ export function CaseStudyCard(props: CaseStudyCardProps) {
 /** The card for a read story (`CaseStudyCard` decides whether it is read). */
 function LoadedCaseStudyCard({
   study,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -297,8 +297,8 @@ function LoadedCaseStudyCard({
   className,
 }: LoadedCaseStudyCardProps) {
   const [hovered, setHovered] = useState(false);
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

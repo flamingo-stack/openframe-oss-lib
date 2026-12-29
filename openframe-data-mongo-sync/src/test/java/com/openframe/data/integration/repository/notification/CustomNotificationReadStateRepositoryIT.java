@@ -18,7 +18,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static com.openframe.data.integration.support.NotificationFixtures.TENANT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -98,5 +105,43 @@ class CustomNotificationReadStateRepositoryIT extends BaseMongoIntegrationTest {
         repository.bulkInsertUnordered(List.of(row(ALICE, "notif-1"), row(BOB, "notif-1")));
 
         assertThat(mongoTemplate.findAll(NotificationReadState.class)).hasSize(2);
+    }
+
+    @Test
+    void concurrentRetries_claimEachRecipientOnce() throws Exception {
+        // setup
+        int attempts = 8;
+        CyclicBarrier start = new CyclicBarrier(attempts);
+        List<String> claims;
+
+        // execution
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<List<NotificationReadState>>> results = submitWriters(executor, start);
+            claims = collectClaims(results);
+        }
+
+        // verifications
+        assertThat(claims).containsExactlyInAnyOrder(ALICE, BOB);
+        assertThat(mongoTemplate.findAll(NotificationReadState.class))
+                .extracting(NotificationReadState::getRecipientId)
+                .containsExactlyInAnyOrder(ALICE, BOB);
+    }
+
+    private List<Future<List<NotificationReadState>>> submitWriters(ExecutorService executor, CyclicBarrier start) {
+        return IntStream.range(0, start.getParties()).mapToObj(index -> executor.submit(() -> claimAfterBarrier(start))).toList();
+    }
+
+    private List<NotificationReadState> claimAfterBarrier(CyclicBarrier start) throws Exception {
+        List<NotificationReadState> rows = List.of(row(ALICE, "notif-1"), row(BOB, "notif-1"));
+        start.await(10, TimeUnit.SECONDS);
+        return repository.insertNewRows(rows);
+    }
+
+    private List<String> collectClaims(List<Future<List<NotificationReadState>>> results) throws Exception {
+        List<String> claims = new ArrayList<>();
+        for (Future<List<NotificationReadState>> result : results) {
+            result.get(10, TimeUnit.SECONDS).stream().map(NotificationReadState::getRecipientId).forEach(claims::add);
+        }
+        return claims;
     }
 }

@@ -12,6 +12,7 @@ import { cn } from '../../utils';
 import { PanelResizeGrip, PanelResizeHandle } from '../ui/panel-resize-handle';
 import { NAVIGATION_SIDEBAR_ATTRIBUTE } from './app-layout-context';
 import {
+  FOCUS_RING,
   NavigationSidebarGroupedEntries,
   NavigationSidebarGroupedSkeleton,
   useOpenNavigationGroup,
@@ -28,6 +29,7 @@ import {
 } from './navigation-sidebar-sectioned';
 import { hasNavigationSidebarSlot, renderNavigationSidebarSlot } from './navigation-sidebar-slot';
 import { NavigationSidebarIconToggle, NavigationSidebarToggle } from './navigation-sidebar-toggle';
+import { useNavigationSidebarOverlay } from './use-navigation-sidebar-overlay';
 
 const MINIMIZED_WIDTH = 56; // 3.5rem = 56px
 const EXPANDED_WIDTH = 224; // 14rem = 224px — the default; a grouped config may set its own
@@ -480,15 +482,13 @@ export function NavigationSidebar({
     onCollapsedChange?.(false);
   }, [revealSignal, isTablet, isDesktopUp, desktopMinimized, isControlled, setStoredMinimized, onCollapsedChange]);
 
-  // Dismiss the tablet overlay with Escape so it behaves like a transient panel
-  useEffect(() => {
-    if (!isOverlayOpen) return undefined;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeOverlay();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOverlayOpen, closeOverlay]);
+  useNavigationSidebarOverlay({
+    open: isOverlayOpen,
+    drawer,
+    asideRef,
+    onClose: closeOverlay,
+    onOpenChange: config.onOverlayOpenChange,
+  });
 
   // The entry the user just clicked, held until the route commits.
   //
@@ -797,6 +797,8 @@ export function NavigationSidebar({
           'data-[resizing]:transition-none',
           // A closed drawer is nothing at all.
           drawer && minimized && 'md:hidden',
+          // Script-focusable (`useFocusTrap`), never a stop of its own; it holds the focus when it has no row for it.
+          drawer && FOCUS_RING,
           // Snaps where its width moves the content: the desktop rail, and the
           // tablet overlay too when it pushes (its slot above snaps with it).
           !animateWidth &&
@@ -806,6 +808,7 @@ export function NavigationSidebar({
           config.className,
         )}
         ref={asideRef}
+        tabIndex={drawer ? -1 : undefined}
         style={expandedWidthStyle}
         aria-label="Main navigation sidebar"
         {...{ [NAVIGATION_SIDEBAR_ATTRIBUTE]: '' }}

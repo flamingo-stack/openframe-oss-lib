@@ -2,13 +2,9 @@
 
 import { cn } from '../../../utils/cn';
 import { AlertTriangleIcon, LockIcon } from '../../icons-v2-generated';
+import { LiveDot } from '../../ui/live-dot';
 import { Tag } from '../../ui/tag';
 import type { RemoteSessionStatus } from './types';
-
-/** The pulsing dot of the LIVE tag; still when the user asks for reduced motion. */
-function LiveDot() {
-  return <span aria-hidden className="size-2 animate-live-pulse rounded-full bg-current motion-reduce:animate-none" />;
-}
 
 const STATUS_TAG: Record<RemoteSessionStatus, { label: string; variant: 'critical' | 'warning' | 'error' }> = {
   live: { label: 'Live', variant: 'critical' },

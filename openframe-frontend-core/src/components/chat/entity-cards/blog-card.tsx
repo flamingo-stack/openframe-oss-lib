@@ -163,7 +163,7 @@ export function BlogCard(props: BlogCardProps) {
 
 function LoadedBlogCard({
   post,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -174,8 +174,8 @@ function LoadedBlogCard({
   hasEmbeddedVideo = false,
   priority = false,
 }: LoadedBlogCardProps) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

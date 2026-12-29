@@ -7,7 +7,7 @@ import type { MdRenderProps } from '../../ui/markdown/base-components';
 import type { SimpleMarkdownRenderer } from '../../ui/markdown/simple-markdown-renderer';
 import { ChatMarkdownLink } from '../chat-markdown-link';
 import { CitationChip } from '../citation-chip';
-import { RecordChip } from '../entity-cards/dispatch';
+import { RecordChip } from '../entity-cards/record-chip';
 import { MessageRecordLinkProvider } from '../record-actions';
 import type { ChatMessageEnhancedProps } from '../types';
 

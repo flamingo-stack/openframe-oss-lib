@@ -20,6 +20,7 @@ import { ViewportBreakpoints } from '../../hooks/ui/use-content-breakpoint';
 import { useHeaderHeight } from '../../hooks/ui/use-header-height';
 import { type PanelDefaultSize, useResizablePanelSize } from '../../hooks/ui/use-resizable-panel-size';
 import { cn } from '../../utils/cn';
+import { DialogPanel, DialogRoot } from './focus-return';
 import { PanelResizeHandle } from './panel-resize-handle';
 import { CollisionBoundaryContext, PortalContainerContext } from './portal-container';
 
@@ -28,7 +29,7 @@ import { CollisionBoundaryContext, PortalContainerContext } from './portal-conta
  *  TimeTracker popover) so all panels dim the page identically. */
 const OVERLAY_BACKDROP_CLASS = 'bg-ods-overlay';
 
-const Drawer = DialogPrimitive.Root;
+const Drawer = DialogRoot;
 
 const DrawerTrigger = DialogPrimitive.Trigger;
 
@@ -285,7 +286,7 @@ const DrawerContent = forwardRef<ComponentRef<typeof DialogPrimitive.Content>, D
     return (
       <DrawerPortal>
         <DrawerOverlay className={overlayClassName} />
-        <DialogPrimitive.Content
+        <DialogPanel
           ref={ref}
           className={cn(drawerVariants({ side, flush }))}
           style={{ ...(offsetHeader ? { top: headerHeight } : {}), ...style }}
@@ -323,7 +324,7 @@ const DrawerContent = forwardRef<ComponentRef<typeof DialogPrimitive.Content>, D
           </div>
           {/* Outside the panel: its `overflow-hidden` would clip a menu at the panel's edge. */}
           <div ref={setPortalHost} className="contents" />
-        </DialogPrimitive.Content>
+        </DialogPanel>
       </DrawerPortal>
     );
   },

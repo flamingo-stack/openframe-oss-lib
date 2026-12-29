@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static com.openframe.data.document.audit.AuditAction.TAG_DELETE;
@@ -48,8 +49,12 @@ public class TagService {
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
 
+    /**
+     * The tag with the given id. A person limited to some customers gets the values of a device tag used on the
+     * devices they can see, as in the tag lists.
+     */
     public Optional<Tag> findById(String id) {
-        return tagRepository.findById(id);
+        return tagRepository.findById(id).map(this::withValuesOnVisibleDevicesIfDeviceTag);
     }
 
     /**
@@ -171,14 +176,15 @@ public class TagService {
      */
     public List<List<Tag>> getTagsForMachines(List<String> machineIds) {
         log.debug("Getting tags for {} machines", machineIds.size());
-        return loadPerMachine(machineIds, this::buildTag);
+        return loadPerMachine(machineIds, UnaryOperator.identity(), this::buildTag);
     }
 
-    // One node per assignment: the assignment's own id and values, the stored Tag under it, so clients caching by id
-    // never merge two devices sharing a tag.
+    // One node per assignment: the assignment's own id and values, the stored Tag under it (for a person limited to
+    // some customers, with the values used on the devices they can see), so clients caching by id never merge two
+    // devices sharing a tag.
     public List<List<MachineTag>> getTagAssignmentsForMachines(List<String> machineIds) {
         log.debug("Getting tag assignments for {} machines", machineIds.size());
-        return loadPerMachine(machineIds, this::buildMachineTag);
+        return loadPerMachine(machineIds, this::withValuesOnVisibleDevices, this::buildMachineTag);
     }
 
     public List<MachineTag> getMachineTagsByIds(List<String> assignmentIds) {
@@ -188,14 +194,15 @@ public class TagService {
         if (assignments.isEmpty()) {
             return List.of();
         }
-        Map<String, Tag> tagsById = findTagsOf(assignments);
+        Map<String, Tag> tagsById = findTagsOf(assignments, this::withValuesOnVisibleDevices);
         return assignments.stream()
                 .map(assignment -> buildMachineTag(assignment, tagsById.get(assignment.getTagId())))
                 .filter(Objects::nonNull)
                 .toList();
     }
 
-    private <T> List<List<T>> loadPerMachine(List<String> machineIds, BiFunction<TagAssignment, Tag, T> mapper) {
+    private <T> List<List<T>> loadPerMachine(List<String> machineIds, UnaryOperator<List<Tag>> tagView,
+                                             BiFunction<TagAssignment, Tag, T> mapper) {
         if (machineIds.isEmpty()) {
             return new ArrayList<>();
         }
@@ -211,7 +218,7 @@ public class TagService {
 
         Map<String, List<TagAssignment>> assignmentsByEntityId = allAssignments.stream()
                 .collect(Collectors.groupingBy(TagAssignment::getEntityId));
-        Map<String, Tag> tagsById = findTagsOf(allAssignments);
+        Map<String, Tag> tagsById = findTagsOf(allAssignments, tagView);
 
         return machineIds.stream()
                 .map(machineId -> {
@@ -225,11 +232,11 @@ public class TagService {
                 .collect(Collectors.toList());
     }
 
-    private Map<String, Tag> findTagsOf(List<TagAssignment> assignments) {
+    private Map<String, Tag> findTagsOf(List<TagAssignment> assignments, UnaryOperator<List<Tag>> tagView) {
         Set<String> tagIds = assignments.stream()
                 .map(TagAssignment::getTagId)
                 .collect(Collectors.toSet());
-        List<Tag> tags = tagRepository.findAllById(new ArrayList<>(tagIds));
+        List<Tag> tags = tagView.apply(tagRepository.findAllById(new ArrayList<>(tagIds)));
         return tags.stream()
                 .collect(Collectors.toMap(Tag::getId, tag -> tag));
     }
@@ -384,6 +391,13 @@ public class TagService {
         return tags.stream()
                 .map(tag -> withValues(tag, usedValuesByTagId.getOrDefault(tag.getId(), Set.of())))
                 .toList();
+    }
+
+    /**
+     * One tag as {@link #withValuesOnVisibleDevices(List)} returns it; a tag of another entity type as stored.
+     */
+    private Tag withValuesOnVisibleDevicesIfDeviceTag(Tag tag) {
+        return tag.getEntityType() == TagEntityType.DEVICE ? withValuesOnVisibleDevices(List.of(tag)).getFirst() : tag;
     }
 
     private static Tag withValues(Tag tag, Set<String> usedValues) {

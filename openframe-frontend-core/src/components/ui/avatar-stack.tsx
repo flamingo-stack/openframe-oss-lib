@@ -164,10 +164,12 @@ export function AvatarStack({
             'relative z-0 flex shrink-0 items-center justify-center rounded-full bg-ods-bg text-ods-text-secondary ring-2',
             ringClassName,
             // The circle tucks under the last face like every other avatar, so
-            // its left edge is covered: the left padding equals that overlap,
-            // centering "+N" in the part that shows. `min-w` (not a fixed
-            // width) lets a two-digit count widen the circle instead of clipping.
-            compact ? '-ml-2 pl-2 pr-1 text-badge' : '-ml-3 pl-3 pr-1.5 text-h6',
+            // its left edge is covered: the left padding equals that overlap
+            // and the face's 2px ring (without it, half the "+" of a two-digit
+            // count was hidden), centering "+N" in the part that shows. `min-w`
+            // (not a fixed width) lets a two-digit count widen the circle
+            // instead of clipping.
+            compact ? '-ml-2 pl-2.5 pr-1 text-badge' : '-ml-3 pl-3.5 pr-1.5 text-h6',
             OVERFLOW_CIRCLE_SIZE[size],
           )}
         >

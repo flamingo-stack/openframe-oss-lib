@@ -5,7 +5,7 @@
  *
  * The host configures only two things: the **api route** (`endpoint`, default
  * `/api/releases`) and the **internal page route** for a release's detail page
- * (via `runtime.composeContentUrl` / `basePath`). Everything else — reading the
+ * (the address the server answers for each release). Everything else — reading the
  * search / status / page URL params the section chrome writes, fetching the
  * page, pagination, empty / error / loading states, card composition + nav —
  * happens INSIDE the lib. Mirrors the `DeliveryLists` internal-fetch pattern
@@ -65,9 +65,6 @@ export interface ProductReleasesViewProps {
   initialData?: ProductReleaseListResponse;
   /** Page size → fixed slot count + offset math. Default `PRODUCT_RELEASES_PAGE_SIZE`. */
   itemsPerPage?: number;
-  /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired
-   *  (single-platform embedders). Default `/releases`. */
-  basePath?: string;
   /** Derive the per-card prop bundle. Defaults to the lib's RICH lg builder
    *  (`buildProductReleaseCardProps` — full Type/Status/author/changelog metadata)
    *  so embedders get the complete card with zero config; pass your own to customize. */
@@ -89,11 +86,9 @@ export interface ProductReleasesViewProps {
  */
 function ReleaseRow({
   release,
-  basePath,
   buildCardProps,
 }: {
   release: ProductRelease;
-  basePath: string;
   buildCardProps: (release: ProductRelease) => ProductReleaseCardExtras;
 }) {
   // Pass the HYDRATED junction (`product_release_platforms` — the release DAL
@@ -103,7 +98,6 @@ function ReleaseRow({
   const anchorProps = useContentCardLink({
     type: 'product_release',
     slug: release.slug,
-    basePath,
     platforms: release.product_release_platforms,
     url: release.url,
   });
@@ -124,7 +118,6 @@ export function ProductReleasesView({
   endpoint = DEFAULT_ENDPOINT,
   initialData,
   itemsPerPage = PRODUCT_RELEASES_PAGE_SIZE,
-  basePath = '/releases',
   buildCardProps = buildProductReleaseCardProps,
   searchParamKey = DEFAULT_SEARCH_PARAM_KEY,
   statusParamKey = DEFAULT_STATUS_PARAM_KEY,
@@ -214,7 +207,7 @@ export function ProductReleasesView({
                       style={{ visibility: isLoading || release ? 'visible' : 'hidden' }}
                     >
                       {!isLoading && release ? (
-                        <ReleaseRow release={release} basePath={basePath} buildCardProps={buildCardProps} />
+                        <ReleaseRow release={release} buildCardProps={buildCardProps} />
                       ) : (
                         // Read, or a hidden slot past the page's last release: the card draws its own skeleton.
                         <ProductReleaseCard loading size="lg" title="" version="" formattedDate="" />
