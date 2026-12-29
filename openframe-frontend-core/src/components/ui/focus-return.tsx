@@ -9,10 +9,10 @@ import {
   type ReactNode,
   type RefObject,
   useContext,
+  useInsertionEffect,
   useRef,
 } from 'react';
 
-import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
 import { focusReturnTarget } from '../../utils/focus-return-target';
 
 /**
@@ -28,9 +28,10 @@ const OpenerContext = createContext<RefObject<HTMLElement | null> | null>(null);
 export function FocusReturnProvider({ open = false, children }: { open?: boolean; children: ReactNode }) {
   const openerRef = useRef<HTMLElement | null>(null);
 
-  // A layout effect: Radix moves the focus into the panel in a later one, and a menu that opened the panel still has
-  // its row on the page.
-  useIsomorphicLayoutEffect(() => {
+  // An insertion effect, the only one that runs before React gives the focus to an `autoFocus` field of the panel (it
+  // does so before layout effects). Radix moves the focus into the panel later still, and a menu that opened the panel
+  // still has its row on the page.
+  useInsertionEffect(() => {
     if (open) openerRef.current = focusReturnTarget(document.activeElement as HTMLElement | null);
   }, [open]);
 

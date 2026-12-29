@@ -198,17 +198,22 @@ describe.each(PANELS)('the focus after a %s closes', (_name, Panel) => {
     expect(button('Second')).toHaveFocus();
   });
 
-  it('goes to the button also when a field in the panel takes the focus by itself', async () => {
-    render(
-      <Page Panel={Panel}>
-        <input aria-label="Name" autoFocus />
-      </Page>,
-    );
-    await openBy(button('Edit'));
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
-    await closeBy(pressEscape);
-    expect(button('Edit')).toHaveFocus();
-  });
+  // Mounted already open, the page drawer draws its field in the same commit: the field has the focus before any layout
+  // effect of the root runs.
+  it.each([false, true])(
+    'goes to the button also when a field in the panel takes the focus by itself (the page takes the panel away: %s)',
+    async unmounts => {
+      render(
+        <Page Panel={Panel} unmounts={unmounts}>
+          <input aria-label="Name" autoFocus />
+        </Page>,
+      );
+      await openBy(button('Edit'));
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+      await closeBy(pressEscape);
+      expect(button('Edit')).toHaveFocus();
+    },
+  );
 
   it.each(CLOSINGS.flatMap(([closing, close]) => [false, true].map(unmounts => [closing, unmounts, close] as const)))(
     'goes to the menu button when a menu row opened it, closed by %s (the page takes the panel away: %s)',
