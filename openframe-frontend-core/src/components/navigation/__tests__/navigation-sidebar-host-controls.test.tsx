@@ -424,6 +424,7 @@ describe("NavigationSidebar overlay 'drawer': a host button that opens and close
     fireEvent.click(button());
     // jsdom lays nothing out, so no row counts as focusable and the trap takes the panel itself.
     expect(sidebar()).toHaveFocus();
+    expect(sidebar()).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ods-focus');
     const row = screen.getByRole('link', { name: 'Devices' });
     row.focus();
     fireEvent.keyDown(row, { key: 'Escape' });
