@@ -2,8 +2,7 @@
 /**
  * Stands in for a build step: this package ships plain ESM, so the only thing
  * worth verifying before publish is that every entry point loads and produces
- * the shape ESLint expects. The release workflow runs `npm run build`, and
- * test.yml runs `type-check` and `test:run`, all three of which land here.
+ * the shape ESLint expects. The Flamingo review runs it, and so does `npm run verify`.
  *
  * `./next` is loaded only when `next` resolves — CI installs the package's own
  * dependencies but not the optional Next peer, and a missing peer is not a
