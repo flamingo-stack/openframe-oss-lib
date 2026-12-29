@@ -1,12 +1,12 @@
 'use client';
 
 import Image from '../../../embed-shims/next-image';
-import { useOgPlaceholderUrl } from '../../../hooks/use-og-placeholder-url';
+import { useCoverImageUrl } from '../../../hooks/use-cover-image-url';
 import { IMAGE_SLOT } from '../../../styles/image-sizes';
 import { cn } from '../../../utils/cn';
 
 interface BlogImagePlaceholderProps {
-  /** Cover-image URL. The hub passes a `useOgPlaceholderUrl({ title, siteName })`
+  /** Cover-image URL. The hub passes a `useCoverImageUrl({ title, siteName })`
    *  result; embedders pass their own pre-resolved URL. When null, the
    *  component renders nothing. */
   imageUrl: string | null;
@@ -16,7 +16,7 @@ interface BlogImagePlaceholderProps {
 }
 
 /**
- * Pure presentation wrapper for a cover-image / OG-placeholder fallback.
+ * Pure presentation wrapper for a cover-image / generated cover fallback.
  *
  * Outer must be inline-content-model so this placeholder is HTML-valid
  * when rendered inside a markdown `<p>` (e.g. via the chat shell's
@@ -51,7 +51,7 @@ export function BlogImagePlaceholder({ imageUrl, title, className = '' }: BlogIm
   );
 }
 
-interface OgPlaceholderTileProps {
+interface CoverImageTileProps {
   /** The text drawn on the tile, and the image's alt. */
   title: string;
   /** Site or category name drawn under the title. */
@@ -61,11 +61,11 @@ interface OgPlaceholderTileProps {
 }
 
 /**
- * THE branded title tile for a record with no cover of its own: the og-placeholder image (the same render a shared
+ * THE branded title tile for a record with no cover of its own: the generated cover (the same render a shared
  * link of the page gets) drawn through `BlogImagePlaceholder`. Every admin card and picker draws this one.
  */
-export function OgPlaceholderTile({ title, siteName = '', className }: OgPlaceholderTileProps) {
-  const imageUrl = useOgPlaceholderUrl({ title, siteName });
+export function CoverImageTile({ title, siteName = '', className }: CoverImageTileProps) {
+  const imageUrl = useCoverImageUrl({ title, siteName });
   return (
     <BlogImagePlaceholder imageUrl={imageUrl} title={title} className={cn('h-full w-full rounded-lg', className)} />
   );

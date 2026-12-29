@@ -27,7 +27,7 @@ import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-co
 import { useRouter } from '../../embed-shims';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import { resolveContentHref } from '../../utils/content-href';
-import { buildOgPlaceholderUrl } from '../../utils/og-placeholder';
+import { buildCoverImageUrl } from '../../utils/cover-image';
 import { EntityAuthorCard } from '../chat/entity-cards/entity-author-card';
 import { OnboardingGuideCard } from '../chat/entity-cards/onboarding-guide-card';
 import type { OnboardingGuide } from '../chat/types/entities/onboarding-guide';
@@ -243,9 +243,9 @@ export function OnboardingGuideDetailView({
     view.main_video_thumbnail ||
     view.featured_image ||
     view.og_image_url ||
-    // `buildOgPlaceholderUrl` always returns a usable string (relative route at
+    // `buildCoverImageUrl` always returns a usable string (relative route at
     // worst), so it's the terminal fallback — no trailing `|| undefined` needed.
-    buildOgPlaceholderUrl(runtime?.endpoints, view.title, { aspect: 'wide' });
+    buildCoverImageUrl(runtime?.endpoints, view.title, { aspect: 'wide' });
 
   const defaultRenderRelatedCard = (g: OnboardingGuide) => {
     const cta = resolveContentHref(runtime?.composeContentUrl, {

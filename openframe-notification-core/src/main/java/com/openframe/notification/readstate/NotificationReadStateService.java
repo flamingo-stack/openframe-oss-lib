@@ -24,6 +24,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.mapping;
@@ -67,7 +68,16 @@ public class NotificationReadStateService {
                                   NotificationEntityRef entity,
                                   @NotNull RecipientType recipientType,
                                   @NotEmpty Collection<String> recipientIds) {
-        repository.bulkInsertUnordered(unreadRows(notification, entity, recipientType, recipientIds));
+        createForAudience(notification, entity, recipientType, recipientIds, Set.of());
+    }
+
+    /** Stores new unread rows of a notification about {@code customers} (empty: about no customer). */
+    public void createForAudience(@NotNull Notification notification,
+                                  NotificationEntityRef entity,
+                                  @NotNull RecipientType recipientType,
+                                  @NotEmpty Collection<String> recipientIds,
+                                  @NotNull Collection<String> customers) {
+        repository.bulkInsertUnordered(unreadRows(notification, entity, recipientType, recipientIds, customers));
     }
 
     /** Stores new unread rows without suppressing write errors in the caller's transaction. */
@@ -75,19 +85,47 @@ public class NotificationReadStateService {
                                                NotificationEntityRef entity,
                                                @NotNull RecipientType recipientType,
                                                @NotEmpty Collection<String> recipientIds) {
-        repository.insert(unreadRows(notification, entity, recipientType, recipientIds));
+        createForAudienceInTransaction(notification, entity, recipientType, recipientIds, Set.of());
+    }
+
+    /** As {@link #createForAudience(Notification, NotificationEntityRef, RecipientType, Collection, Collection)}, in the caller's transaction. */
+    public void createForAudienceInTransaction(@NotNull Notification notification,
+                                               NotificationEntityRef entity,
+                                               @NotNull RecipientType recipientType,
+                                               @NotEmpty Collection<String> recipientIds,
+                                               @NotNull Collection<String> customers) {
+        repository.insert(unreadRows(notification, entity, recipientType, recipientIds, customers));
     }
 
     private List<NotificationReadState> unreadRows(Notification notification, NotificationEntityRef entity,
-                                                    RecipientType recipientType, Collection<String> recipientIds) {
+                                                    RecipientType recipientType, Collection<String> recipientIds,
+                                                    Collection<String> customers) {
+        List<String> organizationIds = customers.isEmpty() ? null : customers.stream().sorted().toList();
         return recipientIds.stream()
-                .map(recipientId -> mapper.toUnreadRow(notification, entity, recipientType, recipientId))
+                .map(recipientId -> unreadRow(notification, entity, recipientType, recipientId, organizationIds))
                 .toList();
+    }
+
+    private NotificationReadState unreadRow(Notification notification, NotificationEntityRef entity,
+                                            RecipientType recipientType, String recipientId,
+                                            List<String> organizationIds) {
+        NotificationReadState row = mapper.toUnreadRow(notification, entity, recipientType, recipientId);
+        row.setOrganizationIds(organizationIds);
+        return row;
     }
 
     public boolean hasUnread(@NotBlank String recipientId, @NotNull RecipientType recipientType) {
         return repository.existsByRecipientIdAndRecipientTypeAndStatus(
                 recipientId, recipientType, ReadStatus.UNREAD);
+    }
+
+    /**
+     * As {@link #hasUnread(String, RecipientType)}, for a person limited to {@code customers}: a notification about
+     * customers none of which is still theirs does not count.
+     */
+    public boolean hasUnread(@NotBlank String recipientId, @NotNull RecipientType recipientType,
+                             @NotNull Set<String> customers) {
+        return repository.existsUnreadForCustomers(recipientId, recipientType, customers);
     }
 
     public List<NotificationReadState> findRecipients(@NotBlank String notificationId) {
@@ -191,6 +229,21 @@ public class NotificationReadStateService {
     public Map<NotificationCategory, Long> unreadCountsByCategory(@NotBlank String recipientId,
                                                                   @NotNull RecipientType recipientType) {
         List<CategoryCount> rows = repository.unreadCountsByCategory(recipientId, recipientType, tenantIdProvider.getTenantId());
+        return countsByCategory(rows);
+    }
+
+    /**
+     * As {@link #unreadCountsByCategory(String, RecipientType)}, for a person limited to {@code customers}: a
+     * notification about customers none of which is still theirs is not counted.
+     */
+    public Map<NotificationCategory, Long> unreadCountsByCategory(@NotBlank String recipientId,
+                                                                  @NotNull RecipientType recipientType,
+                                                                  @NotNull Set<String> customers) {
+        List<CategoryCount> rows = repository.unreadCountsByCategoryForCustomers(recipientId, recipientType, customers);
+        return countsByCategory(rows);
+    }
+
+    private static Map<NotificationCategory, Long> countsByCategory(List<CategoryCount> rows) {
         Map<NotificationCategory, Long> counts = new EnumMap<>(NotificationCategory.class);
         for (CategoryCount row : rows) {
             if (row.category() != null) {

@@ -401,7 +401,7 @@ export const BlogPost: Story = {
     docs: {
       description: {
         story:
-          'Registry type `blog_post` (fetch mode). Media is the cover `featured_image` (OG placeholder, then a newspaper glyph as fallbacks); the pill is the first category; the description is the post summary.',
+          'Registry type `blog_post` (fetch mode). Media is the cover `featured_image` (the generated cover, then a newspaper glyph as fallbacks); the pill is the first category; the description is the post summary.',
       },
     },
   },
@@ -422,7 +422,7 @@ export const BlogPost: Story = {
         />
         <MingoInfoCard
           title="Post with no cover image — falls back to the newspaper icon"
-          description="When featured_image and the OG placeholder are both missing."
+          description="When featured_image and the generated cover are both missing."
           icon={<NewspaperIcon size={24} />}
           status={{ label: 'News', variant: 'grey' }}
           anchorProps={makeAnchorProps(HREF)}
