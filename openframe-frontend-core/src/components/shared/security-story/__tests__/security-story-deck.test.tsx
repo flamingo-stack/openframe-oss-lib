@@ -48,6 +48,23 @@ describe('SecurityStoryDeck', () => {
     expect(edges()).toEqual(['One in short', 'Two in short']);
   });
 
+  it('gives every story it is handed a card that shows, each on its own place, loading and loaded', () => {
+    const five = ['one', 'two', 'three', 'four', 'five'].map(slug => ({ ...STORIES[0], slug, shortTitle: slug }));
+    const { container, rerender } = render(deck({ stories: five }));
+    const places = () => [
+      container.querySelector('div')?.style.paddingTop,
+      ...[...container.querySelectorAll<HTMLElement>('[data-depth]')].map(
+        ({ style, className }) => `${style.transform} ${style.zIndex} ${className}`,
+      ),
+    ];
+    const loaded = places();
+    expect(edges()).toEqual(['two', 'three', 'four', 'five']);
+    expect(new Set(loaded).size).toBe(6);
+    expect(loaded.join(' ')).not.toContain('invisible');
+    rerender(deck({ loading: true, skeletonCount: 5 }));
+    expect(places()).toEqual(loaded);
+  });
+
   it('has every story in the page, so its links are there before it comes up', () => {
     render(deck({ stories: STORIES, index: 0 }));
     expect(screen.getAllByText('Read the story')).toHaveLength(3);
