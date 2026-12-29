@@ -104,6 +104,13 @@ extend type Mutation {
     Mac that is not locked."""
     revealUnlockPin(machineId: String!): UnlockPin!
 
+    """Returns the link that enrolls a Mac in OpenFrame's MDM. The person at the Mac opens it in Safari, downloads the
+    profile and approves it in System Settings; nothing enrolls a Mac without that approval. The link is the same for
+    every Mac of the workspace and holds its enrollment secret: show it only to a technician and never store or log it.
+    Every call is recorded in the audit log with the caller's name. Once a Mac with the OpenFrame agent enrolls, its
+    mdm.state turns MANAGED."""
+    revealMacEnrollmentLink: MacEnrollmentLink!
+
     """Rejected when the payload breaks the rules of CreateMdmProfileInput."""
     createMdmProfile(input: CreateMdmProfileInput!): MdmProfile!
 
@@ -449,6 +456,11 @@ type UnlockPin {
     machineId: String!
     """6 digits, the leading zeros included."""
     pin: String!
+}
+
+"""The link that enrolls the workspace's Macs in OpenFrame's MDM. Show it, never store or log it."""
+type MacEnrollmentLink {
+    url: String!
 }
 
 type RecoveryKey {

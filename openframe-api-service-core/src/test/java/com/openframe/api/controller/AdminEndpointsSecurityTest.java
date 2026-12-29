@@ -11,6 +11,7 @@ import com.openframe.api.security.GrantRules;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.datafetcher.mdm.DeviceWipeDataFetcher;
 import com.openframe.api.datafetcher.mdm.LockScreenMessageDataFetcher;
+import com.openframe.api.datafetcher.mdm.MacEnrollmentDataFetcher;
 import com.openframe.api.datafetcher.mdm.MacWipeDataFetcher;
 import com.openframe.api.dto.CreateApiKeyRequest;
 import com.openframe.api.dto.SSOConfigRequest;
@@ -25,6 +26,7 @@ import com.openframe.api.service.SSOConfigService.SavedConfig;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.api.service.mdm.DeviceWipeService;
 import com.openframe.api.service.mdm.LockScreenMessageService;
+import com.openframe.api.service.mdm.MacEnrollmentLinkService;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
@@ -81,6 +83,7 @@ class AdminEndpointsSecurityTest {
     @MockitoBean private AuditedMethodRunner auditedMethodRunner;
     @MockitoBean private AuditRecorder auditRecorder;
     @MockitoBean private DeviceWipeService deviceWipeService;
+    @MockitoBean private MacEnrollmentLinkService macEnrollmentLinkService;
     @MockitoBean private ApiKeyRepository apiKeyRepository;
     @MockitoBean private RoleService roleService;
     @MockitoBean private InvitationService invitationService;
@@ -210,6 +213,8 @@ class AdminEndpointsSecurityTest {
                         c -> c.getBean(DeviceWipeDataFetcher.class).wipeWindowsDevice(wipeInput, PRINCIPAL)),
                 Named.of("mutation wipeMacDevice",
                         c -> c.getBean(MacWipeDataFetcher.class).wipeMacDevice(macWipeInput, PRINCIPAL)),
+                Named.of("mutation revealMacEnrollmentLink",
+                        c -> c.getBean(MacEnrollmentDataFetcher.class).revealMacEnrollmentLink(PRINCIPAL)),
                 Named.of("mutation setOrganizationLockScreenMessage",
                         c -> c.getBean(LockScreenMessageDataFetcher.class)
                                 .setOrganizationLockScreenMessage("org-1", "Call IT", PRINCIPAL)));
@@ -226,6 +231,7 @@ class AdminEndpointsSecurityTest {
     @SpringBootConfiguration
     @EnableMethodSecurity
     @Import({ApiKeyController.class, SSOConfigController.class, DeviceWipeDataFetcher.class, MacWipeDataFetcher.class,
+            MacEnrollmentDataFetcher.class,
             ApiKeyAccess.class, AccessSecurityConfiguration.class, GrantRules.class,
             LockScreenMessageDataFetcher.class, ApiServiceAudit.class})
     static class AdminEndpointsApp {

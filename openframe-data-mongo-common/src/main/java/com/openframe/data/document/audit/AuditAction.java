@@ -163,6 +163,7 @@ public enum AuditAction {
     DEVICE_WIPE("device.wipe", "Device wiped", CHANGE, DEVICE),
     DEVICE_RECOVERY_KEY_VIEW("device.recovery_key.view", "Recovery key viewed", SENSITIVE_READ, DEVICE),
     DEVICE_UNLOCK_PIN_VIEW("device.unlock_pin.view", "Unlock PIN viewed", SENSITIVE_READ, DEVICE),
+    MAC_ENROLLMENT_LINK_VIEW("mdm.mac_enrollment_link.view", "Mac enrollment link viewed", SENSITIVE_READ, TENANT),
     DISK_ENCRYPTION_UPDATE("disk_encryption.update", "Disk encryption customers changed", CHANGE, DISK_ENCRYPTION),
     DEVICE_LOCK("device.lock", "Device lock requested", CHANGE, DEVICE),
     ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE("organization.lock_screen_message.update", "Lock screen message changed",
@@ -604,7 +605,7 @@ public enum AuditAction {
             .toList();
 
     private static final Set<AuditAction> CLICKED_READS = EnumSet.of(DEVICE_RECOVERY_KEY_VIEW,
-            DEVICE_UNLOCK_PIN_VIEW, FLEET_HOST_SECRET_VIEW, BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY,
+            DEVICE_UNLOCK_PIN_VIEW, MAC_ENROLLMENT_LINK_VIEW, FLEET_HOST_SECRET_VIEW, BILLING_PORTAL_VIEW, REMOTE_RECORDING_PLAY,
             REMOTE_CLIPBOARD_VIEW, MESH_FILE_DOWNLOAD,
             TICKET_ATTACHMENT_DOWNLOAD, KB_ATTACHMENT_DOWNLOAD, INSIGHT_GROUP_INSURANCE_REPORT_DOWNLOAD, LOG_EVENT_VIEW);
 

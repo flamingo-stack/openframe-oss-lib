@@ -115,5 +115,6 @@ class AuditActionTest {
         // execution / verifications
         assertThat(AuditAction.DEVICE_UNLOCK_PIN_VIEW.isStoredOnEveryRead()).isTrue();
         assertThat(AuditAction.DEVICE_RECOVERY_KEY_VIEW.isStoredOnEveryRead()).isTrue();
+        assertThat(AuditAction.MAC_ENROLLMENT_LINK_VIEW.isStoredOnEveryRead()).isTrue();
     }
 }
