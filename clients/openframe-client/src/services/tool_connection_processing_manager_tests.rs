@@ -1,4 +1,7 @@
 use super::*;
+use crate::platform::DirectoryManager;
+use crate::services::{InitialConfigurationService, NatsMessagePublisher};
+use crate::test_support::connection_manager;
 
 fn tool_with_args(agent_id_args: &[&str], run_args: &[&str]) -> InstalledTool {
     InstalledTool {
@@ -161,4 +164,45 @@ async fn agent_id_command_timeout_kills_grandchildren() {
         wait_until_gone(grandchild).await,
         "grandchild {grandchild} outlived the timed-out agentId command"
     );
+}
+
+#[tokio::test]
+async fn the_decommissioned_tactical_agent_is_never_asked_for_its_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let directories = DirectoryManager::with_custom_dirs(
+        dir.path().join("logs"),
+        dir.path().join("app"),
+        dir.path().join("secured"),
+    );
+    let config = AgentConfigurationService::new(directories.clone()).unwrap();
+    let installed_tools = InstalledToolsService::new(directories.clone()).unwrap();
+    let nats = connection_manager("nats://127.0.0.1:9".into(), &directories, &config);
+    let manager = ToolConnectionProcessingManager::new(
+        installed_tools.clone(),
+        ToolCommandParamsResolver::new(
+            directories.clone(),
+            InitialConfigurationService::new(directories.clone()).unwrap(),
+            config.clone(),
+            false,
+        ),
+        ToolConnectionMessagePublisher::new(NatsMessagePublisher::new(nats)),
+        config,
+        ToolConnectionService::new(directories).unwrap(),
+        ToolOps::default(),
+    );
+    for tool_agent_id in [TACTICAL_TOOL_AGENT_ID, "other-tool"] {
+        let tool = InstalledTool {
+            tool_agent_id: tool_agent_id.into(),
+            tool_id: tool_agent_id.into(),
+            tool_type: "TYPE".into(),
+            ..Default::default()
+        };
+        installed_tools.save(tool).await.unwrap();
+    }
+
+    manager.run().await.unwrap();
+
+    let not_asked = manager.try_mark_running(TACTICAL_TOOL_AGENT_ID).await;
+    assert!(not_asked.is_some(), "a loop asks for its id");
+    assert!(manager.try_mark_running("other-tool").await.is_none());
 }

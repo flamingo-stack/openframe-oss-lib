@@ -2,6 +2,7 @@ use crate::models::installed_tool::{Installation, InstalledTool, ToolRecordState
 use crate::platform::process_command::tokio_command;
 use crate::platform::system_service;
 use crate::services::installed_tools_service::InstalledToolsService;
+use crate::services::tactical_cleanup_service::TACTICAL_TOOL_AGENT_ID;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
 use crate::services::tool_connection_processing_manager::reap_orphaned_helpers;
 use crate::services::tool_kill_service::ToolKillService;
@@ -449,6 +450,12 @@ impl ToolRunManager {
 
     #[allow(unused_variables)]
     async fn run_tool(&self, tool: InstalledTool, launch_now: bool) {
+        // Decommissioned: started, it would race its own removal, or outlive one that failed
+        if tool.tool_agent_id == TACTICAL_TOOL_AGENT_ID {
+            info!("Not starting TacticalRMM, it is being removed");
+            self.clear_running_tool(&tool.tool_agent_id).await;
+            return;
+        }
         if tool.installation.is_service() {
             info!(
                 "Installation::Service for {} - self-managed, skipping launch",
