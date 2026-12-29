@@ -14,13 +14,13 @@ use tokio::sync::{Mutex, MutexGuard};
 static ONE_AT_A_TIME: Mutex<()> = Mutex::const_new(());
 
 struct Fixture {
-    _alone: MutexGuard<'static, ()>,
     #[cfg(windows)]
     running_agent: std::process::Child,
     dir: TempDir,
     directories: DirectoryManager,
     installed_tools: InstalledToolsService,
     service: TacticalCleanupService,
+    _alone: MutexGuard<'static, ()>,
 }
 
 impl Fixture {
@@ -81,18 +81,20 @@ impl Fixture {
         }
 
         Self {
-            _alone: alone,
-            // Waits for input that never comes, so it runs until it is stopped
+            // Waits for a command that never comes, so it runs until it is stopped
             #[cfg(windows)]
             running_agent: std::process::Command::new(&agent)
-                .args(["/c", "set /p x="])
+                .args(["/d", "/k"])
                 .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
                 .spawn()
                 .unwrap(),
             dir,
             directories,
             installed_tools,
             service,
+            _alone: alone,
         }
     }
 
@@ -119,11 +121,9 @@ impl Fixture {
         }
     }
 
+    #[cfg(windows)]
     fn agent_is_running(&mut self) -> bool {
-        #[cfg(windows)]
-        return self.running_agent.try_wait().unwrap().is_none();
-        #[cfg(unix)]
-        false
+        self.running_agent.try_wait().unwrap().is_none()
     }
 
     fn commands_run(&self) -> String {
@@ -150,6 +150,7 @@ impl Drop for Fixture {
         let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
         let _ = hkcu.delete_subkey_all(format!(r"Software\OpenFrameTest{name}"));
         let _ = self.running_agent.kill();
+        let _ = self.running_agent.wait();
     }
 }
 
@@ -265,17 +266,23 @@ async fn our_agent_is_removed_and_the_customers_own_is_kept() {
         ("cannot tell", "customer/file", 0, "", true),
         ("the command fails", "missing", 1, "-m cleanup\n", false),
     ] {
+        #[cfg_attr(unix, allow(unused_mut))]
         let mut f = Fixture::new(exit_code).await;
         let install = f.install(customer_file);
         #[cfg(windows)]
-        create_service_and_task(&install);
+        {
+            create_service_and_task(&install);
+            assert!(f.agent_is_running(), "{case}");
+        }
 
         f.service.remove(&install).await.expect(case);
         f.service.remove(&install).await.expect(case);
 
-        assert!(!f.agent_is_running(), "{case}");
         #[cfg(windows)]
-        assert_windows(&install, customer_kept, case);
+        {
+            assert!(!f.agent_is_running(), "{case}");
+            assert_windows(&install, customer_kept, case);
+        }
 
         // With the customer's own left, a later release has to be able to find the device
         let mut records = vec!["other-tool".to_string()];
@@ -332,11 +339,14 @@ async fn a_leftover_that_cannot_be_removed_is_tried_again_on_the_next_start() {
 
 #[tokio::test]
 async fn a_pending_client_update_puts_the_removal_off_and_does_not_matter_without_the_agent() {
-    let f = Fixture::new(0).await;
+    #[cfg_attr(unix, allow(unused_mut))]
+    let mut f = Fixture::new(0).await;
     let install = f.install("missing");
     f.service.tool_run_manager.mark_client_update_pending();
 
     f.service.remove(&install).await.unwrap_err();
+    #[cfg(windows)]
+    assert!(f.agent_is_running());
     assert_eq!(f.commands_run(), "");
     assert_eq!(
         f.left().await,
