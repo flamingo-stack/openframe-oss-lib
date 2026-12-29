@@ -117,7 +117,7 @@ public class MachineWriter {
         if (sameCachedInfo) {
             return;
         }
-        cacheInvalidator.ifAvailable(invalidator -> invalidator.invalidateAfterCommit(machineId));
+        cacheInvalidator.ifAvailable(invalidator -> invalidator.invalidate(machineId));
     }
 
     private String findIdByMachineId(String machineId) {

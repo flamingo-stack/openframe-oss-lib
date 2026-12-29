@@ -287,7 +287,7 @@ class MachineWriterTest {
         invalidatingWriter.update("m1", machineUpdate().set(NICKNAME, "Front desk"));
         invalidatingWriter.update("m1", machineUpdate().set(ORGANIZATION_ID, "org-2"));
 
-        verify(invalidator, times(3)).invalidateAfterCommit("m1");
+        verify(invalidator, times(3)).invalidate("m1");
     }
 
     // A reinstall sends the hostname and organization the machine already has; a heartbeat sends neither.
