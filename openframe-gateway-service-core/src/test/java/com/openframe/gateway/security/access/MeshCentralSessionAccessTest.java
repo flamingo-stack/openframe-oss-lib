@@ -38,7 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The MeshCentral session gate on its own. With built-in roles an Admin always holds Remote sessions Manage, so
- * these callers are hand-made: {@code ROLE_ADMIN} with and without the session permission.
+ * these callers are hand-made: {@code ROLE_ADMIN} with and without the session permission, and the permission alone
+ * (a Technician or a custom role in enforce).
  */
 @ExtendWith(OutputCaptureExtension.class)
 class MeshCentralSessionAccessTest {
@@ -46,6 +47,12 @@ class MeshCentralSessionAccessTest {
     private static final String DESKTOP = "/ws/tools/meshcentral-server/meshrelay.ashx?p=2";
     private static final String TERMINAL = "/ws/tools/meshcentral-server/meshrelay.ashx?p=1";
     private static final String FILES = "/ws/tools/meshcentral-server/meshrelay.ashx?p=5";
+    private static final String CONTROL = "/ws/tools/meshcentral-server/control.ashx";
+
+    /** A custom role that sees remote sessions but cannot open one, and manages nothing that makes it Admin. */
+    private static final Access WITHOUT_SESSIONS = new Access.WithRole(PrincipalType.STAFF, "6650c0ffee0000000000c003",
+            AccessLevels.of(Map.of(Area.DEVICES, Level.MANAGE, Area.REMOTE_SESSIONS, Level.VIEW)),
+            CustomerScope.allCustomers());
 
     @ParameterizedTest
     @CsvSource({DESKTOP, TERMINAL, FILES, "/ws/tools/meshcentral-server/MeshRelay.ashx/",
@@ -56,35 +63,99 @@ class MeshCentralSessionAccessTest {
             "/ws/tools/meshcentral-server/webrelay.ashx", "/ws/tools/meshcentral-server/localrelay.ashx",
             "/ws/tools/meshcentral-server/something-new.ashx", "/ws/tools/meshcentral-server/meshrelay.ashx.js",
             "/ws/tools/meshcentral-server/tenant-1/control.ashx"})
-    void enforce_everyMeshCentralSocketButControl_needsTheSessionPermission(String path) {
+    void enforce_everyMeshCentralSocketButControl_followsTheSessionPermission(String path) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
 
+        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
         assertThat(granted(gate, path, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+        assertThat(granted(gate, path, "STAFF", Permissions.DEVICES_MANAGE, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
         assertThat(granted(gate, path, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_VIEW)).isFalse();
         assertThat(granted(gate, path, "ROLE_ADMIN")).isFalse();
-        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
+        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_VIEW)).isFalse();
+        assertThat(granted(gate, path, "STAFF", Permissions.DEVICES_MANAGE)).isFalse();
+        assertThat(granted(gate, path, "ROLE_AGENT")).isFalse();
     }
 
     /**
-     * Encoded and dot-segment spellings the tool proxy decodes to the relay: the proxy reads {@code URI.getPath()},
-     * so the gate must too, or these would pass on {@code ROLE_ADMIN} alone.
+     * Encoded and dot-segment spellings the tool proxy decodes to a MeshCentral relay, every form still naming
+     * MeshCentral: the proxy reads {@code URI.getPath()}, so the gate must too, or these would pass on
+     * {@code ROLE_ADMIN} alone.
      */
     @ParameterizedTest
     @CsvSource({"/ws/tools/meshcentral-server/meshrelay%2Eashx", "/ws/tools/meshcentral-server/meshrelay%2eashx?p=2",
-            "/ws/tools/%6Deshcentral-server/meshrelay.ashx", "/ws/tools/meshcentral-server/x/../meshrelay.ashx",
-            "/ws/tools/meshcentral-server/./meshrelay.ashx", "/ws/tools/meshcentral-server/meshrelay.ashx%2F",
-            "/ws/tools/meshcentral-server%2Fmeshrelay.ashx"})
+            "/ws/tools/meshcentral-server/x/../meshrelay.ashx", "/ws/tools/meshcentral-server/./meshrelay.ashx",
+            "/ws/tools/meshcentral-server/meshrelay.ashx%2F", "/ws/tools/meshcentral-server/control.ashx/../meshrelay.ashx"})
     void enforce_encodedSpellingsOfARelay_needTheSessionPermission(String rawPath) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
 
-        assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+        assertThat(grantedRaw(gate, rawPath, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
         assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN")).isFalse();
     }
 
+    /**
+     * Spellings that name a MeshCentral session on one form of the path and something else on another (another tool,
+     * or the control channel): neither relaxed rule applies, even with the allowlist enforcing, so a session there needs today's {@code ROLE_ADMIN} and the session permission, and the permission
+     * alone opens nothing (it must not reach Fleet or another tool through MeshCentral's rule).
+     */
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/%6Deshcentral-server/meshrelay.ashx", "/ws/tools/meshcentral-server%2Fmeshrelay.ashx",
+            "/ws/tools/fleetmdm-server/../meshcentral-server/meshrelay.ashx",
+            "/ws/tools/meshcentral-server/../fleetmdm-server/x", "/ws/tools/meshcentral-server/%2E%2E/fleetmdm-server/x",
+            "/ws/tools/MeshCentral-Server/../../ws/tools/fleetmdm-server/x",
+            "/ws/tools/meshcentral-server/control%2Eashx", "/ws/tools/meshcentral-server/control%2eashx/",
+            "/ws/tools/meshcentral-server/meshrelay.ashx/../control.ashx",
+            "/ws/tools/meshcentral-server/x/%2E%2E/control.ashx"})
+    void enforce_spellingsThatDisagree_needAdminAndTheSessionPermission(String rawPath) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, true);
+
+        assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+        assertThat(grantedRaw(gate, rawPath, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
+        assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN")).isFalse();
+    }
+
+    /** The control channel the remote window needs: today's Admin and Owner, or anyone with the session permission. */
     @ParameterizedTest
     @CsvSource({"/ws/tools/meshcentral-server/control.ashx", "/ws/tools/meshcentral-server/Control.ashx/",
-            "/ws/tools/fleetmdm-server/x", "/ws/tools/other/meshrelay.ashx",
-            "/ws/tools/agent/meshcentral-server/agent.ashx"})
+            "/ws/tools/MESHCENTRAL-SERVER/control.ashx?auth=x"})
+    void enforce_theControlChannel_takesAdminOrTheSessionPermission(String path) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, true);
+
+        assertThat(granted(gate, path, "ROLE_ADMIN")).isTrue();
+        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_VIEW)).isFalse();
+        assertThat(granted(gate, path, "STAFF", Permissions.DEVICES_MANAGE)).isFalse();
+        assertThat(granted(gate, path, "ROLE_AGENT")).isFalse();
+    }
+
+    /**
+     * With the control command allowlist off or only logging, the channel relays every MeshCentral site-admin command
+     * verbatim, so it stays today's Admin and Owner.
+     */
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/meshcentral-server/control.ashx", "/ws/tools/meshcentral-server/Control.ashx/"})
+    void enforce_theControlChannelWithoutTheEnforcingAllowlist_staysAdminOnly(String path) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, false);
+
+        assertThat(granted(gate, path, "ROLE_ADMIN")).isTrue();
+        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
+        assertThat(granted(gate, DESKTOP, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+    }
+
+    /** An encoded or dot-segment spelling of the control channel is not the control channel: today's rule. */
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/%6Deshcentral-server/control.ashx",
+            "/ws/tools/fleetmdm-server/../meshcentral-server/control.ashx",
+            "/ws/tools/fleetmdm-server%2F..%2Fmeshcentral-server/control.ashx"})
+    void enforce_encodedSpellingsOfControl_keepTodaysRule(String rawPath) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, true);
+
+        assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN")).isTrue();
+        assertThat(grantedRaw(gate, rawPath, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/fleetmdm-server/x", "/ws/tools/other/meshrelay.ashx",
+            "/ws/tools/agent/meshcentral-server/agent.ashx", "/ws/tools/meshcentral-server"})
     void enforce_otherToolSockets_keepTodaysRule(String path) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
 
@@ -97,8 +168,9 @@ class MeshCentralSessionAccessTest {
     void offAndShadow_areTodaysRuleAlone(AccessMode mode) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(mode);
 
-        for (String path : new String[] {DESKTOP, TERMINAL, FILES}) {
+        for (String path : new String[] {DESKTOP, TERMINAL, FILES, CONTROL, "/ws/tools/fleetmdm-server/x"}) {
             assertThat(granted(gate, path, "ROLE_ADMIN")).isTrue();
+            assertThat(granted(gate, path, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
             assertThat(granted(gate, path, "ROLE_AGENT")).isFalse();
             assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
         }
@@ -111,7 +183,7 @@ class MeshCentralSessionAccessTest {
     @ParameterizedTest
     @EnumSource(value = BuiltInRole.class, names = {"ADMIN", "OWNER"})
     void shadow_anAdminOrTheOwner_logsNothing(BuiltInRole role, CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(Access.staff(role)));
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(Access.staff(role)), true);
 
         assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
 
@@ -119,32 +191,58 @@ class MeshCentralSessionAccessTest {
     }
 
     /** A role without Remote sessions Manage whose token still says ADMIN: today admits it, enforce would not. */
-    @Test
-    void shadow_aRoleWithoutRemoteSessionsManage_logsWouldRefuse(CapturedOutput output) {
-        Access withoutSessions = new Access.WithRole(PrincipalType.STAFF, "6650c0ffee0000000000c003",
-                AccessLevels.of(Map.of(Area.DEVICES, Level.MANAGE, Area.REMOTE_SESSIONS, Level.VIEW)),
-                CustomerScope.allCustomers());
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(withoutSessions));
+    @ParameterizedTest
+    @CsvSource({DESKTOP, CONTROL})
+    void shadow_aRoleWithoutRemoteSessionsManage_logsWouldRefuse(String path, CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(WITHOUT_SESSIONS), true);
 
-        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
+        assertThat(grantedAsToken(gate, path)).isTrue();
 
         assertThat(output).containsOnlyOnce("would refuse MeshCentral session");
     }
 
-    /** A Technician holds Remote sessions Manage, but enforce gives no ROLE_ADMIN below Admin. */
-    @Test
-    void shadow_aTechnicianWhoseTokenStillSaysAdmin_logsWouldRefuse(CapturedOutput output) {
+    /** A Technician holds Remote sessions Manage, which is all enforce asks of a session or the control channel. */
+    @ParameterizedTest
+    @CsvSource({DESKTOP, TERMINAL, FILES, CONTROL})
+    void shadow_aTechnician_logsNothing(String path, CapturedOutput output) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW,
-                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)));
+                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)), true);
 
-        assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
+        assertThat(grantedAsToken(gate, path)).isTrue();
+
+        assertThat(output).doesNotContain("would refuse").doesNotContain("could not check");
+    }
+
+    /** On a spelling that disagrees on the tool, enforce still asks for ADMIN too, which a Technician has not. */
+    @Test
+    void shadow_aTechnicianOnASpellingThatDisagreesOnTheTool_logsWouldRefuse(CapturedOutput output) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW,
+                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)), true);
+
+        assertThat(gate.authorize(Mono.just(adminToken()), rawContext("/ws/tools/%6Deshcentral-server/meshrelay.ashx"))
+                .block().isGranted()).isTrue();
 
         assertThat(output).containsOnlyOnce("would refuse MeshCentral session");
+    }
+
+    /** An Admin always holds every area at Manage, so the built-in roles and a role without the permission do. */
+    @ParameterizedTest
+    @CsvSource({"SESSION, true, true, true, false", "CONTROL, true, true, true, false",
+            "CONTROL, false, true, false, false", "AMBIGUOUS_SESSION, true, true, false, false",
+            "OTHER, true, true, false, false"})
+    void wouldEnforceAdmit(MeshCentralSessionAccess.Socket socket, boolean controlFilterEnforcing, boolean admin,
+                           boolean technician, boolean withoutSessions) {
+        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, Access.staff(BuiltInRole.ADMIN),
+                controlFilterEnforcing)).as("admin").isEqualTo(admin);
+        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, Access.staff(BuiltInRole.TECHNICIAN),
+                controlFilterEnforcing)).as("technician").isEqualTo(technician);
+        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, WITHOUT_SESSIONS, controlFilterEnforcing))
+                .as("without sessions").isEqualTo(withoutSessions);
     }
 
     @Test
     void shadow_aCallerTodaysRuleRefuses_isNotChecked(CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver());
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver(), true);
 
         assertThat(granted(gate, DESKTOP, "ROLE_AGENT")).isFalse();
 
@@ -153,7 +251,7 @@ class MeshCentralSessionAccessTest {
 
     @Test
     void shadow_aLookupThatFails_isLoggedAndKeepsTodaysAnswer(CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver());
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver(), true);
 
         assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
 
@@ -168,7 +266,7 @@ class MeshCentralSessionAccessTest {
                 return Mono.never();
             }
         };
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, hangs);
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, hangs, true);
 
         StepVerifier.withVirtualTime(() -> gate.authorize(Mono.just(adminToken()), context(DESKTOP)))
                 .expectSubscription()
@@ -184,7 +282,7 @@ class MeshCentralSessionAccessTest {
         AccessModes modes = AccessModes.of(new org.springframework.mock.env.MockEnvironment()
                 .withProperty("openframe.gateway.tenant-routing.enabled", "true")
                 .withProperty("openframe.access.tenant-modes.tenant-7-1", "shadow"));
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(modes, resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)));
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(modes, resolvesTo(WITHOUT_SESSIONS), true);
 
         assertThat(gate.authorize(Mono.just(adminToken()), contextIn(DESKTOP, "tenant-0")).block().isGranted()).isTrue();
         assertThat(output).doesNotContain("would refuse");
@@ -222,6 +320,18 @@ class MeshCentralSessionAccessTest {
             "/tools/meshcentral-server/meshrelay.ashx,false", "/ws/tools//meshrelay.ashx,false"})
     void isMeshCentralSession(String path, boolean session) {
         assertThat(MeshCentralSessionAccess.isMeshCentralSession(path)).isEqualTo(session);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/meshcentral-server/meshrelay.ashx, /ws/tools/meshcentral-server/meshrelay.ashx, SESSION",
+            "/ws/tools/meshcentral-server/control.ashx, /ws/tools/meshcentral-server/control.ashx, CONTROL",
+            "/ws/tools/%6Deshcentral-server/control.ashx, /ws/tools/meshcentral-server/control.ashx, OTHER",
+            "/ws/tools/%6Deshcentral-server/meshrelay.ashx, /ws/tools/meshcentral-server/meshrelay.ashx, AMBIGUOUS_SESSION",
+            "/ws/tools/meshcentral-server/../fleetmdm-server/x, /ws/tools/meshcentral-server/../fleetmdm-server/x, AMBIGUOUS_SESSION",
+            "/ws/tools/meshcentral-server/control%2Eashx, /ws/tools/meshcentral-server/control.ashx, AMBIGUOUS_SESSION",
+            "/ws/tools/fleetmdm-server/x, /ws/tools/fleetmdm-server/x, OTHER"})
+    void socketOf(String rawPath, String decodedPath, MeshCentralSessionAccess.Socket socket) {
+        assertThat(MeshCentralSessionAccess.socketOf(rawPath, decodedPath)).isEqualTo(socket);
     }
 
     /** As the shadow converter authenticates a person today: the token, with ROLE_ADMIN from its claim. */
@@ -262,9 +372,12 @@ class MeshCentralSessionAccessTest {
     /** The path goes on the wire exactly as written: no template expansion, no second encoding. */
     private static boolean grantedRaw(MeshCentralSessionAccess gate, String rawPath, String... authorities) {
         Authentication caller = new TestingAuthenticationToken("person-1", null, authorities);
-        AuthorizationContext context = new AuthorizationContext(MockServerWebExchange.from(
+        return gate.authorize(Mono.just(caller), rawContext(rawPath)).block().isGranted();
+    }
+
+    private static AuthorizationContext rawContext(String rawPath) {
+        return new AuthorizationContext(MockServerWebExchange.from(
                 MockServerHttpRequest.method(HttpMethod.GET, URI.create("http://gateway" + rawPath)).build()));
-        return gate.authorize(Mono.just(caller), context).block().isGranted();
     }
 
     private static AuthorizationContext context(String path) {
