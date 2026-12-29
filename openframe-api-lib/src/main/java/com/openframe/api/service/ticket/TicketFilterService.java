@@ -5,14 +5,19 @@ import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TicketFilterOption;
 import com.openframe.api.dto.ticket.TicketFilters;
 import com.openframe.data.repository.organization.OrganizationRepository;
+import com.openframe.data.document.user.User;
 import com.openframe.data.repository.user.UserRepository;
+import com.openframe.security.access.AccessCheck;
+import com.openframe.security.access.Permissions;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
@@ -20,6 +25,10 @@ import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
 /**
  * Filter options for the ticket list. Tag option values are raw tag ids; GraphQL callers encode
  * them into Relay global ids themselves.
+ *
+ * <p>The assignee options name every colleague, so they are listed only for a caller with View on Users and roles;
+ * anyone else gets only themself, which is all "Me" needs (design doc #55, decision of 29 Dec). Outside enforce
+ * every staff member holds that permission through the legacy roles, so the list is as before roles.
  */
 @Service
 @Slf4j
@@ -31,17 +40,23 @@ public class TicketFilterService {
     private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
     private final TicketStatusService ticketStatusService;
+    private final AccessCheck accessCheck;
 
+    /** The filter options for {@code principal}; the assignee options follow the rule in the class comment. */
     public CompletableFuture<TicketFilters> getFilters(AuthPrincipal principal, TicketFilterInput filter) {
         validateAdminAccess(principal);
         log.debug("Fetching ticket filters with current filter: {}", filter);
+        // Decided here, on the request thread, so the async lookup does not depend on the context being carried.
+        boolean seesPeople = accessCheck.has(SecurityContextHolder.getContext().getAuthentication(),
+                Permissions.USERS_AND_ROLES_VIEW);
 
         CompletableFuture<List<TicketFilterOption>> statusFuture =
                 CompletableFuture.supplyAsync(this::getStatusOptions, SecurityContextExecutors.commonPool());
         CompletableFuture<List<TicketFilterOption>> orgFuture =
                 CompletableFuture.supplyAsync(this::getOrganizationOptions, SecurityContextExecutors.commonPool());
         CompletableFuture<List<TicketFilterOption>> assigneeFuture =
-                CompletableFuture.supplyAsync(this::getAssigneeOptions, SecurityContextExecutors.commonPool());
+                CompletableFuture.supplyAsync(() -> getAssigneeOptions(seesPeople, principal),
+                        SecurityContextExecutors.commonPool());
         CompletableFuture<List<TicketFilterOption>> tagFuture =
                 CompletableFuture.supplyAsync(this::getTagOptions, SecurityContextExecutors.commonPool());
 
@@ -72,13 +87,23 @@ public class TicketFilterService {
                 .toList();
     }
 
-    private List<TicketFilterOption> getAssigneeOptions() {
-        return userRepository.findAll().stream()
+    private List<TicketFilterOption> getAssigneeOptions(boolean seesPeople, AuthPrincipal caller) {
+        return assignees(seesPeople, caller)
                 .map(user -> TicketFilterOption.builder()
                         .value(user.getId())
                         .label(TicketUserNames.displayName(user))
                         .build())
                 .toList();
+    }
+
+    private Stream<User> assignees(boolean seesPeople, AuthPrincipal caller) {
+        if (seesPeople) {
+            return userRepository.findAll().stream();
+        }
+        if (caller.getId() == null || caller.getTenantId() == null) {
+            return Stream.empty();
+        }
+        return userRepository.findByTenantIdAndId(caller.getTenantId(), caller.getId()).stream();
     }
 
     private List<TicketFilterOption> getTagOptions() {
