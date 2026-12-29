@@ -407,6 +407,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "Requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/requester")
     @ResponseStatus(OK)
     public TicketResponse unlinkRequester(
