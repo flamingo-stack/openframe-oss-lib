@@ -2,6 +2,7 @@
 
 import { ExternalLink } from 'lucide-react';
 import React from 'react';
+import { cn } from '../../utils/cn';
 import { useNavLinkViaRuntime } from '../chat/nav-link-anchor-via-runtime';
 import { Button } from './button';
 
@@ -35,6 +36,11 @@ function PlatformBrowseButton({ item }: { item: BrandAssociationItem }) {
   );
 }
 
+/**
+ * One card. Its height never follows its copy: the title takes two lines at most, the description always takes five (a
+ * longer one is cut), and the card lays its four parts (icon, title, description, button) on the grid's own rows, so in
+ * a row of cards each part starts level with its neighbours', a one-line title in the middle of a two-line row.
+ */
 export function BrandAssociationCard({ item, className = '' }: BrandAssociationCardProps) {
   // Helper function to render icon - handle both React elements and components
   const renderIcon = () => {
@@ -49,18 +55,18 @@ export function BrandAssociationCard({ item, className = '' }: BrandAssociationC
   };
 
   return (
-    <div className={`relative bg-ods-bg p-10 ${className}`}>
-      <div className="space-y-6">
-        {/* Icon */}
-        <div className="flex h-20 w-20 items-center justify-center">{renderIcon()}</div>
+    <div className={cn('relative row-span-4 grid grid-rows-subgrid gap-6 bg-ods-bg p-10', className)}>
+      {/* Icon */}
+      <div className="flex h-20 w-20 items-center justify-center">{renderIcon()}</div>
 
-        {/* Title */}
-        <h3 className="text-ods-text-primary text-h2">{item.title}</h3>
+      {/* Title */}
+      <h3 className="line-clamp-2 self-center text-ods-text-primary text-h2">{item.title}</h3>
 
-        {/* Description */}
-        <p className="text-ods-text-secondary text-h6">{item.description}</p>
+      {/* Description */}
+      <p className="line-clamp-5 h-[5lh] text-ods-text-secondary text-h6">{item.description}</p>
 
-        {/* Browse Button */}
+      {/* Browse Button */}
+      <div>
         {item.targetPlatform ? (
           <PlatformBrowseButton item={item} />
         ) : (
