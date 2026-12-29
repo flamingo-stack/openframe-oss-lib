@@ -32,8 +32,11 @@ const MOVE_CLASS =
 const FADE_CLASS = 'transition-opacity duration-200 motion-reduce:transition-none';
 
 const DECK_CLASS = 'isolate grid min-w-0';
-/** The room above the front card for the edges of the cards behind it. */
-const edgesRoom = (count: number) => ({ paddingTop: Math.max(count - 1, 0) * EDGE_PX });
+/**
+ * The room above the front card for the edges of the cards behind it, in px: how far down what stands beside a deck of
+ * `count` stories starts to be level with its front card.
+ */
+export const securityStoryDeckRoom = (count: number) => Math.max(count - 1, 0) * EDGE_PX;
 /** Frames and stories share ONE grid cell, so all of them, and the deck, are as tall as the tallest story. */
 const CELL_CLASS = 'min-w-0 [grid-area:1/1]';
 const FRAME_CLASS = cn(
@@ -72,8 +75,8 @@ export interface SecurityStoryDeckProps {
   /** A card behind was pressed: bring this story to the front. */
   onSelect?: (index: number) => void;
   loading?: boolean;
-  /** How many cards stand in the deck while it loads: as many as the stories it will hold. Default 3. */
-  skeletonCount?: number;
+  /** How many cards stand in the deck while it loads: as many as the stories it will hold. */
+  skeletonCount: number;
   /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
   basePath?: string;
   /** The host serves a "How Mingo fixes it" page under each story: the link on its card opens that page. */
@@ -96,7 +99,7 @@ export function SecurityStoryDeck({
   index = 0,
   onSelect,
   loading: loadingProp,
-  skeletonCount = 3,
+  skeletonCount,
   basePath,
   fixPages,
   className,
@@ -105,7 +108,11 @@ export function SecurityStoryDeck({
   const loading = useLoadingScope() || !!loadingProp;
   if (loading)
     return (
-      <div className={cn(DECK_CLASS, className)} style={edgesRoom(skeletonCount)} aria-hidden="true">
+      <div
+        className={cn(DECK_CLASS, className)}
+        style={{ paddingTop: securityStoryDeckRoom(skeletonCount) }}
+        aria-hidden="true"
+      >
         {Array.from({ length: skeletonCount }, (_, depth) => (
           <DeckFrame key={depth} depth={depth} count={skeletonCount} />
         ))}
@@ -117,7 +124,7 @@ export function SecurityStoryDeck({
   const count = stories.length;
   const depthOf = (i: number) => (i - index + count) % count;
   return (
-    <div className={cn(DECK_CLASS, className)} style={edgesRoom(count)} {...hover}>
+    <div className={cn(DECK_CLASS, className)} style={{ paddingTop: securityStoryDeckRoom(count) }} {...hover}>
       {stories.map((story, i) => {
         const depth = depthOf(i);
         const scale = scaleOf(depth);
