@@ -59,6 +59,7 @@ public enum AuditTargetType {
     ORGANIZATION("Customer"),
     OS_UPDATE("OS update"),
     OS_UPDATE_POLICY("OS update policy"),
+    PERSON("Person"),
     POLICY_TEMPLATE("AI policy template"),
     PROMO_CODE("Promo code"),
     RECORDING("Recording"),
