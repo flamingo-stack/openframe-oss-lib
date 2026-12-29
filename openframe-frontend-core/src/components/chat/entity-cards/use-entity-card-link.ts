@@ -9,15 +9,10 @@
  * decision depends on `currentPlatform()` and the cross-platform
  * URL topology — neither of which the lib knows.
  *
- * This hook moves that decision INTO the card via the
- * `ChatRuntime.navigation.decideNewTab` callback already wired by
- * `HubRuntimeProvider` (and overridable per-embedder). The wrapping
- * `*-card-item.tsx` files in the hub become unnecessary — every card
- * derives its own `target`/`rel` from runtime.
+ * This hook makes that decision in the card, by the one every link makes (`navLinkTarget`), so no host computes it.
  *
- * Backwards compat: explicit `target` / `rel` props always WIN over
- * runtime-derived values. Chat dispatcher callsites that already pass
- * pre-resolved attributes are unaffected.
+ * Explicit `target` / `rel` props WIN: the chat dispatcher resolves a card's destination once, for its anchor and its
+ * click router alike, and hands the card the result.
  *
  * No runtime mounted? Returns `{ target: undefined, rel: undefined }`
  * (same-tab) — matches the documented embed-shim fallback.

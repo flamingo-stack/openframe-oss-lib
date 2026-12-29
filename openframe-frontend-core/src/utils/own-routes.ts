@@ -1,17 +1,14 @@
 /**
- * Where a page of our sites lives on THIS host. A host that mounts some of those pages at addresses of its own (the
- * OpenFrame app under `/help-center`, an embedder) declares them once, as its router would: the path a page has on our
- * sites, and its own route for it.
+ * Where a page of our sites lives on THIS host. A host that shows some of those pages at addresses of its own (the
+ * OpenFrame app under `/help-center`, an embedder) has routes for them, each under the path the page has on our sites:
  *
- *   const ROUTES: OwnRoutes = {
- *     '/roadmap': '/help-center/roadmap',
- *     '/releases/:slug': slug => `/help-center/releases/detail?slug=${encodeURIComponent(slug)}`,
- *     '/knowledge-base/*': path => `/docs/${path}`,
- *   };
+ *   '/roadmap'            → '/help-center/roadmap'
+ *   '/releases/:slug'     → slug => `/help-center/releases/detail?slug=${encodeURIComponent(slug)}`
+ *   '/knowledge-base/*'   → path => `/docs/${path}`
  *
- * The lib knows no page: it only matches an address to what the host declares, whichever of our sites the address names.
- * A page the host does not declare is not here, and its link keeps the address it has. Both questions a link asks read
- * the one table: a written address (`navigation.ownPage`) and a record (`makeEmbedderComposeContentUrl`).
+ * The lib knows no page. An app of ours reads them off its own route registry (`mountedRoutes`), so a page added there
+ * needs nothing here; an embedder we know nothing about writes them. ONE question reads them, for a record, a link in an
+ * answer and a link in a document alike: `navigation.ownPage`, asked by the one link decision (`navLinkTarget`).
  *
  * Pure and server-safe.
  */
@@ -24,12 +21,14 @@ import { docRoutePath } from './doc-path-utils';
  * or in `*` (a tree, the docs). It may name query parameters the address must have (`/roadmap-and-releases?tab=delivery`,
  * a page that is a tab there); the path that names the most of them wins. The route is an address, or a function of what
  * the last part matched (a slug as text, a tree's path encoded as an address carries it) and of the site the address
- * names (null for a record the server gave no address). It may answer null: this host has not that one, as for a page each
- * site writes for itself (the FAQs).
+ * names. It may answer null: this host has not that one, as for a page each site writes for itself (the FAQs).
  */
 export type OwnRoutes = Readonly<
-  Record<`/${string}`, string | ((matched: string, site: PlatformDomainKey | null) => string | null)>
+  Record<`/${string}`, string | ((matched: string, site: PlatformDomainKey) => string | null)>
 >;
+
+/** A record's page under its list, in an app that cannot prerender a page per slug: the slug is a query parameter. */
+const DETAIL = '/detail';
 
 /** Files and feeds beside the pages (`/stories/rss.xml`): no record's slug. */
 const FILE = /\.(xml|json|txt|pdf)$/i;
@@ -68,13 +67,11 @@ function withRest(route: string, query: URLSearchParams, hash: string): string {
   return `${path}${text ? `?${text}` : ''}${hash || (section && `#${section}`)}`;
 }
 
-/** This host's route of a path on our sites (`/releases/v1?x=1#notes`), or null when it declares none. */
-export function ownRouteOfPath(
-  address: string,
-  routes: OwnRoutes,
-  site: PlatformDomainKey | null = null,
-): string | null {
-  const url = new URL(address, 'https://path.invalid');
+/** This host's route of the page an absolute address names, when the address is on one of our sites; else null. */
+export function ownRouteOf(href: string, routes: OwnRoutes): string | null {
+  const site = platformOfUrl(href);
+  if (!site) return null;
+  const url = new URL(href);
   const segments = segmentsOf(url.pathname);
   if (!segments) return null;
   let found: { route: string; named: string[] } | null = null;
@@ -94,10 +91,31 @@ export function ownRouteOfPath(
   return withRest(found.route, query, url.hash);
 }
 
-/** This host's route of the page an absolute address names, when the address is on one of our sites; else null. */
-export function ownRouteOf(href: string, routes: OwnRoutes): string | null {
-  const site = platformOfUrl(href);
-  if (!site) return null;
-  const { pathname, search, hash } = new URL(href);
-  return ownRouteOfPath(`${pathname}${search}${hash}`, routes, site);
+/**
+ * The routes of an app that mounts our pages under one path of its own (`/help-center`), each at the path it has on our
+ * sites, read off the app's route registry: nothing is listed twice, and a page added to the registry opens in the app.
+ *
+ *   '/help-center/roadmap'                             the page `/roadmap`
+ *   slug => '/help-center/releases/detail?slug=' + …   a release, `/releases/:slug`
+ *   path => '/help-center/knowledge-base/' + path      a tree, `/knowledge-base/*`
+ */
+export function mountedRoutes(
+  mount: `/${string}`,
+  pages: Readonly<Record<string, string | ((value: string) => string)>>,
+): OwnRoutes {
+  const routes: Record<`/${string}`, string | ((value: string) => string)> = {};
+  const add = (route: string, suffix: '' | '/:slug' | '/*', target: string | ((value: string) => string)) => {
+    if (route.startsWith(`${mount}/`)) routes[`${route.slice(mount.length)}${suffix}` as `/${string}`] = target;
+  };
+  for (const page of Object.values(pages)) {
+    if (typeof page === 'string') {
+      add(page, '', page);
+      continue;
+    }
+    // The page with nothing filled in: the list it is under, then `/detail?slug=` for a record or `/` for a tree.
+    const [path] = page('').split('?');
+    if (path.endsWith(DETAIL)) add(path.slice(0, -DETAIL.length), '/:slug', page);
+    else if (path.endsWith('/')) add(path.slice(0, -1), '/*', page);
+  }
+  return routes;
 }

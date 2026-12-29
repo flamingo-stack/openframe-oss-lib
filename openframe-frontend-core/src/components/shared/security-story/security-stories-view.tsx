@@ -68,7 +68,7 @@ export interface SecurityStoriesViewProps {
   initialData?: SecurityStoryListResponse;
   /** Page size: the fixed slot count and the `pageSize` sent. Default `SECURITY_STORIES_PAGE_SIZE`. */
   itemsPerPage?: number;
-  /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired. Default `/stories`. */
+  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
   basePath?: string;
   className?: string;
 }

@@ -1540,9 +1540,8 @@ function refGlyphRegistryEntries(): Record<string, ChatCardRegistryEntry> {
 /** People-hub employee feeds hydrate from their EXISTING list APIs
  *  (`/api/what-i-shipped?ids=`, `/api/how-i-work?ids=`, `/api/prompts?ids=`) — entry-shaped rows
  *  (title / summary / author), not ChatRefs, hence the bespoke row→display
- *  mapping (the FAQ precedent). The destination comes from the ref (the
- *  server-resolved entry url) or, on a bare record, the host's
- *  `composeContentUrl` seam for the type. */
+ *  mapping (the FAQ precedent). The destination is the address the
+ *  server answers, on the ref or on the fetched row. */
 function fetchedEmployeeEntryDisplayRef(item: unknown, chatRef: ChatRef): ChatRef {
   const it = item as { title?: unknown; summary?: unknown; author?: { full_name?: unknown } | null };
   const title = typeof it?.title === 'string' && it.title.trim().length > 0 ? it.title.trim() : chatRef.title;
@@ -1707,8 +1706,8 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
   },
   // Trust center — ONE record (`record://trust_center/main`) from the public
   // projection route; `extractCardItems` turns its object payload into the
-  // single matched row. Destination is the public page unless the host
-  // re-homes the type (`composeContentUrl` override).
+  // single matched row. It opens the public page, or the host's own trust
+  // center when it has one (`navigation.ownPage`).
   [TRUST_CENTER_DOCUMENT_TYPE]: {
     label: 'Trust center',
     bareInline: true,
@@ -1976,8 +1975,8 @@ function CardWithDisclosure({
  * SINGLE URL-RESOLUTION POINT — same code path source chips already
  * had. Before render dispatch:
  *   - Pass the ref through `resolveSourceRowCTA` to compute the
- *     canonical `{href, targetPlatform}` through the host's composer
- *     (`composeContentUrl`), the one address rule.
+ *     canonical `{href, targetPlatform}`: the server's address, or the
+ *     host's own rule for it (`composeContentUrl`).
  *   - Re-attach the resolved values onto the ref so EVERY downstream
  *     card — whether it renders an inner `<a>` from `href` prop
  *     (BlogCard, ProgramCard, …) or pulls `anchorProps` from

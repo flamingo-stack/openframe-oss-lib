@@ -30,7 +30,7 @@
 
 import { Map as MapIcon, Wrench, Rocket, GraduationCap, LifeBuoy, type LucideIcon } from 'lucide-react';
 import { releaseStatusOptions } from '../../types';
-import { DEV_SECTION_PARAM_KEYS, DEV_SECTION_PATHS, TICKET_OPEN_PARAM } from './dev-section-param-keys';
+import { DEV_SECTION_PARAM_KEYS, TICKET_OPEN_PARAM } from './dev-section-param-keys';
 
 // Roadmap status options — `as const` preserves readonly tuple typing
 // across the registry boundary.
@@ -109,7 +109,7 @@ export interface OpenframeDevSection {
 export const OPENFRAME_DEV_SECTIONS = {
   roadmap: {
     mirrored: true,
-    href: DEV_SECTION_PATHS.roadmap,
+    href: '/roadmap',
     icon: MapIcon,
     navigator: {
       title: 'Development Roadmap',
@@ -130,7 +130,7 @@ export const OPENFRAME_DEV_SECTIONS = {
   },
   delivery: {
     mirrored: true,
-    href: DEV_SECTION_PATHS.delivery,
+    href: '/bug-fixes-and-enhancements',
     icon: Wrench,
     navigator: {
       title: 'Bug-fixes & Enhancements',
@@ -151,7 +151,7 @@ export const OPENFRAME_DEV_SECTIONS = {
   },
   releases: {
     mirrored: false,
-    href: DEV_SECTION_PATHS.releases,
+    href: '/releases',
     icon: Rocket,
     navigator: {
       title: 'Product Releases',
@@ -172,7 +172,7 @@ export const OPENFRAME_DEV_SECTIONS = {
   },
   onboarding: {
     mirrored: false,
-    href: DEV_SECTION_PATHS.onboarding,
+    href: '/onboarding-guides',
     icon: GraduationCap,
     navigator: {
       title: 'Onboarding Guides',
@@ -196,7 +196,7 @@ export const OPENFRAME_DEV_SECTIONS = {
   tickets: {
     // HubSpot's records, but the page's list (`HelpCenterList`) does not state it.
     mirrored: false,
-    href: DEV_SECTION_PATHS.tickets,
+    href: '/tickets',
     icon: LifeBuoy,
     navigator: {
       title: 'Help Center',

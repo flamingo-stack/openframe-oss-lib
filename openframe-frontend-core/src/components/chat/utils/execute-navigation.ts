@@ -3,7 +3,7 @@
 /**
  * THE single navigation-EXECUTION primitive for the whole lib.
  *
- * Link BUILDING is unified by `composeContentUrl`; the new-tab DECISION is
+ * A record's ADDRESS is the server's; where a link goes and in which tab is ONE decision,
  * `navLinkTarget` (nav-anchor-props). This is the third leg: ONE place
  * that EXECUTES a navigation — new tab or same tab, in the app through the host's
  * `runtime.navigation.navigate`, or by the browser when the host does not take it.
@@ -137,7 +137,7 @@ function runNavigation(
     return;
   }
   const href = linkAddress(decided, address);
-  // A FOREIGN href that the host's `decideNewTab` routed same-tab must reach the
+  // A FOREIGN href the caller keeps in this tab (`openIn`, or its named platform) must reach the
   // router whole: stripping its origin pushes `/webinars/x` onto OUR origin and
   // 404s. Same-origin absolutes still get stripped, so an in-app soft nav stays
   // one. (`stripSameOriginToPath` itself strips unconditionally on purpose — the

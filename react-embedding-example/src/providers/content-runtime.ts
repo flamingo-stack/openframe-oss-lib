@@ -2,14 +2,8 @@
 // `/content` base is the single source. Mounted (memoized) in app-providers.tsx.
 import type { ChatRuntime, EndpointsRuntime } from '@flamingo-stack/openframe-frontend-core/contexts'
 import { platformOfUrl } from '@flamingo-stack/openframe-frontend-core/platform-domains'
-import {
-  buildListUrl,
-  LEGAL_DOCUMENT_PATHS,
-  LEGAL_DOCUMENT_TYPES,
-  makeEmbedderComposeContentUrl,
-  type OwnRoutes,
-  ownRouteOf,
-} from '@flamingo-stack/openframe-frontend-core/utils'
+import type { LegalDocumentSummary } from '@flamingo-stack/openframe-frontend-core/components'
+import { buildListUrl, type OwnRoutes, ownRouteOf } from '@flamingo-stack/openframe-frontend-core/utils'
 import { CONTENT_PREFIX } from '../../proxy/content-prefix.mjs'
 import { DOCS_BASE_ROUTE } from '../config/content'
 import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
@@ -19,7 +13,7 @@ import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
 const ofThisHub =
   (route: string): NonNullable<OwnRoutes[`/${string}`]> =>
   (_matched, site) =>
-    site === null || site === platformOfUrl(HUB_PUBLIC_ORIGIN) ? route : null
+    site === platformOfUrl(HUB_PUBLIC_ORIGIN) ? route : null
 
 // THIS app's routes (see app-routes.tsx) by the path each page has on our sites, declared once. A record or a written
 // address of one of them opens here (a relative route, soft-navigated); every other opens where the hub answers, in a
@@ -48,15 +42,22 @@ const OWN_ROUTES: OwnRoutes = {
   '/faqs': ofThisHub('/faqs'),
   '/tickets': '/tickets',
   '/contact': ofThisHub('/contact'),
-  ...Object.fromEntries(LEGAL_DOCUMENT_TYPES.map((docType) => [LEGAL_DOCUMENT_PATHS[docType], `/legal/${docType}`])),
 }
+
+// The legal pages are the hub's list, each at the path the hub gives it: a document added there opens here too.
+const legalRoutes = (documents: readonly LegalDocumentSummary[]): OwnRoutes =>
+  Object.fromEntries(documents.filter((doc) => doc.published).map((doc) => [doc.route, `/legal/${doc.docType}`]))
 
 // The embedder is platform-agnostic: it does NOT set `source` (the lib types it as
 // optional). The chat wire resolves source server-side from the proxied hub's
 // currentPlatform(); client-side link decisions fall back to an origin comparison; and
 // the chat-history localStorage namespace falls back to a lib constant. So pointing
 // HUB_ORIGIN at any platform's hub just works — no platform knob anywhere on the client.
-export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']): Omit<ChatRuntime, 'source'> {
+export function buildChatRuntime(
+  navigate: ChatRuntime['navigation']['navigate'],
+  legalDocuments: readonly LegalDocumentSummary[],
+): Omit<ChatRuntime, 'source'> {
+  const routes: OwnRoutes = { ...OWN_ROUTES, ...legalRoutes(legalDocuments) }
   return {
     endpoints: {
       chatStreamUrl: EP.chatStream,
@@ -111,13 +112,11 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // the OpenFrame app.
       mode: 'host',
       navigate,
-      // An address of a page this app has too (a legal document, the trust center) opens here, whoever wrote it.
-      ownPage: (href) => ownRouteOf(href, OWN_ROUTES),
+      // A record or a written address of a page this app has too opens here, whoever wrote it.
+      ownPage: (href) => ownRouteOf(href, routes),
     },
     // A record with no picture gets the hub's generated cover with no wiring here: the lib finds its folder beside the
     // image proxy above. A host that serves it elsewhere states `endpoints.imagesUrl`.
-    // The lib's embedder composer: this app's own pages for the records it shows, the hub's address for the rest.
-    composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: HUB_PUBLIC_ORIGIN, routes: OWN_ROUTES }),
   }
 }
 

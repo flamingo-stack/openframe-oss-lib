@@ -148,15 +148,18 @@ describe('the search bar', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("suggests the stories the list itself would find, and opens the one picked at the host's address", async () => {
+  it('suggests the stories the list itself would find, and opens the one picked at the address the server answers', async () => {
     suggest('Attackers use NemesIIS', 'Another story');
-    render(<SecurityStoriesView endpoint="/content/stories" basePath="/help/stories" initialData={TWO} />);
+    render(<SecurityStoriesView endpoint="/content/stories" initialData={TWO} />);
     type('memensiis');
     const options = await screen.findAllByRole('option');
     expect(String(fetchMock.mock.calls[0][0])).toBe('/content/stories?search=memensiis&pageSize=5');
     expect(options.map(option => option.textContent)).toEqual(['Attackers use NemesIIS', 'Another story']);
     fireEvent.click(options[1]);
-    expect(vi.mocked(executeNavigationImperative).mock.lastCall?.[0].href).toBe('/help/stories/story-1');
+    expect(vi.mocked(executeNavigationImperative).mock.lastCall?.[0]).toMatchObject({
+      href: STORY.url,
+      targetPlatform: null,
+    });
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

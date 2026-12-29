@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getPlatformCanonicalUrl } from '../../platform-domains';
-import { type OwnRoutes, ownRouteOf } from '../own-routes';
+import { mountedRoutes, type OwnRoutes, ownRouteOf } from '../own-routes';
 
 const FLAMINGO = getPlatformCanonicalUrl('flamingo');
 const OPENFRAME = getPlatformCanonicalUrl('openframe');
@@ -15,7 +15,7 @@ const APP: OwnRoutes = {
   '/releases/:slug': slug => `/help/releases/detail?slug=${encodeURIComponent(slug)}`,
   '/cves/:id': id => (id.toUpperCase().startsWith('CVE-') ? `/help/cve?id=${id.toUpperCase()}` : null),
   // Each site writes its own FAQs: this app shows OpenFrame's.
-  '/faqs': (_matched, site) => (site === null || site === 'openframe' ? '/help/faqs' : null),
+  '/faqs': (_matched, site) => (site === 'openframe' ? '/help/faqs' : null),
   '/knowledge-base': '/help/docs',
   '/knowledge-base/*': path => `/help/docs/${path}`,
 };
@@ -91,5 +91,42 @@ describe('ownRouteOf', () => {
 
   it('never climbs out of a tree', () => {
     expect(inApp(`${FLAMINGO}/knowledge-base/%2E%2E%2F%2E%2E%2Fadmin`)).toBe('/help/docs/admin');
+  });
+});
+
+describe('mountedRoutes', () => {
+  /** An app's own route registry, as it already has it: nothing in it is written for this. */
+  const REGISTRY = {
+    root: '/help',
+    roadmap: '/help/roadmap',
+    releases: '/help/releases',
+    release: (slug: string) => `/help/releases/detail?${new URLSearchParams({ slug })}`,
+    docs: '/help/knowledge-base',
+    doc: (path: string) => `/help/knowledge-base/${path}`,
+    settings: '/settings/downloads',
+    setting: (id: string) => `/settings/${id}`,
+  };
+  const at = (path: string) => ownRouteOf(`${OPENFRAME}${path}`, mountedRoutes('/help', REGISTRY));
+
+  it.each([
+    ['/roadmap?search=86ad#roadmap-86ad', '/help/roadmap?search=86ad#roadmap-86ad'],
+    ['/releases', '/help/releases'],
+    ['/releases/v1-2-0#notes', '/help/releases/detail?slug=v1-2-0#notes'],
+    ['/releases/a%26b', '/help/releases/detail?slug=a%26b'],
+    ['/knowledge-base', '/help/knowledge-base'],
+    ['/knowledge-base/cli/run%20tests.md', '/help/knowledge-base/cli/run%20tests.md'],
+  ])('%s is the page under the mount, with nothing listed twice', (path, expected) => {
+    expect(at(path)).toBe(expected);
+  });
+
+  it('a page the registry has not, and one outside the mount, is not here', () => {
+    for (const path of ['/pricing', '/roadmap/x', '/releases/v1/pdf', '/downloads', '/settings/downloads', '/']) {
+      expect(at(path)).toBeNull();
+    }
+  });
+
+  it('a page added to the registry opens here at once', () => {
+    const more = mountedRoutes('/help', { ...REGISTRY, webinars: '/help/webinars' });
+    expect(ownRouteOf(`${FLAMINGO}/webinars`, more)).toBe('/help/webinars');
   });
 });

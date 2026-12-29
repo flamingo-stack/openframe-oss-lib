@@ -15,16 +15,10 @@
  * `decideNewTab` fallback chain anywhere else.
  *
  * Rules:
- *   - `embed` mode → new-tab, EXCEPT for same-origin absolute hrefs. The chat
- *     lives on the embedder origin and most content lives on the hub (→ new
- *     tab), but an embedder may host a few content types in-app (e.g. OpenFrame
- *     serves releases / roadmap / guides under `/help-center`). Those are
- *     emitted as ABSOLUTE same-origin URLs by the embedder's `composeContentUrl`;
- *     keep them same-tab so they soft-nav in-app instead of opening a redundant
- *     new tab on the same origin. Relative hrefs stay new-tab — in embed mode
- *     they're hub-relative (absolutized against `defaultContentOrigin`).
- *   - `host` mode → defer to the runtime's `decideNewTab` callback
- *     (cross-platform → new-tab) or the lib's default.
+ *   - `embed` mode → new-tab, except for an ABSOLUTE address on this page's own origin. A relative href stays
+ *     new-tab: in embed mode it is hub-relative (absolutized against `defaultContentOrigin`).
+ *   - `host` mode → `decideNewTab`: a named platform other than this one, or another origin, opens a new tab.
+ *   - a page the host has itself (`navigation.ownPage`) opens here in both, before either is asked.
  */
 
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
@@ -54,14 +48,7 @@ export function computeIsNewTab(
 ): boolean {
   if (!href) return false;
   if (runtime.navigation.mode === 'embed') return !isSameOriginAbsoluteHref(href);
-  return (
-    runtime.navigation.decideNewTab?.({ href, targetPlatform }) ??
-    libDecideNewTab({
-      href,
-      targetPlatform,
-      currentSource: runtime.source ?? '',
-    })
-  );
+  return libDecideNewTab({ href, targetPlatform, currentSource: runtime.source ?? '' });
 }
 
 /** A caller's explicit tab for a link (an admin preview always opens a new tab); absent = the rule decides. */

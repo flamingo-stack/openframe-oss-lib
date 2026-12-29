@@ -23,7 +23,7 @@ export const SECURITY_STORIES_LIST_SUBTITLE =
 export interface SecurityStoriesListPageProps {
   /** GET list endpoint. Default `/api/stories`. */
   storiesEndpoint?: string;
-  /** Fallback detail-href prefix when `composeContentUrl` is not wired. Default `/stories`. */
+  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
   basePath?: string;
   /** Optional SSR hydrate for the first page. */
   initialData?: SecurityStoryListResponse;

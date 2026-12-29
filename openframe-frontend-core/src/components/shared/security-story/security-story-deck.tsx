@@ -78,7 +78,7 @@ export interface SecurityStoryDeckProps {
   /** A card behind was pressed: bring this story to the front. */
   onSelect?: (index: number) => void;
   loading?: boolean;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
+  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
   basePath?: string;
   /** The host serves a "How Mingo fixes it" page under each story: the link on its card opens that page. */
   fixPages?: boolean;

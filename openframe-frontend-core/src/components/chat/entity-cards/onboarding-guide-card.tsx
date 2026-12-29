@@ -9,8 +9,8 @@
  *   - `default`: horizontal step-numbered card for "More in {section}" rail.
  *   - `sm`: compact horizontal card for chat-inline rendering.
  *
- * Link semantics: the card derives `target`/`rel` from `ChatRuntime.navigation
- * .decideNewTab` (hub-wired via `HubRuntimeProvider`) and the placeholder
+ * Link semantics: the card derives `target`/`rel` from the one link decision
+ * (`navLinkTarget`) and the placeholder
  * image from the runtime's base API URL (`endpoints.imagesUrl`, via
  * `useEntityCardPlaceholder`). Explicit `target` / `rel` / `placeholderUrl`
  * props always WIN — chat dispatch and tests can pre-resolve. No runtime

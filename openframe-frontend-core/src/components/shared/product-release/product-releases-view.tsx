@@ -65,8 +65,7 @@ export interface ProductReleasesViewProps {
   initialData?: ProductReleaseListResponse;
   /** Page size → fixed slot count + offset math. Default `PRODUCT_RELEASES_PAGE_SIZE`. */
   itemsPerPage?: number;
-  /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired
-   *  (single-platform embedders). Default `/releases`. */
+  /** The path of the records' pages, for a row the server answers with no address. Default `/releases`. */
   basePath?: string;
   /** Derive the per-card prop bundle. Defaults to the lib's RICH lg builder
    *  (`buildProductReleaseCardProps` — full Type/Status/author/changelog metadata)

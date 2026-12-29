@@ -6,7 +6,6 @@ import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
-import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { type OwnRoutes, ownRouteOf } from '../../../../utils/own-routes';
 import { MarkdownEngine } from '../../../ui/markdown';
 import { CaseStudyCard } from '../../entity-cards/case-study-card';
@@ -14,7 +13,6 @@ import { RecordChip } from '../../entity-cards/record-chip';
 import { useContentCardLink } from '../../entity-cards/use-content-card-link';
 import { NavLinkAnchorViaRuntime, useNavigateViaRuntime } from '../../nav-link-anchor-via-runtime';
 import { resolveRecordDestination } from '../card-destination';
-import { decideNewTab } from '../decide-new-tab';
 import { navLinkTarget } from '../nav-anchor-props';
 
 const TERMS = 'https://www.flamingo.run/payment-terms#refunds';
@@ -33,11 +31,9 @@ function runtimeWith(navigation: Partial<ChatRuntime['navigation']> = {}): ChatR
       mode: 'host',
       navigate,
       openExternal,
-      decideNewTab: ({ href }) => decideNewTab({ href, targetPlatform: null, currentSource: 'openframe' }),
       ownPage: href => ownRouteOf(href, routes),
       ...navigation,
     },
-    composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: 'https://www.flamingo.run', routes }),
     source: 'openframe',
   } as ChatRuntime;
 }
@@ -145,15 +141,10 @@ describe('a cited record', () => {
   });
 
   it("names no document of the address the host's own page replaced", () => {
-    const composeContentUrl: ChatRuntime['composeContentUrl'] = ({ externalUrl }) => ({
-      href: externalUrl ?? '',
-      targetPlatform: null,
-    });
-    const runtime = { ...runtimeWith(), composeContentUrl } as ChatRuntime;
     const doc = (externalUrl: string) =>
       resolveRecordDestination(
         { documentType: 'site_page', id: 'p', title: 'Page', path: 'terms.md', externalUrl },
-        runtime,
+        runtimeWith(),
       );
     expect(doc(TERMS)).toMatchObject({ url: OWN, path: null });
     expect(doc(PRICING)).toMatchObject({ url: PRICING, path: 'terms.md' });

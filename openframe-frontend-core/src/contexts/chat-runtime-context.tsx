@@ -189,42 +189,20 @@ export interface ChatRuntime {
      *  (HubRuntimeProvider), the OpenFrame app (OpenframeChatRuntimeProvider) and
      *  the embedding example (its react-router). */
     navigate?: (input: { href: string; path?: string | null; targetPlatform?: string | null }) => boolean | void;
-    /** This host's own route of the page an absolute address names, or null when it has none: read from the routes the
-     *  host declares once (`ownRouteOf(href, routes)`). `navLinkTarget` asks it for every link that names neither a
+    /** This host's own route of the page an absolute address names, or null when it has none: read from its
+     *  routes (`ownRouteOf(href, mountedRoutes(…))`). `navLinkTarget` asks it for every link that names neither a
      *  platform nor a tab, so a page this host has opens here, in this tab, whoever wrote its address (an answer, a
      *  document, a cited record). Omitted: every address is followed as written. */
     ownPage?: (href: string) => string | null;
-    /** Optional new-tab rule of the host's own, for a host whose links need one: returns true → a new tab, false →
-     *  same tab via `navigate`. Omitted, the lib's rule decides (a named platform other than `source`, or another
-     *  origin → new tab). The OpenFrame app wires it to ignore `targetPlatform` (its knowledge base tags every row
-     *  with its own platform); the hub omits it. */
-    decideNewTab?: (args: { href: string; targetPlatform?: string | null }) => boolean;
     /** Whether this window can open a new tab at all (a phone app shell cannot; a narrow window should not). False
      *  leaves the "Open in new tab" button out of every record's menu, a card's and a chip's alike
      *  (`recordMenuActions`). Omitted, it opens tabs. */
     opensTabs?: boolean;
   };
-  /** Optional content-URL composer. Returns the platform-aware href +
-   *  target-platform tuple for a content entity. Hub wires this to its
-   *  `buildContentURL(type, slug, extractPrimaryPlatform(platforms))`
-   *  pipeline so the lib catalog/detail views can derive cross-
-   *  platform hrefs without knowing the hub's platform topology
-   *  (openmsp.ai / openframe.app / flamingo.run / tmcg).
-   *
-   *  THE single content-href authority for every embeddable surface — page
-   *  views (onboarding catalog/detail, releases) AND chat cards / chips /
-   *  search results all resolve content links through this one seam, so a
-   *  given type lands in the SAME place regardless of where it's rendered.
-   *  Embedders wire `makeEmbedderComposeContentUrl({ contentOrigin, routes })`;
-   *  omit it and lib views fall back to a same-origin relative path
-   *  (`buildDefaultHref`).
-   *
-   *  Takes a single `ComposeContentUrlInput`: `type` + `identifier` (page
-   *  views pass the slug; chat rows pass the id + `externalUrl`, whose path
-   *  yields the slug for in-app routing) + optional `platforms` /
-   *  `externalUrl` / `targetPlatform`. A document (a doc-table row: markdown,
-   *  data-room) arrives with its tree path as the `slug` and no `externalUrl`:
-   *  the composer decides where that type's viewer is, like any other type. */
+  /** The host's own rule for a record's address, for a host whose readers stay on it for records of other sites: the
+   *  hub, which shows several sites' content. Page views and chat cards, chips and search results all ask it. An
+   *  embedder wires none: a record opens at the address the server answers, or on the embedder's own page for it
+   *  (`navigation.ownPage`). */
   composeContentUrl?: ComposeContentUrl;
   /** Chat source / platform identifier — OPTIONAL. The hub sets it from
    *  `currentPlatform()`; EMBEDDERS leave it unset and stay platform-agnostic.

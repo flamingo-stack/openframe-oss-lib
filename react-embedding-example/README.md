@@ -200,7 +200,7 @@ Two distinct concerns, configured in two places:
 ### 1. The app's own page routes — `src/app-routes.tsx`
 
 Plain react-router; each `<Route>` mounts a lib page. The paths are yours, but they must
-match what you tell the lib about *where content lives* (§2–3) so a chat card and a nav link
+match what you tell the lib about *where content lives* (§2) so a chat card and a nav link
 land on the same place.
 
 ```tsx
@@ -209,11 +209,11 @@ land on the same place.
 <Route path="releases/:slug" element={<ReleaseDetailRoute />} />
 ```
 
-### 2. Where *content* navigates — `composeContentUrl` (in `content-runtime.ts`)
+### 2. Which pages this app has — `navigation.ownPage` (in `content-runtime.ts`)
 
-When the chat renders an entity card (release, roadmap item, …) or a page lists links, the lib asks **one resolver**
-"where does this go?". The server answers every record with the address of a web page; only this app knows which of
-those pages it has. So it declares its routes **once**, by the path each page has on our sites, and the lib matches:
+The server answers every record (release, roadmap item, …) with the address of a web page, and a link in an answer or a
+document is an address already. Only this app knows which of those pages it has, so it says so **once**: its routes, by
+the path each page has on our sites. The lib asks that one question of every link it draws.
 
 ```ts
 const OWN_ROUTES: OwnRoutes = {
@@ -223,35 +223,18 @@ const OWN_ROUTES: OwnRoutes = {
   '/roadmap-and-releases?tab=delivery': '/delivery',     // a page that is a tab there
 }
 
-composeContentUrl: makeEmbedderComposeContentUrl({
-  // A record with no address of its own opens the hub.
-  contentOrigin: HUB_PUBLIC_ORIGIN,
-  routes: OWN_ROUTES,
-}),
-// The same table for a written address: a link in an answer or in a document.
 navigation: { mode: 'host', navigate, ownPage: href => ownRouteOf(href, OWN_ROUTES) },
 ```
 
-| The address the server answers, on any of our sites | Lands at |
+| The address, on any of our sites | Lands at |
 |---|---|
 | a page declared here (`/releases/v1`, `/payment-terms#refunds`) | in-app, same tab, `#section` and query kept |
 | any other page (`/blog/…`, `/webinars/…`) | the server's address, new tab |
 
-### 3. Where *doc chips* navigate — `docPlatformTargets` (in `content-runtime.ts`)
+An app that already has a registry of its routes needs no table: `mountedRoutes('/help-center', routes.helpCenter)`
+reads them off it.
 
-Doc chips (`markdown` = product docs, `data_room_doc` = data room) carry no public URL, so
-they're routed **per `documentType`** to the platform whose public doc viewer hosts them — a
-chat mixing several doc sources sends each to its own home, no single static fallback:
-
-```ts
-docPlatformTargets: {
-  markdown:      { platform: 'flamingo',    basePath: 'knowledge-base' },
-  data_room_doc: { platform: 'company-hub', basePath: 'data-room' },
-},
-// markdown chip → getPlatformUrl('flamingo')/knowledge-base/<path>, opened in a new tab.
-```
-
-### 4. Shared-page chrome — `DevSectionPage` props
+### 3. Shared-page chrome — `DevSectionPage` props
 
 The roadmap / delivery / releases pages share `DevSectionPage`. Its hero **title**,
 **subtitle**, and **back button** default to the section's (OpenFrame) copy but are
@@ -285,8 +268,7 @@ per-page overridable — nothing is hard-shared:
   window transiently can't find the file. It's harmless: **reload once the lib rebuild
   finishes**. If it persists, the lib build failed or is stale — rebuild it:
   `cd ../openframe-frontend-core && npm run build`.
-- **Doc / roadmap / delivery chips don't navigate** — check `composeContentUrl` /
-  `docPlatformTargets` in `content-runtime.ts` (see *Configuring routes & navigation*); an
-  unmapped type falls back to Ask-only or the hub origin.
+- **A doc / roadmap / delivery chip opens the hub instead of this app's page** — the page is missing from
+  `OWN_ROUTES` in `content-runtime.ts` (see *Configuring routes & navigation*).
 - **Chat 401s with `CHAT_PROXY_AUTH_INVALID`** — no credentials pasted on `/debug`, or the
   key is revoked / minted on a different platform than `HUB_ORIGIN` points at.

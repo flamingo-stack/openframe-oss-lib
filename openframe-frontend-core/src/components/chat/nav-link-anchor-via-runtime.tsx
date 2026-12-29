@@ -7,8 +7,7 @@
  * Reads the active `ChatRuntime` and routes clicks through
  * `executeNavigation`. Same single-source rules as source chips and
  * inline cards:
- *   - new-tab decision via `navLinkTarget` (the embed rule, then the host's
- *     `runtime.navigation.decideNewTab` when it wires one, else the lib's rule)
+ *   - new-tab decision via `navLinkTarget` (a page the host has itself, the embed rule, then the lib's rule)
  *   - `target` / `rel` via `newTabAnchorAttrs`
  *   - same-tab click → close the chat panel (via `ChatPanelContext`);
  *     new-tab click → leave panel open while the new tab loads

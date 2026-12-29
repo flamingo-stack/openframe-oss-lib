@@ -165,9 +165,8 @@ export interface ProductRelease {
     featured_order: number | null;
     // The release DAL flattens the joined `platforms` row onto each junction
     // entry (`...platform.platforms`), so `name`/`display_name` are present at
-    // runtime — `composeContentUrlFromPlatforms` reads `name` to resolve the
-    // target platform. Declared here so callers can pass this array to the
-    // `composeContentUrl` seam without a cast.
+    // runtime. Declared here so callers can pass this array to a host's own rule
+    // for a record's address (`composeContentUrl`) without a cast.
     name?: string;
     display_name?: string;
   }>;

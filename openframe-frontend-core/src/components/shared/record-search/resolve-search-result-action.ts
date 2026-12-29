@@ -14,7 +14,6 @@
 import { parseRecordHref } from '../../../chat-protocol/record-link';
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { platformOfUrl } from '../../../platform-domains';
-import type { ComposeContentUrl } from '../../../utils/content-href';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import type { ChatRef } from '../../chat/chat-ref.types';
 import { resolveRecordDestination } from '../../chat/utils/card-destination';
@@ -33,8 +32,6 @@ export function resolveSearchResultAction(
   source: string,
   /** The chat runtime the search runs in; null outside one (same tab, the decision's no-runtime rule). */
   runtime: ChatRuntime | null | undefined,
-  /** A composer that stands in for the runtime's own (`useRecordSearch`'s `composeContentUrl` prop). */
-  composeContentUrl?: ComposeContentUrl,
 ): SearchResultAction {
   const meta = result.metadata ?? {};
   const url = typeof meta.url === 'string' && meta.url ? meta.url : undefined;
@@ -57,7 +54,7 @@ export function resolveSearchResultAction(
         externalUrl: url,
         targetPlatform: platformOfUrl(url),
       },
-      composeContentUrl ? { ...runtime, composeContentUrl } : runtime,
+      runtime,
     );
     if (!destination.url) return { kind: 'noop' };
     const { hostRoute, targetPlatform } = destination;

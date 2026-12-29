@@ -15,15 +15,6 @@ export const LEGAL_DOCUMENT_TYPES = ['privacy', 'terms', 'payment', 'license', '
 
 export type LegalDocumentType = (typeof LEGAL_DOCUMENT_TYPES)[number];
 
-/** Each document's page on every one of our sites that shows it. */
-export const LEGAL_DOCUMENT_PATHS: Record<LegalDocumentType, string> = {
-  privacy: '/privacy-policy',
-  terms: '/terms-of-service',
-  payment: '/payment-terms',
-  license: '/license',
-  security: '/security-policy',
-};
-
 /** True for a type a host has a page for (one of {@link LEGAL_DOCUMENT_TYPES}). */
 export function isLegalDocumentType(value: string): value is LegalDocumentType {
   return (LEGAL_DOCUMENT_TYPES as readonly string[]).includes(value);

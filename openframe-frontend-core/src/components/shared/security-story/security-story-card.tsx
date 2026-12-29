@@ -90,7 +90,7 @@ export interface SecurityStoryCardProps {
   story?: SecurityStorySummary;
   /** The story is still read: the card draws its own skeleton (also in a loading scope). */
   loading?: boolean;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
+  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
   basePath?: string;
   /** See `SecurityStoryCardSize`. */
   size?: SecurityStoryCardSize;

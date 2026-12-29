@@ -16,7 +16,7 @@ export interface SecurityStoryCardListProps {
   loading?: boolean;
   /** The cards the list draws while loading: the list's page size or limit. */
   skeletonRows: number;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
+  /** The path of the records' pages, for a row the server answers with no address. Default `/stories`. */
   basePath?: string;
   /** The cards' size: `digest` for an email's list of stories (the recap). Default `default`. */
   size?: SecurityStoryCardSize;

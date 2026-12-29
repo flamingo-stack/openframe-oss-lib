@@ -11,10 +11,14 @@ import { navLinkTarget } from '../../chat/utils/nav-anchor-props';
 export const MARKDOWN_LINK_CLASS =
   "relative text-ods-accent no-underline transition-colors duration-200 after:absolute after:-bottom-0.5 after:left-0 after:h-0.5 after:w-0 after:bg-ods-accent after:transition-all after:duration-300 after:content-[''] hover:after:w-full";
 
+/** An address of a page, here or on another site. A place on this page (`#x`) and a `mailto:` are the browser's. */
+const isPageAddress = (href: string | undefined): href is string => !!href && /^(https?:)?\/\/|^\//i.test(href);
+
 /**
- * A link written in a text. One that names a page this host has too (the Privacy Policy, the Trust Center:
- * `navigation.ownPage`) opens it here, through the link every other link of the app is (`NavLinkAnchorViaRuntime`). Any
- * other address opens as it always did: another site in a new tab, a place on this page or this site in this one.
+ * A link written in a text (an article, a document, a legal page): the link every other one of the app is. The one
+ * decision says where it goes and in which tab (`navLinkTarget`), and the one executor follows it
+ * (`NavLinkAnchorViaRuntime`), so a page this host has too opens here (`navigation.ownPage`). Outside a runtime there is
+ * nothing to route through: the browser follows it, in the tab the same decision names.
  */
 export function MarkdownAddressLink({
   href,
@@ -32,22 +36,17 @@ export function MarkdownAddressLink({
   children?: React.ReactNode;
 }): React.ReactElement {
   const runtime = useChatRuntime();
-  if (href && runtime && navLinkTarget(runtime, href).hostRoute) {
+  const isNewTab = isPageAddress(href) && navLinkTarget(runtime, href).isNewTab;
+  const rel = renderedLinkRel(authoredRel, isNewTab);
+  if (runtime && isPageAddress(href)) {
     return (
-      <NavLinkAnchorViaRuntime href={href} className={className} rel={renderedLinkRel(authoredRel, false)}>
+      <NavLinkAnchorViaRuntime href={href} className={className} rel={rel}>
         {children}
       </NavLinkAnchorViaRuntime>
     );
   }
-  const elsewhere = href?.startsWith('http') ?? false;
   return (
-    <Link
-      href={href}
-      className={className}
-      target={elsewhere ? '_blank' : undefined}
-      rel={renderedLinkRel(authoredRel, elsewhere)}
-      onClick={onClick}
-    >
+    <Link href={href} className={className} target={isNewTab ? '_blank' : undefined} rel={rel} onClick={onClick}>
       {children}
     </Link>
   );

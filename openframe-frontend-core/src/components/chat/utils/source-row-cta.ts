@@ -10,8 +10,8 @@
  *   - `icon` + `iconLabel` — for visual + a11y. Sourced from
  *     `SOURCE_ICON_NAMES` keyed by the row's `sourceRepo` (config id),
  *     resolved to a React component via `ICON_REGISTRY`.
- *   - `href` — destination URL, from the host's composer (`composeContentUrl`). `null` means "no viewer; Ask is
- *     the only action". Runs `safeHref()` on the final value so a hostile RAG row can't land `javascript:` /
+ *   - `href` — destination URL: the server's address, or the host's own rule for it (`composeContentUrl`). `null`
+ *     means "no viewer; Ask is the only action". Runs `safeHref()` on the final value so a hostile RAG row can't land `javascript:` /
  *     `data:` in the DOM.
  *   - `askable` — whether the Ask drill-in flow can fire. Requires a
  *     non-empty `id` AND a `documentType`.
@@ -22,7 +22,6 @@ import { FileText } from 'lucide-react';
 import type React from 'react';
 import type { ComposeContentUrl } from '../../../utils/content-href';
 import { canonicalContentRefType } from '../../../utils/list-url';
-import { DOC_TABLE_TYPES } from '../../../utils/source-grouping';
 import { getSourceIconName } from '../../../utils/source-icons';
 import type { ChatRef } from '../chat-ref.types';
 import { safeHref } from './compact-card-classes';
@@ -57,12 +56,8 @@ export interface SourceRowContext {
    * keeps the FileText icon.
    */
   tableIdForDocumentType?: (documentType: string) => string | null;
-  /**
-   * The host's ONE address rule (`runtime.composeContentUrl`). Every row resolves its href through it: a record by
-   * its `externalUrl`, a doc by its tree `path` (passed as the `slug`). The host decides where each type lives and
-   * whether that is this site or another platform; the lib builds no address of its own. With no composer, a
-   * record's `externalUrl` is used as given and a doc has no link.
-   */
+  /** The host's own rule for a record's address (`runtime.composeContentUrl`: the hub's). With none, a record opens at
+   *  the address the server answers, naming no platform: the link decision asks whether the host has the page itself. */
   composeContentUrl?: ComposeContentUrl;
 }
 
@@ -103,11 +98,6 @@ function pickSourceIcon(sourceRepo: string | null, documentType: string | null |
   return { icon, iconLabel };
 }
 
-/** A doc-table row (DOC_TABLE_TYPES) is addressed by its tree `path`; every other row by its `externalUrl`. */
-function isDocRow(row: SourceRowInput): boolean {
-  return !!row.documentType && (DOC_TABLE_TYPES as readonly string[]).includes(row.documentType);
-}
-
 /**
  * Resolve the CTA contract for a row. Pure function — no DOM, no fetch,
  * no logging. Call from any surface (chip, card, search result) with the
@@ -130,27 +120,19 @@ export function resolveSourceRowCTA(row: SourceRowInput, ctx: SourceRowContext =
   let href: string | null = null;
   let targetPlatform: string | null = null;
   const idValue = (row.id ?? '').trim();
-  // ONE address rule, the host's (`composeContentUrl`): a record by its `externalUrl`, a doc by its tree `path`
-  // (passed as the `slug`). The host's composer decides where the type lives and whether that is this site (a
-  // relative link) or another platform; the lib builds no address of its own (CU-17tkuw61kfy).
-  const docPath = !row.externalUrl && row.path && isDocRow(row) ? row.path : '';
-  if (ctx.composeContentUrl && row.documentType && (row.externalUrl || docPath)) {
+  // The address is the server's; the lib builds none of its own (CU-17tkuw61kfy).
+  if (row.externalUrl && ctx.composeContentUrl && row.documentType) {
     const composed = ctx.composeContentUrl({
-      // Canonical vocabulary only — a rail-vocab alias would miss the host's
-      // `hostedTypes` / `overrides` and fall through to the seam's default
-      // `<origin>/<type>/<id>` branch. Same canonicalizer `buildListUrl` uses.
+      // Canonical vocabulary only, by the canonicalizer `buildListUrl` uses: a rail-vocab alias is another type's name.
       type: canonicalContentRefType(row.documentType),
       identifier: idValue,
-      ...(docPath ? { slug: docPath } : {}),
-      externalUrl: row.externalUrl ?? null,
+      externalUrl: row.externalUrl,
       targetPlatform: row.targetPlatform ?? null,
     });
     href = composed.href ? (safeHref(composed.href) ?? null) : null;
     targetPlatform = composed.targetPlatform;
   } else if (row.externalUrl) {
-    // No composer wired: the record's own address, as given.
     href = safeHref(row.externalUrl) ?? null;
-    targetPlatform = row.targetPlatform ?? null;
   }
 
   // Ask drill-in viability. (`idValue` computed above.) `documentType` is read
