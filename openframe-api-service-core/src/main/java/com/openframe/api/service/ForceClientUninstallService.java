@@ -76,24 +76,25 @@ public class ForceClientUninstallService {
         if (machine.getStatus() == DELETED) {
             throw new ConflictException("Machine " + machineId + " is already deleted");
         }
-        if (!deliveryRouter.dispatch(new ClientUninstallDeliverySeed(machineId))) {
-            deleteUnreachable(machineId);
+        if (machine.isWiped() || !deliveryRouter.dispatch(new ClientUninstallDeliverySeed(machineId))) {
+            deleteWithoutClient(machineId);
             return;
         }
         markPendingDeletion(machine);
     }
 
     /**
-     * No route reaches the device's client (it is too old for the uninstall command), so the client will never
-     * report its own uninstall and PENDING_DELETION would never clear. The device is deleted right away, the way
-     * a status change to DELETED through the API deletes it, and its tool connections and installed agents are
-     * disconnected, as the client's own uninstall would have done. The client stays on the machine until it is
-     * removed by hand.
+     * The client is gone (the device was wiped) or no route reaches it (it is too old for the uninstall command), so
+     * it will never report its own uninstall and PENDING_DELETION would never clear. The device is deleted right
+     * away, the way a status change to DELETED through the API deletes it, and its tool connections and installed
+     * agents are disconnected, as the client's own uninstall would have done. A client too old for the command stays
+     * on the machine until it is removed by hand.
      */
-    private void deleteUnreachable(String machineId) {
+    private void deleteWithoutClient(String machineId) {
         deviceService.updateStatusByMachineId(machineId, DELETED);
         disconnectDeleted(machineId);
-        log.info("Machine {} deleted without a client uninstall: its agent cannot receive the command", machineId);
+        log.info("Machine {} deleted without a client uninstall: its agent is gone or cannot receive the command",
+                machineId);
     }
 
     /**

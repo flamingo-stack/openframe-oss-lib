@@ -8,6 +8,8 @@ import com.openframe.api.service.device.DeviceService;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.nats.delivery.ClientUninstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
@@ -17,6 +19,8 @@ import com.openframe.data.service.machine.MachineWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -37,6 +41,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -187,6 +192,40 @@ class ForceClientUninstallServiceTest {
                 .extracting(ForceClientUninstallResponseItem::getMachineId, ForceClientUninstallResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, ForceAgentStatus.PROCESSED),
                         tuple(OTHER_MACHINE_ID, ForceAgentStatus.PROCESSED));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeviceStatus.class, names = {"WIPED", "MANAGED", "PENDING_DELETION"})
+    void process_wipedDevice_deletedRightAwayWithoutTheUninstallCommand(DeviceStatus status) {
+        // setup
+        runsTheUninstall();
+        machine.setStatus(status);
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+
+        // execution
+        ForceClientUninstallResponse response = service.process(request);
+
+        // verifications
+        verifyNoInteractions(deliveryRouter, machineWriter);
+        verify(deviceService).updateStatusByMachineId(MACHINE_ID, DeviceStatus.DELETED);
+        verify(toolConnectionService).disconnectAll(MACHINE_ID);
+        verify(installedAgentService).disconnectAll(MACHINE_ID);
+        assertThat(response.getItems().get(0).getStatus()).isEqualTo(ForceAgentStatus.PROCESSED);
+    }
+
+    @Test
+    void process_wipeStillPending_sendsTheUninstallCommand() {
+        // setup
+        runsTheUninstall();
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPE_PENDING).build());
+        when(deliveryRouter.dispatch(any())).thenReturn(true);
+
+        // execution
+        service.process(request);
+
+        // verifications
+        verify(deliveryRouter).dispatch(any());
+        verify(deviceService, never()).updateStatusByMachineId(anyString(), any());
     }
 
     @Test
