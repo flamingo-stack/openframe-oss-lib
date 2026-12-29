@@ -19,7 +19,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 // Longer than a resolver needs to pass by a dead DNS server.
 const DNS_TIMEOUT: Duration = Duration::from_secs(30);
 const ALLOW_DIRECT: &str =
-    "The agent does not use a proxy: allow direct HTTPS and WebSocket to this host.";
+    "The agent does not use a proxy: allow direct HTTPS with TLS 1.3 and WebSocket to this host.";
 
 /// `local_tls`: the agent's TLS settings when it runs in local mode.
 pub(super) async fn check_network(
@@ -54,12 +54,13 @@ pub(super) async fn check_network(
         Err(e) => Err(ProbeError::RootCertificates(format!("{e:#}"))),
     };
 
+    let answers_directly = seen.is_some();
     let seen = seen.unwrap_or_default();
     // Without verified HTTPS the clock may be a stranger's.
     let clock = seen.clock_ahead.filter(|_| https.is_ok());
     findings.extend(https_finding(host, https, &connected, &seen));
     let nats = nats_finding(host, connected, &seen);
-    let blocked = nats.status == Status::Fail;
+    let blocked = nats.status == Status::Fail && !answers_directly;
     findings.push(nats);
     findings.extend(clock.map(clock_finding));
     findings.extend(check_proxy(host, blocked).await);
@@ -217,7 +218,7 @@ fn nats_finding(
             return Finding::warn(
                 Code::Nats,
                 title,
-                format!("The server answered the WebSocket upgrade with HTTP {status}. This can be temporary: try again in a few minutes. If it stays, a firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through."),
+                format!("The server answered the WebSocket upgrade with HTTP {status}. Check the server URL. If it is right, try again in a few minutes. If this stays, a firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through."),
             )
         }
         Err(ProbeError::Upgrade(None)) => format!("The connection to {host} was cut during the WebSocket upgrade. A firewall or proxy in between has to let WebSocket through to this host."),
@@ -245,7 +246,7 @@ fn certificate_advice(host: &str, error: &CertificateError, seen: &Observation) 
         NotValidForName | NotValidForNameContext { .. } => format!("Another server answers for {host}: it has a certificate for a different name{issued_by}. Check the DNS settings of this device, and whether a Wi-Fi or guest network wants you to sign in on a web page first."),
         Expired | ExpiredContext { .. } => dates_advice(host, "has expired", seen, &issued_by),
         NotValidYet | NotValidYetContext { .. } => dates_advice(host, "is not valid yet", seen, &issued_by),
-        _ => format!("This device does not trust the certificate of {host}{issued_by}. If a firewall or antivirus inspects TLS, exclude this host from inspection. If none does, install the missing root certificate on this device."),
+        _ => format!("This device does not trust the certificate of {host}{issued_by}. If a firewall or antivirus inspects TLS, exclude this host from inspection. If none does, install the missing root certificate for the whole computer, on Windows in the 'Local Computer' store: the agent does not see the certificates of a single user."),
     }
 }
 
@@ -286,7 +287,7 @@ fn clock_error(ahead: TimeDelta) -> Option<String> {
     Some(format!("{count} {unit} {direction}"))
 }
 
-/// `blocked`: the agent cannot connect directly.
+/// `blocked`: nothing on this host answers directly.
 async fn check_proxy(host: &str, blocked: bool) -> Option<Finding> {
     // Without a proxy for this host the first client connects directly too, so the second has to fail.
     if blocked

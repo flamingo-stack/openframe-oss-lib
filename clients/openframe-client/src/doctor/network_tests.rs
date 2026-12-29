@@ -4,7 +4,10 @@ use std::sync::mpsc;
 
 use super::*;
 use crate::test_support::{runs_behind_proxy, SERVER_CERTIFICATE, SERVER_KEY};
-use async_nats::rustls;
+use async_nats::rustls::{
+    self,
+    pki_types::{ServerName, UnixTime},
+};
 
 #[tokio::test(start_paused = true)]
 async fn a_dns_server_that_never_answers_is_not_waited_for() {
@@ -27,6 +30,11 @@ fn read_head(stream: &mut impl Read) -> String {
 
 /// A server with the HTTP client's TLS, and the requests it got. As a proxy it answers in place of every host.
 fn web_server(answer: String) -> (String, mpsc::Receiver<String>) {
+    web_server_for(usize::MAX, answer)
+}
+
+/// Refuses every connection after the first `connections`.
+fn web_server_for(connections: usize, answer: String) -> (String, mpsc::Receiver<String>) {
     let (certificate, key) = (SERVER_CERTIFICATE.as_bytes(), SERVER_KEY.as_bytes());
     let identity = native_tls::Identity::from_pkcs8(certificate, key).unwrap();
     let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
@@ -34,7 +42,7 @@ fn web_server(answer: String) -> (String, mpsc::Receiver<String>) {
     let host = listener.local_addr().unwrap().to_string();
     let (received, requests) = mpsc::channel();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        for stream in listener.incoming().take(connections) {
             let mut stream = stream.unwrap();
             let mut first = [0];
             if stream.peek(&mut first).is_ok() && first == *b"C" {
@@ -102,6 +110,8 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
     std::thread::spawn(move || closing.incoming().for_each(drop));
     let refusing = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
     let refusing_host = refusing.unwrap().to_string();
+    // Ends after the TCP check, HTTPS and the look at the certificate.
+    let (failing_host, _requests) = web_server_for(3, answer(401, 0));
     // Longer than a DNS label can be, so it fails without a DNS query.
     let unresolvable = "a".repeat(64);
     use Code::*;
@@ -116,6 +126,8 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
         (&unresolvable, false, Status::Fail, &[Dns, Proxy]),
         // Something else blocks NATS here, not the missing proxy. Nobody vouches for the clock of this server.
         (&web_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
+        // It answered without the proxy before it failed.
+        (&failing_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
         // Local mode accepts the certificate, so HTTPS works.
         (
             &web_host,
@@ -283,7 +295,7 @@ fn each_nats_problem_gets_its_own_advice_on_one_line() {
             Err(ProbeError::Timeout),
             nothing(),
             Status::Fail,
-            "acme.test did not answer the agent in time. The agent does not use a proxy",
+            "acme.test did not answer the agent in time. The agent does not use a proxy: allow direct HTTPS with TLS 1.3 and WebSocket",
         ),
         (
             Err(ProbeError::Unreachable("refused".into())),
@@ -295,7 +307,7 @@ fn each_nats_problem_gets_its_own_advice_on_one_line() {
             certificate(CertificateError::UnknownIssuer),
             nothing(),
             Status::Fail,
-            "does not trust the certificate of acme.test. If a firewall",
+            "root certificate for the whole computer, on Windows in the 'Local Computer' store",
         ),
         (
             certificate(CertificateError::UnknownIssuer),
@@ -308,6 +320,33 @@ fn each_nats_problem_gets_its_own_advice_on_one_line() {
             proxy(),
             Status::Fail,
             "for a different name (issued by 'Proxy CA'). Check the DNS settings",
+        ),
+        (
+            certificate(CertificateError::NotValidForNameContext {
+                expected: ServerName::try_from("acme.test").unwrap(),
+                presented: Vec::new(),
+            }),
+            nothing(),
+            Status::Fail,
+            "for a different name. Check the DNS settings",
+        ),
+        (
+            certificate(CertificateError::ExpiredContext {
+                time: UnixTime::now(),
+                not_after: UnixTime::now(),
+            }),
+            nothing(),
+            Status::Fail,
+            "has expired. Check the date and time of this device first",
+        ),
+        (
+            certificate(CertificateError::NotValidYetContext {
+                time: UnixTime::now(),
+                not_before: UnixTime::now(),
+            }),
+            nothing(),
+            Status::Fail,
+            "is not valid yet. Check the date and time of this device first",
         ),
         (
             certificate(CertificateError::Expired),
@@ -355,7 +394,7 @@ fn each_nats_problem_gets_its_own_advice_on_one_line() {
             Err(ProbeError::Upgrade(Some(503))),
             nothing(),
             Status::Warn,
-            "HTTP 503. This can be temporary",
+            "HTTP 503. Check the server URL",
         ),
     ];
     for (connected, seen, status, part) in cases {
