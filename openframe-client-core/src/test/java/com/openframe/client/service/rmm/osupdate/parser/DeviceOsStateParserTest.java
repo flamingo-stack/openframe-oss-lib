@@ -81,6 +81,7 @@ class DeviceOsStateParserTest {
         message.setUpdates(updates);
         message.setLastOsInstall(lastOsInstall);
         message.setOsUpdateInstall(true);
+        message.setAutoUpdateByPolicy(true);
         MachineOsUpdatesMessage.Stability stability = new MachineOsUpdatesMessage.Stability();
         stability.setWindowsIndex(3.8);
         message.setStability(stability);
@@ -110,6 +111,7 @@ class DeviceOsStateParserTest {
                         .installedAt(INSTALLED_AT)
                         .build())
                 .osUpdateInstall(true)
+                .autoUpdateByPolicy(true)
                 .windowsStabilityIndex(3.8)
                 .reportedAt(REPORTED_AT)
                 .receivedAt(RECEIVED_AT)

@@ -10,6 +10,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
 import com.openframe.data.document.rmm.osupdate.OsUpdate;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.repository.device.MachineRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,7 @@ class DeviceOsReportFacadeTest {
     @Mock private OsUpdateStabilityService osUpdateStabilityService;
     @Mock private OsUpdateUnstableEpisodeService osUpdateUnstableEpisodeService;
     @Mock private OsUpdateUnstableNotificationService osUpdateUnstableNotificationService;
+    @Mock private OsUpdatePolicyStateService osUpdatePolicyStateService;
     @Mock private DeviceOsReportMetrics deviceOsReportMetrics;
 
     @InjectMocks private DeviceOsReportFacade facade;
@@ -412,6 +414,34 @@ class DeviceOsReportFacadeTest {
         // verifications
         assertThat(outcome).isEqualTo(DeviceOsReportOutcome.APPLIED);
         verify(deviceOsReportMetrics).recordApplied(deviceOsReport);
+    }
+
+    @Test
+    void applyReport_stateSaved_reportedPolicyStateComparedAfterTheSave() {
+        // setup
+        stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(true);
+        InOrder saveThenCompare = inOrder(deviceOsStateService, osUpdatePolicyStateService);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        saveThenCompare.verify(deviceOsStateService).saveIfNotOlder(deviceOsState);
+        saveThenCompare.verify(osUpdatePolicyStateService).sendIfReportedStateDiffers(deviceOsState);
+    }
+
+    @Test
+    void applyReport_reportOlderThanTheStoredOne_policyStateNotCompared() {
+        // setup
+        stubParsedReport(true);
+        when(deviceOsStateService.saveIfNotOlder(deviceOsState)).thenReturn(false);
+
+        // execution
+        facade.applyReport(MACHINE_ID, PAYLOAD, RECEIVED_AT);
+
+        // verifications
+        verifyNoInteractions(osUpdatePolicyStateService);
     }
 
     @Test
