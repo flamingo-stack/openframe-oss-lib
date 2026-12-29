@@ -278,6 +278,8 @@ public class TicketService {
         } else {
             ticket.setOwner(new AdminTicketOwner(principal.getId()));
             populateAdminFields(ticket, input);
+            assignmentService.requireVisibleTargets(input.getAssignedOrganizationIds(), input.getAssignedDeviceIds(),
+                    input.getAssignedTicketIds());
             if (hasText(input.getInsightGroupId())) {
                 ticket.setType(TicketType.INCIDENT);
             }
@@ -291,10 +293,6 @@ public class TicketService {
             applyManualStatusIfLifecycle(ticket, input.getStatusId());
         }
 
-        if (isAdmin(principal)) {
-            assignmentService.requireVisibleTargets(input.getAssignedOrganizationIds(), input.getAssignedDeviceIds(),
-                    input.getAssignedTicketIds());
-        }
         Ticket savedTicket = saveHoldingExternalRef(() -> saveNew(principal, ticket), ticket.getExternalRef());
         log.info("Created ticket #{} with ID: {}", savedTicket.getTicketNumber(), savedTicket.getId());
 
