@@ -1,5 +1,8 @@
 package com.openframe.authz.config;
 
+import com.openframe.authz.security.grant.PrincipalGrant;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.openframe.authz.config.tenant.TenantContext;
 import com.openframe.authz.service.user.UserService;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +28,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /** A tenant service's internal-api token from the client_credentials grant (CU-86afmtvhg review, finding 1). */
 class ServiceTokenClaimsTest {
 
+    private static final ObjectProvider<PrincipalGrant> NO_PRINCIPAL_GRANTS =
+            new StaticListableBeanFactory().getBeanProvider(PrincipalGrant.class);
+
     private final UserService userService = mock(UserService.class);
     private final AuthorizationServerConfig config = new AuthorizationServerConfig();
 
@@ -38,7 +44,7 @@ class ServiceTokenClaimsTest {
         TenantContext.setTenantId("acme");
         JwtEncodingContext context = context("tenant-service-acme");
 
-        config.tokenCustomizer(userService).customize(context);
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(context);
 
         Map<String, Object> claims = context.getClaims().build().getClaims();
         assertThat(claims).containsEntry("tenant_id", "acme").containsEntry("token_use", "internal-service");
@@ -50,7 +56,7 @@ class ServiceTokenClaimsTest {
     void aServiceClientOfAnotherTenantGetsNoTokenSignedWithThisTenantsKey() {
         TenantContext.setTenantId("acme");
 
-        assertThatThrownBy(() -> config.tokenCustomizer(userService).customize(context("tenant-service-globex")))
+        assertThatThrownBy(() -> config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(context("tenant-service-globex")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
     }
 
@@ -58,13 +64,13 @@ class ServiceTokenClaimsTest {
     void anyOtherClientGetsNoServiceToken() {
         TenantContext.setTenantId("acme");
 
-        assertThatThrownBy(() -> config.tokenCustomizer(userService).customize(context("openframe-gateway")))
+        assertThatThrownBy(() -> config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(context("openframe-gateway")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
     }
 
     @Test
     void noServiceTokenWithoutATenantOnTheTokenEndpoint() {
-        assertThatThrownBy(() -> config.tokenCustomizer(userService).customize(context("tenant-service-acme")))
+        assertThatThrownBy(() -> config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(context("tenant-service-acme")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
     }
 

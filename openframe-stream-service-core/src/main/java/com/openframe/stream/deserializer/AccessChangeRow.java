@@ -50,7 +50,11 @@ class AccessChangeRow {
     }
 
     String primaryUser() {
-        return textOr(FIELD_TARGET_PERSON_NAME, UNNAMED_PERSON);
+        return namedPerson();
+    }
+
+    String accountOwner() {
+        return namedPerson();
     }
 
     String device() {
@@ -83,6 +87,10 @@ class AccessChangeRow {
 
     String changedFields() {
         return text(FIELD_CHANGED_FIELDS);
+    }
+
+    private String namedPerson() {
+        return textOr(FIELD_TARGET_PERSON_NAME, UNNAMED_PERSON);
     }
 
     private String textOr(String field, String fallback) {

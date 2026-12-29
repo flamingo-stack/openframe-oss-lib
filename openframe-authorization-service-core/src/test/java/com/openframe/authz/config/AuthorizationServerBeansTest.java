@@ -1,5 +1,8 @@
 package com.openframe.authz.config;
 
+import com.openframe.authz.security.grant.PrincipalGrant;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.openframe.authz.config.tenant.TenantContext;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.tenant.TenantService;
@@ -46,6 +49,9 @@ import static org.mockito.Mockito.when;
 
 class AuthorizationServerBeansTest {
 
+    private static final ObjectProvider<PrincipalGrant> NO_PRINCIPAL_GRANTS =
+            new StaticListableBeanFactory().getBeanProvider(PrincipalGrant.class);
+
     private static final String TENANT = "tenant-1";
 
     private final AuthorizationServerConfig config = new AuthorizationServerConfig();
@@ -85,7 +91,7 @@ class AuthorizationServerBeansTest {
     @Test
     void shouldAddTenantUserAndEffectiveRolesToAccessToken() {
         when(userService.findActiveByEmailAndTenant("owner@acme.com", TENANT)).thenReturn(Optional.of(owner));
-        OAuth2TokenCustomizer<JwtEncodingContext> customizer = config.tokenCustomizer(userService);
+        OAuth2TokenCustomizer<JwtEncodingContext> customizer = config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS);
         JwtEncodingContext ctx = context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.AUTHORIZATION_CODE, "Owner@Acme.com").build();
 
         customizer.customize(ctx);
@@ -103,7 +109,7 @@ class AuthorizationServerBeansTest {
         JwtEncodingContext ctx = context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.REFRESH_TOKEN,
                 "owner@acme.com").authorization(signInAuthorization().build()).build();
 
-        config.tokenCustomizer(userService).customize(ctx);
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(ctx);
 
         assertThat(ctx.getClaims().build().getClaims()).containsEntry("sid", "sign-in-1");
     }
@@ -114,7 +120,7 @@ class AuthorizationServerBeansTest {
         JwtEncodingContext ctx = context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.AUTHORIZATION_CODE,
                 "owner@acme.com").build();
 
-        config.tokenCustomizer(userService).customize(ctx);
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(ctx);
 
         assertThat(ctx.getClaims().build().getClaims()).doesNotContainKey("sid");
     }
@@ -128,7 +134,7 @@ class AuthorizationServerBeansTest {
         JwtEncodingContext ctx = context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.AUTHORIZATION_CODE,
                 "owner@acme.com").authorization(signIn).build();
 
-        config.tokenCustomizer(userService).customize(ctx);
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(ctx);
 
         assertThat(ctx.getClaims().build().getClaims()).containsEntry("sid", "session-hash");
     }
@@ -137,7 +143,7 @@ class AuthorizationServerBeansTest {
     void shouldTouchLastLoginOnRefreshGrant() {
         when(userService.findActiveByEmailAndTenant("owner@acme.com", TENANT)).thenReturn(Optional.of(owner));
 
-        config.tokenCustomizer(userService).customize(
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(
                 context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.REFRESH_TOKEN, "owner@acme.com").build());
 
         verify(userService).touchLastLogin("owner@acme.com", TENANT);
@@ -151,7 +157,7 @@ class AuthorizationServerBeansTest {
         JwtEncodingContext ctx = context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.REFRESH_TOKEN,
                 "owner@acme.com").build();
 
-        config.tokenCustomizer(userService).customize(ctx);
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(ctx);
 
         assertThat(ctx.getClaims().build().getClaims()).containsEntry("userId", "user-1");
     }
@@ -160,7 +166,7 @@ class AuthorizationServerBeansTest {
     void shouldRefuseToMintForPrincipalWithoutActiveUserInRequestTenant() {
         when(userService.findActiveByEmailAndTenant("owner@acme.com", TENANT)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> config.tokenCustomizer(userService).customize(
+        assertThatThrownBy(() -> config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(
                 context(OAuth2TokenType.ACCESS_TOKEN, AuthorizationGrantType.AUTHORIZATION_CODE, "owner@acme.com").build()))
                 .isInstanceOf(UsernameNotFoundException.class);
     }
@@ -171,7 +177,7 @@ class AuthorizationServerBeansTest {
         JwtEncodingContext ctx = context(new OAuth2TokenType("id_token"), AuthorizationGrantType.AUTHORIZATION_CODE,
                 "owner@acme.com").build();
 
-        config.tokenCustomizer(userService).customize(ctx);
+        config.tokenCustomizer(userService, NO_PRINCIPAL_GRANTS).customize(ctx);
 
         assertThat(ctx.getClaims().build().getClaims()).doesNotContainKeys("tenant_id", "roles");
     }

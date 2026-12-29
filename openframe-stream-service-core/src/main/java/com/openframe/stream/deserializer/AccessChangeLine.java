@@ -73,7 +73,27 @@ enum AccessChangeLine {
     DEVICE_SHARED_SET(UnifiedEventType.IDENTITY_DEVICE_SHARED_SET,
             change -> "Marked %s as shared",
             List.of(AccessChangeRow::device),
-            AccessChangeRow.DEVICE_USE_DETAILS);
+            AccessChangeRow.DEVICE_USE_DETAILS),
+    CLIENT_ACCOUNT_INVITED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_INVITED,
+            change -> "Invited %s to sign in to Fae",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_INVITE_RESENT(UnifiedEventType.IDENTITY_CLIENT_INVITE_RESENT,
+            change -> "Sent %s a new invite",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_INVITE_REVOKED(UnifiedEventType.IDENTITY_CLIENT_INVITE_REVOKED,
+            change -> "Took back the invite of %s",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_ACCOUNT_ACTIVATED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_ACTIVATED,
+            change -> "%s set up their account",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS),
+    CLIENT_ACCOUNT_LOCKED(UnifiedEventType.IDENTITY_CLIENT_ACCOUNT_LOCKED,
+            change -> "Locked the account of %s after failed sign-ins",
+            List.of(AccessChangeRow::accountOwner),
+            AccessChangeRow.NO_DETAILS);
 
     private static final Map<String, AccessChangeLine> BY_ACTION = Arrays.stream(values())
             .collect(Collectors.toMap(Enum::name, Function.identity()));

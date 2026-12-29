@@ -650,6 +650,55 @@ class AccessChangeEventDeserializerTest {
         assertThat(result.getMachineId()).isEqualTo(MACHINE_ID);
     }
 
+    @ParameterizedTest
+    @MethodSource("clientAccountActions")
+    void deserialize_clientAccountAction_typeAndLine(String action, String eventType, String line) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(line, DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString(eventType);
+    }
+
+    @ParameterizedTest
+    @MethodSource("clientAccountLinesWithoutNames")
+    void deserialize_clientAccountActionWithoutNames_lineStaysReadable(String action, String line) {
+        // setup
+        ObjectNode changed = technicianChange(action);
+        changed.remove("targetPersonName");
+        changed.remove("organizationName");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo(line);
+    }
+
+    @Test
+    void deserialize_personActsForThemselves_detailsCarryThePersonAsActorType() {
+        // setup
+        ObjectNode changed = technicianChange("CLIENT_ACCOUNT_ACTIVATED").put("actorType", "PERSON");
+        changed.remove("actorUserId");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("actorType").asString()).isEqualTo("PERSON");
+        assertThat(result.getSkipProcessing()).isFalse();
+    }
+
     private ObjectNode deviceChange(String action) {
         return technicianChange(action)
                 .put("machineId", MACHINE_ID)
@@ -664,6 +713,24 @@ class AccessChangeEventDeserializerTest {
                         "Removed Rhea Patel as the primary user of LT-0455"),
                 Arguments.of("DEVICE_SPARE_SET", "IDENTITY_DEVICE_SPARE_SET", "Marked LT-0455 as spare"),
                 Arguments.of("DEVICE_SHARED_SET", "IDENTITY_DEVICE_SHARED_SET", "Marked LT-0455 as shared"));
+    }
+
+    private static Stream<Arguments> clientAccountActions() {
+        return Stream.of(
+                Arguments.of("CLIENT_ACCOUNT_INVITED", "IDENTITY_CLIENT_ACCOUNT_INVITED",
+                        "Invited Rhea Patel to sign in to Fae"),
+                Arguments.of("CLIENT_INVITE_RESENT", "IDENTITY_CLIENT_INVITE_RESENT", "Sent Rhea Patel a new invite"),
+                Arguments.of("CLIENT_INVITE_REVOKED", "IDENTITY_CLIENT_INVITE_REVOKED",
+                        "Took back the invite of Rhea Patel"),
+                Arguments.of("CLIENT_ACCOUNT_ACTIVATED", "IDENTITY_CLIENT_ACCOUNT_ACTIVATED",
+                        "Rhea Patel set up their account"),
+                Arguments.of("CLIENT_ACCOUNT_LOCKED", "IDENTITY_CLIENT_ACCOUNT_LOCKED",
+                        "Locked the account of Rhea Patel after failed sign-ins"));
+    }
+
+    private static Stream<Arguments> clientAccountLinesWithoutNames() {
+        return Stream.of(
+                Arguments.of("CLIENT_ACCOUNT_INVITED", "Invited a person to sign in to Fae"));
     }
 
     private static Stream<Arguments> linesWithoutNames() {
