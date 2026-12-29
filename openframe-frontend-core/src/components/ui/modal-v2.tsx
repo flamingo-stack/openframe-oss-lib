@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { RemoveScroll } from 'react-remove-scroll';
 import { ViewportBreakpoints } from '../../hooks/ui/use-content-breakpoint';
 import { cn } from '../../utils/cn';
+import { focusReturnTarget } from '../../utils/focus-return-target';
 import { XmarkIcon } from '../icons-v2-generated';
 import { Button } from './button';
 import { CollisionBoundaryContext, PortalContainerContext } from './portal-container';
@@ -115,12 +116,12 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
     // missing: focus moves INTO the dialog on open (a modal opened from a
     // Radix dropdown otherwise loses the focus race to the menu's
     // close-restore and focus stays on the page), Tab cycles inside it, and
-    // focus returns to the opener on close.
+    // focus returns to the opener on close (`focusReturnTarget`).
     useEffect(() => {
       if (!isOpen) return undefined;
       const stackId = stackIdRef.current;
       modalStack.push(stackId);
-      restoreFocusRef.current = document.activeElement as HTMLElement | null;
+      restoreFocusRef.current = focusReturnTarget(document.activeElement as HTMLElement | null);
       const raf = requestAnimationFrame(() => {
         const panel = panelRef.current;
         if (!panel) return;

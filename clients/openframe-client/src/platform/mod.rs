@@ -26,6 +26,7 @@ pub mod process_snapshot;
 pub mod process_tree;
 pub mod secured_lock;
 pub mod system_service;
+pub(crate) mod tactical_settings;
 pub mod tool_updater;
 pub mod uninstall;
 pub mod update_scripts;
