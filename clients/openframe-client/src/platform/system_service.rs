@@ -790,7 +790,7 @@ pub async fn remove_service(service_name: &str) -> Result<()> {
 
 /// Where the original failure actions are kept while a stop has them cleared, one value per service.
 #[cfg(target_os = "windows")]
-// Outside SOFTWARE\OpenFrame: a key there without MachineInfo reads as a corrupt machine record
+// Outside SOFTWARE\OpenFrame: older agents read a key there without MachineInfo as a corrupt machine record.
 const SAVED_FAILURE_ACTIONS_KEY: &str = r"SOFTWARE\OpenFrameSavedFailureActions";
 
 /// Failure actions in a form the registry can hold: the raw reset period and (raw type, delay in ms) per action.
