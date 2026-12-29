@@ -206,6 +206,7 @@ impl NatsConnectionManager {
         dev_tls: Option<ClientConfig>,
         limit: Duration,
     ) -> std::result::Result<(), ProbeError> {
+        // shortcut: one flag for all addresses of the host, and ours have one each; probe each address when that changes.
         let tls_done = Arc::new(AtomicBool::new(false));
         let mark_tls_done = tls_done.clone();
         let connecting = Self::shared_options(local_machine_id, dev_tls)

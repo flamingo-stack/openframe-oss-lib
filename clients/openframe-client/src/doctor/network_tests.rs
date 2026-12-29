@@ -137,6 +137,26 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
             .any(|f| matches!(f.code, Dns | Tcp | Nats) && f.status == Status::Fail);
         assert!(blocked, "{host}: the agent itself cannot connect");
     }
+    let not_blocked = runtime.block_on(check_proxy(&closing_host, false));
+    assert_eq!(not_blocked.unwrap().status, Status::Info);
+}
+
+#[tokio::test]
+async fn nats_waits_for_the_https_answer() {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = server.local_addr().unwrap().to_string();
+    let mut unanswered = Vec::new();
+    let next = async {
+        // The TCP check, HTTPS and the look at the certificate.
+        for _ in 0..3 {
+            unanswered.push(server.accept().await.unwrap());
+        }
+        timeout(Duration::from_millis(200), server.accept()).await
+    };
+    tokio::select! {
+        _ = check_network(&host, "id", None) => panic!("HTTPS has no answer yet"),
+        next = next => assert!(next.is_err(), "NATS connected before the HTTPS answer"),
+    }
 }
 
 #[tokio::test]

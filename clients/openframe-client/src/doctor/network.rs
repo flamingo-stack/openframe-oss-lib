@@ -41,19 +41,18 @@ pub(super) async fn check_network(
         return findings;
     }
 
-    let https = ask_https(host, machine_id, local_tls.is_some());
-    let connected = async {
-        match local_tls.transpose() {
-            Ok(local_tls) => {
-                let url = format!("wss://{host}");
-                NatsConnectionManager::probe(&url, machine_id, local_tls, PROBE_TIMEOUT).await
-            }
-            Err(e) => Err(ProbeError::RootCertificates(format!("{e:#}"))),
+    let (https, seen) = tokio::join!(
+        ask_https(host, machine_id, local_tls.is_some()),
+        observe(host, Client::builder().no_proxy(), PROBE_TIMEOUT)
+    );
+    // After HTTPS, as in the agent: Windows adds a missing root certificate only when its own TLS needs it.
+    let connected = match local_tls.transpose() {
+        Ok(local_tls) => {
+            let url = format!("wss://{host}");
+            NatsConnectionManager::probe(&url, machine_id, local_tls, PROBE_TIMEOUT).await
         }
+        Err(e) => Err(ProbeError::RootCertificates(format!("{e:#}"))),
     };
-    let seen = observe(host, Client::builder().no_proxy(), PROBE_TIMEOUT);
-    // At the same time, so a server that never answers is waited for once.
-    let (https, connected, seen) = tokio::join!(https, connected, seen);
 
     let seen = seen.unwrap_or_default();
     // Without verified HTTPS the clock may be a stranger's.
