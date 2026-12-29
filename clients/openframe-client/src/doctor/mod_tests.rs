@@ -68,24 +68,17 @@ fn doctor_probes_the_saved_host_and_goes_past_a_proxy() {
     let codes: Vec<_> = findings.iter().map(|finding| finding.code).collect();
     assert_eq!(
         codes,
-        [
-            Code::Config,
-            Code::Dns,
-            Code::Tcp,
-            Code::Tls,
-            Code::Nats,
-            Code::Proxy
-        ]
+        [Code::Config, Code::Dns, Code::Tcp, Code::Nats, Code::Proxy]
     );
     assert_eq!(
-        findings[4].status,
+        findings[3].status,
         Status::Fail,
         "a blocked NATS connection ends install and auth"
     );
     assert_eq!(
         connections.try_iter().count(),
         4,
-        "TCP, TLS, NATS and the look at the certificate reach the host itself"
+        "TCP, HTTPS, NATS and the look at the certificate reach the host itself"
     );
 }
 

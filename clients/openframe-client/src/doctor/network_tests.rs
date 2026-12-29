@@ -52,15 +52,15 @@ fn web_server(answer: String) -> (String, mpsc::Receiver<String>) {
     (host, requests)
 }
 
-fn answer(seconds_ago: i64) -> String {
+fn answer(status: u16, seconds_ago: i64) -> String {
     let date = (Utc::now() - TimeDelta::seconds(seconds_ago)).format("%a, %d %b %Y %H:%M:%S GMT");
-    // Following the redirect would end in a refused connection.
-    format!("HTTP/1.1 302 X\r\nLocation: https://127.0.0.1:9/\r\nDate: {date}\r\nContent-Length: 0\r\n\r\n")
+    // Following the redirect of a 302 would end in a refused connection.
+    format!("HTTP/1.1 {status} X\r\nLocation: https://127.0.0.1:9/\r\nDate: {date}\r\nContent-Length: 0\r\n\r\n")
 }
 
 #[tokio::test]
 async fn the_unverified_request_shows_issuer_and_clock_and_gives_nothing_away() {
-    let (host, requests) = web_server(answer(600));
+    let (host, requests) = web_server(answer(302, 600));
     let seen = observe(&host, Client::builder().no_proxy(), Duration::from_secs(20))
         .await
         .unwrap();
@@ -90,7 +90,7 @@ async fn a_server_that_never_answers_is_not_waited_for() {
 
 #[test]
 fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
-    let (web_host, _requests) = web_server(answer(0));
+    let (web_host, _requests) = web_server(answer(401, 0));
     let name = "doctor::network::tests::a_host_that_answers_only_through_the_proxy_is_a_failure";
     if !runs_behind_proxy(name, &format!("http://{web_host}")) {
         return;
@@ -100,33 +100,126 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
     let closing = TcpListener::bind("127.0.0.1:0").unwrap();
     let closing_host = closing.local_addr().unwrap().to_string();
     std::thread::spawn(move || closing.incoming().for_each(drop));
+    let refusing = TcpListener::bind("127.0.0.1:0").unwrap().local_addr();
+    let refusing_host = refusing.unwrap().to_string();
     // Longer than a DNS label can be, so it fails without a DNS query.
     let unresolvable = "a".repeat(64);
     use Code::*;
     let cases = [
         (
             &closing_host,
+            false,
             Status::Fail,
-            &[Dns, Tcp, Tls, Nats, Proxy][..],
+            &[Dns, Tcp, Nats, Proxy][..],
         ),
-        (&unresolvable, Status::Fail, &[Dns, Proxy]),
-        // Something else blocks NATS here, not the missing proxy.
+        (&refusing_host, false, Status::Fail, &[Dns, Tcp, Proxy]),
+        (&unresolvable, false, Status::Fail, &[Dns, Proxy]),
+        // Something else blocks NATS here, not the missing proxy. Nobody vouches for the clock of this server.
+        (&web_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
+        // Local mode accepts the certificate, so HTTPS works.
         (
             &web_host,
+            true,
             Status::Info,
             &[Dns, Tcp, Tls, Nats, Clock, Proxy],
         ),
     ];
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    for (host, status, expected) in cases {
-        let findings = runtime.block_on(check_network(host, "id", None));
+    for (host, local_mode, status, expected) in cases {
+        // Trusts nothing, so NATS stays blocked.
+        let local_tls = local_mode.then(|| Err(anyhow::anyhow!("no certificate authority")));
+        let findings = runtime.block_on(check_network(host, "id", local_tls));
         let codes: Vec<_> = findings.iter().map(|f| f.code).collect();
         assert_eq!(codes, expected, "{host}");
         assert_eq!(findings.last().unwrap().status, status, "{host}");
         let blocked = findings
             .iter()
-            .any(|f| matches!(f.code, Dns | Nats) && f.status == Status::Fail);
+            .any(|f| matches!(f.code, Dns | Tcp | Nats) && f.status == Status::Fail);
         assert!(blocked, "{host}: the agent itself cannot connect");
+    }
+}
+
+#[tokio::test]
+async fn https_is_asked_as_the_agent_and_any_answer_counts() {
+    let (host, requests) = web_server(answer(401, 0));
+    let asked = ask_https(&host, "local-id", true).await;
+    assert!(asked.is_ok(), "{asked:?}");
+    let request = requests.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(request.starts_with("GET /ws/nats HTTP/1.1"), "{request}");
+    assert!(request.contains("x-machine-id: local-id"), "{request}");
+
+    let untrusted = ask_https(&host, "local-id", false).await;
+    assert!(
+        matches!(untrusted, Err(HttpsError::NoConnection(_))),
+        "{untrusted:?}"
+    );
+    let (host, _requests) = web_server(String::new());
+    let silent = ask_https(&host, "local-id", true).await;
+    assert!(matches!(silent, Err(HttpsError::NoAnswer(_))), "{silent:?}");
+}
+
+#[test]
+fn https_is_a_finding_of_its_own_only_when_nats_does_not_say_what_blocks_both() {
+    let no_connection = || Err(HttpsError::NoConnection("bad\nversion".into()));
+    let no_answer = || Err(HttpsError::NoAnswer("timed out".into()));
+    let cut = || Err(ProbeError::Upgrade(None));
+    let cases = [
+        (
+            Ok(()),
+            Ok(()),
+            "",
+            Some((Status::Pass, "HTTPS connection ok")),
+        ),
+        (
+            Ok(()),
+            Err(ProbeError::Timeout),
+            "Acme Inspection",
+            Some((Status::Pass, "ok, certificate issued by 'Acme Inspection'")),
+        ),
+        (
+            no_connection(),
+            Ok(()),
+            "",
+            Some((Status::Fail, "(bad version), so the agent cannot register")),
+        ),
+        (
+            no_connection(),
+            cut(),
+            "",
+            Some((Status::Fail, "(bad version)")),
+        ),
+        (
+            no_answer(),
+            Ok(()),
+            "",
+            Some((Status::Warn, "(timed out). This can be temporary")),
+        ),
+        (no_connection(), Err(ProbeError::Timeout), "", None),
+        (
+            no_answer(),
+            Err(ProbeError::Unreachable("".into())),
+            "",
+            None,
+        ),
+        (
+            no_connection(),
+            Err(ProbeError::Certificate(CertificateError::UnknownIssuer)),
+            "Acme Inspection",
+            None,
+        ),
+    ];
+    for (https, connected, issuer, expected) in cases {
+        let case = format!("{https:?} {connected:?}");
+        let finding = https_finding("acme.test", https, &connected, &seen(issuer, None));
+        let shown = finding.map(|f| (f.status, f.advice.unwrap_or(f.title)));
+        assert_eq!(
+            shown.as_ref().map(|(status, _)| *status),
+            expected.map(|(status, _)| status),
+            "{case}"
+        );
+        if let (Some((_, text)), Some((_, part))) = (shown, expected) {
+            assert!(text.contains(part), "{case}: {text}");
+        }
     }
 }
 

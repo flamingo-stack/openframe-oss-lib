@@ -29,24 +29,19 @@ pub(super) async fn check_network(
 ) -> Vec<Finding> {
     let lookup = tokio::net::lookup_host(address(host));
     let (dns, addresses) = check_dns_resolve(host, lookup).await;
-    if dns.status == Status::Fail {
-        let proxy = check_proxy(host, true).await;
-        return [dns].into_iter().chain(proxy).collect();
+    let mut findings = vec![dns];
+    if !addresses.is_empty() {
+        findings.push(check_tcp_connect(host, &addresses));
+    }
+    if findings
+        .iter()
+        .any(|finding| finding.status == Status::Fail)
+    {
+        findings.extend(check_proxy(host, true).await);
+        return findings;
     }
 
-    let mut findings = vec![dns, check_tcp_connect(host, &addresses)];
-    let local_mode = local_tls.is_some();
-    let tls = async {
-        // The agent's own client, so the probe goes the way the agent goes: past any proxy, with the header the firewall wants.
-        match build_agent_http_client(machine_id, PROBE_TIMEOUT, local_mode) {
-            Ok(client) => check_tls_handshake(&client, host).await,
-            Err(e) => Finding::warn(
-                Code::Tls,
-                "Network: TLS handshake",
-                format!("Failed to create the HTTP client for the TLS check: {e:#}"),
-            ),
-        }
-    };
+    let https = ask_https(host, machine_id, local_tls.is_some());
     let connected = async {
         match local_tls.transpose() {
             Ok(local_tls) => {
@@ -58,14 +53,16 @@ pub(super) async fn check_network(
     };
     let seen = observe(host, Client::builder().no_proxy(), PROBE_TIMEOUT);
     // At the same time, so a server that never answers is waited for once.
-    let (tls, connected, seen) = tokio::join!(tls, connected, seen);
-    findings.push(tls);
+    let (https, connected, seen) = tokio::join!(https, connected, seen);
 
     let seen = seen.unwrap_or_default();
+    // Without verified HTTPS the clock may be a stranger's.
+    let clock = seen.clock_ahead.filter(|_| https.is_ok());
+    findings.extend(https_finding(host, https, &connected, &seen));
     let nats = nats_finding(host, connected, &seen);
     let blocked = nats.status == Status::Fail;
     findings.push(nats);
-    findings.extend(seen.clock_ahead.map(clock_finding));
+    findings.extend(clock.map(clock_finding));
     findings.extend(check_proxy(host, blocked).await);
     findings
 }
@@ -137,37 +134,75 @@ fn check_tcp_connect(host: &str, addresses: &[SocketAddr]) -> Finding {
     if connected {
         Finding::pass(Code::Tcp, format!("Network: TCP {} reachable", addr))
     } else {
-        Finding::warn(
+        Finding::fail(
             Code::Tcp,
             format!("Network: TCP {}", addr),
-            format!(
-                "Cannot reach {}. Please check that your firewall allows outbound connections on this port.",
-                addr
-            ),
+            format!("Cannot reach {addr}. The agent does not use a proxy: your firewall has to allow direct outbound connections to this address and port."),
         )
     }
 }
 
-async fn check_tls_handshake(client: &reqwest::Client, host: &str) -> Finding {
-    match client.get(format!("https://{}", host)).send().await {
-        Ok(_) => Finding::pass(Code::Tls, "Network: TLS handshake ok"),
-        Err(e) if e.is_connect() => Finding::warn(
+#[derive(Debug)]
+enum HttpsError {
+    NoConnection(String),
+    /// Connected, but no answer to the request.
+    NoAnswer(String),
+}
+
+/// Asks with the client, and so the TLS, that the agent registers with. Any answer counts.
+async fn ask_https(
+    host: &str,
+    machine_id: &str,
+    local_mode: bool,
+) -> std::result::Result<(), HttpsError> {
+    let client = build_agent_http_client(machine_id, PROBE_TIMEOUT, local_mode)
+        .map_err(|e| HttpsError::NoConnection(format!("{e:#}")))?;
+    // Not the front page: it can redirect to another host, and that one can be blocked.
+    let answer = client.get(format!("https://{host}/ws/nats")).send().await;
+    answer.map(drop).map_err(|e| {
+        let connects = !e.is_connect();
+        let reason = anyhow::Error::from(e).root_cause().to_string();
+        if connects {
+            HttpsError::NoAnswer(reason)
+        } else {
+            HttpsError::NoConnection(reason)
+        }
+    })
+}
+
+/// Nothing when the NATS finding already says what blocks both.
+fn https_finding(
+    host: &str,
+    https: std::result::Result<(), HttpsError>,
+    connected: &std::result::Result<(), ProbeError>,
+    seen: &Observation,
+) -> Option<Finding> {
+    let title = "Network: HTTPS connection";
+    let nats_after_tls = matches!(connected, Ok(()) | Err(ProbeError::Upgrade(_)));
+    match https {
+        Ok(()) => {
+            let issued_by = seen.issuer.as_ref().map_or_else(String::new, |issuer| {
+                format!(", certificate issued by '{issuer}'")
+            });
+            Some(Finding::pass(Code::Tls, format!("{title} ok{issued_by}")))
+        }
+        Err(_) if !nats_after_tls => None,
+        Err(HttpsError::NoConnection(reason)) => Some(Finding::fail(
             Code::Tls,
-            "Network: TLS handshake",
-            format!(
-                "TLS handshake failed with {}. The agent does not use a proxy: allow direct HTTPS to this host. If the network inspects TLS, you may need to add a CA certificate.",
-                host
-            ),
-        ),
-        Err(_) => Finding::warn(
+            title,
+            one_line(&format!("The TLS of this system cannot connect to {host} ({reason}), so the agent cannot register. Install the system updates of this device, and make sure that TLS 1.2 or newer is turned on.")),
+        )),
+        Err(HttpsError::NoAnswer(reason)) => Some(Finding::warn(
             Code::Tls,
-            "Network: TLS handshake",
-            format!(
-                "Could not connect to {}. The agent does not use a proxy: allow direct HTTPS to this host, and verify the server is running.",
-                host
-            ),
-        ),
+            title,
+            one_line(&format!("{host} did not answer a request ({reason}). This can be temporary: try again in a few minutes. If it stays, a firewall in between has to let HTTPS through to this host.")),
+        )),
     }
+}
+
+/// The installer reads the advice as one line, and an error can hold several.
+fn one_line(advice: &str) -> String {
+    advice.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A server that answers and only misses the token is what a device that can connect sees.
@@ -198,12 +233,7 @@ fn nats_finding(
         }
         Err(ProbeError::RootCertificates(reason)) => format!("The root certificates of this device cannot be read ({reason}), so the agent cannot verify the server. Repair the certificate store of this device."),
     };
-    // The installer reads the advice as one line, and an error can hold several.
-    Finding::fail(
-        Code::Nats,
-        title,
-        advice.split_whitespace().collect::<Vec<_>>().join(" "),
-    )
+    Finding::fail(Code::Nats, title, one_line(&advice))
 }
 
 fn certificate_advice(host: &str, error: &CertificateError, seen: &Observation) -> String {
