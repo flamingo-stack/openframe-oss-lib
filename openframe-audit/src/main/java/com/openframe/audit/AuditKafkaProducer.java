@@ -2,8 +2,8 @@ package com.openframe.audit;
 
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.audit.UnsentAuditEvent;
+import com.openframe.data.mapper.AuditEventMessageMapper;
 import com.openframe.data.repository.audit.UnsentAuditEventRepository;
-import com.openframe.data.service.AuditEventProducer;
 import com.openframe.kafka.exception.KafkaSendFailure;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AuditKafkaProducer implements AuditEventProducer, SmartInitializingSingleton {
+public class AuditKafkaProducer implements SmartInitializingSingleton {
 
     private static final JsonMapper JSON = new JsonMapper();
 
@@ -42,7 +42,6 @@ public class AuditKafkaProducer implements AuditEventProducer, SmartInitializing
         }
     }
 
-    @Override
     public boolean send(AuditEvent event) {
         String id = event.getId();
         String message = JSON.writeValueAsString(mapper.toMessage(event));

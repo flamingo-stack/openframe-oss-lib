@@ -14,7 +14,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -32,8 +31,6 @@ class FleetHostMachineResolverTest {
     private static final long HOST_ID = 29L;
     private static final String FLEET_HOSTNAME = "macbook-pro-hryhorii.local";
     private static final String MACHINE_HOSTNAME = "MacBook-Pro-Hryhorii.local";
-    private static final Instant OLDER = Instant.parse("2026-09-01T00:00:00Z");
-    private static final Instant NEWER = Instant.parse("2026-09-20T00:00:00Z");
 
     @Mock private MachineRepository machineRepository;
     @Mock private ToolConnectionRepository toolConnectionRepository;
@@ -48,8 +45,9 @@ class FleetHostMachineResolverTest {
         Machine machine = machine(null, DeviceStatus.ONLINE);
         machine.setMachineId("m-1");
         machine.setHostname(MACHINE_HOSTNAME);
-        when(toolConnectionRepository.findByAgentToolIdInAndToolType(List.of("29"), ToolType.FLEET_MDM))
-                .thenReturn(List.of(connection("m-1", NEWER)));
+        when(toolConnectionRepository
+                .findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(List.of("29"), ToolType.FLEET_MDM))
+                .thenReturn(List.of(connection("m-1")));
         when(machineRepository.findByTenantIdAndMachineIdIn(TENANT, List.of("m-1"))).thenReturn(List.of(machine));
 
         // execution
@@ -68,9 +66,10 @@ class FleetHostMachineResolverTest {
         stale.setMachineId("m-stale");
         Machine current = machine(null, DeviceStatus.ONLINE);
         current.setMachineId("m-current");
-        when(toolConnectionRepository.findByAgentToolIdInAndToolType(List.of("29"), ToolType.FLEET_MDM))
-                .thenReturn(List.of(connection("m-stale", OLDER), connection("m-current", NEWER)));
-        when(machineRepository.findByTenantIdAndMachineIdIn(TENANT, List.of("m-stale", "m-current")))
+        when(toolConnectionRepository
+                .findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(List.of("29"), ToolType.FLEET_MDM))
+                .thenReturn(List.of(connection("m-current"), connection("m-stale")));
+        when(machineRepository.findByTenantIdAndMachineIdIn(TENANT, List.of("m-current", "m-stale")))
                 .thenReturn(List.of(stale, current));
 
         // execution
@@ -89,9 +88,10 @@ class FleetHostMachineResolverTest {
         live.setMachineId("m-live");
         Machine leaving = machine(null, DeviceStatus.PENDING_DELETION);
         leaving.setMachineId("m-leaving");
-        when(toolConnectionRepository.findByAgentToolIdInAndToolType(List.of("29"), ToolType.FLEET_MDM))
-                .thenReturn(List.of(connection("m-live", OLDER), connection("m-leaving", NEWER)));
-        when(machineRepository.findByTenantIdAndMachineIdIn(TENANT, List.of("m-live", "m-leaving")))
+        when(toolConnectionRepository
+                .findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(List.of("29"), ToolType.FLEET_MDM))
+                .thenReturn(List.of(connection("m-leaving"), connection("m-live")));
+        when(machineRepository.findByTenantIdAndMachineIdIn(TENANT, List.of("m-leaving", "m-live")))
                 .thenReturn(List.of(live, leaving));
 
         // execution
@@ -107,8 +107,9 @@ class FleetHostMachineResolverTest {
         Host host = new Host();
         host.setId(HOST_ID);
         host.setUuid("u-online");
-        when(toolConnectionRepository.findByAgentToolIdInAndToolType(List.of("29"), ToolType.FLEET_MDM))
-                .thenReturn(List.of(connection("m-foreign", NEWER)));
+        when(toolConnectionRepository
+                .findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(List.of("29"), ToolType.FLEET_MDM))
+                .thenReturn(List.of(connection("m-foreign")));
         when(machineRepository.findByTenantIdAndMachineIdIn(TENANT, List.of("m-foreign"))).thenReturn(List.of());
         Machine own = machine("u-online", DeviceStatus.ONLINE);
         when(machineRepository.findByTenantIdAndOsUuidIn(eq(TENANT), any())).thenReturn(List.of(own));
@@ -187,12 +188,11 @@ class FleetHostMachineResolverTest {
         return m;
     }
 
-    private static ToolConnection connection(String machineId, Instant connectedAt) {
+    private static ToolConnection connection(String machineId) {
         ToolConnection connection = new ToolConnection();
         connection.setMachineId(machineId);
         connection.setToolType(ToolType.FLEET_MDM);
         connection.setAgentToolId(String.valueOf(HOST_ID));
-        connection.setConnectedAt(connectedAt);
         return connection;
     }
 }

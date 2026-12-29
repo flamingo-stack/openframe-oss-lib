@@ -18,6 +18,7 @@ import com.openframe.data.document.assignment.AssignmentTargetType;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.audit.AuditTargetType;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
@@ -32,25 +33,36 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketNote;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
+import com.openframe.data.document.tool.IntegratedTool;
+import com.openframe.data.document.tool.ToolConnection;
+import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditEntry.AuditEntryBuilder;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.tool.IntegratedToolRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static com.openframe.data.document.audit.AuditAction.FLEET_POLICY_UPDATE;
 import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_ARCHIVE;
 import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_ADD;
 import static com.openframe.data.document.audit.AuditAction.KB_ITEM_MOVE;
@@ -61,12 +73,20 @@ import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ASSIGN;
 import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditAction.TOOL_ENDPOINT_REFUSE;
+import static com.openframe.data.document.audit.AuditAction.TOOL_PROXY_CALL_RUN;
+import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
+import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.tag.TagEntityType.KNOWLEDGE_ARTICLE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -79,11 +99,25 @@ class ApiAuditTest {
             Map.of("tagIds", List.of("tag-9"), "tagKeys", List.of("urgent"));
     private static final Tag KB_TAG = Tag.builder().id("tag-1").key("env").build();
     private static final Instant NIGHTLY_START = Instant.parse("2026-09-15T02:00:00Z");
+    private static final String POLICY_PATH = "/api/v1/fleet/policies/7";
+    private static final String POLICY_READ_PATH = "/api/latest/fleet/policies/7";
+    private static final IntegratedTool FLEET =
+            IntegratedTool.builder().id("tool-1").key("fleetmdm-server").name("Fleet").build();
 
     @Mock
     private AuditedMethodRunner auditedMethodRunner;
     @Mock
     private AuditRecorder auditRecorder;
+    @Mock
+    private IntegratedToolRepository toolRepository;
+    @Mock
+    private ToolConnectionRepository toolConnectionRepository;
+    @Mock
+    private MachineRepository machineRepository;
+    @Mock
+    private Function<String, ResponseEntity<String>> read;
+    @Mock
+    private Supplier<ResponseEntity<String>> work;
     @Captor
     private ArgumentCaptor<List<AuditEntry>> entriesCaptor;
     @Captor
@@ -747,6 +781,187 @@ class ApiAuditTest {
 
         // verifications
         verifyNoInteractions(auditRecorder);
+    }
+
+    @Test
+    void admitToolCall_endpointNotAllowed_recordsTheRefusalAndStillRefuses() {
+        // setup
+        IllegalStateException refusal = new IllegalStateException("Endpoint not permitted");
+        when(auditedMethodRunner.isEnabled()).thenReturn(true);
+        when(toolRepository.findByKey("fleetmdm-server")).thenReturn(Optional.of(FLEET));
+
+        // execution
+        assertThatThrownBy(() -> refuseToolCall(refusal)).isSameAs(refusal);
+
+        // verifications
+        verify(auditRecorder).recordOnce(failedEntryCaptor.capture(), eq(refusal),
+                eq("fleetmdm-server DELETE /api/v1/fleet/hosts/42"));
+        Map<String, Object> details = Map.of(
+                "method", "DELETE",
+                "path", "/api/v1/fleet/hosts/42");
+        assertThat(failedEntryCaptor.getValue().build())
+                .returns(TOOL_ENDPOINT_REFUSE, AuditEntry::getAction)
+                .returns("tool-1", AuditEntry::getTargetId)
+                .returns("Fleet", AuditEntry::getTargetName)
+                .returns(details, AuditEntry::getDetails);
+    }
+
+    @Test
+    void admitToolCall_toolNotConnected_namesTheToolTheCallerAskedFor() {
+        // setup
+        IllegalStateException refusal = new IllegalStateException("Endpoint not permitted");
+        when(auditedMethodRunner.isEnabled()).thenReturn(true);
+        when(toolRepository.findByKey("fleetmdm-server")).thenReturn(Optional.empty());
+
+        // execution
+        assertThatThrownBy(() -> refuseToolCall(refusal)).isSameAs(refusal);
+
+        // verifications
+        verify(auditRecorder).recordOnce(failedEntryCaptor.capture(), eq(refusal),
+                eq("fleetmdm-server DELETE /api/v1/fleet/hosts/42"));
+        assertThat(failedEntryCaptor.getValue().build()).returns("fleetmdm-server", AuditEntry::getTargetName);
+    }
+
+    @Test
+    void runToolProxyCall_fleetRefusesACallWithoutAnActionOfItsOwn_isRecordedWithoutTheTextOfFleet() {
+        // setup
+        String body = "{\"errors\":[{\"name\":\"base\",\"reason\":\"No such script\"}]}";
+        ResponseEntity<String> refused = ResponseEntity.status(422).body(body);
+        when(work.get()).thenReturn(refused);
+
+        // execution
+        ResponseEntity<String> answer = runScript();
+
+        // verifications
+        assertThat(answer).isSameAs(refused);
+        Map<String, Object> details = Map.of(
+                "method", "POST",
+                "path", "/api/v1/fleet/scripts/run");
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue()).singleElement()
+                .returns(TOOL_PROXY_CALL_RUN, AuditEntry::getAction)
+                .returns("tool-1", AuditEntry::getTargetId)
+                .returns(details, AuditEntry::getDetails)
+                .returns(REFUSED, AuditEntry::getOutcome)
+                .returns(null, AuditEntry::getReason);
+    }
+
+    @Test
+    void runToolProxyCall_callWithoutAnActionOfItsOwnThrows_isRecordedAsAFailureAndStillThrows() {
+        // setup
+        IllegalStateException failure = new IllegalStateException("Connection reset");
+        when(work.get()).thenThrow(failure);
+
+        // execution
+        assertThatThrownBy(this::runScript).isSameAs(failure);
+
+        // verifications
+        verify(auditRecorder).recordAllWithoutLoadingTargets(entriesCaptor.capture());
+        assertThat(entriesCaptor.getValue()).singleElement()
+                .returns(FAILURE, AuditEntry::getOutcome)
+                .returns("Something went wrong", AuditEntry::getReason);
+    }
+
+    @Test
+    void runToolProxyCall_policyUpdated_comparesItWithThePolicyReadBeforeTheCall() {
+        // setup
+        when(read.apply(POLICY_READ_PATH)).thenReturn(policyNamed("Firewall"));
+
+        // execution
+        renamePolicy();
+
+        // verifications
+        Map<String, AuditChange> changes = Map.of("name", new AuditChange("Firewall", "Firewall on"));
+        assertThat(recordedEntries()).extracting(AuditEntry::getAction, AuditEntry::getChanges)
+                .containsExactly(tuple(FLEET_POLICY_UPDATE, changes));
+        InOrder inOrder = inOrder(read, work);
+        inOrder.verify(read).apply(POLICY_READ_PATH);
+        inOrder.verify(work).get();
+    }
+
+    @Test
+    void runToolProxyCall_readingThePolicyBeforeThrows_stillMakesTheCallAndRecordsIt() {
+        // setup
+        when(read.apply(POLICY_READ_PATH)).thenThrow(new IllegalStateException("Connection reset"));
+
+        // execution
+        ResponseEntity<String> answer = renamePolicy();
+
+        // verifications
+        assertThat(answer).isEqualTo(policyNamed("Firewall on"));
+        assertThat(recordedEntries()).extracting(AuditEntry::getOutcome, AuditEntry::getChanges)
+                .containsExactly(tuple(SUCCESS, null));
+    }
+
+    @Test
+    void runToolProxyCall_auditOff_onlyMakesTheCall() {
+        // setup
+        ResponseEntity<String> updated = policyNamed("Firewall on");
+        when(auditedMethodRunner.isEnabled()).thenReturn(false);
+        when(work.get()).thenReturn(updated);
+
+        // execution
+        ResponseEntity<String> answer = apiAudit.runToolProxyCall(FLEET, "PATCH", POLICY_PATH, "{}", read, work);
+
+        // verifications
+        assertThat(answer).isSameAs(updated);
+        verifyNoInteractions(read, auditRecorder);
+    }
+
+    @Test
+    void runToolProxyCall_policySetOnTwoDevices_namesThem() {
+        // setup
+        when(read.apply(POLICY_READ_PATH)).thenReturn(policyNamed("Firewall"));
+        when(auditedMethodRunner.isEnabled()).thenReturn(true);
+        when(work.get()).thenReturn(ResponseEntity.ok("{}"));
+        when(toolConnectionRepository.findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(List.of("1", "2"),
+                ToolType.FLEET_MDM))
+                .thenReturn(List.of(fleetConnection("1", "machine-1"), fleetConnection("2", "machine-2")));
+        when(machineRepository.findByMachineIdIn(
+                argThat(machineIds -> Set.copyOf(machineIds).equals(Set.of("machine-1", "machine-2")))))
+                .thenReturn(List.of(device("machine-1", "LAPTOP-7F3A"), device("machine-2", "SRV-DB")));
+
+        // execution
+        apiAudit.runToolProxyCall(FLEET, "PUT", POLICY_PATH + "/hosts", "{\"host_ids\":[1,2]}", read, work);
+
+        // verifications
+        assertThat(recordedEntries()).singleElement().extracting(AuditEntry::getDetails, MAP)
+                .containsEntry("addedNames", List.of("LAPTOP-7F3A", "SRV-DB"));
+    }
+
+    private void refuseToolCall(RuntimeException refusal) {
+        apiAudit.admitToolCall("fleetmdm-server", "DELETE", "/api/v1/fleet/hosts/42", () -> {
+            throw refusal;
+        });
+    }
+
+    private ResponseEntity<String> runScript() {
+        when(auditedMethodRunner.isEnabled()).thenReturn(true);
+        return apiAudit.runToolProxyCall(FLEET, "POST", "/api/v1/fleet/scripts/run", "{}", read, work);
+    }
+
+    private ResponseEntity<String> renamePolicy() {
+        when(auditedMethodRunner.isEnabled()).thenReturn(true);
+        when(work.get()).thenReturn(policyNamed("Firewall on"));
+        return apiAudit.runToolProxyCall(FLEET, "PATCH", POLICY_PATH, "{\"name\":\"Firewall on\"}", read, work);
+    }
+
+    private static ResponseEntity<String> policyNamed(String name) {
+        return ResponseEntity.ok("{\"policy\":{\"name\":\"" + name + "\"}}");
+    }
+
+    private static ToolConnection fleetConnection(String hostId, String machineId) {
+        ToolConnection connection = new ToolConnection();
+        connection.setAgentToolId(hostId);
+        connection.setMachineId(machineId);
+        return connection;
+    }
+
+    private static Machine device(String machineId, String hostname) {
+        Machine device = new Machine();
+        device.setMachineId(machineId);
+        device.setHostname(hostname);
+        return device;
     }
 
     private static TicketNote ticketNote() {

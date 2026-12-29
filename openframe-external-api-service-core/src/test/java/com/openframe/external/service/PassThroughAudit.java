@@ -1,6 +1,7 @@
 package com.openframe.external.service;
 
 import com.openframe.api.service.ApiAudit;
+import org.mockito.invocation.InvocationOnMock;
 
 import java.util.function.Supplier;
 
@@ -13,9 +14,15 @@ final class PassThroughAudit {
     }
 
     static ApiAudit apiAudit() {
-        return mock(ApiAudit.class, invocation ->
-                invocation.getArguments().length == 4 && invocation.getArgument(3) instanceof Supplier<?> proxy
-                        ? proxy.get()
-                        : RETURNS_DEFAULTS.answer(invocation));
+        return mock(ApiAudit.class, PassThroughAudit::runWork);
+    }
+
+    private static Object runWork(InvocationOnMock invocation) throws Throwable {
+        for (Object argument : invocation.getArguments()) {
+            if (argument instanceof Supplier<?> work) {
+                return work.get();
+            }
+        }
+        return RETURNS_DEFAULTS.answer(invocation);
     }
 }

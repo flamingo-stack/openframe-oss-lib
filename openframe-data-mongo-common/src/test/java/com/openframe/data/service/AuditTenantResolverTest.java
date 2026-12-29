@@ -49,28 +49,28 @@ class AuditTenantResolverTest {
     }
 
     @Test
-    void belongsToAnotherTenant_recordOfTheEventsTenant_isFalse() {
-        assertThat(sharedService().belongsToAnotherTenant("tenant-1", "tenant-1")).isFalse();
+    void belongsToTenant_recordOfTheEventsTenant_isTrue() {
+        assertThat(sharedService().belongsToTenant("tenant-1", "tenant-1")).isTrue();
     }
 
     @Test
-    void belongsToAnotherTenant_recordOfAnotherTenantThanTheEvents_isTrue() {
-        assertThat(sharedService().belongsToAnotherTenant("tenant-2", "tenant-1")).isTrue();
+    void belongsToTenant_recordOfAnotherTenantThanTheEvents_isFalse() {
+        assertThat(sharedService().belongsToTenant("tenant-2", "tenant-1")).isFalse();
     }
 
     @Test
-    void belongsToAnotherTenant_recordThatBelongsToNoTenant_isFalse() {
-        assertThat(sharedService().belongsToAnotherTenant(null, "tenant-1")).isFalse();
+    void belongsToTenant_recordThatBelongsToNoTenant_isTrue() {
+        assertThat(sharedService().belongsToTenant(null, "tenant-1")).isTrue();
     }
 
     @Test
-    void belongsToAnotherTenant_eventOfThePlatformTenant_isFalse() {
-        assertThat(sharedService().belongsToAnotherTenant("tenant-2", SUPER_TENANT_ID)).isFalse();
+    void belongsToTenant_eventOfThePlatformTenant_isTrue() {
+        assertThat(sharedService().belongsToTenant("tenant-2", SUPER_TENANT_ID)).isTrue();
     }
 
     @Test
-    void belongsToAnotherTenant_serviceOfOneTenant_isFalseWhateverTheTenants() {
-        assertThat(tenantService().belongsToAnotherTenant("tenant-2", "tenant-1")).isFalse();
+    void belongsToTenant_serviceOfOneTenant_isTrueWhateverTheTenants() {
+        assertThat(tenantService().belongsToTenant("tenant-2", "tenant-1")).isTrue();
     }
 
     private AuditTenantResolver tenantService() {

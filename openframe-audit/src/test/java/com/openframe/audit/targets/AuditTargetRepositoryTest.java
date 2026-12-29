@@ -5,7 +5,9 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ScriptExecution;
+import com.openframe.data.service.AuditDocumentConverter;
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -17,8 +19,13 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +59,7 @@ class AuditTargetRepositoryTest {
 
     @Mock private MongoTemplate mongoTemplate;
     @Mock private AuditTargetRegistry targets;
+    @Mock private AuditDocumentConverter documentConverter;
     @Captor private ArgumentCaptor<Query> queryCaptor;
 
     @InjectMocks private AuditTargetRepository repository;
@@ -152,6 +160,61 @@ class AuditTargetRepositoryTest {
         repository.load(List.of(CHATS), CHAT_ID);
 
         verifyNoInteractions(targets);
+    }
+
+    @Test
+    void loadAll_severalDevices_readsThemInOneCallOnThePrimary() {
+        // setup
+        Machine laptop = device("machine-1");
+        Machine server = device("machine-2");
+        Set<String> machineIds = Set.of("machine-1", "machine-2");
+        when(targets.find(AuditTargetType.DEVICE)).thenReturn(List.of(DEVICES));
+        when(mongoTemplate.find(queryCaptor.capture(), eq(Machine.class))).thenReturn(List.of(laptop, server));
+        when(documentConverter.toDocument(laptop)).thenReturn(new Document("machineId", "machine-1"));
+        when(documentConverter.toDocument(server)).thenReturn(new Document("machineId", "machine-2"));
+
+        // execution
+        Map<String, LoadedTarget> loaded = repository.loadAll(AuditTargetType.DEVICE, machineIds);
+
+        // verifications
+        assertThat(loaded).containsOnly(
+                entry("machine-1", new LoadedTarget(DEVICES, laptop, null)),
+                entry("machine-2", new LoadedTarget(DEVICES, server, null)));
+        assertThat(queryCaptor.getValue())
+                .extracting(Query::getQueryObject, Query::getReadPreference)
+                .containsExactly(new Document("machineId", new Document("$in", machineIds)), ReadPreference.primary());
+    }
+
+    @Test
+    void loadAll_recordsKeyedByMongoId_returnsThemByTheTextOfThatId() {
+        // setup
+        String executionId = "65f0c1d2e3f4a5b6c7d8e9f0";
+        ScriptExecution execution = ScriptExecution.builder().id(executionId).build();
+        when(targets.find(AuditTargetType.EXECUTION)).thenReturn(List.of(SCRIPT_EXECUTIONS));
+        when(mongoTemplate.find(any(Query.class), eq(ScriptExecution.class))).thenReturn(List.of(execution));
+        when(documentConverter.toDocument(execution)).thenReturn(new Document("_id", new ObjectId(executionId)));
+
+        // execution
+        Map<String, LoadedTarget> loaded =
+                repository.loadAll(AuditTargetType.EXECUTION, Set.of(executionId, EXECUTION_ID));
+
+        // verifications
+        assertThat(loaded).containsOnly(entry(executionId, new LoadedTarget(SCRIPT_EXECUTIONS, execution, null)));
+    }
+
+    @Test
+    void loadAll_embeddedTarget_throwsInsteadOfFindingNothing() {
+        when(targets.find(AuditTargetType.BASE_AI_RULE)).thenReturn(List.of(POLICY_RULES));
+
+        assertThatThrownBy(() -> repository.loadAll(AuditTargetType.BASE_AI_RULE, Set.of("rule-1", RULE_ID)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("BASE_AI_RULE is part of another record, load it alone");
+    }
+
+    private static Machine device(String machineId) {
+        Machine machine = new Machine();
+        machine.setMachineId(machineId);
+        return machine;
     }
 
     private void storedChat(Chat chat) {

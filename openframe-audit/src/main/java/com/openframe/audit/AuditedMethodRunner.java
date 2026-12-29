@@ -12,6 +12,8 @@ import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.service.AuditDocumentConverter;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -59,6 +61,7 @@ public class AuditedMethodRunner {
     private final AuditRecorder recorder;
     private final AuditEventWriter writer;
     private final AuditDocumentConverter documentConverter;
+    @Getter
     @Value("${openframe.audit.enabled}")
     private final boolean enabled;
 
@@ -232,13 +235,6 @@ public class AuditedMethodRunner {
     }
 
     /**
-     * Whether audit is on. When it is off, the work runs and no event is stored.
-     */
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    /**
      * Whether an event of this exception is already stored, so the code that catches it does not store a second one.
      */
     public boolean alreadyRecorded(Throwable failure) {
@@ -398,9 +394,10 @@ public class AuditedMethodRunner {
         }
     }
 
-    private AuditEntry.AuditEntryBuilder entry(AuditCall auditCall, String targetId, LoadedTarget latest,
-                                               LoadedTarget before, Map<String, AuditChange> changes,
-                                               Map<String, Object> details, Object result, ActionOutcome outcome) {
+    private static AuditEntry.AuditEntryBuilder entry(AuditCall auditCall, String targetId, LoadedTarget latest,
+                                                      LoadedTarget before, Map<String, AuditChange> changes,
+                                                      Map<String, Object> details, Object result,
+                                                      ActionOutcome outcome) {
         AuditEntry.AuditEntryBuilder entry = AuditEntry.builder()
                 .action(auditCall.action())
                 .outcome(outcome.outcome())

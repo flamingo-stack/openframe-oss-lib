@@ -1,6 +1,7 @@
 package com.openframe.gateway.service;
 
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.data.document.apikey.ApiKeyDisabledReason;
 import com.openframe.data.document.user.User;
 import com.openframe.data.document.user.UserStatus;
 import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
@@ -8,6 +9,7 @@ import com.openframe.data.reactive.repository.user.ReactiveUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -69,28 +71,63 @@ class ApiKeyValidationServiceTest {
 
     @Test
     void shouldRejectWrongSecretAndCountFailure() {
-        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(true, null)));
+        ApiKey stored = key(true, null);
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(stored));
 
         ApiKeyValidationService.ApiKeyValidationResult result = validate(KEY_ID + ".sk_wrong-secret-0000000");
 
         assertThat(result.isValid()).isFalse();
+        assertThat(result.getApiKey()).isSameAs(stored);
+        assertThat(result.getRefusalReason()).isEqualTo("Invalid API key secret");
         assertThat(result.getErrorMessage()).isEqualTo("Invalid API key secret");
         verify(stats).incrementFailed(KEY_ID, "t");
     }
 
     @Test
     void shouldRejectDisabledOrExpiredKeyEvenWithRightSecret() {
-        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(false, null)), Mono.just(key(true, Instant.now().minusSeconds(1))));
+        ApiKey disabled = key(false, null);
+        ApiKey expired = key(true, Instant.now().minusSeconds(1));
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(disabled), Mono.just(expired));
 
-        assertThat(validate(FULL_KEY).getErrorMessage()).isEqualTo("API key is not active or expired");
-        assertThat(validate(FULL_KEY).getErrorMessage()).isEqualTo("API key is not active or expired");
+        assertThat(validate(FULL_KEY))
+                .returns("API key is not active or expired",
+                        ApiKeyValidationService.ApiKeyValidationResult::getErrorMessage)
+                .returns(disabled, ApiKeyValidationService.ApiKeyValidationResult::getApiKey);
+        assertThat(validate(FULL_KEY))
+                .returns("API key is not active or expired",
+                        ApiKeyValidationService.ApiKeyValidationResult::getErrorMessage)
+                .returns("The API key has expired",
+                        ApiKeyValidationService.ApiKeyValidationResult::getRefusalReason)
+                .returns(expired, ApiKeyValidationService.ApiKeyValidationResult::getApiKey);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "OWNER_REMOVED       , The API key was disabled because its owner was removed",
+            "OWNER_ACCESS_REDUCED, The API key was disabled because it allowed more than its owner can do",
+            "EXPIRED             , The API key has expired",
+            "                    , The API key is disabled"
+    })
+    void validateApiKey_disabledKey_saysWhyItWasDisabled(ApiKeyDisabledReason disabledReason, String refusalReason) {
+        // setup
+        ApiKey disabled = key(false, null);
+        disabled.setDisabledReason(disabledReason);
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(disabled));
+
+        // execution
+        ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
+
+        // verifications
+        assertThat(result.getRefusalReason()).isEqualTo(refusalReason);
     }
 
     @Test
     void shouldRejectUnknownKey() {
         when(repository.findById(KEY_ID)).thenReturn(Mono.empty());
 
-        assertThat(validate(FULL_KEY).getErrorMessage()).isEqualTo("API key not found");
+        assertThat(validate(FULL_KEY))
+                .returns("API key not found", ApiKeyValidationService.ApiKeyValidationResult::getErrorMessage)
+                .returns(KEY_ID, ApiKeyValidationService.ApiKeyValidationResult::getKeyId);
     }
 
     @Test
@@ -123,12 +160,14 @@ class ApiKeyValidationServiceTest {
 
     @Test
     void shouldRejectKeyOfInactiveOwner() {
-        when(repository.findById(KEY_ID)).thenReturn(Mono.just(key(true, null)));
+        ApiKey stored = key(true, null);
+        when(repository.findById(KEY_ID)).thenReturn(Mono.just(stored));
         ownerIs(UserStatus.DELETED);
 
         ApiKeyValidationService.ApiKeyValidationResult result = validate(FULL_KEY);
 
         assertThat(result.isValid()).isFalse();
+        assertThat(result.getApiKey()).isSameAs(stored);
         assertThat(result.getErrorMessage()).isEqualTo("API key owner is not active");
     }
 

@@ -1,5 +1,7 @@
 package com.openframe.data.model.audit;
 
+import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.audit.AuditActorType;
 import com.openframe.data.document.audit.AuditSystemActor;
 import lombok.With;
@@ -21,8 +23,9 @@ import static com.openframe.data.document.audit.AuditActorType.SYSTEM;
 import static com.openframe.data.document.audit.AuditActorType.TOOL_ACCOUNT;
 import static com.openframe.data.document.audit.AuditActorType.USER;
 
-public record AuditActor(AuditActorType type, String id, @With String name, @With String email, List<String> roles,
-                         String tokenTenantId, String onBehalfOfId, @With AuditActor approver) {
+public record AuditActor(@With AuditActorType type, String id, @With String name, @With String email,
+                         @With List<String> roles, @With String tokenTenantId, String onBehalfOfId,
+                         @With AuditActor approver) {
 
     public static AuditActor system() {
         return new AuditActor(SYSTEM, null, null, null, List.of(), null, null, null);
@@ -77,10 +80,19 @@ public record AuditActor(AuditActorType type, String id, @With String name, @Wit
         return new AuditActor(TOOL_ACCOUNT, id, name, email, List.of(), null, null, null);
     }
 
-    public static AuditActor fromApiKey(String keyId, String keyName, List<String> keyRoles, String keyTenantId,
-                                        String ownerId) {
-        return new AuditActor(API_KEY, keyId, keyName, null, Objects.requireNonNullElse(keyRoles, List.of()),
-                keyTenantId, ownerId, null);
+    public static AuditActor fromApiKey(ApiKey key) {
+        AccessAssignment access = key.getAccess();
+        List<String> roles = access == null ? List.of() : List.of(access.getRoleId());
+        return new AuditActor(API_KEY, key.getKeyId(), key.getName(), null, roles, key.getTenantId(),
+                key.getUserId(), null);
+    }
+
+    public static AuditActor unknownApiKey(String keyId, String ownerId) {
+        return new AuditActor(API_KEY, keyId, null, null, List.of(), null, ownerId, null);
+    }
+
+    public boolean isOnDevice() {
+        return type == DEVICE || type == END_USER;
     }
 
     public String identity() {

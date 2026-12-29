@@ -2,6 +2,7 @@ package com.openframe.data.mapper;
 
 import com.github.f4b6a3.ulid.Ulid;
 import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.mapper.AuditEventMapper.AuditEventMappingContext;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
@@ -194,14 +195,36 @@ class AuditEventMapperTest {
         AuditRequestInfo browser = new AuditRequestInfo("203.0.113.7", "Mozilla/5.0 " + "x".repeat(2988),
                 "request-1", null);
 
-        AuditEvent event = mapper.toEvent(ticketArchive().build(), AuditActor.system(), browser, "tenant-1", null, null,
-                OCCURRED_AT);
+        AuditEvent event = mapper.toEvent(ticketArchive().build(), AuditActor.system(), contextOf(browser));
 
         assertThat(event.getUserAgent()).isEqualTo("Mozilla/5.0 " + "x".repeat(1012));
     }
 
+    @Test
+    void toEvent_actorWithApprover_storesTheApproversIdAndName() {
+        // setup
+        AuditActor approver = AuditActor.user("user-2").withName("Ola Nowak");
+        AuditActor mingo = AuditActor.mingo("user-1").withApprover(approver);
+
+        // execution
+        AuditEvent event = mapper.toEvent(ticketArchive().build(), mingo, contextOf(NO_REQUEST));
+
+        // verifications
+        assertThat(event)
+                .returns("user-2", AuditEvent::getApproverId)
+                .returns("Ola Nowak", AuditEvent::getApproverName);
+    }
+
     private AuditEvent eventOf(AuditEntry entry) {
-        return mapper.toEvent(entry, AuditActor.system(), NO_REQUEST, "tenant-1", null, null, OCCURRED_AT);
+        return mapper.toEvent(entry, AuditActor.system(), contextOf(NO_REQUEST));
+    }
+
+    private static AuditEventMappingContext contextOf(AuditRequestInfo requestInfo) {
+        return AuditEventMappingContext.builder()
+                .requestInfo(requestInfo)
+                .tenantId("tenant-1")
+                .occurredAt(OCCURRED_AT)
+                .build();
     }
 
     private static AuditEntry.AuditEntryBuilder ticketArchive() {

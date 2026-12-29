@@ -56,7 +56,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.security.SsoRegistrationConstants.ONBOARDING_TENANT_ID;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_NOT_FOUND;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
@@ -87,6 +86,7 @@ import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
 import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static com.openframe.data.model.audit.AuditConstants.SESSION_ATTRIBUTE;
+import static com.openframe.data.model.audit.AuditConstants.UNEXPECTED_FAILURE_REASON;
 
 @Slf4j
 @Component

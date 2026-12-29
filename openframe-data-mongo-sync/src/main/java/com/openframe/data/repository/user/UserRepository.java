@@ -58,8 +58,8 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
     List<RoleHolderCount> countHoldersByRole(String tenantId, Collection<String> roleIds, String status);
 
     /**
-     * The person with this id in this tenant. Use it for any id a caller sends: {@code findById} is not
-     * tenant-filtered, even under the tenant-aware template.
+     * The person with this id in this tenant. Use it for any id a caller sends: {@code findById} looks in the
+     * service's own tenant only under the tenant-aware template, and in every tenant without it.
      */
     Optional<User> findByTenantIdAndId(String tenantId, String id);
 }

@@ -1,4 +1,4 @@
-package com.openframe.audit;
+package com.openframe.data.model.audit;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.openframe.data.document.audit.AuditActorType;

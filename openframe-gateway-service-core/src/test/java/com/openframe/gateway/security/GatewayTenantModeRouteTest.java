@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -134,12 +135,13 @@ class GatewayTenantModeRouteTest {
         JwtReactiveAuthenticationManager manager = new JwtReactiveAuthenticationManager(GatewayTenantModeRouteTest::decode);
         manager.setJwtAuthenticationConverter(
                 GatewaySecurityConfig.jwtConverter(modes, LEGACY, beans.getBeanProvider(ReactiveTokenAccess.class)));
-        ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = exchange -> Mono.just(manager);
+        ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = _ -> Mono.just(manager);
         CookieService cookieService = new CookieService();
         ReflectionTestUtils.setField(cookieService, "cookieSameSite", "Lax");
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class), gatewayAudit()),
+                new AuditedAccessDeniedHandler(gatewayAudit()),
                 new MeshCentralSessionAccess(modes, STORE), new StaffRouteAccess(modes, true)));
     }
 

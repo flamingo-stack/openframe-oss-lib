@@ -1,17 +1,19 @@
 package com.openframe.gateway.service;
 
+import com.openframe.audit.reactive.AuditCaller;
+import com.openframe.audit.reactive.ReactiveAuditEventWriter;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.model.audit.AuditActor;
+import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
-import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
-import com.openframe.data.reactive.service.AuditCaller;
-import com.openframe.data.reactive.service.ReactiveAuditEventWriter;
 import com.openframe.data.service.AuditTenantResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -24,14 +26,19 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import reactor.core.publisher.Mono;
+import reactor.test.publisher.PublisherProbe;
+import reactor.util.context.Context;
 
 import java.util.List;
 
-import static com.openframe.data.document.audit.AuditActorType.API_KEY;
+import static com.openframe.data.document.audit.AuditAction.AUTH_TOKEN_FAIL;
 import static com.openframe.data.document.audit.AuditActorType.DEVICE;
+import static com.openframe.data.document.audit.AuditActorType.END_USER;
 import static com.openframe.data.document.audit.AuditActorType.SYSTEM;
 import static com.openframe.data.document.audit.AuditActorType.USER;
+import static com.openframe.data.document.audit.AuditOutcome.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,26 +55,26 @@ class ReactiveAuditRecorderTest {
     private static final AuditActor SYSTEM_ACTOR = new AuditActor(SYSTEM, null, null, null, List.of(), null, null, null);
     private static final AuditActor USER_ACTOR =
             new AuditActor(USER, USER_ID, null, EMAIL, List.of("ADMIN"), ACTOR_TENANT_ID, null, null);
-    private static final AuditActor KEY_WITHOUT_RECORD =
-            new AuditActor(API_KEY, KEY_ID, null, null, List.of(), null, USER_ID, null);
+    private static final ApiKey KEY = ApiKey.builder().keyId(KEY_ID).name("Billing sync").userId(USER_ID).build();
     private static final AuditRequestInfo REQUEST_SOURCE = new AuditRequestInfo(CLIENT_IP, "Chrome", "request-1", null);
 
-    @Mock private ReactiveApiKeyRepository apiKeyRepository;
     @Mock private AuditTenantResolver tenantResolver;
     @Mock private ReactiveAuditEventWriter writer;
+
+    @Captor private ArgumentCaptor<Mono<AuditCaller>> caller;
 
     private ReactiveAuditRecorder recorder;
 
     @BeforeEach
     void setUp() {
-        recorder = new ReactiveAuditRecorder(apiKeyRepository, tenantResolver, writer, true);
+        recorder = new ReactiveAuditRecorder(tenantResolver, writer, true);
     }
 
     @Test
     void callerOf_userToken_findsTheUserAndTheirSignIn() {
         when(tenantResolver.superTenantId()).thenReturn(SUPER_TENANT_ID);
 
-        AuditCaller caller = callerOf(request(), userToken(ACTOR_TENANT_ID));
+        AuditCaller caller = callerOf(request(), userToken());
 
         assertThat(caller)
                 .extracting(AuditCaller::actor, AuditCaller::requestInfo)
@@ -75,10 +82,13 @@ class ReactiveAuditRecorderTest {
     }
 
     @Test
-    void callerOf_tokenAndApiKeyHeaders_takesTheToken() {
+    void callerOf_tokenAndCheckedApiKey_takesTheToken() {
         when(tenantResolver.superTenantId()).thenReturn(SUPER_TENANT_ID);
 
-        AuditCaller caller = callerOf(apiKeyRequest(), userToken(ACTOR_TENANT_ID));
+        AuditCaller caller = recorder.callerOf(request())
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new JwtAuthenticationToken(userToken())))
+                .contextWrite(Context.of(ApiKey.class, KEY))
+                .block();
 
         assertThat(caller.actor()).isEqualTo(USER_ACTOR);
     }
@@ -99,24 +109,30 @@ class ReactiveAuditRecorderTest {
     }
 
     @Test
-    void callerOf_apiKeyHeaders_findsTheKeyActingForItsOwner() {
-        ApiKey key = ApiKey.builder().keyId(KEY_ID).name("Billing sync").roles(List.of("ADMIN"))
-                .tenantId(ACTOR_TENANT_ID).build();
-        when(apiKeyRepository.findById(KEY_ID)).thenReturn(Mono.just(key));
+    void callerOf_agentTokenOnTheChat_findsTheEndUserAtTheDevice() {
+        // setup
+        ServerHttpRequest request = MockServerHttpRequest.post("/chat/graphql").build();
 
-        AuditCaller caller = recorder.callerOf(apiKeyRequest()).block();
+        // execution
+        AuditCaller caller = callerOf(request, agentToken());
 
-        assertThat(caller.actor()).isEqualTo(
-                new AuditActor(API_KEY, KEY_ID, "Billing sync", null, List.of("ADMIN"), ACTOR_TENANT_ID, USER_ID, null));
+        // verifications
+        AuditActor endUser =
+                new AuditActor(END_USER, MACHINE_ID, null, null, List.of("AGENT"), ACTOR_TENANT_ID, null, null);
+        assertThat(caller.actor()).isEqualTo(endUser);
     }
 
     @Test
-    void callerOf_apiKeyRecordGone_findsTheKeyWithoutItsRecord() {
-        when(apiKeyRepository.findById(KEY_ID)).thenReturn(Mono.empty());
+    void callerOf_checkedApiKey_findsTheKey() {
+        // execution
+        AuditCaller caller = recorder.callerOf(request())
+                .contextWrite(Context.of(ApiKey.class, KEY))
+                .block();
 
-        AuditCaller caller = recorder.callerOf(apiKeyRequest()).block();
-
-        assertThat(caller.actor()).isEqualTo(KEY_WITHOUT_RECORD);
+        // verifications
+        assertThat(caller)
+                .extracting(AuditCaller::actor, AuditCaller::requestInfo)
+                .containsExactly(AuditActor.fromApiKey(KEY), REQUEST_SOURCE);
     }
 
     @Test
@@ -128,7 +144,7 @@ class ReactiveAuditRecorderTest {
 
     @Test
     void callerOf_tenantRoutingOff_servesTheGatewaysOwnTenantWhateverTheHeaderSays() {
-        ReactiveAuditRecorder edge = new ReactiveAuditRecorder(apiKeyRepository, tenantResolver, writer, false);
+        ReactiveAuditRecorder edge = new ReactiveAuditRecorder(tenantResolver, writer, false);
         when(tenantResolver.servedTenantId()).thenReturn("served-tenant");
 
         AuditCaller caller = edge.callerOf(request()).block();
@@ -155,6 +171,24 @@ class ReactiveAuditRecorderTest {
         assertThat(caller.actor()).isEqualTo(SYSTEM_ACTOR);
     }
 
+    @Test
+    void recordOnce_tokenRefusedBeforeSignIn_isRecordedForTheTokensUser() {
+        // setup
+        ServerHttpRequest request = request();
+        AuditEntry entry = AuditEntry.builder().action(AUTH_TOKEN_FAIL).outcome(REFUSED).build();
+        PublisherProbe<Void> recorded = PublisherProbe.empty();
+        when(tenantResolver.superTenantId()).thenReturn(SUPER_TENANT_ID);
+        when(writer.writeOnce(eq(entry), caller.capture(), eq("The user is not active"))).thenReturn(recorded.mono());
+
+        // execution
+        recorder.recordOnce(entry, request, userToken(), "The user is not active").block();
+
+        // verifications
+        assertThat(recorded.wasSubscribed()).isTrue();
+        AuditCaller expected = new AuditCaller(USER_ACTOR, REQUEST_SOURCE.withSessionId("session-1"), ROUTED_TENANT_ID);
+        assertThat(caller.getValue().block()).isEqualTo(expected);
+    }
+
     private AuditCaller callerOf(ServerHttpRequest request, Jwt token) {
         return recorder.callerOf(request)
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new JwtAuthenticationToken(token)))
@@ -175,21 +209,13 @@ class ReactiveAuditRecorderTest {
                 .build();
     }
 
-    private static ServerHttpRequest apiKeyRequest() {
-        return MockServerHttpRequest.get("/external-api/tickets")
-                .header("X-API-Key-Id", KEY_ID)
-                .header("X-User-Id", USER_ID)
-                .header("X-Tenant-Id", ROUTED_TENANT_ID)
-                .build();
-    }
-
-    private static Jwt userToken(String tenantId) {
+    private static Jwt userToken() {
         return Jwt.withTokenValue("token")
                 .header("alg", "none")
                 .subject(EMAIL)
                 .claim("userId", USER_ID)
                 .claim("roles", List.of("ADMIN"))
-                .claim("tenant_id", tenantId)
+                .claim("tenant_id", ACTOR_TENANT_ID)
                 .claim("sid", "session-1")
                 .build();
     }

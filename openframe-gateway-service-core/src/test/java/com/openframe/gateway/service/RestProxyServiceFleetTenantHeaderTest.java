@@ -1,6 +1,7 @@
 package com.openframe.gateway.service;
 
 import com.openframe.data.reactive.repository.tool.ReactiveIntegratedToolRepository;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.prop.FleetMultiTenancyProperties;
 import com.openframe.gateway.upstream.ToolUpstreamResolverRegistry;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,8 @@ class RestProxyServiceFleetTenantHeaderTest {
                 mock(ReactiveIntegratedToolRepository.class),
                 mock(ToolUpstreamResolverRegistry.class),
                 mock(ToolApiKeyHeadersResolver.class),
-                new FleetEndpointAllowlist(props));
+                new FleetEndpointAllowlist(props),
+                mock(GatewayAudit.class));
     }
 
     private ServerHttpRequest request(String tenantId) {

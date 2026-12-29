@@ -130,16 +130,11 @@ class AuditRecorderTest {
     void context_apiKeyHeader_isTheKeyActingForItsOwner() {
         MockHttpServletRequest request = currentRequest();
         request.addHeader(X_API_KEY_ID, "key-1");
-        request.addHeader(X_USER_ID, USER_ID);
-        when(apiKeyRepository.findById("key-1")).thenReturn(Optional.of(ApiKey.builder()
-                .keyId("key-1")
-                .name("Billing sync")
-                .roles(List.of("ADMIN"))
-                .tenantId("tenant-3")
-                .build()));
+        request.addHeader(X_USER_ID, "user-of-the-header");
+        ApiKey key = ApiKey.builder().keyId("key-1").name("Billing sync").tenantId("tenant-3").userId(USER_ID).build();
+        when(apiKeyRepository.findById("key-1")).thenReturn(Optional.of(key));
 
-        assertThat(recorder.context().actor())
-                .isEqualTo(AuditActor.fromApiKey("key-1", "Billing sync", List.of("ADMIN"), "tenant-3", USER_ID));
+        assertThat(recorder.context().actor()).isEqualTo(AuditActor.fromApiKey(key));
     }
 
     @Test
@@ -149,7 +144,7 @@ class AuditRecorderTest {
         request.addHeader(X_USER_ID, USER_ID);
         when(apiKeyRepository.findById("key-9")).thenReturn(Optional.empty());
 
-        assertThat(recorder.context().actor()).isEqualTo(AuditActor.fromApiKey("key-9", null, null, null, USER_ID));
+        assertThat(recorder.context().actor()).isEqualTo(AuditActor.unknownApiKey("key-9", USER_ID));
     }
 
     @Test

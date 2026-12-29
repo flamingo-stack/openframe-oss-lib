@@ -209,6 +209,7 @@ public class GatewaySecurityConfig {
             ReactiveAuthenticationManagerResolver<ServerWebExchange> issuerResolver,
             AddAuthorizationHeaderFilter addAuthorizationHeaderFilter,
             WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
+            AuditedAccessDeniedHandler auditedAccessDeniedHandler,
             MeshCentralSessionAccess meshCentralSessionAccess,
             StaffRouteAccess staffRouteAccess
     ) {
@@ -221,6 +222,7 @@ public class GatewaySecurityConfig {
                         .authenticationManagerResolver(issuerResolver)
                         // default entry point rejects silently; this one logs/counts WS upgrade rejects
                         .authenticationEntryPoint(wsAwareAuthenticationEntryPoint)
+                        .accessDeniedHandler(auditedAccessDeniedHandler)
                 )
                 .addFilterBefore(addAuthorizationHeaderFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(exchanges -> exchanges

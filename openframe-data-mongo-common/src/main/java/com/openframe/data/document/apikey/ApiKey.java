@@ -34,10 +34,7 @@ public class ApiKey implements TenantScoped {
     @Deprecated(since = "RBAC")
     private List<String> scopes;
 
-    /**
-     * Never used for access; replaced by {@link #access}. Kept because the gateway's audit still reads it, and
-     * so keys written before stay readable.
-     */
+    /** Never used for access; replaced by {@link #access}. Kept so keys written before stay readable. */
     @Deprecated(since = "RBAC")
     private List<String> roles;
 

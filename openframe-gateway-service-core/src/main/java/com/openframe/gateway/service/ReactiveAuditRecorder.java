@@ -1,11 +1,11 @@
 package com.openframe.gateway.service;
 
+import com.openframe.audit.reactive.AuditCaller;
+import com.openframe.audit.reactive.ReactiveAuditEventWriter;
+import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
-import com.openframe.data.reactive.repository.apikey.ReactiveApiKeyRepository;
-import com.openframe.data.reactive.service.AuditCaller;
-import com.openframe.data.reactive.service.ReactiveAuditEventWriter;
 import com.openframe.data.service.AuditTenantResolver;
 import com.openframe.gateway.tenant.TenantRoutingHeaders;
 import com.openframe.security.authentication.ActorType;
@@ -20,59 +20,65 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Mono;
+import reactor.util.context.ContextView;
 
-import java.time.Duration;
 import java.util.List;
 
-import static com.openframe.core.constants.HttpHeaders.X_API_KEY_ID;
-import static com.openframe.core.constants.HttpHeaders.X_USER_ID;
-import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static com.openframe.data.model.audit.AuditConstants.SESSION_CLAIM;
+import static com.openframe.gateway.security.PathConstants.CHAT_PREFIX;
 
 @Service
 @RequiredArgsConstructor
 public class ReactiveAuditRecorder {
 
-    private final ReactiveApiKeyRepository apiKeyRepository;
     private final AuditTenantResolver tenantResolver;
     private final ReactiveAuditEventWriter writer;
     @Value("${openframe.gateway.tenant-routing.enabled:false}")
     private final boolean tenantRoutingEnabled;
 
+    public boolean isEnabled() {
+        return writer.isEnabled();
+    }
+
+    /** Stores one audit event with the actor, IP address, session and tenant of the request */
+    public Mono<Void> record(AuditEntry entry, ServerHttpRequest request) {
+        return writer.write(Mono.just(List.of(entry)), callerOf(request));
+    }
+
+    /** The same for several events that still have to be read, for example the devices of a Fleet call */
+    public Mono<Void> recordAll(Mono<List<AuditEntry>> entries, ServerHttpRequest request) {
+        return writer.write(entries, callerOf(request));
+    }
+
+    /** Stores the audit event only if this actor had none with the same action, outcome and key in the last hour */
+    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, String key) {
+        return writer.writeOnce(entry, callerOf(request), key);
+    }
+
+    /** The same for a refused JWT: Spring Security does not keep it, so it is passed in as a parameter */
+    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, Jwt jwt, String key) {
+        return writer.writeOnce(entry, Mono.fromSupplier(() -> callerFromToken(jwt, request)), key);
+    }
+
+    /** The same with a given actor, for example an API key over its rate limit */
+    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, AuditActor actor, String key) {
+        return writer.writeOnce(entry, Mono.fromSupplier(() -> newCaller(actor, null, request)), key);
+    }
+
+    /** Like {@code recordOnce}, but the first event in the hour reads and stores these entries, not the given one */
+    public Mono<Void> recordAllOnce(AuditEntry entry, ServerHttpRequest request, String key,
+                                    Mono<List<AuditEntry>> entriesToStore) {
+        return writer.writeAllOnce(entry, callerOf(request), key, entriesToStore);
+    }
+
+    /** The caller of a request: the actor plus the IP address, session and tenant */
     Mono<AuditCaller> callerOf(ServerHttpRequest request) {
         return currentJwt()
-                .map(jwt -> caller(actorOf(jwt), jwt.getClaimAsString(SESSION_CLAIM), request))
-                .switchIfEmpty(Mono.defer(() -> actorOfApiKey(request)
-                        .defaultIfEmpty(AuditActor.system())
-                        .map(actor -> caller(actor, null, request))));
+                .map(jwt -> callerFromToken(jwt, request))
+                .switchIfEmpty(callerWithoutToken(request));
     }
 
-    private AuditCaller caller(AuditActor actor, String sessionId, ServerHttpRequest request) {
-        String routedTenantId = tenantRoutingEnabled ? TenantRoutingHeaders.tenantId(request) : null;
-        String servedTenantId = StringUtils.hasText(routedTenantId) ? routedTenantId : tenantResolver.servedTenantId();
-        return new AuditCaller(actor, AuditRequestInfo.fromHeaders(request.getHeaders()::getFirst, sessionId),
-                servedTenantId);
-    }
-
-    private AuditActor actorOf(Jwt jwt) {
-        AuthPrincipal principal = AuthPrincipal.fromJwt(jwt);
-        return principal.getActorType() == ActorType.AGENT
-                ? AuditActor.fromAgent(principal.getMachineId(), principal.getRoles(), principal.getTenantId())
-                : AuditActor.fromUser(principal.getId(), principal.getEmail(), principal.getRoles(),
-                        principal.getTenantId(), tenantResolver.superTenantId());
-    }
-
-    private Mono<AuditActor> actorOfApiKey(ServerHttpRequest request) {
-        String keyId = request.getHeaders().getFirst(X_API_KEY_ID);
-        if (!StringUtils.hasText(keyId)) {
-            return Mono.empty();
-        }
-        String ownerId = request.getHeaders().getFirst(X_USER_ID);
-        return ReactiveAuditEventWriter.tryFind("API key", apiKeyRepository.findById(keyId))
-                .map(key -> AuditActor.fromApiKey(keyId, key.getName(), key.getRoles(), key.getTenantId(), ownerId))
-                .defaultIfEmpty(AuditActor.fromApiKey(keyId, null, null, null, ownerId));
-    }
-
+    /** The JWT of the signed-in user or device. Empty when the request has no JWT */
     private static Mono<Jwt> currentJwt() {
         return ReactiveSecurityContextHolder.getContext()
                 .mapNotNull(SecurityContext::getAuthentication)
@@ -80,23 +86,45 @@ public class ReactiveAuditRecorder {
                 .map(JwtAuthenticationToken::getToken);
     }
 
-    public Mono<Void> record(AuditEntry entry, ServerHttpRequest request) {
-        return writer.writeAll(List.of(entry), callerOf(request));
+    /** Caller = (actor + session) from the JWT + IP address + tenant id */
+    private AuditCaller callerFromToken(Jwt jwt, ServerHttpRequest request) {
+        return newCaller(actorOf(jwt, request), jwt.getClaimAsString(SESSION_CLAIM), request);
     }
 
-    public Mono<Void> record(AuditEntry entry, ServerHttpRequest request, AuditActor actor) {
-        return writer.writeAll(List.of(entry), Mono.fromSupplier(() -> caller(actor, null, request)));
+    /** Caller = actor + session + IP address + tenant id */
+    private AuditCaller newCaller(AuditActor actor, String sessionId, ServerHttpRequest request) {
+        AuditRequestInfo requestInfo = AuditRequestInfo.fromHeaders(request.getHeaders()::getFirst, sessionId);
+        return new AuditCaller(actor, requestInfo, servedTenantId(request));
     }
 
-    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, String key) {
-        return recordOnce(entry, request, key, ONCE_WINDOW);
+    /** The tenant id from the {@code X-Tenant-Id} header, or the gateway's own if there is none or routing is off */
+    public String servedTenantId(ServerHttpRequest request) {
+        String routedTenantId = tenantRoutingEnabled ? TenantRoutingHeaders.tenantId(request) : null;
+        return StringUtils.hasText(routedTenantId) ? routedTenantId : tenantResolver.servedTenantId();
     }
 
-    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, String key, Duration window) {
-        return writer.writeOnce(entry, callerOf(request), key, window);
+    /** The user or device of the JWT. For a device calling {@code /chat} it is the end user at that device */
+    private AuditActor actorOf(Jwt jwt, ServerHttpRequest request) {
+        AuthPrincipal principal = AuthPrincipal.fromJwt(jwt);
+        if (principal.getActorType() != ActorType.AGENT) {
+            return AuditActor.fromUser(principal.getId(), principal.getEmail(), principal.getRoles(),
+                    principal.getTenantId(), tenantResolver.superTenantId());
+        }
+        boolean chat = request.getPath().value().startsWith(CHAT_PREFIX + "/");
+        return chat
+                ? AuditActor.endUser(principal.getMachineId(), principal.getRoles(), principal.getTenantId())
+                : AuditActor.fromAgent(principal.getMachineId(), principal.getRoles(), principal.getTenantId());
     }
 
-    public Mono<Void> recordOnce(AuditEntry entry, ServerHttpRequest request, AuditActor actor, String key) {
-        return writer.writeOnce(entry, Mono.fromSupplier(() -> caller(actor, null, request)), key, ONCE_WINDOW);
+    /** Caller = actor (the API key, or the System without a key) + IP address + tenant id */
+    private Mono<AuditCaller> callerWithoutToken(ServerHttpRequest request) {
+        return Mono.deferContextual(context -> Mono.just(newCaller(apiKeyOrSystem(context), null, request)));
+    }
+
+    /** The API key that {@code ApiKeyAuthenticationFilter} checked, or the System if the request has no key */
+    private static AuditActor apiKeyOrSystem(ContextView context) {
+        return context.<ApiKey>getOrEmpty(ApiKey.class)
+                .map(AuditActor::fromApiKey)
+                .orElseGet(AuditActor::system);
     }
 }
