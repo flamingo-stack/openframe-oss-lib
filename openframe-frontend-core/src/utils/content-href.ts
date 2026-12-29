@@ -9,6 +9,8 @@
  * Pure and server-safe (no React, no browser APIs).
  */
 
+import { safeHref } from '../components/chat/utils/compact-card-classes';
+
 /** Input to a host's own content-href rule. ONE object covers both callers: page views pass `type` + `identifier` (the
  *  slug), chat rows `type` + `identifier` (the primary-key id), and both the record's address as `externalUrl`. */
 export interface ComposeContentUrlInput {
@@ -64,12 +66,13 @@ export function resolveContentHref(
     url: string | null | undefined;
   },
 ): ComposedContentUrl {
+  const url = safeHref(args.url);
   return composeContentUrl
     ? composeContentUrl({
         type: args.type,
         identifier: args.slug,
         platforms: args.platforms,
-        ...(args.url ? { externalUrl: args.url } : {}),
+        ...(url ? { externalUrl: url } : {}),
       })
-    : { href: args.url ?? '', targetPlatform: null };
+    : { href: url ?? '', targetPlatform: null };
 }

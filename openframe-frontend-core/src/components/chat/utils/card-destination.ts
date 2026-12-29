@@ -13,7 +13,7 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { platformOfUrl } from '../../../platform-domains';
 import type { ChatRef } from '../chat-ref.types';
-import { linkAddress, navLinkTarget } from './nav-anchor-props';
+import { docPathFor, linkAddress, navLinkTarget } from './nav-anchor-props';
 import { isRelativeHref } from './new-tab-rel';
 import {
   resolveSourceRowCTA,
@@ -126,12 +126,10 @@ export function resolveRecordDestination(row: SourceRowInput, runtime: ChatRunti
   const decided = navLinkTarget(runtime, destination.url, destination.targetPlatform, {
     hostRoute: destination.hostRoute,
   });
-  const url = linkAddress(decided, destination.url);
   return {
     ...destination,
-    url,
-    // A page of the host's own in the address's place: `path` named the other one's document.
-    path: url === destination.url ? destination.path : null,
+    url: linkAddress(decided, destination.url),
+    path: docPathFor(decided, destination.url, destination.path),
     hostRoute: decided.hostRoute,
     isNewTab: decided.isNewTab,
     cta,

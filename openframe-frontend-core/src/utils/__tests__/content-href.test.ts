@@ -16,6 +16,13 @@ describe('resolveContentHref', () => {
     expect(resolveContentHref(undefined, { ...row, url: null })).toEqual({ href: '', targetPlatform: null });
   });
 
+  it.each(['javascript:alert(1)', 'data:text/html,x', '//evil.test/x'])('is none for %s, which is no page', url => {
+    expect(resolveContentHref(undefined, { ...row, url }).href).toBe('');
+    const compose = vi.fn<ComposeContentUrl>(() => ({ href: '/releases/v1-2-0', targetPlatform: null }));
+    resolveContentHref(compose, { ...row, url });
+    expect(compose.mock.lastCall?.[0]).not.toHaveProperty('externalUrl');
+  });
+
   it("is the host's own rule's answer when it has one", () => {
     const compose = vi.fn<ComposeContentUrl>(() => ({ href: '/releases/v1-2-0', targetPlatform: 'flamingo' }));
     const platforms = [{ name: 'flamingo' }];

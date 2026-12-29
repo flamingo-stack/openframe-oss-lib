@@ -2,12 +2,14 @@
  * A link to a page the host has too (`navigation.ownPage`) opens the host's own, whoever wrote the address: an answer, a
  * document, a cited record, a button. One that names a platform or a tab means that site and is never redirected.
  */
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { type OwnRoutes, ownRouteOf } from '../../../../utils/own-routes';
 import { OGLinkPreview } from '../../../embeds/og-link-preview';
+import { ListSearchBar } from '../../../shared/list-search/list-search-bar';
+import { useRecordSearch } from '../../../shared/record-search/use-record-search';
 import { MarkdownEngine } from '../../../ui/markdown';
 import { CaseStudyCard } from '../../entity-cards/case-study-card';
 import { RecordChip } from '../../entity-cards/record-chip';
@@ -115,6 +117,36 @@ describe.each(['host', 'embed'] as const)('a click in %s mode', mode => {
     expect(openExternal).toHaveBeenLastCalledWith(ON_THIS_SITE);
     result.current({ href: PRICING, modifierEvent: { button: 0, metaKey: true } });
     expect(openExternal).toHaveBeenLastCalledWith(PRICING);
+  });
+
+  it('a search result opens the same page on a plain click and on one that asks for a new tab', () => {
+    const { result } = renderHook(() => useRecordSearch({ source: 'openframe', baseRoute: '' }), {
+      wrapper: inRuntime(runtime()),
+    });
+    const row = { id: 'p', title: 'Payment Terms', metadata: { url: TERMS, sourceId: 'record://site_page/p' } };
+    act(() => result.current.handleResultSelect(row));
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ href: OWN }));
+    act(() => result.current.handleResultSelect(row, { metaKey: true }));
+    expect(openExternal).toHaveBeenLastCalledWith(ON_THIS_SITE);
+  });
+
+  it("a list's suggestion does too", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({}))),
+    );
+    const suggest = {
+      urlOf: () => '/api/items',
+      itemsOf: () => [{ sourceId: 'record://site_page/p', title: 'Payment Terms', href: TERMS }],
+      emptyText: 'None',
+    };
+    render(<ListSearchBar placeholder="Search" search="" onSearch={vi.fn()} suggest={suggest} />, {
+      wrapper: inRuntime(runtime()),
+    });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'pay' } });
+    fireEvent.click(await screen.findByRole('option'), { metaKey: true });
+    expect(openExternal).toHaveBeenLastCalledWith(ON_THIS_SITE);
+    vi.unstubAllGlobals();
   });
 
   it.each([TERMS, OWN])("a chip's new-tab control opens the host's own page of %s on this site", href => {

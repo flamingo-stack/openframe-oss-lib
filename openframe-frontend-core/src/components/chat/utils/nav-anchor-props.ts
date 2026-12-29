@@ -149,3 +149,8 @@ export function buildAnchorProps(
 ): { href: string; target?: '_blank'; rel?: NewTabRel } | undefined {
   return href ? { href, ...newTabAnchorAttrs(isNewTab, href, targetPlatform) } : undefined;
 }
+
+/** The document `path` a decision carries: it names the address asked with, so a page of the host's own in its place has none. */
+export function docPathFor(decided: NavLinkTarget, asked: string, path: string | null | undefined): string | null {
+  return linkAddress(decided, asked) === asked ? (path ?? null) : null;
+}

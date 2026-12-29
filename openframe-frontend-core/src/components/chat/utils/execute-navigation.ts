@@ -31,6 +31,7 @@ import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { resolveExternalNavigation, stripSameOriginToPath } from './chat-nav-resolution';
 import {
+  docPathFor,
   isSameOriginAbsoluteHref,
   linkAddress,
   type NavOpenIn,
@@ -156,8 +157,7 @@ function runNavigation(
   if (target.includes('#') && navigateSamePageHash(target, { headerOffset: STICKY_HEADER_OFFSET_PX })) {
     return;
   }
-  // A page of the host's own in the address's place: `path` named the other one's document.
-  const docPath = href === address ? path : null;
+  const docPath = docPathFor(decided, address, path);
   if (!runtime?.navigation.navigate?.({ href, path: docPath, targetPlatform })) window.location.assign(target);
 }
 

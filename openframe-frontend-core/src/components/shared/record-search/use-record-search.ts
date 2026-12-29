@@ -40,7 +40,7 @@ import { useDebounce } from '../../../hooks/ui/use-debounce';
 import { contentFetch } from '../../../utils/embed-content-fetch';
 import { ASK_AI_OPEN_WITH_REF_EVENT } from '../../chat/utils/ask-ai-events';
 import { isModifierClick } from '../../chat/utils/chat-nav-resolution';
-import { executeNavigationImperative, executeNewTabNavigation } from '../../chat/utils/execute-navigation';
+import { executeNavigationImperative } from '../../chat/utils/execute-navigation';
 import type { SearchResult } from '../../ui/search-input';
 import { mapRecordSearchResults } from './map-record-search-results';
 import { resolveSearchResultAction } from './resolve-search-result-action';
@@ -232,10 +232,16 @@ export function useRecordSearch(config: UseRecordSearchConfig) {
         case 'navigate-same-tab':
         case 'navigate-new-tab': {
           // A modifier / non-primary click asks for a new tab, whatever the decision: the row is a `<div>`, not an
-          // anchor, so the browser will not do it natively. Opened the one way a new tab is opened.
+          // anchor, so the browser will not do it natively.
           if (wantsNewTab) {
             setKeepOpen(true);
-            executeNewTabNavigation({ runtime, href: action.href, targetPlatform: action.targetPlatform });
+            executeNavigationImperative({
+              runtime,
+              href: action.href,
+              targetPlatform: action.targetPlatform,
+              hostRoute: action.hostRoute,
+              clickedForNewTab: true,
+            });
             return;
           }
           // A new-tab result keeps the dropdown open, so the user can pick another without searching again.
