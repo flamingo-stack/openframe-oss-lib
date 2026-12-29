@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -189,6 +190,7 @@ class LokiLogEventHandlerTest {
     @Test
     void handle_lokiRefusesAnEventItDoesNotHold_triesOnceLogsTheDetailsAsLostAndDoesNotFail(CapturedOutput output) {
         doThrow(refusedAsTooOld()).when(repository).save(EVENT);
+        doThrow(refusedAsTooOld()).when(repository).saveInHourStream(EVENT);
         whenLookedUp().thenReturn(Optional.empty());
 
         assertThatCode(handlingValidCreate()).doesNotThrowAnyException();
@@ -200,12 +202,37 @@ class LokiLogEventHandlerTest {
     }
 
     @Test
+    void handle_lokiRefusesAnEventItDoesNotHold_savesItInItsHourStreamAndDoesNotReportTheDetailsAsLost(
+            CapturedOutput output) {
+        doThrow(refusedAsTooOld()).when(repository).save(EVENT);
+        whenLookedUp().thenReturn(Optional.empty());
+
+        handler().handle(valid(message("c")), enriched());
+
+        verify(repository).saveInHourStream(EVENT);
+        assertThat(output.getOut()).doesNotContain("its details are lost");
+    }
+
+    @Test
+    void handle_hourStreamFailsOnceThenAnswers_savesOnTheSecondTry() throws InterruptedException {
+        doThrow(refusedAsTooOld()).when(repository).save(EVENT);
+        doThrow(lokiDown()).doNothing().when(repository).saveInHourStream(EVENT);
+        whenLookedUp().thenReturn(Optional.empty());
+
+        handler().handle(valid(message("c")), enriched());
+
+        verify(repository, times(2)).saveInHourStream(EVENT);
+        verify(sleeper()).sleep(1_000);
+    }
+
+    @Test
     void handle_lokiRefusesAnEventItAlreadyHolds_doesNotReportTheDetailsAsLost(CapturedOutput output) {
         doThrow(refusedAsTooOld()).when(repository).save(EVENT);
         whenLookedUp().thenReturn(Optional.of(EVENT));
 
         assertThatCode(handlingValidCreate()).doesNotThrowAnyException();
 
+        verify(repository, never()).saveInHourStream(EVENT);
         assertThat(output.getOut())
                 .contains("Loki refused a tool event it already holds: tenantId=tenant-a, toolType=RMM, "
                         + "toolEventId=evt-1, eventTimestamp=1790848800123, reason=Loki push failed with HTTP 400: timestamp too old")
@@ -254,6 +281,8 @@ class LokiLogEventHandlerTest {
         doThrow(lokiDown())
                 .doThrow(new LokiPushRejectedException("Loki push failed with HTTP 400: entry too far behind", null))
                 .when(repository).save(EVENT);
+        doThrow(new LokiPushRejectedException("Loki push failed with HTTP 400: entry too far behind", null))
+                .when(repository).saveInHourStream(EVENT);
         whenLookedUp().thenReturn(Optional.empty());
 
         assertThatCode(handlingValidCreate()).doesNotThrowAnyException();

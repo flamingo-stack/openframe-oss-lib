@@ -13,7 +13,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,10 +36,28 @@ public class LokiLogEventRepository {
     private final LokiClient lokiClient;
 
     public void save(LokiLogEvent event) {
-        Map<String, String> labels = Map.of(
+        push(event, labels(event));
+    }
+
+    /**
+     * Saves the event into a stream of its own hour, for an event too far behind the newest one of its usual stream:
+     * Loki measures that distance per stream. {@link #find} reads both streams.
+     */
+    public void saveInHourStream(LokiLogEvent event) {
+        Instant hour = Instant.ofEpochMilli(event.getEventTimestamp()).truncatedTo(ChronoUnit.HOURS);
+        Map<String, String> labels = new HashMap<>(labels(event));
+        labels.put("event_hour", hour.toString());
+        push(event, labels);
+    }
+
+    private static Map<String, String> labels(LokiLogEvent event) {
+        return Map.of(
                 "job", JOB,
                 "tenant_id", event.getTenantId(),
                 "tool_type", event.getToolType());
+    }
+
+    private void push(LokiLogEvent event, Map<String, String> labels) {
         long eventNanos = event.getEventTimestamp() * NANOS_PER_MILLI;
         List<String> parts = parts(toLine(event));
         for (int part = 0; part < parts.size(); part++) {

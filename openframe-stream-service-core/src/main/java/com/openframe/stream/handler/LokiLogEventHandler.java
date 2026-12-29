@@ -91,6 +91,17 @@ public class LokiLogEventHandler extends DebeziumMessageHandler<LokiLogEvent, De
                         event.getTenantId(), event.getToolType(), event.getToolEventId(), event.getEventTimestamp(), e.getMessage());
                 return;
             }
+            saveInHourStream(event);
+        }
+    }
+
+    private void saveInHourStream(LokiLogEvent event) {
+        try {
+            retry.execute(_ -> {
+                repository.saveInHourStream(event);
+                return null;
+            });
+        } catch (LokiPushRejectedException e) {
             log.error("Loki refused the tool event, its details are lost: tenantId={}, toolType={}, toolEventId={}, "
                             + "eventTimestamp={}, reason={}",
                     event.getTenantId(), event.getToolType(), event.getToolEventId(), event.getEventTimestamp(), e.getMessage());

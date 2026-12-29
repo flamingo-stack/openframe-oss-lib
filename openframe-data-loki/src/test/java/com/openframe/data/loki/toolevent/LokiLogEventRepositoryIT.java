@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -37,15 +38,17 @@ class LokiLogEventRepositoryIT {
     private static final LokiLogEvent SAVED_FOR_EXACT_LOOKUPS =
             event("tenant-exact", "evt-1", MOMENT, "{\"ip\":\"10.0.0.1\"}");
 
+    private static RestClient restClient;
     private static LokiClient lokiClient;
     private static LokiLogEventRepository repository;
 
     @BeforeAll
     static void startLokiAndSaveTheEventForExactLookups() {
         LOKI.start();
-        lokiClient = new LokiClient(RestClient.builder()
+        restClient = RestClient.builder()
                 .baseUrl("http://" + LOKI.getHost() + ":" + LOKI.getMappedPort(3100))
-                .build());
+                .build();
+        lokiClient = new LokiClient(restClient);
         repository = new LokiLogEventRepository(lokiClient);
         repository.save(SAVED_FOR_EXACT_LOOKUPS);
         awaitFound(SAVED_FOR_EXACT_LOOKUPS);
@@ -231,6 +234,37 @@ class LokiLogEventRepositoryIT {
         awaitFound(held);
     }
 
+    @Test
+    void saveInHourStream_eventsTheUsualStreamRefuses_areSavedNewestFirstAndFound() {
+        LokiLogEvent newest = event("tenant-backlog", "evt-0", MOMENT, "{}");
+        repository.save(newest);
+        List<LokiLogEvent> backlog = Stream.of(2, 5, 30, 72, 144)
+                .map(hours -> event("tenant-backlog", "evt-" + hours, MOMENT.minus(Duration.ofHours(hours)), "{}"))
+                .toList();
+
+        assertThat(backlog).allSatisfy(event -> assertThatThrownBy(() -> repository.save(event))
+                .isInstanceOf(LokiPushRejectedException.class));
+        backlog.forEach(repository::saveInHourStream);
+        moveSavedEventsToTheStore();
+
+        assertThat(backlog).allSatisfy(LokiLogEventRepositoryIT::awaitFound);
+        awaitFound(newest);
+    }
+
+    @Test
+    void saveInHourStream_eventsOfTheSameHourNewestFirst_areBothFound() {
+        Instant hour = MOMENT.minus(Duration.ofDays(3)).truncatedTo(ChronoUnit.HOURS);
+        LokiLogEvent last = event("tenant-same-hour", "evt-last", hour.plusMillis(3_599_999), "{}");
+        LokiLogEvent first = event("tenant-same-hour", "evt-first", hour, "{}");
+
+        repository.saveInHourStream(last);
+        repository.saveInHourStream(first);
+        moveSavedEventsToTheStore();
+
+        awaitFound(last);
+        awaitFound(first);
+    }
+
     private static Stream<Arguments> lookupsDifferingFromTheSavedEventInOnePart() {
         return Stream.of(
                 arguments("tenant-other", "RMM", MOMENT, "evt-1"),
@@ -253,6 +287,13 @@ class LokiLogEventRepositoryIT {
                 arguments("tenant-exact", "RMM", "evt-2\" or tool_event_id=~\".+"),
                 arguments("tenant-other\"} or {tenant_id=~\".+", "RMM", "evt-1"),
                 arguments("tenant-exact", "RMM\"} #", "evt-2"));
+    }
+
+    /**
+     * Loki looks for events older than 3 hours in its store only, where they land by themselves within about 30 minutes.
+     */
+    private static void moveSavedEventsToTheStore() {
+        restClient.post().uri("/flush").retrieve().toBodilessEntity();
     }
 
     private static void awaitFound(LokiLogEvent event) {

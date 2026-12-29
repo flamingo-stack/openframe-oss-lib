@@ -76,6 +76,16 @@ class LokiLogEventRepositoryTest {
     }
 
     @Test
+    void saveInHourStream_event_pushesItUnderItsOwnHourToo() {
+        Map<String, String> hourLabels = new HashMap<>(LABELS);
+        hourLabels.put("event_hour", "2026-10-01T10:00:00Z");
+
+        repository.saveInHourStream(fullEvent());
+
+        verify(lokiClient).push(hourLabels, EVENT_NANOS, FULL_LINE, METADATA);
+    }
+
+    @Test
     void save_lineExactlyAtLokisLimit_pushesItWholeAsTheOnlyPartWithoutPartNumbers() {
         LokiLogEvent event = eventWithLineOf(LOKI_LINE_LIMIT_BYTES);
 
