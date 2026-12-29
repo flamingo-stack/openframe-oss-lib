@@ -433,7 +433,13 @@ fn each_nats_problem_gets_its_own_advice_on_one_line() {
             Err(ProbeError::Upgrade(Some(503))),
             nothing(),
             Status::Warn,
-            "HTTP 503. Check the server URL",
+            "HTTP 503. Check the server URL. If it is right, try again",
+        ),
+        (
+            Err(ProbeError::Upgrade(Some(410))),
+            nothing(),
+            Status::Warn,
+            "HTTP 410. This OpenFrame address is no longer in use. Check the server URL.",
         ),
     ];
     for (connected, seen, status, part) in cases {

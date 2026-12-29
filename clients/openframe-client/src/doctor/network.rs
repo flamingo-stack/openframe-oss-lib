@@ -215,11 +215,16 @@ fn nats_finding(
     let advice = match connected {
         Ok(()) => return Finding::pass(Code::Nats, "Network: NATS connection ok"),
         Err(ProbeError::Upgrade(Some(status))) => {
+            let next = match status {
+                // The gateway's answer for a deleted tenant.
+                410 => "This OpenFrame address is no longer in use. Check the server URL.",
+                _ => "Check the server URL. If it is right, try again in a few minutes. If this stays, a firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through.",
+            };
             return Finding::warn(
                 Code::Nats,
                 title,
-                format!("The server answered the WebSocket upgrade with HTTP {status}. Check the server URL. If it is right, try again in a few minutes. If this stays, a firewall or gateway in between has to let the WebSocket upgrade (HTTP 101) through."),
-            )
+                format!("The server answered the WebSocket upgrade with HTTP {status}. {next}"),
+            );
         }
         Err(ProbeError::Upgrade(None)) => format!("The connection to {host} was cut during the WebSocket upgrade. A firewall or proxy in between has to let WebSocket through to this host."),
         Err(ProbeError::Timeout) => format!("{host} did not answer the agent in time. {ALLOW_DIRECT}"),

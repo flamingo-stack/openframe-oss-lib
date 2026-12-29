@@ -199,8 +199,23 @@ impl NatsConnectionManager {
         Ok(())
     }
 
-    /// Connects once like [`Self::connect`] but without a token, so a server that only misses the token is reached.
+    /// Connects like [`Self::connect`] but without a token, so a server that only misses the token is reached.
     pub(crate) async fn probe(
+        nats_server_url: &str,
+        local_machine_id: &str,
+        dev_tls: Option<ClientConfig>,
+        limit: Duration,
+    ) -> std::result::Result<(), ProbeError> {
+        let attempt =
+            || Self::probe_once(nats_server_url, local_machine_id, dev_tls.clone(), limit);
+        match attempt().await {
+            // The agent keeps trying, so one slow attempt does not mean that it cannot connect.
+            Err(ProbeError::Timeout) => attempt().await,
+            result => result,
+        }
+    }
+
+    async fn probe_once(
         nats_server_url: &str,
         local_machine_id: &str,
         dev_tls: Option<ClientConfig>,

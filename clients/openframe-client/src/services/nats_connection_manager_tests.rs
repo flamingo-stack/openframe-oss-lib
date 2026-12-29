@@ -203,6 +203,21 @@ async fn the_agent_sends_its_token_and_the_probe_the_same_without_it() {
     assert_eq!(probe, without_token);
 }
 
+#[tokio::test]
+async fn the_probe_tries_again_when_an_attempt_times_out() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let server = async {
+        let _silent = listener.accept().await.unwrap();
+        greeting(&listener).await
+    };
+    let probe = NatsConnectionManager::probe(&url, "id", None, Duration::from_secs(1));
+    let (probed, _) = timeout(BOUND, async { tokio::join!(probe, server) })
+        .await
+        .expect("a second attempt within the deadline");
+    assert_eq!(probed, Ok(()));
+}
+
 fn test_ca() -> ClientConfig {
     LocalTlsConfigProvider::trusting(TEST_CA_PATH).unwrap()
 }
