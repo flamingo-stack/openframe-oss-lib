@@ -2,6 +2,9 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.CountedGenericQueryResult;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.access.SystemJob;
 import com.openframe.data.document.assignment.AssignmentItemType;
 import com.openframe.data.document.assignment.AssignmentTargetType;
@@ -28,6 +31,8 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -130,6 +135,87 @@ class AssignmentServiceCustomerScopeTest {
         service.replaceAssignments(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, List.of());
 
         verify(repository).deleteByItemIdAndTargetTypeAndTargetId(ARTICLE, ORGANIZATION, "org-a");
+        verify(repository).deleteByItemIdAndTargetTypeAndTargetId(ARTICLE, ORGANIZATION, "org-b");
+        verify(organizationRepository, never()).findByOrganizationIdIn(any());
+    }
+
+    @Test
+    @DisplayName("The person limited to A cannot link the article to customer B: not found, and nothing is written")
+    void limitedToA_assignToBIsNotFound() {
+        ScopedTestCallers.signInScopedTo("org-a");
+
+        assertThatThrownBy(() -> service.assignItem(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, "org-b"))
+                .isInstanceOf(NotFoundException.class)
+                .extracting(thrown -> ((NotFoundException) thrown).getErrorCode())
+                .isEqualTo(ErrorCode.ORGANIZATION_NOT_FOUND);
+        verify(apiAudit, never()).assignItem(any(), any(), any(), any(), any(), any());
+        verify(repository, never()).findByItemIdAndTargetTypeAndTargetId(ARTICLE, ORGANIZATION, "org-b");
+    }
+
+    @Test
+    @DisplayName("The person limited to A cannot link the article to B's device")
+    void limitedToA_assignToBDeviceIsNotFound() {
+        ScopedTestCallers.signInScopedTo("org-a");
+
+        assertThatThrownBy(() -> service.assignItem(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE, DEVICE, "dev-b"))
+                .isInstanceOf(DeviceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("The person limited to A links the article to A and to an id no customer has, as before")
+    void limitedToA_assignToAIsAllowed() {
+        ScopedTestCallers.signInScopedTo("org-a");
+
+        assertThatCode(() -> service.assignItem(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, "org-a"))
+                .doesNotThrowAnyException();
+        when(organizationRepository.findByOrganizationIdIn(Set.of("gone"))).thenReturn(List.of());
+        assertThatCode(() -> service.assignItem(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, "gone"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("The person limited to A cannot unlink customer B from the article")
+    void limitedToA_unassignBIsNotFound() {
+        ScopedTestCallers.signInScopedTo("org-a");
+
+        assertThatThrownBy(() -> service.unassignItem(ARTICLE, ORGANIZATION, "org-b"))
+                .isInstanceOf(NotFoundException.class);
+        service.unassignItem(ARTICLE, ORGANIZATION, "org-a");
+
+        verify(repository).deleteByItemIdAndTargetTypeAndTargetId(ARTICLE, ORGANIZATION, "org-a");
+        verify(repository, never()).deleteByItemIdAndTargetTypeAndTargetId(ARTICLE, ORGANIZATION, "org-b");
+    }
+
+    @Test
+    @DisplayName("Saving the article with a new customer outside A, as the person limited to A, changes nothing")
+    void limitedToA_replaceWithNewOutsideCustomerIsRefusedBeforeAnyChange() {
+        ScopedTestCallers.signInScopedTo("org-a");
+
+        assertThatThrownBy(() -> service.replaceAssignments(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE,
+                ORGANIZATION, List.of("org-c")))
+                .isInstanceOf(NotFoundException.class);
+
+        verify(repository, never()).deleteByItemIdAndTargetTypeAndTargetId(any(), any(), any());
+        verify(apiAudit, never()).assignItem(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Saving the article with the customers it already has, as the person limited to A, is allowed")
+    void limitedToA_replaceKeepingBIsAllowed() {
+        ScopedTestCallers.signInScopedTo("org-a");
+
+        assertThatCode(() -> service.replaceAssignments(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE,
+                ORGANIZATION, List.of("org-a", "org-b")))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("A caller with every customer (and every caller with the mode off or shadow) links and unlinks B")
+    void everyCustomer_assignAndUnassignBUnchanged() {
+        assertThatCode(() -> service.assignItem(ARTICLE, AssignmentItemType.KNOWLEDGE_ARTICLE, ORGANIZATION, "org-b"))
+                .doesNotThrowAnyException();
+        service.unassignItem(ARTICLE, ORGANIZATION, "org-b");
+
         verify(repository).deleteByItemIdAndTargetTypeAndTargetId(ARTICLE, ORGANIZATION, "org-b");
         verify(organizationRepository, never()).findByOrganizationIdIn(any());
     }

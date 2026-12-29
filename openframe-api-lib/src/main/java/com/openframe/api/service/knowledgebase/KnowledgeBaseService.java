@@ -371,6 +371,8 @@ public class KnowledgeBaseService {
         validateParentIsFolder(cmd.getParentId());
         List<String> tagIds = cmd.getTagIds();
         knowledgeBaseTagService.requireExistingTags(tagIds);
+        assignmentService.requireVisibleTargets(cmd.getAssignedOrganizationIds(), cmd.getAssignedDeviceIds(),
+                cmd.getAssignedTicketIds());
         KnowledgeBaseItem article = KnowledgeBaseItem.builder()
                 .type(KnowledgeBaseItemType.ARTICLE)
                 .name(cmd.getName())
@@ -428,6 +430,8 @@ public class KnowledgeBaseService {
         }
         List<KnowledgeBaseItemAttachment> attachmentsToDelete =
                 knowledgeBaseAttachmentService.getArticleAttachments(article.getId(), cmd.getDeleteAttachmentIds());
+        assignmentService.requireVisibleTargets(cmd.getAssignedOrganizationIds(), cmd.getAssignedDeviceIds(),
+                cmd.getAssignedTicketIds());
 
         if (cmd.getTagIds() != null) {
             knowledgeBaseTagService.replaceItemTags(article.getId(), cmd.getTagIds());
