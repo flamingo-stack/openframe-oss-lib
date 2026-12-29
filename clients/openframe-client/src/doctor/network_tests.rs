@@ -122,46 +122,71 @@ fn a_host_that_answers_only_through_the_proxy_is_a_failure() {
     // Longer than a DNS label can be, so it fails without a DNS query.
     let unresolvable = "a".repeat(64);
     use Code::*;
+    let blocked = &[Dns, Tcp, Nats, Proxy][..];
+    let https_works = &[Dns, Tcp, Tls, Nats, Clock, Proxy];
     let cases = [
         (
+            "closes every connection",
             &closing_host,
             false,
             Status::Fail,
-            &[Dns, Tcp, Nats, Proxy][..],
+            blocked,
         ),
-        (&refusing_host, false, Status::Fail, &[Dns, Tcp, Proxy]),
-        (&unresolvable, false, Status::Fail, &[Dns, Proxy]),
-        // Something else blocks NATS here, not the missing proxy. Nobody vouches for the clock of this server.
-        (&web_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
-        // It answered without the proxy before it failed.
-        (&failing_host, false, Status::Info, &[Dns, Tcp, Nats, Proxy]),
-        // It answers without the proxy again.
         (
+            "refuses connections",
+            &refusing_host,
+            false,
+            Status::Fail,
+            &[Dns, Tcp, Proxy],
+        ),
+        (
+            "does not resolve",
+            &unresolvable,
+            false,
+            Status::Fail,
+            &[Dns, Proxy],
+        ),
+        (
+            "not trusted, so its clock is not either",
+            &web_host,
+            false,
+            Status::Info,
+            blocked,
+        ),
+        (
+            "answers directly, then fails",
+            &failing_host,
+            false,
+            Status::Info,
+            blocked,
+        ),
+        (
+            "fails, then answers directly",
             &recovering_host,
             false,
             Status::Info,
-            &[Dns, Tcp, Nats, Proxy],
+            blocked,
         ),
-        // Local mode accepts the certificate, so HTTPS works.
         (
+            "trusted by HTTPS in local mode",
             &web_host,
             true,
             Status::Info,
-            &[Dns, Tcp, Tls, Nats, Clock, Proxy],
+            https_works,
         ),
     ];
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    for (host, local_mode, status, expected) in cases {
+    for (name, host, local_mode, status, expected) in cases {
         // Trusts nothing, so NATS stays blocked.
         let local_tls = local_mode.then(|| Err(anyhow::anyhow!("no certificate authority")));
         let findings = runtime.block_on(check_network(host, "id", local_tls));
         let codes: Vec<_> = findings.iter().map(|f| f.code).collect();
-        assert_eq!(codes, expected, "{host}");
-        assert_eq!(findings.last().unwrap().status, status, "{host}");
+        assert_eq!(codes, expected, "{name}");
+        assert_eq!(findings.last().unwrap().status, status, "{name}");
         let blocked = findings
             .iter()
             .any(|f| matches!(f.code, Dns | Tcp | Nats) && f.status == Status::Fail);
-        assert!(blocked, "{host}: the agent itself cannot connect");
+        assert!(blocked, "{name}: the agent itself cannot connect");
     }
     let not_blocked = runtime.block_on(check_proxy(&closing_host, false));
     assert_eq!(not_blocked.unwrap().status, Status::Info);
@@ -207,7 +232,7 @@ async fn https_is_asked_as_the_agent_and_any_answer_counts() {
 #[test]
 fn https_is_a_finding_of_its_own_only_when_nats_does_not_say_what_blocks_both() {
     let no_connection = || Err(HttpsError::NoConnection("bad\nversion".into()));
-    let no_answer = || Err(HttpsError::NoAnswer("timed out".into()));
+    let no_answer = || Err(HttpsError::NoAnswer("timed\nout".into()));
     let cut = || Err(ProbeError::Upgrade(None));
     let cases = [
         (

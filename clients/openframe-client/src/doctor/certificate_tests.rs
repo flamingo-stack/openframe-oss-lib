@@ -48,8 +48,8 @@ fn the_issuer_is_its_common_name_and_organization() {
             None,
         ),
         (
-            "control characters and line breaks",
-            certificate(V3, &[(COMMON_NAME, b"\x1b[2JEvil\r\n  [x] CA")]),
+            "control characters, line breaks and a mark that reverses the text",
+            certificate(V3, &[(COMMON_NAME, b"\x1b[2JEvil\r\n  \xe2\x80\xae[x] CA")]),
             Some("[2JEvil  [x] CA"),
         ),
         (
