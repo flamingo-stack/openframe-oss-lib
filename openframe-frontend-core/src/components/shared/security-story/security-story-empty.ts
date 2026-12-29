@@ -10,7 +10,6 @@ export const EMPTY_SECURITY_STORY: SecurityStory = {
   title: '',
   subtitle: null,
   urgency: 'watch',
-  trend: null,
   kind: 'weakness',
   fixLine: null,
   highlights: [],
