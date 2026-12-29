@@ -85,10 +85,11 @@ The controller source is [`AgentAuthController.java`](https://github.com/flaming
 | Method | Path | Required inputs | Delegated operation |
 |---|---|---|---|
 | POST | `/api/agents/register` | `X-Initial-Key`, validated `AgentRegistrationRequest` | `AgentRegistrationService.register` |
+| POST | `/api/agents/register/check` | `X-Initial-Key`, validated `AgentRegistrationRequest` | `AgentRegistrationService.checkInitialKey` |
 | POST | `/api/agents/reinstall` | `X-Initial-Key`, `X-Machine-Id`, `X-Client-Secret`, validated request | `AgentRegistrationService.reinstall` |
 | POST | `/api/agents/uninstall` | `X-Machine-Id`, `X-Client-Secret` | `AgentUninstallService.uninstall` |
 
-The uninstall operation returns `204 No Content`. Registration and reinstallation return `AgentRegistrationResponse`.
+The uninstall operation returns `204 No Content`. So does the check, which only validates the key and leaves a ticket unused. Registration and reinstallation return `AgentRegistrationResponse`.
 
 `AgentRegistrationRequest` requires `hostname`, `organizationId`, `agentVersion`, and `osType`. It also carries network facts, hardware facts, operating-system facts, device status and type, the optional installing user, and a list of tag inputs. Each `AgentRegistrationTagInput` requires a nonblank key; its values are assigned during registration, and a missing organization tag can be created as a custom tag.
 

@@ -261,6 +261,7 @@ class GatewayStaffRouteMatrixTest {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(CLIENTS_PREFIX + "/metrics/**", CLIENTS_PREFIX + "/api/agents/register",
+                                CLIENTS_PREFIX + "/api/agents/register/check",
                                 CLIENTS_PREFIX + "/api/agents/reinstall", CLIENTS_PREFIX + "/api/agents/uninstall",
                                 CLIENTS_PREFIX + "/api/installer/ticket", CLIENTS_PREFIX + "/api/release-version",
                                 CLIENTS_PREFIX + "/oauth/token").permitAll()

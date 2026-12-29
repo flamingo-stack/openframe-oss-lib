@@ -104,7 +104,7 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
+    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/register/check", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
             "/clients/api/release-version", "/clients/oauth/token", "/clients/metrics/x", "/public/x",
             "/clients/api/installer/ticket", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})

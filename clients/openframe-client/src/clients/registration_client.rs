@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use reqwest::{
     header::{HeaderMap, HeaderValue},
@@ -12,6 +14,11 @@ use crate::{
 
 /// Prefix of the `/reinstall` error codes (`CLIENT_SECRET_EMPTY`, `CLIENT_SECRET_INVALID`)
 const CLIENT_SECRET_ERROR_PREFIX: &str = "CLIENT_SECRET_";
+
+/// Prefix of the error codes for a refused registration key (`INITIAL_KEY_EMPTY`, `INITIAL_KEY_INVALID`)
+const INITIAL_KEY_ERROR_PREFIX: &str = "INITIAL_KEY_";
+
+const KEY_CHECK_RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
 
 /// Outcome of a registration attempt that the caller needs to branch on.
 #[derive(Debug, thiserror::Error)]
@@ -117,6 +124,52 @@ impl RegistrationClient {
         Ok(registration_response)
     }
 
+    /// Whether the server accepts the key; registers nothing.
+    /// An error proves nothing about the key: a server without this endpoint answers 401 or 404 too.
+    pub async fn accepts_key(
+        &self,
+        initial_key: &str,
+        request: &AgentRegistrationRequest,
+    ) -> Result<bool> {
+        // No key has these, and the server may refuse such a header without naming the key
+        if initial_key
+            .chars()
+            .any(|c| !c.is_ascii() || c.is_ascii_control())
+        {
+            return Ok(false);
+        }
+        let mut delays = KEY_CHECK_RETRY_DELAYS.into_iter();
+        let response = loop {
+            let answer = self
+                .http_client
+                .post(format!(
+                    "{}/clients/api/agents/register/check",
+                    self.base_url
+                ))
+                .header("X-Initial-Key", initial_key)
+                .json(request)
+                .send()
+                .await;
+            let transient = match &answer {
+                Ok(response) => response.status().is_server_error(),
+                Err(_) => true,
+            };
+            match delays.next() {
+                Some(delay) if transient => tokio::time::sleep(delay).await,
+                _ => break answer.context("Failed to send the key check")?,
+            }
+        };
+        let status = response.status();
+        if status.is_success() {
+            return Ok(true);
+        }
+        let body = response.text().await.unwrap_or_default();
+        if is_unauthorized_with(status, &body, INITIAL_KEY_ERROR_PREFIX) {
+            return Ok(false);
+        }
+        anyhow::bail!("The key check answered {}", status)
+    }
+
     /// Reports this machine's uninstall so the platform can run its deletion logic.
     pub async fn deregister(
         &self,
@@ -182,9 +235,13 @@ fn is_already_gone(status: StatusCode) -> bool {
 
 /// Detects the HTTP 401 with a CLIENT_SECRET_* code.
 fn is_client_secret_error(status: StatusCode, body: &str) -> bool {
+    is_unauthorized_with(status, body, CLIENT_SECRET_ERROR_PREFIX)
+}
+
+fn is_unauthorized_with(status: StatusCode, body: &str, code_prefix: &str) -> bool {
     status == StatusCode::UNAUTHORIZED
         && serde_json::from_str::<ApiError>(body)
-            .map(|error| error.code.starts_with(CLIENT_SECRET_ERROR_PREFIX))
+            .map(|error| error.code.starts_with(code_prefix))
             .unwrap_or(false)
 }
 

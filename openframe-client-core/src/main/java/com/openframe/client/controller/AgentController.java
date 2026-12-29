@@ -29,6 +29,15 @@ public class AgentController {
         return agentRegistrationService.register(initialKey, request);
     }
 
+    @PostMapping("/register/check")
+    public ResponseEntity<Void> checkInitialKey(
+            @RequestHeader(INITIAL_KEY_HEADER) String initialKey,
+            @Valid @RequestBody AgentRegistrationRequest request
+    ) {
+        agentRegistrationService.checkInitialKey(initialKey, request);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/reinstall")
     public AgentRegistrationResponse reinstall(
             @RequestHeader(INITIAL_KEY_HEADER) String initialKey,

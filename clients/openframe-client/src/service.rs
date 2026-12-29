@@ -377,6 +377,11 @@ impl Service {
                 )?)
             };
 
+        if let Some(config) = &config {
+            crate::services::agent_registration_service::ensure_key_accepted(config, &dir_manager)
+                .await?;
+        }
+
         #[cfg(target_os = "linux")]
         let replaced = None::<()>;
         #[cfg(any(target_os = "windows", target_os = "macos"))]
