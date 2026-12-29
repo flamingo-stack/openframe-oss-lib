@@ -43,9 +43,6 @@ export interface AvatarStackProps {
   /** Size bucket (also sizes the "+N" circle). `xs` (24px) is for
    *  dense card meta rows (chat compact cards, delivery rows). */
   size?: AvatarStackSize;
-  /** `false`: the faces stand side by side, whole, with no ring. For logos, which a third cut off makes unreadable.
-   *  Not with `slots`, whose width is the overlapped one. Default `true`. */
-  overlap?: boolean;
   /** Ring color class separating overlapped avatars from each other —
    *  MUST match the surface the stack sits on (default: card surface).
    *  Without the surface-colored ring, overlapping photos read as one
@@ -72,7 +69,6 @@ const OVERFLOW_CIRCLE_SIZE: Record<AvatarStackSize, string> = {
 };
 
 const STACK_ROW_CLASS = 'flex items-center';
-const SIDE_BY_SIDE_CLASS = 'gap-[var(--spacing-system-xxs)]';
 /** How far each later face tucks under the previous one, as the class both the stack and its skeleton use. */
 const overlapClass = (size: AvatarStackSize) => (size === 'xs' ? '-ml-2' : '-ml-3');
 /** A fixed-width stack's width (`slots`). */
@@ -87,19 +83,17 @@ function AvatarStackSkeleton({
   count = AVATAR_STACK_MAX_FACES,
   size = 'md',
   slots,
-  overlap = true,
   className,
 }: {
   count?: number;
   size?: AvatarStackSize;
   slots?: number;
-  overlap?: boolean;
   className?: string;
 }) {
   return (
     <div
       aria-hidden
-      className={cn(STACK_ROW_CLASS, !overlap && SIDE_BY_SIDE_CLASS, slots && 'shrink-0', className)}
+      className={cn(STACK_ROW_CLASS, slots && 'shrink-0', className)}
       style={slotsWidthStyle(size, slots)}
     >
       <LoadingItems count={count}>
@@ -107,11 +101,7 @@ function AvatarStackSkeleton({
           <UnifiedSkeleton
             data-loading-item
             variant="circular"
-            className={cn(
-              'relative shrink-0',
-              overlap && 'ring-2 ring-ods-card',
-              overlap && i > 0 && overlapClass(size),
-            )}
+            className={cn('relative shrink-0 ring-2 ring-ods-card', i > 0 && overlapClass(size))}
             width={AVATAR_SIZE_PX[size]}
             height={AVATAR_SIZE_PX[size]}
           />
@@ -127,17 +117,13 @@ export function AvatarStack({
   slots,
   total,
   size = 'md',
-  overlap = true,
   ringClassName = 'ring-ods-card',
   label = 'Assignees',
   className,
   loading: loadingProp,
 }: AvatarStackProps) {
   const loading = useLoadingScope() || !!loadingProp;
-  if (loading)
-    return (
-      <AvatarStackSkeleton count={slots ?? max} size={size} slots={slots} overlap={overlap} className={className} />
-    );
+  if (loading) return <AvatarStackSkeleton count={slots ?? max} size={size} slots={slots} className={className} />;
   if (people.length === 0) return null;
   const groupSize = Math.max(total ?? people.length, people.length);
   const faces = slots ? (groupSize > slots ? slots - 1 : slots) : max;
@@ -150,7 +136,7 @@ export function AvatarStack({
   const compact = size === 'xs';
   return (
     <div
-      className={cn(STACK_ROW_CLASS, !overlap && SIDE_BY_SIDE_CLASS, slots && 'shrink-0', className)}
+      className={cn(STACK_ROW_CLASS, slots && 'shrink-0', className)}
       style={slotsWidthStyle(size, slots)}
       role="group"
       aria-label={`${label}: ${names}${unnamed > 0 ? ` and ${unnamed} more` : ''}`}
@@ -165,7 +151,7 @@ export function AvatarStack({
           alt={person.name}
           fallback={person.name}
           title={person.name}
-          className={cn('relative', overlap && ['ring-2', ringClassName], overlap && i > 0 && overlapClass(size))}
+          className={cn('relative ring-2', ringClassName, i > 0 && overlapClass(size))}
           // Leftmost (primary assignee) on TOP — later avatars tuck
           // BEHIND, so the first face is always fully visible.
           style={{ zIndex: visible.length - i }}
@@ -175,14 +161,15 @@ export function AvatarStack({
         <span
           title={overflow.length > 0 ? overflow.map(p => p.name).join(', ') : `${overflowCount} more`}
           className={cn(
-            'relative z-0 flex shrink-0 items-center justify-center rounded-full bg-ods-bg text-ods-text-secondary',
-            overlap && ['ring-2', ringClassName],
+            'relative z-0 flex shrink-0 items-center justify-center rounded-full bg-ods-bg text-ods-text-secondary ring-2',
+            ringClassName,
             // The circle tucks under the last face like every other avatar, so
-            // its left edge is covered: the left padding equals that overlap,
-            // centering "+N" in the part that shows. `min-w` (not a fixed
-            // width) lets a two-digit count widen the circle instead of clipping.
-            compact ? 'text-badge' : 'text-h6',
-            !overlap ? 'px-1' : compact ? '-ml-2 pl-2 pr-1' : '-ml-3 pl-3 pr-1.5',
+            // its left edge is covered: the left padding equals that overlap
+            // and the face's 2px ring (without it, half the "+" of a two-digit
+            // count was hidden), centering "+N" in the part that shows. `min-w`
+            // (not a fixed width) lets a two-digit count widen the circle
+            // instead of clipping.
+            compact ? '-ml-2 pl-2.5 pr-1 text-badge' : '-ml-3 pl-3.5 pr-1.5 text-h6',
             OVERFLOW_CIRCLE_SIZE[size],
           )}
         >

@@ -4,7 +4,6 @@ import { Fragment, type ReactNode } from 'react';
 import Link from '../../embed-shims/next-link';
 import {
   DATA_SYNC_SOURCES,
-  LIVE_SOURCE_LOGOS,
   type DataChannel,
   type DataLiveSources,
   type DataSync,
@@ -20,15 +19,15 @@ import { QuickbooksIcon } from '../icons-v2-generated/brand-logos/quickbooks-ico
 import { StripeIcon } from '../icons-v2-generated/brand-logos/stripe-icon';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { TOOL_MARK_CLASS } from '../platform/tool-badge-mark';
-import { AvatarStack } from './avatar-stack';
 import { LiveDot } from './live-dot';
 import { useLoadingScope } from './loading-scope';
+import { SourcesRow } from './sources-row';
 
 /** The line of a page fed by many sources as they publish, instead of one system's last sync. */
 interface LiveDataAttributionProps {
   /** The sources; null when they could not be read, and then there is no line. */
   live: DataLiveSources | null;
-  /** The page that lists every source: the count links to it. */
+  /** The page that lists every source: the row links to it. */
   sourcesHref: string;
   /** The ways this platform serves the data, in the order they are said. None: the line does not mention any. */
   channels?: readonly DataChannel[];
@@ -67,19 +66,18 @@ function Separator() {
 
 /**
  * THE line that says where a page's data comes from. One system's (the cap table, the financials, the Trust Center):
- * "Data from <source> · Last updated: <date>". Many sources read as they publish (OpenSec's home): "Live from <n>
- * sources <logos>" at one end, "Also available over MCP, API and RSS" at the other.
+ * "Data from <source> · Last updated: <date>". Many sources read as they publish (OpenSec's home): "Live from
+ * <the sources row>" at one end, "Also available over MCP, API and RSS" at the other.
  */
 export function DataAttribution(props: DataAttributionProps) {
   return 'live' in props ? <LiveDataAttribution {...props} /> : <SyncedDataAttribution {...props} />;
 }
 
-/** A caption across the foot of the data it is about: one row, and on a phone two short ones. */
+/** A caption across the data it is about: one row, and on a phone two short ones. */
 const LIVE_LINE_CLASS =
   'flex flex-col gap-[var(--spacing-system-xsf)] text-ods-text-secondary text-h6 content-sm:flex-row content-sm:items-center content-sm:justify-between';
 /** Quiet on purpose: a caption never competes with the page's own action, so its links show themselves on hover. */
-const LIVE_LINK_CLASS = 'underline-offset-4 hover:text-ods-text-primary hover:underline';
-const LIVE_LOGOS_CLASS = 'opacity-60 grayscale';
+const LIVE_LINK_CLASS = 'underline-offset-2 hover:text-ods-text-primary hover:underline';
 
 function LiveDataAttribution({
   live,
@@ -91,30 +89,20 @@ function LiveDataAttribution({
   if (!loading && !live?.total) return null;
   return (
     <div className={LIVE_LINE_CLASS}>
-      <div className={ITEM_CLASS}>
+      <div className={cn(ITEM_CLASS, 'min-w-0')}>
         <LiveDot className="text-ods-success" />
-        <span>
-          Live from{' '}
-          <Link href={sourcesHref} className={LIVE_LINK_CLASS}>
-            {loading || !live ? (
-              <TextLineSkeleton type="inherit" as="span" className={cn(WORD_BAR_CLASS, 'w-16')} />
-            ) : (
-              `${live.total} ${live.total === 1 ? 'source' : 'sources'}`
-            )}
-          </Link>
-        </span>
-        <AvatarStack
-          people={live?.pictured ?? []}
-          max={LIVE_SOURCE_LOGOS}
-          size="xs"
-          overlap={false}
-          label="Sources"
-          loading={loading}
-          className={LIVE_LOGOS_CLASS}
-        />
+        <span className="shrink-0">Live from</span>
+        <Link href={sourcesHref} className={cn(LIVE_LINK_CLASS, 'min-w-0')}>
+          <SourcesRow
+            sources={live?.sources ?? []}
+            total={live?.total ?? 0}
+            ringClassName="ring-ods-bg"
+            loading={loading}
+          />
+        </Link>
       </div>
       {channels.length > 0 && (
-        <span>
+        <span className="shrink-0">
           Also available over{' '}
           {channels.map((channel, i) => (
             <Fragment key={channel.label}>

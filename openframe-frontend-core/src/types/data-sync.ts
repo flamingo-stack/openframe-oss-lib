@@ -28,14 +28,22 @@ export interface DataSync {
   syncedAt: string | null;
 }
 
-/** The logos a live line (`DataAttribution` with `live`) draws, loading or loaded. A host reads as many. */
-export const LIVE_SOURCE_LOGOS = 5;
+/** A source as a sources row shows it: its name, and its avatar or its site's icon. */
+export interface PicturedSource {
+  key?: string;
+  name: string;
+  avatarUrl?: string | null;
+}
 
-/** What a page's data is pulled from as it is published: how many sources there are, and some of them by their logo. */
+/** The faces a `SourcesRow` draws before its "+N" circle, loading or loaded. A host reads as many. */
+export const SOURCES_ROW_FACES = 4;
+
+/** What a page's data is pulled from as it is published. */
 export interface DataLiveSources {
+  /** Every source there is. */
   total: number;
-  /** The sources pictured, best known first. */
-  pictured: { key: string; name: string; avatarUrl: string | null }[];
+  /** The first of them, best known first. */
+  sources: PicturedSource[];
 }
 
 /** A way to take the data away ("MCP", "API", "RSS"), and the page that says how. */

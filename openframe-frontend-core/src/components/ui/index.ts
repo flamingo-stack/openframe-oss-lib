@@ -126,6 +126,7 @@ export * from './device-card-compact';
 export * from './entity-image';
 export * from './data-attribution';
 export * from './live-dot';
+export * from './sources-row';
 // The sources `DataSyncLine` / `DataSyncIcon` take, beside them, so a page draws a source's name and mark from one import.
 export * from '../../types/data-sync';
 export * from './download-button';
