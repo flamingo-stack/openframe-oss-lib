@@ -4,13 +4,13 @@ use crate::services::{
     InstalledAgentMessagePublisher, InstalledToolsService, ToolRunManager, ToolUninstallService,
 };
 use anyhow::Result;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tracing::{error, info, warn};
 
 pub(crate) const TACTICAL_TOOL_AGENT_ID: &str = "tacticalrmm-agent";
 const TACTICAL_SERVICE: &str = "tacticalrmm";
 
-/// Removes the decommissioned TacticalRMM agent OpenFrame installed. Temporary: delete once the known devices are clean (CU-17tkuw6hpgj).
+/// Temporary (CU-17tkuw6hpgj): removes our TacticalRMM agent; delete with `clear_uninstallation_command` once devices are clean.
 #[derive(Clone)]
 pub struct TacticalCleanupService {
     installed_tools_service: InstalledToolsService,
@@ -40,7 +40,7 @@ impl TacticalCleanupService {
     pub fn start(&self) {
         let cleanup = self.clone();
         tokio::spawn(async move {
-            if let Err(e) = cleanup.remove(&customer_agent_path()).await {
+            if let Err(e) = cleanup.remove(&TacticalInstall::on_this_os()).await {
                 error!(
                     "Failed to remove the leftover TacticalRMM agent, the next start tries again: {:#}",
                     e
@@ -49,7 +49,7 @@ impl TacticalCleanupService {
         });
     }
 
-    async fn remove(&self, customer_agent: &Path) -> Result<()> {
+    async fn remove(&self, install: &TacticalInstall) -> Result<()> {
         if self
             .installed_tools_service
             .get_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
@@ -61,25 +61,17 @@ impl TacticalCleanupService {
         let op = self.reserve()?;
         info!("Removing the leftover TacticalRMM agent");
 
-        match customer_agent.try_exists() {
-            Ok(false) => {
-                if let Err(e) = system_service::remove_service(TACTICAL_SERVICE).await {
-                    warn!(
-                        "Failed to remove the {} service, whose program is gone: {:#}",
-                        TACTICAL_SERVICE, e
-                    );
-                }
-            }
-            found => {
-                info!(
-                    "The customer may have their own TacticalRMM at {} (exists: {:?}), skipping the uninstall command: it deletes data both use",
-                    customer_agent.display(),
-                    found
-                );
-                self.installed_tools_service
-                    .clear_uninstallation_command(TACTICAL_TOOL_AGENT_ID)
-                    .await?;
-            }
+        let found = install.customer_file.try_exists();
+        let only_ours = matches!(found, Ok(false));
+        if !only_ours {
+            info!(
+                "The customer may have their own TacticalRMM, {} exists: {:?}, so our uninstall command is skipped: it deletes data both use",
+                install.customer_file.display(),
+                found
+            );
+            self.installed_tools_service
+                .clear_uninstallation_command(TACTICAL_TOOL_AGENT_ID)
+                .await?;
         }
 
         if let Err(e) = self.uninstall(op).await {
@@ -92,7 +84,19 @@ impl TacticalCleanupService {
                 .await?;
             self.uninstall(self.reserve()?).await?;
         }
-        info!("Leftover TacticalRMM agent removed");
+        let kept = if only_ours {
+            install.remove_leftovers().await
+        } else {
+            Vec::new()
+        };
+        if kept.is_empty() {
+            info!("Leftover TacticalRMM agent removed");
+        } else {
+            warn!(
+                "Leftover TacticalRMM agent removed, except: {}",
+                kept.join("; ")
+            );
+        }
         Ok(())
     }
 
@@ -115,11 +119,55 @@ impl TacticalCleanupService {
     }
 }
 
-/// Where TacticalRMM's own Windows installer puts the agent; never there on macOS, where the uninstall command deletes nothing shared.
-fn customer_agent_path() -> PathBuf {
-    let program_files =
-        std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
-    PathBuf::from(program_files).join(r"TacticalAgent\tacticalrmm.exe")
+/// What TacticalRMM's installer leaves outside our folder; `customer_file` is there only when the customer installed it.
+struct TacticalInstall {
+    customer_file: PathBuf,
+    leftovers: Vec<PathBuf>,
+}
+
+impl TacticalInstall {
+    fn on_this_os() -> Self {
+        if cfg!(windows) {
+            let program_files =
+                std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
+            let folder = PathBuf::from(program_files).join("TacticalAgent");
+            Self {
+                customer_file: folder.join("tacticalrmm.exe"),
+                leftovers: vec![folder],
+            }
+        } else {
+            Self {
+                customer_file: "/Library/LaunchDaemons/tacticalagent.plist".into(),
+                leftovers: vec![
+                    "/opt/tacticalagent".into(),
+                    "/etc/tacticalagent".into(),
+                    "/var/log/tacticalagent.log".into(),
+                ],
+            }
+        }
+    }
+
+    /// Returns what could not be removed, with the reason.
+    async fn remove_leftovers(&self) -> Vec<String> {
+        let mut kept = Vec::new();
+        if let Err(e) = system_service::remove_service(TACTICAL_SERVICE).await {
+            kept.push(format!("service {TACTICAL_SERVICE}: {e:#}"));
+        }
+        for path in &self.leftovers {
+            let removed = if path.is_dir() {
+                tokio::fs::remove_dir_all(path).await
+            } else {
+                tokio::fs::remove_file(path).await
+            };
+            match removed {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    kept.push(format!("{}: {e}", path.display()));
+                }
+                _ => {}
+            }
+        }
+        kept
+    }
 }
 
 // Not on Windows, where the code under test would delete a real `tacticalrmm` service.

@@ -1066,7 +1066,6 @@ impl Client {
         self.tool_agent_update_service
             .publish_installed_versions()
             .await;
-        // After the versions are queued, so its uninstall withdraws the report that would add the tool back
         self.tactical_cleanup_service.start();
 
         if let Err(e) = self

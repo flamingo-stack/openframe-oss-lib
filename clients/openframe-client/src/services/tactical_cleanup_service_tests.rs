@@ -89,6 +89,20 @@ impl Fixture {
         }
     }
 
+    /// A TacticalRMM folder and settings file outside ours, marked as the customer's when `customer_file` exists.
+    fn install(&self, customer_file: &str) -> TacticalInstall {
+        let folder = self.dir.path().join("TacticalAgent");
+        let config = self.dir.path().join("tacticalagent.conf");
+        std::fs::create_dir_all(folder.join("bin")).unwrap();
+        std::fs::write(folder.join("bin/nu"), b"").unwrap();
+        std::fs::write(&config, b"").unwrap();
+        std::fs::write(self.dir.path().join("customer"), b"").unwrap();
+        TacticalInstall {
+            customer_file: self.dir.path().join(customer_file),
+            leftovers: vec![folder, config],
+        }
+    }
+
     fn commands_run(&self) -> String {
         std::fs::read_to_string(self.dir.path().join("ran")).unwrap_or_default()
     }
@@ -105,27 +119,76 @@ impl Fixture {
 }
 
 #[tokio::test]
-async fn our_agent_is_removed_even_when_its_command_must_not_run_or_fails() {
-    for (case, customer_agent, exit_code, commands_run) in [
-        ("only ours", "missing/tacticalrmm.exe", 0, "-m cleanup\n"),
-        ("the customer has one too", "tacticalrmm.exe", 0, ""),
+async fn our_agent_is_removed_and_the_customers_own_is_kept() {
+    for (case, customer_file, exit_code, commands_run, customer_kept) in [
+        ("only ours", "missing", 0, "-m cleanup\n", false),
+        ("the customer has one too", "customer", 0, "", true),
         // A file as the parent folder makes the check itself fail
-        ("cannot tell", "tacticalrmm.exe/tacticalrmm.exe", 0, ""),
-        (
-            "the command fails",
-            "missing/tacticalrmm.exe",
-            1,
-            "-m cleanup\n",
-        ),
+        ("cannot tell", "customer/file", 0, "", true),
+        ("the command fails", "missing", 1, "-m cleanup\n", false),
     ] {
         let f = Fixture::new(exit_code).await;
-        std::fs::write(f.dir.path().join("tacticalrmm.exe"), b"customer").unwrap();
-        let customer_agent = f.dir.path().join(customer_agent);
+        let install = f.install(customer_file);
 
-        f.service.remove(&customer_agent).await.expect(case);
+        f.service.remove(&install).await.expect(case);
+        f.service.remove(&install).await.expect(case);
 
         assert_eq!(f.commands_run(), commands_run, "{case}");
         assert_eq!(f.left().await, (false, vec!["other-tool".into()]), "{case}");
-        f.service.remove(&customer_agent).await.expect(case);
+        for path in &install.leftovers {
+            assert_eq!(path.exists(), customer_kept, "{case}: {}", path.display());
+        }
     }
+}
+
+#[tokio::test]
+async fn a_leftover_that_cannot_be_removed_is_named_and_the_others_still_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let locked = dir.path().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(locked.join("file"), b"").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let config = dir.path().join("config");
+    std::fs::write(&config, b"").unwrap();
+    let install = TacticalInstall {
+        customer_file: dir.path().join("missing"),
+        leftovers: vec![
+            locked.clone(),
+            dir.path().join("never there"),
+            config.clone(),
+        ],
+    };
+
+    let kept = install.remove_leftovers().await;
+
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(
+        kept[0].starts_with(&locked.display().to_string()),
+        "{kept:?}"
+    );
+    assert!(!config.exists());
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[tokio::test]
+async fn a_pending_client_update_puts_the_removal_off_and_does_not_matter_without_the_agent() {
+    let f = Fixture::new(0).await;
+    let install = f.install("missing");
+    f.service.tool_run_manager.mark_client_update_pending();
+
+    f.service.remove(&install).await.unwrap_err();
+    assert_eq!(f.commands_run(), "");
+    assert_eq!(
+        f.left().await,
+        (
+            true,
+            vec![TACTICAL_TOOL_AGENT_ID.into(), "other-tool".into()]
+        )
+    );
+
+    f.installed_tools
+        .delete_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
+        .await
+        .unwrap();
+    f.service.remove(&install).await.unwrap();
 }
