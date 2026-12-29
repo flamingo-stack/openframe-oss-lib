@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -70,6 +71,23 @@ class NotificationReadStateServiceTest {
                 .containsExactly(
                         tuple(ALICE, "MINGO_APPROVAL_REQUEST", NotificationSeverity.WARNING, NotificationCategory.MINGO, ReadStatus.UNREAD),
                         tuple("user-bob", "MINGO_APPROVAL_REQUEST", NotificationSeverity.WARNING, NotificationCategory.MINGO, ReadStatus.UNREAD));
+    }
+
+    @Test
+    @DisplayName("Given a notification about customers B and A, when rows are created for its audience, then every row names both, so a person who loses them no longer sees it; one about no customer names none")
+    void create_for_audience_stores_the_customers_on_every_row() {
+        Notification notification = Notification.builder().id("n-1").category(NotificationCategory.TICKETS).build();
+
+        service.createForAudience(notification, null, U, List.of(ALICE, "user-bob"), Set.of("org-b", "org-a"));
+        service.createForAudienceInTransaction(notification, null, U, List.of(ALICE), Set.of());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<NotificationReadState>> rows = ArgumentCaptor.forClass(List.class);
+        verify(repository).bulkInsertUnordered(rows.capture());
+        assertThat(rows.getValue()).extracting(NotificationReadState::getOrganizationIds)
+                .containsExactly(List.of("org-a", "org-b"), List.of("org-a", "org-b"));
+        verify(repository).insert(rows.capture());
+        assertThat(rows.getValue()).extracting(NotificationReadState::getOrganizationIds).containsOnlyNulls();
     }
 
     @Test

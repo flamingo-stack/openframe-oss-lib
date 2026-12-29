@@ -14,7 +14,7 @@
  *
  * Image-fallback chain:
  *   `post.featured_image` → `placeholderUrl` (caller passes
- *   `useOgPlaceholderUrl(...)` from the hub OR any pre-resolved URL) →
+ *   `useCoverImageUrl(...)` from the hub OR any pre-resolved URL) →
  *   `bg-ods-bg` (via the slot's background).
  */
 
@@ -60,7 +60,7 @@ interface LoadedBlogCardProps {
    *  pure-presentation contract. */
   targetPlatform?: string | null;
   /** Placeholder URL when `post.featured_image` is missing. Caller
-   *  resolves via `useOgPlaceholderUrl` (hub) or a static asset. */
+   *  resolves via `useCoverImageUrl` (hub) or a static asset. */
   placeholderUrl?: string | null;
   size?: 'default' | 'sm' | 'portrait';
   /** Portrait density: render the content-type chip. Mixed rails only; single-type rails pass false. Default true. */

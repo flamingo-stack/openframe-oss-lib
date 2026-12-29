@@ -49,7 +49,7 @@ describe('RelatedContentSection', () => {
   });
 
   it("asks for the record's suggestions through the host's base, and lists its own kind first", async () => {
-    answer([ref('case_study', 1), ref('blog_post_existing', 2, { image_url: '/api/og-placeholder?title=x' })]);
+    answer([ref('case_study', 1), ref('blog_post_existing', 2, { image_url: '/images/cover.png?title=x' })]);
     render(
       <RelatedContentSection
         entityType="blog_post"
@@ -68,7 +68,7 @@ describe('RelatedContentSection', () => {
     ]);
     expect(screen.getByRole('presentation', { hidden: true })).toHaveAttribute(
       'src',
-      expect.stringMatching(/^\/content\/api\/og-placeholder/),
+      expect.stringMatching(/^\/content\/images\/cover\.png/),
     );
   });
 

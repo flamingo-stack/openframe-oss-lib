@@ -236,15 +236,15 @@ export interface ChatCardDispatchExtras {
   buildProductReleaseCardProps?: (
     release: unknown,
   ) => Omit<LoadedProductReleaseCardProps, 'size' | 'title' | 'summary' | 'version' | 'anchorProps'>;
-  /** Build a branded OG placeholder URL from an entity title. Compact chat-
+  /** Build a branded generated cover URL from an entity title. Compact chat-
    *  inline cards (`size='sm'` for blog/case-study/customer-interview/
    *  investor-update/onboarding-guide) pass the result as `placeholderUrl`
    *  so the card's image slot renders the OG fallback instead of an empty
    *  span when the entity has no `featured_image`. Hub callers wire
-   *  `buildOgPlaceholderUrl` from `lib/utils/entity-image.ts`. Optional —
+   *  `buildCoverImageUrl` from `lib/utils/entity-image.ts`. Optional —
    *  when omitted, the compact cards keep the existing empty-slot
    *  behavior. */
-  buildOgPlaceholderUrl?: (title: string) => string | null;
+  buildCoverImageUrl?: (title: string) => string | null;
 }
 
 /** Per-card render options threaded through from the chat shell. */
@@ -937,9 +937,9 @@ function EntityMingoCard({
   );
 }
 
-/** First non-empty cover URL: entity image → OG placeholder → none. */
-function entityCover(image: unknown, ogPlaceholder?: string | null): string | undefined {
-  return (typeof image === 'string' && image) || ogPlaceholder || undefined;
+/** First non-empty cover URL: entity image → generated cover → none. */
+function entityCover(image: unknown, generatedCover?: string | null): string | undefined {
+  return (typeof image === 'string' && image) || generatedCover || undefined;
 }
 
 /** Free-text status string → coloured status pill, reusing the shared
@@ -954,19 +954,19 @@ function statusPill(status: unknown): MingoInfoCardStatus | undefined {
 }
 
 /** Blog post → image card. Cover is `featured_image`, falling back to the
- *  host's OG placeholder, then to a newspaper glyph when neither exists. */
+ *  host's generated cover, then to a newspaper glyph when neither exists. */
 function BlogChatCard({
   item,
   chatRef,
   isNewTab,
-  ogPlaceholder,
+  generatedCover,
   hasEmbeddedVideo,
   actions,
 }: {
   item: ChatCardItem | undefined;
   chatRef: ChatRef;
   isNewTab: boolean;
-  ogPlaceholder?: string | null;
+  generatedCover?: string | null;
   hasEmbeddedVideo?: boolean;
   actions: RecordMenuActions;
 }) {
@@ -985,7 +985,7 @@ function BlogChatCard({
     <EntityMingoCard
       title={item?.title ?? ''}
       description={item?.summary ?? undefined}
-      cover={entityCover(item?.featured_image, ogPlaceholder)}
+      cover={entityCover(item?.featured_image, generatedCover)}
       fallbackIcon={<NewspaperIcon size={24} />}
       status={status}
       chatRef={chatRef}
@@ -1001,13 +1001,13 @@ function CaseStudyChatCard({
   item,
   chatRef,
   isNewTab,
-  ogPlaceholder,
+  generatedCover,
   actions,
 }: {
   item: ChatCardItem | undefined;
   chatRef: ChatRef;
   isNewTab: boolean;
-  ogPlaceholder?: string | null;
+  generatedCover?: string | null;
   actions: RecordMenuActions;
 }) {
   const meta = [item?.msp?.name, item?.user?.full_name].filter(Boolean).join(' · ');
@@ -1015,7 +1015,7 @@ function CaseStudyChatCard({
     <EntityMingoCard
       title={item?.title ?? ''}
       description={item?.summary || meta || undefined}
-      cover={entityCover(item?.featured_image, ogPlaceholder)}
+      cover={entityCover(item?.featured_image, generatedCover)}
       fallbackIcon={<TrophyIcon size={24} />}
       status={{ label: 'Case study', variant: 'grey' }}
       chatRef={chatRef}
@@ -1031,13 +1031,13 @@ function CustomerInterviewChatCard({
   item,
   chatRef,
   isNewTab,
-  ogPlaceholder,
+  generatedCover,
   actions,
 }: {
   item: ChatCardItem | undefined;
   chatRef: ChatRef;
   isNewTab: boolean;
-  ogPlaceholder?: string | null;
+  generatedCover?: string | null;
   actions: RecordMenuActions;
 }) {
   const meta = [item?.user?.full_name, item?.msp?.name].filter(Boolean).join(' · ');
@@ -1047,7 +1047,7 @@ function CustomerInterviewChatCard({
       // Original compact body reads `video_summary` (NOT `summary`); fall back
       // to the "user · msp" meta line when absent.
       description={item?.video_summary || meta || undefined}
-      cover={entityCover(item?.featured_image, ogPlaceholder)}
+      cover={entityCover(item?.featured_image, generatedCover)}
       fallbackIcon={<MicrophoneIcon size={24} />}
       status={{ label: 'Interview', variant: 'grey' }}
       chatRef={chatRef}
@@ -1101,13 +1101,13 @@ function InvestorUpdateChatCard({
   item,
   chatRef,
   isNewTab,
-  ogPlaceholder,
+  generatedCover,
   actions,
 }: {
   item: ChatCardItem | undefined;
   chatRef: ChatRef;
   isNewTab: boolean;
-  ogPlaceholder?: string | null;
+  generatedCover?: string | null;
   actions: RecordMenuActions;
 }) {
   const title = item?.title || `Update #${item?.update_number ?? '?'}`;
@@ -1122,7 +1122,7 @@ function InvestorUpdateChatCard({
         formatInvestorUpdatePeriod(item?.period_start ?? null, item?.period_end ?? null) ||
         undefined
       }
-      cover={entityCover(item?.featured_image, ogPlaceholder)}
+      cover={entityCover(item?.featured_image, generatedCover)}
       fallbackIcon={<PresentationLineIcon size={24} />}
       status={{ label: 'Investor update', variant: 'grey' }}
       chatRef={chatRef}
@@ -1139,19 +1139,19 @@ function OnboardingGuideChatCard({
   item,
   chatRef,
   isNewTab,
-  ogPlaceholder,
+  generatedCover,
   actions,
 }: {
   item: ChatCardItem | undefined;
   chatRef: ChatRef;
   isNewTab: boolean;
-  ogPlaceholder?: string | null;
+  generatedCover?: string | null;
   actions: RecordMenuActions;
 }) {
   const cover =
     entityCover(item?.featured_image) ??
     entityCover(item?.main_video_thumbnail) ??
-    entityCover(item?.og_image_url, ogPlaceholder);
+    entityCover(item?.og_image_url, generatedCover);
   return (
     <EntityMingoCard
       title={item?.title ?? ''}
@@ -1211,7 +1211,7 @@ function ProgramChatCard({
   isNewTab,
   configKey,
   label,
-  ogPlaceholder,
+  generatedCover,
   actions,
 }: {
   item: ChatCardItem | undefined;
@@ -1219,7 +1219,7 @@ function ProgramChatCard({
   isNewTab: boolean;
   configKey: 'podcast' | 'webinar' | 'event';
   label: string;
-  ogPlaceholder?: string | null;
+  generatedCover?: string | null;
   actions: RecordMenuActions;
 }) {
   const icon =
@@ -1242,7 +1242,7 @@ function ProgramChatCard({
     <EntityMingoCard
       title={item?.title ?? ''}
       description={meta || item?.description || undefined}
-      cover={entityCover(item?.cover_url, ogPlaceholder)}
+      cover={entityCover(item?.cover_url, generatedCover)}
       fallbackIcon={icon}
       status={{ label, variant: 'grey' }}
       chatRef={chatRef}
@@ -1447,7 +1447,7 @@ interface GlyphCardConfig {
   icon?: (ref?: ChatRef) => React.ReactNode;
   /**
    * Video-bearing ref types: render the media card (cover from the ref's
-   * `metadata.videoPoster`, else the host's OG placeholder; the type label as the
+   * `metadata.videoPoster`, else the host's generated cover; the type label as the
    * status pill; the glyph only when neither cover exists) instead of the plain
    * glyph card. The player itself is promoted below the card by
    * `ChatCardLoader` from the same metadata, exactly as for customer interviews.
@@ -1521,7 +1521,7 @@ function refGlyphRegistryEntries(): Record<string, ChatCardRegistryEntry> {
           description={displayRef.preview ?? undefined}
           cover={entityCover(
             displayRef.metadata?.videoPoster,
-            opts.extras?.buildOgPlaceholderUrl?.(displayRef.title ?? '') ?? null,
+            opts.extras?.buildCoverImageUrl?.(displayRef.title ?? '') ?? null,
           )}
           fallbackIcon={glyph(displayRef)}
           status={{ label: cfg.label, variant: 'grey' }}
@@ -1619,7 +1619,7 @@ function programRegistryEntries(): Record<string, ChatCardRegistryEntry> {
         actions={opts.actions}
         configKey={cfg.configKey}
         label={cfg.configKey.charAt(0).toUpperCase() + cfg.configKey.slice(1)}
-        ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
+        generatedCover={opts?.extras?.buildCoverImageUrl?.(item?.title ?? '') ?? null}
       />
     ),
   }));
@@ -1761,7 +1761,7 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         chatRef={chatRef}
         isNewTab={opts.isNewTab}
         actions={opts.actions}
-        ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
+        generatedCover={opts?.extras?.buildCoverImageUrl?.(item?.title ?? '') ?? null}
         hasEmbeddedVideo={chatRef.metadata?.hasEmbeddedVideo === true}
       />
     ),
@@ -1778,7 +1778,7 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         chatRef={chatRef}
         isNewTab={opts.isNewTab}
         actions={opts.actions}
-        ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
+        generatedCover={opts?.extras?.buildCoverImageUrl?.(item?.title ?? '') ?? null}
       />
     ),
   },
@@ -1803,7 +1803,7 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         chatRef={chatRef}
         isNewTab={opts.isNewTab}
         actions={opts.actions}
-        ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
+        generatedCover={opts?.extras?.buildCoverImageUrl?.(item?.title ?? '') ?? null}
       />
     ),
   },
@@ -1845,7 +1845,7 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         chatRef={chatRef}
         isNewTab={opts.isNewTab}
         actions={opts.actions}
-        ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
+        generatedCover={opts?.extras?.buildCoverImageUrl?.(item?.title ?? '') ?? null}
       />
     ),
   },
@@ -1863,7 +1863,7 @@ export const CHAT_CARD_REGISTRY: Record<string, ChatCardRegistryEntry> = {
         chatRef={chatRef}
         isNewTab={opts.isNewTab}
         actions={opts.actions}
-        ogPlaceholder={opts?.extras?.buildOgPlaceholderUrl?.(item?.title ?? '') ?? null}
+        generatedCover={opts?.extras?.buildCoverImageUrl?.(item?.title ?? '') ?? null}
       />
     ),
   },

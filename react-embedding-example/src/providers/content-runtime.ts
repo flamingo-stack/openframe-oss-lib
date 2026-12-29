@@ -108,11 +108,8 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // An address of a page this app has too (a legal document, the trust center) opens here, whoever wrote it.
       ownPage: (href) => ownRouteOf(href, OWN_ROUTES),
     },
-    // OG-placeholder fallback: NO wiring needed. The lib owns the default URL
-    // construction now and derives the route's base from `imageProxyUrlPrefix`
-    // above (sibling API route, same `/content/api` base) — so entity cards
-    // with no cover image get the branded placeholder automatically. To point
-    // it elsewhere, set `endpoints.ogPlaceholderUrl` explicitly.
+    // A record with no picture gets the hub's generated cover with no wiring here: the lib finds its folder beside the
+    // image proxy above. A host that serves it elsewhere states `endpoints.imagesUrl`.
     // The lib's embedder composer: this app's own pages for the records it shows, the hub's address for the rest.
     composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: HUB_PUBLIC_ORIGIN, routes: OWN_ROUTES }),
   }

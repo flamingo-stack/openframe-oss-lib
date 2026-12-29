@@ -25,6 +25,7 @@ public interface NotificationReadStateMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "readAt", ignore = true)
     @Mapping(target = "tenantId", ignore = true)
+    @Mapping(target = "organizationIds", ignore = true)
     NotificationReadState toUnreadRow(Notification notification, NotificationEntityRef entity,
                                       RecipientType recipientType, String recipientId);
 
@@ -42,6 +43,7 @@ public interface NotificationReadStateMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "readAt", ignore = true)
     @Mapping(target = "tenantId", ignore = true)
+    @Mapping(target = "organizationIds", ignore = true)
     NotificationReadState toUnreadRow(String notificationId, NotificationCategory category, String title,
                                       NotificationEntityRef entity, RecipientType recipientType, String recipientId);
 }

@@ -259,7 +259,7 @@ interface LoadedProgramCardProps<T extends BaseProgramItem> {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL used by the compact branch when no cover. */
+  /** Generated cover URL used by the compact branch when no cover. */
   placeholderUrl?: string | null;
   wholeCardClickable?: boolean;
   /** `feature` density: the label above the title ("Latest episode"). */

@@ -140,23 +140,10 @@ export interface ChatRuntime {
      *  that shows the hub's content lists the same project host. Matches
      *  the `skipDomains` parameter of `getProxiedImageUrl`. */
     imageProxySkipDomains?: string[];
-    /** Optional base URL for the branded og-placeholder image route — the
-     *  DEFAULT cover-image fallback for entity cards with no image. The lib
-     *  appends `?title=…` (+ `w`/`h` for square slots) itself, so this is
-     *  the base, NOT a full URL: relative (`/api/og-placeholder`) for same-
-     *  origin hosts, or the proxied path (`/content/api/og-placeholder`) for
-     *  cross-origin embedders. May carry baked-in query params (preserved when
-     *  the lib layers `title`/dimensions on top) — but per-platform brand
-     *  colors are NO LONGER baked here; the `/api/og-placeholder` route
-     *  resolves them server-side from the platform. Most hosts leave this unset
-     *  and let the lib derive the base from `imageProxyUrlPrefix`.
-     *
-     *  OPTIONAL — when unset the lib derives the base from the sibling
-     *  `imageProxyUrlPrefix` (same API base, route name swapped), then falls
-     *  back to the relative `/api/og-placeholder`. So an embedder that already
-     *  proxies images needs NO og-placeholder wiring. See
-     *  `resolveOgPlaceholderBase` / `buildOgPlaceholderUrl` in `../utils`. */
-    ogPlaceholderUrl?: string;
+    /** Optional folder of the hub's generated images (`cover.png`), where the host reaches it. Unset, it is beside
+     *  `imageProxyUrlPrefix` (`/content/api/image-proxy` is served with `/content/images`), else `/images`: a host that
+     *  already proxies images states nothing. See `buildCoverImageUrl` in `../utils/cover-image`. */
+    imagesUrl?: string;
     /** Base URL prefix for the captions route (`/api/captions` — the native
      *  `<track>` VTT endpoint every video surface uses since captions stopped
      *  being burned into video pixels). Plain path base, no query params.
