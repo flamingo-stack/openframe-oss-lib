@@ -20,6 +20,8 @@ pub struct MachineOsUpdatesMessage {
     pub manageability: Manageability,
     /// The agent takes OS update install and restart commands; an agent without the field is older.
     pub os_update_install: bool,
+    /// The policy state the agent holds; the backend sends the right one when it differs.
+    pub auto_update_by_policy: bool,
     #[serde(flatten)]
     pub state: Option<UpdateState>,
 }

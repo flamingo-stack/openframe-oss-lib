@@ -30,22 +30,27 @@ pub(super) fn restart_needed(session: &mut dyn UpdateSession) -> Result<bool, Up
 }
 
 /// Installs `ids` one batch at a time until each has a result or Windows wants a restart.
+/// `take_over`: a policy updates the device, so Windows' own automatic updates go off and a user's
+/// pause ends first; without one a pause that ended would have Windows install on its own schedule.
 /// `begin` marks the install as running and says whether it may start now. No batch starts
 /// past `deadline`: the caller has been told the limit passed.
 pub(super) fn install(
     session: &mut dyn UpdateSession,
     ids: &[UpdateId],
     accept_eula: bool,
+    take_over: &dyn Fn() -> bool,
     begin: &dyn Fn() -> Option<InProgressGuard>,
     deadline: Instant,
 ) -> Result<InstallReport, UpdateError> {
     if restart_needed(session)? {
         return Err(UpdateError::RestartPending);
     }
-    match session.lift_pause() {
-        Ok(true) => info!("Updates paused on this device are resumed for the install"),
-        Ok(false) => {}
-        Err(error) => warn!("Paused updates could not be resumed: {error}"),
+    if take_over() {
+        match session.lift_pause() {
+            Ok(true) => info!("Updates paused on this device are resumed for the install"),
+            Ok(false) => {}
+            Err(error) => warn!("Paused updates could not be resumed: {error}"),
+        }
     }
 
     let mut outcomes = HashMap::new();

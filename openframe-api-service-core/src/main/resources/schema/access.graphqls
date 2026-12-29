@@ -202,6 +202,50 @@ enum AccessLevel {
     MANAGE
 }
 
+"""
+A permission a check may require: <AREA>_VIEW and <AREA>_MANAGE for each area that has the level, and
+OWNERSHIP_TRANSFER, held by the Owner only. The values of /me permissions and of a refusal's extensions.permission.
+"""
+enum AccessPermission {
+    DEVICES_VIEW
+    DEVICES_MANAGE
+    REMOTE_SESSIONS_VIEW
+    REMOTE_SESSIONS_MANAGE
+    UNATTENDED_ACCESS_MANAGE
+    SOFTWARE_VIEW
+    SOFTWARE_MANAGE
+    INCIDENTS_VIEW
+    INCIDENTS_MANAGE
+    SCRIPT_LIBRARY_VIEW
+    SCRIPT_LIBRARY_MANAGE
+    SCRIPT_RUNS_VIEW
+    SCRIPT_RUNS_MANAGE
+    MONITORING_VIEW
+    MONITORING_MANAGE
+    TICKETS_VIEW
+    TICKETS_MANAGE
+    TIME_ENTRIES_VIEW
+    TIME_ENTRIES_MANAGE
+    KNOWLEDGE_BASE_VIEW
+    KNOWLEDGE_BASE_MANAGE
+    CUSTOMERS_VIEW
+    CUSTOMERS_MANAGE
+    CLOUD_TENANTS_VIEW
+    CLOUD_TENANTS_MANAGE
+    USERS_AND_ROLES_VIEW
+    USERS_AND_ROLES_MANAGE
+    API_KEYS_VIEW
+    API_KEYS_MANAGE
+    SETTINGS_VIEW
+    SETTINGS_MANAGE
+    AUDIT_LOG_VIEW
+    BILLING_VIEW
+    BILLING_MANAGE
+    MINGO_VIEW
+    MINGO_MANAGE
+    OWNERSHIP_TRANSFER
+}
+
 "The sections of the role editor."
 enum AccessAreaGroup {
     DEVICES_AND_REMOTE
@@ -216,6 +260,8 @@ type AccessCatalogue {
     groups: [AccessCatalogueGroup!]!
     "Levels that need another level; a role that breaks one is refused with LEVEL_DEPENDENCY."
     dependencies: [AccessDependency!]!
+    "Every permission a check may require, in catalogue order: the values of /me permissions and of a refusal's permission."
+    permissions: [AccessPermission!]!
 }
 
 type AccessCatalogueGroup {

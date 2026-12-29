@@ -17,6 +17,7 @@ import com.openframe.api.exception.RoleNotFoundException;
 import com.openframe.api.security.GrantRefusal;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.security.GrantRules;
+import com.openframe.api.service.access.AccessCatalogue;
 import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
@@ -71,6 +72,17 @@ class AccessDgsTest {
                 .containsExactly("DEVICES_AND_REMOTE", "AUTOMATION", "SERVICE_DESK", "COMPANY", "MINGO");
         assertThat(areas).containsExactlyElementsOf(Arrays.stream(Area.values()).map(Area::name).toList());
         assertThat(dependencies).isEqualTo(LevelDependencies.ALL.size());
+    }
+
+    @Test
+    void accessCatalogue_permissionsListsEveryPermissionInCatalogueOrder() {
+        List<String> permissions = queryExecutor.executeAndExtractJsonPath(
+                "{ accessCatalogue { permissions } }", "data.accessCatalogue.permissions");
+
+        assertThat(permissions).containsExactlyElementsOf(AccessCatalogue.permissions())
+                .startsWith("DEVICES_VIEW", "DEVICES_MANAGE").endsWith("OWNERSHIP_TRANSFER")
+                .contains("UNATTENDED_ACCESS_MANAGE", "AUDIT_LOG_VIEW")
+                .doesNotContain("UNATTENDED_ACCESS_VIEW", "AUDIT_LOG_MANAGE");
     }
 
     @Test
