@@ -4,7 +4,9 @@ import com.openframe.api.dto.access.AccessCatalogueView;
 import com.openframe.api.dto.access.AreaLevel;
 import com.openframe.security.access.AccessLevels;
 import com.openframe.security.access.Area;
+import com.openframe.security.access.Level;
 import com.openframe.security.access.LevelDependencies;
+import com.openframe.security.access.Permissions;
 import lombok.experimental.UtilityClass;
 
 import java.util.ArrayList;
@@ -41,7 +43,24 @@ public class AccessCatalogue {
                 .map(dependency -> new AccessCatalogueView.Dependency(dependency.area(), dependency.level(),
                         dependency.requiredArea(), dependency.requiredLevel()))
                 .toList();
-        return new AccessCatalogueView(groups, dependencies);
+        return new AccessCatalogueView(groups, dependencies, permissions());
+    }
+
+    /**
+     * Every permission a check may require, in catalogue order: each area's View then Manage, where the area has it,
+     * then {@link Permissions#OWNERSHIP_TRANSFER}. The values of the GraphQL enum {@code AccessPermission}.
+     */
+    public static List<String> permissions() {
+        List<String> all = new ArrayList<>();
+        for (Area area : Area.values()) {
+            for (Level level : List.of(Level.VIEW, Level.MANAGE)) {
+                if (area.canSet(level)) {
+                    all.add(area.permission(level));
+                }
+            }
+        }
+        all.add(Permissions.OWNERSHIP_TRANSFER);
+        return List.copyOf(all);
     }
 
     /** Every area with its level in {@code levels}, None included, in catalogue order. */
