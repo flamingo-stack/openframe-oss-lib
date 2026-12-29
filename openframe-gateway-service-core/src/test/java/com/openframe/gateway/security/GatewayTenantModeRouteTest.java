@@ -3,6 +3,7 @@ package com.openframe.gateway.security;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.AccessModes;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.FleetToolAccess;
 import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
@@ -75,18 +76,20 @@ class GatewayTenantModeRouteTest {
             "device", List.of("AGENT"));
 
     private static final List<String> ROUTES = List.of("/api/graphql", "/chat/graphql", "/content/api/docs",
-            "/ws/nats", "/tools/fleetmdm-server/api/v1/fleet/hosts", "/ws/tools/meshcentral-server/meshrelay.ashx",
+            "/ws/nats", "/tools/fleetmdm-server/api/v1/fleet/hosts", "/tools/fleetmdm-server/api/v1/fleet/software",
+            "/ws/tools/meshcentral-server/meshrelay.ashx",
             "/ws/tools/meshcentral-server/control.ashx", "/tools/meshcentral-server/api/deviceStatus",
             "/clients/api/agents/heartbeat");
 
     @ParameterizedTest(name = "{0} {1} -> {2}")
     @CsvSource({
             "technician, /api/graphql, 200", "technician, /chat/graphql, 200", "technician, /content/api/docs, 200",
-            "technician, /ws/nats, 200", "technician, /tools/fleetmdm-server/api/v1/fleet/hosts, 403",
+            "technician, /ws/nats, 200", "technician, /tools/fleetmdm-server/api/v1/fleet/hosts, 200",
+            "technician, /tools/fleetmdm-server/api/v1/fleet/software, 403",
             "technician, /ws/tools/meshcentral-server/meshrelay.ashx, 200",
             "technician, /ws/tools/meshcentral-server/control.ashx, 200",
             "technician, /tools/meshcentral-server/api/deviceStatus, 200",
-            "technician-says-admin, /tools/fleetmdm-server/api/v1/fleet/hosts, 403",
+            "technician-says-admin, /tools/fleetmdm-server/api/v1/fleet/software, 403",
             "technician-says-admin, /ws/nats, 200",
             "admin, /api/graphql, 200", "admin, /tools/fleetmdm-server/api/v1/fleet/hosts, 200",
             "admin, /ws/tools/meshcentral-server/meshrelay.ashx, 200",
@@ -144,7 +147,8 @@ class GatewayTenantModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(modes, STORE, true), new MeshCentralToolAccess(modes), new StaffRouteAccess(modes, true)));
+                new MeshCentralSessionAccess(modes, STORE, true), new MeshCentralToolAccess(modes),
+                new FleetToolAccess(modes, STORE), new StaffRouteAccess(modes, true)));
     }
 
     private static Mono<Jwt> decode(String token) {
