@@ -1,9 +1,10 @@
+use crate::models::installed_tool::{InstalledTool, ToolRecordState};
 use crate::platform::system_service;
 use crate::services::tool_ops::{ToolOpGuard, ToolOps};
 use crate::services::{
     InstalledAgentMessagePublisher, InstalledToolsService, ToolRunManager, ToolUninstallService,
 };
-use anyhow::Result;
+use anyhow::{bail, Result};
 use std::path::PathBuf;
 use tracing::{error, info, warn};
 
@@ -50,14 +51,13 @@ impl TacticalCleanupService {
     }
 
     async fn remove(&self, install: &TacticalInstall) -> Result<()> {
-        if self
+        let Some(tool) = self
             .installed_tools_service
             .get_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
             .await?
-            .is_none()
-        {
+        else {
             return Ok(());
-        }
+        };
         let op = self.reserve()?;
         info!("Removing the leftover TacticalRMM agent");
 
@@ -84,19 +84,21 @@ impl TacticalCleanupService {
                 .await?;
             self.uninstall(self.reserve()?).await?;
         }
-        let kept = if only_ours {
-            install.remove_leftovers().await
-        } else {
-            Vec::new()
-        };
-        if kept.is_empty() {
-            info!("Leftover TacticalRMM agent removed");
-        } else {
-            warn!(
-                "Leftover TacticalRMM agent removed, except: {}",
-                kept.join("; ")
-            );
+        if only_ours {
+            // The uninstall deleted the record; without it the next start would not finish what fails here
+            self.installed_tools_service
+                .save(InstalledTool {
+                    pending_install: None,
+                    state: ToolRecordState::Installed,
+                    ..tool
+                })
+                .await?;
+            install.remove_leftovers().await?;
+            self.installed_tools_service
+                .delete_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
+                .await?;
         }
+        info!("Leftover TacticalRMM agent removed");
         Ok(())
     }
 
@@ -147,8 +149,8 @@ impl TacticalInstall {
         }
     }
 
-    /// Returns what could not be removed, with the reason.
-    async fn remove_leftovers(&self) -> Vec<String> {
+    /// Tries every leftover; the error names those that stay.
+    async fn remove_leftovers(&self) -> Result<()> {
         let mut kept = Vec::new();
         if let Err(e) = system_service::remove_service(TACTICAL_SERVICE).await {
             kept.push(format!("service {TACTICAL_SERVICE}: {e:#}"));
@@ -166,7 +168,13 @@ impl TacticalInstall {
                 _ => {}
             }
         }
-        kept
+        if !kept.is_empty() {
+            bail!(
+                "the agent is gone, but not all it left: {}",
+                kept.join("; ")
+            );
+        }
+        Ok(())
     }
 }
 

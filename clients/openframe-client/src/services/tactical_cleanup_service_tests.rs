@@ -142,32 +142,47 @@ async fn our_agent_is_removed_and_the_customers_own_is_kept() {
 }
 
 #[tokio::test]
-async fn a_leftover_that_cannot_be_removed_is_named_and_the_others_still_go() {
-    let dir = tempfile::tempdir().unwrap();
-    let locked = dir.path().join("locked");
-    std::fs::create_dir(&locked).unwrap();
-    std::fs::write(locked.join("file"), b"").unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
-    let config = dir.path().join("config");
-    std::fs::write(&config, b"").unwrap();
-    let install = TacticalInstall {
-        customer_file: dir.path().join("missing"),
-        leftovers: vec![
-            locked.clone(),
-            dir.path().join("never there"),
-            config.clone(),
-        ],
+async fn a_leftover_that_cannot_be_removed_is_tried_again_on_the_next_start() {
+    let f = Fixture::new(0).await;
+    let install = f.install("missing");
+    let [folder, config] = &install.leftovers[..] else {
+        panic!("a folder and a file");
+    };
+    let set_mode = |mode| {
+        std::fs::set_permissions(folder.join("bin"), std::fs::Permissions::from_mode(mode)).unwrap()
     };
 
-    let kept = install.remove_leftovers().await;
+    f.installed_tools
+        .mark_installing(TACTICAL_TOOL_AGENT_ID, Some(serde_json::json!({})))
+        .await
+        .unwrap();
 
-    assert_eq!(kept.len(), 1, "{kept:?}");
-    assert!(
-        kept[0].starts_with(&locked.display().to_string()),
-        "{kept:?}"
-    );
+    set_mode(0o500);
+    let error = f.service.remove(&install).await.unwrap_err().to_string();
+    set_mode(0o700);
+
+    assert!(error.contains(&folder.display().to_string()), "{error}");
+    assert!(!error.contains(&config.display().to_string()), "{error}");
+    assert!(folder.exists());
     assert!(!config.exists());
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!f.left().await.0, "the agent goes on the first start");
+    let record = f
+        .installed_tools
+        .get_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (record.state, record.pending_install),
+        (ToolRecordState::Installed, None),
+        "nothing may reinstall it"
+    );
+
+    f.service.remove(&install).await.unwrap();
+
+    assert!(!folder.exists());
+    assert_eq!(f.commands_run(), "-m cleanup\n");
+    assert_eq!(f.left().await, (false, vec!["other-tool".into()]));
 }
 
 #[tokio::test]
