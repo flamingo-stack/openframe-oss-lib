@@ -2,6 +2,7 @@ package com.openframe.api.integration.service;
 
 import com.openframe.access.SecurityContextCustomerScope.MissingCaller;
 import com.openframe.access.SecurityContextCustomerScope;
+import com.openframe.api.dto.device.MachineTag;
 import com.openframe.api.integration.BaseMongoIntegrationTest;
 import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.TagService;
@@ -194,6 +195,33 @@ class TagCustomerScopeIT extends BaseMongoIntegrationTest {
         SecurityContextHolder.clearContext();
         assertThat(mongoTemplate.findById(siteId, Tag.class)).isNull();
         assertThat(mongoTemplate.count(new Query(), TagAssignment.class)).isZero();
+    }
+
+    @Test
+    void tagById_personLimitedToA_onlyTheValuesOnTheirDevicesAsInTheList() {
+        // setup
+        signIn(limitedToA());
+
+        // execution
+        Tag byId = tagService.findById(siteId).orElseThrow();
+        List<List<MachineTag>> machineTags = tagService.getTagAssignmentsForMachines(List.of(MACHINE_OF_A));
+
+        // verifications
+        assertThat(byId.getValues()).containsExactly("hq", "shared");
+        assertThat(machineTags.getFirst()).extracting(machineTag -> machineTag.getTag().getValues())
+                .containsExactly(List.of("hq", "shared"));
+    }
+
+    @Test
+    void tagById_callerWithEveryCustomer_everyStoredValue() {
+        // setup
+        signIn(enforce("admin-1", BuiltInRole.ADMIN));
+
+        // execution
+        Tag byId = tagService.findById(siteId).orElseThrow();
+
+        // verifications
+        assertThat(byId.getValues()).containsExactly("hq", "branch", "shared");
     }
 
     private static Authentication limitedToA() {
