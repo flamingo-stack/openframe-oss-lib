@@ -76,7 +76,11 @@ public class ForceClientUninstallService {
         if (machine.getStatus() == DELETED) {
             throw new ConflictException("Machine " + machineId + " is already deleted");
         }
-        if (machine.isWiped() || !deliveryRouter.dispatch(new ClientUninstallDeliverySeed(machineId))) {
+        if (machine.isWiped()) {
+            deleteWithoutClient(machineId);
+            return;
+        }
+        if (!deliveryRouter.dispatch(new ClientUninstallDeliverySeed(machineId))) {
             deleteWithoutClient(machineId);
             return;
         }

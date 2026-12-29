@@ -79,7 +79,7 @@ public class FleetHostDeletionService {
     }
 
     private void process(FleetMdmClient fleet, FleetHostDeletion deletion, Instant now) {
-        if (!machineStillGone(deletion) || usedByAnotherMachine(deletion)) {
+        if (shouldKeepHost(deletion)) {
             log.info("Fleet host {} is kept: machine {} of tenantId={} is no longer deleted or wiped, or another machine "
                     + "uses the host", deletion.getFleetHostId(), deletion.getMachineId(), deletion.getTenantId());
             deletions.remove(deletion);
@@ -126,7 +126,11 @@ public class FleetHostDeletionService {
         count(reason);
     }
 
-    private boolean machineStillGone(FleetHostDeletion deletion) {
+    private boolean shouldKeepHost(FleetHostDeletion deletion) {
+        return !isMachineStillGone(deletion) || isUsedByAnotherMachine(deletion);
+    }
+
+    private boolean isMachineStillGone(FleetHostDeletion deletion) {
         Optional<Machine> machine = machines.findByMachineId(deletion.getMachineId());
         return machine.isEmpty() || machine
                 .filter(found -> Objects.equals(found.getTenantId(), deletion.getTenantId()))
@@ -135,7 +139,7 @@ public class FleetHostDeletionService {
                 .isPresent();
     }
 
-    private boolean usedByAnotherMachine(FleetHostDeletion deletion) {
+    private boolean isUsedByAnotherMachine(FleetHostDeletion deletion) {
         String hostId = String.valueOf(deletion.getFleetHostId());
         return toolConnections.findFirstOnPrimaryByTenantIdAndToolTypeAndAgentToolIdOrderByConnectedAtDesc(
                         deletion.getTenantId(), ToolType.FLEET_MDM, hostId)

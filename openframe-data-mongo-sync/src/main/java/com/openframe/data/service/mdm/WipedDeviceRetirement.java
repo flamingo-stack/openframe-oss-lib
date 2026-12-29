@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.openframe.data.service.machine.MachineFields.STATUS;
@@ -32,11 +33,13 @@ public class WipedDeviceRetirement {
     private final FleetHostDeletionRequests fleetHostDeletionRequests;
 
     public void retire(String tenantId, String machineId, Instant wipedAt) {
-        machines.findOnPrimaryByTenantIdAndMachineId(tenantId, machineId)
-                .filter(machine -> wasWipedAt(machine, wipedAt))
-                .ifPresentOrElse(this::retire,
-                        () -> log.info("machineId={} tenantId={} is no longer the device wiped at {}", machineId,
-                                tenantId, wipedAt));
+        Optional<Machine> wiped = machines.findOnPrimaryByTenantIdAndMachineId(tenantId, machineId)
+                .filter(machine -> wasWipedAt(machine, wipedAt));
+        if (wiped.isEmpty()) {
+            log.info("machineId={} tenantId={} is no longer the device wiped at {}", machineId, tenantId, wipedAt);
+            return;
+        }
+        wiped.ifPresent(this::retire);
     }
 
     private static boolean wasWipedAt(Machine machine, Instant wipedAt) {
@@ -45,16 +48,17 @@ public class WipedDeviceRetirement {
 
     private void retire(Machine machine) {
         fleetHostDeletionRequests.request(machine);
-        String machineId = machine.getMachineId();
+        boolean written = writeWipedStatus(machine);
+        log.info("Device status of wiped machineId={} tenantId={} is {}", machine.getMachineId(),
+                machine.getTenantId(), written ? DeviceStatus.WIPED : "kept");
+    }
+
+    private boolean writeWipedStatus(Machine machine) {
         Criteria stillWiped = Criteria.where(TENANT_ID).is(machine.getTenantId())
                 .and(WIPE_STATE.path()).is(DeviceWipeState.WIPED)
                 .and(WIPE_WIPED_AT.path()).is(machine.getWipe().getWipedAt())
                 .and(STATUS.path()).nin(KEPT);
-        machineWriter.update(machineId, stillWiped, machineUpdate().set(STATUS, DeviceStatus.WIPED))
-                .ifPresentOrElse(
-                        written -> log.info("Device status of machineId={} tenantId={} is WIPED", machineId,
-                                machine.getTenantId()),
-                        () -> log.info("Wiped machineId={} tenantId={} keeps its device status", machineId,
-                                machine.getTenantId()));
+        return machineWriter.update(machine.getMachineId(), stillWiped,
+                machineUpdate().set(STATUS, DeviceStatus.WIPED)).isPresent();
     }
 }
