@@ -10,6 +10,7 @@ import com.openframe.api.service.ApiServiceAudit;
 import com.openframe.api.service.SSOConfigService;
 import com.openframe.api.service.SSODomainVerificationService;
 import com.openframe.audit.Audited;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
@@ -22,7 +23,12 @@ import static com.openframe.api.service.SSOConfigService.isOpenframeLogin;
 import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_SECRET_VIEW;
 import static org.springframework.http.HttpStatus.*;
 
-/** The tenant's SSO providers; Admin and Owner only. */
+/**
+ * The tenant's SSO providers; Admin and Owner only. Every change (save, verify a domain, enable or disable, delete) is
+ * also refused to a person limited to some customers: sign-in is the same for every customer of the company, so only
+ * someone with every customer may change it (design doc #55). Reads are unchanged, and nothing changes with
+ * {@code openframe.access.mode} off.
+ */
 @RequiresPermission(Permissions.SETTINGS_MANAGE)
 @RestController
 @RequestMapping("/sso")
@@ -67,12 +73,14 @@ public class SSOConfigController {
     @PostMapping("/{provider}")
     @ResponseStatus(CREATED)
     public SSOConfigResponse saveConfig(@PathVariable String provider, @Valid @RequestBody SSOConfigRequest request) {
+        CallerCustomers.requireEveryCustomer();
         return setConfig(provider, request);
     }
 
     @PutMapping("/{provider}")
     @ResponseStatus(OK)
     public SSOConfigResponse updateConfig(@PathVariable String provider, @Valid @RequestBody SSOConfigRequest request) {
+        CallerCustomers.requireEveryCustomer();
         return setConfig(provider, request);
     }
 
@@ -87,12 +95,14 @@ public class SSOConfigController {
     @ResponseStatus(OK)
     public SSODomainVerificationResponse verifyDomain(@PathVariable String provider,
                                                       @Valid @RequestBody SSODomainVerifyRequest request) {
+        CallerCustomers.requireEveryCustomer();
         return domainVerificationService.verify(provider, request.getDomain());
     }
 
     @PatchMapping("/{provider}/toggle")
     @ResponseStatus(NO_CONTENT)
     public void toggleEnabled(@PathVariable String provider, @RequestParam boolean enabled) {
+        CallerCustomers.requireEveryCustomer();
         apiServiceAudit.toggleSsoConfig(provider, isOpenframeLogin(provider), enabled,
                 () -> ssoConfigService.toggleEnabled(provider, enabled));
     }
@@ -100,6 +110,7 @@ public class SSOConfigController {
     @DeleteMapping("/{provider}")
     @ResponseStatus(NO_CONTENT)
     public void deleteConfig(@PathVariable String provider) {
+        CallerCustomers.requireEveryCustomer();
         apiServiceAudit.deleteSsoConfig(provider, isOpenframeLogin(provider),
                 () -> ssoConfigService.deleteConfig(provider));
     }
