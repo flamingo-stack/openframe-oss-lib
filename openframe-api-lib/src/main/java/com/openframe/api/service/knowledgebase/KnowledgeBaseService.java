@@ -371,7 +371,8 @@ public class KnowledgeBaseService {
         validateParentIsFolder(cmd.getParentId());
         List<String> tagIds = cmd.getTagIds();
         knowledgeBaseTagService.requireExistingTags(tagIds);
-        requireVisibleTargets(cmd.getAssignedOrganizationIds(), cmd.getAssignedDeviceIds(), cmd.getAssignedTicketIds());
+        assignmentService.requireVisibleTargets(cmd.getAssignedOrganizationIds(), cmd.getAssignedDeviceIds(),
+                cmd.getAssignedTicketIds());
         KnowledgeBaseItem article = KnowledgeBaseItem.builder()
                 .type(KnowledgeBaseItemType.ARTICLE)
                 .name(cmd.getName())
@@ -429,7 +430,8 @@ public class KnowledgeBaseService {
         }
         List<KnowledgeBaseItemAttachment> attachmentsToDelete =
                 knowledgeBaseAttachmentService.getArticleAttachments(article.getId(), cmd.getDeleteAttachmentIds());
-        requireVisibleTargets(cmd.getAssignedOrganizationIds(), cmd.getAssignedDeviceIds(), cmd.getAssignedTicketIds());
+        assignmentService.requireVisibleTargets(cmd.getAssignedOrganizationIds(), cmd.getAssignedDeviceIds(),
+                cmd.getAssignedTicketIds());
 
         if (cmd.getTagIds() != null) {
             knowledgeBaseTagService.replaceItemTags(article.getId(), cmd.getTagIds());
@@ -663,16 +665,6 @@ public class KnowledgeBaseService {
                 queue.add(child.getId());
             }
         }
-    }
-
-    /**
-     * Refuses, before the first write, a link to a customer, device or ticket outside the customers of a caller
-     * limited to some (articles are tenant-wide, so never outside).
-     */
-    private void requireVisibleTargets(List<String> organizationIds, List<String> deviceIds, List<String> ticketIds) {
-        assignmentService.requireVisibleTargets(AssignmentTargetType.ORGANIZATION, organizationIds);
-        assignmentService.requireVisibleTargets(AssignmentTargetType.DEVICE, deviceIds);
-        assignmentService.requireVisibleTargets(AssignmentTargetType.TICKET, ticketIds);
     }
 
     private void createAssignments(String articleId, AssignmentTargetType targetType, List<String> targetIds) {

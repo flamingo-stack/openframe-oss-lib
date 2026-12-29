@@ -286,6 +286,17 @@ public class AssignmentService {
                 });
     }
 
+    /**
+     * {@link #requireVisibleTargets} for the customer, device and ticket lists of one save (an article's or a
+     * ticket's), checked before its first write; articles are tenant-wide, so never outside.
+     */
+    public void requireVisibleTargets(Collection<String> organizationIds, Collection<String> deviceIds,
+                                      Collection<String> ticketIds) {
+        requireVisibleTargets(AssignmentTargetType.ORGANIZATION, organizationIds);
+        requireVisibleTargets(AssignmentTargetType.DEVICE, deviceIds);
+        requireVisibleTargets(AssignmentTargetType.TICKET, ticketIds);
+    }
+
     private static RuntimeException targetNotFound(AssignmentTargetType targetType, String targetId) {
         return switch (targetType) {
             case ORGANIZATION -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND,

@@ -292,7 +292,8 @@ public class TicketService {
         }
 
         if (isAdmin(principal)) {
-            requireVisibleTargets(input);
+            assignmentService.requireVisibleTargets(input.getAssignedOrganizationIds(), input.getAssignedDeviceIds(),
+                    input.getAssignedTicketIds());
         }
         Ticket savedTicket = saveHoldingExternalRef(() -> saveNew(principal, ticket), ticket.getExternalRef());
         log.info("Created ticket #{} with ID: {}", savedTicket.getTicketNumber(), savedTicket.getId());
@@ -864,16 +865,6 @@ public class TicketService {
         }
         assignmentService.assignItem(insightGroupId, AssignmentItemType.INSIGHT_GROUP, AssignmentTargetType.TICKET,
                 ticketId);
-    }
-
-    /**
-     * Refuses, before the ticket is saved, a link to a customer, device or ticket outside the customers of a caller
-     * limited to some (articles are tenant-wide, so never outside).
-     */
-    private void requireVisibleTargets(CreateTicketInput input) {
-        assignmentService.requireVisibleTargets(AssignmentTargetType.ORGANIZATION, input.getAssignedOrganizationIds());
-        assignmentService.requireVisibleTargets(AssignmentTargetType.DEVICE, input.getAssignedDeviceIds());
-        assignmentService.requireVisibleTargets(AssignmentTargetType.TICKET, input.getAssignedTicketIds());
     }
 
     private void createAssignments(String ticketId, AssignmentTargetType targetType, List<String> targetIds) {
