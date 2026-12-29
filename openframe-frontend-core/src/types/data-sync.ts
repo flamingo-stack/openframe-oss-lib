@@ -27,3 +27,19 @@ export interface DataSync {
   /** ISO instant of the mirror's last successful read, or null when it never ran. */
   syncedAt: string | null;
 }
+
+/** The logos a live line (`DataAttribution` with `live`) draws, loading or loaded. A host reads as many. */
+export const LIVE_SOURCE_LOGOS = 5;
+
+/** What a page's data is pulled from as it is published: how many sources there are, and some of them by their logo. */
+export interface DataLiveSources {
+  total: number;
+  /** The sources pictured, best known first. */
+  pictured: { key: string; name: string; avatarUrl: string | null }[];
+}
+
+/** A way to take the data away ("MCP", "API", "RSS"), and the page that says how. */
+export interface DataChannel {
+  label: string;
+  href: string;
+}

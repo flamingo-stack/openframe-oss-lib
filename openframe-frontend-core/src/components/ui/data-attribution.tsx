@@ -1,7 +1,15 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { DATA_SYNC_SOURCES, type DataSync, type DataSyncSource } from '../../types/data-sync';
+import { Fragment, type ReactNode } from 'react';
+import Link from '../../embed-shims/next-link';
+import {
+  DATA_SYNC_SOURCES,
+  LIVE_SOURCE_LOGOS,
+  type DataChannel,
+  type DataLiveSources,
+  type DataSync,
+  type DataSyncSource,
+} from '../../types/data-sync';
 import { cn } from '../../utils/cn';
 import { formatDate } from '../../utils/format';
 import { ClickupIcon } from '../icons-v2-generated/brand-logos/clickup-icon';
@@ -12,9 +20,23 @@ import { QuickbooksIcon } from '../icons-v2-generated/brand-logos/quickbooks-ico
 import { StripeIcon } from '../icons-v2-generated/brand-logos/stripe-icon';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
 import { TOOL_MARK_CLASS } from '../platform/tool-badge-mark';
+import { AvatarStack } from './avatar-stack';
+import { LiveDot } from './live-dot';
 import { useLoadingScope } from './loading-scope';
 
-export interface DataAttributionProps {
+/** The line of a page fed by many sources as they publish, instead of one system's last sync. */
+interface LiveDataAttributionProps {
+  /** The sources; null when they could not be read, and then there is no line. */
+  live: DataLiveSources | null;
+  /** The page that lists every source: the count links to it. */
+  sourcesHref: string;
+  /** The ways this platform serves the data, in the order they are said. None: the line does not mention any. */
+  channels?: readonly DataChannel[];
+  /** The sources are still being read (a loading scope does the same). */
+  loading?: boolean;
+}
+
+interface SyncedDataAttributionProps {
   /** The source's mark, sized by the caller (e.g. `<CartaIcon className="h-4 w-4" />`). */
   icon?: ReactNode;
   /** The system the data is read from ("Carta", "QuickBooks", "Vanta"). */
@@ -24,6 +46,8 @@ export interface DataAttributionProps {
   /** One control at the end of the line: a way to take this data away (a `DownloadButton` for a file of it). */
   action?: ReactNode;
 }
+
+export type DataAttributionProps = SyncedDataAttributionProps | LiveDataAttributionProps;
 
 const LINE_CLASS =
   'flex shrink-0 flex-col gap-[var(--spacing-system-xsf)] text-ods-text-primary text-h6 content-sm:flex-row content-sm:items-center content-sm:gap-[var(--spacing-system-sf)]';
@@ -42,12 +66,72 @@ function Separator() {
 }
 
 /**
- * THE "Data from <source> · Last updated: <date>" line every surface showing another system's data
- * draws (the cap table, the financials, the Trust Center). The date is
- * UTC (`formatDate`), so a server-rendered page and its hydrated copy print the
- * same text.
+ * THE line that says where a page's data comes from. One system's (the cap table, the financials, the Trust Center):
+ * "Data from <source> · Last updated: <date>". Many sources read as they publish (OpenSec's home): "Live from <n>
+ * sources <logos>" at one end, "Also available over MCP, API and RSS" at the other.
  */
-export function DataAttribution({ icon, source, lastUpdated, action }: DataAttributionProps) {
+export function DataAttribution(props: DataAttributionProps) {
+  return 'live' in props ? <LiveDataAttribution {...props} /> : <SyncedDataAttribution {...props} />;
+}
+
+/** A caption across the foot of the data it is about: one row, and on a phone two short ones. */
+const LIVE_LINE_CLASS =
+  'flex flex-col gap-[var(--spacing-system-xsf)] text-ods-text-secondary text-h6 content-sm:flex-row content-sm:items-center content-sm:justify-between';
+/** Quiet on purpose: a caption never competes with the page's own action, so its links show themselves on hover. */
+const LIVE_LINK_CLASS = 'underline-offset-4 hover:text-ods-text-primary hover:underline';
+const LIVE_LOGOS_CLASS = 'opacity-60 grayscale';
+
+function LiveDataAttribution({
+  live,
+  sourcesHref,
+  channels = [],
+  loading: loadingProp = false,
+}: LiveDataAttributionProps) {
+  const loading = useLoadingScope() || loadingProp;
+  if (!loading && !live?.total) return null;
+  return (
+    <div className={LIVE_LINE_CLASS}>
+      <div className={ITEM_CLASS}>
+        <LiveDot className="text-ods-success" />
+        <span>
+          Live from{' '}
+          <Link href={sourcesHref} className={LIVE_LINK_CLASS}>
+            {loading || !live ? (
+              <TextLineSkeleton type="inherit" as="span" className={cn(WORD_BAR_CLASS, 'w-16')} />
+            ) : (
+              `${live.total} ${live.total === 1 ? 'source' : 'sources'}`
+            )}
+          </Link>
+        </span>
+        <AvatarStack
+          people={live?.pictured ?? []}
+          max={LIVE_SOURCE_LOGOS}
+          size="xs"
+          overlap={false}
+          label="Sources"
+          loading={loading}
+          className={LIVE_LOGOS_CLASS}
+        />
+      </div>
+      {channels.length > 0 && (
+        <span>
+          Also available over{' '}
+          {channels.map((channel, i) => (
+            <Fragment key={channel.label}>
+              {i > 0 && (i === channels.length - 1 ? ' and ' : ', ')}
+              <Link href={channel.href} className={LIVE_LINK_CLASS}>
+                {channel.label}
+              </Link>
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** The date is UTC (`formatDate`), so a server-rendered page and its hydrated copy print the same text. */
+function SyncedDataAttribution({ icon, source, lastUpdated, action }: SyncedDataAttributionProps) {
   if (useLoadingScope()) return <DataAttributionSkeleton icon={icon} action={action} />;
   return (
     <div className={LINE_CLASS}>
@@ -67,7 +151,7 @@ export function DataAttribution({ icon, source, lastUpdated, action }: DataAttri
  * words drawn for real, the source and the date bars of the line's height, so the line does not move when it
  * fills in. The source's mark is the one given (a brand glyph is static), else a box of its size.
  */
-function DataAttributionSkeleton({ icon, action }: Pick<DataAttributionProps, 'icon' | 'action'> = {}) {
+function DataAttributionSkeleton({ icon, action }: Pick<SyncedDataAttributionProps, 'icon' | 'action'> = {}) {
   return (
     <div className={LINE_CLASS} aria-hidden="true">
       <div className={ITEM_CLASS}>

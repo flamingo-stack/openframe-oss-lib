@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AvatarStack } from '../avatar-stack';
 
@@ -21,5 +22,16 @@ describe('AvatarStack', () => {
   it('shows no overflow when the sample is the whole group', () => {
     render(<AvatarStack people={people} total={3} max={3} label="Technicians" />);
     expect(screen.queryByText(/^\+/)).not.toBeInTheDocument();
+  });
+
+  it('stands the faces side by side when they do not overlap, loading and loaded', () => {
+    const logos = [{ name: 'CISA' }, { name: 'Rapid7' }];
+    for (const loading of [false, true]) {
+      const html = renderToStaticMarkup(
+        <AvatarStack people={logos} max={2} size="xs" overlap={false} loading={loading} />,
+      );
+      expect(html.match(/data-loading-item/g)).toHaveLength(2);
+      expect(html).not.toMatch(/-ml-|ring-2/);
+    }
   });
 });
