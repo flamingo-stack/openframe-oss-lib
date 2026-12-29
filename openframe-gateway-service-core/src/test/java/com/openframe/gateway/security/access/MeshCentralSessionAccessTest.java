@@ -84,8 +84,7 @@ class MeshCentralSessionAccessTest {
     @ParameterizedTest
     @CsvSource({"/ws/tools/meshcentral-server/meshrelay%2Eashx", "/ws/tools/meshcentral-server/meshrelay%2eashx?p=2",
             "/ws/tools/meshcentral-server/x/../meshrelay.ashx", "/ws/tools/meshcentral-server/./meshrelay.ashx",
-            "/ws/tools/meshcentral-server/meshrelay.ashx%2F", "/ws/tools/meshcentral-server/control.ashx/../meshrelay.ashx",
-            "/ws/tools/meshcentral-server/meshrelay.ashx/../control.ashx", "/ws/tools/meshcentral-server/control%2Eashx"})
+            "/ws/tools/meshcentral-server/meshrelay.ashx%2F", "/ws/tools/meshcentral-server/control.ashx/../meshrelay.ashx"})
     void enforce_encodedSpellingsOfARelay_needTheSessionPermission(String rawPath) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
 
@@ -94,17 +93,20 @@ class MeshCentralSessionAccessTest {
     }
 
     /**
-     * Spellings that name MeshCentral on one form of the path and something else on another: the relaxed rule never
-     * applies, so a session there needs today's {@code ROLE_ADMIN} and the session permission, and the permission
+     * Spellings that name a MeshCentral session on one form of the path and something else on another (another tool,
+     * or the control channel): neither relaxed rule applies, even with the allowlist enforcing, so a session there needs today's {@code ROLE_ADMIN} and the session permission, and the permission
      * alone opens nothing (it must not reach Fleet or another tool through MeshCentral's rule).
      */
     @ParameterizedTest
     @CsvSource({"/ws/tools/%6Deshcentral-server/meshrelay.ashx", "/ws/tools/meshcentral-server%2Fmeshrelay.ashx",
             "/ws/tools/fleetmdm-server/../meshcentral-server/meshrelay.ashx",
             "/ws/tools/meshcentral-server/../fleetmdm-server/x", "/ws/tools/meshcentral-server/%2E%2E/fleetmdm-server/x",
-            "/ws/tools/MeshCentral-Server/../../ws/tools/fleetmdm-server/x"})
-    void enforce_spellingsThatDisagreeOnTheTool_needAdminAndTheSessionPermission(String rawPath) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
+            "/ws/tools/MeshCentral-Server/../../ws/tools/fleetmdm-server/x",
+            "/ws/tools/meshcentral-server/control%2Eashx", "/ws/tools/meshcentral-server/control%2eashx/",
+            "/ws/tools/meshcentral-server/meshrelay.ashx/../control.ashx",
+            "/ws/tools/meshcentral-server/x/%2E%2E/control.ashx"})
+    void enforce_spellingsThatDisagree_needAdminAndTheSessionPermission(String rawPath) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, true);
 
         assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN", Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
         assertThat(grantedRaw(gate, rawPath, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
@@ -326,6 +328,7 @@ class MeshCentralSessionAccessTest {
             "/ws/tools/%6Deshcentral-server/control.ashx, /ws/tools/meshcentral-server/control.ashx, OTHER",
             "/ws/tools/%6Deshcentral-server/meshrelay.ashx, /ws/tools/meshcentral-server/meshrelay.ashx, AMBIGUOUS_SESSION",
             "/ws/tools/meshcentral-server/../fleetmdm-server/x, /ws/tools/meshcentral-server/../fleetmdm-server/x, AMBIGUOUS_SESSION",
+            "/ws/tools/meshcentral-server/control%2Eashx, /ws/tools/meshcentral-server/control.ashx, AMBIGUOUS_SESSION",
             "/ws/tools/fleetmdm-server/x, /ws/tools/fleetmdm-server/x, OTHER"})
     void socketOf(String rawPath, String decodedPath, MeshCentralSessionAccess.Socket socket) {
         assertThat(MeshCentralSessionAccess.socketOf(rawPath, decodedPath)).isEqualTo(socket);

@@ -158,9 +158,13 @@ public class GatewaySecurityConfig {
             AccessModes accessModes,
             ObjectProvider<ReactiveTokenAccess> tokenAccess,
             ObjectProvider<MeshControlCommandProperties> meshControlCommandProperties) {
-        MeshControlCommandProperties controlFilter = meshControlCommandProperties.getIfAvailable();
-        boolean controlFilterEnforcing = controlFilter != null && controlFilter.isEnabled() && controlFilter.isEnforce();
-        return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable(), controlFilterEnforcing);
+        return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable(),
+                isEnforcing(meshControlCommandProperties.getIfAvailable()));
+    }
+
+    /** Whether the control command allowlist drops what it does not allow; none at all counts as not enforcing. */
+    static boolean isEnforcing(MeshControlCommandProperties controlFilter) {
+        return controlFilter != null && controlFilter.isEnabled() && controlFilter.isEnforce();
     }
 
     /**

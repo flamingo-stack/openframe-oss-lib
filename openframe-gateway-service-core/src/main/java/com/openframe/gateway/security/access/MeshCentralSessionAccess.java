@@ -41,8 +41,9 @@ import java.util.Set;
  * session (accepted gap, CU-17tkuw6jdu2).
  * <p>
  * The relaxed rules hold only when the raw path, the decoded one and the decoded one with dot segments resolved all
- * name MeshCentral: the tool proxy picks the tool from the decoded path, unresolved, so a spelling that names
- * MeshCentral on one of them and another tool on the next falls back to the strictest rule (as before:
+ * name MeshCentral and agree on session or control channel: the tool proxy picks the tool from the decoded path,
+ * unresolved, so a spelling that names MeshCentral on one of them and another tool on the next, or a relay on one and
+ * the control channel on the next, falls back to the strictest rule (as before:
  * {@code ROLE_ADMIN} and the session permission for anything that looks like a session, else {@code ROLE_ADMIN}).
  * <p>
  * {@code shadow} answers with today's rule and logs whom enforce would refuse: it resolves the caller's access as
@@ -76,11 +77,14 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
 
     /** What a MeshCentral socket path is, as far as this gate is concerned. */
     enum Socket {
-        /** A relay or any other MeshCentral endpoint that may open a session, on every spelling of the path. */
+        /** A relay or any other MeshCentral endpoint that may open a session, on every form of the path. */
         SESSION,
-        /** The control channel, on every spelling of the path. */
+        /** The control channel, on every form of the path. */
         CONTROL,
-        /** One spelling says MeshCentral session and another says something else: the strictest rule. */
+        /**
+         * A session on one form of the path and something else on another (another tool, or the control channel, as
+         * {@code control%2Eashx} or {@code meshrelay.ashx/../control.ashx} are): the strictest rule.
+         */
         AMBIGUOUS_SESSION,
         /** Not a MeshCentral socket, or one whose spellings disagree on anything but a session: today's rule. */
         OTHER
@@ -155,17 +159,25 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
      * Classifies a socket path from its raw spelling and its decoded one ({@code URI.getPath()}, which the tool proxy
      * routes on), the decoded one also with {@code .} and {@code ..} resolved. An encoded spelling such as
      * {@code meshrelay%2Eashx} or {@code %6Deshcentral-server} reaches the relay and must not skip the gate, and a
-     * spelling whose segments name MeshCentral on one form and another tool on the next must not borrow MeshCentral's
-     * relaxed rule.
+     * spelling whose forms disagree, on the tool or on session against control channel, must not borrow either of
+     * MeshCentral's relaxed rules: a relay rule that reaches the control channel would skip the allowlist condition.
      */
     static Socket socketOf(String rawPath, String decodedPath) {
-        String resolved = decodedOf(decodedPath);
-        boolean session = isMeshCentralSession(rawPath) || isMeshCentralSession(decodedPath)
-                || isMeshCentralSession(resolved);
-        boolean meshCentralOnEveryForm = isMeshCentralSocket(rawPath) && isMeshCentralSocket(decodedPath)
-                && isMeshCentralSocket(resolved);
-        if (session) {
-            return meshCentralOnEveryForm ? Socket.SESSION : Socket.AMBIGUOUS_SESSION;
+        String[] forms = {rawPath, decodedPath, decodedOf(decodedPath)};
+        boolean meshCentralOnEveryForm = true;
+        boolean sessionOnEveryForm = true;
+        boolean sessionOnAnyForm = false;
+        for (String form : forms) {
+            boolean session = isMeshCentralSession(form);
+            meshCentralOnEveryForm &= isMeshCentralSocket(form);
+            sessionOnEveryForm &= session;
+            sessionOnAnyForm |= session;
+        }
+        if (meshCentralOnEveryForm && sessionOnEveryForm) {
+            return Socket.SESSION;
+        }
+        if (sessionOnAnyForm) {
+            return Socket.AMBIGUOUS_SESSION;
         }
         return meshCentralOnEveryForm ? Socket.CONTROL : Socket.OTHER;
     }
