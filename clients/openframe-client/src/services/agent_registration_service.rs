@@ -48,6 +48,10 @@ pub(crate) async fn ensure_key_accepted(
             .await
     }
     .await;
+    stop_if_refused(accepted)
+}
+
+fn stop_if_refused(accepted: Result<bool>) -> Result<()> {
     match accepted {
         Ok(accepted) => anyhow::ensure!(
             accepted,
