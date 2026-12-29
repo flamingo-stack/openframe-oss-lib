@@ -30,9 +30,9 @@ public class MachineIdCacheService {
 
     public static final String INVALIDATION_CHANNEL = "machine:cache:invalidate";
 
-    private static final String MACHINE_CACHE = "machineCache";
-    private static final String TENANT_MACHINE_CACHE = "tenantMachineCache";
-    private static final String MACHINE_BY_ID_CACHE = "machineByIdCache";
+    public static final String MACHINE_CACHE = "machineCache";
+    public static final String TENANT_MACHINE_CACHE = "tenantMachineCache";
+    public static final String MACHINE_BY_ID_CACHE = "machineByIdCache";
     private static final String KEY_SEPARATOR = ":";
 
     private final ToolConnectionRepository toolConnectionRepository;
@@ -151,7 +151,7 @@ public class MachineIdCacheService {
         evict(TENANT_MACHINE_CACHE, tenantMachineKey);
     }
 
-    private String tenantMachineKey(ToolConnection connection) {
+    public static String tenantMachineKey(ToolConnection connection) {
         return connection.getTenantId() + KEY_SEPARATOR + connection.getToolType()
                 + KEY_SEPARATOR + connection.getAgentToolId();
     }

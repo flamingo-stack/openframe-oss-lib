@@ -1,32 +1,50 @@
 package com.openframe.data.service.machine;
 
+import com.openframe.data.document.tool.ToolConnection;
+import com.openframe.data.repository.redis.MachineIdCacheService;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
 
-import static com.openframe.data.repository.redis.MachineIdCacheService.INVALIDATION_CHANNEL;
+import java.util.List;
 
-// Tells the stream services to drop a machine's cached info; each evicts its own entries, whose keys name its own tenant.
+import static com.openframe.data.repository.redis.MachineIdCacheService.MACHINE_BY_ID_CACHE;
+import static com.openframe.data.repository.redis.MachineIdCacheService.MACHINE_CACHE;
+import static com.openframe.data.repository.redis.MachineIdCacheService.TENANT_MACHINE_CACHE;
+
+// Evicts the machine info the stream services cache, from the Redis they share with the writer.
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnClass(StringRedisTemplate.class)
 @ConditionalOnProperty(name = "spring.redis.enabled", havingValue = "true")
 public class MachineCacheInvalidator {
 
-    private final StringRedisTemplate redisTemplate;
+    private final CacheManager cacheManager;
+    private final ToolConnectionRepository toolConnectionRepository;
 
     // The write is already stored, so a Redis failure must not fail it; the cached info then expires by its TTL.
     public void invalidate(String machineId) {
         try {
-            redisTemplate.convertAndSend(INVALIDATION_CHANNEL, machineId);
-            log.info("Published machine cache invalidation: machineId={}", machineId);
+            evict(MACHINE_BY_ID_CACHE, machineId);
+            List<ToolConnection> connections = toolConnectionRepository.findByMachineId(machineId);
+            connections.forEach(connection -> {
+                evict(MACHINE_CACHE, connection.getAgentToolId());
+                evict(TENANT_MACHINE_CACHE, MachineIdCacheService.tenantMachineKey(connection));
+            });
+            log.info("Evicted cached machine info: machineId={} toolConnections={}", machineId, connections.size());
         } catch (Exception e) {
-            log.warn("Failed to publish machine cache invalidation, cached info expires by TTL: machineId={}",
-                    machineId, e);
+            log.warn("Failed to evict cached machine info, it expires by TTL: machineId={}", machineId, e);
+        }
+    }
+
+    private void evict(String cacheName, String key) {
+        Cache cache = cacheManager.getCache(cacheName);
+        if (cache != null) {
+            cache.evict(key);
         }
     }
 }
