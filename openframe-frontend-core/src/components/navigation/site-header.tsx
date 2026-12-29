@@ -10,6 +10,7 @@ import { cn } from '../../utils/cn';
 import { EntityIcon } from '../icon-display';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { Button } from '../ui/button';
+import { Span } from '../ui/typography';
 import { MingoAiButton } from './mingo-ai-button';
 import { isMegaMenu, NavPanel, type NavPanelMotion } from './nav-panel';
 import { SiteMenuButton } from './site-menu-button';
@@ -259,17 +260,21 @@ export function SiteHeader({
           logoHref ? (
             // The logo's link lies UNDER the logo, never around it: a lockup may hold a link of its own (its "by
             // flamingo"), and a link inside a link is invalid HTML. Every click but that one's falls through to it.
-            <span className="relative flex min-w-0 items-center">
+            <Span size="inherit" tone="inherit" className="relative flex min-w-0 items-center">
               {renderLink({
                 link: { href: logoHref },
                 className: cn('peer absolute inset-0 rounded-md', NAV_FOCUS_CLASS),
                 'aria-label': nav.brand.name,
                 children: null,
               })}
-              <span className="pointer-events-none relative flex min-w-0 items-center transition-opacity duration-200 peer-hover:opacity-80 [&_a]:pointer-events-auto">
+              <Span
+                size="inherit"
+                tone="inherit"
+                className="pointer-events-none relative flex min-w-0 items-center transition-opacity duration-200 peer-hover:opacity-80 [&_a]:pointer-events-auto"
+              >
                 {logo}
-              </span>
-            </span>
+              </Span>
+            </Span>
           ) : (
             logo
           )

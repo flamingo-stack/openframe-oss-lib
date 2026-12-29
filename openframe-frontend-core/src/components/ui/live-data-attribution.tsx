@@ -7,6 +7,7 @@ import { cn } from '../../utils/cn';
 import { LiveDot } from './live-dot';
 import { useLoadingScope } from './loading-scope';
 import { SourcesRow } from './sources-row';
+import { Span } from './typography';
 
 export interface LiveDataAttributionProps {
   /** The sources; null when they could not be read, and then there is no line. */
@@ -41,7 +42,9 @@ export function LiveDataAttribution({
     <div className={LINE_CLASS}>
       <div className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
         <LiveDot className="text-ods-success" />
-        <span className="shrink-0">Live from</span>
+        <Span tone="inherit" className="shrink-0">
+          Live from
+        </Span>
         <Link href={sourcesHref} className={cn(LINK_CLASS, 'min-w-0')}>
           <SourcesRow
             sources={live?.sources ?? []}
@@ -52,7 +55,7 @@ export function LiveDataAttribution({
         </Link>
       </div>
       {channels.length > 0 && (
-        <span className="shrink-0">
+        <Span tone="inherit" className="shrink-0">
           Also available over{' '}
           {channels.map((channel, i) => (
             <Fragment key={channel.label}>
@@ -62,7 +65,7 @@ export function LiveDataAttribution({
               </Link>
             </Fragment>
           ))}
-        </span>
+        </Span>
       )}
     </div>
   );
