@@ -42,15 +42,16 @@ extend type Mutation {
 
     """
     Edits a custom role, or the levels of Technician or Read-only; Owner and Admin are locked. Needs Users and
-    roles Manage, and neither the role nor its new levels above your own. People holding the role get the new
-    levels on their next request.
+    roles Manage, not the role you hold (GRANT_NOT_ALLOWED, reason OWN_ROLE), and neither the role nor its new
+    levels above your own. People holding the role get the new levels on their next request.
     Errors: ROLES_NOT_ENABLED, ROLE_NOT_FOUND, ROLE_LOCKED, ROLE_NAME_TAKEN, LEVEL_DEPENDENCY, VERSION_CONFLICT,
     GRANT_NOT_ALLOWED.
     """
     updateRole(input: UpdateRoleInput!): RolePayload!
 
     """
-    Deletes a custom role that no person, open invitation or API key holds. Needs Users and roles Manage.
+    Deletes a custom role that no person, open invitation or API key holds. Needs Users and roles Manage, and not
+    the role you hold (GRANT_NOT_ALLOWED, reason OWN_ROLE).
     Errors: ROLES_NOT_ENABLED, ROLE_NOT_FOUND, ROLE_LOCKED, ROLE_IN_USE, GRANT_NOT_ALLOWED.
     """
     deleteRole(input: DeleteRoleInput!): DeleteRolePayload!
@@ -106,6 +107,8 @@ enum AccessRefusal {
     NO_PERMISSION
     "Nobody changes their own access."
     SELF
+    "Nobody edits or deletes the role they hold."
+    OWN_ROLE
     "The Owner is never changed or given."
     OWNER
     "Only an active person's access can be changed."
@@ -225,9 +228,9 @@ type AccessCatalogueArea {
     area: AccessArea!
     "Position across all areas, from 0."
     order: Int!
-    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW."
+    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW, AUDIT_LOG no MANAGE."
     levels: [AccessLevel!]!
-    "Kept in the catalogue but not shown in the editor yet (Audit log, until the audit trail ships)."
+    "Kept in the catalogue but not shown in the editor yet; false for every area today."
     hiddenInEditor: Boolean!
 }
 
@@ -247,7 +250,7 @@ type Role {
     description: String
     "One of the four roles every tenant has."
     builtIn: Boolean!
-    "Owner and Admin: every area at Manage, never edited."
+    "Owner and Admin: every area at its highest level (Manage; View on AUDIT_LOG), never edited."
     locked: Boolean!
     "The built-in role a custom role was copied from."
     template: ID

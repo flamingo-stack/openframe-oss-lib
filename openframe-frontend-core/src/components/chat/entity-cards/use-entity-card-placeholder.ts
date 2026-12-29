@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * Entity-card OG-placeholder resolver.
+ * Entity-card Generated cover resolver.
  *
- * A thin wrapper over the one og-placeholder hook (`useOgPlaceholderUrl`) that
+ * A thin wrapper over the one generated-cover hook (`useCoverImageUrl`) that
  * adds a single concern: an explicit `placeholderUrl` prop (incl. `null`) wins
  * over the runtime-derived URL — chat dispatch + tests pre-resolve through it.
- * All URL construction lives in `useOgPlaceholderUrl` / `buildOgPlaceholderUrl`,
+ * All URL construction lives in `useCoverImageUrl` / `buildCoverImageUrl`,
  * so this surface shares one memo + one code path with every other consumer.
  */
 
-import { useOgPlaceholderUrl } from '../../../hooks/use-og-placeholder-url';
+import { useCoverImageUrl } from '../../../hooks/use-cover-image-url';
 
 export interface UseEntityCardPlaceholderArgs {
   /** Entity title — used as the placeholder label. */
@@ -31,7 +31,7 @@ export function useEntityCardPlaceholder({
   siteName = '',
   aspect = 'wide',
 }: UseEntityCardPlaceholderArgs): string | null {
-  const derived = useOgPlaceholderUrl({ title, siteName, aspect });
+  const derived = useCoverImageUrl({ title, siteName, aspect });
   // Explicit prop (including explicit null) wins; `undefined` → derived default.
   return placeholderUrl !== undefined ? placeholderUrl : derived;
 }

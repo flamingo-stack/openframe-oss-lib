@@ -123,6 +123,18 @@ class AccessMapperTest {
     }
 
     @Test
+    void auditLog_storedViewIsView_storedManageReadsAsView_absentIsNone() {
+        custom.put(TENANT + "/" + CUSTOM_ID, role(Map.of("AUDIT_LOG", "MANAGE", "TICKETS", "MANAGE")));
+        custom.put(TENANT + "/viewer", role(Map.of("AUDIT_LOG", "VIEW")));
+        custom.put(TENANT + "/silent", role(Map.of("TICKETS", "VIEW")));
+
+        assertThat(AccessMapper.levelsOf(TENANT, CUSTOM_ID, roles).asMap())
+                .isEqualTo(Map.of(Area.AUDIT_LOG, Level.VIEW, Area.TICKETS, Level.MANAGE));
+        assertThat(AccessMapper.levelsOf(TENANT, "viewer", roles).level(Area.AUDIT_LOG)).isEqualTo(Level.VIEW);
+        assertThat(AccessMapper.levelsOf(TENANT, "silent", roles).level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
+    }
+
+    @Test
     void aCustomRoleHasOnlyItsStoredLevels() {
         custom.put(TENANT + "/" + CUSTOM_ID, role(Map.of("TICKETS", "MANAGE")));
 

@@ -5,7 +5,7 @@ import type {
   ScriptExecutionTableRow,
 } from '../../features/scripts';
 import type { DemoCast } from '../cast';
-import { DEMO_DEVICES, DEMO_ORGANIZATIONS, demoDay } from './shared';
+import { type DemoDeviceKey, demoDay } from './shared';
 
 /** The script the page's Mingo conversation writes, and the schedule that runs it. */
 export interface DemoScript {
@@ -78,9 +78,12 @@ function onDemoDay(hours: number, minutes: number): string {
   return `${DAY.format(at)} ${TIME.format(at)}`;
 }
 
+/** The device the page's Mingo conversation tests the script on, by the name the conversation gives it. */
+const TESTED_ON = { device: 'reception', hostname: 'RECEPTION-01' } as const;
+
 interface DemoExecution {
   executionId: string;
-  device: keyof typeof DEMO_DEVICES;
+  device: DemoDeviceKey;
   /** Hour and minute it was dispatched. */
   at: readonly [number, number];
   status: ScriptExecutionStatus;
@@ -95,12 +98,12 @@ interface DemoExecution {
  * the run up as they check in, so dispatch times are minutes apart. One run is
  * still going and one failed (it ran past its 90-second timeout), the failure
  * Mingo promised to report. The oldest row is the conversation's own test on
- * RECEPTION-01, the one Mingo dispatched.
+ * `TESTED_ON`, the one Mingo dispatched.
  */
 const RUN: readonly DemoExecution[] = [
   {
     executionId: 'c4f1e7a2-93b0-4d6e-8a15-6e2b9f04d731',
-    device: 'jenSurface',
+    device: 'laptop0',
     at: [23, 4],
     status: 'RUNNING',
     source: 'SCHEDULED',
@@ -108,7 +111,7 @@ const RUN: readonly DemoExecution[] = [
   },
   {
     executionId: '9a2d5c18-4e7f-4b31-b0c6-d85e1a3f6290',
-    device: 'samT14',
+    device: 'laptop1',
     at: [23, 3],
     status: 'FAILED',
     failureReason: 'AGENT_TIMED_OUT',
@@ -117,7 +120,7 @@ const RUN: readonly DemoExecution[] = [
   },
   {
     executionId: '1e8b47d3-c25a-4f90-9e3d-07b6a2c51f84',
-    device: 'warehouse',
+    device: 'office',
     at: [23, 2],
     status: 'SUCCESS',
     source: 'SCHEDULED',
@@ -125,7 +128,7 @@ const RUN: readonly DemoExecution[] = [
   },
   {
     executionId: '6f30a9c5-1b84-47e2-a3d9-52c8e7b0f416',
-    device: 'leoThinkPad',
+    device: 'laptop2',
     at: [23, 1],
     status: 'SUCCESS',
     source: 'SCHEDULED',
@@ -133,7 +136,7 @@ const RUN: readonly DemoExecution[] = [
   },
   {
     executionId: 'b7d26e04-8f1c-4a53-9b7e-3c0f5a9d82e1',
-    device: 'priyaXps',
+    device: 'laptop4',
     at: [23, 1],
     status: 'SUCCESS',
     source: 'SCHEDULED',
@@ -149,7 +152,7 @@ const RUN: readonly DemoExecution[] = [
   },
   {
     executionId: 'e05b3a7f-d4c8-49e1-b6a0-8f2d17c9e358',
-    device: 'reception',
+    device: TESTED_ON.device,
     at: [22, 51],
     status: 'SUCCESS',
     source: 'AI_ASSISTANT',
@@ -165,27 +168,27 @@ const OPEN_EXECUTION = RUN[2];
  * ends: the script it wrote, and the first night its schedule ran.
  */
 export function buildScriptsFixture(cast: DemoCast): ScriptsFixture {
-  const alex = cast.person('alex');
+  const approver = cast.asker(true);
   return {
     script: {
       name: 'Clear temp files',
       shellType: 'powershell',
       code: CLEAR_TEMP_FILES,
-      provenance: { author: 'Mingo', approver: alex.name },
+      provenance: { author: 'Mingo', approver: approver.name },
       schedule: { repeat: 'Every day', time: '11:00 PM', deviceCount: 213 },
     },
     executions: RUN.map(run => {
-      const device = DEMO_DEVICES[run.device];
+      const { hostname, organization } = cast.device(run.device);
       return {
         id: run.executionId,
         executionId: run.executionId,
         timestamp: onDemoDay(...run.at),
         status: run.status,
         failureReason: run.failureReason,
-        machineName: device.hostname,
-        organization: DEMO_ORGANIZATIONS[device.organization].name,
-        // Every run is on behalf of Alex: the schedule is his, and the test ran because he asked.
-        initiator: { name: alex.name, initials: alex.initials, image: alex.avatarUrl },
+        machineName: run.device === TESTED_ON.device ? TESTED_ON.hostname : hostname,
+        organization: organization.name,
+        // Every run is on behalf of who approved it: the schedule is theirs, and the test ran because they asked.
+        initiator: { name: approver.name, initials: approver.initials, image: approver.avatarUrl },
         source: run.source,
         result: run.result,
       };

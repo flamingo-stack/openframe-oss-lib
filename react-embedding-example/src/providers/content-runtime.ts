@@ -44,11 +44,11 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // In-source RAG search bar (mounted inside <DocsHubPage>) reads this
       // automatically — no need to thread `searchEndpoint` as a prop. Same
       // injection pattern tickets uses for `findTicketUrl`.
-      docsSearchUrl: EP.docsSearch,
+      searchUrl: EP.search,
       // POST link-resolver behind `handlers.onResolveLink` (threaded into the
       // markdown renderer). Without this, relative hrefs like
       // `./getting-started/intro.md` fall through to a verbatim content fetch
-      // and 404. Same fall-back chain as `docsSearchUrl`.
+      // and 404. Same fall-back chain as `searchUrl`.
       docsResolveLinkUrl: EP.resolveLink,
       // The lib's shared list-URL builder, based at the proxy prefix so it
       // emits `/content/api/...` (the proxy rewrites `/content` → the hub).
@@ -80,11 +80,8 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       mode: 'host',
       navigate,
     },
-    // OG-placeholder fallback: NO wiring needed. The lib owns the default URL
-    // construction now and derives the route's base from `imageProxyUrlPrefix`
-    // above (sibling API route, same `/content/api` base) — so entity cards
-    // with no cover image get the branded placeholder automatically. To point
-    // it elsewhere, set `endpoints.ogPlaceholderUrl` explicitly.
+    // A record with no picture gets the hub's generated cover with no wiring here: the lib finds its folder beside the
+    // image proxy above. A host that serves it elsewhere states `endpoints.imagesUrl`.
     // The lib's embedder composer: this app's own pages for the records it shows, the hub's address for the rest.
     composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: HUB_PUBLIC_ORIGIN, routes: CONTENT_ROUTES }),
   }

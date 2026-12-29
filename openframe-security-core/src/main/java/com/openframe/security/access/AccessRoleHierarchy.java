@@ -11,7 +11,7 @@ import java.util.List;
  * Manage implies View for every area, and today's roles imply what they allow today, so an operation annotated
  * with a catalogue permission answers today's tokens exactly as before:
  * <ul>
- *   <li>{@code ADMIN} implies every catalogue permission at both levels and {@code STAFF};</li>
+ *   <li>{@code ADMIN} implies every catalogue permission, at every level its area has, and {@code STAFF};</li>
  *   <li>{@code OWNER} implies {@code ADMIN} and {@link Permissions#OWNERSHIP_TRANSFER};</li>
  *   <li>{@code AGENT} implies {@code DEVICE}.</li>
  * </ul>
@@ -28,7 +28,7 @@ public class AccessRoleHierarchy {
     public static RoleHierarchy create() {
         RoleHierarchyImpl.Builder builder = RoleHierarchyImpl.withRolePrefix("");
         for (Area area : Area.values()) {
-            if (area.canSet(Level.VIEW)) {
+            if (area.canSet(Level.VIEW) && area.canSet(Level.MANAGE)) {
                 builder.role(area.permission(Level.MANAGE)).implies(area.permission(Level.VIEW));
             }
         }
@@ -38,12 +38,15 @@ public class AccessRoleHierarchy {
         return builder.build();
     }
 
-    /** {@code STAFF} and every catalogue permission at Manage; Manage brings View through the area rule above. */
+    /**
+     * {@code STAFF} and every catalogue permission at its area's highest level (View on Audit log); Manage brings
+     * View through the area rule above.
+     */
     private static String[] adminImplies() {
         List<String> implied = new ArrayList<>();
         implied.add(PrincipalType.STAFF.authority());
         for (Area area : Area.values()) {
-            implied.add(area.permission(Level.MANAGE));
+            implied.add(area.permission(area.highestLevel()));
         }
         return implied.toArray(String[]::new);
     }

@@ -1,6 +1,7 @@
 package com.openframe.external.security;
 
 import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.access.Permissions;
 import com.openframe.security.access.RequiresPermission;
 import org.springframework.security.core.Authentication;
@@ -17,6 +18,7 @@ class KeyProbeController {
     static final String TOOLS_PATH = "/tools/fleet/api/v1/hosts";
     static final String DOCS_PATH = "/api-docs/external";
     static final String MANAGE_PATH = "/api/v1/probe/manage";
+    static final String CUSTOMERS_PATH = "/api/v1/probe/customers";
 
     @GetMapping(API_PATH)
     String api() {
@@ -37,6 +39,14 @@ class KeyProbeController {
     @RequiresPermission(Permissions.DEVICES_MANAGE)
     String manage() {
         return caller();
+    }
+
+    /** The customers the request is limited to, sorted, or {@code every customer}. */
+    @GetMapping(CUSTOMERS_PATH)
+    String customers() {
+        return CallerCustomers.restriction()
+                .map(customers -> String.join(",", customers.stream().sorted().toList()))
+                .orElse("every customer");
     }
 
     /** {@code key:<owner>} for an API key, {@code none} otherwise. */

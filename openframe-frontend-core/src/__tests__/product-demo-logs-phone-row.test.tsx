@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LOG_COLUMN_WIDTHS } from '../components/features/logs';
+import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import LogsScreen from '../components/product-demo/screens/logs';
 
 /**
@@ -61,7 +62,7 @@ const logIdRoom = (row: number) => row - CELL_GAP - WIDEST_TAG;
 
 describe('a Logs card row on a phone', () => {
   it('keeps the whole status tag beside the Log ID at a 320px and a 375px window', () => {
-    render(<LogsScreen compact />);
+    render(<LogsScreen compact />, { wrapper: WithDemoCast });
     const { logId, status } = warningRowCells();
 
     // The status column is its tag's own width, never the product's 120px; Log ID takes the rest.
@@ -75,7 +76,7 @@ describe('a Logs card row on a phone', () => {
   });
 
   it("restores the product's widths from the sm step, so a tablet's card is as it was", () => {
-    render(<LogsScreen compact />);
+    render(<LogsScreen compact />, { wrapper: WithDemoCast });
     const { logId, status } = warningRowCells();
 
     expect(status).toHaveClass('sm:w-[120px]');
@@ -83,7 +84,7 @@ describe('a Logs card row on a phone', () => {
   });
 
   it('cuts the status tag by its own ellipsis below the floor, never by the row edge', () => {
-    render(<LogsScreen compact />);
+    render(<LogsScreen compact />, { wrapper: WithDemoCast });
     const tag = screen.getAllByText('WARNING')[0].closest('.inline-flex');
 
     expect(tag).not.toBeNull();
@@ -98,7 +99,7 @@ describe("the product's Logs table", () => {
   });
 
   it("leaves the grid's status tag as it was", () => {
-    render(<LogsScreen />);
+    render(<LogsScreen />, { wrapper: WithDemoCast });
     const tags = screen.getAllByText('WARNING').map(label => label.closest('.inline-flex'));
 
     expect(tags.length).toBeGreaterThan(0);

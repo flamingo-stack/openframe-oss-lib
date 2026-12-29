@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use tracing::{info, warn};
 
-use super::{CheckResult, Remediation};
+use super::{Finding, Remediation};
 
 /// Outcome of a single healing action.
 #[derive(Debug)]
@@ -28,7 +28,7 @@ pub struct HealResult {
 }
 
 /// Remediations flagged in `results`, deduplicated in first-seen order.
-pub fn pending(results: &[CheckResult]) -> Vec<Remediation> {
+pub fn pending(results: &[Finding]) -> Vec<Remediation> {
     let mut remediations = Vec::new();
     for result in results {
         if let Some(remediation) = result.remediation {
@@ -41,7 +41,7 @@ pub fn pending(results: &[CheckResult]) -> Vec<Remediation> {
 }
 
 /// Runs every remediation flagged in `results`; each action verifies its own fix.
-pub async fn heal(results: &[CheckResult]) -> Vec<HealResult> {
+pub async fn heal(results: &[Finding]) -> Vec<HealResult> {
     let mut heals = Vec::new();
     for remediation in pending(results) {
         heals.push(heal_one(remediation).await);

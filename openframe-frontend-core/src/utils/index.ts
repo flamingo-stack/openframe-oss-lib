@@ -86,10 +86,8 @@ export * from './date-formatters';
 // rich card metadata): badge-color mapping + cover-image fallback resolution.
 export * from './release-badge';
 export * from './release-cover';
-// OG-placeholder fallback image — the lib-owned DEFAULT URL builder (replaces
-// the old per-embedder `ChatRuntime.resolvePlaceholderUrl` callback). Driven by
-// the runtime's base API URL; embedders override via `endpoints.ogPlaceholderUrl`.
-export * from './og-placeholder';
+// THE generated cover of a record with no picture of its own.
+export * from './cover-image';
 // Dev-center URL param keys — the ONE source for the `?search=` / `?status=` / … keys the
 // chrome registry writes and the list views read; re-exported so embedders (and the hub's
 // dev-section-url helper) build deep-links with the same keys instead of a bare literal.
@@ -220,7 +218,7 @@ export {
 
 // Chat source-icons + labels (server-safe — lives here in src/utils/
 // instead of src/components/chat/utils/ so server-side hub callers like
-// doc-chat-utils can use them without tripping the 'use client' boundary)
+// the hub's chat-utils can use them without tripping the 'use client' boundary)
 export { SOURCE_ICON_NAMES, getSourceIconName, SOURCE_LABELS_BY_TABLE, getSourceLabel } from './source-icons';
 // Grouped source chips: the one rule, for the hub (server) and the chat strip (client) alike.
 export {
@@ -267,7 +265,7 @@ export {
 } from './embed-proxy-auth-storage';
 
 // Pure text/wire helpers that originated under components/chat/utils/
-// but are needed by SERVER-SIDE hub callers (doc-chat-utils,
+// but are needed by SERVER-SIDE hub callers (chat-utils,
 // hubspot-files-utils, rag-mappers). Re-exporting through utils/ keeps
 // them out of the 'use client' bundle. The chat-side re-export chain
 // stays intact for client consumers via components/chat barrel.
@@ -476,6 +474,7 @@ export { copyrightLine } from './copyright-line';
 export * from './path-pattern';
 export * from './random-id';
 export * from './demo-clock';
+export * from './demo-person';
 // THE motion vocabulary (easings, durations, stagger, idle drift).
 export * from './motion';
 // The clock of a scripted scene with overlapping beats (pausable schedule + one registry of element animations).

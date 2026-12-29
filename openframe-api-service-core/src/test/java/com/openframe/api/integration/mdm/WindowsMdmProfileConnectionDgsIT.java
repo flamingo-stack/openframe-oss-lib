@@ -39,6 +39,12 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.data.document.device.mdm.WindowsMdmProfileFailurePolicy;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessJwtAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
 import graphql.ExecutionResult;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -56,6 +62,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -65,6 +72,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -119,6 +127,12 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
                 filteredCount
                 organizationIds
               }
+            }
+            """;
+
+    private static final String INCIDENT_DEFAULTS_MUTATION = """
+            mutation Defaults($input: MdmProfileIncidentRuleInput!, $applyToExisting: Boolean) {
+              updateMdmProfileIncidentDefaults(input: $input, applyToExisting: $applyToExisting) { severity }
             }
             """;
 
@@ -208,6 +222,29 @@ class WindowsMdmProfileConnectionDgsIT extends BaseMongoIntegrationTest {
         assertThat(selected.<Boolean>read(DEVICE_CONNECTION_PATH + "pageInfo.hasNextPage")).isFalse();
         assertThat(unassigned.<List<String>>read(DEVICE_CONNECTION_PATH + "edges")).isEmpty();
         assertThat(foreign.<List<String>>read(DEVICE_CONNECTION_PATH + "edges")).isEmpty();
+    }
+
+    @Test
+    void updateMdmProfileIncidentDefaults_personLimitedToOneCustomer_refusedAndNothingStored() {
+        // setup
+        String profileId = "w-defaults-limited";
+        insertProfile(TENANT, profileId, "Defaults policy", List.of(CUSTOMER), ACTIVE);
+        Jwt user = Jwt.withTokenValue("fixture-user").header("alg", "none").subject("fixture-technician")
+                .claim("tenant_id", TENANT).claim("roles", List.of()).build();
+        SecurityContextHolder.getContext().setAuthentication(new AccessJwtAuthentication(new JwtAuthenticationToken(user),
+                new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                        BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(CUSTOMER)))));
+
+        // execution
+        ExecutionResult result = graphql.execute(INCIDENT_DEFAULTS_MUTATION, Map.of("applyToExisting", true,
+                "input", Map.of("createIncident", false, "severity", "HIGH", "createTicket", false)));
+
+        // verifications
+        assertThat(result.getErrors()).singleElement()
+                .satisfies(error -> assertThat(error.getMessage()).contains("every customer"));
+        assertThat(mongo.find(new Query(), WindowsMdmProfileFailurePolicy.class)).isEmpty();
+        assertThat(mongo.findById(profileId, WindowsMdmProfile.class).getIncidentRule())
+                .isEqualTo(MdmProfileIncidentRule.DEFAULT);
     }
 
     private void assertPages(List<String> expected) {

@@ -277,6 +277,13 @@
             </dependency>
             <dependency>
                 <groupId>com.openframe.oss</groupId>
+                <artifactId>openframe-audit</artifactId>
+                <version>${revision}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.openframe.oss</groupId>
                 <artifactId>openframe-security-core</artifactId>
                 <version>${revision}</version>
                 <type>test-jar</type>

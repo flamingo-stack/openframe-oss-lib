@@ -25,6 +25,9 @@ record DeviceMdmMenu(Machine machine) {
         if (!command.isAvailable()) {
             return command;
         }
+        if (machine.isBitLockerReportedOff()) {
+            return new MdmDeviceActionAvailability(MdmDeviceAction.LOCK, MdmActionUnavailableReason.NOT_ENCRYPTED);
+        }
         return needsRecoveryKey(MdmDeviceAction.LOCK);
     }
 

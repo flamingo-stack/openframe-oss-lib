@@ -44,7 +44,7 @@ export interface EmptyStateIcon {
   props?: Record<string, unknown> | null;
 }
 
-/** What the chat reads from `GET /api/docs/empty-state` (and the FLAT agent config from
+/** What the chat reads from `GET /api/chat/empty-state` (and the FLAT agent config from
  *  `GET /api/ai-agents/[slug]`): the wire's `playbooks` and `cards` are made chips (`chipsOf`). */
 export interface EmptyStateConfig {
   /** The assistant's display name, in the greeting. Null: Mingo's. */

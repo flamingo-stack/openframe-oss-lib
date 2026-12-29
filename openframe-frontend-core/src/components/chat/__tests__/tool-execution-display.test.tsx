@@ -24,7 +24,7 @@ import type { ToolExecutionData } from '../types/message.types';
 const remoteRead: ToolExecutionData = {
   type: 'EXECUTING_TOOL',
   integratedToolType: '',
-  toolFunction: 'search_docs',
+  toolFunction: 'search_records',
   toolTitle: 'Searching OpenFrame resources',
   toolExecutionRequestId: 'execution-123',
 };
@@ -98,7 +98,7 @@ describe('ToolExecutionDisplay', () => {
   it('names what ran when the backend sent no title, never a blank line', () => {
     const untitled = { ...remoteRead, toolTitle: undefined };
     const { rerender } = render(<ToolExecutionDisplay message={untitled} assistantType="mingo" />);
-    expect(screen.getByText('search_docs')).toBeTruthy();
+    expect(screen.getByText('search_records')).toBeTruthy();
     rerender(
       <ToolExecutionDisplay message={{ ...untitled, parameters: { command: 'Get-Service' } }} assistantType="mingo" />,
     );

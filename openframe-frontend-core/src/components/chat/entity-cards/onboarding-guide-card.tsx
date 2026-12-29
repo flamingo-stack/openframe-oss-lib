@@ -11,7 +11,7 @@
  *
  * Link semantics: the card derives `target`/`rel` from `ChatRuntime.navigation
  * .decideNewTab` (hub-wired via `HubRuntimeProvider`) and the placeholder
- * image from the runtime's base API URL (`endpoints.ogPlaceholderUrl`, via
+ * image from the runtime's base API URL (`endpoints.imagesUrl`, via
  * `useEntityCardPlaceholder`). Explicit `target` / `rel` / `placeholderUrl`
  * props always WIN — chat dispatch and tests can pre-resolve. No runtime
  * mounted → same-tab + same-origin relative placeholder.
@@ -58,7 +58,7 @@ interface LoadedOnboardingGuideCardProps {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL used by the catalog + sm variants when no cover. */
+  /** Generated cover URL used by the catalog + sm variants when no cover. */
   placeholderUrl?: string | null;
   size?: 'catalog' | 'default' | 'sm' | 'portrait';
   /** Portrait density: render the content-type chip. Mixed rails only; single-type rails pass false. Default true. */

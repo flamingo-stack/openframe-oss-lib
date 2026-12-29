@@ -45,7 +45,7 @@ const NO_NARROWING = { columnFilters: [], tags: [] };
  * narrow rendering drops the picker's customer column.
  */
 export default function SoftwareUpdateScreen({ compact = false }: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('software-update');
   const fixture = useMemo(() => buildSoftwareUpdateFixture(cast), [cast]);
   const selected = useMemo(
     () => fixture.devices.filter(device => fixture.selectedIds.has(device.id)),

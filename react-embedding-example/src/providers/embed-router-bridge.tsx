@@ -41,7 +41,7 @@ export function registerEmbedRouterBridge(): void {
   registerNavigation({
     useRouter: () => {
       const nav = useNavigate()
-      // Memoize so consumers (e.g. useDocSearch's useCallback) don't see a new ref each render.
+      // Memoize so consumers (e.g. useRecordSearch's useCallback) don't see a new ref each render.
       return useMemo(
         () => ({
           push: (href: string) => nav(href),

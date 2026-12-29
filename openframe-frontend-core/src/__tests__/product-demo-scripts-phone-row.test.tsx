@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { EXECUTIONS_TABLE_COLUMNS } from '../components/features/scripts';
+import { DEMO_CAST, WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../components/product-demo/cast';
 import { buildScriptsFixture } from '../components/product-demo/fixtures/scripts';
 import ScriptsScreen from '../components/product-demo/screens/scripts';
@@ -49,7 +50,7 @@ function phoneCell(cell: Element): { floor: number; width: number | null } {
   return result;
 }
 
-const FIXTURE = buildScriptsFixture(resolveProductDemoCast());
+const FIXTURE = buildScriptsFixture(resolveProductDemoCast('scripts', DEMO_CAST));
 const FIRST_RUN = FIXTURE.executions[0];
 
 /** The device cell and the status cell of the card row that holds the first run's device. */
@@ -67,7 +68,7 @@ const deviceRoom = (row: number) => row - ROW_INSET - CELL_GAP - WIDEST_TAG;
 
 describe('a Scripts card row on a phone', () => {
   it("keeps room for the device beside the whole status tag on the product page's card", () => {
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
     const { device, status } = firstRowCells();
 
     // The status column is its tag's own width, never the product's 120px.
@@ -78,7 +79,7 @@ describe('a Scripts card row on a phone', () => {
   });
 
   it('keeps the device its floor in a narrower row, where the tag gives way', () => {
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
     const { device } = firstRowCells();
 
     // The story's row is too narrow for the floor beside a whole "Completed": the floor holds, the tag is cut.
@@ -87,13 +88,13 @@ describe('a Scripts card row on a phone', () => {
   });
 
   it("restores the product's 120px status column from the sm step, so a tablet's card is as it was", () => {
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
 
     expect(firstRowCells().status).toHaveClass('sm:w-[120px]');
   });
 
   it('cuts the status tag by its own ellipsis below the floor, never by the row edge', () => {
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
     const tag = screen.getAllByText('Running')[0].closest('.inline-flex');
 
     expect(tag).not.toBeNull();
@@ -104,7 +105,7 @@ describe('a Scripts card row on a phone', () => {
     // QA, 2026-12-14: #3402 put the reason beside the tag in one wrapping line. A content-sized column then claimed
     // the tag, the gap and "Timed out" side by side (about 107px), wrapped the reason under the tag anyway, and left
     // "SAM-T14" its 72px floor ("SAM…"). jsdom answers no `:has()`, so this checks the classes and the cell they reach.
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
     const reason = screen.getByText('Timed out');
     const status = [...document.querySelectorAll('.flex')].find(
       element => element.children.length === 2 && element.lastElementChild?.contains(reason),
@@ -127,7 +128,7 @@ describe('a Scripts card row on a phone', () => {
   });
 
   it('keeps the customer under the device on all four runs', () => {
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
     const runs = FIXTURE.executions.slice(0, 4);
 
     expect(runs.map(run => screen.getAllByText(run.machineName).length > 0)).toEqual([true, true, true, true]);

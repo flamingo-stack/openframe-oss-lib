@@ -30,7 +30,7 @@ describe('SecurityStoryDeck', () => {
     render(deck({ stories: STORIES.slice(0, 1) }));
     const read = screen.getByRole('link', { name: 'Read the story' }).getAttribute('href');
     expect(read).toContain('/stories/one');
-    expect(screen.getByRole('link', { name: 'See how Mingo fixes it' })).toHaveAttribute('href', `${read}#story-agent`);
+    expect(screen.getByRole('link', { name: 'See how Mingo fixes it' })).toHaveAttribute('href', `${read}#story-steps`);
   });
 
   it('offers only the story when there is nothing to fix', () => {

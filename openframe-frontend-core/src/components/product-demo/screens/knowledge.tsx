@@ -14,7 +14,7 @@ import type { ProductScreenViewProps } from '../types';
  * line that says what is open; the page's buttons are left out.
  */
 export default function KnowledgeScreen(_props: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('knowledge');
   const fixture = useMemo(() => buildKnowledgeFixture(cast), [cast]);
   return (
     <div className="h-full bg-ods-bg">

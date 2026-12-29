@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { describe, expect, it } from 'vitest';
+import { DEMO_CAST, WithDemoCast } from '../../product-demo/__fixtures__/demo-cast';
 import { resolveProductDemoCast } from '../../product-demo/cast';
 import { buildScriptsFixture } from '../../product-demo/fixtures/scripts';
 import { PRODUCT_SCREEN_LOADERS } from '../../product-demo/registry';
@@ -30,7 +31,7 @@ import {
   scriptShellLabel,
 } from '../scripts';
 
-const fixture = buildScriptsFixture(resolveProductDemoCast());
+const fixture = buildScriptsFixture(resolveProductDemoCast('scripts', DEMO_CAST));
 const { scripts: loadScriptsScreen } = PRODUCT_SCREEN_LOADERS;
 
 const LIBRARY: ScriptTableRow[] = [
@@ -228,7 +229,7 @@ describe('scripts tables', () => {
   });
 
   it('shows the script beside its first night of runs on the wide screen, the runs alone on the narrow one', () => {
-    const view = render(<ScriptsScreen />);
+    const view = render(<ScriptsScreen />, { wrapper: WithDemoCast });
     const script = screen.getByRole('region', { name: 'Clear temp files' });
     expect(within(script).getByText('PowerShell')).toBeTruthy();
     expect(within(script).getByText('Every day 11:00 PM · 213 devices')).toBeTruthy();
@@ -246,13 +247,13 @@ describe('scripts tables', () => {
     expect(screen.queryByText('Restart print spooler')).toBeNull();
     view.unmount();
 
-    render(<ScriptsScreen compact />);
+    render(<ScriptsScreen compact />, { wrapper: WithDemoCast });
     expect(screen.queryByRole('region', { name: 'Clear temp files' })).toBeNull();
     expect(screen.queryByText(/Freed/)).toBeNull();
     expect(screen.getAllByText('SAM-T14').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Failed')).toHaveLength(1);
     expect(screen.getAllByText('Running')).toHaveLength(1);
-    // Four runs: the oldest stay out of the card.
-    expect(screen.queryByText('RECEPTION-01')).toBeNull();
+    // Every run of the night: the frame crops what does not fit, so a taller one is not left half empty.
+    expect(screen.getAllByText('RECEPTION-01').length).toBeGreaterThan(0);
   });
 });

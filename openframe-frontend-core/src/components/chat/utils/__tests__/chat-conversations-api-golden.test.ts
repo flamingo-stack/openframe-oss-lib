@@ -32,12 +32,12 @@ describe('createChatConversationsApi', () => {
       ),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const api = createChatConversationsApi('/api/docs/chat/conversations/');
+    const api = createChatConversationsApi('/api/chat/conversations/');
 
     const result = await api.fetchDialogs({ status: 'active', limit: 20, cursor: 'c0', search: 'al pha' });
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/docs/chat/conversations?status=active&limit=20&cursor=c0&search=al+pha');
+    expect(url).toBe('/api/chat/conversations?status=active&limit=20&cursor=c0&search=al+pha');
     expect(init.method).toBe('GET');
     expect(init.credentials).toBe('same-origin');
     expect(result.nextCursor).toBe('c1');
@@ -56,7 +56,7 @@ describe('createChatConversationsApi', () => {
       ),
     );
     vi.stubGlobal('fetch', fetchMock);
-    const api = createChatConversationsApi('/api/docs/chat/conversations');
+    const api = createChatConversationsApi('/api/chat/conversations');
     const result = await api.fetchDialogs({ status: 'active' });
     expect(result.dialogs).toEqual([{ id: 'r', title: 'Raw', timestamp: new Date('2026-09-06T10:00:00.000Z') }]);
     expect(result.nextCursor).toBeNull();
@@ -65,20 +65,20 @@ describe('createChatConversationsApi', () => {
   it('GET omits empty optional params', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ data: { dialogs: [], nextCursor: null } })));
     vi.stubGlobal('fetch', fetchMock);
-    const api = createChatConversationsApi('/api/docs/chat/conversations');
+    const api = createChatConversationsApi('/api/chat/conversations');
     await api.fetchDialogs({ status: 'archived', search: '' });
-    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('/api/docs/chat/conversations?status=archived');
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('/api/chat/conversations?status=archived');
   });
 
   it('PATCH bodies: rename / archive / restore', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ data: { id: 'x' } })));
     vi.stubGlobal('fetch', fetchMock);
-    const api = createChatConversationsApi('/api/docs/chat/conversations');
+    const api = createChatConversationsApi('/api/chat/conversations');
     await api.renameDialog('id/with slash', 'New title');
     await api.archiveDialog('x');
     await api.unarchiveDialog('x');
     const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
-    expect(calls[0][0]).toBe('/api/docs/chat/conversations/id%2Fwith%20slash');
+    expect(calls[0][0]).toBe('/api/chat/conversations/id%2Fwith%20slash');
     expect(calls[0][1].method).toBe('PATCH');
     expect(JSON.parse(String(calls[0][1].body))).toEqual({ title: 'New title' });
     expect(JSON.parse(String(calls[1][1].body))).toEqual({ archived: true });
@@ -90,7 +90,7 @@ describe('createChatConversationsApi', () => {
       'fetch',
       vi.fn(() => Promise.resolve(jsonResponse({ error: 'Conversation not found', code: 'NOT_FOUND' }, 404))),
     );
-    const api = createChatConversationsApi('/api/docs/chat/conversations');
+    const api = createChatConversationsApi('/api/chat/conversations');
     await expect(api.renameDialog('x', 'y')).rejects.toThrow('Conversation not found');
   });
 
@@ -99,7 +99,7 @@ describe('createChatConversationsApi', () => {
       'fetch',
       vi.fn(() => Promise.resolve(jsonResponse('<html/>', 502))),
     );
-    const api = createChatConversationsApi('/api/docs/chat/conversations');
+    const api = createChatConversationsApi('/api/chat/conversations');
     await expect(api.fetchDialogs({ status: 'active' })).rejects.toThrow('Conversation list failed: 502');
   });
 });
