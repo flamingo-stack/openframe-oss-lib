@@ -8,13 +8,14 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
-class WindowsMdmCriteriaTest {
+class MdmCriteriaTest {
 
     @Test
-    void inMdm_theSameRuleAsAQueryOfTheTenant() {
+    void windowsInMdm_onlyTheTenantsWindowsPcs() {
         // execution
-        Document query = WindowsMdmCriteria.inMdm("tenant-1").getCriteriaObject();
+        Document query = MdmCriteria.windowsInMdm("tenant-1").getCriteriaObject();
 
         // verifications
         assertThat(query.get("tenantId")).isEqualTo("tenant-1");
@@ -26,13 +27,14 @@ class WindowsMdmCriteriaTest {
     }
 
     @Test
-    void inMdm_withoutATenant_theSameRuleForEveryTenant() {
+    void inMdm_pcsAndMacsOfEveryTenant() {
         // execution
-        Document query = WindowsMdmCriteria.inMdm().getCriteriaObject();
+        Document query = MdmCriteria.inMdm().getCriteriaObject();
 
         // verifications
         assertThat(query).doesNotContainKey("tenantId");
-        assertThat(query.get("osType")).isEqualTo("WINDOWS");
+        assertThat(query.get("osType", Document.class).get("$in")).asInstanceOf(LIST)
+                .containsExactlyInAnyOrder("WINDOWS", "MAC_OS");
         assertThat(query.get("mdmEnrollment.state")).isEqualTo("MANAGED");
         assertThat(query.get("wipe.state", Document.class).get("$ne")).isEqualTo("WIPED");
     }
@@ -40,7 +42,7 @@ class WindowsMdmCriteriaTest {
     @Test
     void inDiskEncryption_onlyStatesInMdm_oneMdmConditionForAllOfThem() {
         // execution
-        Document query = WindowsMdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.ENCRYPTED,
+        Document query = MdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.ENCRYPTED,
                 DiskEncryptionState.FAILED)).getCriteriaObject();
 
         // verifications
@@ -53,7 +55,7 @@ class WindowsMdmCriteriaTest {
     @Test
     void inDiskEncryption_notManaged_everyDeviceOutsideMdm() {
         // execution
-        Document query = WindowsMdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.NOT_MANAGED)).getCriteriaObject();
+        Document query = MdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.NOT_MANAGED)).getCriteriaObject();
 
         // verifications
         List<?> none = query.get("$nor", List.class);
@@ -64,7 +66,7 @@ class WindowsMdmCriteriaTest {
     @Test
     void inDiskEncryption_notManagedAndAStateInMdm_either() {
         // execution
-        Document query = WindowsMdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.NOT_MANAGED,
+        Document query = MdmCriteria.inDiskEncryption(List.of(DiskEncryptionState.NOT_MANAGED,
                 DiskEncryptionState.PENDING)).getCriteriaObject();
 
         // verifications

@@ -34,6 +34,7 @@ import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,6 +46,7 @@ class RecoveryKeyServiceTest {
     private static final String MACHINE_ID = "machine-1";
     private static final long HOST_ID = 42L;
     private static final String KEY = "123456-234567-345678-456789-567890-678901-789012-890123";
+    private static final String FILE_VAULT_KEY = "5ADZ-HTZ8-LJJ4-B2F8-JWH3-YPBT";
     private static final Instant STORED_AT = Instant.parse("2026-10-14T10:20:00Z");
     private static final String KEY_ID = "{3F2A9C1D-7B44-4E1A-9D0C-2B8E61F05A77}";
     private static final String USER_ID = "user-1";
@@ -192,7 +194,7 @@ class RecoveryKeyServiceTest {
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID))
                 .isInstanceOf(NotFoundException.class)
-                .hasMessage("OpenFrame holds no BitLocker recovery key for this device");
+                .hasMessage("OpenFrame holds no recovery key for this device");
     }
 
     @Test
@@ -219,11 +221,30 @@ class RecoveryKeyServiceTest {
     }
 
     @Test
-    void revealRecoveryKey_macDevice_refusedWithoutCallingFleet() {
+    void revealRecoveryKey_mac_returnsItsFileVaultKeyAsStored() {
         // setup
         Machine mac = windowsMachine(DeviceStatus.MANAGED);
         mac.setOsType(OsType.MAC_OS);
-        when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(mac);
+        givenDeviceOnHost(mac);
+        givenFleetKey(FILE_VAULT_KEY + "\n");
+
+        // execution
+        RecoveryKey revealed = service.revealRecoveryKey(MACHINE_ID, USER_ID);
+
+        // verifications
+        assertThat(revealed.getKey()).isEqualTo(FILE_VAULT_KEY);
+        assertThat(revealed.getDrive()).isEqualTo("/");
+        assertThat(revealed.getKeyProtectorId()).isNull();
+        assertThat(revealed.getStoredAt()).isEqualTo(STORED_AT);
+        verify(mdmDeviceEventRecorder).recordView(eq(mac), eq(MdmDeviceEventType.RECOVERY_KEY_VIEWED), eq(USER_ID), any());
+    }
+
+    @Test
+    void revealRecoveryKey_deviceOfUnknownOs_refusedWithoutCallingFleet() {
+        // setup
+        Machine unknownOs = windowsMachine(DeviceStatus.MANAGED);
+        unknownOs.setOsType(null);
+        when(deviceService.getByMachineId(MACHINE_ID)).thenReturn(unknownOs);
 
         // execution / verifications
         assertThatThrownBy(() -> service.revealRecoveryKey(MACHINE_ID, USER_ID)).isInstanceOf(BadRequestException.class);

@@ -9,14 +9,11 @@ import java.util.List;
 
 record DeviceMdmMenu(Machine machine) {
 
-    private static final List<MdmDeviceAction> WINDOWS_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
+    private static final List<MdmDeviceAction> ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
             MdmDeviceAction.WIPE, MdmDeviceAction.VIEW_RECOVERY_KEY);
-    private static final List<MdmDeviceAction> MAC_ACTIONS = List.of(MdmDeviceAction.LOCK, MdmDeviceAction.UNLOCK,
-            MdmDeviceAction.WIPE);
 
     List<MdmDeviceActionAvailability> actions() {
-        List<MdmDeviceAction> offered = machine.isMac() ? MAC_ACTIONS : WINDOWS_ACTIONS;
-        return offered.stream().map(this::availabilityOf).toList();
+        return ACTIONS.stream().map(this::availabilityOf).toList();
     }
 
     private MdmDeviceActionAvailability availabilityOf(MdmDeviceAction action) {

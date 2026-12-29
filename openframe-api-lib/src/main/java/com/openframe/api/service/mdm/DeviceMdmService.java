@@ -41,9 +41,8 @@ public class DeviceMdmService {
         List<MdmDeviceActionAvailability> actions = new DeviceMdmMenu(machine).actions();
         LockResponse lock = deviceMdmResponseMapper.toLockResponse(machine.getLock());
         WipeResponse wipe = deviceMdmResponseMapper.toWipeResponse(machine.getWipe());
-        boolean mac = machine.isMac();
-        MdmPlatform platform = mac ? MdmPlatform.MAC_OS : MdmPlatform.WINDOWS;
-        DiskEncryptionResponse diskEncryption = mac ? null : deviceMdmResponseMapper.toDiskEncryptionResponse(machine);
+        MdmPlatform platform = machine.isMac() ? MdmPlatform.MAC_OS : MdmPlatform.WINDOWS;
+        DiskEncryptionResponse diskEncryption = deviceMdmResponseMapper.toDiskEncryptionResponse(machine);
         return DeviceMdmResponse.builder()
                 .status(status)
                 .state(state)

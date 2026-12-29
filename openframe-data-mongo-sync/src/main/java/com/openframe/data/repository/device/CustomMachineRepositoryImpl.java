@@ -19,8 +19,8 @@ import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
+import com.openframe.data.repository.device.mdm.MdmCriteria;
 import com.openframe.data.repository.device.mdm.MdmStatusCriteria;
-import com.openframe.data.repository.device.mdm.WindowsMdmCriteria;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.springframework.data.domain.Sort;
@@ -903,7 +903,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
         }
         List<DiskEncryptionState> diskEncryptionStates = filter.getDiskEncryptionStates();
         if (!isEmpty(diskEncryptionStates)) {
-            criteriaList.add(WindowsMdmCriteria.inDiskEncryption(diskEncryptionStates));
+            criteriaList.add(MdmCriteria.inDiskEncryption(diskEncryptionStates));
         }
     }
 
@@ -1038,7 +1038,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
 
     @Override
     public long countWindowsInMdm(String tenantId) {
-        Criteria inMdm = WindowsMdmCriteria.inMdm(tenantId);
+        Criteria inMdm = MdmCriteria.windowsInMdm(tenantId);
         return mongoTemplate.count(Query.query(inMdm), Machine.class);
     }
 }

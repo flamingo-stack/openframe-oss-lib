@@ -10,18 +10,24 @@ import com.openframe.data.repository.tool.model.ToolConnectionAgentIdView;
 import com.openframe.data.service.TenantIdProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.openframe.data.service.mdm.WindowsDiskEncryptionHosts.MAC_MDM;
+import static com.openframe.data.service.mdm.WindowsDiskEncryptionHosts.WINDOWS_MDM_PROFILES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -34,13 +40,12 @@ class WindowsDiskEncryptionHostsTest {
     @Mock private ToolConnectionRepository toolConnectionRepository;
     @Mock private TenantIdProvider tenantIdProvider;
 
-    @InjectMocks
-    private WindowsDiskEncryptionHosts hosts;
+    private final MockEnvironment environment = new MockEnvironment();
 
     @Test
     void fleetHostIds_windowsPcsOfTheOrganizations_theirTenantsFleetHostIdsSortedOnce() {
         // setup
-        givenWindowsMachines(Set.of("org-1", "org-2"), "m-1", "m-2", "m-3", "m-4");
+        givenMachines(EnumSet.of(OsType.WINDOWS), Set.of("org-1", "org-2"), "m-1", "m-2", "m-3", "m-4");
         when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
         when(toolConnectionRepository.findByTenantIdAndMachineIdInAndToolType(TENANT_ID,
                 List.of("m-1", "m-2", "m-3", "m-4"), ToolType.FLEET_MDM))
@@ -48,16 +53,48 @@ class WindowsDiskEncryptionHostsTest {
                         agentId("m-4", "not-a-host-id")));
 
         // execution
-        List<Long> result = hosts.fleetHostIds(List.of("org-1", "org-2"));
+        List<Long> result = hosts().fleetHostIds(List.of("org-1", "org-2"));
 
         // verifications
         assertThat(result).containsExactly(7L, 9L);
     }
 
     @Test
+    void fleetHostIds_macMdmOn_macsToo() {
+        // setup
+        environment.setProperty(MAC_MDM, "true");
+        environment.setProperty(WINDOWS_MDM_PROFILES, "true");
+        givenMachines(EnumSet.of(OsType.WINDOWS, OsType.MAC_OS), Set.of("org-1"), "pc-1", "mac-1");
+        when(tenantIdProvider.getTenantId()).thenReturn(TENANT_ID);
+        when(toolConnectionRepository.findByTenantIdAndMachineIdInAndToolType(TENANT_ID, List.of("pc-1", "mac-1"),
+                ToolType.FLEET_MDM)).thenReturn(List.of(agentId("pc-1", "9"), agentId("mac-1", "7")));
+
+        // execution
+        List<Long> result = hosts().fleetHostIds(List.of("org-1"));
+
+        // verifications
+        assertThat(result).containsExactly(7L, 9L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void fleetHostIds_oneOfTheFlagsOff_onlyWindowsPcs(String macMdm, String windowsMdmProfiles) {
+        // setup
+        environment.setProperty(MAC_MDM, macMdm);
+        environment.setProperty(WINDOWS_MDM_PROFILES, windowsMdmProfiles);
+
+        // execution
+        hosts().fleetHostIds(List.of("org-1"));
+
+        // verifications
+        verify(machineRepository).findByStatusInAndOsTypeInAndOrganizationIdIn(WindowsDiskEncryptionHosts.IN_ORGANIZATION,
+                EnumSet.of(OsType.WINDOWS), List.of("org-1"));
+    }
+
+    @Test
     void fleetHostIds_noOrganizations_readsNothing() {
         // execution
-        List<Long> result = hosts.fleetHostIds(Set.of());
+        List<Long> result = hosts().fleetHostIds(Set.of());
 
         // verifications
         assertThat(result).isEmpty();
@@ -67,10 +104,10 @@ class WindowsDiskEncryptionHostsTest {
     @Test
     void fleetHostIds_organizationsWithoutWindowsPcs_readsNoFleetConnections() {
         // setup
-        givenWindowsMachines(Set.of("org-1"));
+        givenMachines(EnumSet.of(OsType.WINDOWS), Set.of("org-1"));
 
         // execution
-        List<Long> result = hosts.fleetHostIds(Set.of("org-1"));
+        List<Long> result = hosts().fleetHostIds(Set.of("org-1"));
 
         // verifications
         assertThat(result).isEmpty();
@@ -86,10 +123,14 @@ class WindowsDiskEncryptionHostsTest {
                 .doesNotContainAnyElementsOf(DeviceStatus.FROZEN);
     }
 
-    private void givenWindowsMachines(Set<String> organizationIds, String... machineIds) {
+    private WindowsDiskEncryptionHosts hosts() {
+        return new WindowsDiskEncryptionHosts(machineRepository, toolConnectionRepository, tenantIdProvider, environment);
+    }
+
+    private void givenMachines(Set<OsType> osTypes, Set<String> organizationIds, String... machineIds) {
         List<MachineIdView> views = Arrays.stream(machineIds).map(machineId -> (MachineIdView) () -> machineId).toList();
-        when(machineRepository.findByStatusInAndOsTypeAndOrganizationIdIn(eq(WindowsDiskEncryptionHosts.IN_ORGANIZATION),
-                eq(OsType.WINDOWS), argThat((Collection<String> ids) -> ids != null && Set.copyOf(ids).equals(organizationIds))))
+        when(machineRepository.findByStatusInAndOsTypeInAndOrganizationIdIn(eq(WindowsDiskEncryptionHosts.IN_ORGANIZATION),
+                eq(osTypes), argThat((Collection<String> ids) -> ids != null && Set.copyOf(ids).equals(organizationIds))))
                 .thenReturn(views);
     }
 

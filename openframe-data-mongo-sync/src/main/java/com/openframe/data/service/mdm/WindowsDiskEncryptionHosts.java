@@ -8,8 +8,8 @@ import com.openframe.data.repository.device.model.MachineIdView;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.repository.tool.model.ToolConnectionAgentIdView;
 import com.openframe.data.service.TenantIdProvider;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -18,21 +18,36 @@ import java.util.List;
 import java.util.Set;
 
 @Service
-@RequiredArgsConstructor
 public class WindowsDiskEncryptionHosts {
 
     public static final Set<DeviceStatus> IN_ORGANIZATION = EnumSet.complementOf(EnumSet.copyOf(DeviceStatus.FROZEN));
 
+    // The flags of MacMdmFlag, which this module can't depend on
+    static final String MAC_MDM = "openframe.fe-feature-flag.mac-mdm";
+    static final String WINDOWS_MDM_PROFILES = "openframe.fe-feature-flag.windows-mdm-profiles";
+
     private final MachineRepository machineRepository;
     private final ToolConnectionRepository toolConnectionRepository;
     private final TenantIdProvider tenantIdProvider;
+    private final Set<OsType> osTypes;
+
+    public WindowsDiskEncryptionHosts(MachineRepository machineRepository,
+                                      ToolConnectionRepository toolConnectionRepository,
+                                      TenantIdProvider tenantIdProvider, Environment environment) {
+        this.machineRepository = machineRepository;
+        this.toolConnectionRepository = toolConnectionRepository;
+        this.tenantIdProvider = tenantIdProvider;
+        this.osTypes = isMacMdmEnabled(environment)
+                ? EnumSet.of(OsType.WINDOWS, OsType.MAC_OS)
+                : EnumSet.of(OsType.WINDOWS);
+    }
 
     public List<Long> fleetHostIds(Collection<String> organizationIds) {
         if (organizationIds.isEmpty()) {
             return List.of();
         }
-        List<String> machineIds = machineRepository.findByStatusInAndOsTypeAndOrganizationIdIn(IN_ORGANIZATION,
-                        OsType.WINDOWS, organizationIds)
+        List<String> machineIds = machineRepository.findByStatusInAndOsTypeInAndOrganizationIdIn(IN_ORGANIZATION,
+                        osTypes, organizationIds)
                 .stream()
                 .map(MachineIdView::getMachineId)
                 .toList();
@@ -48,5 +63,13 @@ public class WindowsDiskEncryptionHosts {
                 .distinct()
                 .sorted()
                 .toList();
+    }
+
+    private static boolean isMacMdmEnabled(Environment environment) {
+        return isEnabled(environment, MAC_MDM) && isEnabled(environment, WINDOWS_MDM_PROFILES);
+    }
+
+    private static boolean isEnabled(Environment environment, String flag) {
+        return Boolean.parseBoolean(environment.getProperty(flag));
     }
 }

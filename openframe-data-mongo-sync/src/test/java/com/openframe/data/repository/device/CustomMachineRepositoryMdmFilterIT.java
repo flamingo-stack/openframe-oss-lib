@@ -185,10 +185,12 @@ class CustomMachineRepositoryMdmFilterIT extends BaseMongoIntegrationTest {
                     for (String error : Arrays.asList(null, "TPM not found")) {
                         DeviceDiskEncryption encryption = DeviceDiskEncryption.builder().required(required)
                                 .conversionStatus(conversion).recoveryKeyStored(keyStored).error(error).build();
-                        Machine machine = machine("d" + index++, OsType.WINDOWS, null, null,
-                                DeviceMdmEnrollmentState.MANAGED);
-                        machine.setDiskEncryption(encryption);
-                        machines.add(machine);
+                        for (OsType osType : List.of(OsType.WINDOWS, OsType.MAC_OS)) {
+                            Machine machine = machine("d" + index++, osType, null, null,
+                                    DeviceMdmEnrollmentState.MANAGED);
+                            machine.setDiskEncryption(encryption);
+                            machines.add(machine);
+                        }
                     }
                 }
             }
@@ -196,7 +198,7 @@ class CustomMachineRepositoryMdmFilterIT extends BaseMongoIntegrationTest {
         for (Machine outsideMdm : List.of(
                 machine("pending-enrollment", OsType.WINDOWS, null, null, DeviceMdmEnrollmentState.PENDING),
                 machine("wiped", OsType.WINDOWS, DeviceWipeState.WIPED, null, DeviceMdmEnrollmentState.MANAGED),
-                machine("mac", OsType.MAC_OS, null, null, DeviceMdmEnrollmentState.MANAGED),
+                machine("unknown-os", null, null, null, DeviceMdmEnrollmentState.MANAGED),
                 archived())) {
             outsideMdm.setDiskEncryption(encrypted());
             machines.add(outsideMdm);

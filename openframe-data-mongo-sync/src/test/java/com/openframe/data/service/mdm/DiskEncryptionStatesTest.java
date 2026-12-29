@@ -75,23 +75,37 @@ class DiskEncryptionStatesTest {
     }
 
     @Test
-    void of_pcOutsideMdm_notManaged() {
+    void of_deviceOutsideMdm_notManaged() {
         Machine pending = managed(encryption(true, FULLY_ENCRYPTED, true, null));
         pending.getMdmEnrollment().setState(DeviceMdmEnrollmentState.PENDING);
         Machine archived = managed(encryption(true, FULLY_ENCRYPTED, true, null));
         archived.setStatus(DeviceStatus.ARCHIVED);
         Machine wiped = managed(encryption(true, FULLY_ENCRYPTED, true, null));
         wiped.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
-        Machine mac = managed(encryption(true, FULLY_ENCRYPTED, true, null));
-        mac.setOsType(OsType.MAC_OS);
+        Machine unknownOs = managed(encryption(true, FULLY_ENCRYPTED, true, null));
+        unknownOs.setOsType(null);
         Machine neverEnrolled = managed(encryption(true, FULLY_ENCRYPTED, true, null));
         neverEnrolled.setMdmEnrollment(null);
 
         assertThat(DiskEncryptionStates.of(pending)).isEqualTo(DiskEncryptionState.NOT_MANAGED);
         assertThat(DiskEncryptionStates.of(archived)).isEqualTo(DiskEncryptionState.NOT_MANAGED);
         assertThat(DiskEncryptionStates.of(wiped)).isEqualTo(DiskEncryptionState.NOT_MANAGED);
-        assertThat(DiskEncryptionStates.of(mac)).isEqualTo(DiskEncryptionState.NOT_MANAGED);
+        assertThat(DiskEncryptionStates.of(unknownOs)).isEqualTo(DiskEncryptionState.NOT_MANAGED);
         assertThat(DiskEncryptionStates.of(neverEnrolled)).isEqualTo(DiskEncryptionState.NOT_MANAGED);
+    }
+
+    @Test
+    void of_mac_encryptedOnceItsKeyIsStored() {
+        assertThat(DiskEncryptionStates.of(managedMac(encryption(true, null, true, null))))
+                .isEqualTo(DiskEncryptionState.ENCRYPTED);
+        assertThat(DiskEncryptionStates.of(managedMac(encryption(true, null, false, null))))
+                .isEqualTo(DiskEncryptionState.PENDING);
+        assertThat(DiskEncryptionStates.of(managedMac(encryption(false, null, true, null))))
+                .isEqualTo(DiskEncryptionState.NOT_REQUIRED);
+        assertThat(DiskEncryptionStates.of(managedMac(null))).isEqualTo(DiskEncryptionState.NOT_REQUIRED);
+        Machine failed = managedMac(encryption(true, null, false, "FileVault can't be turned on"));
+        assertThat(DiskEncryptionStates.of(failed)).isEqualTo(DiskEncryptionState.FAILED);
+        assertThat(DiskEncryptionStates.errorOf(failed)).contains("FileVault can't be turned on");
     }
 
     @Test
@@ -103,6 +117,12 @@ class DiskEncryptionStatesTest {
 
         assertThat(DiskEncryptionStates.updatedAt(machine)).contains(NOW);
         assertThat(DiskEncryptionStates.updatedAt(new Machine())).isEmpty();
+    }
+
+    private static Machine managedMac(DeviceDiskEncryption encryption) {
+        Machine mac = managed(encryption);
+        mac.setOsType(OsType.MAC_OS);
+        return mac;
     }
 
     private static Machine managed(DeviceDiskEncryption encryption) {

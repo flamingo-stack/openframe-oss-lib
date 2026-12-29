@@ -60,7 +60,7 @@ public class DiskEncryptionDeviceRepository {
             return Map.of();
         }
         Criteria devices = new Criteria().andOperator(Criteria.where(TENANT_ID).is(tenantId),
-                WindowsMdmCriteria.inDiskEncryption(states));
+                MdmCriteria.inDiskEncryption(states));
         Aggregation counts = newAggregation(match(devices), group(ORGANIZATION_ID).count().as(COUNT));
         List<Document> rows = mongoTemplate.aggregate(counts, Machine.class, Document.class).getMappedResults();
         Map<String, Integer> byOrganization = new HashMap<>();
@@ -73,6 +73,6 @@ public class DiskEncryptionDeviceRepository {
     private static Criteria devices(String tenantId, Collection<String> organizationIds,
                                     Collection<DiskEncryptionState> states) {
         return new Criteria().andOperator(Criteria.where(TENANT_ID).is(tenantId),
-                Criteria.where(ORGANIZATION_ID).in(organizationIds), WindowsMdmCriteria.inDiskEncryption(states));
+                Criteria.where(ORGANIZATION_ID).in(organizationIds), MdmCriteria.inDiskEncryption(states));
     }
 }
