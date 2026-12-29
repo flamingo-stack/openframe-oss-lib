@@ -39,6 +39,10 @@ impl TacticalCleanupService {
     }
 
     pub fn start(&self) {
+        // OpenFrame never installed it on Linux, where nothing here would recognise a customer's own
+        if cfg!(target_os = "linux") {
+            return;
+        }
         let cleanup = self.clone();
         tokio::spawn(async move {
             if let Err(e) = cleanup.remove(&TacticalInstall::on_this_os()).await {
@@ -84,20 +88,22 @@ impl TacticalCleanupService {
                 .await?;
             self.uninstall(self.reserve()?).await?;
         }
-        if only_ours {
-            // The uninstall deleted the record; without it the next start would not finish what fails here
-            self.installed_tools_service
-                .save(InstalledTool {
-                    pending_install: None,
-                    state: ToolRecordState::Installed,
-                    ..tool
-                })
-                .await?;
-            install.remove_leftovers().await?;
-            self.installed_tools_service
-                .delete_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
-                .await?;
+        if !only_ours {
+            info!("Our TacticalRMM agent removed, the one that may be the customer's is kept");
+            return Ok(());
         }
+        // The uninstall deleted the record; without it the next start would not finish what fails here
+        self.installed_tools_service
+            .save(InstalledTool {
+                pending_install: None,
+                state: ToolRecordState::Installed,
+                ..tool
+            })
+            .await?;
+        install.remove_leftovers().await?;
+        self.installed_tools_service
+            .delete_by_tool_agent_id(TACTICAL_TOOL_AGENT_ID)
+            .await?;
         info!("Leftover TacticalRMM agent removed");
         Ok(())
     }
