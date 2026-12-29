@@ -15,6 +15,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
+import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +72,10 @@ class AuditedMethodRunnerTest {
                             connection -> connection.getString("name"))
                     .withChildActions(Map.of("writesEnabled", AuditAction.DIRECTORY_WRITES_ENABLE));
     private static final List<AuditTarget<?>> CONNECTION_TARGETS = List.of(CONNECTION_TARGET);
+    private static final String HOOK_ID = "hook-1";
+    private static final AuditTarget<Document> HOOK =
+            AuditTarget.of(AuditTargetType.WEBHOOK_ENDPOINT, Document.class, hook -> hook.getString("name"))
+                    .withShownFields(Map.of("url", hook -> "…" + StringUtils.right(hook.getString("url"), 4)));
     private static final ActionOutcome SUCCEEDED = new ActionOutcome(AuditOutcome.SUCCESS, null);
     private static final AuditContext REQUEST_CONTEXT = new AuditContext(AuditActor.staff("staff-1"),
             new AuditRequestInfo("203.0.113.1", "Chrome", "request-1", "session-1"), null);
@@ -1372,6 +1377,189 @@ class AuditedMethodRunnerTest {
         assertThat(recordedEntry())
                 .extracting(AuditEntry::getTargetName, AuditEntry::getOrganizationId, AuditEntry::getDeviceId)
                 .containsExactly("Printer offline", "org-1", "device-1");
+    }
+
+    @Test
+    void run_fieldWithItsOwnWayToBeShownChanged_storesBothValuesAsShown() {
+        runsTheWork();
+        succeeds("saved");
+        hookSaved(HOOK, hook("https://chat.example/secret-1111"), hook("https://chat.example/secret-2222"));
+
+        runner.run(AuditAction.WEBHOOK_ENDPOINT_UPDATE, HOOK_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges())
+                .containsExactly(Map.entry("url", new AuditChange("…1111", "…2222")));
+    }
+
+    @Test
+    void run_changedFieldIsShownTheSameBeforeAndAfter_storesItAsChanged() {
+        runsTheWork();
+        succeeds("saved");
+        hookSaved(HOOK, hook("https://chat.example/one-1111"), hook("https://chat.example/two-1111"));
+
+        runner.run(AuditAction.WEBHOOK_ENDPOINT_UPDATE, HOOK_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges())
+                .containsExactly(Map.entry("url", new AuditChange("[changed]", "[changed]")));
+    }
+
+    @Test
+    void run_fieldWithItsOwnWayToBeShownWasNotSetBefore_storesTheOldValueAsNull() {
+        runsTheWork();
+        succeeds("saved");
+        hookSaved(HOOK, new Document("name", "hook"), hook("https://chat.example/secret-2222").append("name", "hook"));
+
+        runner.run(AuditAction.WEBHOOK_ENDPOINT_UPDATE, HOOK_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges()).containsExactly(Map.entry("url", new AuditChange(null, "…2222")));
+    }
+
+    @Test
+    void run_recordCreatedByItsFirstSave_storesTheSetFieldsAsChangedFromNothing() {
+        runsTheWork();
+        succeeds("saved");
+        hookSaved(HOOK.withCreatedByFirstSave(true), null, new Document("maxAttempts", 5).append("enabled", null));
+
+        runner.run(AuditAction.WEBHOOK_ENDPOINT_UPDATE, HOOK_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges()).containsExactly(Map.entry("maxAttempts", new AuditChange(null, 5)));
+    }
+
+    @Test
+    void run_recordCreatedByItsFirstSaveWithNothingSet_recordsNothing() {
+        runsTheWork();
+        succeeds("saved");
+        hookSaved(HOOK.withCreatedByFirstSave(true), null, new Document("_id", HOOK_ID).append("updatedAt", "10:00"));
+        noChildrenRecorded();
+
+        runner.run(AuditAction.WEBHOOK_ENDPOINT_UPDATE, HOOK_ID, () -> "saved");
+
+        verify(recorder, never()).recordAudited(any(), any());
+    }
+
+    @Test
+    void run_recordMissingBeforeAndNotCreatedByASave_recordsTheEventWithoutChanges() {
+        runsTheWork();
+        succeeds("saved");
+        hookStored(HOOK, null, new Document("maxAttempts", 5));
+
+        runner.run(AuditAction.WEBHOOK_ENDPOINT_UPDATE, HOOK_ID, () -> "saved");
+
+        assertThat(recordedEntry().getChanges()).isNull();
+    }
+
+    @Test
+    void runOrRecover_failureRecoveredFrom_returnsTheRecoveredResultAndStoresNoFailure() {
+        IllegalStateException lost = new IllegalStateException("lost the race");
+        failsWith(lost);
+
+        String result = runner.runOrRecover(() -> taggingFailsWith(lost), failure -> Optional.of("repeat of " + failure.getMessage()));
+
+        assertThat(result).isEqualTo("repeat of lost the race");
+        verify(recorder, never()).recordAudited(any(), any());
+        assertThat(runner.alreadyRecorded(lost)).isFalse();
+    }
+
+    @Test
+    void runOrRecover_failureNotRecoveredFrom_storesItOnceAndThrowsIt() {
+        IllegalStateException lost = new IllegalStateException("lost the race");
+        failsWith(lost);
+        when(recorder.recordAudited(any(), any())).thenReturn(true);
+
+        assertThatThrownBy(() -> runner.runOrRecover(() -> taggingFailsWith(lost), _ -> Optional.empty())).isSameAs(lost);
+
+        assertThat(recordedEntry())
+                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getReason, AuditEntry::getTargetId)
+                .containsExactly(AuditAction.TICKET_TAG_ADD, AuditOutcome.FAILURE, "Something went wrong", TICKET_ID);
+        assertThat(runner.alreadyRecorded(lost)).isTrue();
+    }
+
+    @Test
+    void runOrRecover_recoveryItselfThrows_storesTheFirstFailure() {
+        IllegalStateException lost = new IllegalStateException("lost the race");
+        IllegalArgumentException broken = new IllegalArgumentException("recovery broke");
+        failsWith(lost);
+
+        assertThatThrownBy(() -> runner.runOrRecover(() -> taggingFailsWith(lost), _ -> {
+            throw broken;
+        })).isSameAs(broken);
+
+        assertThat(recordedEntry()).extracting(AuditEntry::getAction, AuditEntry::getOutcome)
+                .containsExactly(AuditAction.TICKET_TAG_ADD, AuditOutcome.FAILURE);
+    }
+
+    @Test
+    void runOrRecover_workSucceeds_storesItsEventAndDoesNotRecover() {
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("tagged");
+
+        String result = runner.runOrRecover(() -> runner.run(taggedTicket(), () -> "tagged"), _ -> Optional.of("repeat"));
+
+        assertThat(result).isEqualTo("tagged");
+        assertThat(recordedEntry().getOutcome()).isEqualTo(AuditOutcome.SUCCESS);
+    }
+
+    @Test
+    void runOrRecover_workSwallowedAFailure_storesThatFailure() {
+        IllegalStateException swallowed = new IllegalStateException("not fatal");
+        failsWith(swallowed);
+
+        String result = runner.runOrRecover(() -> {
+            try {
+                return taggingFailsWith(swallowed);
+            } catch (IllegalStateException _) {
+                return "went on";
+            }
+        }, _ -> Optional.of("repeat"));
+
+        assertThat(result).isEqualTo("went on");
+        assertThat(recordedEntry().getOutcome()).isEqualTo(AuditOutcome.FAILURE);
+    }
+
+    @Test
+    void run_failureAfterARecoveredOne_isStoredAsUsual() {
+        IllegalStateException lost = new IllegalStateException("lost the race");
+        failsWith(lost);
+        runner.runOrRecover(() -> taggingFailsWith(lost), _ -> Optional.of("repeat"));
+
+        assertThatThrownBy(() -> taggingFailsWith(lost)).isSameAs(lost);
+
+        assertThat(recordedEntry().getOutcome()).isEqualTo(AuditOutcome.FAILURE);
+    }
+
+    private void failsWith(RuntimeException failure) {
+        ticketIdKnown();
+        runsTheWork();
+        when(outcomeResolver.ofFailure(failure))
+                .thenReturn(new ActionOutcome(AuditOutcome.FAILURE, "Something went wrong"));
+    }
+
+    private String taggingFailsWith(RuntimeException failure) {
+        return runner.run(taggedTicket(), () -> {
+            throw failure;
+        });
+    }
+
+    private void hookSaved(AuditTarget<Document> target, Document before, Document after) {
+        hookStored(target, before, after);
+        if (before != null) {
+            writesFields(before, before);
+        }
+        writesFields(after, after);
+    }
+
+    private void hookStored(AuditTarget<Document> target, Document before, Document after) {
+        List<AuditTarget<?>> hooks = List.of(target);
+        when(writer.targetIdOf(AuditTargetType.WEBHOOK_ENDPOINT, HOOK_ID)).thenReturn(HOOK_ID);
+        when(targets.find(AuditTargetType.WEBHOOK_ENDPOINT)).thenReturn(hooks);
+        when(targetRepository.load(hooks, HOOK_ID)).thenReturn(
+                Optional.ofNullable(before).map(found -> new LoadedTarget(target, found, null)),
+                Optional.of(new LoadedTarget(target, after, null)));
+    }
+
+    private static Document hook(String url) {
+        return new Document("url", url);
     }
 
     private static Stream<Object> emptyValues() {

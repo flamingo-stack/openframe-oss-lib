@@ -8,7 +8,7 @@ import { LinkSharePreview, LinkSharePreviews, linkShareDomain } from '../link-sh
 const CARD = {
   title: 'Microsoft IIS flaw used in attacks, update now',
   description: 'A flaw lets attackers pull secret keys from Windows web servers.',
-  imageUrl: 'https://www.opensec.ai/api/og-placeholder?title=x',
+  imageUrl: 'https://www.opensec.ai/images/cover.png?title=x',
   siteName: 'OpenSec',
   siteIcon: '/assets/opensec/favicon-32x32.png',
   url: 'https://www.opensec.ai/stories/iis2bleed',

@@ -23,11 +23,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.CollectionUtils;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -51,6 +53,8 @@ public class AuditedMethodRunner {
     private static final String HIDDEN = "[hidden]";
     private static final String INSIDE = ".";
     static final String CREATE_SUFFIX = ".create";
+    /** Stores the failures of the audited calls inside {@link #runOrRecover} once it is known they were not recovered. */
+    private static final ThreadLocal<List<Runnable>> HELD_FAILURES = new ThreadLocal<>();
     private static final String READ_RECORDED = "openframe.audit.read";
 
     private final AuditTargetRegistry targets;
@@ -119,6 +123,37 @@ public class AuditedMethodRunner {
     }
 
     /**
+     * Runs work that may fail in a way the caller can still recover from, such as a create that loses a race. When
+     * {@code recovery} returns a result, the failure of the audited call inside the work is not stored; when it
+     * returns nothing, the failure is stored and thrown on.
+     */
+    public <R> R runOrRecover(Supplier<R> work, Function<RuntimeException, Optional<R>> recovery) {
+        List<Runnable> heldFailures = new ArrayList<>();
+        boolean recovered = false;
+        try {
+            return runHoldingFailures(heldFailures, work);
+        } catch (RuntimeException failure) {
+            Optional<R> result = recovery.apply(failure);
+            recovered = result.isPresent();
+            return result.orElseThrow(() -> failure);
+        } finally {
+            if (!recovered) {
+                heldFailures.forEach(Runnable::run);
+            }
+        }
+    }
+
+    private static <R> R runHoldingFailures(List<Runnable> heldFailures, Supplier<R> work) {
+        List<Runnable> outer = HELD_FAILURES.get();
+        HELD_FAILURES.set(heldFailures);
+        try {
+            return work.get();
+        } finally {
+            HELD_FAILURES.set(outer);
+        }
+    }
+
+    /**
      * Runs the work and stores its event. A success is stored only when the work returns true. A refusal or a failure
      * is always stored. The target is not read before the call, so the event has no changed fields, and the target's
      * name is the one it has after the call.
@@ -173,11 +208,7 @@ public class AuditedMethodRunner {
             Supplier<AuditEntry> failureEntry = () -> entry(auditCall, targetIdBeforeCall,
                     firstNonNull(after, before), before, changes, detailsOf(auditCall, null), null, failed)
                     .id(eventId).build();
-            boolean stored = failed != null
-                    && storeFailure(auditCall, failed, failure, systemJobKey, failureContext, failureEntry);
-            if (stored) {
-                RecordedFailures.add(failure);
-            }
+            storeOrHold(() -> storeOnce(auditCall, failed, failure, systemJobKey, failureContext, failureEntry));
             throw failure;
         } finally {
             hasChildren = writer.stopTrackingChildrenOf(eventId);
@@ -263,13 +294,13 @@ public class AuditedMethodRunner {
 
     private Map<String, AuditChange> changesBetween(AuditCall auditCall, boolean compares, LoadedTarget before,
                                                     LoadedTarget after) {
-        return compares && before != null && after != null
-                ? tryGet("changes", auditCall, () -> changesOf(before, after)) : null;
+        boolean comparable = after != null && (before != null || after.target().createdByFirstSave());
+        return compares && comparable ? tryGet("changes", auditCall, () -> changesOf(before, after)) : null;
     }
 
     private Map<String, AuditChange> changesOf(LoadedTarget before, LoadedTarget after) {
         AuditTarget<?> target = after.target();
-        Document beforeFields = documentConverter.toDocument(before.document());
+        Document beforeFields = before == null ? new Document() : documentConverter.toDocument(before.document());
         Document afterFields = documentConverter.toDocument(after.document());
         Set<String> fields = new TreeSet<>(beforeFields.keySet());
         fields.addAll(afterFields.keySet());
@@ -279,9 +310,18 @@ public class AuditedMethodRunner {
                         && !target.ignoredFields().contains(field))
                 .filter(field -> !sameValue(beforeFields.get(field), afterFields.get(field)))
                 .collect(Collectors.toMap(Function.identity(),
-                        field -> changeOf(target, field, beforeFields.get(field), afterFields.get(field)),
+                        field -> target.shownFields().containsKey(field)
+                                ? shownChangeOf(field, beforeFields.get(field) == null ? null : before,
+                                        afterFields.get(field) == null ? null : after)
+                                : changeOf(target, field, beforeFields.get(field), afterFields.get(field)),
                         (first, _) -> first,
                         LinkedHashMap::new));
+    }
+
+    private static AuditChange shownChangeOf(String field, LoadedTarget before, LoadedTarget after) {
+        Object shownBefore = before == null ? null : before.shown(field);
+        Object shownAfter = after == null ? null : after.shown(field);
+        return sameValue(shownBefore, shownAfter) ? MASKED_CHANGE : new AuditChange(shownBefore, shownAfter);
     }
 
     private static AuditChange changeOf(AuditTarget<?> target, String field, Object before, Object after) {
@@ -370,6 +410,22 @@ public class AuditedMethodRunner {
         } catch (RuntimeException e) {
             log.error("Audit event of {} not recorded", auditCall.action().getName(), e);
             return false;
+        }
+    }
+
+    private static void storeOrHold(Runnable store) {
+        List<Runnable> heldFailures = HELD_FAILURES.get();
+        if (heldFailures == null) {
+            store.run();
+        } else {
+            heldFailures.add(store);
+        }
+    }
+
+    private void storeOnce(AuditCall auditCall, ActionOutcome failed, Throwable failure, String systemJobKey,
+                           AuditContext context, Supplier<AuditEntry> entry) {
+        if (failed != null && storeFailure(auditCall, failed, failure, systemJobKey, context, entry)) {
+            RecordedFailures.add(failure);
         }
     }
 

@@ -3,6 +3,10 @@ package com.openframe.api.service.ticket;
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
+import com.openframe.audit.test.RecordedAudit;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketExternalRef;
 import com.openframe.data.document.ticket.TicketRepeatDigest;
@@ -10,9 +14,12 @@ import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -51,11 +58,13 @@ class TicketDedupServiceTest {
 
     private final AuthPrincipal admin = AuthPrincipal.builder().id("admin-1").actorType(ActorType.ADMIN).build();
 
+    private final RecordedAudit audit = RecordedAudit.withoutRecords();
+
     private TicketDedupService service;
 
     @BeforeEach
     void setUp() {
-        service = new TicketDedupService(ticketService, ticketRepository, ticketNoteService);
+        service = new TicketDedupService(ticketService, ticketRepository, ticketNoteService, audit.runner());
         when(ticketRepository.recordRepeat(anyString(), any(Instant.class))).thenReturn(Optional.empty());
         when(ticketRepository.updateLastRepeatDigest(anyString(), any(), anyString())).thenReturn(true);
     }
@@ -289,6 +298,82 @@ class TicketDedupServiceTest {
         assertThat(result.ticket()).isSameAs(created);
         verify(ticketService).createTicket(admin, input);
         verify(ticketRepository, never()).recordRepeat(any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("lostRaces")
+    void createLosesTheRace_noFailedCreateIsAudited(RuntimeException lost) {
+        // setup
+        Ticket winner = openTicket(TicketRepeatDigest.of(TITLE, DESCRIPTION));
+        when(ticketRepository.recordRepeat(eq(KEY), any(Instant.class)))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        auditedCreateFailsWith(lost);
+
+        // execution
+        TicketCreation result = service.createOrRepeat(admin, alert(TITLE, DESCRIPTION));
+
+        // verifications
+        assertThat(result.created()).isFalse();
+        assertThat(audit.events()).isEmpty();
+    }
+
+    private static Stream<RuntimeException> lostRaces() {
+        return Stream.of(new DuplicateKeyException("tenant_open_dedup_key"),
+                new OptimisticLockingFailureException("write conflict"),
+                new TicketExternalRefConflictException("winner"));
+    }
+
+    @Test
+    void createHitsADuplicateButNoOpenTicketHoldsTheKey_oneFailedCreateIsAudited() {
+        // setup
+        auditedCreateFailsWith(new DuplicateKeyException("tenant_external_ref"));
+
+        // execution
+        catchThrowable(() -> service.createOrRepeat(admin, alert(TITLE, DESCRIPTION)));
+
+        // verifications
+        assertFailedCreateAudited();
+    }
+
+    @Test
+    void createFailsForAnotherReason_oneFailedCreateIsAuditedAndNoRepeatIsLookedUp() {
+        // setup
+        IllegalStateException broken = new IllegalStateException("status lookup broke");
+        auditedCreateFailsWith(broken);
+
+        // execution
+        Throwable thrown = catchThrowable(() -> service.createOrRepeat(admin, alert(TITLE, DESCRIPTION)));
+
+        // verifications
+        assertThat(thrown).isSameAs(broken);
+        assertFailedCreateAudited();
+        verify(ticketRepository, times(1)).recordRepeat(eq(KEY), any(Instant.class));
+    }
+
+    @Test
+    void repeatOnlyRaisesTheCounter_nothingIsAudited() {
+        // setup
+        Ticket open = openTicket(TicketRepeatDigest.of(TITLE, DESCRIPTION));
+        when(ticketRepository.recordRepeat(eq(KEY), any(Instant.class))).thenReturn(Optional.of(open));
+
+        // execution
+        service.createOrRepeat(admin, alert(TITLE, DESCRIPTION));
+
+        // verifications
+        assertThat(audit.events()).isEmpty();
+    }
+
+    private void auditedCreateFailsWith(RuntimeException failure) {
+        when(ticketService.createTicket(any(), any())).thenAnswer(_ ->
+                audit.runner().run(AuditAction.TICKET_CREATE, null, () -> {
+                    throw failure;
+                }));
+    }
+
+    private void assertFailedCreateAudited() {
+        assertThat(audit.events()).singleElement()
+                .extracting(AuditEvent::getAction, AuditEvent::getOutcome)
+                .containsExactly("ticket.create", AuditOutcome.FAILURE);
     }
 
     private static CreateTicketInput alert(String title, String description) {
