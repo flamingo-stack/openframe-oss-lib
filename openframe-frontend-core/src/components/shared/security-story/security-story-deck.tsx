@@ -1,6 +1,6 @@
 'use client';
 
-import type { PointerEventHandler, ReactNode } from 'react';
+import type { HTMLAttributes, PointerEventHandler, ReactNode } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { Button } from '../../ui/button/button';
@@ -51,9 +51,14 @@ const FRAME_CLASS = cn(
 const STORY_BEHIND = 'translateY(-8px) scale(0.985)';
 
 /** One card without its story: its ground, its border and the shade of its edge. */
-function DeckFrame({ depth, count, children }: { depth: number; count: number; children?: ReactNode }) {
+function DeckFrame({
+  depth,
+  count,
+  children,
+  ...rest
+}: { depth: number; count: number; children?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div data-depth={depth} className={FRAME_CLASS} style={placeOf(depth, count)}>
+    <div {...rest} data-depth={depth} className={FRAME_CLASS} style={placeOf(depth, count)}>
       <div
         aria-hidden="true"
         className={cn(
@@ -77,8 +82,6 @@ export interface SecurityStoryDeckProps {
   loading?: boolean;
   /** How many cards stand in the deck while it loads: as many as the stories it will hold. */
   skeletonCount: number;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
-  basePath?: string;
   /** The host serves a "How Mingo fixes it" page under each story: the link on its card opens that page. */
   fixPages?: boolean;
   className?: string;
@@ -100,7 +103,6 @@ export function SecurityStoryDeck({
   onSelect,
   loading: loadingProp,
   skeletonCount,
-  basePath,
   fixPages,
   className,
   ...hover
@@ -114,7 +116,7 @@ export function SecurityStoryDeck({
         aria-hidden="true"
       >
         {Array.from({ length: skeletonCount }, (_, depth) => (
-          <DeckFrame key={depth} depth={depth} count={skeletonCount} />
+          <DeckFrame key={depth} data-loading-item depth={depth} count={skeletonCount} />
         ))}
         <div className={CELL_CLASS} style={{ zIndex: skeletonCount + 1 }}>
           <SecurityStoryStageCard loading />
@@ -129,7 +131,7 @@ export function SecurityStoryDeck({
         const depth = depthOf(i);
         const scale = scaleOf(depth);
         return (
-          <DeckFrame key={story.slug} depth={depth} count={count}>
+          <DeckFrame key={story.slug} data-loading-item depth={depth} count={count}>
             <Button
               variant="row"
               data-tone="link"
@@ -168,7 +170,7 @@ export function SecurityStoryDeck({
             style={{ transform: depth === 0 ? 'none' : STORY_BEHIND, zIndex: count + 1 }}
           >
             <div className={cn('h-full', FADE_CLASS, depth === 0 ? 'opacity-100' : 'opacity-0')}>
-              <SecurityStoryStageCard story={story} basePath={basePath} fixPage={fixPages} />
+              <SecurityStoryStageCard story={story} fixPage={fixPages} />
             </div>
           </div>
         );

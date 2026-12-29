@@ -26,15 +26,10 @@
  * circuit, the action-resolver + result-mapper) is
  * now lib-resident.
  *
- * ## Result hrefs go through the content-href seam
+ * ## Where a result opens
  *
- * A row's href is NOT the server's `url` verbatim: when the
- * host wires `runtime.composeContentUrl` (or passes `composeContentUrl`
- * here), the row is re-resolved through it — the SAME seam the catalog
- * cards and the chat entity cards use. So a host that serves onboarding
- * guides at `/help-center/onboarding-guides/<slug>` gets that path from
- * the dropdown too, instead of bouncing the user to the canonical hub
- * URL. Unwired hosts use the url as given.
+ * Where the same record's card and chip open: one resolver (`resolveRecordDestination`), so a host with a page of its
+ * own for a record opens it from the dropdown too.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -42,11 +37,10 @@ import { recordSearchFieldsOf } from '../../../chat-protocol/message-decoder';
 import type { RecordSearchResult } from '../../../chat-protocol/record-search';
 import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { useDebounce } from '../../../hooks/ui/use-debounce';
-import type { ComposeContentUrl } from '../../../utils/content-href';
 import { contentFetch } from '../../../utils/embed-content-fetch';
 import { ASK_AI_OPEN_WITH_REF_EVENT } from '../../chat/utils/ask-ai-events';
 import { isModifierClick } from '../../chat/utils/chat-nav-resolution';
-import { executeNavigationImperative, executeNewTabNavigation } from '../../chat/utils/execute-navigation';
+import { executeNavigationImperative } from '../../chat/utils/execute-navigation';
 import type { SearchResult } from '../../ui/search-input';
 import { mapRecordSearchResults } from './map-record-search-results';
 import { resolveSearchResultAction } from './resolve-search-result-action';
@@ -76,12 +70,6 @@ export interface UseRecordSearchConfig {
    *  (the hub's reverse-proxy route). Embedders with a different
    *  path can override. */
   searchEndpoint?: string;
-  /** Optional content-href seam override. Same fall-back chain as
-   *  `searchEndpoint`: prop → `runtime.composeContentUrl` → none. Wired,
-   *  it makes a result row honor the host's `hostedTypes` / `overrides`
-   *  instead of navigating to the RAG's canonical hub URL — so a row
-   *  lands where the catalog card for the same entity lands. */
-  composeContentUrl?: ComposeContentUrl;
 }
 
 /** One shared empty array, so "no matches" keeps a stable identity. */
@@ -133,7 +121,7 @@ function toRecordSearchResults(payload: unknown): RecordSearchResult[] | null {
 }
 
 export function useRecordSearch(config: UseRecordSearchConfig) {
-  const { source, baseRoute, tableIds, onInPageSwap, searchEndpoint, composeContentUrl } = config;
+  const { source, baseRoute, tableIds, onInPageSwap, searchEndpoint } = config;
   const tableIdsKey = tableIds && tableIds.length > 0 ? tableIds.join(',') : '';
 
   // Optional chat-runtime read — when present and mode='embed' the
@@ -143,11 +131,6 @@ export function useRecordSearch(config: UseRecordSearchConfig) {
   // how tickets resolves `findTicketUrl`.
   const runtime = useChatRuntime();
   const resolvedSearchEndpoint = searchEndpoint ?? runtime?.endpoints.searchUrl ?? '/api/search';
-  // Content-href seam, same prop → runtime → none chain. Threading it into
-  // `resolveSearchResultAction` is what makes the dropdown obey the host's
-  // route map; without it the row navigates to the RAG's canonical hub URL
-  // even when the host serves that content in-app under a different path.
-  const resolvedComposeContentUrl = composeContentUrl ?? runtime?.composeContentUrl;
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>(NO_RESULTS);
@@ -237,7 +220,7 @@ export function useRecordSearch(config: UseRecordSearchConfig) {
         button?: number;
       },
     ) => {
-      const action = resolveSearchResultAction(result, source, runtime, resolvedComposeContentUrl);
+      const action = resolveSearchResultAction(result, source, runtime);
       // Modifier / non-primary mouse click → force new tab regardless of
       // same-tab/new-tab decision. The dropdown row is a `<div>`, not an
       // `<a target="_blank">`, so the browser doesn't background-tab
@@ -249,10 +232,16 @@ export function useRecordSearch(config: UseRecordSearchConfig) {
         case 'navigate-same-tab':
         case 'navigate-new-tab': {
           // A modifier / non-primary click asks for a new tab, whatever the decision: the row is a `<div>`, not an
-          // anchor, so the browser will not do it natively. Opened the one way a new tab is opened.
+          // anchor, so the browser will not do it natively.
           if (wantsNewTab) {
             setKeepOpen(true);
-            executeNewTabNavigation({ runtime, href: action.href, targetPlatform: action.targetPlatform });
+            executeNavigationImperative({
+              runtime,
+              href: action.href,
+              targetPlatform: action.targetPlatform,
+              hostRoute: action.hostRoute,
+              clickedForNewTab: true,
+            });
             return;
           }
           // A new-tab result keeps the dropdown open, so the user can pick another without searching again.
@@ -284,7 +273,7 @@ export function useRecordSearch(config: UseRecordSearchConfig) {
           return;
       }
     },
-    [source, baseRoute, onInPageSwap, runtime, resolvedComposeContentUrl],
+    [source, baseRoute, onInPageSwap, runtime],
   );
 
   // Reset keepOpen when query changes. Adjusted while rendering, not from an

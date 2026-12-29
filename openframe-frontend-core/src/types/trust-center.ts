@@ -79,8 +79,8 @@ export const TRUST_CENTER_CARD_ID = 'main';
 /** Chat `documentType` of the trust-center card (`record://trust_center/main`). */
 export const TRUST_CENTER_DOCUMENT_TYPE = 'trust_center';
 
-/** Default public page route (the hub's `/trust-center`). The chat card links here
- *  unless the host re-homes the type through its `composeContentUrl` overrides. */
+/** Default public page route (the hub's `/trust-center`). The chat card opens it,
+ *  or the host's own trust center when it has one. */
 export const TRUST_CENTER_PAGE_PATH = '/trust-center';
 
 /** A framework as the company's Vanta Trust Center lists it, with its monitoring state from Vanta's control data. */

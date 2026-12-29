@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRuntime } from '../../../../contexts/chat-runtime-context';
-import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
+import { ownRouteOf } from '../../../../utils/own-routes';
 import type { SearchResult } from '../../../ui/search-input';
 import { resolveSearchResultAction } from '../resolve-search-result-action';
 
 const HUB = 'https://www.flamingo.run';
 
-/** A chat runtime in `mode`, for the `openframe` source, with no host override of the new-tab rule. */
+/** The Help Center's own pages, under `/help-center`. */
+const ownPage = (href: string) =>
+  ownRouteOf(href, {
+    '/onboarding-guides/:slug': slug => `/help-center/onboarding-guides/${slug}`,
+    '/bug-fixes-and-enhancements': '/help-center/bug-fixes',
+  });
+
+/** A chat runtime in `mode`, for the `openframe` source. */
 const runtimeIn = (mode: 'host' | 'embed'): ChatRuntime =>
-  ({ navigation: { mode, defaultContentOrigin: HUB }, source: 'openframe' }) as unknown as ChatRuntime;
+  ({ navigation: { mode, defaultContentOrigin: HUB, ownPage }, source: 'openframe' }) as unknown as ChatRuntime;
 
 /** A row for a guide the hub owns, shaped like `mapRecordSearchResults` emits. */
 const guideRow: SearchResult = {
@@ -21,18 +28,7 @@ const guideRow: SearchResult = {
   },
 };
 
-/** The OpenFrame Help Center seam: the two hosted types live under
- *  `/help-center/...`, list-filter types deep-link with `?search=<id>`. */
-const helpCenterCompose = makeEmbedderComposeContentUrl({
-  contentOrigin: HUB,
-  routes: {
-    onboardingGuide: slug => `/help-center/onboarding-guides/${slug}`,
-    release: slug => `/help-center/releases/${slug}`,
-    delivery: '/help-center/bug-fixes',
-  },
-});
-
-describe('resolveSearchResultAction — composeContentUrl seam', () => {
+describe('resolveSearchResultAction', () => {
   it("no runtime → the server's url verbatim, the lib's default rule (another origin → new tab)", () => {
     expect(resolveSearchResultAction(guideRow, 'openframe', null)).toEqual({
       kind: 'navigate-new-tab',
@@ -41,8 +37,8 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
     });
   });
 
-  it('hosted type → the host in-app route, slug recovered from the url', () => {
-    expect(resolveSearchResultAction(guideRow, 'openframe', runtimeIn('host'), helpCenterCompose)).toEqual({
+  it('a page the host has → its own route, in this tab', () => {
+    expect(resolveSearchResultAction(guideRow, 'openframe', runtimeIn('host'))).toEqual({
       kind: 'navigate-same-tab',
       href: '/help-center/onboarding-guides/deploy-first-device',
       targetPlatform: null,
@@ -50,10 +46,10 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
     });
   });
 
-  it('relative composed href stays same-tab even in embed mode', () => {
+  it("the host's own page stays same-tab even in embed mode", () => {
     // `decideNewTab` forces new-tab under embed; an in-app path must not be
     // handed to window.open — the short-circuit runs before that decision.
-    expect(resolveSearchResultAction(guideRow, 'openframe', runtimeIn('embed'), helpCenterCompose)).toEqual({
+    expect(resolveSearchResultAction(guideRow, 'openframe', runtimeIn('embed'))).toEqual({
       kind: 'navigate-same-tab',
       href: '/help-center/onboarding-guides/deploy-first-device',
       targetPlatform: null,
@@ -61,7 +57,7 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
     });
   });
 
-  it('override type → the host deep-link, primary key as identifier', () => {
+  it("a record inside a list → the host's list, opened at it", () => {
     const row: SearchResult = {
       id: 'delivery-1',
       title: 'Fix the thing',
@@ -70,7 +66,7 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
         sourceId: 'record://delivery_item/abc123',
       },
     };
-    expect(resolveSearchResultAction(row, 'openframe', runtimeIn('host'), helpCenterCompose)).toEqual({
+    expect(resolveSearchResultAction(row, 'openframe', runtimeIn('host'))).toEqual({
       kind: 'navigate-same-tab',
       href: '/help-center/bug-fixes?search=abc123',
       targetPlatform: null,
@@ -78,7 +74,7 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
     });
   });
 
-  it('non-hosted type → the seam returns the url verbatim, opens out, naming no platform (an embedder is none)', () => {
+  it('a page the host has not → the server address, in a new tab, naming no platform', () => {
     const row: SearchResult = {
       id: 'blog-1',
       title: 'Hello',
@@ -87,23 +83,23 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
         sourceId: 'record://blog_post/blog-1',
       },
     };
-    expect(resolveSearchResultAction(row, 'openframe', runtimeIn('host'), helpCenterCompose)).toEqual({
+    expect(resolveSearchResultAction(row, 'openframe', runtimeIn('host'))).toEqual({
       kind: 'navigate-new-tab',
       href: `${HUB}/blog/hello`,
       targetPlatform: null,
     });
   });
 
-  it('row naming no record → seam skipped, the url verbatim, its platform from the url', () => {
+  it('a row naming no record → its url, by the same rule', () => {
     const row: SearchResult = {
       id: 'x',
       title: 'Untyped',
       metadata: { url: `${HUB}/somewhere` },
     };
-    expect(resolveSearchResultAction(row, 'openframe', runtimeIn('host'), helpCenterCompose)).toEqual({
+    expect(resolveSearchResultAction(row, 'openframe', runtimeIn('host'))).toEqual({
       kind: 'navigate-new-tab',
       href: `${HUB}/somewhere`,
-      targetPlatform: 'flamingo',
+      targetPlatform: null,
     });
   });
 
@@ -117,7 +113,6 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
         },
         'company-hub',
         runtimeIn('host'),
-        helpCenterCompose,
       ),
     ).toEqual({
       kind: 'ask-ai',
@@ -127,9 +122,7 @@ describe('resolveSearchResultAction — composeContentUrl seam', () => {
       },
     });
 
-    expect(
-      resolveSearchResultAction({ id: 'empty', title: 'Empty' }, 'openframe', runtimeIn('host'), helpCenterCompose),
-    ).toEqual({
+    expect(resolveSearchResultAction({ id: 'empty', title: 'Empty' }, 'openframe', runtimeIn('host'))).toEqual({
       kind: 'noop',
     });
   });

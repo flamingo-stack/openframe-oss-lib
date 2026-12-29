@@ -1,30 +1,63 @@
 // ONE factory for both lib runtime contexts. Every endpoint comes from EP, so the
 // `/content` base is the single source. Mounted (memoized) in app-providers.tsx.
 import type { ChatRuntime, EndpointsRuntime } from '@flamingo-stack/openframe-frontend-core/contexts'
-import { buildListUrl, makeEmbedderComposeContentUrl } from '@flamingo-stack/openframe-frontend-core/utils'
+import { platformOfUrl } from '@flamingo-stack/openframe-frontend-core/platform-domains'
+import type { LegalDocumentSummary } from '@flamingo-stack/openframe-frontend-core/components'
+import { buildListUrl, type OwnRoutes, ownRouteOf } from '@flamingo-stack/openframe-frontend-core/utils'
 import { CONTENT_PREFIX } from '../../proxy/content-prefix.mjs'
 import { DOCS_BASE_ROUTE } from '../config/content'
 import { EP, HUB_PUBLIC_ORIGIN } from '../config/endpoints'
 
-// The pages THIS embedder serves the hub's content on (see app-routes.tsx): the guide and release detail routes, its
-// own docs viewer, and the roadmap, delivery and FAQ lists. The lib's one embedder composer opens a record of those
-// there (a relative route, soft-navigated) and every other record at the address the hub answers, in a new tab.
-const CONTENT_ROUTES = {
-  onboardingGuide: (slug: string) => `/onboarding-guides/${slug}`,
-  release: (slug: string) => `/releases/${slug}`,
-  securityStory: (slug: string) => `/stories/${slug}`,
-  knowledgeBase: DOCS_BASE_ROUTE,
-  roadmap: '/roadmap',
-  delivery: '/bug-fixes-and-enhancements',
-  faqs: '/faqs',
+// A page each of our sites has for itself (its FAQs, its contact form): this app shows the one of the hub it is pointed
+// at, and another site's opens there.
+const ofThisHub =
+  (route: string): NonNullable<OwnRoutes[`/${string}`]> =>
+  (_matched, site) =>
+    site === platformOfUrl(HUB_PUBLIC_ORIGIN) ? route : null
+
+// THIS app's routes (see app-routes.tsx) by the path each page has on our sites, declared once. A record or a written
+// address of one of them opens here (a relative route, soft-navigated); every other opens where the hub answers, in a
+// new tab. A page added to the app is one line here, and nothing in the lib.
+const OWN_ROUTES: OwnRoutes = {
+  '/onboarding-guides': '/onboarding-guides',
+  '/onboarding-guides/:slug': (slug) => `/onboarding-guides/${encodeURIComponent(slug)}`,
+  '/releases': '/releases',
+  '/releases/:slug': (slug) => `/releases/${encodeURIComponent(slug)}`,
+  '/stories': '/stories',
+  '/stories/:slug': (slug) => `/stories/${encodeURIComponent(slug)}`,
+  '/cves/:id': (id) => `/cves/${encodeURIComponent(id)}`,
+  '/case-studies': '/case-studies',
+  '/authors': '/authors',
+  '/knowledge-base': DOCS_BASE_ROUTE,
+  '/knowledge-base/*': (path) => `${DOCS_BASE_ROUTE}/${path}`,
+  '/roadmap': '/roadmap',
+  '/bug-fixes-and-enhancements': '/bug-fixes-and-enhancements',
+  // The company site shows the three lists as tabs of one page.
+  '/roadmap-and-releases': '/roadmap',
+  '/roadmap-and-releases?tab=roadmap': '/roadmap',
+  '/roadmap-and-releases?tab=delivery': '/bug-fixes-and-enhancements',
+  '/roadmap-and-releases?tab=product-releases': '/releases',
+  '/trust-center': '/trust-center',
+  '/download': '/download',
+  '/faqs': ofThisHub('/faqs'),
+  '/tickets': '/tickets',
+  '/contact': ofThisHub('/contact'),
 }
+
+// The legal pages are the hub's list, each at the path the hub gives it: a document added there opens here too.
+const legalRoutes = (documents: readonly LegalDocumentSummary[]): OwnRoutes =>
+  Object.fromEntries(documents.filter((doc) => doc.published).map((doc) => [doc.route, `/legal/${doc.docType}`]))
 
 // The embedder is platform-agnostic: it does NOT set `source` (the lib types it as
 // optional). The chat wire resolves source server-side from the proxied hub's
 // currentPlatform(); client-side link decisions fall back to an origin comparison; and
 // the chat-history localStorage namespace falls back to a lib constant. So pointing
 // HUB_ORIGIN at any platform's hub just works — no platform knob anywhere on the client.
-export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']): Omit<ChatRuntime, 'source'> {
+export function buildChatRuntime(
+  navigate: ChatRuntime['navigation']['navigate'],
+  legalDocuments: readonly LegalDocumentSummary[],
+): Omit<ChatRuntime, 'source'> {
+  const routes: OwnRoutes = { ...OWN_ROUTES, ...legalRoutes(legalDocuments) }
   return {
     endpoints: {
       chatStreamUrl: EP.chatStream,
@@ -79,11 +112,11 @@ export function buildChatRuntime(navigate: ChatRuntime['navigation']['navigate']
       // the OpenFrame app.
       mode: 'host',
       navigate,
+      // A record or a written address of a page this app has too opens here, whoever wrote it.
+      ownPage: (href) => ownRouteOf(href, routes),
     },
     // A record with no picture gets the hub's generated cover with no wiring here: the lib finds its folder beside the
     // image proxy above. A host that serves it elsewhere states `endpoints.imagesUrl`.
-    // The lib's embedder composer: this app's own pages for the records it shows, the hub's address for the rest.
-    composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: HUB_PUBLIC_ORIGIN, routes: CONTENT_ROUTES }),
   }
 }
 

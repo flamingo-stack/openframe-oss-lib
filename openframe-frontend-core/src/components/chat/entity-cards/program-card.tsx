@@ -519,7 +519,7 @@ function LoadedProgramCard<T extends BaseProgramItem>({
   renderMeta,
   size = 'default',
   showTypeBadge = true,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -530,8 +530,8 @@ function LoadedProgramCard<T extends BaseProgramItem>({
   priority,
   className,
 }: LoadedProgramCardProps<T>) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

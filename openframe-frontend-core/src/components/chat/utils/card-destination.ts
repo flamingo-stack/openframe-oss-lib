@@ -13,7 +13,7 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { platformOfUrl } from '../../../platform-domains';
 import type { ChatRef } from '../chat-ref.types';
-import { navLinkTarget } from './nav-anchor-props';
+import { docPathFor, linkAddress, navLinkTarget } from './nav-anchor-props';
 import { isRelativeHref } from './new-tab-rel';
 import {
   resolveSourceRowCTA,
@@ -121,10 +121,19 @@ export interface RecordDestination extends CardDestination {
  */
 export function resolveRecordDestination(row: SourceRowInput, runtime: ChatRuntime): RecordDestination {
   const { cta, destination } = destinationOf(row, sourceRowCtxFromRuntime(runtime));
-  const isNewTab = destination.url
-    ? navLinkTarget(runtime, destination.url, destination.targetPlatform, { hostRoute: destination.hostRoute }).isNewTab
-    : false;
-  return { ...destination, isNewTab, cta };
+  if (!destination.url) return { ...destination, isNewTab: false, cta };
+  // The host may have the page itself (`navigation.ownPage`): the record then opens there, as every other link does.
+  const decided = navLinkTarget(runtime, destination.url, destination.targetPlatform, {
+    hostRoute: destination.hostRoute,
+  });
+  return {
+    ...destination,
+    url: linkAddress(decided, destination.url),
+    path: docPathFor(decided, destination.url, destination.path),
+    hostRoute: decided.hostRoute,
+    isNewTab: decided.isNewTab,
+    cta,
+  };
 }
 
 /** What a record's anchor opens: a destination that has a url. */
@@ -134,6 +143,18 @@ export interface RecordLinkTarget {
   path: string | null;
   hostRoute: boolean;
   isNewTab: boolean;
+}
+
+/** The target of a record the host names a page of its own for (its device or script page), by the one link decision. */
+export function hostRecordTarget(href: string, runtime: ChatRuntime): RecordLinkTarget {
+  const decided = navLinkTarget(runtime, href, null, { hostRoute: isRelativeHref(href) });
+  return {
+    url: linkAddress(decided, href),
+    targetPlatform: null,
+    path: null,
+    hostRoute: decided.hostRoute,
+    isNewTab: decided.isNewTab,
+  };
 }
 
 /** The anchor's target of a destination, or null when it opens nothing. */

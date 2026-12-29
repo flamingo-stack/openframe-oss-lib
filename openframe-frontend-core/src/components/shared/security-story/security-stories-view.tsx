@@ -2,8 +2,7 @@
 
 /**
  * `<SecurityStoriesView>`: the Latest list of security stories, SELF-CONTAINED like `<ProductReleasesView>`. The host configures the
- * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
- * page is. The view reads its filters and page from the URL and asks the server for that page
+ * api route (`endpoint`, default `/api/stories`); a card opens the address the server answers for its story. The view reads its filters and page from the URL and asks the server for that page
  * (`?search=&urgency=&tags=&page=&pageSize=`: the server filters, counts and pages). It draws its toolbar (how many
  * stories, and the shared `ListSearchBar`, which suggests stories) and the urgency cards (`UrgencyCards`: what each label means and
  * how many stories it holds), both shown once there are two stories to choose between, what was searched instead of
@@ -30,7 +29,6 @@ import {
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
   securityStoryUrgencyFromUrl,
-  SECURITY_STORY_BASE_PATH,
 } from '../../../utils/security-story-url';
 import { TAG_FILTER_PARAM, tagSlugsFromUrl, tagSlugsToUrl } from '../../../utils/tag-filter-url';
 import { ListEmptyState } from '../../list-empty-state';
@@ -68,8 +66,6 @@ export interface SecurityStoriesViewProps {
   initialData?: SecurityStoryListResponse;
   /** Page size: the fixed slot count and the `pageSize` sent. Default `SECURITY_STORIES_PAGE_SIZE`. */
   itemsPerPage?: number;
-  /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired. Default `/stories`. */
-  basePath?: string;
   className?: string;
 }
 
@@ -77,7 +73,6 @@ export function SecurityStoriesView({
   endpoint = DEFAULT_ENDPOINT,
   initialData,
   itemsPerPage = SECURITY_STORIES_PAGE_SIZE,
-  basePath = SECURITY_STORY_BASE_PATH,
   className,
 }: SecurityStoriesViewProps = {}) {
   const searchParams = useSearchParams();
@@ -171,7 +166,6 @@ export function SecurityStoriesView({
                   ...resolveContentHref(runtime?.composeContentUrl, {
                     type: SECURITY_STORY_DOCUMENT_TYPE,
                     slug,
-                    basePath,
                     url,
                   }),
                 })),
@@ -202,7 +196,6 @@ export function SecurityStoriesView({
                 loading={isLoading}
                 skeletonCount={itemsPerPage}
                 reserveSlots={itemsPerPage}
-                basePath={basePath}
               />
             </LoadingRegion>
             {showEmpty && (

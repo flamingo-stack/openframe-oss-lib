@@ -33,6 +33,7 @@ import { Card, CardContent } from '../../ui/card';
 import { FadePreview } from '../../ui/fade-preview';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { RichMarkdownRenderer } from '../../ui/markdown';
+import { MarkdownAddressLink } from '../../ui/markdown/markdown-address-link';
 import { ReleaseChangelogSection } from '../../ui/release-changelog-section';
 import { MediaGalleryStrip } from '../media-gallery-strip';
 
@@ -667,14 +668,9 @@ export function ReleaseDetailPage({
                 {migrationGuideUrl && (
                   <div className="flex items-start gap-1">
                     <BookMarked className="h-6 w-6 shrink-0 text-ods-text-secondary" />
-                    <Link
-                      href={migrationGuideUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-ods-accent text-h4 hover:underline"
-                    >
+                    <MarkdownAddressLink href={migrationGuideUrl} className="text-ods-accent text-h4 hover:underline">
                       📖 Migration Guide
-                    </Link>
+                    </MarkdownAddressLink>
                     <ExternalLink className="h-6 w-6 shrink-0 text-ods-accent" />
                   </div>
                 )}
@@ -683,14 +679,9 @@ export function ReleaseDetailPage({
                 {documentationUrl && (
                   <div className="flex items-start gap-1">
                     <BookMarked className="h-6 w-6 shrink-0 text-ods-text-secondary" />
-                    <Link
-                      href={documentationUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-ods-accent text-h4 hover:underline"
-                    >
+                    <MarkdownAddressLink href={documentationUrl} className="text-ods-accent text-h4 hover:underline">
                       📚 Documentation
-                    </Link>
+                    </MarkdownAddressLink>
                     <ExternalLink className="h-6 w-6 shrink-0 text-ods-accent" />
                   </div>
                 )}

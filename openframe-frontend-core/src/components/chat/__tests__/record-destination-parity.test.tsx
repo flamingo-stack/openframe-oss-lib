@@ -11,7 +11,8 @@ import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSourcePart } from '../../../chat-protocol/chat-message';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
-import { makeEmbedderComposeContentUrl } from '../../../utils/content-href';
+import type { ComposeContentUrl } from '../../../utils/content-href';
+import { ownRouteOf } from '../../../utils/own-routes';
 import { resolveSearchResultAction } from '../../shared/record-search/resolve-search-result-action';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { ChatMessageSources } from '../chat-message-sources';
@@ -22,21 +23,21 @@ const FLAMINGO = 'https://www.flamingo.run';
 const GUIDE_URL = `${FLAMINGO}/onboarding-guides/mac-guide`;
 const BLOG_URL = `${FLAMINGO}/blog/openframe-vs-atera`;
 
-const appCompose = makeEmbedderComposeContentUrl({
-  contentOrigin: FLAMINGO,
-  routes: { onboardingGuide: slug => `/help-center/onboarding-guides/${slug}` },
-});
+/** An app that has a page of its own for a guide. */
+const ownPage = (href: string) =>
+  ownRouteOf(href, { '/onboarding-guides/:slug': slug => `/help-center/onboarding-guides/${slug}` });
 
-const runtimeOf = (mode: 'host' | 'embed', compose = appCompose): ChatRuntime =>
+const runtimeOf = (mode: 'host' | 'embed', composeContentUrl?: ComposeContentUrl): ChatRuntime =>
   ({
     endpoints: { chatStreamUrl: '/chat', buildListUrl: (type: string, ids: string[]) => `/api/${type}?ids=${ids}` },
     navigation: {
       mode,
       navigate: vi.fn().mockReturnValue(true),
       ...(mode === 'embed' ? { defaultContentOrigin: FLAMINGO } : {}),
+      ...(composeContentUrl ? {} : { ownPage }),
     },
     source: 'openframe',
-    composeContentUrl: compose,
+    composeContentUrl,
   }) as unknown as ChatRuntime;
 
 const sourcePart = (sourceId: string, url: string, title: string): ChatSourcePart => ({

@@ -17,7 +17,7 @@
  * page chrome: the CALLER wraps it in `<DevSectionPage sectionKey="onboarding">`
  * (hero + back button), exactly like the roadmap / releases / delivery pages — so
  * every dev-center surface composes the same way and the view stays embeddable in
- * tabbed contexts. Card hrefs flow through `runtime.composeContentUrl`.
+ * tabbed contexts. A card opens the address the server answers.
  */
 
 import { GraduationCap } from 'lucide-react';
@@ -96,8 +96,7 @@ export interface OnboardingGuidesCatalogViewProps {
   sectionsEndpoint?: string;
   /** Optional per-row card renderer override. */
   renderCard?: (guide: OnboardingGuide) => ReactNode;
-  /** Base path the catalog is mounted under (fallback href prefix + `?section=`
-   *  push target). Default `/onboarding-guides`. */
+  /** Base path the catalog is mounted under (the `?section=` push target). Default `/onboarding-guides`. */
   basePath?: string;
 }
 
@@ -207,7 +206,6 @@ export function OnboardingGuidesCatalogView({
     const cta = resolveContentHref(runtime?.composeContentUrl, {
       type: 'onboarding_guide',
       slug: guide.slug,
-      basePath,
       platforms: guide.onboarding_guide_platforms,
       url: guide.url,
     });

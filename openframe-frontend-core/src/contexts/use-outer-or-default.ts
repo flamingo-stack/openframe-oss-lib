@@ -18,8 +18,8 @@
  *     when factory closes over module-scope/constant values.
  *   - Non-empty → factory re-runs when deps change. Use when the
  *     factory closes over callbacks or other reactive values
- *     (e.g. hub's ChatRuntime which includes `navigate` +
- *     `decideNewTab` callbacks that depend on router + docNav).
+ *     (e.g. hub's ChatRuntime, whose `navigate` callback depends
+ *     on router + docNav).
  *
  * Returning the SAME reference across renders is critical for
  * downstream `useMemo` consumers. With empty deps, identity is

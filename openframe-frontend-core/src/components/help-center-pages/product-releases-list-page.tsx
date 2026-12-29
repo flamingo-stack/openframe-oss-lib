@@ -3,9 +3,9 @@
 /**
  * `<ProductReleasesListPage>` — the full `/releases` list page: `DevSectionPage
  * sectionKey="releases"` chrome wrapping the self-contained `<ProductReleasesView>`.
- * Hosts configure the api route + detail `basePath` (+ optional SSR `initialData`
- * and a custom card-prop builder). Card → detail nav flows through
- * `runtime.composeContentUrl`.
+ * Hosts configure the api route (+ optional SSR `initialData`
+ * and a custom card-prop builder). A card opens the address the
+ * server answers for its release (`resolveContentHref`).
  */
 
 import type { ReactNode } from 'react';
@@ -16,8 +16,6 @@ import { ProductReleasesView, type ProductReleaseCardExtras } from '../shared/pr
 export interface ProductReleasesListPageProps {
   /** GET list endpoint (the api route). Default `/api/releases`. */
   releasesEndpoint?: string;
-  /** Fallback detail-href prefix when `composeContentUrl` is not wired. Default `/releases`. */
-  basePath?: string;
   /** Derive the per-card prop bundle (defaults to the lib's rich builder). */
   buildCardProps?: (release: ProductRelease) => ProductReleaseCardExtras;
   /** Optional SSR hydrate for the first page (hub server-fetch). */
@@ -35,7 +33,6 @@ export interface ProductReleasesListPageProps {
 
 export function ProductReleasesListPage({
   releasesEndpoint,
-  basePath,
   buildCardProps,
   initialData,
   backButton,
@@ -46,12 +43,7 @@ export function ProductReleasesListPage({
 }: ProductReleasesListPageProps) {
   return (
     <DevSectionPage sectionKey="releases" backButton={backButton} title={title} subtitle={subtitle} shell={shell}>
-      <ProductReleasesView
-        endpoint={releasesEndpoint}
-        basePath={basePath}
-        buildCardProps={buildCardProps}
-        initialData={initialData}
-      />
+      <ProductReleasesView endpoint={releasesEndpoint} buildCardProps={buildCardProps} initialData={initialData} />
       {belowContent}
     </DevSectionPage>
   );

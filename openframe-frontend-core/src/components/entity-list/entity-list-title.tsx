@@ -37,7 +37,7 @@ export function EntityListTitle({ item, loading: loadingProp }: EntityListTitleP
 /** The link is stretched over the row. An address that is not a page's (`safeHref`) leaves the title as plain text. */
 function TitleLink({ item: { type, slug, url, title } }: { item: EntityListItem }) {
   // The record's own address, unless the host has a page for it.
-  const link = useContentCardLink({ type, slug, url, basePath: url.slice(0, url.lastIndexOf('/')) });
+  const link = useContentCardLink({ type, slug, url });
   const href = safeHref(link.href);
   if (!href) return <span className={TITLE_CLASS}>{title}</span>;
   return (

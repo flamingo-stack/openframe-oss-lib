@@ -113,11 +113,10 @@ export {
   renderChatInlineEntityCard,
   ChatCardLoader,
   chatCardLabel,
-  RecordChip,
-  type RecordChipProps,
   type ChatCardRenderOptions,
   type ChatCardDispatchExtras,
 } from './dispatch';
+export { RecordChip, type RecordChipProps } from './record-chip';
 
 // Program author-ref + video-bites profile adapter — re-exported through the
 // PACKAGE-EXPORTED chat barrel so the hub can value-import them (deep paths

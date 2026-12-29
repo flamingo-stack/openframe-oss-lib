@@ -3,7 +3,6 @@
 import Link from '../../../embed-shims/next-link';
 import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { Arrow01RightIcon } from '../../icons-v2-generated/arrows/arrow-01-right-icon';
 import { Span } from '../../ui/typography';
@@ -27,7 +26,6 @@ export function SecurityStoryEvidenceStoryLink({ story }: { story: SecurityStory
   const link = useContentCardLink({
     type: SECURITY_STORY_DOCUMENT_TYPE,
     slug: story.slug,
-    basePath: SECURITY_STORY_BASE_PATH,
     url: story.url,
   });
   return (

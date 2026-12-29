@@ -15,7 +15,7 @@ import { useChatRuntime } from '../../../contexts/chat-runtime-context';
 import { useDebounce } from '../../../hooks/ui/use-debounce';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
 import { isModifierClick } from '../../chat/utils/chat-nav-resolution';
-import { executeNavigationImperative, executeNewTabNavigation } from '../../chat/utils/execute-navigation';
+import { executeNavigationImperative } from '../../chat/utils/execute-navigation';
 import { SearchInput, type SearchInputProps } from '../../ui/search-input';
 import { RecordSearchResultRow } from '../record-search/record-search-result-row';
 
@@ -74,9 +74,13 @@ export function ListSearchBar<T = unknown>({ search, onSearch, suggest, ...field
   const open: SearchInputProps['onResultSelect'] = (result, modifiers) => {
     const picked = suggestions.find(({ sourceId }) => sourceId === result.id);
     if (!picked) return;
-    const target = { runtime, href: picked.href, targetPlatform: picked.targetPlatform ?? null };
-    // A row is no link, so the browser does not open it in a new tab by itself. Enter brings no modifiers.
-    (isModifierClick({ button: 0, ...modifiers }) ? executeNewTabNavigation : executeNavigationImperative)(target);
+    executeNavigationImperative({
+      runtime,
+      href: picked.href,
+      targetPlatform: picked.targetPlatform ?? null,
+      // A row is no link, so the browser does not open it in a new tab by itself. Enter brings no modifiers.
+      clickedForNewTab: isModifierClick({ button: 0, ...modifiers }),
+    });
   };
 
   return (

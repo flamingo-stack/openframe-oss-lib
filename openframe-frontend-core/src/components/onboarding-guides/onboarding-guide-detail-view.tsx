@@ -79,8 +79,7 @@ export interface OnboardingGuideDetailViewProps {
   backHref?: string;
   /** Back-link label. Defaults to "Back to Getting Started". */
   backLabel?: string;
-  /** Base path the related-card hrefs default to when
-   *  `runtime.composeContentUrl` is not wired. Default `/onboarding-guides`. */
+  /** The path of the guides' list. Default `/onboarding-guides`. */
   basePath?: string;
   /** Optional slot rendered inside the page chrome, BELOW the article + related
    *  guides — e.g. the hub's cross-type related-content / FAQ rail. Lets the hub
@@ -251,7 +250,6 @@ export function OnboardingGuideDetailView({
     const cta = resolveContentHref(runtime?.composeContentUrl, {
       type: 'onboarding_guide',
       slug: g.slug,
-      basePath,
       platforms: g.onboarding_guide_platforms,
       url: g.url,
     });

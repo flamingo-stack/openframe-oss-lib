@@ -11,7 +11,7 @@ import {
   EndpointsRuntimeContext,
   PageTopicsProvider,
 } from '@flamingo-stack/openframe-frontend-core/contexts'
-import { AgentIdentityProvider } from '@flamingo-stack/openframe-frontend-core/components'
+import { AgentIdentityProvider, useLegalDocuments } from '@flamingo-stack/openframe-frontend-core/components'
 import {
   ChatIdentityProvider,
   isCrossOriginUrl,
@@ -38,7 +38,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
     },
     [routerNavigate],
   )
-  const chatRuntime = useMemo(() => buildChatRuntime(navigate), [navigate])
+  const { documents: legalDocuments } = useLegalDocuments({ apiEndpoint: EP.legalDocuments })
+  const chatRuntime = useMemo(() => buildChatRuntime(navigate, legalDocuments), [navigate, legalDocuments])
   const endpointsRuntime = useMemo(buildEndpointsRuntime, [])
   return (
     <QueryClientProvider client={queryClient}>

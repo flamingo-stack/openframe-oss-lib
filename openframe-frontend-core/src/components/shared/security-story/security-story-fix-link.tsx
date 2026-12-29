@@ -2,7 +2,7 @@
 
 import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
 import { seeHowAgentFixesLabel } from '../../../utils/security-story-copy';
-import { SECURITY_STORY_BASE_PATH, securityStoryAgentFixHref } from '../../../utils/security-story-url';
+import { securityStoryAgentFixHref } from '../../../utils/security-story-url';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { MingoLink } from '../../mingo-link';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -14,14 +14,12 @@ import { useLoadingScope } from '../../ui/loading-scope';
 export function SecurityStoryFixLink({
   story,
   loading: loadingProp,
-  basePath = SECURITY_STORY_BASE_PATH,
   fixPage,
   className,
 }: {
   /** Not needed while `loading`. */
   story?: SecurityStory;
   loading?: boolean;
-  basePath?: string;
   /** The host serves a "How Mingo fixes it" page under each story, which the link then opens. */
   fixPage?: boolean;
   className?: string;
@@ -30,7 +28,6 @@ export function SecurityStoryFixLink({
   const link = useContentCardLink({
     type: SECURITY_STORY_DOCUMENT_TYPE,
     slug: story?.slug ?? '',
-    basePath,
     url: story?.url,
   });
   const href = story ? securityStoryAgentFixHref(story, link.href, { fixPage }) : null;
