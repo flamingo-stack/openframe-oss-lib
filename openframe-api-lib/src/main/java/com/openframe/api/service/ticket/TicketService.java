@@ -278,6 +278,8 @@ public class TicketService {
         } else {
             ticket.setOwner(new AdminTicketOwner(principal.getId()));
             populateAdminFields(ticket, input);
+            assignmentService.requireVisibleTargets(input.getAssignedOrganizationIds(), input.getAssignedDeviceIds(),
+                    input.getAssignedTicketIds());
             if (hasText(input.getInsightGroupId())) {
                 ticket.setType(TicketType.INCIDENT);
             }

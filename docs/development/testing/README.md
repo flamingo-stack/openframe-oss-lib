@@ -119,18 +119,9 @@ npm ci
 npm run test:run
 ```
 
-CI (`build-node` job in `.github/workflows/build.yml`) runs `npm run test:run` after `npm ci`, with two environment variables that control an optional hub-contract check:
+The Flamingo review runs these tests, together with `npm run lint`, `npm run lint:types` (type-aware ESLint), `npm run type-check` and `npm run format`. The build in `.github/workflows/build.yml` runs none of them.
 
-```yaml
-env:
-  FLAMINGO_HUB_BASE_URL: ...   # only set when FLAMINGO_HUB_SECRET is present
-  FLAMINGO_HUB_SECRET: ...
-  FLAMINGO_HUB_CONTRACTS_REQUIRED: ...
-```
-
-These vectors validate the chat wire protocol and record-link contracts against a hub the CI job can reach; a fork's pull request has no secret available, so that check is skipped there rather than failing. Locally, running `npm run test:run` without those variables set exercises everything except the hub-contract fixtures.
-
-Other `npm` scripts relevant to the frontend package that run alongside (but are distinct from) the test suite: `npm run lint`, `npm run lint:types` (type-aware ESLint), `npm run type-check`, and `npm run format`. These are separate CI steps gated by the `FLAMINGO_LEGACY_CHECKS` repository variable — they are mostly superseded by the organization's code-review pipeline and kept only as a fallback.
+The tests that read the hub's contracts (the chat wire and the record links) need `FLAMINGO_HUB_BASE_URL` and `FLAMINGO_HUB_SECRET`; without both they are skipped with a warning.
 
 ### Rust
 
