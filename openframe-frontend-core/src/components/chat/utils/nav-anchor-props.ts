@@ -23,7 +23,7 @@
 
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { resolveHrefForRuntime } from './chat-nav-resolution';
-import { decideNewTab as libDecideNewTab } from './decide-new-tab';
+import { decideNewTab } from './decide-new-tab';
 import { isRelativeHref, newTabRel, type NewTabRel } from './new-tab-rel';
 
 /** An ABSOLUTE `http(s)` URL on the current page's origin. Relative hrefs return
@@ -48,7 +48,7 @@ export function computeIsNewTab(
 ): boolean {
   if (!href) return false;
   if (runtime.navigation.mode === 'embed') return !isSameOriginAbsoluteHref(href);
-  return libDecideNewTab({ href, targetPlatform, currentSource: runtime.source ?? '' });
+  return decideNewTab({ href, targetPlatform, currentSource: runtime.source ?? '' });
 }
 
 /** A caller's explicit tab for a link (an admin preview always opens a new tab); absent = the rule decides. */
@@ -88,7 +88,7 @@ export function navLinkTarget(
   targetPlatform?: string | null,
   { hostRoute = false, openIn }: { hostRoute?: boolean; openIn?: NavOpenIn } = {},
 ): NavLinkTarget {
-  if (!runtime) return { href, isNewTab: libDecideNewTab({ href, openIn, currentSource: '' }), hostRoute: false };
+  if (!runtime) return { href, isNewTab: decideNewTab({ href, openIn, currentSource: '' }), hostRoute: false };
   if (hostRoute && isRelativeHref(href)) return { href, isNewTab: openIn === 'new-tab', hostRoute: true };
   const ownPage = !targetPlatform && !openIn && !isRelativeHref(href) ? runtime.navigation.ownPage?.(href) : null;
   if (ownPage) return { href: ownPage, isNewTab: false, hostRoute: true };
