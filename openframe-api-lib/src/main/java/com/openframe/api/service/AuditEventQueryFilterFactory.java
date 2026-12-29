@@ -14,12 +14,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.util.CollectionUtils;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 
+import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
 
 @Component
@@ -73,9 +74,12 @@ public class AuditEventQueryFilterFactory {
         if (ids == null) {
             return criteria;
         }
-        List<String> everyId = criteria.getTargetIds().stream()
+        List<String> requestedIds = criteria.getTargetIds();
+        Stream<String> requested = requestedIds.stream();
+        Stream<String> idsOfPeople = requestedIds.stream()
                 .map(ids::everyIdOf)
-                .flatMap(List::stream)
+                .flatMap(List::stream);
+        List<String> everyId = Stream.concat(idsOfPeople, requested)
                 .distinct()
                 .toList();
         return criteria.toBuilder().targetIds(everyId).build();
@@ -85,7 +89,7 @@ public class AuditEventQueryFilterFactory {
         List<String> targetTypes = criteria.getTargetTypes();
         List<String> targetIds = criteria.getTargetIds();
         String personType = AuditTargetType.PERSON.name();
-        return !CollectionUtils.isEmpty(targetIds) && targetTypes != null && targetTypes.contains(personType);
+        return !isEmpty(targetIds) && targetTypes != null && targetTypes.contains(personType);
     }
 
     private static Instant latestOf(Instant requested, Instant searchable) {

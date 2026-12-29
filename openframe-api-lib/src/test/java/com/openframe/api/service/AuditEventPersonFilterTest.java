@@ -41,6 +41,7 @@ class AuditEventPersonFilterTest {
     private static final String DEVICE = "DEVICE";
     private static final String KEPT_ID = "profile-kept";
     private static final String REMOVED_ID = "profile-removed";
+    private static final String MACHINE_ID = "machine-1";
 
     @Mock private MachineRepository machineRepository;
     @Mock private TenantIdProvider tenantIdProvider;
@@ -88,6 +89,21 @@ class AuditEventPersonFilterTest {
 
         // verifications
         assertThat(filter.getTargetIds()).containsExactly(KEPT_ID, REMOVED_ID);
+    }
+
+    @Test
+    void create_personAndDeviceTogether_deviceIdStaysInTheFilter() {
+        // setup
+        stubCommon();
+        when(personIds.everyIdOf(KEPT_ID)).thenReturn(List.of(KEPT_ID, REMOVED_ID));
+        when(personIds.everyIdOf(MACHINE_ID)).thenReturn(List.of());
+        AuditEventFilterCriteria criteria = criteria(List.of(PERSON, DEVICE), List.of(KEPT_ID, MACHINE_ID));
+
+        // execution
+        AuditEventQueryFilter filter = factory.create(criteria);
+
+        // verifications
+        assertThat(filter.getTargetIds()).containsExactlyInAnyOrder(KEPT_ID, REMOVED_ID, MACHINE_ID);
     }
 
     @Test
