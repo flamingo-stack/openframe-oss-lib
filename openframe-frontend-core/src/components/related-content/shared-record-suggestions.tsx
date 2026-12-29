@@ -1,7 +1,6 @@
 'use client';
 
 import { useEndpointsRuntime } from '../../contexts/endpoints-runtime-context';
-import { SHARED_RECORD_RELATED_TYPES, type SharedRecordType } from '../../utils/record-suggestions';
 import { RecordSuggestions } from './record-suggestions';
 
 /**
@@ -9,8 +8,8 @@ import { RecordSuggestions } from './record-suggestions';
  * by a list page: only where the host names its endpoints (`relatedContentUrl`, `faqsUrl`), and no page passes
  * anything. A host that fills the page's slot itself (the hub, which reads them on its server) names none.
  */
-export function SharedRecordSuggestions({ type, id }: { type: SharedRecordType; id: number | string }) {
+export function SharedRecordSuggestions({ type, id }: { type: string; id: number | string }) {
   const endpoints = useEndpointsRuntime();
   if (!endpoints?.relatedContentUrl || !endpoints.faqsUrl) return null;
-  return <RecordSuggestions entityType={type} entityId={id} relatedTypes={SHARED_RECORD_RELATED_TYPES[type]} />;
+  return <RecordSuggestions entityType={type} entityId={id} />;
 }

@@ -3,7 +3,12 @@
 import type { ReactNode } from 'react';
 import type { ContentRef } from '../../types/content-ref';
 import type { Faq } from '../../types/faq';
-import { RECORD_FAQ_COUNT, RELATED_OTHER_TYPES_COUNT, RELATED_SAME_TYPE_COUNT } from '../../utils/record-suggestions';
+import {
+  RECORD_FAQ_COUNT,
+  RECORD_RELATED_TYPES,
+  RELATED_OTHER_TYPES_COUNT,
+  RELATED_SAME_TYPE_COUNT,
+} from '../../utils/record-suggestions';
 import { FaqSection, type FaqSkeletonShape } from '../faq/faq-section';
 import { useLoadingScope } from '../ui/loading-scope';
 import { RelatedContentSection } from './related-content-section';
@@ -21,12 +26,8 @@ const NO_FAQS: Faq[] = [];
 export interface RecordSuggestionsProps {
   entityType: string;
   entityId: number | string;
-  /** The kinds of related content. Omitted: every kind the server suggests. Empty: no related content. */
+  /** Fewer kinds than the page suggests (`RECORD_RELATED_TYPES`): the ones this site can show. Empty: none. */
   relatedTypes?: readonly string[];
-  /** How many records of every kind but the page's own. */
-  relatedCount?: number;
-  /** How many records of the page's own kind. */
-  relatedSameTypeCount?: number;
   /** What the host's server already read: nothing is requested then. */
   initialRefs?: ContentRef[];
   initialFaqs?: Faq[];
@@ -41,9 +42,7 @@ export interface RecordSuggestionsProps {
 export function RecordSuggestions({
   entityType,
   entityId,
-  relatedTypes,
-  relatedCount = RELATED_OTHER_TYPES_COUNT,
-  relatedSameTypeCount = RELATED_SAME_TYPE_COUNT,
+  relatedTypes = RECORD_RELATED_TYPES[entityType],
   initialRefs,
   initialFaqs,
   showRelatedWhenEmpty,
@@ -57,8 +56,8 @@ export function RecordSuggestions({
         <RelatedContentSection
           entityType={entityType}
           entityId={entityId}
-          minResults={relatedCount}
-          sameTypeMinResults={relatedSameTypeCount}
+          minResults={RELATED_OTHER_TYPES_COUNT}
+          sameTypeMinResults={RELATED_SAME_TYPE_COUNT}
           includeTypes={relatedTypes && [...relatedTypes]}
           initialItems={loading ? NO_REFS : initialRefs}
           showWhenEmpty={showRelatedWhenEmpty}

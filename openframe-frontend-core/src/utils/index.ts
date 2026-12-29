@@ -390,10 +390,9 @@ export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';
 export {
   RECORD_FAQ_COUNT,
+  RECORD_RELATED_TYPES,
   RELATED_OTHER_TYPES_COUNT,
   RELATED_SAME_TYPE_COUNT,
-  SHARED_RECORD_RELATED_TYPES,
-  type SharedRecordType,
 } from './record-suggestions';
 export { buildSuggestionUrl, type SuggestionUrlOptions } from './suggestion-url';
 
