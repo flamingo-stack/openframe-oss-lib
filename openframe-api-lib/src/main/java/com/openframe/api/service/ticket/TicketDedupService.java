@@ -3,6 +3,7 @@ package com.openframe.api.service.ticket;
 import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.exception.ticket.TicketExternalRefConflictException;
+import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketRepeatDigest;
 import com.openframe.data.repository.ticket.TicketRepository;
@@ -29,6 +30,7 @@ public class TicketDedupService {
     private final TicketService ticketService;
     private final TicketRepository ticketRepository;
     private final TicketNoteService ticketNoteService;
+    private final AuditedMethodRunner auditedMethodRunner;
 
     public TicketCreation createOrRepeat(AuthPrincipal principal, CreateTicketInput input) {
         String dedupKey = TicketDedupKeys.normalize(input.getDedupKey());
@@ -43,13 +45,17 @@ public class TicketDedupService {
     // Not transactional: a create that loses the race must not roll the repeat back. The loser sees a duplicate
     // key once the winner committed, a write conflict while the winner's outbox transaction is still open, or the
     // winner's externalRef when the alert carries one.
+    // The audit keeps no failed create for it either.
     private TicketCreation create(AuthPrincipal principal, String dedupKey, CreateTicketInput input) {
-        try {
-            Ticket created = ticketService.createTicket(principal, input);
-            return new TicketCreation(created, true);
-        } catch (DuplicateKeyException | OptimisticLockingFailureException | TicketExternalRefConflictException lost) {
-            return repeat(principal, dedupKey, input).orElseThrow(() -> lost);
-        }
+        return auditedMethodRunner.runOrRecover(
+                () -> new TicketCreation(ticketService.createTicket(principal, input), true),
+                failure -> lostRace(failure) ? repeat(principal, dedupKey, input) : Optional.empty());
+    }
+
+    private static boolean lostRace(RuntimeException failure) {
+        return failure instanceof DuplicateKeyException
+                || failure instanceof OptimisticLockingFailureException
+                || failure instanceof TicketExternalRefConflictException;
     }
 
     private Optional<TicketCreation> repeat(AuthPrincipal principal, String dedupKey, CreateTicketInput input) {

@@ -5,6 +5,7 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ScriptExecution;
+import com.openframe.data.service.AuditTenantResolver;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,9 +50,14 @@ class AuditTargetRepositoryTest {
             .withOrganizationId(Chat::organizationId)
             .withDeviceId(Chat::deviceId)
             .withTicketId(Chat::ticketId);
+    private static final String ENDPOINT_ID = "endpoint-1";
+    private static final AuditTarget<Endpoint> ENDPOINTS =
+            AuditTarget.of(AuditTargetType.WEBHOOK_ENDPOINT, Endpoint.class, Endpoint::url)
+                    .withTenantId(Endpoint::tenantId);
 
     @Mock private MongoTemplate mongoTemplate;
     @Mock private AuditTargetRegistry targets;
+    @Mock private AuditTenantResolver tenantResolver;
     @Captor private ArgumentCaptor<Query> queryCaptor;
 
     @InjectMocks private AuditTargetRepository repository;
@@ -154,12 +160,55 @@ class AuditTargetRepositoryTest {
         verifyNoInteractions(targets);
     }
 
+    @Test
+    void load_serviceOfOneTenantRecordOfAnotherTenant_returnsEmpty() {
+        when(tenantResolver.isolatedTenantId()).thenReturn("tenant-a");
+        storedEndpoint(new Endpoint(ENDPOINT_ID, "https://b.example/hook", "tenant-b"));
+
+        assertThat(repository.load(List.of(ENDPOINTS), ENDPOINT_ID)).isEmpty();
+    }
+
+    @Test
+    void load_serviceOfOneTenantItsOwnRecord_returnsIt() {
+        when(tenantResolver.isolatedTenantId()).thenReturn("tenant-a");
+        Endpoint own = new Endpoint(ENDPOINT_ID, "https://a.example/hook", "tenant-a");
+        storedEndpoint(own);
+
+        assertThat(repository.load(List.of(ENDPOINTS), ENDPOINT_ID)).contains(new LoadedTarget(ENDPOINTS, own, null));
+    }
+
+    @Test
+    void load_serviceOfOneTenantRecordWithoutATenant_returnsIt() {
+        when(tenantResolver.isolatedTenantId()).thenReturn("tenant-a");
+        Endpoint unowned = new Endpoint(ENDPOINT_ID, "https://a.example/hook", null);
+        storedEndpoint(unowned);
+
+        assertThat(repository.load(List.of(ENDPOINTS), ENDPOINT_ID))
+                .contains(new LoadedTarget(ENDPOINTS, unowned, null));
+    }
+
+    @Test
+    void load_serviceOfManyTenants_returnsTheRecordOfAnyTenant() {
+        Endpoint endpoint = new Endpoint(ENDPOINT_ID, "https://b.example/hook", "tenant-b");
+        storedEndpoint(endpoint);
+
+        assertThat(repository.load(List.of(ENDPOINTS), ENDPOINT_ID))
+                .contains(new LoadedTarget(ENDPOINTS, endpoint, null));
+    }
+
+    private void storedEndpoint(Endpoint endpoint) {
+        when(mongoTemplate.findOne(query("_id", ENDPOINT_ID), Endpoint.class)).thenReturn(endpoint);
+    }
+
     private void storedChat(Chat chat) {
         when(mongoTemplate.findOne(query("_id", CHAT_ID), Chat.class)).thenReturn(chat);
     }
 
     private static Query query(String field, String id) {
         return Query.query(where(field).is(id));
+    }
+
+    private record Endpoint(String id, String url, String tenantId) {
     }
 
     private record Policy(List<Rule> rules) {
