@@ -11,6 +11,7 @@ import org.springframework.security.authorization.ReactiveAuthorizationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.server.authorization.AuthorizationContext;
 import org.springframework.util.StringUtils;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.Locale;
@@ -65,9 +66,12 @@ public final class MeshCentralToolAccess implements ReactiveAuthorizationManager
 
     @Override
     public Mono<AuthorizationResult> authorize(Mono<Authentication> authentication, AuthorizationContext context) {
-        boolean opened = modes.modeFor(context.getExchange()) == AccessMode.ENFORCE
-                && isRemoteSessionCall(context.getExchange().getRequest());
-        return (opened ? adminOrSessions : today).authorize(authentication, context);
+        return (opensToRemoteSessions(context.getExchange()) ? adminOrSessions : today).authorize(authentication, context);
+    }
+
+    /** A remote-session call in a request whose mode is enforce: the one case that takes the session permission. */
+    private boolean opensToRemoteSessions(ServerWebExchange exchange) {
+        return modes.modeFor(exchange) == AccessMode.ENFORCE && isRemoteSessionCall(exchange.getRequest());
     }
 
     /** A MeshCentral call the remote-session pages make, spelled the same raw and decoded. */

@@ -144,7 +144,7 @@ class GatewayTenantModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(modes, STORE), new MeshCentralToolAccess(modes), new StaffRouteAccess(modes, true)));
+                new MeshCentralSessionAccess(modes, STORE, true), new MeshCentralToolAccess(modes), new StaffRouteAccess(modes, true)));
     }
 
     private static Mono<Jwt> decode(String token) {

@@ -177,7 +177,7 @@ class GatewayAccessModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(mode), new MeshCentralToolAccess(mode), new StaffRouteAccess(mode, true)));
+                new MeshCentralSessionAccess(mode, null, true), new MeshCentralToolAccess(mode), new StaffRouteAccess(mode, true)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {

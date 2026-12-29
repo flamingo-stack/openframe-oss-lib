@@ -1,5 +1,6 @@
 package com.openframe.gateway.security;
 
+import com.openframe.gateway.config.ws.MeshControlCommandProperties;
 import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.AccessModes;
@@ -146,15 +147,20 @@ public class GatewaySecurityConfig {
 
     /**
      * {@code /ws/tools/**}: Admin and Owner as today; in enforce MeshCentral's sockets follow Remote sessions Manage
-     * instead (a session needs it, the control channel takes it or {@code ROLE_ADMIN}), every other tool socket stays
-     * Admin and Owner (design doc #55, section 5 "Gateway"; CU-17tkuw6jdu1). In shadow it resolves the caller's access
-     * to log whom enforce would refuse, so it takes the resolver when there is one.
+     * instead (a session needs it; the control channel takes it or {@code ROLE_ADMIN}, the permission only while the
+     * control command allowlist is enabled and enforcing), every other tool socket stays Admin and Owner (design doc
+     * #55, section 5 "Gateway"; CU-17tkuw6jdu1). In shadow it resolves the caller's access to log whom enforce would
+     * refuse, so it takes the resolver when there is one. A gateway without the allowlist's properties counts as not
+     * enforcing it.
      */
     @Bean
     public MeshCentralSessionAccess meshCentralSessionAccess(
             AccessModes accessModes,
-            ObjectProvider<ReactiveTokenAccess> tokenAccess) {
-        return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable());
+            ObjectProvider<ReactiveTokenAccess> tokenAccess,
+            ObjectProvider<MeshControlCommandProperties> meshControlCommandProperties) {
+        MeshControlCommandProperties controlFilter = meshControlCommandProperties.getIfAvailable();
+        boolean controlFilterEnforcing = controlFilter != null && controlFilter.isEnabled() && controlFilter.isEnforce();
+        return new MeshCentralSessionAccess(accessModes, tokenAccess.getIfAvailable(), controlFilterEnforcing);
     }
 
     /**
@@ -213,7 +219,8 @@ public class GatewaySecurityConfig {
      * admin credential, and nothing behind the gateway checks a catalogue permission for the call, so letting a role
      * below Admin through would hand it the tool's full admin rights (design doc #55, section 6). It opens per
      * permission only where the gateway maps the call to an authority itself. So far that is MeshCentral's remote
-     * sessions in enforce (CU-17tkuw6jdu1): its session sockets and control channel ({@link MeshCentralSessionAccess})
+     * sessions in enforce (CU-17tkuw6jdu1): its session sockets and, while the gateway's control command allowlist
+     * enforces, its control channel ({@link MeshCentralSessionAccess})
      * and the device status read the remote-session pages make ({@link MeshCentralToolAccess}) follow Remote sessions
      * Manage. Nothing ties the device to the caller's customers there yet, so a role limited to some customers reaches
      * every device's remote session (accepted gap, CU-17tkuw6jdu2). Fleet and every other tool stay Admin only.

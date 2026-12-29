@@ -240,7 +240,7 @@ class GatewayStaffRouteMatrixTest {
 
     private static WebFilterChainProxy chain(AccessMode mode, boolean natsFilterEnforcing) {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
-                resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode),
+                resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode, null, true),
                 new MeshCentralToolAccess(mode),
                 new StaffRouteAccess(mode, natsFilterEnforcing)));
     }

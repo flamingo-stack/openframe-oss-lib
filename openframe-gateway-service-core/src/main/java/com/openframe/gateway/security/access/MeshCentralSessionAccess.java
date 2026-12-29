@@ -29,9 +29,12 @@ import java.util.Set;
  *   <li>a session: the relays (desktop, terminal and files over {@code meshrelay.ashx}, {@code sshrelay},
  *   {@code mstscrelay}, {@code devicefile}, {@code ipkvm} and the rest) and any endpoint MeshCentral adds later, since
  *   the list is deny-by-default, needs {@link Permissions#REMOTE_SESSIONS_MANAGE}, whatever the legacy role;</li>
- *   <li>the control channel ({@code control.ashx}): {@code ROLE_ADMIN} or {@link Permissions#REMOTE_SESSIONS_MANAGE}.
- *   The remote window needs it to set a session up, it opens no session itself, the gateway already bounds its
- *   commands ({@code MeshControlCommandProperties}), and device actions such as reboot use it.</li>
+ *   <li>the control channel ({@code control.ashx}): {@code ROLE_ADMIN}, or {@link Permissions#REMOTE_SESSIONS_MANAGE}
+ *   while the gateway's control command allowlist ({@code MeshControlCommandProperties}) is enabled and enforcing.
+ *   The remote window needs the channel to set a session up and it opens no session itself, but the gateway holds a
+ *   MeshCentral site-admin session on it and relays frames verbatim, so below Admin it opens only while every
+ *   command outside the product's own is dropped. With the allowlist off or only logging it stays
+ *   {@code ROLE_ADMIN}.</li>
  * </ul>
  * Every other tool socket stays {@code ROLE_ADMIN}. Agents connect under {@code /ws/tools/agent/} and are not matched.
  * No check ties the device to the caller's customers yet: a role limited to some customers reaches every device's
@@ -56,6 +59,8 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     private static final Set<String> NOT_A_SESSION = Set.of("control.ashx");
 
     private final AccessModes modes;
+    /** Whether the control command allowlist drops what it does not allow: the condition for opening control.ashx. */
+    private final boolean controlFilterEnforcing;
     private final ReactiveAuthorizationManager<AuthorizationContext> today =
             AuthorityReactiveAuthorizationManager.hasRole(GatewaySecurityConfig.ADMIN);
     /** Manage is the top level, so no role hierarchy is needed to read it. */
@@ -81,20 +86,35 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
         OTHER
     }
 
-    /** Off or enforce, or shadow without anything to compare against (it then logs nothing). */
+    /**
+     * Off or enforce, or shadow without anything to compare against (it then logs nothing); the control channel
+     * counted as unfiltered, so it stays {@code ROLE_ADMIN}.
+     */
     public MeshCentralSessionAccess(AccessMode mode) {
-        this(mode, null);
+        this(mode, null, false);
     }
 
-    /** @param tokenAccess the access resolver, read only in shadow; may be null with the mode off or enforce */
-    public MeshCentralSessionAccess(AccessMode mode, ReactiveTokenAccess tokenAccess) {
-        this(AccessModes.global(mode), tokenAccess);
+    /**
+     * One mode for every request.
+     *
+     * @param tokenAccess            the access resolver, read only in shadow; may be null with the mode off or enforce
+     * @param controlFilterEnforcing whether the control command allowlist is enabled and enforcing
+     */
+    public MeshCentralSessionAccess(AccessMode mode, ReactiveTokenAccess tokenAccess, boolean controlFilterEnforcing) {
+        this(AccessModes.global(mode), tokenAccess, controlFilterEnforcing);
     }
 
-    /** Each request in its own mode ({@link AccessModes}: the tenant's, else the global one). */
-    public MeshCentralSessionAccess(AccessModes modes, ReactiveTokenAccess tokenAccess) {
+    /**
+     * Each request in its own mode ({@link AccessModes}: the tenant's, else the global one).
+     *
+     * @param tokenAccess            the access resolver, read only in shadow; may be null with the mode off or enforce
+     * @param controlFilterEnforcing whether the control command allowlist is enabled and enforcing
+     *                               ({@code openframe.tools.meshcentral.ws.control.enabled} and {@code .enforce})
+     */
+    public MeshCentralSessionAccess(AccessModes modes, ReactiveTokenAccess tokenAccess, boolean controlFilterEnforcing) {
         this.modes = modes;
         this.tokenAccess = tokenAccess;
+        this.controlFilterEnforcing = controlFilterEnforcing;
     }
 
     @Override
@@ -111,7 +131,7 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
         }
         return switch (socket) {
             case SESSION -> sessions.authorize(authentication, context);
-            case CONTROL -> control.authorize(authentication, context);
+            case CONTROL -> (controlFilterEnforcing ? control : today).authorize(authentication, context);
             case AMBIGUOUS_SESSION -> today.authorize(authentication, context).flatMap(decision -> decision.isGranted()
                     ? sessions.authorize(authentication, context)
                     : Mono.just(decision));
@@ -157,14 +177,14 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
 
     /**
      * Logs a caller today's rule admits whom enforce would refuse: on a session, an access without
-     * {@link Permissions#REMOTE_SESSIONS_MANAGE}; on the control channel, an access with neither that nor
-     * {@code ADMIN} (Admin and Owner). Never changes the answer and never waits longer than the converter's shadow
+     * {@link Permissions#REMOTE_SESSIONS_MANAGE}; on the control channel, an access without {@code ADMIN} (Admin and
+     * Owner) and, while the command allowlist enforces, without that permission either. Never changes the answer and never waits longer than the converter's shadow
      * lookup.
      */
     private Mono<Void> logWouldRefuse(Mono<Authentication> authentication, Socket socket, String path) {
         return authentication
                 .flatMap(caller -> accessOf(caller)
-                        .filter(access -> !wouldEnforceAdmit(socket, access))
+                        .filter(access -> !wouldEnforceAdmit(socket, access, controlFilterEnforcing))
                         .map(refused -> caller))
                 .doOnNext(caller -> log.warn("Access shadow: would refuse MeshCentral session {} for {}: no {}",
                         path, caller.getName(), Permissions.REMOTE_SESSIONS_MANAGE))
@@ -184,12 +204,12 @@ public class MeshCentralSessionAccess implements ReactiveAuthorizationManager<Au
     }
 
     /** What enforce asks of a MeshCentral socket, read from the resolved access. */
-    static boolean wouldEnforceAdmit(Socket socket, Access access) {
+    static boolean wouldEnforceAdmit(Socket socket, Access access, boolean controlFilterEnforcing) {
         boolean sessions = access.authorities().contains(Permissions.REMOTE_SESSIONS_MANAGE);
         boolean admin = LegacyRoles.of(access).contains(LegacyRoles.ADMIN);
         return switch (socket) {
             case SESSION -> sessions;
-            case CONTROL -> sessions || admin;
+            case CONTROL -> admin || (controlFilterEnforcing && sessions);
             case AMBIGUOUS_SESSION -> sessions && admin;
             case OTHER -> admin;
         };

@@ -116,7 +116,7 @@ class MeshCentralSessionAccessTest {
     @CsvSource({"/ws/tools/meshcentral-server/control.ashx", "/ws/tools/meshcentral-server/Control.ashx/",
             "/ws/tools/MESHCENTRAL-SERVER/control.ashx?auth=x"})
     void enforce_theControlChannel_takesAdminOrTheSessionPermission(String path) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, true);
 
         assertThat(granted(gate, path, "ROLE_ADMIN")).isTrue();
         assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
@@ -125,13 +125,27 @@ class MeshCentralSessionAccessTest {
         assertThat(granted(gate, path, "ROLE_AGENT")).isFalse();
     }
 
+    /**
+     * With the control command allowlist off or only logging, the channel relays every MeshCentral site-admin command
+     * verbatim, so it stays today's Admin and Owner.
+     */
+    @ParameterizedTest
+    @CsvSource({"/ws/tools/meshcentral-server/control.ashx", "/ws/tools/meshcentral-server/Control.ashx/"})
+    void enforce_theControlChannelWithoutTheEnforcingAllowlist_staysAdminOnly(String path) {
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, false);
+
+        assertThat(granted(gate, path, "ROLE_ADMIN")).isTrue();
+        assertThat(granted(gate, path, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
+        assertThat(granted(gate, DESKTOP, Permissions.REMOTE_SESSIONS_MANAGE)).isTrue();
+    }
+
     /** An encoded or dot-segment spelling of the control channel is not the control channel: today's rule. */
     @ParameterizedTest
     @CsvSource({"/ws/tools/%6Deshcentral-server/control.ashx",
             "/ws/tools/fleetmdm-server/../meshcentral-server/control.ashx",
             "/ws/tools/fleetmdm-server%2F..%2Fmeshcentral-server/control.ashx"})
     void enforce_encodedSpellingsOfControl_keepTodaysRule(String rawPath) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE);
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.ENFORCE, null, true);
 
         assertThat(grantedRaw(gate, rawPath, "ROLE_ADMIN")).isTrue();
         assertThat(grantedRaw(gate, rawPath, Permissions.REMOTE_SESSIONS_MANAGE)).isFalse();
@@ -167,7 +181,7 @@ class MeshCentralSessionAccessTest {
     @ParameterizedTest
     @EnumSource(value = BuiltInRole.class, names = {"ADMIN", "OWNER"})
     void shadow_anAdminOrTheOwner_logsNothing(BuiltInRole role, CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(Access.staff(role)));
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(Access.staff(role)), true);
 
         assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
 
@@ -178,7 +192,7 @@ class MeshCentralSessionAccessTest {
     @ParameterizedTest
     @CsvSource({DESKTOP, CONTROL})
     void shadow_aRoleWithoutRemoteSessionsManage_logsWouldRefuse(String path, CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(WITHOUT_SESSIONS));
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, resolvesTo(WITHOUT_SESSIONS), true);
 
         assertThat(grantedAsToken(gate, path)).isTrue();
 
@@ -190,7 +204,7 @@ class MeshCentralSessionAccessTest {
     @CsvSource({DESKTOP, TERMINAL, FILES, CONTROL})
     void shadow_aTechnician_logsNothing(String path, CapturedOutput output) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW,
-                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)));
+                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)), true);
 
         assertThat(grantedAsToken(gate, path)).isTrue();
 
@@ -201,7 +215,7 @@ class MeshCentralSessionAccessTest {
     @Test
     void shadow_aTechnicianOnASpellingThatDisagreesOnTheTool_logsWouldRefuse(CapturedOutput output) {
         MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW,
-                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)));
+                resolvesTo(Access.staff(BuiltInRole.TECHNICIAN)), true);
 
         assertThat(gate.authorize(Mono.just(adminToken()), rawContext("/ws/tools/%6Deshcentral-server/meshrelay.ashx"))
                 .block().isGranted()).isTrue();
@@ -211,21 +225,22 @@ class MeshCentralSessionAccessTest {
 
     /** An Admin always holds every area at Manage, so the built-in roles and a role without the permission do. */
     @ParameterizedTest
-    @CsvSource({"SESSION, true, true, false", "CONTROL, true, true, false", "AMBIGUOUS_SESSION, true, false, false",
-            "OTHER, true, false, false"})
-    void wouldEnforceAdmit(MeshCentralSessionAccess.Socket socket, boolean admin, boolean technician,
-                           boolean withoutSessions) {
-        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, Access.staff(BuiltInRole.ADMIN))).as("admin")
-                .isEqualTo(admin);
-        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, Access.staff(BuiltInRole.TECHNICIAN)))
-                .as("technician").isEqualTo(technician);
-        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, WITHOUT_SESSIONS)).as("without sessions")
-                .isEqualTo(withoutSessions);
+    @CsvSource({"SESSION, true, true, true, false", "CONTROL, true, true, true, false",
+            "CONTROL, false, true, false, false", "AMBIGUOUS_SESSION, true, true, false, false",
+            "OTHER, true, true, false, false"})
+    void wouldEnforceAdmit(MeshCentralSessionAccess.Socket socket, boolean controlFilterEnforcing, boolean admin,
+                           boolean technician, boolean withoutSessions) {
+        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, Access.staff(BuiltInRole.ADMIN),
+                controlFilterEnforcing)).as("admin").isEqualTo(admin);
+        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, Access.staff(BuiltInRole.TECHNICIAN),
+                controlFilterEnforcing)).as("technician").isEqualTo(technician);
+        assertThat(MeshCentralSessionAccess.wouldEnforceAdmit(socket, WITHOUT_SESSIONS, controlFilterEnforcing))
+                .as("without sessions").isEqualTo(withoutSessions);
     }
 
     @Test
     void shadow_aCallerTodaysRuleRefuses_isNotChecked(CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver());
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver(), true);
 
         assertThat(granted(gate, DESKTOP, "ROLE_AGENT")).isFalse();
 
@@ -234,7 +249,7 @@ class MeshCentralSessionAccessTest {
 
     @Test
     void shadow_aLookupThatFails_isLoggedAndKeepsTodaysAnswer(CapturedOutput output) {
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver());
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, failingResolver(), true);
 
         assertThat(grantedAsToken(gate, DESKTOP)).isTrue();
 
@@ -249,7 +264,7 @@ class MeshCentralSessionAccessTest {
                 return Mono.never();
             }
         };
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, hangs);
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(AccessMode.SHADOW, hangs, true);
 
         StepVerifier.withVirtualTime(() -> gate.authorize(Mono.just(adminToken()), context(DESKTOP)))
                 .expectSubscription()
@@ -265,7 +280,7 @@ class MeshCentralSessionAccessTest {
         AccessModes modes = AccessModes.of(new org.springframework.mock.env.MockEnvironment()
                 .withProperty("openframe.gateway.tenant-routing.enabled", "true")
                 .withProperty("openframe.access.tenant-modes.tenant-7-1", "shadow"));
-        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(modes, resolvesTo(WITHOUT_SESSIONS));
+        MeshCentralSessionAccess gate = new MeshCentralSessionAccess(modes, resolvesTo(WITHOUT_SESSIONS), true);
 
         assertThat(gate.authorize(Mono.just(adminToken()), contextIn(DESKTOP, "tenant-0")).block().isGranted()).isTrue();
         assertThat(output).doesNotContain("would refuse");
