@@ -117,6 +117,8 @@ export interface RememberApprovalEdit {
   text?: string;
   kind?: 'NOTE' | 'RULE';
   scope?: { kind: 'PERSONAL' | 'CUSTOMER' | 'TENANT' | 'SESSION'; organizationIds?: string[] };
+  /** The conflict preview the approver saw. The backend refuses to keep a RULE without it. */
+  previewId?: string;
 }
 
 export type ChatApprovalInputValues = { remember: RememberApprovalEdit } | { forget: { entryIds: string[] } };

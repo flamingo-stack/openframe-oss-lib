@@ -24,6 +24,7 @@ export function AppliedRulesNote({ messageId, rules, sessionNotes }: AppliedRule
       found => {
         if (current) setLoaded({ messageId, rules: found });
       },
+      // A rule that cannot be read is a line that is not drawn: the answer itself is whole.
       () => {},
     );
     return () => {
