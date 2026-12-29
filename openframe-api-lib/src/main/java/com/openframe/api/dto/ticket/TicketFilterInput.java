@@ -27,6 +27,11 @@ public class TicketFilterInput {
     private List<String> deviceIds;
     @Size(max = 50)
     private List<String> assigneeIds;
+    /**
+     * true keeps tickets with no assignee (a null or never written one), or one of {@link #assigneeIds} when both are
+     * given; false and null do not filter. A deleted assignee still counts as an assignee.
+     */
+    private Boolean unassigned;
     @Size(max = 50)
     private List<String> requesterIds;
     @Size(max = 20)

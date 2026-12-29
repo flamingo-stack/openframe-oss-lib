@@ -13,6 +13,7 @@
  */
 
 import type { ChatApprovalStatus } from '../components/chat/types/chat.types';
+import type { ChatAppliedRulesPart } from './applied-rules';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import {
   APPROVAL_CANCELLED,
@@ -28,7 +29,6 @@ import {
   type ChatMessageMetadata,
   type ChatRecordCardsPart,
   type ChatSuggestionsPart,
-  type ChatAppliedRulesPart,
   type ChatTicketEscalatedPart,
   type ChatTicketEventPart,
   type ChatToolMetadata,
@@ -363,8 +363,11 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
       return data.status === 'started' || data.status === 'completed';
     case 'data-suggestions':
       return Array.isArray(data.groups);
-    case 'data-applied-rules':
-      return typeof data.messageId === 'string' && (data.rules === undefined || Array.isArray(data.rules));
+    case 'data-applied-rules': {
+      const hasValidRules = data.rules === undefined || Array.isArray(data.rules);
+      const hasValidSessionNotes = data.sessionNotes === undefined || Array.isArray(data.sessionNotes);
+      return typeof data.messageId === 'string' && hasValidRules && hasValidSessionNotes;
+    }
     case 'data-chat-progress':
       return (
         (CHAT_PROGRESS_STAGES as readonly unknown[]).includes(data.stage) &&

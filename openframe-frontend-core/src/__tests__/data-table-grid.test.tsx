@@ -214,6 +214,16 @@ describe('buildGridLayout', () => {
     expect(classesOf('open')).not.toContain('border-r');
   });
 
+  it('pins the action columns right, except in a product screen, where Safari misplaces a pin in a scaled box', () => {
+    const more = layoutOf(COLUMNS).columns.find(column => column.id === 'more');
+    if (!more) throw new Error('the action column is missing');
+    for (const section of ['header', 'body'] as const) {
+      expect(gridCellClass(more, section).split(' ')).toEqual(
+        expect.arrayContaining(['sticky', '[.product-screen-frame_&]:static']),
+      );
+    }
+  });
+
   it('pins only the first data column when there is no selection column', () => {
     const layout = layoutOf(COLUMNS.filter(column => column.id !== 'select'));
     expect(layout.columns[0]).toMatchObject({ id: 'name', pin: 'left', offset: 0 });

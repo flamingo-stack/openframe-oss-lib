@@ -29,7 +29,7 @@ const DRAW_PART: { [T in ChatPart['type']]?: DrawPart<T> } = {
   file: props => <FilePartView {...props} />,
   'data-ask': props => <AskPartView {...props} />,
   'data-suggestions': ({ part, view }) => <SuggestionsDisplay data={part.data} onPick={view.actions?.pickSuggestion} />,
-  'data-applied-rules': ({ part }) => <AppliedRulesNote messageId={part.data.messageId} rules={part.data.rules} />,
+  'data-applied-rules': ({ part }) => <AppliedRulesNote {...part.data} />,
   'data-playbook-inputs': ({ part, view }) => (
     <PlaybookInputsCard data={part.data} onStart={view.actions?.continuePlaybook} />
   ),

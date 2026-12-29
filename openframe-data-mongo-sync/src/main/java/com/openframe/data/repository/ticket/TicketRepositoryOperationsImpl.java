@@ -138,7 +138,7 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
             addCriteriaIfNotEmpty(query, FIELD_STATUS_ID, filter.getStatusIds());
             addCriteriaIfNotEmpty(query, FIELD_STATUS_KIND, filter.getStatusKinds());
             addCriteriaIfNotEmpty(query, FIELD_ORGANIZATION_ID, filter.getOrganizationIds());
-            addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, filter.getAssigneeIds());
+            applyAssignees(query, filter.getAssigneeIds(), filter.getUnassigned());
             addCriteriaIfNotEmpty(query, FIELD_DEVICE_ID, filter.getDeviceIds());
             addCriteriaIfNotEmpty(query, FIELD_REQUESTER_PROFILE_ID, filter.getRequesterIds());
             addCriteriaIfNotEmpty(query, FIELD_CREATION_SOURCE, filter.getCreationSources());
@@ -317,6 +317,23 @@ public class TicketRepositoryOperationsImpl extends TenantAwareRepositorySupport
 
     private static boolean hasSupportRequestType(List<TicketType> types) {
         return types != null && types.contains(TicketType.SUPPORT_REQUEST);
+    }
+
+    /**
+     * Keeps tickets assigned to one of {@code assigneeIds} and, when {@code unassigned} is true, those with no assignee
+     * too: $in with null matches a stored null and a missing field alike.
+     */
+    private void applyAssignees(Query query, List<String> assigneeIds, Boolean unassigned) {
+        if (!Boolean.TRUE.equals(unassigned)) {
+            addCriteriaIfNotEmpty(query, FIELD_ASSIGNED_TO, assigneeIds);
+            return;
+        }
+        List<String> assigneesOrNone = new ArrayList<>();
+        assigneesOrNone.add(null);
+        if (assigneeIds != null) {
+            assigneesOrNone.addAll(assigneeIds);
+        }
+        query.addCriteria(Criteria.where(FIELD_ASSIGNED_TO).in(assigneesOrNone));
     }
 
     private void addCriteriaIfNotEmpty(Query query, String field, List<?> values) {

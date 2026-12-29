@@ -17,10 +17,6 @@ import type { DisruptionLevel, FixDisruption } from './fix-disruption';
 export const SECURITY_STORY_URGENCIES = ['act_today', 'this_week', 'watch'] as const;
 export type SecurityStoryUrgency = (typeof SECURITY_STORY_URGENCIES)[number];
 
-/** New reports this month against last. */
-export const SECURITY_STORY_TRENDS = ['rising', 'steady', 'cooling'] as const;
-export type SecurityStoryTrend = (typeof SECURITY_STORY_TRENDS)[number];
-
 /** What kind of harm the story is about (design doc #107, section 5). */
 export const SECURITY_STORY_KINDS = ['weakness', 'ransomware', 'supplier_breach', 'malicious_update', 'scam'] as const;
 export type SecurityStoryKind = (typeof SECURITY_STORY_KINDS)[number];
@@ -165,7 +161,6 @@ export interface SecurityStorySummary {
   shortTitle?: string | null;
   subtitle: string | null;
   urgency: SecurityStoryUrgency;
-  trend: SecurityStoryTrend | null;
   kind: SecurityStoryKind;
   fixLine: string | null;
   highlights: SecurityStoryHighlight[];

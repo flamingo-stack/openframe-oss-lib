@@ -198,6 +198,39 @@ describe('an approval a playbook run asks for after a later question', () => {
   ];
   const FINISH: UiChunk = { type: 'finish', finishReason: 'stop' };
 
+  it('Stop aborts an approval immediately even if the server never named the chat', async () => {
+    const proposal = streamOf(onUiWire([{ type: 'start', messageId: 'a1' }, ...CARD, FINISH]));
+    let signal: AbortSignal | null | undefined;
+    const fetchTurn = vi.fn((_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encodeUiChunk({ type: 'start' }));
+          signal?.addEventListener('abort', () => controller.error(new DOMException('Stopped', 'AbortError')));
+        },
+      });
+      return Promise.resolve(new Response(body));
+    });
+    fetchTurn.mockResolvedValueOnce(new Response(proposal));
+    vi.stubGlobal('fetch', fetchTurn);
+    const { result } = renderAdapter();
+    await act(async () => {
+      await result.current.sendMessage('close it');
+    });
+    let answer: unknown;
+    await act(async () => {
+      answer = result.current.actions.approve?.('c1');
+      await tick();
+    });
+    expect(signal?.aborted).toBe(false);
+    act(() => result.current.stopMessage());
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      await expect(answer).resolves.toBe(false);
+    });
+    expect(result.current.streamingPhase).toBe('idle');
+  });
+
   async function approveContinuedRun() {
     const { result } = renderAdapter();
     const send = (text: string) =>

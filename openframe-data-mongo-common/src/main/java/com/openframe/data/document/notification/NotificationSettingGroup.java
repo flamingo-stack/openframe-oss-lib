@@ -13,6 +13,7 @@ public enum NotificationSettingGroup {
     CUSTOMER_REPLIED("Customer replied"),
     ADMIN_REPLIED("Admin replied"),
     MINGO_MESSAGES("New messages from Mingo"),
+    MINGO_MEMORY("Memory"),
     APPROVAL_TICKET("Approval required ticket"),
     APPROVAL_MINGO("Approval required Mingo"),
     INSIGHTS("Insights"),
