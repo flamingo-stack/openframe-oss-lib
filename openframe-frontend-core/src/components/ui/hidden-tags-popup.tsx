@@ -4,6 +4,7 @@ import { type CSSProperties, type ForwardedRef, type ReactNode, forwardRef } fro
 import { cn } from '../../utils/cn';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { Button } from './button';
+import { EscapeLayer } from './escape-layer';
 
 export interface HiddenTagItem {
   label: ReactNode;
@@ -13,16 +14,21 @@ export interface HiddenTagItem {
 export interface HiddenTagsPopupProps {
   items: HiddenTagItem[];
   onRemove?: (value: unknown) => void;
+  /**
+   * Closes the list on Escape. Given it, the list takes the key before the dialog it is in, wherever the focus is;
+   * without it the list has no rule for Escape and the dialog closes.
+   */
+  onEscape?: () => void;
   disabled?: boolean;
   className?: string;
   style?: CSSProperties;
 }
 
 export const HiddenTagsPopup = forwardRef(function HiddenTagsPopupImpl(
-  { items, onRemove, disabled, className, style }: HiddenTagsPopupProps,
+  { items, onRemove, onEscape, disabled, className, style }: HiddenTagsPopupProps,
   ref: ForwardedRef<HTMLDivElement>,
 ) {
-  return (
+  const list = (
     <div
       ref={ref}
       style={style}
@@ -69,5 +75,6 @@ export const HiddenTagsPopup = forwardRef(function HiddenTagsPopupImpl(
       ))}
     </div>
   );
+  return onEscape ? <EscapeLayer onEscape={onEscape}>{list}</EscapeLayer> : list;
 });
 HiddenTagsPopup.displayName = 'HiddenTagsPopup';
