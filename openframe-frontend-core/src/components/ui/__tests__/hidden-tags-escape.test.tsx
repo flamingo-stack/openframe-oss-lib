@@ -199,24 +199,48 @@ describe('the "+N" list', () => {
     expect(list()).toBeInTheDocument();
   });
 
-  it('takes the place of the results of a SearchInput', async () => {
-    const Field = FIELDS.SearchInput;
+  it.each(Object.entries(FIELDS))('closes on a press of its own "+N": %s', async (_, Field) => {
     render(<Field />);
-    act(() => screen.getByRole('textbox').focus());
-    await settle();
-    expect(screen.getByRole('listbox')).toBeInTheDocument();
     await openList();
-    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.mouseDown(more(3));
+    fireEvent.click(more(3));
+    expect(list()).toBeNull();
   });
+
+  it.each(['Autocomplete', 'SearchInput'] as const)(
+    'takes the place of what the text box of a field lists: %s',
+    async name => {
+      const Field = FIELDS[name];
+      render(<Field />);
+      act(() => screen.getByRole('textbox').focus());
+      await settle();
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+      await openList();
+      expect(screen.queryByRole('listbox')).toBeNull();
+    },
+  );
 
   it('leaves Escape to the dialog when its owner has no rule for the key', async () => {
     const Where = DIALOGS.Dialog;
+    // Opened after the dialog, as in use: a layer mounted together with the dialog would sit below it on the stack.
+    const Owner = () => {
+      const [shown, setShown] = useState(false);
+      return shown ? (
+        <HiddenTagsPopup items={[{ label: 'Globex', value: 'Globex' }]} onRemove={() => {}} />
+      ) : (
+        <button type="button" onClick={() => setShown(true)}>
+          Show
+        </button>
+      );
+    };
     render(
       <Where>
-        <HiddenTagsPopup items={[{ label: 'Globex', value: 'Globex' }]} onRemove={() => {}} />
+        <Owner />
       </Where>,
     );
     await openDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    await settle();
     expect(list()).toBeInTheDocument();
     await pressEscape(document.body);
     expect(dialog()).toBe('closed');
