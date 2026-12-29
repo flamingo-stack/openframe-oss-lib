@@ -545,13 +545,7 @@ public class TicketController {
 
     private void lookUpNote(AuditAction action, String ticketId, String noteId) {
         apiAudit.lookUp(action, TICKET, ticketId, Map.of(NOTE_IDS.getKey(), List.of(noteId)),
-                () -> requireVisibleNote(ticketId, noteId));
-    }
-
-    // The note service also hides a note whose ticket the caller cannot see.
-    private void requireVisibleNote(String ticketId, String noteId) {
-        ticketReadService.requireNote(ticketId, noteId);
-        ticketNoteService.requireNote(noteId);
+                () -> ticketNoteService.requireVisible(ticketReadService.requireNote(ticketId, noteId)));
     }
 
     private static TicketFilterInput filter(List<String> statusIds, List<String> customerIds,

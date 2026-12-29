@@ -116,13 +116,20 @@ public class TicketNoteService {
      * ticket they cannot see is not found, as the ticket itself is not. A caller who is not limited is not checked.
      */
     public TicketNote requireNote(String noteId) {
-        return noteRepository.findById(noteId)
-                .filter(this::onVisibleTicket)
-                .orElseThrow(() -> new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: " + noteId));
+        TicketNote note = noteRepository.findById(noteId).orElseThrow(() -> noteNotFound(noteId));
+        requireVisible(note);
+        return note;
     }
 
-    private boolean onVisibleTicket(TicketNote note) {
-        return CallerCustomers.restriction().isEmpty() || ticketRepository.existsById(note.getTicketId());
+    /** Refuses a note whose ticket the caller cannot see, as if there were no such note. */
+    public void requireVisible(TicketNote note) {
+        if (CallerCustomers.restriction().isPresent() && !ticketRepository.existsById(note.getTicketId())) {
+            throw noteNotFound(note.getId());
+        }
+    }
+
+    private static NotFoundException noteNotFound(String noteId) {
+        return new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: " + noteId);
     }
 
     private void validateTicketExists(String ticketId) {

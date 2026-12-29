@@ -90,6 +90,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -1024,8 +1025,10 @@ class TicketControllerTest {
     @MethodSource("noteChanges")
     void changeOfANoteHiddenFromTheCallerIsAuditedOnceAsRefused(String method, AuditAction action) throws Exception {
         resolvedPrincipal();
-        when(ticketNoteService.requireNote("n-1"))
-                .thenThrow(new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: n-1"));
+        TicketNote hidden = note("Hidden");
+        when(ticketReadService.requireNote(TICKET_ID, "n-1")).thenReturn(hidden);
+        doThrow(new NotFoundException(ErrorCode.TICKET_NOTE_NOT_FOUND, "Note not found: n-1"))
+                .when(ticketNoteService).requireVisible(hidden);
 
         mockMvc.perform(jsonRequest(request(HttpMethod.valueOf(method), BASE + "/" + TICKET_ID + "/notes/n-1"),
                         body("content", "Edited")))
