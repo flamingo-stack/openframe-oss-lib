@@ -116,9 +116,8 @@ fn read_once() -> Result<Option<PersistedMachineInfo>> {
     let record: std::io::Result<String> = key.get_value(RECORD_KEY);
     match record {
         Ok(raw) => Ok(Some(deserialize(&raw)?)),
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            anyhow::bail!("OpenFrame registry key exists but holds no machine info (corrupt or partial write)")
-        }
+        // The key also holds the tools' launch settings, so it exists on a device that never had a record.
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).context("Failed to read MachineInfo from registry"),
     }
 }
