@@ -1,6 +1,8 @@
-package com.openframe.audit;
+package com.openframe.data.mapper;
 
 import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.model.audit.AuditEventMessage;
+import com.openframe.data.service.AuditDocumentConverter;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;

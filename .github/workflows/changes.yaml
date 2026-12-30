@@ -27,6 +27,8 @@ jobs:
                 "openframe-agent-key/**",
                 "openframe-api-lib/**",
                 "openframe-api-service-core/**",
+                "openframe-audit/**",
+                "openframe-audit-reactive/**",
                 "openframe-authorization-service-core/**",
                 "openframe-client-core/**",
                 "openframe-config-core/**",

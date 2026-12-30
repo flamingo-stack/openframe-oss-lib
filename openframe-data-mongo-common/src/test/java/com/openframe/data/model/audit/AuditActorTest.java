@@ -1,8 +1,11 @@
 package com.openframe.data.model.audit;
 
+import com.openframe.data.document.access.AccessAssignment;
+import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.audit.AuditActorType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -35,6 +38,53 @@ class AuditActorTest {
     }
 
     @Test
+    void fromApiKey_keyWithItsOwnRole_isTheKeyWithThatRole() {
+        // setup
+        AccessAssignment access = AccessAssignment.builder().roleId("TECHNICIAN").build();
+        ApiKey key = ApiKey.builder().keyId("key-1").name("CI key").tenantId("tenant-1").userId("user-7")
+                .access(access).build();
+
+        // execution
+        AuditActor actor = AuditActor.fromApiKey(key);
+
+        // verifications
+        assertThat(actor).isEqualTo(new AuditActor(AuditActorType.API_KEY, "key-1", "CI key", null,
+                List.of("TECHNICIAN"), "tenant-1", "user-7", null));
+    }
+
+    @Test
+    void fromApiKey_keyWithItsOwnersAccess_hasNoRoleOfItsOwn() {
+        // setup
+        ApiKey key = ApiKey.builder().keyId("key-1").build();
+
+        // execution
+        AuditActor actor = AuditActor.fromApiKey(key);
+
+        // verifications
+        assertThat(actor.roles()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AuditActorType.class, names = {"DEVICE", "END_USER"})
+    void isOnDevice_deviceOrItsUser_isTrue(AuditActorType type) {
+        // execution
+        boolean onDevice = TECHNICIAN.withType(type).isOnDevice();
+
+        // verifications
+        assertThat(onDevice).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = AuditActorType.class, names = {"DEVICE", "END_USER"}, mode = EnumSource.Mode.EXCLUDE)
+    void isOnDevice_anyOtherActor_isFalse(AuditActorType type) {
+        // execution
+        boolean onDevice = TECHNICIAN.withType(type).isOnDevice();
+
+        // verifications
+        assertThat(onDevice).isFalse();
+    }
+
+    @Test
     void identity_actorWithAnId_isItsTypeAndId() {
         assertThat(AuditActor.staff("staff-1").identity()).isEqualTo("STAFF:staff-1");
     }
@@ -46,8 +96,7 @@ class AuditActorTest {
 
     @Test
     void identity_apiKeyWithAnOwner_namesTheKeyAndItsOwner() {
-        assertThat(AuditActor.fromApiKey("key-1", "CI key", List.of("ADMIN"), null, "user-7").identity())
-                .isEqualTo("API_KEY:key-1:user-7");
+        assertThat(AuditActor.unknownApiKey("key-1", "user-7").identity()).isEqualTo("API_KEY:key-1:user-7");
     }
 
     @Test

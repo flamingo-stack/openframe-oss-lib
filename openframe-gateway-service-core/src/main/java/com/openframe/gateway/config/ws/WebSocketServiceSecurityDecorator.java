@@ -1,13 +1,18 @@
 package com.openframe.gateway.config.ws;
 
 import tools.jackson.databind.ObjectMapper;
+import com.openframe.data.document.tool.IntegratedToolId;
+import com.openframe.gateway.audit.GatewayAudit;
+import com.openframe.gateway.audit.GatewayAudit.TunnelAudit;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.metrics.WebSocketKind;
 import com.openframe.gateway.tenant.TenantRoutingHeaders;
+import io.netty.handler.codec.http.websocketx.WebSocketCloseStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.reactive.socket.CloseStatus;
 import org.springframework.web.reactive.socket.WebSocketHandler;
 import org.springframework.web.reactive.socket.WebSocketSession;
 import org.springframework.web.reactive.socket.server.WebSocketService;
@@ -20,10 +25,10 @@ import reactor.util.context.ContextView;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
+import static com.openframe.gateway.config.ws.ToolWebSocketProxyUrlFilter.TOOL_ATTR;
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.*;
 
 /** Applies route-specific access checks and monitors authenticated WebSocket sessions until they close. */
@@ -37,6 +42,16 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
 
     private static final String RELAY_ENDPOINT = "/meshrelay.ashx";
 
+    private static final Map<CloseStatus, CloseReason> REASONS_BY_STATUS = Map.of(
+            CloseStatus.PROTOCOL_ERROR, CloseReason.REMOTE_SIDE,
+            CloseStatus.GOING_AWAY, CloseReason.PAGE_CLOSED,
+            CloseStatus.NORMAL.withReason("Normal closure"), CloseReason.PAGE_CLOSED,
+            nettyStatus(WebSocketCloseStatus.EMPTY), CloseReason.TECHNICIAN_LOST,
+            CloseStatus.NO_CLOSE_FRAME, CloseReason.TECHNICIAN_LOST,
+            nettyStatus(WebSocketCloseStatus.ABNORMAL_CLOSURE), CloseReason.MESHCENTRAL_LOST,
+            nettyStatus(WebSocketCloseStatus.PROTOCOL_ERROR), CloseReason.MESHCENTRAL_LOST,
+            nettyStatus(WebSocketCloseStatus.NORMAL_CLOSURE), CloseReason.MESHCENTRAL_LOST);
+
     private final WebSocketService defaultWebSocketService;
     private final RequestJwtClaimsReader requestJwtReader;
     private final GatewayTrafficMetrics gatewayTrafficMetrics;
@@ -46,9 +61,11 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
     private final RelayAccessWatcher relayAccessWatcher;
     private final RemoteSessionCapProperties remoteSessionCapProperties;
     private final NatsSubjectFilter natsSubjectFilter;
+    private final GatewayAudit gatewayAudit;
 
-    private final ConcurrentMap<String, SessionInfo> sessionRegistry = new ConcurrentHashMap<>();
-    private record SessionInfo(Instant createdAt, String path, String sub) {}
+    private static CloseStatus nettyStatus(WebSocketCloseStatus status) {
+        return new CloseStatus(status.code(), status.reasonText());
+    }
 
     @Override
     public Mono<Void> handleRequest(ServerWebExchange exchange, WebSocketHandler defaultWebSocketHandler) {
@@ -64,19 +81,24 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
 
     private Mono<Void> handleSecuredSession(ServerWebExchange exchange, WebSocketSession session, String path,
                                             WebSocketHandler defaultWebSocketHandler, ContextView context) {
-        String sessionId = session.getId();
         String sub = requestJwtReader.getSubject(exchange).orElse("-");
         boolean debugPath = loggingProperties.isDebugPath(path);
-
-        sessionRegistry.put(sessionId, new SessionInfo(Instant.now(), path, sub));
-        SecuredWebSocket socket = new SecuredWebSocket(exchange, session, path, sub, debugPath);
+        TunnelAudit tunnelAudit = isToolOpenedFromBrowser(path) && isRelayPath(path)
+                ? gatewayAudit.newTunnelAudit(exchange.getRequest()) : null;
+        SecuredWebSocket socket = new SecuredWebSocket(exchange, session, path, sub, debugPath, tunnelAudit);
 
         try {
             registerSessionLifecycle(socket, context);
-            return defaultWebSocketHandler.handle(decorateSession(socket, context));
+            Mono<Void> handled = defaultWebSocketHandler.handle(decorateSession(socket, context));
+            return auditSessionStart(socket).then(handled);
         } catch (Exception e) {
             return closeAfterSetupFailure(socket, e);
         }
+    }
+
+    private static boolean isToolOpenedFromBrowser(String path) {
+        return path.startsWith(TOOLS_API_WS_ENDPOINT_PREFIX + "/")
+                && !path.startsWith(TOOLS_AGENT_WS_ENDPOINT_PREFIX + "/");
     }
 
     private void registerSessionLifecycle(SecuredWebSocket socket, ContextView context) {
@@ -86,7 +108,7 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         Disposable expiry = kind == WebSocketKind.RELAY
                 ? guardRelay(socket, expiresAt, context)
                 : scheduleExpiryClose(socket, expiresAt);
-        processSessionClosedEvent(socket.getSession(), socket.getPath(), socket.getSub(), kind, expiry);
+        processSessionClosedEvent(socket, kind, expiry, context);
     }
 
     private WebSocketSession decorateSession(SecuredWebSocket socket, ContextView context) {
@@ -96,7 +118,8 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         boolean filtersMeshCommands = meshControlProperties.isEnabled() && meshControlProperties.isControlPath(path);
         if (filtersMeshCommands) {
             delegate = new MeshControlFilteringWebSocketSessionDecorator(
-                    delegate, path, tenantId(exchange), meshControlProperties, objectMapper);
+                    delegate, path, tenantId(exchange), meshControlProperties, objectMapper, exchange.getRequest(),
+                    gatewayAudit, context);
         }
         if (natsSubjectFilter.isEnabledFor(exchange)) {
             delegate = natsSubjectFilter.decorate(exchange, delegate, path, tenantId(exchange), context);
@@ -104,10 +127,25 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         return withFrameLogging(delegate, path, exchange);
     }
 
+    private Mono<Void> auditSessionStart(SecuredWebSocket socket) {
+        if (socket.getTunnelAudit() != null) {
+            return socket.getTunnelAudit().recordStart();
+        }
+        String path = socket.getPath();
+        ServerWebExchange exchange = socket.getExchange();
+        return isToolOpenedFromBrowser(path) && !isOpenedAutomatically(path)
+                ? gatewayAudit.recordToolSessionStart(exchange.getRequiredAttribute(TOOL_ATTR), exchange.getRequest())
+                : Mono.empty();
+    }
+
+    private boolean isOpenedAutomatically(String path) {
+        boolean liveQueryResults = IntegratedToolId.FLEET_SERVER_ID.getValue().equals(toolFromPath(path));
+        return liveQueryResults || meshControlProperties.isControlPath(path);
+    }
+
     private Mono<Void> closeAfterSetupFailure(SecuredWebSocket socket, Exception failure) {
         log.warn(LOG_PREFIX + "WebSocket session setup failed, closing",
                 socket.getSessionId(), socket.getPath(), socket.getSub(), failure);
-        sessionRegistry.remove(socket.getSessionId());
         return socket.getSession().close();
     }
 
@@ -180,60 +218,70 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
         String sub = socket.getSub();
         boolean debugPath = socket.isDebugPath();
         if (debugPath) {
-            log.debug(LOG_PREFIX + "scheduling session remove job ({}) in {}s",
+            log.debug(LOG_PREFIX + "scheduling the session-removal job ({}) in {}s",
                     sessionId, path, sub, reason.getLabel(), delaySeconds);
         }
         return Mono.delay(Duration.ofSeconds(delaySeconds))
-                .flatMap(__ -> {
+                .flatMap(_ -> {
                     if (debugPath) {
-                        log.debug(LOG_PREFIX + "executing session remove job ({})", sessionId, path, sub, reason.getLabel());
+                        log.debug(LOG_PREFIX + "executing the session-removal job ({})",
+                                sessionId, path, sub, reason.getLabel());
                     }
-                    return session.close()
-                            .doOnSuccess(___ -> {
+                    return session.close(CloseStatus.NORMAL.withReason(reason.getLabel()))
+                            .doOnSuccess(_ -> {
                                 if (debugPath) {
-                                    log.debug(LOG_PREFIX + "closed by session remove job", sessionId, path, sub);
+                                    log.debug(LOG_PREFIX + "closed by the session-removal job", sessionId, path, sub);
                                 }
-                            })
-                            .doOnError(ex -> log.error(LOG_PREFIX + "session remove job close failed", sessionId, path, sub, ex));
+                            });
                 })
                 .subscribe(
                         null,
-                        ex -> log.error(LOG_PREFIX + "session remove job failed", sessionId, path, sub, ex),
-                        () -> { }
+                        ex -> log.error(LOG_PREFIX + "the session-removal job could not close the session",
+                                sessionId, path, sub, ex)
                 );
     }
 
-    private void processSessionClosedEvent(WebSocketSession session, String path, String sub, WebSocketKind kind,
-                                           Disposable disposable) {
-        String sessionId = session.getId();
-        session.closeStatus()
+    private void processSessionClosedEvent(SecuredWebSocket socket, WebSocketKind kind, Disposable expiry,
+                                           ContextView context) {
+        socket.getSession().closeStatus()
+                .defaultIfEmpty(CloseStatus.NO_CLOSE_FRAME)
+                .doOnTerminate(expiry::dispose)
+                .flatMap(status -> finishSession(socket, kind, status))
+                .contextWrite(context)
                 .subscribe(
-                        status -> {
-                            SessionInfo info = sessionRegistry.remove(sessionId);
-                            long lifetimeSec = info != null
-                                    ? Duration.between(info.createdAt(), Instant.now()).getSeconds()
-                                    : -1;
-                            String logSub = info != null ? info.sub() : sub;
-                            gatewayTrafficMetrics.webSocketClosed(sessionId, path, logSub);
-                            String tool = toolFromPath(path);
-                            gatewayTrafficMetrics.recordSessionClosed(tool, kind, status.getCode(), lifetimeSec);
-                            if (loggingProperties.isDebugPath(path)) {
-                                log.debug(LOG_PREFIX + "session closed code={} reason={} lifetime={}",
-                                        sessionId, path, logSub, status.getCode(), status.getReason(), formatLifetime(lifetimeSec));
-                            } else {
-                                log.debug(LOG_PREFIX + "session closed code={} reason={}",
-                                        sessionId, path, logSub, status.getCode(), status.getReason());
-                            }
-                            if (loggingProperties.isDebugPath(path)) {
-                                log.debug(LOG_PREFIX + "disposed session remove job (client closed first)", sessionId, path, logSub);
-                            }
-                            disposable.dispose();
-                        },
-                        ex -> {
-                            log.warn(LOG_PREFIX + "closeStatus observation error", sessionId, path, sub, ex);
-                            disposable.dispose();
-                        }
+                        null,
+                        ex -> log.warn(LOG_PREFIX + "could not read how the session was closed",
+                                socket.getSessionId(), socket.getPath(), socket.getSub(), ex)
                 );
+    }
+
+    private Mono<Void> finishSession(SecuredWebSocket socket, WebSocketKind kind, CloseStatus status) {
+        String path = socket.getPath();
+        long lifetimeSec = Duration.between(socket.getCreatedAt(), Instant.now()).getSeconds();
+        gatewayTrafficMetrics.webSocketClosed(socket.getSessionId(), path, socket.getSub());
+        gatewayTrafficMetrics.recordSessionClosed(toolFromPath(path), kind, status.getCode(), lifetimeSec);
+        logSessionClosed(socket, status, lifetimeSec);
+        TunnelAudit tunnelAudit = socket.getTunnelAudit();
+        return tunnelAudit == null ? Mono.empty() : tunnelAudit.recordEnd(lifetimeSec, endReasonOf(status));
+    }
+
+    private static void logSessionClosed(SecuredWebSocket socket, CloseStatus status, long lifetimeSec) {
+        String sessionId = socket.getSessionId();
+        String path = socket.getPath();
+        String sub = socket.getSub();
+        log.debug(LOG_PREFIX + "session closed, code={}, reason={}, lifetime={}",
+                sessionId, path, sub, status.getCode(), status.getReason(), formatLifetime(lifetimeSec));
+        if (socket.isDebugPath()) {
+            log.debug(LOG_PREFIX + "cancelled the session-removal job", sessionId, path, sub);
+        }
+    }
+
+    private static String endReasonOf(CloseStatus status) {
+        CloseReason knownReason = REASONS_BY_STATUS.get(status);
+        if (knownReason != null) {
+            return knownReason.getLabel();
+        }
+        return StringUtils.defaultIfBlank(status.getReason(), "WebSocket close code " + status.getCode());
     }
 
     /** Low-cardinality tool label for metrics: meshcentral-server / nats / nats-api / other. */
@@ -258,9 +306,6 @@ public class WebSocketServiceSecurityDecorator implements WebSocketService {
     }
 
     private static String formatLifetime(long totalSeconds) {
-        if (totalSeconds < 0) {
-            return "-";
-        }
         if (totalSeconds < 60) {
             return totalSeconds + " sec";
         }

@@ -1,4 +1,4 @@
-package com.openframe.audit;
+package com.openframe.data.service;
 
 import com.openframe.data.document.audit.AuditChange;
 import org.bson.Document;
@@ -16,6 +16,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -63,6 +64,16 @@ class AuditDocumentConverterTest {
     }
 
     @Test
+    void jsonTextOf_changeOfANestedObject_writesItsFilledFieldsWithoutAClassName() {
+        AuditChange change = new AuditChange(
+                new Reminder(null, Map.of(DayOfWeek.MONDAY, 30)), new Reminder("daily", Map.of()));
+
+        assertThat(documentConverter().jsonTextOf(Map.of("reminder", change))).isEqualTo(
+                "{\"reminder\": {\"before\": {\"minutes\": {\"MONDAY\": 30}}, "
+                        + "\"after\": {\"label\": \"daily\", \"minutes\": {}}}}");
+    }
+
+    @Test
     void jsonTextOf_changeOfADate_writesBothSidesAsIsoText() {
         AuditChange change = new AuditChange(Date.from(Instant.parse("2026-01-02T03:04:05.678Z")),
                 Date.from(Instant.parse("2026-02-03T04:05:06Z")));
@@ -106,6 +117,9 @@ class AuditDocumentConverterTest {
     }
 
     record Person(String name) {
+    }
+
+    record Reminder(String label, Map<DayOfWeek, Integer> minutes) {
     }
 
     record Money(int amount, String currency) {

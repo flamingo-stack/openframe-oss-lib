@@ -29,6 +29,7 @@ import java.net.URI;
 public abstract class ToolWebSocketProxyUrlFilter implements GatewayFilter, Ordered {
 
     public static final String ORIGINAL_AUTHORIZATION_ATTR = "originalAuthorization";
+    public static final String TOOL_ATTR = "tool";
 
     private final ReactiveIntegratedToolRepository toolRepository;
     private final ToolUpstreamResolverRegistry upstreamRegistry;
@@ -63,6 +64,7 @@ public abstract class ToolWebSocketProxyUrlFilter implements GatewayFilter, Orde
 
                     exchange.getAttributes()
                             .put(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR, proxyUri);
+                    exchange.getAttributes().put(TOOL_ATTR, tool);
 
                     String originalAuthorization = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
                     if (originalAuthorization != null) {

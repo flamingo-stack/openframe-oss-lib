@@ -35,7 +35,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionException;
 import java.util.stream.Stream;
 
-import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
+import static com.openframe.data.model.audit.AuditConstants.UNEXPECTED_FAILURE_REASON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;

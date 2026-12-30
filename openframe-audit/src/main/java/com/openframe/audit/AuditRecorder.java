@@ -4,7 +4,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.openframe.core.util.Sha256;
-import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.model.audit.AuditActor;
@@ -32,7 +31,6 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -142,10 +140,10 @@ public class AuditRecorder {
         if (!StringUtils.hasText(keyId)) {
             return AuditActor.system();
         }
-        Optional<ApiKey> key = AuditEventWriter.tryFind("API key", () -> apiKeyRepository.findById(keyId));
-        return AuditActor.fromApiKey(keyId, key.map(ApiKey::getName).orElse(null),
-                key.map(ApiKey::getRoles).orElse(null), key.map(ApiKey::getTenantId).orElse(null),
-                header(request, X_USER_ID));
+        String ownerId = header(request, X_USER_ID);
+        return AuditEventWriter.tryFind("API key", () -> apiKeyRepository.findById(keyId))
+                .map(AuditActor::fromApiKey)
+                .orElseGet(() -> AuditActor.unknownApiKey(keyId, ownerId));
     }
 
     private static Jwt currentJwt() {
@@ -435,17 +433,6 @@ public class AuditRecorder {
             }
         }
         return stored;
-    }
-
-    /**
-     * Like {@link #recordUnresolvedFailure(AuditEntry, String)}, with the outcome and reason filled from the exception.
-     */
-    public void recordUnresolvedFailure(AuditEntry.AuditEntryBuilder entry, Throwable failure, String key) {
-        try {
-            recordUnresolvedFailure(failed(entry, failure), key);
-        } catch (RuntimeException e) {
-            log.error("Audit event of a failure not recorded", e);
-        }
     }
 
     /**
