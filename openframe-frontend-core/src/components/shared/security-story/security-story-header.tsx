@@ -158,7 +158,8 @@ export function SecurityStoryHeader({
           {/* What it is about. Each tag leads to the list of its stories. */}
           <StoryTags tags={story.tags} listHref={listHref} />
         </div>
-        <SecurityStoryCover variant="story" story={story} className="content-lg:shrink-0" />
+        {/* Under the text it stands in the middle of the column, which is wider than the picture. */}
+        <SecurityStoryCover variant="story" story={story} className="mx-auto content-lg:mx-0 content-lg:shrink-0" />
       </div>
     </header>
   );
