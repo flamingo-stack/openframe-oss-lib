@@ -112,8 +112,23 @@ describe('a playbook run over several messages', () => {
     expect(filedWith(steps('explained', 'todo'), call('early'))).toEqual([['early', 1]]);
   });
 
-  it('files nothing under a step to come while the run waits for the reader, or once it was stopped', () => {
-    expect(callsIn(thread([steps('waiting', 'todo'), call('c')])[0])).toEqual([['c', undefined]]);
+  it('files a call made after a step said it waits for the reader under that step', () => {
+    const [message] = thread([steps('doing', 'todo'), call('a'), steps('waiting', 'todo'), call('late')]);
+    expect(callsIn(message)).toEqual([
+      ['a', 0],
+      ['late', 0],
+    ]);
+    expect(callsIn(thread([steps('waiting', 'doing'), call('b')])[0])).toEqual([['b', 1]]);
+  });
+
+  it("leaves a call for the reader's next question out of a run that still waits", () => {
+    const asked = [...thread([steps('waiting', 'todo')]), question('u2', 'What time is it?')];
+    const messages = answer(asked, call('clock'));
+    expect(callsIn(messages[0])).toEqual([]);
+    expect(callsIn(messages[2])).toEqual([['clock', undefined]]);
+  });
+
+  it('files nothing under a step to come once the run was stopped', () => {
     expect(callsIn(thread([steps('stopped', 'todo'), call('c')])[0])).toEqual([['c', undefined]]);
   });
 
