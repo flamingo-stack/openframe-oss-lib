@@ -29,6 +29,8 @@ export interface MessageBodyView extends MessageSettings {
   recordCards: ReadonlyMap<number, MessageRecordCard[]>;
   citationNumbers: MessageCitations['numbers'];
   markdown: ComponentProps<typeof SimpleMarkdownRenderer>['componentOverrides'];
+  /** Links every other mention of a name the answer links. */
+  linkRepeatedNames: ComponentProps<typeof SimpleMarkdownRenderer>['additionalRemarkPlugins'];
   files: ChatFilePart[];
   /** The last part with words to show, or -1. */
   lastTextIndex: number;
