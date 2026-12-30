@@ -7,7 +7,7 @@
  */
 
 import { type AppLink, appLinkUrl, parseAppLink } from './app-link';
-import { APP_LINK_ENVIRONMENTS, type AppLinkEnvironment } from './environments';
+import { APP_LINK_ENVIRONMENTS, type AppLinkEnvironment, appLinkEnvironmentOfApp } from './environments';
 
 export const APP_LINK_COOKIES = {
   /** The desktop Console was used from this browser. */
@@ -42,7 +42,8 @@ export interface AppLinkMemory {
 /** Whether a host is a customer's workspace of this environment: under its domain, and not the hub's own address. */
 export function isWorkspaceHost(host: string, environment: AppLinkEnvironment): boolean {
   const { host: hub, sharedHost } = APP_LINK_ENVIRONMENTS[environment];
-  return host !== hub && /^[a-z0-9.-]{1,253}$/.test(host) && host.endsWith(`.${sharedHost}`) && !host.startsWith('.');
+  if (host === hub || host === sharedHost || host.startsWith('.')) return false;
+  return /^[a-z0-9.-]{1,253}$/.test(host) && appLinkEnvironmentOfApp(host) === environment;
 }
 
 /** What this browser remembers. `cookie` answers one cookie's decoded value. */

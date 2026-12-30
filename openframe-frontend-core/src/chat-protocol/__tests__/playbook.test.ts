@@ -170,6 +170,9 @@ describe('the run parts', () => {
     expect(openUrlOf('openframe-console://ai/playbook?name=%2Fx')).toBe(
       'https://hub.openframe.ai/open/ai/playbook?name=%2Fx',
     );
+    // An open link stays on the environment it was written for, with everything it carries.
+    const onStage = 'https://hub.openframe.miami/open/ticket/view?id=7&later=1';
+    expect(openUrlOf(onStage)).toBe(onStage);
     expect(openUrlOf('/runs/1')).toBe('/runs/1');
     expect(openUrlOf('javascript:alert(1)')).toBeUndefined();
     expect(openUrlOf(' JavaScript:alert(1)')).toBeUndefined();

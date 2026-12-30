@@ -287,16 +287,16 @@ function stepOf(raw: unknown): ChatPlaybookStep | null {
 
 /** A run's "open it" link, kept only when it opens OpenFrame, goes to the web or to a path on this site. The part is
  *  model output, and the link becomes an anchor's href, so a `javascript:` or `data:` value is dropped here. A card
- *  stored with the desktop app's own address opens anywhere, as its https link. */
+ *  stored with the desktop app's own address opens anywhere, as its https link; a web address stays as written. */
 function openUrlOf(raw: unknown): string | undefined {
   const text = textOf(raw)?.trim();
   if (!text || UNSAFE_URL_CHARS.test(text)) return undefined;
   if (text.startsWith('/')) return isSameOriginPath(text) ? text : undefined;
-  const link = parseAppLink(text);
-  if (link) return appLinkUrl(link);
   try {
     const url = new URL(text);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname ? text : undefined;
+    if (url.protocol === 'https:' || url.protocol === 'http:') return url.hostname ? text : undefined;
+    const link = parseAppLink(text);
+    return link ? appLinkUrl(link) : undefined;
   } catch {
     return undefined;
   }
