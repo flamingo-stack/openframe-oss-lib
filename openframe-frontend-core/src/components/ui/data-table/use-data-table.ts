@@ -157,7 +157,7 @@ export function useDataTable<T>({
   // mutates it in place, so its identity is the same object whether a page of
   // rows just arrived or nothing happened at all. Every consumer reads rows and
   // state back out of that instance through context (`DataTable.Body`,
-  // `.Header`, `.RowCount`, `.CursorFooter`) — which worked only because the
+  // `.Header`, `.RowCount`, `.PageRange`) — which worked only because the
   // caller re-rendered and rebuilt their elements.
   //
   // Under the React Compiler it stops working, because the compiler caches on

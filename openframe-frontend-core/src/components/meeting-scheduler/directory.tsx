@@ -3,8 +3,8 @@
 /**
  * `<MeetingSchedulerDirectory />` — the embeddable scheduling DIRECTORY
  * block: clickable row cards (host avatars, title/description, For-<audience>
- * chip, next available time, boxed chevron) + the house
- * `PersistentPaginationWrapper`, fed by a host proxy's `GET
+ * chip, next available time, boxed chevron) + the shared pager
+ * (`UnifiedPagination`), fed by a host proxy's `GET
  * {apiBaseUrl}/api/meetings` (see `docs/EMBEDDING_HUBSPOT_MEETINGS.md`).
  * Rows navigate to `{bookingBasePath}/{slug}` — pair with
  * `<HubSpotMeetingScheduler>` on that page for the full white-label flow.
@@ -30,10 +30,9 @@ import { formatDurationCompact, formatDateWithTimezone, VIEWER_TIMEZONE } from '
 import { pageCount } from '../../utils/search-params';
 import { EmptyState } from '../empty-state';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
-import { PaginationSkeleton } from '../pagination';
-import { PersistentPaginationWrapper } from '../persistent-pagination';
 import { AvatarStack, StatusBadge } from '../ui';
 import { LoadingItems, loadingItemProps, useLoadingScope } from '../ui/loading-scope';
+import { UnifiedPagination } from '../unified-pagination';
 
 export interface MeetingSchedulerDirectoryProps {
   /** Endpoints prefix, default '' (same-origin `/api/meetings`). */
@@ -66,7 +65,7 @@ function useNextAvailableLabel(ms: number | null): string | null {
   }, [hydrated, ms]);
 }
 
-/** Measured pagination-slot height (PersistentPaginationWrapper = 72px). */
+/** The pager's row: its control and the pager's own space above it (72px). */
 const PAGINATION_SLOT_H = 'h-[4.5rem]';
 /** Rows per page by default: also the skeleton's row count. */
 export const MEETING_DIRECTORY_PAGE_SIZE = 6;
@@ -186,7 +185,7 @@ function MeetingSchedulerDirectorySkeleton({
         <LoadingItems count={pageSize}>{() => <MeetingSchedulerDirectoryRowSkeleton data-loading-item />}</LoadingItems>
       </div>
       <div className={cn(PAGINATION_SLOT_CLASS, PAGINATION_SLOT_H)}>
-        <PaginationSkeleton />
+        <UnifiedPagination loading reserveSpace currentPage={1} totalPages={0} />
       </div>
     </div>
   );
@@ -282,19 +281,15 @@ export function MeetingSchedulerDirectory({
           <DirectoryRow key={link.id} link={link} audienceLabel={audienceLabel} bookingBasePath={bookingBasePath} />
         ))}
       </div>
-      {/* House pagination block — dims in place during refetches; the slot
-          holds its measured height even at ≤1 page (where the inner
-          UnifiedPagination returns null). */}
+      {/* The shared pager keeps its room on one page, and draws its own skeleton while the links are read again. */}
       <div className={cn(PAGINATION_SLOT_CLASS, PAGINATION_SLOT_H)}>
-        {totalPages > 1 && (
-          <PersistentPaginationWrapper
-            isLoading={isLoading}
-            currentPage={page}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            variant="blog"
-          />
-        )}
+        <UnifiedPagination
+          reserveSpace
+          loading={isLoading}
+          currentPage={page}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

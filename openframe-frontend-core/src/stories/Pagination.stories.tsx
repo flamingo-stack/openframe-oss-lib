@@ -1,14 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { useState } from 'react';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from '../components/pagination';
+import { Pagination } from '../components/pagination';
 
 const meta = {
   title: 'UI/Pagination',
@@ -141,44 +133,6 @@ export const InteractiveManyPages: Story = {
       </div>
     );
   },
-};
-
-/**
- * Composable pagination using individual components.
- */
-export const Composable: Story = {
-  args: {
-    currentPage: 3,
-    totalPages: 10,
-    onPageChange: () => {},
-  },
-  render: () => (
-    <nav role="navigation" aria-label="pagination" className="mx-auto flex w-full justify-center">
-      <PaginationContent className="gap-1">
-        <PaginationItem>
-          <PaginationPrevious />
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink>1</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink>2</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink className="bg-ods-accent text-ods-text-on-accent">3</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationEllipsis />
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink>10</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationNext />
-        </PaginationItem>
-      </PaginationContent>
-    </nav>
-  ),
 };
 
 /**

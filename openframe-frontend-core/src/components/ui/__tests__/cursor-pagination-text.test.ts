@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoRefreshIntervalMs } from '../auto-refresh-control';
-import { cursorPaginationText } from '../cursor-pagination';
+import { cursorPaginationText } from '../cursor-pagination-text';
 
 describe('cursorPaginationText', () => {
   it('shows the range with the total, the range alone without one, and the count without a position', () => {

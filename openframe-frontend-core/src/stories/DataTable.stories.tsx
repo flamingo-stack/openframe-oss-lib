@@ -1025,54 +1025,6 @@ export const InfiniteScrollStalledPage: Story = {
 };
 
 /**
- * **Cursor pagination** — use `<DataTable.CursorFooter>` for a prev/next
- * footer with "Showing X of Y" summary. Pair with Relay's `usePaginationFragment`
- * (`loadNext` / `loadPrevious`) or any cursor-based REST endpoint.
- */
-export const CursorPagination: Story = {
-  render: () => {
-    const PAGE_SIZE = 8;
-    const [page, setPage] = useState(1);
-    const maxPage = Math.ceil(DEVICES_50.length / PAGE_SIZE);
-    const rows = useMemo(() => DEVICES_50.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [page]);
-
-    const columns = useMemo<ColumnDef<Device>[]>(
-      () => [
-        { accessorKey: 'hostname', header: 'Hostname', meta: { width: 'w-[200px]' } },
-        { accessorKey: 'ipAddress', header: 'IP', meta: { width: 'w-[140px]' } },
-        {
-          accessorKey: 'status',
-          header: 'Status',
-          cell: ({ row }) => <StatusTag status={row.original.status} />,
-          meta: { width: 'w-[140px]' },
-        },
-        { accessorKey: 'os', header: 'OS', meta: { width: 'flex-1 min-w-0' } },
-      ],
-      [],
-    );
-
-    const table = useDataTable<Device>({ data: rows, columns });
-
-    return (
-      <DataTable table={table}>
-        <DataTable.Header />
-        <DataTable.Body minRows={PAGE_SIZE} />
-        <DataTable.CursorFooter
-          hasNextPage={page < maxPage}
-          hasPreviousPage={page > 1}
-          isFirstPage={page === 1}
-          totalCount={DEVICES_50.length}
-          itemName="device"
-          onNext={() => setPage(p => Math.min(p + 1, maxPage))}
-          onPrevious={() => setPage(p => Math.max(p - 1, 1))}
-          onReset={() => setPage(1)}
-        />
-      </DataTable>
-    );
-  },
-};
-
-/**
  * **Compact mode** — pass `compact` on `<DataTable.Body>` for a denser row
  * height (`py-2` instead of the standard 72–88px clamp). Good for dense data
  * lists like device selection or audit logs.
