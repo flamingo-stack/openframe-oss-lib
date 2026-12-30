@@ -62,8 +62,12 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Refr
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import java.util.Locale;
 import java.util.Set;
@@ -144,11 +148,25 @@ public class AuthorizationServerConfig {
                 .csrf(csrf -> csrf.ignoringRequestMatchers(endpoints))
                 .cors(AbstractHttpConfigurer::disable)
                 .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(signInRedirect, browserPage))
-                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
+                .oauth2ResourceServer(o -> o
+                        .bearerTokenResolver(userInfoBearerTokenResolver(settings))
+                        .jwt(Customizer.withDefaults()));
         for (AuthorizationServerChainCustomizer customizer : chainCustomizers.orderedStream().toList()) {
             customizer.customize(http);
         }
         return http.build();
+    }
+
+    /**
+     * An access token is read as a Bearer on the userinfo endpoint only. On the authorize endpoint it would pass for a
+     * sign-in and get a code, and with it a refresh token. Without this, only Spring's filter order refuses it: the
+     * caller of an authorize request is read before the Bearer filter runs, but the caller of a pushed one
+     * (request_uri) after it.
+     */
+    private static BearerTokenResolver userInfoBearerTokenResolver(AuthorizationServerSettings settings) {
+        RequestMatcher userInfo = PathPatternRequestMatcher.pathPattern("/**" + settings.getOidcUserInfoEndpoint());
+        BearerTokenResolver bearerToken = new DefaultBearerTokenResolver();
+        return request -> userInfo.matches(request) ? bearerToken.resolve(request) : null;
     }
 
     /**
