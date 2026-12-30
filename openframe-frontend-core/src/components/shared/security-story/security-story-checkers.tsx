@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment } from 'react';
 import Link from '../../../embed-shims/next-link';
 import type { SecurityStory, SecurityStoryEditor } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
@@ -51,27 +51,6 @@ const checkedByLabel = (checkers: readonly SecurityStoryEditor[]) =>
   checkers.length > 1 ? 'Checked by OpenSec editors' : 'Checked by an OpenSec editor';
 
 /**
- * Whether the link or button around an element holds the keyboard's focus. The mark sits inside a card that is one
- * link: it cannot be a stop of its own there, so a keyboard reader sees its tooltip while the card is focused.
- */
-function useAroundFocused(element: HTMLElement | null): [boolean, (focused: boolean) => void] {
-  const [focused, setFocused] = useState(false);
-  useEffect(() => {
-    const around = element?.closest<HTMLElement>('a[href], button');
-    if (!around) return undefined;
-    const onFocus = () => setFocused(around.matches(':focus-visible'));
-    const onBlur = () => setFocused(false);
-    around.addEventListener('focus', onFocus);
-    around.addEventListener('blur', onBlur);
-    return () => {
-      around.removeEventListener('focus', onFocus);
-      around.removeEventListener('blur', onBlur);
-    };
-  }, [element]);
-  return [focused, setFocused];
-}
-
-/**
  * A card's mark, at the end of the story's foot: the check, then the people's faces, and ONE tooltip over both that says
  * what they mean and names everyone ("Checked by an OpenSec editor: Ada"), which is also the mark's accessible name.
  * Nothing when the host names nobody; while loading, the stack's own skeleton.
@@ -89,8 +68,6 @@ export function SecurityStoryCheckers({
   className?: string;
 }) {
   const loading = useLoadingScope() || !!loadingProp;
-  const [mark, setMark] = useState<HTMLElement | null>(null);
-  const [aroundFocused, setAroundFocused] = useAroundFocused(mark);
   if (!loading && !checkers?.length) return null;
   const people = (checkers ?? []).map(({ name, avatarUrl }) => ({ name, avatarUrl }));
   const label = checkedByLabel(checkers ?? []);
@@ -101,13 +78,12 @@ export function SecurityStoryCheckers({
         side="top"
         mouseOnly
         disabled={loading}
-        open={aroundFocused || undefined}
-        onOpenChange={open => !open && setAroundFocused(false)}
+        // The card is one link, so the mark is no stop of its own there: it shows while the card is focused.
+        withFocusAround
         content={`${label}:\n${people.map(p => p.name).join(', ')}`}
         triggerClassName="flex"
       >
         <span
-          ref={setMark}
           tabIndex={standalone && !loading ? 0 : undefined}
           className={cn('flex items-center gap-[var(--spacing-system-xxs)] rounded-full', NAV_FOCUS_CLASS)}
         >
