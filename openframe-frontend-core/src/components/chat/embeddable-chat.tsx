@@ -672,9 +672,11 @@ function dispatchSlashCommandAction(
     case 'browse':
       input.submit(formatSingularLookupInvocation(cmdId));
       return;
-    case 'search':
-      input.setValue(`/${cmdId} `);
+    case 'search': {
+      const text = `/${cmdId} `;
+      input.setValueAndCursor(text, text.length);
       return;
+    }
     case 'find': {
       const text = writeCommandArgument('find', cmdId, '');
       input.setValueAndCursor(text, text.length - 1);

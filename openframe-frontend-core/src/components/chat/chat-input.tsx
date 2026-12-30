@@ -214,8 +214,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   } = rest as typeof rest & { rows?: number };
 
   const [value, setValue] = useState('');
-  /** The draft the host wrote whole (`ChatInputRef.setValue`): no list opens over it until it is edited. */
-  const [finishedDraft, setFinishedDraft] = useState<string | null>(null);
+  /** Code wrote the draft whole and nobody typed since: there is nothing to choose, so no list opens over it. */
+  const [finished, setFinished] = useState(false);
   // Whether the editor currently holds at least one committed mention chip —
   // it alone needs the tall line box (see the editor's className). Read from the
   // DOM, NOT by testing the draft for a record link: a link the user typed or
@@ -313,7 +313,10 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   // by every imperative mutation (commit, setValue, clear, remove). Typing does
   // NOT go through here — the browser owns the DOM and we only read it back.
   const applyValue = useCallback(
-    (next: string, caret: 'end' | number = 'end') => {
+    (
+      next: string,
+      { caret = 'end', finished: isFinished = false }: { caret?: 'end' | number; finished?: boolean } = {},
+    ) => {
       const el = editorRef.current;
       if (el) {
         rebuildDom(el, next, metaRef.current);
@@ -327,6 +330,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       // refused send may restore it.
       valueRef.current = next;
       setValue(next);
+      setFinished(isFinished);
     },
     [rememberCaret],
   );
@@ -360,7 +364,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       const restore = () => {
         if (valueRef.current.length > 0) return;
         metaRef.current = sentMeta;
-        applyValue(message);
+        applyValue(message, { finished: true });
       };
       const result = onSend(message);
       if (result instanceof Promise) {
@@ -398,13 +402,11 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         applyValue('');
       },
       setValue: (next: string) => {
-        applyValue(next);
-        // A space at the end asks for what comes next (`/disk-cleanup `).
-        setFinishedDraft(/\s$/.test(next) ? null : next);
+        applyValue(next, { finished: true });
         requestAnimationFrame(() => focusEditor());
       },
       setValueAndCursor: (next: string, cursorOffset: number) => {
-        applyValue(next, Math.max(0, Math.min(cursorOffset, next.length)));
+        applyValue(next, { caret: Math.max(0, Math.min(cursorOffset, next.length)) });
         requestAnimationFrame(() => focusEditor());
       },
       submit: (next: string) => fire(next.trim()),
@@ -450,7 +452,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     (cmd: SlashCommandSummary) => {
       metaRef.current = new Map();
       const next = `/${cmd.id} `;
-      applyValue(next, next.length);
+      applyValue(next, { caret: next.length });
       clearSlash();
       requestAnimationFrame(() => focusEditor());
     },
@@ -470,7 +472,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     closeRecordPicker,
   } = useComposerPopups({
     draft: value,
-    finished: value === finishedDraft,
+    finished,
     slashCommands,
     slashPrefix: slash.prefix,
     slashCount: slashRows.length,
@@ -487,6 +489,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     // so the flag has to be re-read here too, not just where chips are built.
     setHasChips(el.querySelector('[data-token]') !== null);
     setValue(serialize(el));
+    setFinished(false);
   }, []);
 
   const handleInput = useCallback(() => {

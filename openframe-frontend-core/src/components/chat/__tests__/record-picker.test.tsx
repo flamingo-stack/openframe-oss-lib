@@ -153,7 +153,7 @@ describe('the record after a command', () => {
     expect(ref.current?.getValue()).toBe('/release-email v2 beta');
   });
 
-  it('stays closed over a command the host wrote whole, until it is edited', async () => {
+  it('stays closed over a command the host wrote whole, until the person types', async () => {
     const { ref, editor } = composer(command({ recordType: 'release', recordSource: 'product-releases' }), 'hello');
     act(() => ref.current?.setValue('/release-email v1.9.0'));
     await act(() => new Promise(resolve => setTimeout(resolve, 50)));
@@ -162,13 +162,14 @@ describe('the record after a command', () => {
     act(() => ref.current?.focus());
     await act(() => new Promise(resolve => setTimeout(resolve, 50)));
     expect(screen.queryByPlaceholderText(/search/i)).toBeNull();
-    typeDraft(editor, '/release-email v1.9');
-    expect(await search()).toHaveValue('v1.9');
+    // Typing opens it, also when it ends in the same words.
+    typeDraft(editor, '/release-email v1.9.0');
+    expect(await search()).toHaveValue('v1.9.0');
   });
 
-  it('asks for the record after a command the host wrote with a space at its end', async () => {
+  it('asks for the record after a command the host wrote for the person to go on with', async () => {
     const { ref } = composer(command({ recordType: 'release', recordSource: 'product-releases' }), 'hello');
-    act(() => ref.current?.setValue('/release-email '));
+    act(() => ref.current?.setValueAndCursor('/release-email ', '/release-email '.length));
     expect(await search()).toHaveValue('');
   });
 
@@ -343,7 +344,7 @@ describe('a long list of records', () => {
       read.push(wanted);
       return Promise.resolve(new Response(JSON.stringify(wanted === '1' ? page(1, true) : page(3, false))));
     });
-    act(() => ref.current?.setValue('/release-email '));
+    act(() => ref.current?.setValueAndCursor('/release-email ', '/release-email '.length));
     await screen.findByRole('option', { name: 'Version 3' });
     fireEvent.scroll(screen.getByRole('listbox', { name: 'Items' }));
     await screen.findByRole('option', { name: 'Version 5' });

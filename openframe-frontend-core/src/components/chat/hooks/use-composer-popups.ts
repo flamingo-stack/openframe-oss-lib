@@ -8,7 +8,7 @@
  * again. Esc closes one until the draft changes or the focus leaves and comes back, never just until the focus returns
  * from the picker it closed: moving between the editor and a picker is no leave.
  *
- * Neither shows over a draft that came whole from the host, as a link's command does: there is nothing left to choose.
+ * What opens one is the person typing or choosing, never code writing a whole draft, as a link's command does.
  */
 
 import { type FocusEvent, useRef, useState } from 'react';
@@ -21,7 +21,7 @@ import { type RecordCommand, useRecordCommand } from './use-record-command';
 
 export interface ComposerPopupsInput {
   draft: string;
-  /** The draft came whole from the host and nobody edited it since. */
+  /** Code wrote the draft whole and nobody typed since. */
   finished: boolean;
   slashCommands: SlashCommandsProp | undefined;
   /** What is typed after the slash, or null when no command is being typed (`useSlashSuggestions`). */
