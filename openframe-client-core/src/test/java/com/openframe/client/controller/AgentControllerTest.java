@@ -118,7 +118,7 @@ class AgentControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationRequest)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.code").value("INITIAL_KEY_INVALID"))
                 .andExpect(jsonPath("$.message").value("Invalid initial key"));
     }
 

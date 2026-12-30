@@ -2,7 +2,6 @@ package com.openframe.client.service;
 
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
-import com.openframe.client.exception.AgentRegistrationSecretValidationErrorException;
 import com.openframe.client.exception.AgentRegistrationSecretValidationException;
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.agentregistration.AgentRegistrationClientFeatureFlagsService;
@@ -230,17 +229,6 @@ class AgentRegistrationServiceTicketTest {
 
         verify(agentAudit).recordRegistrationRefused(DEVICE_REGISTER_FAIL, null, "Invalid initial key", request);
         verifyNoInteractions(registrationTicketService, machineRepository, oauthClientRepository);
-    }
-
-    @Test
-    void checkInitialKey_withoutAnActiveKey_namesTheKey() {
-        when(agentRegistrationSecretValidator.validate("any")).thenThrow(
-                new AgentRegistrationSecretValidationErrorException("No active agent secret found"));
-
-        AgentRegistrationSecretValidationException ex = assertThrows(
-                AgentRegistrationSecretValidationException.class, () -> service.checkInitialKey("any", request));
-
-        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INITIAL_KEY_INVALID);
     }
 
     @Test

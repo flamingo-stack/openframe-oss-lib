@@ -2,7 +2,6 @@ package com.openframe.client.service.agentregistration;
 
 import com.openframe.client.dto.agent.AgentRegistrationRequest;
 import com.openframe.client.dto.agent.AgentRegistrationResponse;
-import com.openframe.client.exception.AgentRegistrationSecretValidationErrorException;
 import com.openframe.client.exception.AgentRegistrationSecretValidationException;
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.client.service.agentregistration.processor.AgentRegistrationProcessor;
@@ -111,14 +110,8 @@ public class AgentRegistrationService {
                 registration -> registerMachine(machineId, request, credential, registration)));
     }
 
-    // Lets an installer learn that the key is refused before it removes a working agent; a ticket stays unused
     public void checkInitialKey(String initialKey, AgentRegistrationRequest request) {
-        try {
-            validateInitialKey(initialKey, null, request);
-        } catch (AgentRegistrationSecretValidationErrorException e) {
-            // No active key: the installer stops only on an INITIAL_KEY_* code
-            throw new AgentRegistrationSecretValidationException(INITIAL_KEY_INVALID, e.getMessage());
-        }
+        validateInitialKey(initialKey, null, request);
     }
 
     private AgentRegistrationResponse enrolWith(RegistrationCredential credential, String machineIdOfRefusal,

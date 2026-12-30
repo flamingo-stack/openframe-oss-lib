@@ -216,6 +216,7 @@ class AgentRegistrationSecretValidatorTest {
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("No active agent secret found");
+        assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INITIAL_KEY_INVALID);
         verify(registrationTicketService).requireUsable(eq(TICKET), anyRefusal());
     }
 

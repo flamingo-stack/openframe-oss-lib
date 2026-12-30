@@ -6,6 +6,7 @@ import com.openframe.client.service.AgentUninstallService;
 import com.openframe.client.service.agentregistration.AgentRegistrationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,12 +31,12 @@ public class AgentController {
     }
 
     @PostMapping("/register/check")
-    public ResponseEntity<Void> checkInitialKey(
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void checkInitialKey(
             @RequestHeader(INITIAL_KEY_HEADER) String initialKey,
             @Valid @RequestBody AgentRegistrationRequest request
     ) {
         agentRegistrationService.checkInitialKey(initialKey, request);
-        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/reinstall")
