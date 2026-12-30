@@ -23,7 +23,9 @@ export function ContactSelectField({ form, name, label, placeholder, options, re
       render={({ field, fieldState }) => (
         <ContactField id={name} label={label} required={required} error={fieldState.error?.message}>
           {control => (
-            <Select onValueChange={field.onChange} value={field.value ?? ''}>
+            // Radix answers an empty value of its own when a value is set before its hidden list has the option: that is
+            // nobody's pick, and it would clear a topic the host or a restored draft filled in.
+            <Select onValueChange={value => value && field.onChange(value)} value={field.value ?? ''}>
               {/* The ref is what a failed submit moves the focus to. */}
               <SelectTrigger {...control} ref={field.ref} invalid={control['aria-invalid']}>
                 <SelectValue placeholder={placeholder} />

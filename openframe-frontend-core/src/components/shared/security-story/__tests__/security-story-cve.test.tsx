@@ -152,7 +152,9 @@ describe("a CVE's figures in words", () => {
     expect(epssPercentText(0.9997)).toBe('over 99%');
     expect(epssRankText({ score: 0.94, percentile: 1, date: null })).toBe('higher than 99% of scored flaws');
     expect(epssRankText({ score: 0.5, percentile: 0.9906, date: null })).toBe('higher than 99% of scored flaws');
-    expect(epssRankText({ score: 0.001, percentile: 0.2, date: null })).toBeNull();
+    // The lower half says its rank too, and the very lowest never reads "higher than 0%".
+    expect(epssRankText({ score: 0.001, percentile: 0.2, date: null })).toBe('higher than 20% of scored flaws');
+    expect(epssRankText({ score: 0.0001, percentile: 0.004, date: null })).toBe('among the lowest 1% of scored flaws');
   });
 
   it("words CISA's assessment and who scored a flaw", () => {
@@ -271,7 +273,13 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getByText('Critical 9.8')).toBeInTheDocument();
     expect(screen.getByText('CISA has listed it as used in attacks since Jul 20, 2025')).toBeInTheDocument();
     expect(screen.getByText('86%')).toBeInTheDocument();
-    expect(screen.getByText('Higher than 99% of scored flaws')).toBeInTheDocument();
+    // The rank is named before its meter, which a screen reader reads as the rank.
+    const meter = screen.getByRole('img', { name: 'higher than 99% of scored flaws' });
+    const title = screen.getByText('Compared with other scored flaws');
+    const rank = screen.getByText('Higher than 99% of them');
+    expect(title).toHaveClass('border-t');
+    expect(title.compareDocumentPosition(meter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(meter.compareDocumentPosition(rank)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('heading', { name: /Who this affects/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /In-depth technical details/ })).toBeInTheDocument();
     // The record's facts.
@@ -303,6 +311,14 @@ describe('SecurityStoryCvePage', () => {
     expect(screen.getAllByText('Not scored yet')).toHaveLength(2);
     expect(screen.getByText('Not known')).toBeInTheDocument();
     expect(screen.getByText('No list of exploited flaws names it')).toBeInTheDocument();
+  });
+
+  it.each([
+    [0.2, 'Higher than 20% of them'],
+    [0.004, 'Among the lowest 1% of them'],
+  ])('says the rank of a flaw in the lower half too (%s)', (percentile, words) => {
+    render(<SecurityStoryCvePage initialData={{ ...CVE_PAGE, epss: { score: 0.001, percentile, date: null } }} />);
+    expect(screen.getByText(words)).toBeInTheDocument();
   });
 
   it("draws the host's slot (its FAQ) inside the article", () => {
@@ -379,5 +395,7 @@ describe('SecurityStoryCvePage', () => {
     );
     expect(screen.queryByText(STORY_FIXTURE.title)).not.toBeInTheDocument();
     expect(screen.queryByText(LISTING.summary)).not.toBeInTheDocument();
+    // The line that makes this tile the tallest is there while loading, so the row does not grow.
+    expect(screen.getByText('Compared with other scored flaws')).toBeInTheDocument();
   });
 });
