@@ -55,7 +55,7 @@ export function PlaybookStepRow({ number, text, state, failed, children }: Playb
     </>
   );
   return (
-    <li aria-current={active ? 'step' : undefined} className="min-w-0">
+    <li aria-current={active ? 'step' : undefined} data-step-state={state} className="min-w-0">
       <ActivityDisclosure line={line} expanded={expanded} onToggle={() => setChosen(!expanded)}>
         {children}
       </ActivityDisclosure>
