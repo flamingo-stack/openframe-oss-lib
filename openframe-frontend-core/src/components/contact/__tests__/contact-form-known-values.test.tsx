@@ -3,6 +3,7 @@
  * of an earlier visit, and is never itself saved as an unfinished form.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { type EndpointsRuntime, EndpointsRuntimeContext } from '../../../contexts/endpoints-runtime-context';
@@ -87,6 +88,16 @@ describe('ContactForm knownValues', () => {
     expect(field(/Email/)).toHaveValue('else@example.test');
     rerender(tree({ knownValues: READER }));
     expect(field(/Your name/)).toHaveValue(READER.name);
+    expect(field(/Email/)).toHaveValue(READER.email);
+  });
+
+  it('never replaces what the visitor typed before the page was interactive', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = renderToString(tree({}));
+    (field(/Your name/) as HTMLInputElement).value = 'Grace';
+    const { rerender } = render(tree({}), { container, hydrate: true });
+    rerender(tree({ knownValues: READER }));
+    expect(field(/Your name/)).toHaveValue('Grace');
     expect(field(/Email/)).toHaveValue(READER.email);
   });
 

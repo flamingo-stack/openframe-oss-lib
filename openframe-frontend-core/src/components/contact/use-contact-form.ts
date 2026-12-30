@@ -59,7 +59,7 @@ export function useContactForm({
   const form = useForm<ContactFormData>({ resolver: zodResolver(ContactSchema), defaultValues });
   // A hidden field is part of the form all the same: its default value is checked and sent.
   for (const field of hideFields) form.register(field);
-  const visitorForm = useKnownValues(form, knownValues);
+  const visitorForm = useKnownValues(form, knownValues, defaultValues);
   const { toast } = useToast();
   useRedirectOnceSent(sent, successRedirectUrl);
 
