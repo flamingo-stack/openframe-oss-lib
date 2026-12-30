@@ -15,6 +15,7 @@ public class GatewayAuditMocks {
     public static GatewayAudit gatewayAudit() {
         GatewayAudit gatewayAudit = mock(GatewayAudit.class);
         lenient().when(gatewayAudit.recordInvalidTokenRefused(any(), any(), any())).thenReturn(Mono.empty());
+        lenient().when(gatewayAudit.recordVerifiedTokenRefused(any(), any())).thenReturn(Mono.empty());
         lenient().when(gatewayAudit.recordAccessRefused(any())).thenReturn(Mono.empty());
         lenient().when(gatewayAudit.recordApiKeyRefused(any(), any())).thenReturn(Mono.empty());
         lenient().when(gatewayAudit.recordRateLimitExceeded(any(), any(), any())).thenReturn(Mono.empty());
