@@ -514,6 +514,26 @@ describe('createMingoDecoder: the table', () => {
     });
   });
 
+  describe('the tool that asks the reader', () => {
+    const executing = { type: 'EXECUTING_TOOL', toolExecutionRequestId: 'q1', toolFunction: 'askUser', parameters: {} };
+    const card = { type: 'ASK', question: 'Which ones?', options: [{ label: 'All' }, { label: 'One' }] };
+    const executed = { type: 'EXECUTED_TOOL', toolExecutionRequestId: 'q1', toolFunction: 'askUser', result: 'Asked.' };
+
+    it('is its card, and no tool row, live and read back from its stored result', () => {
+      const asked = [
+        { type: 'data-ask', data: { question: 'Which ones?', options: [{ label: 'All' }, { label: 'One' }] } },
+      ];
+      expect(partsOf(decodeAll(executing, card, { ...executed, success: true }))).toEqual(asked);
+      expect(partsOf(decodeAll(card, { ...executed, success: true }))).toEqual(asked);
+    });
+
+    it('says why when it failed, because nothing was asked', () => {
+      expect(partsOf(decodeAll(executing, { ...executed, success: false, result: 'Two are the same' }))).toMatchObject([
+        { type: 'dynamic-tool', toolCallId: 'q1', state: 'output-error', errorText: 'Two are the same' },
+      ]);
+    });
+  });
+
   it('a result that reached this reader alone still has a row to land on', () => {
     const chunks = decodeAll({
       type: 'EXECUTED_TOOL',

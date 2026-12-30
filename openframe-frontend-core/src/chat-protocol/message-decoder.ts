@@ -39,6 +39,12 @@ import { isRecord } from './wire-narrow';
 // Mingo
 // =============================================================================
 
+/** The tool OpenFrame's agent asks the reader with. The question comes as an entry of its own (`data-ask`). */
+const ASK_USER_TOOL = 'askUser';
+
+/** The tools whose result is drawn as something else than a tool row. */
+const DRAWS_ITSELF: ReadonlySet<unknown> = new Set([PLAYBOOK_STEP_TOOL, PLAYBOOK_FORM_TOOL, ASK_USER_TOOL]);
+
 /** What a GraphQL row knows that its `parts` entry does not. */
 export interface MingoRowContext {
   /** The row's `lastChunkStreamSeq`. Only an entry alone in its row may claim it. */
@@ -464,9 +470,10 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       case MESSAGE_TYPE.EXECUTING_TOOL: {
         const toolCallId = nonEmpty(raw.toolExecutionRequestId);
-        // Neither playbook tool opens a row while it runs: a run's report is its step list, and a playbook's question
-        // is the turn's answer, known only from the result. A get_playbook that is not an answer gets its row then.
-        if (!toolCallId || raw.toolFunction === PLAYBOOK_STEP_TOOL || raw.toolFunction === PLAYBOOK_FORM_TOOL) break;
+        // No tool that draws itself opens a row while it runs: a run's report is its step list, a question its card, and
+        // a playbook's question the turn's answer, known only from the result. A get_playbook that is not an answer gets
+        // its row then.
+        if (!toolCallId || DRAWS_ITSELF.has(raw.toolFunction)) break;
         closeOpen(out);
         out.push(grantOfRun(toolCallId), toolInput(raw, toolCallId));
         break;
@@ -484,6 +491,8 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
           break;
         }
         closeOpen(out);
+        // A question that was asked is its card. One that failed asked nothing, so its row says why.
+        if (raw.toolFunction === ASK_USER_TOOL && raw.success !== false) break;
         // A playbook's question is the whole answer: its card says what the tool's row would.
         if (raw.toolFunction === PLAYBOOK_FORM_TOOL && raw.resultIsAnswer === true && raw.success !== false) {
           answerWith(toolCallId, raw.result, out);
