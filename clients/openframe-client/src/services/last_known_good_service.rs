@@ -160,15 +160,8 @@ impl LastKnownGoodService {
     }
 
     pub async fn write_boot_marker(&self) -> Result<()> {
-        let temp_path = self.boot_marker_path.with_extension("marker.tmp");
-        fs::write(&temp_path, env!("OPENFRAME_VERSION"))
-            .with_context(|| format!("Failed to write temp boot marker: {:?}", temp_path))?;
-        fs::rename(&temp_path, &self.boot_marker_path).with_context(|| {
-            format!(
-                "Failed to move boot marker into place: {:?}",
-                self.boot_marker_path
-            )
-        })?;
+        atomic_write(&self.boot_marker_path, env!("OPENFRAME_VERSION"))
+            .with_context(|| format!("Failed to write boot marker: {:?}", self.boot_marker_path))?;
         debug!("Boot marker written: {}", self.boot_marker_path.display());
         Ok(())
     }

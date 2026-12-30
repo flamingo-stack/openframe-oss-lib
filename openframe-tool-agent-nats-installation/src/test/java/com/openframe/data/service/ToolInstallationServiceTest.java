@@ -1,6 +1,5 @@
 package com.openframe.data.service;
 
-import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.clientconfiguration.DownloadConfiguration;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.script.OsType;
@@ -21,12 +20,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_INSTALL;
-import static com.openframe.data.document.audit.AuditAction.DEVICE_TOOL_AGENT_REINSTALL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,7 +39,6 @@ class ToolInstallationServiceTest {
     private static final String MACHINE_ID = "m-1";
     private static final String AGENT_KEY = "fleetmdm-agent";
     private static final String TOOL_ID = "fleetmdm-server";
-    private static final Map<String, Object> AGENT_DETAILS = Map.of("toolAgentIds", List.of(AGENT_KEY));
     private static final List<String> INSTALL_ARGS = List.of("install", "${server.registrationSecret}");
     private static final List<String> RESOLVED_INSTALL_ARGS = List.of("install", "secret");
     private static final List<String> RUN_ARGS = List.of("--enroll-secret", "${server.registrationSecret}");
@@ -116,13 +111,13 @@ class ToolInstallationServiceTest {
     @Test
     void process_supportedMachine_sentAsAnInstallWithResolvedArgsAndTool() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        stubSend(DEVICE_TOOL_AGENT_INSTALL, true);
+        stubSend(false, true);
         stubCommandParts();
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent);
 
         assertThat(outcome).isEqualTo(ToolInstallationOutcome.DISPATCHED);
-        ToolInstallationDeliverySeed seed = sentCommand(DEVICE_TOOL_AGENT_INSTALL);
+        ToolInstallationDeliverySeed seed = sentCommand(false);
         assertThat(seed)
                 .extracting(ToolInstallationDeliverySeed::getMachineId, ToolInstallationDeliverySeed::getTool,
                         ToolInstallationDeliverySeed::isReinstall)
@@ -136,20 +131,20 @@ class ToolInstallationServiceTest {
     @Test
     void process_reinstallRequested_sentAsAReinstall() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        stubSend(DEVICE_TOOL_AGENT_REINSTALL, true);
+        stubSend(true, true);
         stubCommandParts();
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent, true);
 
         assertThat(outcome).isEqualTo(ToolInstallationOutcome.DISPATCHED);
-        assertThat(sentCommand(DEVICE_TOOL_AGENT_REINSTALL).isReinstall()).isTrue();
+        assertThat(sentCommand(true).isReinstall()).isTrue();
     }
 
     @Test
     void process_unknownOsVersion_dispatched() {
         machine.setOsVersion(null);
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        stubSend(DEVICE_TOOL_AGENT_INSTALL, true);
+        stubSend(false, true);
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent);
 
@@ -160,7 +155,7 @@ class ToolInstallationServiceTest {
     @Test
     void process_unknownMachine_dispatched() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.empty());
-        stubSend(DEVICE_TOOL_AGENT_INSTALL, true);
+        stubSend(false, true);
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent);
 
@@ -171,7 +166,7 @@ class ToolInstallationServiceTest {
     @Test
     void process_noRouteCarriesTheInstall_notCarriedReturned() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        stubSend(DEVICE_TOOL_AGENT_INSTALL, false);
+        stubSend(false, false);
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent);
 
@@ -181,7 +176,7 @@ class ToolInstallationServiceTest {
     @Test
     void process_sendFails_failedReturned() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        when(deviceCommandSender.send(eq(DEVICE_TOOL_AGENT_INSTALL), eq(MACHINE_ID), eq(AGENT_DETAILS), any()))
+        when(deviceCommandSender.installToolAgent(eq(MACHINE_ID), eq(agent), eq(false), any()))
                 .thenThrow(new IllegalStateException("nats down"));
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent);
@@ -192,11 +187,10 @@ class ToolInstallationServiceTest {
     @Test
     void process_toolMissing_theCommandCannotBeBuilt() {
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        stubSend(DEVICE_TOOL_AGENT_INSTALL, true);
+        stubSend(false, true);
         when(integratedToolService.getToolByKey(TOOL_ID)).thenReturn(Optional.empty());
         service.process(MACHINE_ID, agent);
-        verify(deviceCommandSender).send(eq(DEVICE_TOOL_AGENT_INSTALL), eq(MACHINE_ID), eq(AGENT_DETAILS),
-                commandCaptor.capture());
+        verify(deviceCommandSender).installToolAgent(eq(MACHINE_ID), eq(agent), eq(false), commandCaptor.capture());
 
         assertThatThrownBy(() -> commandCaptor.getValue().get())
                 .isInstanceOf(IllegalStateException.class)
@@ -207,21 +201,21 @@ class ToolInstallationServiceTest {
     void process_agentWithoutTool_emptyToolSentWithoutToolLookup() {
         agent.setToolId(null);
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
-        stubSend(DEVICE_TOOL_AGENT_INSTALL, true);
+        stubSend(false, true);
         when(toolCommandParamsResolver.process(null, INSTALL_ARGS)).thenReturn(RESOLVED_INSTALL_ARGS);
         when(toolCommandParamsResolver.process(null, RUN_ARGS)).thenReturn(RESOLVED_RUN_ARGS);
 
         ToolInstallationOutcome outcome = service.process(MACHINE_ID, agent);
 
         assertThat(outcome).isEqualTo(ToolInstallationOutcome.DISPATCHED);
-        assertThat(sentCommand(DEVICE_TOOL_AGENT_INSTALL).getTool())
+        assertThat(sentCommand(false).getTool())
                 .extracting(IntegratedTool::getId, IntegratedTool::getType)
                 .containsExactly("", "");
         verifyNoInteractions(integratedToolService);
     }
 
-    private void stubSend(AuditAction action, boolean sent) {
-        when(deviceCommandSender.send(eq(action), eq(MACHINE_ID), eq(AGENT_DETAILS), any())).thenReturn(sent);
+    private void stubSend(boolean reinstall, boolean sent) {
+        when(deviceCommandSender.installToolAgent(eq(MACHINE_ID), eq(agent), eq(reinstall), any())).thenReturn(sent);
     }
 
     private void stubCommandParts() {
@@ -230,8 +224,8 @@ class ToolInstallationServiceTest {
         when(toolCommandParamsResolver.process(TOOL_ID, RUN_ARGS)).thenReturn(RESOLVED_RUN_ARGS);
     }
 
-    private ToolInstallationDeliverySeed sentCommand(AuditAction action) {
-        verify(deviceCommandSender).send(eq(action), eq(MACHINE_ID), eq(AGENT_DETAILS), commandCaptor.capture());
+    private ToolInstallationDeliverySeed sentCommand(boolean reinstall) {
+        verify(deviceCommandSender).installToolAgent(eq(MACHINE_ID), eq(agent), eq(reinstall), commandCaptor.capture());
         return (ToolInstallationDeliverySeed) commandCaptor.getValue().get();
     }
 }

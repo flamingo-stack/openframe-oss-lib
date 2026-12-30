@@ -1,6 +1,6 @@
 'use client';
 
-import { Globe, ExternalLink, Upload, X, Loader2 } from 'lucide-react';
+import { Globe, Upload, X, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import Image from '../../embed-shims/next-image';
@@ -10,9 +10,10 @@ import { SEO_DESCRIPTION_MAX_LENGTH } from '../../utils/seo-description';
 // SSOT for the field cap (server-safe constant). The seo_title renders as the
 // page <title> verbatim (no brand suffix), so this is the full ~60-char budget.
 import { SEO_TITLE_MAX_LENGTH } from '../../utils/seo-title';
-import { Input, Textarea, Label, Button, Field } from '../ui';
+import { Input, Textarea, Label, Button, Field, TagsInput } from '../ui';
 import { AIGeneratedBadge } from '../ui/ai-generated-badge';
 import { ConfidenceBadge } from './ai-enrich/ConfidenceBadge';
+import { LinkSharePreviews } from './link-share-preview';
 
 /** SEO Description textarea and the OG upload box sit side by side on desktop —
  *  ONE height constant for both, so the pair stays flush instead of each
@@ -20,10 +21,11 @@ import { ConfidenceBadge } from './ai-enrich/ConfidenceBadge';
 const SEO_MEDIA_BOX_HEIGHT = 'h-[280px]';
 
 export interface SEOEditorPreviewProps {
-  // SEO fields - must be strings (not undefined)
+  // SEO fields
   seoTitle: string;
   seoDescription: string;
-  seoKeywords: string;
+  /** A list, never one text split on commas. */
+  seoKeywords: string[];
   ogImageUrl: string;
 
   // Auto-populate sources - must be strings (not undefined)
@@ -34,7 +36,7 @@ export interface SEOEditorPreviewProps {
   // Change handlers
   onSeoTitleChange: (value: string) => void;
   onSeoDescriptionChange: (value: string) => void;
-  onSeoKeywordsChange: (value: string) => void;
+  onSeoKeywordsChange: (value: string[]) => void;
   onOgImageUrlChange: (value: string) => void;
 
   // Upload handler (provided by parent since it needs API endpoint)
@@ -47,6 +49,14 @@ export interface SEOEditorPreviewProps {
 
   // Optional
   domain?: string;
+  /**
+   * The picture crawlers fetch for the page (its `og:image`, which a host may render from the OG image or the featured
+   * image). Omitted: the OG image, else the featured image.
+   */
+  shareImageUrl?: string;
+  /** The site's name and icon, as Slack shows them beside a link. Omitted: the domain, no icon. */
+  siteName?: string;
+  siteIcon?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -73,6 +83,9 @@ export function SEOEditorPreview({
   aiConfidenceSeoDescription,
   aiConfidenceSeoKeywords,
   domain = 'openmsp.ai',
+  shareImageUrl,
+  siteName,
+  siteIcon,
   disabled = false,
   className = '',
 }: SEOEditorPreviewProps) {
@@ -182,13 +195,12 @@ export function SEOEditorPreview({
           }
         >
           {f => (
-            <Input
+            <TagsInput
               {...f}
-              value={seoKeywords || ''}
-              onChange={e => onSeoKeywordsChange(e.target.value)}
+              value={seoKeywords}
+              onChange={onSeoKeywordsChange}
               disabled={disabled}
-              placeholder="Enter SEO keywords..."
-              className="border-ods-border bg-ods-bg text-ods-text-primary"
+              placeholder="Add a keyword"
             />
           )}
         </Field>
@@ -323,50 +335,21 @@ export function SEOEditorPreview({
         </div>
       </div>
 
-      {/* Live Preview */}
+      {/* How a link to the page looks when it is shared, network by network. */}
       <div className="border-t border-ods-border pt-4">
         <div className="mb-3 flex items-center gap-2">
           <Globe className="h-4 w-4 text-ods-text-secondary" />
-          <span className="text-ods-text-secondary text-h6">Social Media Preview</span>
+          <span className="text-ods-text-secondary text-h6">How it looks when shared</span>
         </div>
 
-        {/* OG Card Preview */}
-        <div className="max-w-[500px] overflow-hidden rounded-lg border border-ods-border bg-ods-bg">
-          {/* Image Section */}
-          <div className="relative h-[260px] w-full bg-ods-bg-active">
-            {displayImage && !imageError ? (
-              <Image
-                src={displayImage}
-                alt={displayTitle}
-                fill
-                className="object-cover"
-                onError={() => setImageError(true)}
-              />
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center">
-                  <Globe className="mx-auto mb-2 h-12 w-12 text-ods-text-secondary" />
-                  <p className="text-ods-text-secondary text-h6">No preview image</p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Content Section */}
-          <div className="space-y-2 p-4">
-            {/* Domain */}
-            <div className="flex items-center gap-1">
-              <ExternalLink className="h-3 w-3 text-ods-text-secondary" />
-              <span className="uppercase text-ods-text-secondary text-h6">{domain}</span>
-            </div>
-
-            {/* Title */}
-            <h3 className="line-clamp-2 font-semibold text-ods-text-primary text-h6">{displayTitle}</h3>
-
-            {/* Description */}
-            <p className="line-clamp-3 text-ods-text-secondary text-h6">{displayDescription}</p>
-          </div>
-        </div>
+        <LinkSharePreviews
+          title={displayTitle}
+          description={displayDescription}
+          imageUrl={shareImageUrl ?? displayImage}
+          siteName={siteName ?? domain}
+          siteIcon={siteIcon}
+          url={`https://${domain}`}
+        />
 
         {/* Fallback Indicators */}
         <div className="mt-3 space-y-1">

@@ -1,10 +1,12 @@
 package com.openframe.security.access;
 
+import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.Transient;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.util.StringUtils;
 
@@ -17,8 +19,10 @@ import java.util.Set;
 
 /**
  * The authenticated request: who it is ({@link AuthPrincipal}) and what it may do ({@link Access}), with the
- * token's legacy authorities kept during the migration. Never persist it across lib releases.
+ * token's legacy authorities kept during the migration. {@link Transient}: rebuilt on every request, never saved
+ * in a session, so no stored copy outlives a role change or a lib release.
  */
+@Transient
 @Getter
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 public class AccessAuthentication extends AbstractAuthenticationToken implements HasAccess {
@@ -76,6 +80,28 @@ public class AccessAuthentication extends AbstractAuthenticationToken implements
         this.access = access;
         this.legacyAuthorities = Set.copyOf(legacyAuthorities);
         setAuthenticated(true);
+    }
+
+    /**
+     * An External API key's authentication: the key's own access, its stored owner as the principal (so services
+     * act as that person, as today), no token. A key carries no legacy role ({@code ADMIN}, {@code OWNER}): those
+     * imply a person, and a key must never pass {@code @StaffOnly}; its checks are the catalogue permissions and
+     * {@code API_KEY} alone.
+     *
+     * @throws IllegalArgumentException when {@code access} is not an API key's
+     */
+    public static AccessAuthentication forApiKey(String ownerId, String tenantId, Access.WithRole access) {
+        if (access.type() != PrincipalType.API_KEY) {
+            throw new IllegalArgumentException("not an API key's access: " + access.type());
+        }
+        AuthPrincipal owner = AuthPrincipal.builder()
+                .id(ownerId)
+                .tenantId(tenantId)
+                .roles(List.of())
+                .scopes(List.of())
+                .actorType(ActorType.ADMIN)
+                .build();
+        return new AccessAuthentication(owner, null, access, List.of());
     }
 
     /** The catalogue authorities of {@code access}, then the legacy ones not already among them. */

@@ -113,11 +113,15 @@ public class AccessMapper {
                 () -> log.debug("Skipping stored level {}={} unknown to this lib", areaName, levelName));
     }
 
-    /** The area and level a stored pair names, if this lib knows both. */
+    /**
+     * The area and level a stored pair names, if this lib knows both. A level above what the area has reads as
+     * the highest it has below (a Manage on Audit log, stored before the area stopped at View, reads as View); one
+     * with nothing below it but None (View on Unattended access) is skipped.
+     */
     private static Optional<Map.Entry<Area, Level>> knownLevel(String areaName, String levelName) {
         return enumOf(Area.class, areaName).flatMap(area -> enumOf(Level.class, levelName)
-                .filter(area::canSet)
-                .map(level -> Map.entry(area, level)));
+                .filter(level -> area.canSet(level) || area.atMost(level) != Level.NONE)
+                .map(level -> Map.entry(area, area.atMost(level))));
     }
 
     /** The customers an assignment names. */
@@ -168,7 +172,16 @@ public class AccessMapper {
         AccessLevels levels = levelsOf(tenantId, roleId, roles);
         boolean locked = BuiltInRole.byId(roleId).map(BuiltInRole::isLocked).orElse(false);
         CustomerScope scope = locked ? CustomerScope.allCustomers() : scopeOf(assignment.getScope());
-        return new Access.WithRole(type, roleId, levels, scope);
+        return new Access.WithRole(type, roleId, withinScope(levels, scope), scope);
+    }
+
+    /**
+     * The levels a scope allows (decision 2): Monitoring works only with every customer, since Fleet has no customer
+     * below the tenant and its policies, queries and labels cover every device; a person limited to some customers
+     * holds no Monitoring level, whatever the role sets.
+     */
+    public static AccessLevels withinScope(AccessLevels levels, CustomerScope scope) {
+        return scope.all() ? levels : levels.with(Area.MONITORING, Level.NONE);
     }
 
     /** A key is never Owner: a key holding it, stored or inherited, gets Admin. */

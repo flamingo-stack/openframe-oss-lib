@@ -19,4 +19,10 @@ public interface CustomUserRepository {
     long countUsers(UserListFilter filter);
 
     List<User> findUserPageAfter(UserQueryFilter filter, UserSortKey after, int limit);
+
+    /**
+     * Adds a customer to a person's stored customers in one atomic {@code $addToSet}, only while that person is
+     * limited to named customers below Admin; true when the stored scope changed.
+     */
+    boolean addCustomerToScope(String userId, String organizationId);
 }

@@ -4,6 +4,7 @@ import com.openframe.api.dto.ticket.CreateTicketInput;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.service.AssignmentService;
 import com.openframe.api.service.device.ClientOwnerScopeResolver;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.audit.AuditRecorder;
 import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.ticket.Ticket;
@@ -66,8 +67,8 @@ class TicketServiceDedupKeyTest {
         service = new TicketService(ticketRepository, ticketNumberService, ticketTagService, ticketIdsForFilter,
                 new TicketQueryFilterMapper(ticketStalenessResolver, mock(TicketRequesterReader.class)), machineRepository,
                 organizationRepository, userRepository, assignmentService, ticketLifecycleService,
-                ticketResolverStamp, clientOwnerScopeResolver, List.of(), auditedMethodRunner,
-                auditRecorder, ticketRequesters);
+                ticketResolverStamp, clientOwnerScopeResolver, List.of(),
+                new ApiAudit(auditedMethodRunner, auditRecorder), ticketRequesters);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
     }

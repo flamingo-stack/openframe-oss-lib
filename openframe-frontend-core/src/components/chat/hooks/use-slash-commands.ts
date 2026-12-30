@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Client-side hook + helper for the slash-command autocomplete.
+ * The chat's slash commands, as the server lists them: the playbooks a person can type (`chat-protocol/playbook`), for the
+ * `/` menu and for the ones the server pins beside the chat list.
  *
  * `fetchSlashCommands` is a stateless wrapper around the host's
  * commands endpoint. The caller threads the URL — the lib never
@@ -14,8 +15,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { WHAT_CAN_YOU_DO_COMMAND } from '../../../chat-protocol/what-can-you-do';
+import { useEffect, useMemo, useState } from 'react';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import type { SlashCommandSummary } from '../types/component.types';
 
@@ -48,10 +48,13 @@ export async function fetchSlashCommands(
   prefix: string,
   signal: AbortSignal | undefined,
   commandsUrl: string,
+  /** The page's topic: the commands offered on this page come first. */
+  topic?: string,
 ): Promise<SlashCommandSummary[]> {
   try {
     const url = new URL(commandsUrl, window.location.origin);
     if (prefix) url.searchParams.set('q', prefix);
+    if (topic) url.searchParams.set('topic', topic);
     // `headers: {}` opts out of the default `Content-Type: application/json`
     // — this is a bare GET with no body, so no content-type is needed.
     const res = await embedAuthedFetch(url.toString(), { signal, headers: {} });
@@ -138,17 +141,13 @@ export function useSlashCommands(
  *
  * Keyed on `commandsUrl` ALONE — the request sends no `source` param (the
  * hub resolves source server-side), so the URL fully determines the
- * response. Both the onboarding-card list in `<EmbeddableChat>` and the
- * SSE adapter's `displayRef` table lookup read from this one cache entry
- * instead of each firing their own `fetchSlashCommands('')`.
+ * response, and every reader shares the one cache entry.
  *
- * `staleTime`/`gcTime: Infinity` → static per session, so toggling modes
- * or remounting the (close-on-unmount) drawer reads from cache, never
+ * `staleTime`/`gcTime: Infinity` → static per session, so remounting the (close-on-unmount) drawer reads from cache, never
  * refetches.
  *
- * `enabled` gates the live fetch: pass `activeMode === 'guide'` (or the
- * SSE adapter's `active` flag) so opening the panel in Mingo mode does
- * NOT hit the commands endpoint at all.
+ * `enabled` gates the live fetch: an idle hub chat (`useSseChatAdapter`'s `active`)
+ * never hits the commands endpoint.
  */
 export function useSlashCommandRegistry(
   commandsUrl: string,
@@ -167,23 +166,39 @@ export function useSlashCommandRegistry(
     retry: false,
   });
   return {
-    commands: query.data ?? [],
+    commands: query.data ?? NO_COMMANDS,
     loading: query.isLoading,
     // "Loaded" = the fetch has settled, or it isn't running (disabled).
     loaded: !query.isLoading,
   };
 }
 
-/**
- * The "What to ask?" command (`/what-can-you-do`) as this chat's catalog serves it, or null when the server lists none:
- * the entry is shown only then, under the command's own label (`whatToAskLabelOf`). Shares the catalog's one cache entry.
- */
-export function useWhatToAskCommand(commandsUrl: string | undefined): SlashCommandSummary | null {
-  const { commands } = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) });
-  return commands.find(command => command.id === WHAT_CAN_YOU_DO_COMMAND) ?? null;
+/** A command the server pins, as the chip a tap on it is (`sentByChip`). */
+export interface PinnedCommand {
+  id: string;
+  label: string;
+  /** Its address (`/what-can-you-do`). */
+  playbook: string;
 }
 
-/** The entry's label: the command's own, as the server names it. */
-export function whatToAskLabelOf(command: SlashCommandSummary): string {
-  return command.label ?? `/${command.id}`;
+export interface PinnedCommands {
+  commands: PinnedCommand[];
+  /** The commands are still read, so what is pinned is not known yet. */
+  loading: boolean;
+}
+
+/**
+ * The commands the server offers in the chat's own list, beside "Start New Chat" ("What to ask?"): which ones, and what
+ * each is called, is the server's to say. Shares the registry's one cache entry.
+ */
+export function usePinnedCommands(commandsUrl: string | undefined): PinnedCommands {
+  const { commands, loading } = useSlashCommandRegistry(commandsUrl ?? '', { enabled: Boolean(commandsUrl) });
+  const pinned = useMemo(
+    () =>
+      commands.flatMap(({ id, label, ref, pinned: isPinned }) =>
+        isPinned && ref ? [{ id, label: label ?? ref, playbook: ref }] : [],
+      ),
+    [commands],
+  );
+  return { commands: pinned, loading };
 }

@@ -2,8 +2,9 @@
 
 import { type HTMLAttributes, forwardRef } from 'react';
 import { cn } from '../../utils/cn';
+import { LIST_FADE_PX, edgeFadeMask } from '../ui/edge-fade-mask';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
-import { ScrollFadeOverlay, useScrollFade } from '../ui/scroll-fade';
+import { useScrollFade } from '../ui/scroll-fade';
 import { ChatTicketItem, type ChatTicketItemData } from './entity-cards/chat-ticket-item';
 
 export interface ChatTicketListProps extends HTMLAttributes<HTMLDivElement> {
@@ -50,7 +51,14 @@ const ChatTicketList = forwardRef<HTMLDivElement, ChatTicketListProps>(
             (isLoading || !fadeBottom) && 'rounded-b-md border-b',
           )}
         >
-          <div ref={scrollRef} className="h-full overflow-y-auto overscroll-contain" onScroll={updateFade}>
+          <div
+            ref={scrollRef}
+            className="h-full overflow-y-auto overscroll-contain"
+            onScroll={updateFade}
+            style={
+              isLoading ? undefined : edgeFadeMask({ top: fadeTop && LIST_FADE_PX, bottom: fadeBottom && LIST_FADE_PX })
+            }
+          >
             {isLoading ? (
               <LoadingItems count={skeletonCount}>{() => <ChatTicketItem loading data-loading-item />}</LoadingItems>
             ) : (
@@ -59,12 +67,6 @@ const ChatTicketList = forwardRef<HTMLDivElement, ChatTicketListProps>(
               ))
             )}
           </div>
-
-          {/* Scroll-fade overlays — tinted with the page background so edge
-              tickets fade into the surface behind the list in BOTH themes
-              (`--color-bg` flips with `data-theme`). Shared ui/scroll-fade. */}
-          <ScrollFadeOverlay edge="top" visible={!isLoading && fadeTop} />
-          <ScrollFadeOverlay edge="bottom" visible={!isLoading && fadeBottom} />
         </div>
       </div>
     );

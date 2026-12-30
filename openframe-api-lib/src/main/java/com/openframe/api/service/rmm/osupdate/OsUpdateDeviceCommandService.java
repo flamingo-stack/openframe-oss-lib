@@ -23,6 +23,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,13 +39,16 @@ import static com.openframe.data.document.audit.AuditAction.OS_UPDATE_SCAN;
 @RequiredArgsConstructor
 public class OsUpdateDeviceCommandService {
 
+    // WARNING: the agent drops a Restart Now it gets later: a restart hours after the click would surprise the user.
+    private static final Duration RESTART_NOW_VALID_FOR = Duration.ofMinutes(15);
+
     private final DeviceService deviceService;
     private final DeviceOsStateRepository deviceOsStateRepository;
     private final OsUpdateOnDeviceRepository osUpdateOnDeviceRepository;
     private final DeliveryRouter deliveryRouter;
     private final TenantIdProvider tenantIdProvider;
 
-    @Audited(action = OS_UPDATE_SCAN, targetId = "#machineId", storeIfUnchanged = true)
+    @Audited(action = OS_UPDATE_SCAN, targetId = "#machineId", compare = false)
     public boolean scanOsUpdates(String machineId) {
         findWindowsDeviceOsState(machineId);
         String requestId = UUID.randomUUID().toString();
@@ -53,7 +58,7 @@ public class OsUpdateDeviceCommandService {
         return true;
     }
 
-    @Audited(action = OS_UPDATE_RESTART, targetId = "#machineId", storeIfUnchanged = true)
+    @Audited(action = OS_UPDATE_RESTART, targetId = "#machineId", compare = false)
     public boolean restartDevice(String machineId) {
         verifyRestartPending(machineId);
         List<String> machineIds = List.of(machineId);
@@ -67,17 +72,23 @@ public class OsUpdateDeviceCommandService {
                 .requestId(requestId)
                 .mode(OsUpdateRestartMode.FORCE)
                 .offlineBehavior(DeliveryOfflineBehavior.SKIP)
+                .validUntil(Instant.now().plus(RESTART_NOW_VALID_FOR))
                 .build();
         send(osUpdateRestartDeliverySeed);
         log.info("Sent OS update restart requestId={} machineId={}", requestId, machineId);
         return true;
     }
 
-    // Restart Now only finishes the updates Windows waits on: a device that waits for no restart is refused.
+    // Restart Now only finishes the updates Windows waits on: a device that waits for no restart is refused, and so
+    // is one whose agent cannot install OS updates.
     // WARNING: rebootPending changes only with the hourly OS report: right after an install only the restart prompt
     // or an update waiting for the restart tells it.
     public void verifyRestartPending(String machineId) {
         DeviceOsState deviceOsState = findWindowsDeviceOsState(machineId);
+        if (!deviceOsState.isOsUpdateInstallable()) {
+            throw new BadRequestException("The agent of the device cannot install OS updates, update the agent: "
+                    + machineId);
+        }
         boolean restartPending = deviceOsState.getRebootPending() == OsRebootPending.YES
                 || deviceOsState.getRestartPrompt() != null
                 || hasUpdateWaitingForRestart(machineId);

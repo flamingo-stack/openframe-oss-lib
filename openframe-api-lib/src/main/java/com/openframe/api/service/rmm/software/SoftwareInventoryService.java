@@ -17,6 +17,7 @@ import com.openframe.api.dto.rmm.software.SoftwareVulnerabilitySummaryResponse;
 import com.openframe.api.dto.shared.PageResult;
 import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
@@ -72,6 +73,7 @@ import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.nats.delivery.PackageAdoptReach;
+import com.openframe.security.access.SecurityContextExecutors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,6 +84,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -89,12 +93,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_AUTO_UPDATE_DISABLE;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
 import static org.apache.commons.lang3.StringUtils.containsIgnoreCase;
 import static org.springframework.util.CollectionUtils.isEmpty;
 import static org.springframework.util.StringUtils.hasText;
@@ -274,8 +282,10 @@ public class SoftwareInventoryService {
     // Fleet lists a title only after its periodic host count, so a title just seen on a device can be unknown there
     // while a policy already names it: the policy is enough to turn off, and nothing is written for an unknown id.
     @Audited(action = SOFTWARE_AUTO_UPDATE_DISABLE, targetId = "#softwareId", targetName = "#result.software.name",
-            compare = false, condition = "!#result.machineIds.isEmpty()",
-            details = {"machineIds=#result.machineIds", "removed=#result.machineIds"})
+            compare = false, storeIf = "!#result.machineIds.isEmpty()",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#result.machineIds"),
+                    @AuditDetail(key = REMOVED, value = "#result.machineIds")})
     public AutoUpdateTurnedOff turnOffAutoUpdate(String softwareId, String actor) {
         Optional<SoftwareResponse> title = findById(softwareId);
         boolean inFleet = title.isPresent();
@@ -1198,14 +1208,30 @@ public class SoftwareInventoryService {
     private Map<String, Vulnerability> enrichCves(Set<String> cves) {
         // ConcurrentHashMap rejects null values, and Fleet returns null for a CVE it has no record of
         // (404) — collect only the resolved ones; callers null-coalesce a missing key.
-        Map<String, Vulnerability> enrichment = new java.util.concurrent.ConcurrentHashMap<>();
-        cves.parallelStream().forEach(cve -> {
-            Vulnerability detail = fleet().getVulnerability(cve);
+        // the common pool as before, but with the caller's security context: a parallel stream drops it
+        Map<String, CompletableFuture<Vulnerability>> pending = new LinkedHashMap<>();
+        cves.forEach(cve -> pending.put(cve, CompletableFuture.supplyAsync(() -> fleet().getVulnerability(cve),
+                SecurityContextExecutors.commonPool())));
+        Map<String, Vulnerability> enrichment = new HashMap<>();
+        pending.forEach((cve, lookup) -> {
+            Vulnerability detail = joined(lookup);
             if (detail != null) {
                 enrichment.put(cve, detail);
             }
         });
         return enrichment;
+    }
+
+    /** The lookup's result, rethrowing its own failure as the parallel stream did. */
+    private static <T> T joined(CompletableFuture<T> lookup) {
+        try {
+            return lookup.join();
+        } catch (CompletionException failed) {
+            if (failed.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw failed;
+        }
     }
 
     private Map<String, FleetVulnerability> cveDetails(List<SoftwareTitleVersion> versions) {

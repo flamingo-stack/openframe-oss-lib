@@ -9,9 +9,17 @@ import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.service.tenant.TenantDomainService;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.organization.Organization;
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.data.loki.client.LokiClient;
 import com.openframe.data.loki.model.LokiDirection;
 import com.openframe.data.loki.model.LokiLogEntry;
@@ -227,10 +235,10 @@ class DeviceLogServiceTest {
     @Test
     void rejectsAnEmptyDeviceListSoAHalfLoadedClientCannotQueryTheWholeTenant() {
         assertThatThrownBy(() -> service.queryLogs(List.of(), window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("at least one device");
         assertThatThrownBy(() -> service.queryLogs(List.of(" "), window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(lokiClient);
     }
 
@@ -239,7 +247,7 @@ class DeviceLogServiceTest {
         // singletonList(null) is not the null list that means "every device": the id is filtered out, the list is
         // then empty, and an empty-but-present list is rejected
         assertThatThrownBy(() -> service.queryDeviceLogs(null, window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("at least one device");
         verifyNoInteractions(lokiClient);
     }
@@ -249,9 +257,30 @@ class DeviceLogServiceTest {
         List<String> tooMany = java.util.stream.IntStream.range(0, 51).mapToObj(i -> "machine-" + i).toList();
 
         assertThatThrownBy(() -> service.queryLogs(tooMany, window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("50 devices");
         verifyNoInteractions(lokiClient);
+    }
+
+    @Test
+    void tenantWideLogsOfATechnicianLimitedToOneCustomer_readOnlyThatCustomersLines_namedDevicesStayWhole() {
+        AuthPrincipal principal = AuthPrincipal.builder().id("user-1").roles(List.of()).build();
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null,
+                new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                        BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of("org-1")))));
+        try {
+            service.queryLogs(null, null, DeviceLogFilterCriteria.builder().to(TO).build(), page(null, null));
+            service.queryLogs(List.of(MACHINE_ID), null, DeviceLogFilterCriteria.builder().to(TO).build(), page(null, null));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        verify(lokiClient).queryRange(
+                "{job=\"agent-logs\", tenant_domain=\"acme.openframe.ai\"} | organization_id=\"org-1\"",
+                TO_NANOS - Duration.ofDays(1).toNanos(), TO_NANOS + 1, 101, LokiDirection.BACKWARD, TENANT_DOMAIN);
+        verify(lokiClient).queryRange(
+                eq("{job=\"agent-logs\", tenant_domain=\"acme.openframe.ai\"} | machine_id=\"machine-1\""),
+                anyLong(), anyLong(), eq(101), eq(LokiDirection.BACKWARD), eq(TENANT_DOMAIN));
     }
 
     @Test
@@ -279,13 +308,13 @@ class DeviceLogServiceTest {
     @Test
     void rejectsAnEmptyOrganizationListAndMoreThanFiftyOrganizations() {
         assertThatThrownBy(() -> service.queryLogs(null, List.of(), window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("at least one organization");
         assertThatThrownBy(() -> service.queryLogs(null, List.of(" "), window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         List<String> tooMany = java.util.stream.IntStream.range(0, 51).mapToObj(i -> "org-" + i).toList();
         assertThatThrownBy(() -> service.queryLogs(null, tooMany, window(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("50 organizations");
         verifyNoInteractions(lokiClient);
     }
@@ -390,14 +419,14 @@ class DeviceLogServiceTest {
     @Test
     void rejectsMalformedCursorsRangesAndSearches() {
         assertThatThrownBy(() -> service.queryDeviceLogs(MACHINE_ID, window(), page(null, "garbage")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> service.queryDeviceLogs(MACHINE_ID,
                 DeviceLogFilterCriteria.builder().from(TO.minus(Duration.ofDays(31))).to(TO).build(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> service.queryDeviceLogs(MACHINE_ID,
                 DeviceLogFilterCriteria.builder().from(FROM).to(TO).contains(List.of("x".repeat(257))).build(),
                 page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(lokiClient);
     }
 
@@ -423,7 +452,7 @@ class DeviceLogServiceTest {
     void rejectsMoreThanFiveTerms() {
         assertThatThrownBy(() -> service.queryDeviceLogs(MACHINE_ID, DeviceLogFilterCriteria.builder().from(FROM).to(TO)
                 .contains(List.of("a", "b", "c", "d", "e", "f")).build(), page(null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(lokiClient);
     }
 

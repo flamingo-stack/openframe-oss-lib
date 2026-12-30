@@ -1,5 +1,6 @@
 package com.openframe.client.service.rmm;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceLocalTimeDispatchStatus;
@@ -45,6 +46,7 @@ public class SoftwareDeviceLocalScheduleService {
     private final MachineRepository machineRepository;
     private final ScheduleDeviceLocalDispatchRepository dispatchRepository;
     private final SoftwareScheduleFireDispatcher fireDispatcher;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.schedule.device-local.catchup-seconds}")
     private long catchupSeconds;
@@ -139,7 +141,7 @@ public class SoftwareDeviceLocalScheduleService {
         if (!record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.FIRED, sentinel)) {
             return;
         }
-        fireDispatcher.dispatch(schedule, List.of(machineId), now);
+        fireDispatcher.dispatch(schedule, List.of(machineId));
         log.info("Dispatched DEVICE_LOCAL software scheduleId={} machineId={} zone={} fireAt={}",
                 schedule.getId(), machineId, zone, fireAt);
     }
@@ -177,7 +179,9 @@ public class SoftwareDeviceLocalScheduleService {
             return;
         }
         if (now.isAfter(latestFireAt.plusSeconds(window))) {
-            record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel);
+            if (record(schedule, machineId, occurrenceAt, now, ScheduleDeviceLocalTimeDispatchStatus.MISSED, sentinel)) {
+                agentAudit.recordScheduleMissed(schedule, List.of(machineId));
+            }
             log.warn("DEVICE_LOCAL software scheduleId={} machineId={} offline past fire window — MISSED",
                     schedule.getId(), machineId);
         }

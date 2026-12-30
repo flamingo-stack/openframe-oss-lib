@@ -58,7 +58,7 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
         List<Criteria> matching = matching(tenantId, filter);
         OsUpdateKeysetCursor keysetCursor =
                 isBlank(cursor) ? null : OsUpdateKeysetCursor.parseWithOptionalInstant(cursor);
-        boolean cursorAmongRowsWithoutValue = keysetCursor != null && keysetCursor.getInstant() == null;
+        boolean cursorAmongRowsWithoutValue = keysetCursor != null && keysetCursor.getValue() == null;
         List<OsUpdate> page = new ArrayList<>();
         if (!cursorAmongRowsWithoutValue) {
             List<OsUpdate> rowsWithValue = findRowsWithValue(matching, sort, keysetCursor, limit);
@@ -234,7 +234,7 @@ public class CustomOsUpdateRepositoryImpl implements CustomOsUpdateRepository {
 
     private static Criteria after(OsUpdateKeysetCursor keysetCursor, OsUpdateSort sort) {
         String sortField = sort.getField();
-        Instant sortValue = keysetCursor.getInstant();
+        Object sortValue = keysetCursor.getValue();
         ObjectId id = parseId(keysetCursor.getKey());
         if (sort.isAscending()) {
             Criteria later = Criteria.where(sortField).gt(sortValue);

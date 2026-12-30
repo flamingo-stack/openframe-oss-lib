@@ -199,12 +199,14 @@ public class ApiKeysTest extends BaseTest {
 
     @Tag("feature")
     @Test
-    @DisplayName("Delete an API key")
+    @DisplayName("Delete a disabled API key")
     @Order(9)
     public void testDeleteApiKey() {
         requireKey();
         String deletedId = keyId;
 
+        // Only a disabled or expired key can be deleted.
+        ApiKeyApi.updateApiKey(deletedId, UpdateApiKeyRequest.builder().enabled(false).build());
         ApiKeyApi.deleteApiKey(deletedId);
         keyId = null;
 
@@ -213,11 +215,11 @@ public class ApiKeysTest extends BaseTest {
                 .as("A deleted key is no longer listed").doesNotContain(deletedId);
     }
 
-    /** Deletes the key when a case failed before "Delete an API key" did; the raw call never throws. */
+    /** Deletes the key when a case failed before "Delete a disabled API key" did; the raw call never throws. */
     @AfterAll
     public static void cleanup() {
         if (keyId != null) {
-            ApiKeyApi.deleteApiKeyRaw(keyId);
+            ApiKeyApi.disableAndDeleteApiKeyRaw(keyId);
         }
     }
 

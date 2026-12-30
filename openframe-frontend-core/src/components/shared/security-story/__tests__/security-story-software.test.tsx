@@ -1,19 +1,35 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { StorySoftware } from '../security-story-software';
 import { STORY } from './fixtures';
 
 describe('StorySoftware', () => {
-  it('names each product and its open-source alternatives, and nothing about a margin report', () => {
-    render(<StorySoftware software={STORY.software} />);
+  it('names each product, and nothing else', () => {
+    const { container } = render(<StorySoftware software={STORY.software} />);
     expect(screen.getByRole('heading', { name: 'SharePoint Server' })).toBeInTheDocument();
-    expect(screen.getByText(/Open-source alternative/)).toBeInTheDocument();
-    expect(screen.getByText('Nextcloud')).toBeInTheDocument();
-    expect(screen.queryByText(/margin report/i)).not.toBeInTheDocument();
+    expect(container).toHaveTextContent(/^SharePoint Server$/);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('says when no open-source alternative is listed', () => {
-    render(<StorySoftware software={[{ ...STORY.software[0], alternatives: [] }]} />);
-    expect(screen.getByText('No open-source alternative is listed yet.')).toBeInTheDocument();
+  it("links a product the directory lists to its page, through the host's own navigation", () => {
+    const openExternal = vi.fn();
+    const runtime = {
+      endpoints: {},
+      source: 'site-a',
+      navigation: { mode: 'host', navigate: vi.fn(() => true), openExternal },
+    } as unknown as ChatRuntime;
+    const url = 'https://directory.test/vendor/keycloak';
+    render(
+      <ChatRuntimeContext.Provider value={runtime}>
+        <StorySoftware software={[...STORY.software, { vendorId: 2, name: 'Keycloak', url }]} />
+      </ChatRuntimeContext.Provider>,
+    );
+    const link = screen.getByRole('link', { name: 'Keycloak' });
+    expect(screen.getAllByRole('link')).toEqual([link]);
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openExternal).toHaveBeenCalledWith(url);
   });
 });

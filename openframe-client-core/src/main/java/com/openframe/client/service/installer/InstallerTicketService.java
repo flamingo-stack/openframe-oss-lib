@@ -1,18 +1,15 @@
 package com.openframe.client.service.installer;
 
-import com.openframe.audit.AuditRecorder;
 import com.openframe.client.dto.installer.InstallerTicketRequest;
 import com.openframe.client.dto.installer.InstallerTicketResponse;
 import com.openframe.client.exception.InstallCodeNotFoundException;
 import com.openframe.client.exception.InstallerOutdatedException;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.core.service.SecretKeyGenerator;
 import com.openframe.core.util.Sha256;
 import com.openframe.core.util.SoftwareVersions;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.RegistrationTicket;
-import com.openframe.data.model.audit.AuditActor;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.installer.InstallCodeRepository;
 import com.openframe.data.repository.installer.RegistrationTicketRepository;
 import com.openframe.data.service.OrganizationService;
@@ -23,9 +20,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
-
-import static com.openframe.data.document.audit.AuditAction.REGISTRATION_TICKET_ISSUE;
+import java.util.function.Supplier;
 
 @Service
 @RequiredArgsConstructor
@@ -40,14 +35,17 @@ public class InstallerTicketService {
     private final RegistrationTicketRepository registrationTicketRepository;
     private final OrganizationService organizationService;
     private final SecretKeyGenerator secretKeyGenerator;
-    private final AuditRecorder auditRecorder;
+    private final AgentAudit agentAudit;
 
     public InstallerTicketResponse issue(InstallerTicketRequest request, String clientIp) {
+        Supplier<IssuedTicket> issue = () -> issueAccepted(request, clientIp);
+        return agentAudit.issueRegistrationTicket(request.getPlatform(), clientIp, issue).response();
+    }
+
+    private IssuedTicket issueAccepted(InstallerTicketRequest request, String clientIp) {
         installerTicketRateLimiter.checkIp(clientIp);
-        String installerVersion = request.getInstallerVersion();
-        requireSupportedVersion(installerVersion);
-        String code = request.getCode();
-        InstallCode installCode = requireUsableCode(code);
+        requireSupportedVersion(request.getInstallerVersion());
+        InstallCode installCode = requireUsableCode(request.getCode());
         String codeId = installCode.getId();
         installerTicketRateLimiter.checkCode(codeId);
 
@@ -55,16 +53,15 @@ public class InstallerTicketService {
         RegistrationTicket stored = storeTicket(ticket, installCode);
         Instant issuedAt = stored.getCreatedAt();
         installCodeRepository.markUsed(codeId, issuedAt);
-        String platform = request.getPlatform();
-        recordIssue(installCode, stored, platform);
         log.info("Registration ticket {} issued for install code {}", stored.getId(), codeId);
 
-        return InstallerTicketResponse.builder()
+        InstallerTicketResponse response = InstallerTicketResponse.builder()
                 .ticket(ticket)
                 .organizationId(installCode.getOrganizationId())
                 .userId(installCode.getCreatedBy())
                 .mspName(installCode.getMspName())
                 .build();
+        return new IssuedTicket(installCode, stored.getId(), response);
     }
 
     private void requireSupportedVersion(String installerVersion) {
@@ -104,15 +101,6 @@ public class InstallerTicketService {
         return registrationTicketRepository.save(registrationTicket);
     }
 
-    private void recordIssue(InstallCode installCode, RegistrationTicket stored, String platform) {
-        Map<String, Object> details = Map.of("registrationTicketId", stored.getId(), "platform", platform);
-        AuditEntry entry = AuditEntry.builder()
-                .action(REGISTRATION_TICKET_ISSUE)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(installCode.getId())
-                .organizationId(installCode.getOrganizationId())
-                .details(details)
-                .build();
-        auditRecorder.record(entry, AuditActor.system());
+    public record IssuedTicket(InstallCode installCode, String ticketId, InstallerTicketResponse response) {
     }
 }

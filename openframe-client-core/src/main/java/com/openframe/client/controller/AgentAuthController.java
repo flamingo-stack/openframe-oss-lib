@@ -4,6 +4,7 @@ import com.openframe.client.dto.AgentTokenResponse;
 import com.openframe.client.exception.MachineDeletedException;
 import com.openframe.client.exception.TenantBlockedException;
 import com.openframe.client.service.AgentAuthService;
+import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -42,7 +43,7 @@ public class AgentAuthController {
                     .body(Map.of(
                             "message", e.getMessage()
                     ));
-        } catch (IllegalArgumentException e) {
+        } catch (BadRequestException e) {
             return ResponseEntity.status(401)
                     .body(Map.of(
                             "message", e.getMessage()

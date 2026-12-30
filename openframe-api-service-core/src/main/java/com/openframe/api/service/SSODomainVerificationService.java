@@ -2,6 +2,8 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.SSODomainVerificationResponse;
 import com.openframe.api.service.processor.SSOConfigProcessor;
+import com.openframe.audit.AuditDetail;
+import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.sso.SsoDomainVerificationProperties;
@@ -27,6 +29,8 @@ import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFICATION
 import static com.openframe.api.exception.SsoDomainErrorCode.DOMAIN_VERIFIED_ELSEWHERE;
 import static com.openframe.api.exception.SsoDomainErrorCode.NO_VERIFIED_DOMAIN;
 import static com.openframe.api.exception.SsoDomainErrorCode.TXT_RECORD_NOT_FOUND;
+import static com.openframe.data.document.audit.AuditAction.SSO_DOMAIN_VERIFY;
+import static com.openframe.data.document.audit.AuditDetailKey.DOMAIN;
 
 /**
  * Proof of control for the email domains of an SSO configuration. A domain added while verification is on
@@ -123,6 +127,8 @@ public class SSODomainVerificationService {
     /**
      * Looks for the domain's token in DNS and, when it is there, marks the domain verified.
      */
+    @Audited(action = SSO_DOMAIN_VERIFY, targetId = "#provider", targetName = "#provider",
+            details = @AuditDetail(key = DOMAIN, value = "#requestedDomain"))
     public SSODomainVerificationResponse verify(String provider, String requestedDomain) {
         if (!properties.isEnabled()) {
             throw new ConflictException(DOMAIN_VERIFICATION_DISABLED, "Domain verification is not available");

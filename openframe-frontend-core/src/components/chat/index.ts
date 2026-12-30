@@ -9,12 +9,13 @@ export * from './ticket-escalated-message';
 export * from './ticket-event-message';
 export * from './system-event-message';
 export * from './ai-assistant-info';
-export * from './chat-appearance-context';
 export * from './context-compaction-display';
 export * from './expand-chevron';
 export * from './thinking-display';
 export * from './ask-display';
 export * from './suggestions-display';
+export * from './playbook-inputs-card';
+export * from './playbook-steps-card';
 export * from './error-message-display';
 export * from './chat-container';
 export * from './chat-input';
@@ -25,6 +26,10 @@ export * from './chat-message-row';
 // What the user said, as a bubble: for a surface that draws a user's line outside a thread (the hero's scene).
 export { CHAT_MESSAGE_USER_BUBBLE_CLASS } from './chat-message-layout';
 export * from './chat-turn';
+export * from './demo-chat-window';
+export * from './demo-conversation';
+export * from './demo-person';
+export * from './demo-person-face';
 export { CHAT_MESSAGE_LIST_SKELETON_MESSAGES } from './chat-message-skeleton';
 
 export * from './quick-action-chip';
@@ -41,9 +46,7 @@ export * from './tool-execution-display';
 export * from './tool-call-blocks';
 export * from './mingo-onboarding-card';
 export * from './mingo-welcome';
-export * from './guide-welcome';
 export * from './msp-organization-card';
-export * from './guide-mode-banner';
 export * from './mingo-chat-history';
 export * from './mingo-archive-list';
 export * from './composer-sheet';
@@ -53,11 +56,13 @@ export { MingoChatSearchModal, type MingoChatSearchModalProps } from './mingo-ch
 export * from './mingo-history-rail';
 export * from './mingo-chat-modals';
 export * from './chat-header-search-field';
-export * from './chat-panel-header';
 export * from './chat-composer';
 export * from './chat-context-picker';
 export * from './chat-context-memory-bar';
 export * from './context-items-list';
+export * from './context-menu-active-row';
+export * from './context-menu-heading';
+export * from './context-row-content';
 export * from './chat-archive-page';
 export { ChatListLoadError, type MingoDialogStatus, type MingoHistoryScope } from './mingo-chat-list-shared';
 export * from './model-display';
@@ -84,8 +89,10 @@ export { SourceActionButton, type SourceActionButtonProps, type SourceActionDens
 export {
   ChatAttachmentAddButton,
   ChatAttachmentChipStrip,
+  useChatAttachmentPicker,
   type ChatAttachmentAddButtonProps,
   type ChatAttachmentChipStripProps,
+  type ChatAttachmentPickerOptions,
 } from './chat-attachment-bar';
 // OpenFrame (Mingo, Fae) attachments: the composer's tile, tray, notes, counter, attach button and drop overlay, and a
 // sent message's files.

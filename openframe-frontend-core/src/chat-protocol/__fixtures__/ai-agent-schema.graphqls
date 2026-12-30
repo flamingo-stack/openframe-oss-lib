@@ -561,6 +561,20 @@ input SendMessageInput {
     currentList: ListViewInput
     "The page open when the message was sent: its kind and the name the user sees. currentList and currentView add the list or the entity on it."
     currentPage: PageViewInput
+    "The playbook the message starts, when a quick action, a command or a playbook's form sent it."
+    playbook: PlaybookInput
+}
+
+input PlaybookInput {
+    "Its address: \"/name\", or \"/name <record>\"."
+    ref: String!
+    "The answers to what it asks for, by input name."
+    inputs: [PlaybookAnswerInput!]
+}
+
+input PlaybookAnswerInput {
+    name: String!
+    value: String!
 }
 
 input PageViewInput {

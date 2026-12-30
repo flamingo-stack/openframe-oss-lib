@@ -38,6 +38,29 @@ fn parent_of_long_running() -> Command {
     }
 }
 
+/// The long-running child of `root` once it runs its own image: right after a fork it still shows the shell's.
+fn long_running_child_of(root: u32) -> Option<(u32, std::path::PathBuf)> {
+    let deadline = std::time::Instant::now() + BOUND;
+    loop {
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(ProcessRefreshKind::new().with_exe(UpdateKind::Always));
+        let child = sys
+            .processes()
+            .values()
+            .filter(|process| process.parent().map(|parent| parent.as_u32()) == Some(root))
+            .find_map(|process| {
+                let image = process.exe()?;
+                let name = image.file_stem()?.to_str()?;
+                (name.eq_ignore_ascii_case("sleep") || name.eq_ignore_ascii_case("ping"))
+                    .then(|| (process.pid().as_u32(), image.to_path_buf()))
+            });
+        if child.is_some() || std::time::Instant::now() >= deadline {
+            return child;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn exits_within(mut child: Child, bound: Duration) -> bool {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -155,7 +178,44 @@ fn descendants_survive_a_parent_cycle() {
 #[test]
 fn the_calling_process_is_never_a_kill_target() {
     let links = vec![(10, None), (20, Some(10)), (30, Some(20)), (40, Some(10))];
-    let mut targets = kill_targets(&links, 10, 20);
+    let mut targets = kill_targets(&links, 10, 20, &[]);
     targets.sort();
     assert_eq!(targets, vec![30, 40]);
+}
+
+#[test]
+fn a_spared_process_and_all_under_it_are_no_kill_targets() {
+    let links = vec![(10, None), (20, Some(10)), (30, Some(20)), (40, Some(10))];
+    assert_eq!(kill_targets(&links, 10, 1, &[20]), vec![40]);
+}
+
+#[test]
+fn a_spared_descendant_outlives_the_kill_of_its_tree() {
+    let mut root = parent_of_long_running()
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn a process with a long-running child");
+    let mut stdout = root.stdout.take().expect("piped stdout");
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut first = [0u8; 1];
+        let _ = tx.send(matches!(stdout.read(&mut first), Ok(n) if n > 0));
+    });
+    assert_eq!(
+        rx.recv_timeout(BOUND),
+        Ok(true),
+        "the child should print once it runs"
+    );
+    let (child, image) = long_running_child_of(root.id()).expect("the long-running child");
+
+    terminate_tree_sparing(root.id(), move |candidate| candidate == image)
+        .expect("terminate the tree");
+
+    assert!(exits_within(root, BOUND), "the root should exit");
+    assert_eq!(
+        crate::platform::process_snapshot::alive(&[child]),
+        vec![child],
+        "the spared child should still run"
+    );
+    terminate(child).expect("stop the spared child");
 }

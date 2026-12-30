@@ -1,6 +1,18 @@
 package com.openframe.api.controller;
 
-import com.openframe.api.exception.InstallerLinkEmailLimitedException;
+import com.openframe.api.service.CustomerScopeGuard;
+import java.util.Set;
+import java.util.Optional;
+import java.util.List;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.junit.jupiter.api.AfterEach;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.access.CustomerScope;
+import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.Access;
+import com.openframe.data.document.organization.Organization;
+import com.openframe.data.service.OrganizationService;
 import com.openframe.api.exception.InstallerLinkEmailUnavailableException;
 import com.openframe.api.service.installer.InstallerFilesService;
 import com.openframe.api.service.installer.InstallerLink;
@@ -14,12 +26,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.prepost.PreAuthorize;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.support.WebDataBinderFactory;
@@ -45,9 +57,7 @@ class InstallCodeControllerTest {
     private static final String ORGANIZATION_ID = "org-1";
     private static final String USER_ID = "admin-1";
     private static final String EMAIL = "client@example.com";
-    private static final String LINK = "https://acme.openframe.ai/install/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
-    private static final String LONGEST_EMAIL = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."
-            + "d".repeat(61);
+    private static final String LINK = "https://acme.openframe.ai/install/?token=Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
     private static final String TOO_LONG_EMAIL = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "."
             + "d".repeat(62);
 
@@ -55,14 +65,17 @@ class InstallCodeControllerTest {
     private InstallerLinkService installerLinkService;
     @Mock
     private InstallerFilesService installerFilesService;
+    @Mock
+    private OrganizationService organizationService;
 
-    @InjectMocks
     private InstallCodeController controller;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
+        controller = new InstallCodeController(installerLinkService, installerFilesService,
+                new CustomerScopeGuard(organizationService));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new AdminPrincipalResolver())
                 .setControllerAdvice(new BaseGlobalExceptionHandler())
@@ -70,46 +83,19 @@ class InstallCodeControllerTest {
     }
 
     @Test
-    void createLink_withEmail_returns201WithTheLinkEmailed() throws Exception {
-        // setup
-        when(installerLinkService.create(ORGANIZATION_ID, EMAIL, USER_ID))
-                .thenReturn(new InstallerLink(LINK, true));
-
-        // execution
-        // verifications
-        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":\"org-1\",\"email\":\"client@example.com\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.link").value(LINK))
-                .andExpect(jsonPath("$.emailed").value(true));
-    }
-
-    @Test
-    void createLink_withoutEmail_createsTheLinkWithNoRecipient() throws Exception {
+    void createLink_withoutEmail_returns201WithTheLinkNotEmailed() throws Exception {
         // setup
         when(installerLinkService.create(ORGANIZATION_ID, null, USER_ID))
-                .thenReturn(new InstallerLink(LINK, false));
+                .thenReturn(new InstallerLink(LINK));
 
         // execution
         // verifications
         mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"organizationId\":\"org-1\"}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.link").value(LINK))
                 .andExpect(jsonPath("$.emailed").value(false));
         verify(installerLinkService).create(ORGANIZATION_ID, null, USER_ID);
-    }
-
-    @Test
-    void createLink_longestValidEmail_accepted() throws Exception {
-        // setup
-        when(installerLinkService.create(ORGANIZATION_ID, LONGEST_EMAIL, USER_ID))
-                .thenReturn(new InstallerLink(LINK, true));
-
-        // execution
-        // verifications
-        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":\"org-1\",\"email\":\"" + LONGEST_EMAIL + "\"}"))
-                .andExpect(status().isCreated());
     }
 
     @ParameterizedTest
@@ -165,21 +151,7 @@ class InstallCodeControllerTest {
     }
 
     @Test
-    void createLink_dailyEmailLimitReached_returns429WithItsErrorCode() throws Exception {
-        // setup
-        when(installerLinkService.create(ORGANIZATION_ID, EMAIL, USER_ID))
-                .thenThrow(new InstallerLinkEmailLimitedException());
-
-        // execution
-        // verifications
-        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"organizationId\":\"org-1\",\"email\":\"client@example.com\"}"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("INSTALLER_LINK_EMAIL_LIMITED"));
-    }
-
-    @Test
-    void createLink_emailNotSent_returns503WithItsErrorCode() throws Exception {
+    void createLink_withEmail_returns503WithItsErrorCode() throws Exception {
         // setup
         when(installerLinkService.create(ORGANIZATION_ID, EMAIL, USER_ID))
                 .thenThrow(new InstallerLinkEmailUnavailableException());
@@ -268,15 +240,15 @@ class InstallCodeControllerTest {
     }
 
     @Test
-    void controller_callerRule_adminsOnly() {
+    void controller_callerRule_devicesManage() {
         // setup
 
         // execution
-        PreAuthorize rule = InstallCodeController.class.getAnnotation(PreAuthorize.class);
+        RequiresPermission rule = InstallCodeController.class.getAnnotation(RequiresPermission.class);
 
         // verifications
         assertThat(rule).isNotNull();
-        assertThat(rule.value()).isEqualTo("hasAuthority('ADMIN')");
+        assertThat(rule.value()).isEqualTo(Permissions.DEVICES_MANAGE);
     }
 
     private static class AdminPrincipalResolver implements HandlerMethodArgumentResolver {
@@ -291,5 +263,62 @@ class InstallCodeControllerTest {
                                       NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
             return AuthPrincipal.builder().id(USER_ID).build();
         }
+    }
+
+    @Test
+    void personLimitedToA_customerB_notFoundAndNothingRuns() throws Exception {
+        // setup
+        signInScopedTo("org-a");
+        when(organizationService.getOrganizationByOrganizationId("org-b")).thenReturn(Optional.empty());
+
+        // execution
+        // verifications
+        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"org-b\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post(REVOKE_ALL_PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"org-b\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get(ACTIVE_FILES_PATH).param("organizationId", "org-b"))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(installerLinkService, installerFilesService);
+    }
+
+    @Test
+    void personLimitedToA_customerA_linkCreated() throws Exception {
+        // setup
+        signInScopedTo("org-a");
+        when(organizationService.getOrganizationByOrganizationId("org-a")).thenReturn(Optional.of(new Organization()));
+        when(installerLinkService.create("org-a", null, USER_ID)).thenReturn(new InstallerLink(LINK));
+
+        // execution
+        // verifications
+        mockMvc.perform(post(LINKS_PATH).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"organizationId\":\"org-a\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void callerNotLimited_customerNotLookedUp() throws Exception {
+        // setup
+        when(installerFilesService.countActive(ORGANIZATION_ID)).thenReturn(2L);
+
+        // execution
+        // verifications
+        mockMvc.perform(get(ACTIVE_FILES_PATH).param("organizationId", ORGANIZATION_ID))
+                .andExpect(status().isOk());
+        verifyNoInteractions(organizationService);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void signInScopedTo(String... organizationIds) {
+        AuthPrincipal principal = AuthPrincipal.builder().id(USER_ID).roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.STAFF, BuiltInRole.TECHNICIAN.getId(),
+                BuiltInRole.TECHNICIAN.getTemplateLevels(), CustomerScope.of(Set.of(organizationIds)));
+        SecurityContextHolder.getContext().setAuthentication(new AccessAuthentication(principal, null, access));
     }
 }

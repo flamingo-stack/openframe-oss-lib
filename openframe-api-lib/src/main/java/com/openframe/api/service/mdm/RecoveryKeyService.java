@@ -45,7 +45,7 @@ public class RecoveryKeyService {
     private final MachineWriter machineWriter;
     private final MdmDeviceEventRecorder mdmDeviceEventRecorder;
 
-    @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId", everyRead = true)
+    @Audited(action = DEVICE_RECOVERY_KEY_VIEW, targetId = "#machineId")
     public RecoveryKey revealRecoveryKey(@NotBlank String machineId, @NotBlank String viewedBy) {
         Machine machine = deviceService.getByMachineId(machineId);
         if (machine.getOsType() != OsType.WINDOWS) {

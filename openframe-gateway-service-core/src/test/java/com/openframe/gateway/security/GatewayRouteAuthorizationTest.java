@@ -1,7 +1,11 @@
 package com.openframe.gateway.security;
 
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
+import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.MeshCentralToolAccess;
+import com.openframe.gateway.security.access.StaffRouteAccess;
 import com.openframe.gateway.security.filter.AddAuthorizationHeaderFilter;
+import com.openframe.security.access.AccessMode;
 import com.openframe.security.cookie.CookieService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +60,8 @@ class GatewayRouteAuthorizationTest {
         ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = exchange -> Mono.just(tokenManager);
         proxy = new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(
                 ServerHttpSecurity.http(), resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class))));
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
+                new MeshCentralSessionAccess(AccessMode.OFF), new MeshCentralToolAccess(AccessMode.OFF), new StaffRouteAccess(AccessMode.OFF, true)));
     }
 
     private int status(MockServerHttpRequest.BaseBuilder<?> request) {
@@ -99,7 +104,7 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
+    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/register/check", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
             "/clients/api/release-version", "/clients/oauth/token", "/clients/metrics/x", "/public/x",
             "/clients/api/installer/ticket", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
@@ -134,7 +139,7 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/installer/ticket",
+    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/register/check", "/clients/api/installer/ticket",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
     void shouldNotInjectCookieTokenOnPublicClientPaths(String path) {

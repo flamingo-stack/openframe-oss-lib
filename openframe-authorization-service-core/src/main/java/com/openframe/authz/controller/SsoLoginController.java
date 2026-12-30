@@ -19,6 +19,8 @@ import com.openframe.authz.util.SsoAuthentication;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.authz.web.Redirects;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.core.validation.TenantDomain;
 import com.openframe.core.validation.TenantName;
 import jakarta.servlet.http.Cookie;
@@ -127,7 +129,7 @@ public class SsoLoginController {
                     names[0],
                     names[1],
                     payload.provider());
-        } catch (IllegalStateException e) {
+        } catch (ConflictException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         }
     }
@@ -180,10 +182,10 @@ public class SsoLoginController {
         } catch (ResponseStatusException e) {
             signup.refused(e);
             throw e;
-        } catch (IllegalStateException e) {
+        } catch (ConflictException e) {
             signup.refused(e);
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
-        } catch (IllegalArgumentException e) {
+        } catch (BadRequestException e) {
             signup.refused(e);
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
@@ -191,7 +193,7 @@ public class SsoLoginController {
 
     private SignupTicketService.PendingSignup requireTicket(String ticket) {
         return signupTicketService.peek(ticket)
-                .orElseThrow(() -> new IllegalStateException("Signup session expired. Please sign in again."));
+                .orElseThrow(() -> new ConflictException("Signup session expired. Please sign in again."));
     }
 
     public record PendingSsoIdentity(String email, String firstName, String lastName, String provider) {}

@@ -99,3 +99,17 @@ fn unknown_remote_access_mode_is_rejected_at_parse_time() {
         assert!(message.contains(mode), "{message}");
     }
 }
+
+#[test]
+fn only_doctor_prints_json() {
+    for (argv, json) in [
+        (&["x", "doctor"][..], false),
+        (&["x", "doctor", "--json"], true),
+    ] {
+        let cli = Cli::try_parse_from(argv).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Doctor { json: parsed }) if parsed == json));
+    }
+    for command in ["install", "auth"] {
+        assert!(Cli::try_parse_from(["x", command, "--json"]).is_err());
+    }
+}

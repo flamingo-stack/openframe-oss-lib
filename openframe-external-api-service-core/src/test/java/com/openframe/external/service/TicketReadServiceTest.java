@@ -6,6 +6,7 @@ import com.openframe.data.document.ticket.RequesterPerson;
 import com.openframe.data.document.ticket.RequesterSource;
 import java.util.Map;
 import java.util.Optional;
+import com.openframe.external.exception.TicketAttachmentNotFoundException;
 import com.openframe.external.exception.TicketNoteNotFoundException;
 import com.openframe.data.repository.ticket.TicketNoteRepository;
 import com.openframe.core.exception.ErrorCode;
@@ -93,6 +94,35 @@ class TicketReadServiceTest {
         TicketNotFoundException ex = assertThrows(TicketNotFoundException.class,
                 () -> service.requireTicket(PRINCIPAL, "missing"));
         assertEquals(ErrorCode.TICKET_NOT_FOUND, ex.getErrorCode());
+    }
+
+    @Test
+    void requireAttachment_fileOfThatTicket_returned() {
+        TicketAttachment attachment = TicketAttachment.builder().id("a-1").ticketId("t-1").build();
+        when(ticketAttachmentRepository.findById("a-1")).thenReturn(Optional.of(attachment));
+
+        assertSame(attachment, service.requireAttachment("t-1", "a-1"));
+    }
+
+    @Test
+    void requireAttachment_fileOfAnotherTicket_answersLikeAnUnknownFile() {
+        TicketAttachment attachment = TicketAttachment.builder().id("a-1").ticketId("t-2").build();
+        when(ticketAttachmentRepository.findById("a-1")).thenReturn(Optional.of(attachment));
+
+        TicketAttachmentNotFoundException ex = assertThrows(TicketAttachmentNotFoundException.class,
+                () -> service.requireAttachment("t-1", "a-1"));
+        assertEquals(ErrorCode.TICKET_ATTACHMENT_NOT_FOUND, ex.getErrorCode());
+        assertEquals("Ticket attachment not found: a-1", ex.getMessage());
+    }
+
+    @Test
+    void requireAttachment_unknownId_attachmentNotFound() {
+        when(ticketAttachmentRepository.findById("missing")).thenReturn(Optional.empty());
+
+        TicketAttachmentNotFoundException ex = assertThrows(TicketAttachmentNotFoundException.class,
+                () -> service.requireAttachment("t-1", "missing"));
+        assertEquals(ErrorCode.TICKET_ATTACHMENT_NOT_FOUND, ex.getErrorCode());
+        assertEquals("Ticket attachment not found: missing", ex.getMessage());
     }
 
     @Test

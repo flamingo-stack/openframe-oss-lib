@@ -4,12 +4,15 @@ import com.openframe.api.service.TimeEntryService;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.AccessCheck;
+import com.openframe.security.access.AccessRoleHierarchy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
@@ -137,8 +140,62 @@ class TimeEntryAccessTest {
         assertThat(device).isFalse();
     }
 
+    @Test
+    void changesEveryonesEntries_ownerAndAdminOnly() {
+        // setup
+        Authentication admin = new TestingAuthenticationToken("admin", null, "ADMIN");
+        Authentication owner = new TestingAuthenticationToken("owner", null, "OWNER");
+        Authentication manager = new TestingAuthenticationToken("tech", null, "STAFF", "TIME_ENTRIES_MANAGE");
+
+        // execution
+        boolean byAdmin = access().changesEveryonesEntries(admin);
+        boolean byOwner = access().changesEveryonesEntries(owner);
+        boolean byManager = access().changesEveryonesEntries(manager);
+
+        // verifications
+        assertThat(byAdmin).isTrue();
+        assertThat(byOwner).isTrue();
+        assertThat(byManager).isFalse();
+    }
+
+    @Test
+    void isAuthorAndIsSelf_relayIdOfAnotherType_falseWithoutThrowing() {
+        // setup
+        String machineId = codec.encode(NodeType.MACHINE, CALLER);
+
+        // execution
+        boolean author = access().isAuthor(machineId, caller(CALLER));
+        boolean self = access().isSelf(machineId, caller(CALLER));
+
+        // verifications
+        assertThat(author).isFalse();
+        assertThat(self).isFalse();
+        verifyNoInteractions(timeEntryService);
+    }
+
+    @Test
+    void canCreate_manageForOneselfOnly_adminForAnyone() {
+        // setup
+        Authentication manager = withAuthorities(caller(CALLER), "TIME_ENTRIES_MANAGE");
+        Authentication viewer = withAuthorities(caller(CALLER), "TIME_ENTRIES_VIEW");
+        Authentication admin = withAuthorities(caller(CALLER), "ADMIN");
+        String self = codec.encode(NodeType.USER, CALLER);
+        String other = codec.encode(NodeType.USER, "user-2");
+
+        // execution and verifications
+        assertThat(access().canCreate(self, manager)).isTrue();
+        assertThat(access().canCreate(other, manager)).isFalse();
+        assertThat(access().canCreate(self, viewer)).isFalse();
+        assertThat(access().canCreate(other, admin)).isTrue();
+    }
+
+    private static Authentication withAuthorities(Authentication token, String... authorities) {
+        return new JwtAuthenticationToken(((JwtAuthenticationToken) token).getToken(),
+                AuthorityUtils.createAuthorityList(authorities));
+    }
+
     private TimeEntryAccess access() {
-        return new TimeEntryAccess(timeEntryService, codec);
+        return new TimeEntryAccess(timeEntryService, codec, new AccessCheck(AccessRoleHierarchy.create()));
     }
 
     private String entryId() {

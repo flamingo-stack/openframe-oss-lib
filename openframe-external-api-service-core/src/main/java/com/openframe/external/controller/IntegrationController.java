@@ -13,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -89,6 +90,7 @@ public class IntegrationController {
             @ApiResponse(responseCode = "502", description = "The tool could not be reached (TOOL_UNREACHABLE)"),
             @ApiResponse(responseCode = "504", description = "The tool did not answer in time (TOOL_TIMEOUT)")
     })
+    @PreAuthorize("@toolProxyAccess.canCall(#toolId, #request.method, #request.requestURI, authentication)")
     @RequestMapping(
             value = "{toolId}/**",
             method = {

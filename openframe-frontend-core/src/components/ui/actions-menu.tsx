@@ -7,28 +7,40 @@ import { Check } from 'lucide-react';
 import React, { useCallback } from 'react';
 import Link from '../../embed-shims/next-link';
 import { useMdUp } from '../../hooks/ui/use-media-query';
+import { useMenuTabOut } from '../../hooks/ui/use-menu-tab-out';
 import { useViewportCollisionPadding, withViewportPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
 import { MENU_ROW_KEYS, menuRows } from '../../utils/menu-row-keys';
-import { tabOutTarget } from '../../utils/tab-out';
 import { CheckFillIcon, Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
+import { type ActionRequirement, applyItemRequirement } from './action-requirement';
 import { ActionsMenuHeaderContext } from './actions-menu-header-context';
 import { ActionsMenuTriggerButton } from './actions-menu-trigger';
 import { Button } from './button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu';
+import { SCROLL_FADE_PX, edgeFadeMask } from './edge-fade-mask';
 import { InertWhileLoading, useLoadingScope } from './loading-scope';
 import { useReportOverlayOpen } from './overlay-open-registry';
 import { COLLISION_PADDING_PX, useCollisionBoundary, usePortalContainer } from './portal-container';
-import { scrollFadeMask, useScrollFade } from './scroll-fade';
+import { useScrollFade } from './scroll-fade';
 
 /** Trigger movement (px) that counts as "the user scrolled away" rather than
  *  touch-momentum jitter or the sub-pixel settle right after opening. */
 const SCROLL_DISMISS_THRESHOLD_PX = 12;
 const VIEWPORT_MENU_GUTTER_PX = 16;
+/** On a phone a menu stops at the page's gutter, not at the screen's edge. In a panel the panel's own padding stays. */
+const PHONE_SIDE_GUTTER = { left: VIEWPORT_MENU_GUTTER_PX, right: VIEWPORT_MENU_GUTTER_PX };
 const COMPARISON_TOP_INSET_PX = 64;
 const COMPARISON_ROW_HEIGHT_PX = 56;
 const DRILL_DOWN_HEADER_HEIGHT_PX = 48;
 const POPUP_AVAILABLE_HEIGHT = 'var(--radix-popper-available-height)';
+/**
+ * A root menu grows with its longest line up to the room its popup has, then the text wraps. Outside a Radix popup the
+ * variables are not set, so there is no limit.
+ */
+const ROOT_FRAME_LIMITS =
+  'max-h-[var(--radix-popper-available-height)] min-w-[256px] max-w-[var(--radix-popper-available-width)]';
+/** A long name with no spaces wraps too. A menu that has the room stays as wide as its longest line. */
+const ROW_TEXT_WRAP = '[overflow-wrap:anywhere]';
 
 export interface ActionsMenuItemIconAction {
   icon: React.ReactNode;
@@ -42,6 +54,8 @@ export interface ActionsMenuItemIconAction {
 export interface ActionsMenuItem {
   id: string;
   label: string;
+  /** The label on one line, cut with an ellipsis (the whole of it on hover): a long list of names to pick from. */
+  oneLine?: boolean;
   /**
    * Secondary text under the label: information about the item, not part of its name (e.g. "last poked 2h ago" on a
    * Poke item). Drawn in the secondary colour, smaller than the label; never fold it into `label`.
@@ -98,6 +112,11 @@ export interface ActionsMenuItem {
   onHoverStart?: () => void;
   /** The pointer or the focus leaves the row. */
   onHoverEnd?: () => void;
+  /**
+   * What running the row needs (a permission, say). Unmet, the row is disabled and its secondary line is the reason,
+   * in place of `description`; met, the row is drawn as without it. A submenu's rows inherit it.
+   */
+  requires?: ActionRequirement;
 }
 
 /**
@@ -111,6 +130,11 @@ export interface ActionsMenuGroup {
   id?: string;
   items: ActionsMenuItem[];
   separator?: boolean;
+  /**
+   * What every row of the group needs: the rows of one area that one permission guards (Edit, Delete, Archive need
+   * Manage). Each row is drawn as with its own `requires`; a row's own requirement is checked first.
+   */
+  requires?: ActionRequirement;
 }
 
 export interface ActionsMenuProps {
@@ -413,6 +437,8 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
   const subTriggerClasses = cn(itemClasses, skin.rowOpen, comparisonSubmenu && 'data-[state=open]:bg-ods-bg-surface');
   const labelClasses = cn(
     mobileDrillDown ? 'min-w-0 flex-1 text-shell-body' : skin.label,
+    ROW_TEXT_WRAP,
+    item.oneLine && 'min-w-0 flex-1 truncate',
     item.disabled
       ? mobileDrillDown
         ? 'text-ods-text-panel-secondary'
@@ -445,10 +471,12 @@ const MenuItem: React.FC<MenuItemProps> = ({ item, onItemClick, depth = 0, subme
       ) : item.description ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={labelClasses}>{item.label}</span>
-          <span className="text-ods-text-secondary text-h6">{item.description}</span>
+          <span className={cn('text-ods-text-secondary text-h6', ROW_TEXT_WRAP)}>{item.description}</span>
         </span>
       ) : (
-        <span className={labelClasses}>{item.label}</span>
+        <span className={labelClasses} title={item.oneLine ? item.label : undefined}>
+          {item.label}
+        </span>
       )}
 
       {item.type === 'radio' && customContent ? (
@@ -746,7 +774,11 @@ export const ActionsMenu: React.FC<ActionsMenuProps> = ({
           return (
             <React.Fragment key={groupKey}>
               {group.items.map((item, itemIndex) => (
-                <MenuItem key={item.id || `${groupKey}-${itemIndex}`} item={item} onItemClick={onItemClick} />
+                <MenuItem
+                  key={item.id || `${groupKey}-${itemIndex}`}
+                  item={applyItemRequirement(item, group.requires)}
+                  onItemClick={onItemClick}
+                />
               ))}
               {group.separator && groupIndex < groups.length - 1 && <GroupSeparator />}
             </React.Fragment>
@@ -787,7 +819,8 @@ function ActionsMenuFrame({
     return (
       <div
         className={cn(
-          'relative flex max-h-[var(--radix-popper-available-height)] min-w-[256px] flex-col overflow-hidden rounded-md border shadow-lg',
+          'relative flex flex-col overflow-hidden rounded-md border shadow-lg',
+          ROOT_FRAME_LIMITS,
           MENU_SKIN[variant].frame,
           className,
         )}
@@ -802,7 +835,11 @@ function ActionsMenuFrame({
           data-fade-top={fadeTop || undefined}
           data-fade-bottom={fadeBottom || undefined}
           className="min-h-0 flex-1 scroll-py-10 overflow-y-auto overscroll-y-contain"
-          style={scrollFade ? scrollFadeMask('vertical', fadeTop, fadeBottom) : undefined}
+          style={
+            scrollFade
+              ? edgeFadeMask({ top: fadeTop && SCROLL_FADE_PX, bottom: fadeBottom && SCROLL_FADE_PX })
+              : undefined
+          }
         >
           {children}
         </div>
@@ -818,7 +855,8 @@ function ActionsMenuFrame({
   return (
     <div
       className={cn(
-        'relative max-h-[var(--radix-popper-available-height)] min-w-[256px] overflow-y-auto rounded-md border shadow-lg',
+        'relative overflow-y-auto rounded-md border shadow-lg',
+        ROOT_FRAME_LIMITS,
         MENU_SKIN[variant].frame,
         className,
       )}
@@ -886,11 +924,13 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
     defaultProp: false,
     onChange: onOpenChange,
   });
-  const mobile = useMdUp() === false && mobileDrillDown;
+  const belowMd = useMdUp() === false;
+  const mobile = belowMd && mobileDrillDown;
   const previousMobile = React.useRef(mobile);
   const [mobilePath, setMobilePath] = React.useState<string[]>([]);
   const nextFocus = React.useRef<string | null>(null);
   const viewportPadding = useViewportCollisionPadding();
+  const panelBoundary = useCollisionBoundary();
   const [mobileOffset, setMobileOffset] = React.useState(0);
   const pages = (mobile && open ? mobilePath : []).reduce<ActionsMenuItem[]>((visible, id, index) => {
     const parentItems = index === 0 ? groups.flatMap(group => group.items) : visible[index - 1]?.submenu;
@@ -1003,13 +1043,7 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
   // dialog's listener runs first, on the document, and closes the chat's panel with the menu inside it. So the menu hears
   // the key first, before the document does.
   const closedByEscape = React.useRef(false);
-  const closedByTab = React.useRef<{ target: HTMLElement | null } | null>(null);
-  // Whether the menu is open as of the last commit: a Tab whose close the host did not take (a controlled `open` that
-  // stays true) must leave no target behind for the next close.
-  const openNow = React.useRef(open);
-  React.useLayoutEffect(() => {
-    openNow.current = open;
-  }, [open]);
+  const { leaveOnTab, settleCloseFocus } = useMenuTabOut({ open, setOpen, triggerRef });
   const openSubmenus = React.useMemo(() => new Map<string, OpenSubmenu>(), []);
   React.useEffect(() => {
     if (!open || loading) return undefined;
@@ -1050,8 +1084,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
 
   if (loading) {
     // A custom trigger is the host's control (it switches itself in the scope, e.g. a field trigger). Either trigger is
-    // drawn as it is, inert: it cannot open while the subject is read.
-    return <InertWhileLoading>{triggerNode}</InertWhileLoading>;
+    // drawn as it is, inert: it cannot open while the subject is read. `contents`: the live trigger has no wrapper, so
+    // a trigger sized by its row (`flex-1`, `w-full`) keeps its width when the menu comes alive.
+    return <InertWhileLoading className="contents">{triggerNode}</InertWhileLoading>;
   }
 
   return (
@@ -1077,7 +1112,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
                 },
                 viewportPadding,
               )
-            : undefined
+            : belowMd && !panelBoundary
+              ? PHONE_SIDE_GUTTER
+              : undefined
         }
         // The rows are this menu's own, not Radix items, so Radix does not move between them: the menu-button
         // pattern's keys are done here, and the first row takes focus on open (the effect above).
@@ -1086,20 +1123,9 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
           keyboardMoved.current = true;
         }}
         onKeyDown={event => {
-          // Tab leaves the menu (APG, "Menu Button"): every level closes and the focus moves on from the button. Radix
-          // cancels Tab in the menu and in each submenu, so this runs before the guard below, and a submenu's Tab reaches
-          // it through React's tree. The notes footer's own Tab never gets here: it stops the key on the menu first.
-          if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
-            event.preventDefault();
-            const button = triggerRef.current;
-            const tabbedOut = { target: button ? tabOutTarget(button, event.shiftKey) : null };
-            closedByTab.current = tabbedOut;
-            setOpen(false);
-            requestAnimationFrame(() => {
-              if (openNow.current && closedByTab.current === tabbedOut) closedByTab.current = null;
-            });
-            return;
-          }
+          // Before the guard below, so a submenu's Tab, which Radix cancels, reaches it through React's tree. The notes
+          // footer's own Tab never gets here: it stops the key on the menu first.
+          if (leaveOnTab(event)) return;
           if (event.defaultPrevented || event.currentTarget !== (event.target as HTMLElement).closest('[role="menu"]'))
             return;
           if (event.key === 'ArrowLeft' && page) {
@@ -1119,17 +1145,12 @@ export const ActionsMenuDropdown: React.FC<ActionsMenuDropdownProps> = ({
         // way on, and in a panel that closes on Escape it is what lets the panel hear the next one. A trigger inside a
         // Tooltip shows its tooltip on that focus, as on any focus, for a mouse user too (the history section's two): there
         // the next Escape closes the tooltip and the one after it the panel. Decided to keep as ordinary keyboard behaviour.
-        // Closed by Tab, the focus goes where Tab was going, whatever the host asks: Radix's own answer (the button) is
-        // prevented, and with no control to reach the button takes it.
+        // Closed by Tab, the focus goes where Tab was going.
         onCloseAutoFocus={event => {
-          const tabbedOut = closedByTab.current;
-          closedByTab.current = null;
-          if (tabbedOut) {
-            closedByEscape.current = false;
-            event.preventDefault();
-            (tabbedOut.target?.isConnected ? tabbedOut.target : triggerRef.current)?.focus();
-          } else if (closedByEscape.current) closedByEscape.current = false;
-          else onCloseAutoFocus?.(event);
+          const byTab = settleCloseFocus(event);
+          const byEscape = closedByEscape.current;
+          closedByEscape.current = false;
+          if (!byTab && !byEscape) onCloseAutoFocus?.(event);
         }}
         className={cn(
           'overflow-visible border-0 bg-transparent p-0 shadow-none',

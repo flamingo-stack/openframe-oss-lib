@@ -1,6 +1,7 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.audit.Audited;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceLockState;
 import com.openframe.data.document.device.Machine;
@@ -24,10 +25,13 @@ public class DeviceLockService {
     private final DeviceLockRecorder deviceLockRecorder;
     private final LockScreenMessageService lockScreenMessageService;
 
-    @Audited(action = DEVICE_LOCK, targetId = "#machineId", storeIfUnchanged = true)
+    @Audited(action = DEVICE_LOCK, targetId = "#machineId")
     public Machine lockWindowsDevice(@NotBlank String machineId, @NotBlank String requestedBy) {
         Machine machine = fleetDeviceRequests.requireManagedWindowsDevice(machineId,
                 "Only a managed Windows device can be locked");
+        if (machine.isBitLockerReportedOff()) {
+            throw new BadRequestException("The PC can't be locked: BitLocker isn't protecting its system drive");
+        }
         String message = lockScreenMessageService.lockScreenMessageOf(machine);
         DeviceLock lock = pendingLock(requestedBy, message);
         return fleetDeviceRequests.send(machineId, lock, deviceLockRecorder,

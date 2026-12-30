@@ -2,7 +2,6 @@
 
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area';
-import { Loader2 } from 'lucide-react';
 import {
   type ChangeEvent,
   type ForwardedRef,
@@ -11,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
   forwardRef,
-  useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -20,19 +19,21 @@ import {
 import { MEASURE_LAYER_CLASS, useAutoLimitTags } from '../../hooks/ui/use-auto-limit-tags';
 import { useViewportCollisionPadding } from '../../hooks/ui/use-viewport-collision-padding';
 import { cn } from '../../utils/cn';
-import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { TrashIcon } from '../icons-v2-generated/interface/trash-icon';
 import { CheckIcon } from '../icons-v2-generated/signs-and-symbols/check-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
+import { AutocompleteToggle } from './autocomplete-toggle';
 import { Button } from './button';
+import { type FieldControlProps, fieldControlProps } from './field';
 import { FieldWrapper } from './field-wrapper';
 import { HiddenTagsPopup } from './hidden-tags-popup';
 import { LoadingItems, useLoadingScope } from './loading-scope';
 import { useRememberedSelection, useSettledOptions } from './server-search-options';
 import { Tag } from './tag';
 import { TruncateText } from './truncate-text';
+import { useHiddenTagsList } from './use-hidden-tags-list';
 
 export interface AutocompleteOption<T = string> {
   label: string;
@@ -59,7 +60,7 @@ export interface AutocompleteOption<T = string> {
 
 export type AutocompleteInputChangeReason = 'input' | 'reset' | 'clear';
 
-interface AutocompleteBaseProps<T = string> {
+interface AutocompleteBaseProps<T = string> extends FieldControlProps {
   /** Available options to select from */
   options: AutocompleteOption<T>[];
   /** Placeholder text */
@@ -285,6 +286,9 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
     [multiple, props.value],
   );
 
+  const ownId = useId();
+  const inputId = props.id ?? ownId;
+
   const [internalInputValue, setInternalInputValue] = useState('');
   const isInputControlled = inputValueProp !== undefined;
   const inputValue = isInputControlled ? inputValueProp : internalInputValue;
@@ -315,7 +319,6 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const viewportPadding = useViewportCollisionPadding();
   const containerRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsPopupRef = useRef<HTMLDivElement>(null);
 
   const isInvalid = invalid || !!error;
 
@@ -369,23 +372,12 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   const hiddenTags = multiple ? selectedOptions.slice(visibleCount) : [];
   const hiddenTagsCount = multiple ? selectedOptions.length - visibleCount : 0;
 
-  const [showHiddenTags, setShowHiddenTags] = useState(false);
-  const hiddenTagsRef = useRef<HTMLDivElement>(null);
-
-  // Close hidden tags list on outside click
-  useEffect(() => {
-    if (!showHiddenTags) return undefined;
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const inButton = hiddenTagsRef.current?.contains(target);
-      const inPopup = hiddenTagsPopupRef.current?.contains(target);
-      if (!inButton && !inPopup) {
-        setShowHiddenTags(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showHiddenTags]);
+  const {
+    isOpen: showHiddenTags,
+    setIsOpen: setShowHiddenTags,
+    listRef: hiddenTagsPopupRef,
+    onEscape: closeHiddenTagsOnEscape,
+  } = useHiddenTagsList({ fieldRef: containerRef, badgeRef });
 
   // Synchronously open dropdown, pre-filling input when clearOnOpen is false
   const openDropdown = () => {
@@ -659,7 +651,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
 
             {/* Overflow indicator button (multiple mode only) */}
             {multiple && hiddenTagsCount > 0 && (
-              <div ref={hiddenTagsRef} className="shrink-0">
+              <div className="shrink-0">
                 <Button
                   variant="chip"
                   ref={badgeRef}
@@ -667,10 +659,8 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                   aria-expanded={showHiddenTags}
                   onClick={e => {
                     e.stopPropagation();
-                    setShowHiddenTags(prev => {
-                      if (!prev) setIsOpen(false);
-                      return !prev;
-                    });
+                    if (!showHiddenTags) setIsOpen(false);
+                    setShowHiddenTags(!showHiddenTags);
                   }}
                 >
                   {getLimitTagsText(hiddenTagsCount)}
@@ -683,6 +673,8 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
               <input
                 ref={inputRef}
                 type="text"
+                {...fieldControlProps(props)}
+                id={inputId}
                 value={inputDisplayValue}
                 onChange={handleInputChange}
                 onKeyDown={handleKeyDown}
@@ -695,7 +687,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
           </div>
 
           {/* Clear / Chevron — pinned right */}
-          <div className="flex shrink-0 items-center gap-1 pr-3">
+          <div className={cn('flex shrink-0 items-center gap-1 self-stretch', !showChevron && 'pr-3')}>
             {showClearAll && (hasValue || inputValue.length > 0) && !disabled && isOpen && (
               <Button
                 variant="transparent"
@@ -707,26 +699,14 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
                 <XmarkCircleIcon className="text-ods-text-secondary" />
               </Button>
             )}
-            {loading ? (
-              <Loader2
-                className={cn(
-                  'size-4 animate-spin md:size-6',
-                  isInvalid ? 'text-ods-error' : isOpen ? 'text-ods-accent' : 'text-ods-text-secondary',
-                )}
-              />
-            ) : (
-              showChevron && (
-                <Chevron02DownIcon
-                  className={cn(
-                    'size-4 transition-all duration-200 md:size-6',
-                    'text-ods-text-secondary',
-                    isOpen && 'rotate-180',
-                    isOpen && !isInvalid && 'text-ods-accent',
-                    isInvalid && 'text-ods-error',
-                  )}
-                />
-              )
-            )}
+            <AutocompleteToggle
+              isOpen={isOpen}
+              isInvalid={isInvalid}
+              loading={loading}
+              disabled={disabled}
+              showChevron={showChevron}
+              onClose={() => handleOpenChange(false)}
+            />
           </div>
         </div>
       </PopoverPrimitive.Anchor>
@@ -892,6 +872,7 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
   return (
     <FieldWrapper
       label={label}
+      htmlFor={inputId}
       labelVariant={labelVariant}
       error={error}
       errorSlot={'error' in props}
@@ -906,7 +887,8 @@ function AutocompleteInner<T = string>(props: AutocompleteProps<T>, ref: Forward
             ref={hiddenTagsPopupRef}
             items={hiddenTags}
             disabled={disabled}
-            className="left-auto right-0 max-w-full"
+            className="left-auto right-0"
+            onEscape={closeHiddenTagsOnEscape}
             onRemove={value => {
               const newValue = valueArray.filter(v => v !== value);
               (props as AutocompleteMultipleProps<T>).onChange(newValue);

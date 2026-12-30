@@ -13,8 +13,7 @@
  *
  * This drives the real bubble, the real markdown engine and the real anchor
  * (`NavLinkAnchorViaRuntime`), with the runtime wired the way the OpenFrame
- * app wires it (`navigate` router-pushes a same-origin href; `decideNewTab`
- * is the lib rule with no target platform).
+ * app wires it (`navigate` router-pushes a same-origin href).
  */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -24,7 +23,6 @@ import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-run
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import { NavLinkAnchorViaRuntime } from '../nav-link-anchor-via-runtime';
 import { stripSameOriginToPath } from '../utils/chat-nav-resolution';
-import { decideNewTab } from '../utils/decide-new-tab';
 import { isCrossOriginUrl } from '../utils/is-cross-origin-url';
 
 const routerPush = vi.fn<(path: string) => void>();
@@ -48,10 +46,8 @@ const openExternal = vi.fn<(href: string) => void>();
 const windowOpen = vi.spyOn(window, 'open').mockImplementation(() => null);
 
 const runtime = {
-  endpoints: { chatStreamUrl: '/content/api/docs/chat' },
+  endpoints: { chatStreamUrl: '/content/api/chat' },
   navigation: {
-    decideNewTab: ({ href }: { href: string }) =>
-      decideNewTab({ currentSource: 'openframe', href, targetPlatform: null }),
     mode: 'host',
     navigate: ({ href }: { href: string }) => {
       if (isCrossOriginUrl(href)) return false;
@@ -127,20 +123,8 @@ describe('ChatMessageEnhanced — in-app screen links', () => {
 
   it('draws a plain link, without the inline box, when no chat runtime is mounted', () => {
     // A host anchor that needs no runtime: the markdown link must not require one either.
-    function HostAnchor({
-      href,
-      className,
-      children,
-    }: {
-      href: string;
-      className?: string;
-      children?: React.ReactNode;
-    }) {
-      return (
-        <a href={href} className={className}>
-          {children}
-        </a>
-      );
+    function HostAnchor({ children, ...props }: React.ComponentProps<'a'> & { href: string }) {
+      return <a {...props}>{children}</a>;
     }
     render(
       <ChatMessageEnhanced
@@ -153,5 +137,7 @@ describe('ChatMessageEnhanced — in-app screen links', () => {
     const anchor = screen.getByRole('link', { name: 'Devices → Add Device' });
     expect(anchor.getAttribute('href')).toBe('/devices/new');
     expect(within(anchor).queryByTestId('inline-chip')).toBeNull();
+    // The markdown engine's own `node` never reaches the page.
+    expect(anchor).not.toHaveAttribute('node');
   });
 });

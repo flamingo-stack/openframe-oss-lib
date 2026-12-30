@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.command;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.rmm.script.ExecutionFailureReason;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
@@ -21,15 +22,15 @@ import java.time.Instant;
  * Persisted record of a single ad-hoc command execution attempt — one machine's
  * slice of a batch command dispatch, one row in the Command Execution History.
  *
- * <p>Mirror of {@code ScriptExecution} for ad-hoc commands: a RUNNING row is
- * persisted per target machine at dispatch (shared {@code executionId}), and the
- * agent's result frame transitions it to SUCCESS / FAILED with stdout/stderr/exit
- * code written back in place — same lifecycle, same {@link ExecutionStatus}.
+ * <p>Each target machine starts with a {@code QUEUED} row. A device acknowledgment
+ * marks it {@code RUNNING}, and the result settles it with a terminal {@link ExecutionStatus}
+ * and the available output.
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "command_executions")
 @CompoundIndex(
         name = "tenant_executionId_machineId_unique",
@@ -40,7 +41,7 @@ import java.time.Instant;
         name = "tenant_dispatchedAt",
         def = "{'tenantId': 1, 'dispatchedAt': -1}"
 )
-// Serves the watchdog sweep (status = RUNNING AND dispatchedAt < threshold).
+// Serves the watchdog sweep for QUEUED and RUNNING rows past their dispatch deadline.
 @CompoundIndex(
         name = "status_dispatchedAt",
         def = "{'status': 1, 'dispatchedAt': 1}"
@@ -66,6 +67,12 @@ public class CommandExecution implements TenantScoped {
     @Indexed
     private String machineId;
 
+    /**
+     * The customer the device belonged to when this row was written. Kept when the device later moves, so the history
+     * stays with the customer it ran for (RBAC decision 4). Null on rows written before the stamp until the backfill.
+     */
+    private String organizationId;
+
     /** The raw shell command dispatched to the agent. */
     private String command;
 
@@ -76,6 +83,9 @@ public class CommandExecution implements TenantScoped {
     private Integer timeoutSeconds;
 
     private String initiatedBy;
+
+    private String parentEventId;
+    private String rootEventId;
 
     private ExecutionStatus status;
     private ExecutionFailureReason failureReason;

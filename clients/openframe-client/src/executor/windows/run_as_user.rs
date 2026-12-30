@@ -1,11 +1,13 @@
 use std::collections::HashSet;
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{
-    CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, TRUE, WAIT_TIMEOUT,
+    CloseHandle, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, TRUE, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
 };
 use windows::Win32::Security::{
     DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, TokenElevation, TokenLinkedToken,
@@ -17,9 +19,12 @@ use windows::Win32::System::RemoteDesktop::{
     WTSQueryUserToken, WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW,
 };
 use windows::Win32::System::Threading::{
-    CreateProcessAsUserW, GetExitCodeProcess, ResumeThread, WaitForSingleObject, CREATE_NO_WINDOW,
-    CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTF_USESHOWWINDOW,
-    STARTF_USESTDHANDLES, STARTUPINFOW,
+    CreateProcessAsUserW, DeleteProcThreadAttributeList, GetExitCodeProcess,
+    InitializeProcThreadAttributeList, ResumeThread, TerminateProcess, UpdateProcThreadAttribute,
+    WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
+    EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION,
+    PROC_THREAD_ATTRIBUTE_JOB_LIST, STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    STARTUPINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
@@ -28,7 +33,7 @@ use super::Interpreter;
 use crate::executor::env::split_env;
 use crate::executor::output::{clean_string, MAX_OUTPUT_SIZE};
 use crate::executor::tempfile::{temp_script_name, TempFileGuard};
-use crate::executor::{ExecResult, NoInteractiveUser, ScriptParams};
+use crate::executor::{ExecResult, ExecutionCancellation, NoInteractiveUser, ScriptParams};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Elevation {
@@ -41,6 +46,7 @@ pub(super) async fn run_as_interactive(
     tmp_file: &Path,
     params: &ScriptParams<'_>,
     elevation: Elevation,
+    cancellation: ExecutionCancellation,
 ) -> ExecResult {
     let command_line = build_command_line(interpreter, tmp_file, params.args);
     let dir = match tmp_file.parent() {
@@ -60,6 +66,7 @@ pub(super) async fn run_as_interactive(
             err_path,
             timeout_secs,
             elevation,
+            cancellation,
         )
     })
     .await;
@@ -118,6 +125,7 @@ fn run_as_blocking(
     err_path: PathBuf,
     timeout_secs: u32,
     elevation: Elevation,
+    cancellation: ExecutionCancellation,
 ) -> Result<ExecResult> {
     let token = InteractiveToken::acquire(elevation)?;
 
@@ -142,84 +150,220 @@ fn run_as_blocking(
         make_inheritable(err_handle)?;
     }
 
-    let mut env_block = build_env_block(&token, &env_vars);
+    let env_block = build_env_block(&token, &env_vars);
 
-    let startup = STARTUPINFOW {
-        cb: core::mem::size_of::<STARTUPINFOW>() as u32,
-        dwFlags: STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW,
-        wShowWindow: SW_HIDE.0 as u16,
-        hStdInput: in_handle,
-        hStdOutput: out_handle,
-        hStdError: err_handle,
-        ..Default::default()
+    if cancellation.is_cancelled() {
+        return Ok(ExecResult::cancelled_before_start());
+    }
+
+    let job = JobHandle::empty()?;
+    let process_info = start_in_job(
+        &token,
+        &job,
+        &command_line,
+        &env_block,
+        [in_handle, out_handle, err_handle],
+        PROC_THREAD_ATTRIBUTE_JOB_LIST,
+        cancellation.is_enabled(),
+    )?;
+    let process = process_info.hProcess;
+    let _owned_process = unsafe { OwnedHandle::from_raw_handle(process.0 as _) };
+    let _owned_thread = unsafe { OwnedHandle::from_raw_handle(process_info.hThread.0 as _) };
+
+    let outcome = wait_for_execution(process, timeout_secs, &cancellation);
+    let termination = match &outcome {
+        WaitOutcome::Cancelled => terminate_for_cancellation(&job, process),
+        WaitOutcome::TimedOut | WaitOutcome::Lost(_) => {
+            job.terminate();
+            Ok(())
+        }
+        WaitOutcome::Exited => Ok(()),
     };
+    drop(in_file);
+    drop(out_file);
+    drop(err_file);
 
+    let stdout = read_capped_file(&out_path);
+    let stderr = read_capped_file(&err_path);
+    match outcome {
+        WaitOutcome::Exited => {
+            let mut exit_code = 1;
+            unsafe {
+                let _ = GetExitCodeProcess(process, &mut exit_code);
+            }
+            Ok(super::classify_exit(ExecResult {
+                stdout,
+                stderr,
+                retcode: exit_code as i32,
+                timed_out: false,
+                cancelled: false,
+                agent_failure: None,
+            }))
+        }
+        WaitOutcome::TimedOut => Ok(ExecResult::interrupted(stdout, stderr, timeout_secs, false)),
+        WaitOutcome::Cancelled => Ok(ExecResult::after_cancellation(stdout, stderr, termination)),
+        WaitOutcome::Lost(error) => Ok(ExecResult::lost_process(stdout, stderr, error)),
+    }
+}
+
+fn terminate_for_cancellation(job: &JobHandle, process: HANDLE) -> Result<()> {
+    let terminated = job.try_terminate();
+    if terminated.is_err() {
+        unsafe {
+            let _ = TerminateProcess(process, 130);
+        }
+    }
+    let exited = match unsafe { WaitForSingleObject(process, 5_000) } {
+        WAIT_OBJECT_0 => Ok(()),
+        WAIT_TIMEOUT => Err(anyhow!("timed out waiting for the process to exit")),
+        _ => Err(std::io::Error::last_os_error()).context("could not wait for the process"),
+    };
+    terminated.and(exited)
+}
+
+enum WaitOutcome {
+    Exited,
+    TimedOut,
+    Cancelled,
+    Lost(std::io::Error),
+}
+
+fn wait_for_execution(
+    process: HANDLE,
+    timeout_secs: u32,
+    cancellation: &ExecutionCancellation,
+) -> WaitOutcome {
+    let wait_ms = (u64::from(timeout_secs) * 1_000).min(u64::from(u32::MAX) - 1);
+    if !cancellation.is_enabled() {
+        return if unsafe { WaitForSingleObject(process, wait_ms as u32) } == WAIT_TIMEOUT {
+            WaitOutcome::TimedOut
+        } else {
+            WaitOutcome::Exited
+        };
+    }
+    let deadline = Instant::now() + Duration::from_millis(wait_ms);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let wait_ms = if cancellation.is_cancelled() {
+            0
+        } else {
+            remaining.as_millis().min(100) as u32
+        };
+        match unsafe { WaitForSingleObject(process, wait_ms) } {
+            WAIT_OBJECT_0 => return WaitOutcome::Exited,
+            WAIT_TIMEOUT => {}
+            _ => return WaitOutcome::Lost(std::io::Error::last_os_error()),
+        }
+        if cancellation.is_cancelled() {
+            return WaitOutcome::Cancelled;
+        }
+        if remaining.is_zero() {
+            return WaitOutcome::TimedOut;
+        }
+    }
+}
+
+/// With `job_attribute` the process is in the job from its creation, so it cannot outlive a client that exits mid-launch.
+/// `must_contain` refuses a process that cannot join the job: a cancellation could not stop its children.
+fn start_in_job(
+    token: &InteractiveToken,
+    job: &JobHandle,
+    command_line: &str,
+    env_block: &[u16],
+    [stdin, stdout, stderr]: [HANDLE; 3],
+    job_attribute: u32,
+    must_contain: bool,
+) -> Result<PROCESS_INFORMATION> {
     let mut wide: Vec<u16> = command_line
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
+    let jobs = [job.raw()];
     let mut process_info = PROCESS_INFORMATION::default();
 
-    let spawn = unsafe {
-        CreateProcessAsUserW(
+    unsafe {
+        let mut size = 0;
+        let _ = InitializeProcThreadAttributeList(Default::default(), 1, 0, &mut size);
+        let mut buffer = vec![0usize; size.div_ceil(core::mem::size_of::<usize>())];
+        let attributes = LPPROC_THREAD_ATTRIBUTE_LIST(buffer.as_mut_ptr().cast());
+        InitializeProcThreadAttributeList(attributes, 1, 0, &mut size)
+            .map_err(|e| anyhow!("InitializeProcThreadAttributeList failed: {e}"))?;
+
+        let in_job = UpdateProcThreadAttribute(
+            attributes,
+            0,
+            job_attribute as usize,
+            Some(jobs.as_ptr().cast()),
+            core::mem::size_of_val(&jobs),
+            None,
+            None,
+        );
+        // Windows before 10 / Server 2016 refuses the attribute; there the process joins the job after its creation, before it runs.
+        let (startup_size, start_flag) = match &in_job {
+            Ok(()) => (
+                core::mem::size_of::<STARTUPINFOEXW>(),
+                EXTENDED_STARTUPINFO_PRESENT,
+            ),
+            Err(e) => {
+                tracing::debug!(error = %e, "Cannot create the process inside its job, adding it before it runs");
+                (core::mem::size_of::<STARTUPINFOW>(), CREATE_SUSPENDED)
+            }
+        };
+        let startup = STARTUPINFOEXW {
+            StartupInfo: STARTUPINFOW {
+                cb: startup_size as u32,
+                dwFlags: STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW,
+                wShowWindow: SW_HIDE.0 as u16,
+                hStdInput: stdin,
+                hStdOutput: stdout,
+                hStdError: stderr,
+                ..Default::default()
+            },
+            lpAttributeList: attributes,
+        };
+        let started = CreateProcessAsUserW(
             token.0,
             None,
             PWSTR(wide.as_mut_ptr()),
             None,
             None,
             TRUE,
-            CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
-            Some(env_block.as_mut_ptr() as *const core::ffi::c_void),
+            start_flag | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+            Some(env_block.as_ptr().cast()),
             None,
-            &startup,
+            core::ptr::from_ref(&startup).cast(),
             &mut process_info,
-        )
-    };
-    spawn.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
-
-    let job = JobHandle::for_handle(process_info.hProcess);
-    unsafe {
-        ResumeThread(process_info.hThread);
-    }
-
-    let wait_ms = ((timeout_secs as u64).saturating_mul(1000)).min(u32::MAX as u64 - 1) as u32;
-    let timed_out = unsafe { WaitForSingleObject(process_info.hProcess, wait_ms) == WAIT_TIMEOUT };
-
-    let exit_code = if timed_out {
-        job.terminate();
-        98
-    } else {
-        let mut code: u32 = 1;
-        unsafe {
-            let _ = GetExitCodeProcess(process_info.hProcess, &mut code);
+        );
+        DeleteProcThreadAttributeList(attributes);
+        started.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
+        if in_job.is_err() {
+            if let Err(e) = join_and_resume(job, &process_info, must_contain) {
+                let _ = TerminateProcess(process_info.hProcess, 1);
+                close(process_info.hThread);
+                close(process_info.hProcess);
+                return Err(e);
+            }
         }
-        code as i32
-    };
-
-    unsafe {
-        let _ = CloseHandle(process_info.hThread);
-        let _ = CloseHandle(process_info.hProcess);
     }
-    drop(in_file);
-    drop(out_file);
-    drop(err_file);
+    Ok(process_info)
+}
 
-    let stdout = read_capped_file(&out_path);
-    let mut stderr = read_capped_file(&err_path);
-    if timed_out {
-        stderr.push_str(&format!(
-            "\nScript timed out after {} seconds",
-            timeout_secs
-        ));
+fn join_and_resume(
+    job: &JobHandle,
+    process_info: &PROCESS_INFORMATION,
+    must_contain: bool,
+) -> Result<()> {
+    if let Err(e) = job.assign(process_info.hProcess) {
+        if must_contain {
+            return Err(e);
+        }
+        tracing::warn!(error = %format!("{e:#}"), "Process not in its job (tree-kill degraded to single process)");
     }
-
-    Ok(super::classify_exit(ExecResult {
-        stdout,
-        stderr,
-        retcode: exit_code,
-        timed_out,
-        agent_failure: None,
-    }))
+    if unsafe { ResumeThread(process_info.hThread) } == u32::MAX {
+        return Err(std::io::Error::last_os_error())
+            .context("could not resume the interactive script");
+    }
+    Ok(())
 }
 
 unsafe fn make_inheritable(handle: HANDLE) -> Result<()> {

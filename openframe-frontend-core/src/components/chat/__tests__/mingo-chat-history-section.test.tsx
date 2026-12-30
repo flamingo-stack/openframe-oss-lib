@@ -5,7 +5,9 @@
  */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ModalV2, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';
 import { groupDialogsByDay } from '../mingo-chat-day-groups';
 import { MingoChatSearchModal } from '../mingo-chat-history-section';
 import { MingoChatRail } from '../mingo-chat-rail';
@@ -15,6 +17,7 @@ const NOW = new Date(2026, 9, 15, 12, 0); // 15 Oct 2026, local noon
 
 /** The entry's label, as the server's command catalog names it. */
 const WHAT_TO_ASK = 'What can you do?';
+const PINNED = { id: 'what-can-you-do', label: WHAT_TO_ASK, playbook: '/what-can-you-do' };
 
 const DIALOGS: DialogItem[] = [
   { id: 'a', title: 'osquery check', timestamp: new Date(2026, 9, 15, 9, 30) },
@@ -34,6 +37,7 @@ function useFixedClock() {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function groupLabels() {
@@ -167,14 +171,13 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onOpenArchive={vi.fn()}
-        onWhatToAsk={onWhatToAsk}
-        whatToAskLabel={WHAT_TO_ASK}
+        pinned={{ commands: [PINNED], loading: false, onStart: onWhatToAsk }}
       />,
     );
     fireEvent.pointerDown(screen.getByRole('button', { name: 'More' }), { button: 0, pointerType: 'mouse' });
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Chat archive', WHAT_TO_ASK]);
     fireEvent.click(screen.getByRole('menuitem', { name: WHAT_TO_ASK }));
-    expect(onWhatToAsk).toHaveBeenCalledTimes(1);
+    expect(onWhatToAsk).toHaveBeenCalledExactlyOnceWith(PINNED);
   });
 
   it("ends the ⋯ menu with the host's own items", () => {
@@ -184,8 +187,7 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onOpenArchive={vi.fn()}
-        onWhatToAsk={vi.fn()}
-        whatToAskLabel={WHAT_TO_ASK}
+        pinned={{ commands: [PINNED], loading: false, onStart: vi.fn() }}
         moreMenuItems={[{ id: 'reset', label: 'Reset Onboarding', onClick: onReset }]}
       />,
     );
@@ -197,6 +199,53 @@ describe('MingoChatRail variant="section"', () => {
     ]);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Reset Onboarding' }));
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  /** The section with a row of its ⋯ menu that opens a dialog, opened and closed again. */
+  async function closeDialogOfMoreMenu(by: 'keyboard' | 'mouse') {
+    // jsdom has no input modality: the test says whether a focus is the keyboard's (`:focus-visible`).
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? by === 'keyboard' : matches.call(this, selector);
+    });
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <MingoChatRail
+            variant="section"
+            dialogs={DIALOGS}
+            moreMenuItems={[{ id: 'reset', label: 'Reset Onboarding', onClick: () => setOpen(true) }]}
+          />
+          <ModalV2 isOpen={open} onClose={() => setOpen(false)}>
+            <ModalV2Header closeOnPhone>
+              <ModalV2Title>Reset Onboarding</ModalV2Title>
+            </ModalV2Header>
+          </ModalV2>
+        </>
+      );
+    }
+    render(<Host />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    const row = await screen.findByRole('menuitem', { name: 'Reset Onboarding' });
+    await waitFor(() => expect(row).toHaveFocus());
+    fireEvent.click(row);
+    // The dialog's focus re-asserts (80/240/500 ms) are over.
+    await screen.findByRole('dialog');
+    await act(() => new Promise(resolve => setTimeout(resolve, 600)));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(more).toHaveFocus());
+  }
+
+  it('⋯: no tooltip on the focus a dialog of its menu gives back after a mouse click', async () => {
+    await closeDialogOfMoreMenu('mouse');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('⋯: the tooltip on the focus a dialog of its menu gives back to the keyboard', async () => {
+    await closeDialogOfMoreMenu('keyboard');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('More');
   });
 
   it('asks the host to open the search when controlled, and leaves the modal to it', () => {
@@ -503,8 +552,8 @@ describe('MingoChatRail variant="section"', () => {
         variant="section"
         dialogs={DIALOGS}
         onNewChat={vi.fn()}
-        onWhatToAsk={vi.fn()}
-        onExpand={vi.fn()}
+        pinned={{ commands: [PINNED], loading: false, onStart: vi.fn() }}
+        panel={{ onExpand: vi.fn() }}
       />,
     );
     expect(screen.queryByRole('button', { name: 'Start New Chat' })).not.toBeInTheDocument();
@@ -514,13 +563,31 @@ describe('MingoChatRail variant="section"', () => {
 });
 
 describe('MingoChatRail default variant', () => {
-  it('draws no "What to ask?" entry without a label from the server', () => {
-    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} onWhatToAsk={vi.fn()} />);
+  it('draws no "What to ask?" entry without one', () => {
+    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} />);
     expect(screen.queryByRole('button', { name: WHAT_TO_ASK })).not.toBeInTheDocument();
   });
 
+  it("keeps the entry's place, named, while the label is read", () => {
+    render(
+      <MingoChatRail
+        dialogs={DIALOGS}
+        onNewChat={vi.fn()}
+        pinned={{ commands: [], loading: true, onStart: vi.fn() }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: WHAT_TO_ASK })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Loading')).toBeInTheDocument();
+  });
+
   it('is still the v2 rail', () => {
-    render(<MingoChatRail dialogs={DIALOGS} onNewChat={vi.fn()} onWhatToAsk={vi.fn()} whatToAskLabel={WHAT_TO_ASK} />);
+    render(
+      <MingoChatRail
+        dialogs={DIALOGS}
+        onNewChat={vi.fn()}
+        pinned={{ commands: [PINNED], loading: false, onStart: vi.fn() }}
+      />,
+    );
     expect(screen.getByRole('complementary', { name: 'Mingo chats' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start New Chat' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: WHAT_TO_ASK })).toBeInTheDocument();

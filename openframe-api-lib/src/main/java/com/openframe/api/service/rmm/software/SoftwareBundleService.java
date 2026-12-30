@@ -10,12 +10,13 @@ import com.openframe.api.dto.rmm.software.SoftwareSchedulePackageInput;
 import com.openframe.api.dto.rmm.software.SoftwareScheduleResponse;
 import com.openframe.api.dto.rmm.software.SubmitSoftwareBundleInput;
 import com.openframe.api.dto.rmm.software.TurnOnSoftwareAutoUpdateInput;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiAudit.AutoUpdateTurnOn;
+import com.openframe.api.service.ApiAudit.BundleSubmit;
 import com.openframe.api.service.rmm.software.SoftwareInventoryService.AutoUpdateDevicesChanged;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
@@ -33,6 +34,8 @@ import com.openframe.data.document.rmm.software.SoftwareActionStatus;
 import com.openframe.data.document.rmm.software.SoftwareBundlePackage;
 import com.openframe.data.document.rmm.software.SoftwareBundleStatus;
 import com.openframe.data.document.rmm.software.SoftwareExecutionId;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.SoftwareActionResultRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleOnlineDispatchRepository;
 import com.openframe.data.repository.rmm.SoftwareBundleRepository;
@@ -40,9 +43,9 @@ import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.MachinePlatformResolver;
 import com.openframe.data.service.rmm.software.PackageCatalogVersions;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -50,7 +53,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -59,11 +61,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_ADOPT;
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_AUTO_UPDATE_ENABLE;
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_INSTALL;
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_SCHEDULE_CREATE;
-import static com.openframe.data.document.audit.AuditAction.SOFTWARE_UPDATE;
 import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
@@ -84,7 +81,8 @@ public class SoftwareBundleService {
     private final SoftwarePackageSelectionResolver softwarePackageSelectionResolver;
     private final SoftwareInventoryService softwareInventoryService;
     private final PackageCatalogVersions packageCatalogVersions;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final MachineRepository machineRepository;
+    private final ApiAudit apiAudit;
 
     @Value("${openframe.rmm.software.bundle.pending-ttl}")
     private Duration pendingTtl;
@@ -130,9 +128,11 @@ public class SoftwareBundleService {
 
     public SoftwareBundleResponse addDevices(String bundleId, List<String> machineIds, String actor) {
         SoftwareBundle entity = loadPendingOrThrow(bundleId);
+        requireVisibleDevices(machineIds);
         LinkedHashSet<String> set = new LinkedHashSet<>(currentMachineIds(entity));
         set.addAll(machineIds);
         entity.setMachineIds(List.copyOf(set));
+        stampOrganizations(entity);
         return saveTouched(entity, actor);
     }
 
@@ -141,7 +141,43 @@ public class SoftwareBundleService {
         LinkedHashSet<String> set = new LinkedHashSet<>(currentMachineIds(entity));
         machineIds.forEach(set::remove);
         entity.setMachineIds(List.copyOf(set));
+        stampOrganizations(entity);
         return saveTouched(entity, actor);
+    }
+
+    /**
+     * Refuses device ids a person limited to some customers cannot see, as the script schedules do: the device
+     * checks further on drop a device the customer filter hides instead of refusing it, and the bundle would then
+     * still reach it. A caller who is not limited is not checked, so nothing changes for them.
+     */
+    private void requireVisibleDevices(List<String> machineIds) {
+        if (CallerCustomers.restriction().isEmpty() || machineIds == null || machineIds.isEmpty()) {
+            return;
+        }
+        Set<String> found = machineRepository
+                .findByTenantIdAndMachineIdIn(tenantIdProvider.getTenantId(), new LinkedHashSet<>(machineIds)).stream()
+                .map(Machine::getMachineId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<String> unknown = machineIds.stream().filter(id -> !found.contains(id)).distinct().toList();
+        if (!unknown.isEmpty()) {
+            throw new BadRequestException("Unknown or inaccessible device(s) for this tenant: " + unknown);
+        }
+    }
+
+    /**
+     * Stores the customers of the bundle's devices on it, so the customer filter sees whose devices it reaches. With
+     * no device left the stored customers stay, as on the device-list schedules: an empty list would read as "no
+     * customer" and hide the bundle from the person limited to some customers who just emptied it.
+     */
+    private void stampOrganizations(SoftwareBundle entity) {
+        List<String> machineIds = currentMachineIds(entity);
+        if (machineIds.isEmpty() && entity.getOrganizationIds() != null && !entity.getOrganizationIds().isEmpty()) {
+            return;
+        }
+        Map<String, String> organizationByMachine =
+                machineRepository.findCurrentOrganizationIds(entity.getTenantId(), machineIds);
+        entity.setOrganizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, machineIds));
     }
 
     public SoftwareBundleResponse submit(SubmitSoftwareBundleInput input, String actor) {
@@ -151,25 +187,23 @@ public class SoftwareBundleService {
             return toResponse(entity);
         }
         List<String> machineIds = currentMachineIds(entity);
-        Map<String, Object> details = askedDetailsOf(input, machineIds);
-        return auditedMethodRunner.run(auditCallOfSubmit(input, machineIds, details),
-                () -> submitPending(entity, input, actor, details));
+        return apiAudit.submitBundle(input, machineIds, submitted -> submitPending(entity, input, actor, submitted));
     }
 
     private SoftwareBundleResponse submitPending(SoftwareBundle entity, SubmitSoftwareBundleInput input, String actor,
-                                                 Map<String, Object> auditDetails) {
+                                                 BundleSubmit submitted) {
         List<String> machineIds = currentMachineIds(entity);
         if (machineIds.isEmpty()) {
             throw new BadRequestException("Cannot submit software bundle " + input.getId() + ": no devices assigned");
         }
+        requireVisibleDevices(machineIds);
         rejectAdopt(input.getAction());
         List<SoftwareBundlePackage> packages = toDomainPackages(input.getPackages());
         validatePackages(packages);
         Map<String, OsType> deviceOsTypes = requireEligibleDeviceOsTypes(machineIds, packages);
         PackageUpdateSettings updateSettings = PackageUpdateSettingsMapper.updateSettings(input.getAction(), input.getUpdateSettings());
         SoftwareAutoUpdate autoUpdate = PackageUpdateSettingsMapper.autoUpdate(input.getAction(), input.getAutoUpdate());
-        auditDetails.putAll(settingsDetails(updateSettings));
-        auditDetails.put("autoUpdate", autoUpdate != null && autoUpdate.isEnabled() ? true : null);
+        submitted.settingsChosen(updateSettings, autoUpdate);
 
         entity.setAction(input.getAction());
         entity.setPackages(packages);
@@ -181,15 +215,16 @@ public class SoftwareBundleService {
             entity.setMode(SoftwareBundleMode.SCHEDULED);
             entity.setStartAt(input.getSchedule().getStartAt());
             submitScheduled(entity, input, actor);
-            auditDetails.put("packages", packageNamesOf(packages));
+            submitted.scheduled(packages);
         } else {
             entity.setMode(SoftwareBundleMode.NOW);
+            entity.setParentEventId(apiAudit.parentEventId());
+            entity.setRootEventId(apiAudit.rootEventId());
             packages.forEach(this::fillLatestVersion);
             armOnlineDispatch(entity, now);
             entity.setExecutionIds(executionIds(entity.getId(), entity.getPackages()));
             List<SoftwareBundlePackage> sent = withTargetDevice(packages, deviceOsTypes);
-            auditDetails.put("packages", packageNamesOf(sent));
-            auditDetails.put("executionIds", executionIds(entity.getId(), sent));
+            submitted.sent(sent, executionIds(entity.getId(), sent));
         }
 
         saveCompleted(entity, now);
@@ -199,55 +234,6 @@ public class SoftwareBundleService {
         log.info("Submitted software bundle id={} mode={} action={} devices={} packages={} actor={}",
                 entity.getId(), entity.getMode(), entity.getAction(), machineIds.size(), packages.size(), actor);
         return toResponse(entity);
-    }
-
-    private static Map<String, Object> askedDetailsOf(SubmitSoftwareBundleInput input, List<String> machineIds) {
-        Map<String, Object> details = new HashMap<>();
-        details.put("bundleIds", List.of(input.getId()));
-        if (input.getSchedule() != null) {
-            details.put("softwareAction", input.getAction());
-        }
-        details.put("machineIds", machineIds);
-        details.put("packages", input.getPackages().stream()
-                .map(softwarePackage -> hasText(softwarePackage.getPackageName())
-                        ? softwarePackage.getPackageName() : softwarePackage.getSoftwareId())
-                .filter(Objects::nonNull)
-                .toList());
-        return details;
-    }
-
-    private static AuditCall auditCallOfSubmit(SubmitSoftwareBundleInput input, List<String> machineIds,
-                                               Map<String, Object> details) {
-        if (input.getSchedule() != null) {
-            return AuditCall.of(SOFTWARE_SCHEDULE_CREATE, null, details)
-                    .withCompare(false)
-                    .withTargetNameOf(_ -> input.getSchedule().getName())
-                    .withTargetIdInResult(true)
-                    .withTargetIdFromResult(result -> ((SoftwareBundleResponse) result).getScheduleId())
-                    .withDetailsFromResult(submitted -> submitted == null
-                            ? withAskedTiming(details, input.getSchedule()) : details);
-        }
-        String machineId = machineIds.size() == 1 ? machineIds.getFirst() : null;
-        AuditAction action = switch (input.getAction()) {
-            case INSTALL -> SOFTWARE_INSTALL;
-            case UPDATE -> SOFTWARE_UPDATE;
-            case ADOPT -> SOFTWARE_ADOPT;
-        };
-        return AuditCall.of(action, machineId, details).withCompare(false);
-    }
-
-    private static Map<String, Object> withAskedTiming(Map<String, Object> details, SoftwareBundleScheduleInput schedule) {
-        details.put("startAt", schedule.getStartAt());
-        details.put("repeat", schedule.getRepeat());
-        return details;
-    }
-
-    private static List<String> packageNamesOf(List<SoftwareBundlePackage> packages) {
-        return packages.stream()
-                .map(bundlePackage -> ObjectUtils.firstNonNull(bundlePackage.getPackageName(),
-                        bundlePackage.getSoftwareId()))
-                .filter(Objects::nonNull)
-                .toList();
     }
 
     private List<SoftwareBundlePackage> withTargetDevice(List<SoftwareBundlePackage> packages,
@@ -269,24 +255,19 @@ public class SoftwareBundleService {
     }
 
     public SoftwareResponse turnOnAutoUpdate(TurnOnSoftwareAutoUpdateInput input, String actor) {
-        Map<String, Object> details = new HashMap<>();
-        details.put("bundleIds", List.of(input.getBundleId()));
-        AuditCall auditCall = AuditCall.of(SOFTWARE_AUTO_UPDATE_ENABLE, input.getSoftwareId(), details)
-                .withCompare(false)
-                .withTargetNameOf(result -> result instanceof SoftwareResponse software ? software.getName() : null);
-        return auditedMethodRunner.run(auditCall, () -> enableAutoUpdate(input, actor, details));
+        return apiAudit.turnOnAutoUpdate(input, turnedOn -> enableAutoUpdate(input, actor, turnedOn));
     }
 
-    private SoftwareResponse enableAutoUpdate(TurnOnSoftwareAutoUpdateInput input, String actor,
-                                              Map<String, Object> auditDetails) {
+    private SoftwareResponse enableAutoUpdate(TurnOnSoftwareAutoUpdateInput input, String actor, AutoUpdateTurnOn turnedOn) {
         String bundleId = input.getBundleId();
         SoftwareBundle entity = loadPendingOrThrow(bundleId);
         List<String> machineIds = currentMachineIds(entity);
-        auditDetails.put("machineIds", machineIds);
+        turnedOn.devicesFound(machineIds);
         if (machineIds.isEmpty()) {
             throw new BadRequestException("Cannot turn on auto-update from software bundle " + bundleId
                     + ": no devices assigned");
         }
+        requireVisibleDevices(machineIds);
         String softwareId = input.getSoftwareId();
         SoftwarePackageInput softwarePackage = new SoftwarePackageInput();
         softwarePackage.setSoftwareId(softwareId);
@@ -294,27 +275,15 @@ public class SoftwareBundleService {
         requireDeviceEligibility(machineIds, packages);
         PackageUpdateSettingsInput settingsInput = input.getSettings();
         PackageUpdateSettings settings = PackageUpdateSettingsMapper.updateSettings(SoftwareAction.UPDATE, settingsInput);
-        auditDetails.putAll(settingsDetails(settings));
+        turnedOn.settingsChosen(settings);
         AutoUpdateDevicesChanged changed =
                 softwareInventoryService.turnOnAutoUpdate(softwareId, machineIds, settings, actor);
-        auditDetails.put("added", changed.added());
-        auditDetails.put("removed", changed.removed());
+        turnedOn.devicesChanged(changed.added(), changed.removed());
         Instant now = Instant.now();
         saveCompleted(entity, now);
         log.info("Turned on auto-update from software bundle id={} softwareId={} devices={} actor={}",
                 bundleId, softwareId, machineIds.size(), actor);
         return changed.software();
-    }
-
-    private static Map<String, Object> settingsDetails(PackageUpdateSettings settings) {
-        if (settings == null) {
-            return Map.of();
-        }
-        Map<String, Object> details = new HashMap<>();
-        details.put("updateMode", settings.getMode());
-        details.put("deadlineSeconds", settings.getDeadlineSeconds());
-        details.put("countdownSeconds", settings.getCountdownSeconds());
-        return details;
     }
 
     private void saveCompleted(SoftwareBundle entity, Instant now) {
@@ -356,6 +325,8 @@ public class SoftwareBundleService {
                                     Map<String, OsType> deviceOsTypes, Instant now, String actor) {
         boolean scheduled = bundle.getMode() == SoftwareBundleMode.SCHEDULED;
         List<SoftwareActionResult> results = new java.util.ArrayList<>(packages.size());
+        Map<String, String> organizationByMachine =
+                machineRepository.findCurrentOrganizationIds(bundle.getTenantId(), currentMachineIds(bundle));
         for (SoftwareBundlePackage pkg : packages) {
             OsType packageOs = osTypeOf(pkg.getPackageManager());
             List<String> targets = currentMachineIds(bundle).stream()
@@ -377,6 +348,7 @@ public class SoftwareBundleService {
                     .mode(bundle.getMode())
                     .machineIds(targets)
                     .totalMachineCount(targets.size())
+                    .organizationIds(MachineOrganizationLookup.distinctOrganizations(organizationByMachine, targets))
                     .bundleId(scheduled ? null : bundle.getId())
                     .scheduleId(scheduled ? bundle.getScheduleId() : null)
                     .scheduledAt(scheduled ? bundle.getStartAt() : null)

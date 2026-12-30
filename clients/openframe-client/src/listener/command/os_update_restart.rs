@@ -44,7 +44,7 @@ impl OsUpdateRestartHandler {
         }
     }
 
-    async fn restart(&self, command: &OsUpdateRestartMessage) -> Outcome {
+    async fn restart(&self, machine_id: &str, command: &OsUpdateRestartMessage) -> Outcome {
         let backend_now = self.clock.read().map_or_else(Utc::now, |clock| clock.now);
         if let Some(until) = command.valid_until.filter(|until| backend_now >= *until) {
             info!(request_id = %command.request_id, %until, "OS update restart came too late, not made");
@@ -71,6 +71,7 @@ impl OsUpdateRestartHandler {
                     ordered_at: Utc::now(),
                     ordered_at_uptime: System::uptime(),
                     valid_until: command.valid_until,
+                    machine_id: Some(machine_id.to_string()),
                 };
                 self.queue.force(waits).into()
             }
@@ -117,7 +118,7 @@ impl CommandHandler for OsUpdateRestartHandler {
             );
         }
         match command.mode {
-            OsUpdateRestartMode::Force => self.restart(&command).await,
+            OsUpdateRestartMode::Force => self.restart(machine_id, &command).await,
             OsUpdateRestartMode::Ask => {
                 let prompt = Prompt {
                     machine_id: machine_id.to_string(),

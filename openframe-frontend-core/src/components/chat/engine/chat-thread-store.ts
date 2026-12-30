@@ -129,6 +129,8 @@ export interface ChatOptimisticSend {
   hidden?: boolean;
   /** The OpenFrame files the message carries, drawn under the reducer's own bubble. */
   openframeAttachments?: readonly OpenFrameMessageAttachment[];
+  /** The playbook the message starts (`/name`), written beside its time in the reducer's own bubble. */
+  playbookCommand?: string;
   /** The email the message goes out as: the reducer's own bubble draws as that email, "Sending…". */
   email?: ChatEmailEnvelope;
 }
@@ -486,7 +488,12 @@ export function createChatThreadStore<K extends string>(config: ChatThreadStoreC
   function pushOptimisticSend(key: K, text: string, send: ChatOptimisticSend = {}): string | undefined {
     return mutate(key, reducer => {
       const { messages, streamingPhase } = reducer.state;
-      const userRowId = reducer.pushOptimisticSend(text, send.hidden ?? false, send.openframeAttachments);
+      const userRowId = reducer.pushOptimisticSend(
+        text,
+        send.hidden ?? false,
+        send.openframeAttachments,
+        send.playbookCommand,
+      );
       const { email } = send;
       if (email && userRowId !== undefined && !send.message) {
         const sending: ChatEmailEnvelope = { ...email, deliveryState: 'SENDING' };

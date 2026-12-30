@@ -8,9 +8,10 @@
  * passes only config + the SSR-resolved data.
  *
  * HERO: the title + subtitle route through the canonical (frozen) `PageLayout`
- * `TitleBlock` with `titleSize="h1"` — the unified Help Center header (the
- * `TitleBlock` element is always an `<h1>`; `titleSize` only sets its typography,
- * here `text-h1`). The page owns that `<h1>`, so `<FaqSection heading={null}>`
+ * `TitleBlock`, sized by the host's `HelpCenterTitleSizeProvider` (default
+ * `h1`, the hub's unified Help Center header; OpenFrame sets `h2`). The
+ * `TitleBlock` element is always an `<h1>`; `titleSize` only sets its
+ * typography. The page owns that `<h1>`, so `<FaqSection heading={null}>`
  * nests its category headings as `<h2>`/`<h3>` (the SEO-recommended FAQ document
  * outline).
  *
@@ -20,14 +21,15 @@
  * suggestion-fill instead.
  */
 
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims/next-navigation';
 import type { Faq } from '../../types/faq';
 import { PageShell, PageLayout } from '../ui';
 import { FaqSection, type FaqSectionProps } from './faq-section';
-import type { FaqSchemaOptions } from './json-ld';
+import { FAQ_TITLE } from './json-ld';
 
 export interface FaqDocumentPageProps {
-  /** Page title (frozen `PageLayout` `TitleBlock`). Default "Frequently Asked Questions". */
+  /** Page title (frozen `PageLayout` `TitleBlock`). Default "Frequently asked questions". */
   title?: string;
   /** Subtitle under the title. */
   subtitle?: string;
@@ -42,11 +44,6 @@ export interface FaqDocumentPageProps {
   /** SSR-hydrate `FaqSection` (skips the client fetch — the platform-only
    *  contract for the standalone page). Omit for self-fetching embeds. */
   initialFaqs?: Faq[];
-  /** Emit FAQPage schema.org JSON-LD (forwarded to `FaqSection`). Off by
-   *  default so embeds don't emit duplicate schema. */
-  emitJsonLd?: boolean;
-  /** JSON-LD name/description/url overrides (forwarded to `FaqSection`). */
-  jsonLd?: FaqSchemaOptions;
   /** Base URL `FaqSection` appends `/api/faqs` to (reverse-proxy embedders). */
   apiBaseUrl?: string;
   /** Optional entity scoping forwarded to `FaqSection`. */
@@ -63,13 +60,14 @@ export interface FaqDocumentPageProps {
   skeletonNav?: boolean;
 }
 
+/** The accent full stop that closes the title, as every page title has: drawn on the header's `<h1>`, whose component is frozen. */
+const TITLE_MARK_CLASS = "[&>:first-child_h1]:after:text-ods-accent [&>:first-child_h1]:after:content-['.']";
+
 export function FaqDocumentPage({
-  title = 'Frequently Asked Questions',
+  title = FAQ_TITLE,
   subtitle,
   backButton,
   initialFaqs,
-  emitJsonLd,
-  jsonLd,
   apiBaseUrl,
   entityType,
   entityId,
@@ -79,6 +77,7 @@ export function FaqDocumentPage({
   skeletonNav,
   shell = true,
 }: FaqDocumentPageProps) {
+  const titleSize = useHelpCenterTitleSize();
   const router = useRouter();
 
   // Back-button config — mirrors LegalDocumentPage / DevSectionPage. Hide
@@ -93,12 +92,18 @@ export function FaqDocumentPage({
         };
 
   const inner = (
-    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize="h1" titleWrap>
+    <PageLayout
+      title={title}
+      subtitle={subtitle}
+      backButton={backCfg}
+      titleSize={titleSize}
+      titleWrap
+      className={TITLE_MARK_CLASS}
+    >
       <FaqSection
+        wholeList
         initialFaqs={initialFaqs}
         heading={null}
-        emitJsonLd={emitJsonLd}
-        jsonLd={jsonLd}
         apiBaseUrl={apiBaseUrl}
         entityType={entityType}
         entityId={entityId}

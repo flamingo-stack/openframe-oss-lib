@@ -4,8 +4,8 @@ import com.openframe.api.dto.force.request.ForceClientUninstallRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponse;
 import com.openframe.api.dto.force.response.ForceClientUninstallResponseItem;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.api.service.device.DeviceService;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.BaseException;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -13,7 +13,6 @@ import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.nats.delivery.ClientUninstallDeliverySeed;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
-import com.openframe.data.nats.delivery.route.DeviceCommandSender;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-import static com.openframe.data.document.audit.AuditAction.DEVICE_UNINSTALL_REQUEST;
 import static com.openframe.data.document.device.DeviceStatus.DELETED;
 import static com.openframe.data.document.device.DeviceStatus.PENDING_DELETION;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
@@ -34,14 +32,19 @@ import static org.apache.commons.lang3.ObjectUtils.isEmpty;
 @Slf4j
 public class ForceClientUninstallService {
 
+    private final MachineScopeGuard machineScopeGuard;
     private final MachineRepository machineRepository;
     private final MachineWriter machineWriter;
     private final DeliveryRouter deliveryRouter;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final DeviceService deviceService;
+    private final ToolConnectionService toolConnectionService;
+    private final InstalledAgentService installedAgentService;
+    private final ApiServiceAudit apiServiceAudit;
 
     public ForceClientUninstallResponse process(ForceClientUninstallRequest request) {
         List<String> machineIds = request.getMachineIds();
         validateMachineIds(machineIds);
+        machineScopeGuard.requireVisible(machineIds);
 
         log.info("Process force client uninstall request for machines {}", machineIds);
 
@@ -56,8 +59,7 @@ public class ForceClientUninstallService {
 
     private ForceClientUninstallResponseItem processMachine(String machineId) {
         try {
-            AuditCall auditCall = AuditCall.of(DEVICE_UNINSTALL_REQUEST, machineId).withStoreIfUnchanged(_ -> true);
-            auditedMethodRunner.runWithoutResult(auditCall, () -> uninstall(machineId));
+            apiServiceAudit.requestUninstall(machineId, () -> uninstall(machineId));
             return buildResponseItem(machineId, ForceAgentStatus.PROCESSED);
         } catch (BaseException e) {
             log.warn("Skipping client uninstall for machine {}: {}", machineId, e.getMessage());
@@ -74,10 +76,43 @@ public class ForceClientUninstallService {
         if (machine.getStatus() == DELETED) {
             throw new ConflictException("Machine " + machineId + " is already deleted");
         }
+        if (machine.isWiped()) {
+            deleteWithoutClient(machineId);
+            return;
+        }
         if (!deliveryRouter.dispatch(new ClientUninstallDeliverySeed(machineId))) {
-            throw new ConflictException(DeviceCommandSender.UNREACHABLE);
+            deleteWithoutClient(machineId);
+            return;
         }
         markPendingDeletion(machine);
+    }
+
+    /**
+     * The client is gone (the device was wiped) or no route reaches it (it is too old for the uninstall command), so
+     * it will never report its own uninstall and PENDING_DELETION would never clear. The device is deleted right
+     * away, the way a status change to DELETED through the API deletes it, and its tool connections and installed
+     * agents are disconnected, as the client's own uninstall would have done. A client too old for the command stays
+     * on the machine until it is removed by hand.
+     */
+    private void deleteWithoutClient(String machineId) {
+        deviceService.updateStatusByMachineId(machineId, DELETED);
+        disconnectDeleted(machineId);
+        log.info("Machine {} deleted without a client uninstall: its agent is gone or cannot receive the command",
+                machineId);
+    }
+
+    /**
+     * Runs after the delete has been stored, so a failure here cannot undo it, and a repeated request stops at
+     * "already deleted" before it gets here. The failure is logged and the delete is still reported as processed.
+     */
+    private void disconnectDeleted(String machineId) {
+        try {
+            toolConnectionService.disconnectAll(machineId);
+            installedAgentService.disconnectAll(machineId);
+        } catch (RuntimeException e) {
+            log.error("Machine {} deleted, but its tool connections or installed agents were not disconnected",
+                    machineId, e);
+        }
     }
 
     private void markPendingDeletion(Machine machine) {
@@ -90,7 +125,7 @@ public class ForceClientUninstallService {
 
     private void validateMachineIds(List<String> machineIds) {
         if (isEmpty(machineIds)) {
-            throw new IllegalArgumentException("No machine ids provided");
+            throw new BadRequestException("No machine ids provided");
         }
     }
 

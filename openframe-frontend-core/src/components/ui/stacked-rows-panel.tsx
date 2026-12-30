@@ -133,6 +133,8 @@ const DEFAULT_WIDTH_CLASS = 'flex-[1_0_0] min-w-0';
  *  value or label is still `null`. */
 const CELL_VALUE_BAR_CLASS = 'w-1/2';
 const CELL_LABEL_BAR_CLASS = 'w-3/4';
+/** The value's box is as wide as its text, and the bar is a share of that box: while it holds a bar it takes the line. */
+const BAR_LINE_CLASS = 'flex-1';
 
 function CellValue({ column }: { column: PanelColumn }) {
   // A `null` value or label in a loading scope is read data not here yet: the cell draws its bar in the text's own
@@ -142,7 +144,11 @@ function CellValue({ column }: { column: PanelColumn }) {
   const labelBar = loading && column.label === null;
   const valueNode = (
     <div
-      className={cn(column.wrap ? 'whitespace-normal' : 'truncate', 'text-ods-text-primary text-h4')}
+      className={cn(
+        column.wrap ? 'whitespace-normal' : 'truncate',
+        'text-ods-text-primary text-h4',
+        valueBar && BAR_LINE_CLASS,
+      )}
       title={typeof column.value === 'string' ? column.value : undefined}
     >
       {valueBar ? <TextLineSkeleton type="inherit" as="span" className={CELL_VALUE_BAR_CLASS} /> : column.value}
@@ -151,14 +157,14 @@ function CellValue({ column }: { column: PanelColumn }) {
 
   return (
     <>
-      <div className="flex min-w-0 items-center gap-[var(--spacing-system-xxs)]">
+      <div className={cn('flex min-w-0 items-center gap-[var(--spacing-system-xxs)]', valueBar && 'w-full')}>
         {column.icon && <span className="shrink-0">{column.icon}</span>}
         {column.href ? (
           <Link
             href={column.href}
             target="_blank"
             rel="noreferrer"
-            className="min-w-0 transition-opacity hover:opacity-80"
+            className={cn('min-w-0 transition-opacity hover:opacity-80', valueBar && BAR_LINE_CLASS)}
           >
             {valueNode}
           </Link>

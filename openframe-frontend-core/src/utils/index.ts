@@ -86,10 +86,8 @@ export * from './date-formatters';
 // rich card metadata): badge-color mapping + cover-image fallback resolution.
 export * from './release-badge';
 export * from './release-cover';
-// OG-placeholder fallback image — the lib-owned DEFAULT URL builder (replaces
-// the old per-embedder `ChatRuntime.resolvePlaceholderUrl` callback). Driven by
-// the runtime's base API URL; embedders override via `endpoints.ogPlaceholderUrl`.
-export * from './og-placeholder';
+// THE generated cover of a record with no picture of its own.
+export * from './cover-image';
 // Dev-center URL param keys — the ONE source for the `?search=` / `?status=` / … keys the
 // chrome registry writes and the list views read; re-exported so embedders (and the hub's
 // dev-section-url helper) build deep-links with the same keys instead of a bare literal.
@@ -220,7 +218,7 @@ export {
 
 // Chat source-icons + labels (server-safe — lives here in src/utils/
 // instead of src/components/chat/utils/ so server-side hub callers like
-// doc-chat-utils can use them without tripping the 'use client' boundary)
+// the hub's chat-utils can use them without tripping the 'use client' boundary)
 export { SOURCE_ICON_NAMES, getSourceIconName, SOURCE_LABELS_BY_TABLE, getSourceLabel } from './source-icons';
 // Grouped source chips: the one rule, for the hub (server) and the chat strip (client) alike.
 export {
@@ -267,7 +265,7 @@ export {
 } from './embed-proxy-auth-storage';
 
 // Pure text/wire helpers that originated under components/chat/utils/
-// but are needed by SERVER-SIDE hub callers (doc-chat-utils,
+// but are needed by SERVER-SIDE hub callers (chat-utils,
 // hubspot-files-utils, rag-mappers). Re-exporting through utils/ keeps
 // them out of the 'use client' bundle. The chat-side re-export chain
 // stays intact for client consumers via components/chat barrel.
@@ -291,6 +289,7 @@ export {
   extractEntityIdFilter,
   buildDiscussAddendum,
 } from '../components/chat/utils/slash-dispatch-utils';
+export { DISPLAY_ACTION_ID, shownArgument } from '../components/chat/utils/command-argument';
 
 // ClickUp taxonomy constants + label resolver — server-safe so the
 // delivery aggregator + sync engine can read CUSTOM_ITEM_ID.BUG/.REQUEST
@@ -386,22 +385,19 @@ export {
   getContentRefLabelOrTitleCase,
   orderContentRefTypes,
   type ContentRefGroupConfig,
-  type ContentRefLayout,
-  type ContentRefGridSize,
 } from './content-ref-groups';
 export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';
+export {
+  RECORD_FAQ_COUNT,
+  RECORD_RELATED_TYPES,
+  RELATED_OTHER_TYPES_COUNT,
+  RELATED_SAME_TYPE_COUNT,
+} from './record-suggestions';
 export { buildSuggestionUrl, type SuggestionUrlOptions } from './suggestion-url';
 
-// The one embedder composer for the `runtime.composeContentUrl` seam: the host's own page for a record it has one
-// for, the server's address for every other. Pure + server-safe.
-export {
-  makeEmbedderComposeContentUrl,
-  type EmbedderContentRoutes,
-  buildDefaultHref,
-  type ComposeContentUrl,
-  type ComposedContentUrl,
-} from './content-href';
+// The shape of a host's own rule for a record's address (`runtime.composeContentUrl`: the hub's).
+export type { ComposeContentUrl, ComposedContentUrl } from './content-href';
 
 // Invisible bot-protection signals (honeypot + timing) — pure + server-safe so
 // the hub's per-route `verifyHuman` gate imports the SAME `evaluateHumanitySignals`
@@ -416,6 +412,7 @@ export * from './form-rescue';
 // Also exported via the granular subpath `./utils/comment-limits` (server code reads the limits without the barrel).
 export * from './comment-limits';
 export * from './legal-documents';
+export { mountedRoutes, type OwnRoutes, ownRouteOf } from './own-routes';
 
 // Doc-source viewer utilities (path parsing, tree building, section extraction,
 // embed-URL conversion) — single home for all doc-viewer pure helpers across
@@ -477,6 +474,7 @@ export { copyrightLine } from './copyright-line';
 export * from './path-pattern';
 export * from './random-id';
 export * from './demo-clock';
+export * from './demo-person';
 // THE motion vocabulary (easings, durations, stagger, idle drift).
 export * from './motion';
 // The clock of a scripted scene with overlapping beats (pausable schedule + one registry of element animations).
@@ -495,3 +493,4 @@ export * from './fix-disruption-copy';
 export * from './security-story-copy';
 export * from './security-story-cve-copy';
 export * from './security-story-url';
+export * from './tag-filter-url';

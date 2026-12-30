@@ -1,6 +1,8 @@
 package com.openframe.external.security;
 
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
+import com.openframe.core.constants.HttpHeaders;
 import com.openframe.core.exception.ForbiddenException;
 import com.openframe.core.exception.UnauthorizedException;
 import com.openframe.data.document.user.User;
@@ -18,6 +20,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.List;
 
 import static com.openframe.data.document.audit.AuditAction.API_KEY_AUTH_FAIL;
+import static com.openframe.data.document.audit.AuditDetailKey.PATH;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
@@ -32,8 +35,9 @@ public class ApiKeyPrincipalResolver {
     private final UserRepository userRepository;
     private final TenantIdProvider tenantIdProvider;
 
-    @Audited(action = API_KEY_AUTH_FAIL, condition = "false",
-            details = "path=T(com.openframe.external.security.ApiKeyPrincipalResolver).requestPath()")
+    @Audited(action = API_KEY_AUTH_FAIL, storeIf = "false",
+            details = @AuditDetail(key = PATH,
+                    value = "T(com.openframe.external.security.ApiKeyPrincipalResolver).requestPath()"))
     public AuthPrincipal resolve(String userId) {
         if (!hasText(userId)) {
             throw new UnauthorizedException("API key is not bound to a user");
@@ -52,7 +56,14 @@ public class ApiKeyPrincipalResolver {
                 .scopes(List.of())
                 .tenantId(tenantIdProvider.getTenantId())
                 .actorType(ActorType.ADMIN)
+                .apiKeyId(requestApiKeyId())
                 .build();
+    }
+
+    private static String requestApiKeyId() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+                ? attributes.getRequest().getHeader(HttpHeaders.X_API_KEY_ID)
+                : null;
     }
 
     public static String requestPath() {

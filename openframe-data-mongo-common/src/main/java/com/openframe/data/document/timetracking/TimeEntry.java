@@ -1,5 +1,6 @@
 package com.openframe.data.document.timetracking;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -21,6 +22,7 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldNameConstants
+@CustomerScoped(ownerField = "userId")
 @Document(collection = "time_entries")
 @CompoundIndexes({
         @CompoundIndex(

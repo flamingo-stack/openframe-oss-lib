@@ -7,8 +7,11 @@ import com.openframe.api.dto.SSOConfigStatusResponse;
 import com.openframe.api.dto.SSOProviderInfo;
 import com.openframe.api.mapper.SSOConfigMapper;
 import com.openframe.api.service.processor.SSOConfigProcessor;
+import com.openframe.audit.AuditDetail;
+import com.openframe.audit.Audited;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.email.EmailDomainPolicy;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.sso.SSOConfig;
 import com.openframe.data.repository.sso.SSOConfigRepository;
 import jakarta.validation.Valid;
@@ -23,6 +26,11 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
+import static com.openframe.data.document.audit.AuditAction.SSO_CONFIG_SET;
+import static com.openframe.data.document.audit.AuditDetailKey.ALLOWED_DOMAINS;
+import static com.openframe.data.document.audit.AuditDetailKey.AUTO_PROVISION_USERS;
+import static com.openframe.data.document.audit.AuditDetailKey.CLIENT_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.MS_TENANT_ID;
 import static com.openframe.data.document.sso.SSOConfig.OPENFRAME_PROVIDER;
 import static java.lang.Boolean.TRUE;
 
@@ -41,6 +49,7 @@ public class SSOConfigService {
     private final SSODomainVerificationService domainVerificationService;
 
     private static final String MICROSOFT = "microsoft";
+    private static final String SETTINGS_NOT_IN_CHANGES = "(#result?.created() == false ? null : #request)";
 
     /**
      * Get list of enabled SSO providers - used by login components
@@ -110,10 +119,6 @@ public class SSOConfigService {
         return toResponse(savedConfig, request.getClientSecret());
     }
 
-    public boolean isNewConfig(String provider) {
-        return ssoConfigRepository.findByProvider(provider).isEmpty();
-    }
-
     public boolean deleteConfig(String provider) {
         boolean passwordLogin = isOpenframeLogin(provider);
         return ssoConfigRepository.findByProvider(passwordLogin ? OPENFRAME_PROVIDER : provider)
@@ -127,7 +132,16 @@ public class SSOConfigService {
                 .orElse(false);
     }
 
-    public SSOConfigResponse upsertConfig(String provider, @Valid SSOConfigRequest request) {
+    public record SavedConfig(SSOConfigResponse response, boolean created) {
+    }
+
+    @Audited(action = SSO_CONFIG_SET, targetId = "#provider", targetName = "#provider",
+            details = {
+                    @AuditDetail(key = CLIENT_ID, value = SETTINGS_NOT_IN_CHANGES + "?.clientId"),
+                    @AuditDetail(key = MS_TENANT_ID, value = SETTINGS_NOT_IN_CHANGES + "?.msTenantId"),
+                    @AuditDetail(key = AUTO_PROVISION_USERS, value = SETTINGS_NOT_IN_CHANGES + "?.autoProvisionUsers"),
+                    @AuditDetail(key = ALLOWED_DOMAINS, value = SETTINGS_NOT_IN_CHANGES + "?.allowedDomains")})
+    public SavedConfig upsertConfig(String provider, @Valid SSOConfigRequest request) {
         return ssoConfigRepository.findByProvider(provider)
                 .map(existingConfig -> {
                     validateAutoProvision(provider, request);
@@ -139,11 +153,11 @@ public class SSOConfigService {
 
                     ssoConfigProcessor.postProcessConfigSaved(savedConfig);
 
-                    return toResponse(savedConfig, request.getClientSecret());
+                    return new SavedConfig(toResponse(savedConfig, request.getClientSecret()), false);
                 })
                 .orElseGet(() -> {
                     log.info("SSO configuration for provider '{}' not found. Creating new one.", provider);
-                    return saveConfig(provider, request);
+                    return new SavedConfig(saveConfig(provider, request), true);
                 });
     }
 
@@ -225,11 +239,11 @@ public class SSOConfigService {
         request.setAllowedDomains(normalized);
 
         if (wantsAutoProvision && normalized.isEmpty()) {
-            throw new IllegalArgumentException("allowedDomains must contain at least one domain when autoProvisionUsers is true.");
+            throw new BadRequestException("allowedDomains must contain at least one domain when autoProvisionUsers is true.");
         }
 
         if (isMicrosoft && wantsAutoProvision && !StringUtils.hasText(request.getMsTenantId())) {
-            throw new IllegalArgumentException("autoProvisionUsers can be true only for Microsoft single-tenant apps (msTenantId is required).");
+            throw new BadRequestException("autoProvisionUsers can be true only for Microsoft single-tenant apps (msTenantId is required).");
         }
     }
 

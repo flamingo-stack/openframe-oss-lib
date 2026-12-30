@@ -7,11 +7,12 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 
-use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts};
+use super::model::{BitLockerFacts, ReadError, Reading, WriteFilterFacts, TIMED_OUT};
 use crate::platform::powershell::get_powershell_path;
 use crate::platform::process_command::std_command;
 
-const TIMEOUT: Duration = Duration::from_secs(30);
+const BITLOCKER_TIMEOUT: Duration = Duration::from_secs(90);
+const WRITE_FILTER_TIMEOUT: Duration = Duration::from_secs(30);
 /// Two reads share the stability's limit with the event logs; one that hangs must not cost the rest.
 const STABILITY_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -53,11 +54,11 @@ const LAST_BOOT_SCRIPT: &str = concat!(
 );
 
 pub(super) fn bitlocker() -> Reading<Option<BitLockerFacts>> {
-    run("BitLocker", BITLOCKER_SCRIPT, TIMEOUT)
+    run("BitLocker", BITLOCKER_SCRIPT, BITLOCKER_TIMEOUT)
 }
 
 pub(super) fn write_filter() -> Reading<WriteFilterFacts> {
-    run("UWF_Filter", WRITE_FILTER_SCRIPT, TIMEOUT)
+    run("UWF_Filter", WRITE_FILTER_SCRIPT, WRITE_FILTER_TIMEOUT)
 }
 
 /// Windows keeps it on workstations; a server has it only when a policy turns it on. `None` too when
@@ -105,7 +106,10 @@ fn run<T: DeserializeOwned>(step: &'static str, script: &str, limit: Duration) -
             Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() >= limit => {
                 let _ = child.kill();
-                return Err(failure(format!("timed out after {limit:?}")));
+                return Err(ReadError {
+                    hresult: Some(TIMED_OUT),
+                    ..failure(format!("timed out after {limit:?}"))
+                });
             }
             Ok(None) => thread::sleep(POLL_INTERVAL),
             Err(error) => {

@@ -11,18 +11,15 @@ import com.openframe.api.event.DeviceNicknameUpdatedEvent;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.api.service.processor.DeviceStatusProcessor;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.InvalidCursorException;
 import com.openframe.data.config.ClientVersionThreshold;
-import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.TelemetryStatus;
 import com.openframe.data.document.device.filter.DeviceFacetDimension;
 import com.openframe.data.document.device.filter.MachineQueryFilter;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.cursor.CursorBase64;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
@@ -107,7 +104,7 @@ class DeviceServiceTest {
 
     @Mock private MachineRepository machineRepository;
     @Mock private DeletedMachineCleanup deletedMachineCleanup;
-    @Mock private AuditRecorder auditRecorder;
+    @Mock private ApiAudit apiAudit;
     @Mock private DeviceSoftwareConnectivitySync deviceSoftwareConnectivitySync;
     @Mock private MachineWriter machineWriter;
     @Mock private TagRepository tagRepository;
@@ -126,7 +123,7 @@ class DeviceServiceTest {
             new CustomMachineRepositoryImpl(mock(MongoTemplate.class), new ClientVersionThreshold("1.6.0"));
 
     private DeviceService service() {
-        DeviceService s = new DeviceService(machineRepository, deletedMachineCleanup, auditRecorder,
+        DeviceService s = new DeviceService(machineRepository, deletedMachineCleanup, apiAudit,
                 deviceSoftwareConnectivitySync,
                 machineWriter, tagRepository, tagAssignmentRepository,
                 deviceStatusProcessor, deviceFilterOptionMapper, tenantIdProvider,
@@ -511,7 +508,7 @@ class DeviceServiceTest {
         m.setTenantId("t-1");
         m.setStatus(DeviceStatus.ONLINE);
         when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(m));
-        when(deletedMachineCleanup.markDeleted(m)).thenReturn(new LifecycleChange(m, List.of()));
+        when(deletedMachineCleanup.markDeleted(m)).thenReturn(new LifecycleChange(m, List.of(), List.of()));
 
         service().updateStatusByMachineId("m-del", DeviceStatus.DELETED);
 
@@ -526,15 +523,12 @@ class DeviceServiceTest {
         m.setTenantId("t-1");
         m.setStatus(DeviceStatus.ONLINE);
         when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(m));
-        List<AuditEntry> removals = List.of(AuditEntry.builder()
-                .action(AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE)
-                .targetId("schedule-1")
-                .build());
-        when(deletedMachineCleanup.markDeleted(m)).thenReturn(new LifecycleChange(m, removals));
+        LifecycleChange deleted = new LifecycleChange(m, List.of("schedule-1"), List.of());
+        when(deletedMachineCleanup.markDeleted(m)).thenReturn(deleted);
 
         service().updateStatusByMachineId("m-del", DeviceStatus.DELETED);
 
-        verify(auditRecorder).recordAll(removals);
+        verify(apiAudit).recordScheduleRemovals(deleted);
     }
 
     @Test
@@ -544,7 +538,7 @@ class DeviceServiceTest {
         machine.setTenantId("t-1");
         machine.setStatus(DeviceStatus.DELETED);
         when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(machine));
-        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(machine, List.of()));
+        when(deletedMachineCleanup.markDeleted(machine)).thenReturn(new LifecycleChange(machine, List.of(), List.of()));
 
         // execution
         service().updateStatusByMachineId("m-del", DeviceStatus.DELETED);
@@ -668,7 +662,7 @@ class DeviceServiceTest {
         m.setTenantId("t-1");
         m.setStatus(DeviceStatus.ONLINE);
         when(machineRepository.findOnPrimaryByMachineId("m-del")).thenReturn(Optional.of(m));
-        when(deletedMachineCleanup.markDeleted(m)).thenReturn(new LifecycleChange(m, List.of()));
+        when(deletedMachineCleanup.markDeleted(m)).thenReturn(new LifecycleChange(m, List.of(), List.of()));
 
         service().updateStatusByMachineId("m-del", DeviceStatus.DELETED);
 

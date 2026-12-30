@@ -68,31 +68,30 @@ impl DmgExtractor {
             }
         };
 
-        if let Some(name) = source.file_name() {
-            let dest = target_dir.join(name);
-            if dest.is_symlink() {
-                info!("[DMG] Removing existing symlink: {}", dest.display());
-                let _ = fs::remove_file(&dest).await;
-            } else if dest.exists() {
-                info!("[DMG] Removing existing directory: {}", dest.display());
-                let _ = fs::remove_dir_all(&dest).await;
-            }
-        }
+        let name = source
+            .file_name()
+            .ok_or_else(|| anyhow!("DMG source has no file name: {}", source.display()))?
+            .to_owned();
+        // Root-owned 0700 folder on the data volume: no admin process can swap the bundle while its modes are set.
+        let staging = tempfile::Builder::new()
+            .prefix("openframe-dmg-")
+            .tempdir()
+            .context("Failed to create the DMG staging folder")?;
 
         info!(
             "[DMG] Copying: {} -> {}",
             source.display(),
-            target_dir.display()
+            staging.path().display()
         );
 
         let result = self
-            .copy_recursive(&source, target_dir)
+            .copy_recursive(&source, staging.path())
             .await
             .with_context(|| {
                 format!(
                     "Failed to copy from {} to {}",
                     source.display(),
-                    target_dir.display()
+                    staging.path().display()
                 )
             });
 
@@ -110,20 +109,40 @@ impl DmgExtractor {
 
         result?;
 
-        if let Some(name) = source.file_name() {
-            let copied = target_dir.join(name);
-            info!(
-                "[DMG] Verifying copied item: {}, exists={}",
-                copied.display(),
-                copied.exists()
-            );
-            tokio::task::spawn_blocking(move || {
-                crate::platform::archive_permissions::normalize_tree(&copied)
-            })
-            .await
-            .context("Permission normalization task failed")?
-            .context("Failed to normalize permissions of the copied item")?;
+        let staged = staging.path().join(&name);
+        let walked = staged.clone();
+        tokio::task::spawn_blocking(move || {
+            crate::platform::archive_permissions::normalize_tree(&walked)
+        })
+        .await
+        .context("Permission normalization task failed")?
+        .context("Failed to normalize permissions of the copied item")?;
+
+        let dest = target_dir.join(&name);
+        let previous = staging.path().join("previous");
+        let had_previous = match fs::rename(&dest, &previous).await {
+            Ok(()) => {
+                info!("[DMG] Moved the existing item aside: {}", dest.display());
+                true
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => {
+                return Err(e).with_context(|| {
+                    format!("Failed to remove the existing item: {}", dest.display())
+                })
+            }
+        };
+
+        if let Err(e) = fs::rename(&staged, &dest).await {
+            if had_previous {
+                if let Err(restore) = fs::rename(&previous, &dest).await {
+                    warn!("[DMG] Failed to restore the previous item: {:#}", restore);
+                }
+            }
+            return Err(e)
+                .with_context(|| format!("Failed to move the new item into {}", dest.display()));
         }
+        info!("[DMG] Installed: {}", dest.display());
 
         Ok(())
     }

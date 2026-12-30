@@ -5,19 +5,17 @@ import com.openframe.api.dto.ticket.CreateTicketStatusInput;
 import com.openframe.api.dto.ticket.DeleteTicketStatusInput;
 import com.openframe.api.dto.ticket.ReorderTicketStatusInput;
 import com.openframe.api.dto.ticket.UpdateTicketStatusInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.exception.ticket.DuplicateTicketStatusNameException;
 import com.openframe.api.exception.ticket.InvalidTicketStatusReorderException;
 import com.openframe.api.exception.ticket.InvalidTicketStatusReplacementException;
 import com.openframe.api.exception.ticket.SystemTicketStatusModificationException;
 import com.openframe.api.exception.ticket.TicketStatusInUseException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
-import com.openframe.audit.AuditRecorder;
 import com.openframe.core.exception.ForbiddenException;
-import com.openframe.data.document.audit.AuditChange;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
 import com.openframe.security.authentication.ActorType;
@@ -29,19 +27,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
 import static com.openframe.data.document.ticket.TicketStatusKind.AI_ASSISTANCE;
 import static com.openframe.data.document.ticket.TicketStatusKind.ARCHIVED;
 import static com.openframe.data.document.ticket.TicketStatusKind.CUSTOM;
@@ -73,7 +68,7 @@ class TicketStatusServiceTest {
     @Mock private TicketStatusDefinitionRepository statusRepository;
     @Mock private TicketRepository ticketRepository;
     @Mock private TicketTransitionPolicyValidator transitionPolicy;
-    @Mock private AuditRecorder auditRecorder;
+    @Mock private ApiAudit apiAudit;
 
     @InjectMocks private TicketStatusService service;
 
@@ -255,16 +250,20 @@ class TicketStatusServiceTest {
         void delete_movingAnUntitledTicket_namesItsEventByTheTicketNumber() {
             Ticket untitled = Ticket.builder().id("t-2").ticketNumber(42).statusId("st-hold").statusKind(CUSTOM).build();
 
-            assertThat(deleteHoldInto(techRequired, untitled)).singleElement()
-                    .returns("42", AuditEntry::getTargetName);
+            deleteHoldInto(techRequired, untitled);
+
+            verify(apiAudit).recordTicketsMovedToStatus(List.of(untitled), techRequired);
         }
 
         @Test
         void delete_intoAnotherCustomStatus_storesOnlyTheStatusIdChange() {
             TicketStatusDefinition waiting = status("st-wait", CUSTOM, "Waiting", MIDDLE.between(MIDDLE.genNext()));
 
-            assertThat(deleteHoldInto(waiting, printerTicket())).singleElement()
-                    .returns(Map.of("statusId", new AuditChange("st-hold", "st-wait")), AuditEntry::getChanges);
+            Ticket printer = printerTicket();
+
+            deleteHoldInto(waiting, printer);
+
+            verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), waiting);
         }
 
         @Test
@@ -301,15 +300,7 @@ class TicketStatusServiceTest {
 
             verify(ticketRepository).reassignTicketsToStatus("st-hold", "st-tech", TECH_REQUIRED);
             verify(statusRepository).delete(onHold);
-            ArgumentCaptor<List<AuditEntry>> moved = ArgumentCaptor.captor();
-            verify(auditRecorder).recordAllWithoutLoadingTargets(moved.capture());
-            assertThat(moved.getValue()).singleElement()
-                    .returns(TICKET_STATUS_CHANGE, AuditEntry::getAction)
-                    .returns("t-1", AuditEntry::getTargetId)
-                    .returns("org-1", AuditEntry::getOrganizationId)
-                    .returns("machine-1", AuditEntry::getDeviceId)
-                    .returns(Map.of("statusId", new AuditChange("st-hold", "st-tech"),
-                            "statusKind", new AuditChange("CUSTOM", "TECH_REQUIRED")), AuditEntry::getChanges);
+            verify(apiAudit).recordTicketsMovedToStatus(List.of(printer), techRequired);
         }
 
         @Test
@@ -367,7 +358,7 @@ class TicketStatusServiceTest {
             verify(ticketRepository, never()).countByStatusId(any());
         }
 
-        private List<AuditEntry> deleteHoldInto(TicketStatusDefinition replacement, Ticket ticket) {
+        private void deleteHoldInto(TicketStatusDefinition replacement, Ticket ticket) {
             when(statusRepository.findById("st-hold")).thenReturn(Optional.of(onHold));
             when(statusRepository.findById(replacement.getId())).thenReturn(Optional.of(replacement));
             when(ticketRepository.countByStatusId("st-hold")).thenReturn(1L);
@@ -375,10 +366,6 @@ class TicketStatusServiceTest {
             when(ticketRepository.findAuditFieldsByStatusId("st-hold")).thenReturn(List.of(ticket));
 
             service.delete(admin, delete("st-hold", replacement.getId()));
-
-            ArgumentCaptor<List<AuditEntry>> moved = ArgumentCaptor.captor();
-            verify(auditRecorder).recordAllWithoutLoadingTargets(moved.capture());
-            return moved.getValue();
         }
 
         private static Ticket printerTicket() {

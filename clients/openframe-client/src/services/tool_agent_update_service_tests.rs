@@ -53,6 +53,7 @@ async fn an_update_of_a_service_that_no_longer_exists_queues_a_full_reinstall() 
         directories.clone(),
         InitialConfigurationService::new(directories.clone()).unwrap(),
         config.clone(),
+        false,
     );
     let publisher = NatsMessagePublisher::new(connection_manager(
         "nats://127.0.0.1:9".into(),

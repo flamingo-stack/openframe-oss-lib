@@ -52,6 +52,11 @@ export interface AvatarStackProps {
    *  Default "Assignees". */
   label?: string;
   className?: string;
+  /**
+   * Each face and the "+N" circle name their people in a tooltip (default). `false` where the host explains the whole
+   * group in a tooltip of its own, so pointing at a face never opens a second one.
+   */
+  faceTooltips?: boolean;
   /** The people are still being read: the stack draws its skeleton, `slots ?? max` faces of its size. A loading scope
    *  does the same. */
   loading?: boolean;
@@ -120,6 +125,7 @@ export function AvatarStack({
   ringClassName = 'ring-ods-card',
   label = 'Assignees',
   className,
+  faceTooltips = true,
   loading: loadingProp,
 }: AvatarStackProps) {
   const loading = useLoadingScope() || !!loadingProp;
@@ -150,7 +156,7 @@ export function AvatarStack({
           src={person.avatarUrl ?? undefined}
           alt={person.name}
           fallback={person.name}
-          title={person.name}
+          title={faceTooltips ? person.name : undefined}
           className={cn('relative ring-2', ringClassName, i > 0 && overlapClass(size))}
           // Leftmost (primary assignee) on TOP — later avatars tuck
           // BEHIND, so the first face is always fully visible.
@@ -159,15 +165,23 @@ export function AvatarStack({
       ))}
       {overflowCount > 0 && (
         <span
-          title={overflow.length > 0 ? overflow.map(p => p.name).join(', ') : `${overflowCount} more`}
+          title={
+            !faceTooltips
+              ? undefined
+              : overflow.length > 0
+                ? overflow.map(p => p.name).join(', ')
+                : `${overflowCount} more`
+          }
           className={cn(
             'relative z-0 flex shrink-0 items-center justify-center rounded-full bg-ods-bg text-ods-text-secondary ring-2',
             ringClassName,
             // The circle tucks under the last face like every other avatar, so
-            // its left edge is covered: the left padding equals that overlap,
-            // centering "+N" in the part that shows. `min-w` (not a fixed
-            // width) lets a two-digit count widen the circle instead of clipping.
-            compact ? '-ml-2 pl-2 pr-1 text-badge' : '-ml-3 pl-3 pr-1.5 text-h6',
+            // its left edge is covered: the left padding equals that overlap
+            // and the face's 2px ring (without it, half the "+" of a two-digit
+            // count was hidden), centering "+N" in the part that shows. `min-w`
+            // (not a fixed width) lets a two-digit count widen the circle
+            // instead of clipping.
+            compact ? '-ml-2 pl-2.5 pr-1 text-badge' : '-ml-3 pl-3.5 pr-1.5 text-h6',
             OVERFLOW_CIRCLE_SIZE[size],
           )}
         >

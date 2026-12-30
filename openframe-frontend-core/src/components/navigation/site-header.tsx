@@ -9,13 +9,11 @@ import type { NavMenu, SiteNav } from '../../types/navigation';
 import { cn } from '../../utils/cn';
 import { EntityIcon } from '../icon-display';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
-import { Menu01Icon } from '../icons-v2-generated/interface/menu-01-icon';
-import { XmarkIcon } from '../icons-v2-generated/signs-and-symbols/xmark-icon';
 import { Button } from '../ui/button';
-import { HeaderButton } from './header-button';
+import { Span } from '../ui/typography';
 import { MingoAiButton } from './mingo-ai-button';
-import { MOBILE_NAV_SHEET_ID } from './mobile-nav-sheet-id';
 import { isMegaMenu, NavPanel, type NavPanelMotion } from './nav-panel';
+import { SiteMenuButton } from './site-menu-button';
 import { defaultRenderSiteNavLink, NAV_FOCUS_CLASS, type SiteNavLinkRenderer } from './site-nav-link';
 import { TopNavigation } from './top-navigation';
 
@@ -30,9 +28,9 @@ export interface SiteHeaderProps {
   renderLink?: SiteNavLinkRenderer;
   /** Leading cells (admin sidebar toggle). Each cell owns its divider. */
   leading?: React.ReactNode;
-  /** Host actions at the right (profile button, custom buttons). Shown at every width. */
+  /** Host actions at the right (the account menu, custom buttons). Shown at every width. */
   actions?: React.ReactNode;
-  /** The primary CTA node when `nav.primaryCta` is `'trial'` or `'waitlist'`. */
+  /** The primary CTA node, when `nav.primaryCta` does not state it itself. */
   cta?: React.ReactNode;
   /** Trailing cells (ticket alerts). Each cell owns its divider. */
   sideActions?: React.ReactNode;
@@ -43,8 +41,8 @@ export interface SiteHeaderProps {
    * the `ask-ai:open` event the launcher dispatches.
    */
   mingo?: { source?: string; icon?: React.ReactNode; label?: string; shortcutHint?: boolean };
-  /** Omitted: no burger. */
-  mobile?: { isOpen: boolean; onToggle: () => void; controlsId?: string };
+  /** The button that opens the mobile sheet, last in the bar below `lg`. Omitted: no button. */
+  mobile?: { isOpen: boolean; onToggle: () => void };
   /** Values for `NavLink.badgeKey`. */
   badges?: Record<string, number>;
   /** Rendered under a menu with `showSocial`. */
@@ -59,9 +57,9 @@ export interface SiteHeaderProps {
 }
 
 // A top-level item (prototype `.nv-l`): 40px tall, quiet until hovered, open
-// or current.
+// or current. Its 8px sides and the row's 8px gap put 24px between two labels.
 const TOP_ITEM_CLASS =
-  'relative inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 text-ods-text-secondary transition-colors text-h6 hover:bg-ods-bg-hover hover:text-ods-text-primary';
+  'relative inline-flex h-10 items-center gap-[var(--spacing-system-xxs)] whitespace-nowrap rounded-md px-[var(--spacing-system-xsf)] text-ods-text-secondary transition-colors text-h6 hover:bg-ods-bg-hover hover:text-ods-text-primary';
 // The current section: a 2px accent underline and an accent wash.
 const TOP_ITEM_CURRENT_CLASS =
   'rounded-b-none bg-gradient-to-b from-transparent to-ods-accent/10 text-ods-text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-ods-accent';
@@ -73,8 +71,8 @@ const menuIcon = (menu: NavMenu) =>
 /**
  * The site header of every platform, drawn from one `SiteNav`: logo, the
  * menus left-aligned after it, then the Mingo AI launcher, Sign in, the host's
- * actions, the primary CTA (the only button) and the trailing cells. A
- * platform differs only in the data and the slots it passes.
+ * actions, the primary CTA (the only button), the trailing cells and, below
+ * `lg`, the menu button. A platform differs only in the data and the slots it passes.
  *
  * Below `lg` the menus and Sign in leave the bar (they live in
  * `MobileNavSheet`); the host's actions, the CTA and the launcher stay.
@@ -218,8 +216,8 @@ export function SiteHeader({
       <Button variant="accent" href={nav.primaryCta.href}>
         {nav.primaryCta.label}
       </Button>
-    ) : nav.primaryCta === 'none' ? null : (
-      (cta ?? null)
+    ) : (
+      cta
     );
   const hasRight = !!mingo || !!nav.signIn || !!actions || !!primaryCta;
 
@@ -256,52 +254,46 @@ export function SiteHeader({
         backgroundClassName={backgroundClassName}
         centerBreakpoint="lg"
         size="big"
-        leading={
-          <>
-            {leading}
-            {/* Menu toggle: a leading cell, banded with the menus' breakpoint
-                (`lg`) so the desktop menus and the toggle never co-show. */}
-            {mobile && (
-              <HeaderButton
-                className="border-r border-ods-border lg:hidden"
-                onClick={mobile.onToggle}
-                isActive={mobile.isOpen}
-                aria-label={mobile.isOpen ? 'Close menu' : 'Open menu'}
-                aria-expanded={mobile.isOpen}
-                // Conditional: the sheet unmounts when closed, so an
-                // unconditional reference would dangle (axe aria-valid-attr-value).
-                aria-controls={mobile.isOpen ? (mobile.controlsId ?? MOBILE_NAV_SHEET_ID) : undefined}
-                icon={mobile.isOpen ? <XmarkIcon className="h-6 w-6" /> : <Menu01Icon className="h-6 w-6" />}
-              />
-            )}
-          </>
-        }
+        leading={leading}
+        mobileTopBorder={false}
         logo={
-          logoHref
-            ? renderLink({
+          logoHref ? (
+            // The logo's link lies UNDER the logo, never around it: a lockup may hold a link of its own (its "by
+            // flamingo"), and a link inside a link is invalid HTML. Every click but that one's falls through to it.
+            <Span size="inherit" tone="inherit" className="relative flex min-w-0 items-center">
+              {renderLink({
                 link: { href: logoHref },
-                className: cn(
-                  'flex min-w-0 items-center rounded-md transition-opacity duration-200 hover:opacity-80',
-                  NAV_FOCUS_CLASS,
-                ),
+                className: cn('peer absolute inset-0 rounded-md', NAV_FOCUS_CLASS),
                 'aria-label': nav.brand.name,
-                children: logo,
-              })
-            : logo
+                children: null,
+              })}
+              <Span
+                size="inherit"
+                tone="inherit"
+                className="pointer-events-none relative flex min-w-0 items-center transition-opacity duration-200 peer-hover:opacity-80 [&_a]:pointer-events-auto"
+              >
+                {logo}
+              </Span>
+            </Span>
+          ) : (
+            logo
+          )
         }
-        // Big-bar rule (Figma 2936-6812): a fixed 24px left inset on the logo
-        // zone at every breakpoint, which also reads as the gap between a
-        // leading cell and the logo. `shrink` lets the logo, never the CTA,
-        // give way on the narrowest phones.
-        logoClassName="shrink pl-[var(--spacing-system-lf)] md:pl-[var(--spacing-system-lf)] lg:pl-[var(--spacing-system-lf)]"
+        // The bar's side insets: 16px, 40px from `lg`; beside a leading cell the logo keeps 24px from it. `shrink` lets
+        // the logo, never the CTA, give way on the narrowest phones.
+        logoClassName={cn(
+          'shrink py-0 pl-[var(--spacing-system-mf)] pr-0 md:pl-[var(--spacing-system-mf)]',
+          leading ? 'lg:pl-[var(--spacing-system-lf)]' : 'lg:pl-[var(--spacing-system-xlf)]',
+        )}
         center={
           nav.menus.length > 0 ? (
-            <nav aria-label="Main" className="flex items-center gap-[var(--spacing-system-xxs)]">
+            <nav aria-label="Main" className="flex items-center gap-[var(--spacing-system-xsf)]">
               {nav.menus.map(renderMenu)}
             </nav>
           ) : undefined
         }
-        centerClassName="justify-start pl-[var(--spacing-system-xlf)]"
+        // 40px from the logo to the first label, less the item's own side.
+        centerClassName="justify-start pl-[calc(var(--spacing-system-xlf)-var(--spacing-system-xsf))]"
         cta={
           hasRight ? (
             <>
@@ -333,9 +325,18 @@ export function SiteHeader({
             </>
           ) : undefined
         }
-        ctaClassName="gap-[var(--spacing-system-xsf)]"
+        ctaClassName={cn(
+          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)] lg:pr-[var(--spacing-system-xlf)]',
+          mobile && 'max-lg:pr-0',
+        )}
         sideActions={sideActions}
-      />
+      >
+        {mobile && (
+          <div className="flex shrink-0 pl-[var(--spacing-system-xsf)] pr-[var(--spacing-system-mf)] lg:hidden">
+            <SiteMenuButton isOpen={mobile.isOpen} onClick={mobile.onToggle} />
+          </div>
+        )}
+      </TopNavigation>
     </div>
   );
 }

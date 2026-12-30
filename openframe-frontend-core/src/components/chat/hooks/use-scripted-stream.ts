@@ -13,6 +13,8 @@
  * frame list's shared prefix is deterministic, keeping the index across a grow
  * resumes seamlessly into the appended frames.
  *
+ * `paused` holds the frame that is shown (off screen, held by the visitor) and carries on from it.
+ *
  * `prefers-reduced-motion` (or `enabled === false`) jumps straight to the final
  * frame (everything revealed, idle).
  */
@@ -26,7 +28,12 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
-export function useScriptedStream(frames: StreamFrame[], resetKey: unknown, enabled = true): StreamFrame {
+export function useScriptedStream(
+  frames: StreamFrame[],
+  resetKey: unknown,
+  enabled = true,
+  paused = false,
+): StreamFrame {
   const [index, setIndex] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -61,11 +68,11 @@ export function useScriptedStream(frames: StreamFrame[], resetKey: unknown, enab
   // clamped because a shrink (a shorter new conversation before the reset lands)
   // could momentarily leave `index` past the end.
   useEffect(() => {
-    if (!playing || index >= lastIndex) return undefined;
+    if (!playing || paused || index >= lastIndex) return undefined;
     const current = frames[Math.min(index, lastIndex)] ?? EMPTY_FRAME;
     const t = setTimeout(() => setIndex(i => Math.min(i + 1, lastIndex)), current.delayMs);
     return () => clearTimeout(t);
-  }, [index, frames, playing, lastIndex]);
+  }, [index, frames, playing, paused, lastIndex]);
 
   if (frames.length === 0) return EMPTY_FRAME;
   if (!playing) return frames[lastIndex];

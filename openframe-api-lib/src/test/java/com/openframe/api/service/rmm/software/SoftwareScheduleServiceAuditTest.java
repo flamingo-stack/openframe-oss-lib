@@ -36,14 +36,14 @@ class SoftwareScheduleServiceAuditTest {
     void setDevices_refused_keepsTheAskedDevices() {
         audited().setDevices(SCHEDULE_ID, ASKED, ACTOR);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsEntry("machineIds", ASKED);
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("machineIds", ASKED);
     }
 
     @Test
     void setDevices_switchedFromCriteria_marksTheSwitch() {
         audited().setDevices(SCHEDULE_ID, ASKED, ACTOR);
 
-        assertThat(capturedCall().detailsFromResult().apply(new ScheduleDeviceChange(List.of(), List.of(), true)))
+        assertThat(capturedCall().detailsOf().apply(new ScheduleDeviceChange(List.of(), List.of(), true)))
                 .containsEntry("switchedFromCriteria", true);
     }
 
@@ -58,14 +58,14 @@ class SoftwareScheduleServiceAuditTest {
     void addDevices_refused_keepsTheAskedDevices() {
         audited().addDevices(SCHEDULE_ID, ASKED, ACTOR);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsEntry("machineIds", ASKED);
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("machineIds", ASKED);
     }
 
     @Test
     void addDevices_someAlreadyAssigned_listsOnlyTheAddedDevices() {
         audited().addDevices(SCHEDULE_ID, ASKED, ACTOR);
 
-        assertThat(capturedCall().detailsFromResult().apply(new ScheduleDeviceChange(List.of("m2"), List.of(), false)))
+        assertThat(capturedCall().detailsOf().apply(new ScheduleDeviceChange(List.of("m2"), List.of(), false)))
                 .containsEntry("machineIds", List.of("m2"));
     }
 
@@ -80,14 +80,14 @@ class SoftwareScheduleServiceAuditTest {
     void removeDevices_refused_keepsTheAskedDevices() {
         audited().removeDevices(SCHEDULE_ID, ASKED, ACTOR);
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsEntry("machineIds", ASKED);
+        assertThat(capturedCall().detailsOf().apply(null)).containsEntry("machineIds", ASKED);
     }
 
     @Test
     void removeDevices_someNotAssigned_listsOnlyTheRemovedDevices() {
         audited().removeDevices(SCHEDULE_ID, ASKED, ACTOR);
 
-        assertThat(capturedCall().detailsFromResult().apply(List.of("m1"))).containsEntry("machineIds", List.of("m1"));
+        assertThat(capturedCall().detailsOf().apply(List.of("m1"))).containsEntry("machineIds", List.of("m1"));
     }
 
     @Test

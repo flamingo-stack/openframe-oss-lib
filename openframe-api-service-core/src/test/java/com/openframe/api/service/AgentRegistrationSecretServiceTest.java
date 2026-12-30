@@ -1,9 +1,9 @@
 package com.openframe.api.service;
 
 import com.openframe.api.dto.AgentRegistrationSecretResponse;
+import com.openframe.api.service.ApiServiceAudit.SecretRotation;
 import com.openframe.api.service.processor.AgentRegistrationSecretProcessor;
 import com.openframe.api.support.TestEncryption;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
 import com.openframe.core.exception.EncryptionException;
@@ -17,13 +17,13 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_LOG_KEY;
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_REGISTRATION_SECRET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -37,13 +37,13 @@ class AgentRegistrationSecretServiceTest {
     private final EncryptionService encryptionService = TestEncryption.SERVICE;
     private final AgentRegistrationSecretRepository repository = mock(AgentRegistrationSecretRepository.class);
     private final SecretKeyGenerator secretGenerator = mock(SecretKeyGenerator.class);
+    private final ApiServiceAudit apiServiceAudit = mock(ApiServiceAudit.class);
     private AgentRegistrationSecretService service;
 
     @BeforeEach
     void setUp() {
         service = new AgentRegistrationSecretService(repository, encryptionService, secretGenerator,
-                mock(AgentRegistrationSecretProcessor.class), TestEncryption.tenant(),
-                mock(AuditedMethodRunner.class, CALLS_REAL_METHODS));
+                mock(AgentRegistrationSecretProcessor.class), TestEncryption.tenant(), apiServiceAudit);
     }
 
     private static AgentRegistrationSecret secret(String id, String encryptedKey, boolean active) {
@@ -108,6 +108,8 @@ class AgentRegistrationSecretServiceTest {
             }
             return saving;
         });
+        when(apiServiceAudit.rotateRegistrationSecret(any())).thenAnswer(call -> call
+                .<Function<SecretRotation, AgentRegistrationSecretResponse>>getArgument(0).apply(mock(SecretRotation.class)));
 
         AgentRegistrationSecretResponse response = service.generateNewSecret();
 

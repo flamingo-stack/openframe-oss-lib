@@ -27,6 +27,7 @@ import com.openframe.data.document.ticket.TicketStatusKind;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 
 import java.util.EnumSet;
@@ -51,6 +52,7 @@ public class AssignmentDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @PreAuthorize("@nodeAccess.canViewItem(#itemId, authentication)")
     public List<AssignedItemCount> assignedItemCounts(@InputArgument @NotBlank String itemId) {
         log.debug("Fetching assigned item counts for item: {}", itemId);
         String rawItemId = decodeAssignableItemId(itemId);
@@ -59,6 +61,7 @@ public class AssignmentDataFetcher {
     }
 
     @DgsQuery
+    @PreAuthorize("@nodeAccess.canViewItem(#itemId, authentication)")
     public CountedGenericConnection<GenericEdge<ItemAssignment>> assignedItems(
             @InputArgument @NotBlank String itemId,
             @InputArgument AssignmentTargetType targetType,
@@ -81,6 +84,7 @@ public class AssignmentDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@nodeAccess.canManageItem(#itemId, authentication)")
     public ItemAssignment assignItem(
             @InputArgument @NotBlank String itemId,
             @InputArgument AssignmentItemType itemType,
@@ -93,6 +97,7 @@ public class AssignmentDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@nodeAccess.canManageItem(#itemId, authentication)")
     public boolean unassignItem(
             @InputArgument @NotBlank String itemId,
             @InputArgument AssignmentTargetType targetType,
@@ -105,6 +110,7 @@ public class AssignmentDataFetcher {
     }
 
     @DgsMutation
+    @PreAuthorize("@nodeAccess.canManageItem(#itemId, authentication)")
     public boolean unassignAllByType(
             @InputArgument @NotBlank String itemId,
             @InputArgument AssignmentTargetType targetType) {

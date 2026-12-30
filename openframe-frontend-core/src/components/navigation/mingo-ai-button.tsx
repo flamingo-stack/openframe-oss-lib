@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useEffect, useRef } from 'react';
+import type { PlaybookRequest } from '../../chat-protocol/playbook';
 import { useAssistantRuntime } from '../../contexts/assistant-runtime-context';
 import { useVisitorOs } from '../../hooks/ui/use-visitor-os';
 import { cn } from '../../utils';
@@ -40,6 +41,8 @@ export interface AskAiOpenDetail {
   source: string;
   /** A question to send as soon as the chat is open. Absent: the chat only opens. */
   prompt?: string;
+  /** The playbook the question starts, sent beside it. */
+  playbook?: PlaybookRequest;
 }
 
 /**
@@ -48,9 +51,11 @@ export interface AskAiOpenDetail {
  * own `runtime.source ?? ''` comparison (undefined !== '' would make the panel
  * silently ignore the event).
  */
-export function openAskAi(source?: string, options?: { prompt?: string }): void {
+export function openAskAi(source?: string, options?: { prompt?: string; playbook?: PlaybookRequest }): void {
   const prompt = options?.prompt?.trim();
-  const detail: AskAiOpenDetail = prompt ? { source: source ?? '', prompt } : { source: source ?? '' };
+  const detail: AskAiOpenDetail = prompt
+    ? { source: source ?? '', prompt, ...(options?.playbook ? { playbook: options.playbook } : {}) }
+    : { source: source ?? '' };
   window.dispatchEvent(new CustomEvent<AskAiOpenDetail>(ASK_AI_OPEN_EVENT, { detail }));
 }
 

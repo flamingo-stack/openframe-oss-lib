@@ -1,5 +1,6 @@
 package com.openframe.data.document.installer;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,6 +16,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "install_codes")
 @CompoundIndex(name = "tenant_codeHash_idx", def = "{'tenantId':1,'codeHash':1}", unique = true)
 @CompoundIndex(name = "tenant_linkTokenHash_idx", def = "{'tenantId':1,'linkTokenHash':1}", unique = true,

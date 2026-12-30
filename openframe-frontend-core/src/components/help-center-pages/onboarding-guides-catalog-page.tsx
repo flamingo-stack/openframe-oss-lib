@@ -24,7 +24,7 @@ export interface OnboardingGuidesCatalogPageProps {
   initialGuides?: OnboardingGuide[];
   initialSections?: SectionSummary[];
   initialSection?: string;
-  /** Base path the catalog is mounted under (card href prefix + `?section=` push). */
+  /** Base path the catalog is mounted under (the `?section=` push target). */
   basePath?: string;
   /** Back-button config. Pass `false` to hide. Default `{ href: '/' }`. */
   backButton?: { label?: string; href?: string } | false;

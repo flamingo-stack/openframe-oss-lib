@@ -8,6 +8,7 @@ import com.openframe.data.document.rmm.filter.ScriptExecutionQueryFilter;
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.script.RunningExecutionRows;
 import com.openframe.data.document.rmm.script.ScriptExecution;
+import com.openframe.data.repository.device.MachineOrganizationLookup;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
@@ -83,33 +84,44 @@ public class CustomScriptExecutionRepositoryImpl implements CustomScriptExecutio
 
     private List<ScriptExecution> save(RunningExecutionRows request, ExecutionStatus initialStatus) {
         Instant now = Instant.now();
+        // the customer each device belongs to at dispatch stays on its row when the device later moves
+        Map<String, String> organizationByMachine = MachineOrganizationLookup.currentOrganizations(
+                mongoTemplate, request.getTenantId(), request.getMachineIds());
         List<ScriptExecution> rows = request.getMachineIds().stream()
-                .map(machineId -> ScriptExecution.builder()
-                        .tenantId(request.getTenantId())
-                        .executionId(request.getExecutionId())
-                        .scriptId(request.getScriptId())
-                        .scheduleId(request.getScheduleId())
-                        .machineId(machineId)
-                        .privilegeLevel(request.getPrivilegeLevel())
-                        .timeoutSeconds(request.getTimeoutSeconds())
-                        .initiatedBy(request.getInitiatedBy())
-                        .source(request.getSource())
-                        .packageManager(request.getPackageManager())
-                        .packageName(request.getPackageName())
-                        .softwareAction(request.getSoftwareAction())
-                        .softwareBundleId(request.getSoftwareBundleId())
-                        .softwareScheduleId(request.getSoftwareScheduleId())
-                        .packageUpdateRequestId(request.getPackageUpdateRequestId())
-                        .testRun(request.isTestRun())
-                        .status(initialStatus)
-                        .dispatchedAt(now)
-                        .statusChangedAt(now)
-                        .build())
+                .map(machineId -> newRow(request, machineId, organizationByMachine.get(machineId), initialStatus, now))
                 .toList();
         if (rows.isEmpty()) {
             return List.of();
         }
         return new ArrayList<>(mongoTemplate.insertAll(rows));
+    }
+
+    private static ScriptExecution newRow(RunningExecutionRows request, String machineId, String organizationId,
+                                          ExecutionStatus initialStatus, Instant now) {
+        return ScriptExecution.builder()
+                .tenantId(request.getTenantId())
+                .executionId(request.getExecutionId())
+                .scriptId(request.getScriptId())
+                .scheduleId(request.getScheduleId())
+                .machineId(machineId)
+                .organizationId(organizationId)
+                .privilegeLevel(request.getPrivilegeLevel())
+                .timeoutSeconds(request.getTimeoutSeconds())
+                .initiatedBy(request.getInitiatedBy())
+                .source(request.getSource())
+                .packageManager(request.getPackageManager())
+                .packageName(request.getPackageName())
+                .softwareAction(request.getSoftwareAction())
+                .softwareBundleId(request.getSoftwareBundleId())
+                .softwareScheduleId(request.getSoftwareScheduleId())
+                .packageUpdateRequestId(request.getPackageUpdateRequestId())
+                .parentEventId(request.getParentEventId())
+                .rootEventId(request.getRootEventId())
+                .testRun(request.isTestRun())
+                .status(initialStatus)
+                .dispatchedAt(now)
+                .statusChangedAt(now)
+                .build();
     }
 
     @Override

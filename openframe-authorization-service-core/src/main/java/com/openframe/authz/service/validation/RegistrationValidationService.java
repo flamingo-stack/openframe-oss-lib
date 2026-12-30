@@ -1,5 +1,6 @@
 package com.openframe.authz.service.validation;
 
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.repository.tenant.TenantRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -14,7 +15,7 @@ public class RegistrationValidationService {
 
     public void ensureTenantDomainAvailable(String domain) {
         if (tenantRepository.existsByDomain(domain.toLowerCase(ROOT))) {
-            throw new IllegalArgumentException("Tenant domain already exists");
+            throw new BadRequestException("Tenant domain already exists");
         }
     }
 }

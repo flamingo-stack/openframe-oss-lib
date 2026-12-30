@@ -36,6 +36,7 @@ public class AuditEvent {
     private String sourceIp;
     private String userAgent;
     private String sessionId;
+    private String remoteSessionId;
     private String correlationId;
     private String parentEventId;
     private String rootEventId;

@@ -2,25 +2,20 @@ package com.openframe.api.service;
 
 import com.openframe.api.dto.device.DeviceFilterOption;
 import com.openframe.api.dto.device.MachineTag;
-import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.document.audit.AuditOutcome;
-import com.openframe.data.document.audit.AuditTargetType;
-import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
+import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
-import com.openframe.data.model.audit.AuditEntry;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemRepository;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,14 +24,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BiFunction;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
-import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
-import static com.openframe.data.document.audit.AuditAction.SCRIPT_TAG_REMOVE;
-import static com.openframe.data.document.audit.AuditAction.TAG_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TAG_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TAG_UPDATE;
-import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditDetailKey.COLOR;
+import static com.openframe.data.document.audit.AuditDetailKey.DESCRIPTION;
+import static com.openframe.data.document.audit.AuditDetailKey.ENTITY_TYPE;
+import static com.openframe.data.document.audit.AuditDetailKey.KEY;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED_ASSIGNMENTS;
 
 @Service
 @Slf4j
@@ -46,30 +43,37 @@ public class TagService {
 
     private final TagRepository tagRepository;
     private final TagAssignmentRepository tagAssignmentRepository;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
     private final KnowledgeBaseItemRepository knowledgeBaseItemRepository;
+    private final MachineRepository machineRepository;
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
 
+    /**
+     * The tag with the given id. A person limited to some customers gets the values of a device tag used on the
+     * devices they can see, as in the tag lists.
+     */
     public Optional<Tag> findById(String id) {
-        return tagRepository.findById(id);
+        return tagRepository.findById(id).map(this::withValuesOnVisibleDevicesIfDeviceTag);
     }
 
     /**
-     * List all device tags available across the tenant.
+     * List all device tags available across the tenant. A person limited to some customers gets the values used on
+     * the devices they can see.
      */
     public List<Tag> listTags() {
         log.debug("Listing device tags (tenant-wide)");
-        return tagRepository.findByEntityType(TagEntityType.DEVICE);
+        return withValuesOnVisibleDevices(tagRepository.findByEntityType(TagEntityType.DEVICE));
     }
 
     /**
-     * List all tags for a given entity type (tenant-wide).
+     * List all tags for a given entity type (tenant-wide). A person limited to some customers gets the values of a
+     * device tag used on the devices they can see.
      */
     public List<Tag> findByEntityType(TagEntityType entityType) {
         log.debug("Listing tags for entity type: {}", entityType);
-        return tagRepository.findByEntityType(entityType);
+        List<Tag> tags = tagRepository.findByEntityType(entityType);
+        return entityType == TagEntityType.DEVICE ? withValuesOnVisibleDevices(tags) : tags;
     }
 
     /**
@@ -86,9 +90,9 @@ public class TagService {
             allMatches = tagRepository.findByEntityTypeAndKeyContainingIgnoreCase(TagEntityType.DEVICE, search);
         }
 
-        return allMatches.stream()
+        return withValuesOnVisibleDevices(allMatches.stream()
                 .limit(normalizeLimit(limit))
-                .toList();
+                .toList());
     }
 
     /**
@@ -103,13 +107,14 @@ public class TagService {
         if (tag == null || tag.getValues() == null || tag.getValues().isEmpty()) {
             return List.of();
         }
+        List<String> values = CallerCustomers.restriction().isEmpty() ? tag.getValues() : valuesOnVisibleDevices(tag);
 
         List<String> allMatches;
         if (search == null || search.isBlank()) {
-            allMatches = tag.getValues();
+            allMatches = values;
         } else {
             String lowerSearch = search.toLowerCase();
-            allMatches = tag.getValues().stream()
+            allMatches = values.stream()
                     .filter(v -> v.toLowerCase().contains(lowerSearch))
                     .toList();
         }
@@ -143,8 +148,8 @@ public class TagService {
 
         List<String> tagIds = tags.stream().map(Tag::getId).toList();
 
-        List<TagAssignment> tagAssignments = tagAssignmentRepository
-                .findByTagIdInAndEntityType(tagIds, TagEntityType.DEVICE);
+        List<TagAssignment> tagAssignments = onVisibleDevices(tagAssignmentRepository
+                .findByTagIdInAndEntityType(tagIds, TagEntityType.DEVICE));
 
         Map<String, Integer> valueCounts = new LinkedHashMap<>();
         for (TagAssignment assignment : tagAssignments) {
@@ -171,31 +176,33 @@ public class TagService {
      */
     public List<List<Tag>> getTagsForMachines(List<String> machineIds) {
         log.debug("Getting tags for {} machines", machineIds.size());
-        return loadPerMachine(machineIds, this::buildTag);
+        return loadPerMachine(machineIds, UnaryOperator.identity(), this::buildTag);
     }
 
-    // One node per assignment: the assignment's own id and values, the stored Tag under it, so clients caching by id
-    // never merge two devices sharing a tag.
+    // One node per assignment: the assignment's own id and values, the stored Tag under it (for a person limited to
+    // some customers, with the values used on the devices they can see), so clients caching by id never merge two
+    // devices sharing a tag.
     public List<List<MachineTag>> getTagAssignmentsForMachines(List<String> machineIds) {
         log.debug("Getting tag assignments for {} machines", machineIds.size());
-        return loadPerMachine(machineIds, this::buildMachineTag);
+        return loadPerMachine(machineIds, this::withValuesOnVisibleDevices, this::buildMachineTag);
     }
 
     public List<MachineTag> getMachineTagsByIds(List<String> assignmentIds) {
         log.debug("Getting {} device tag assignments by id", assignmentIds.size());
-        List<TagAssignment> assignments = tagAssignmentRepository
-                .findByIdInAndEntityType(assignmentIds, TagEntityType.DEVICE);
+        List<TagAssignment> assignments = onVisibleDevices(tagAssignmentRepository
+                .findByIdInAndEntityType(assignmentIds, TagEntityType.DEVICE));
         if (assignments.isEmpty()) {
             return List.of();
         }
-        Map<String, Tag> tagsById = findTagsOf(assignments);
+        Map<String, Tag> tagsById = findTagsOf(assignments, this::withValuesOnVisibleDevices);
         return assignments.stream()
                 .map(assignment -> buildMachineTag(assignment, tagsById.get(assignment.getTagId())))
                 .filter(Objects::nonNull)
                 .toList();
     }
 
-    private <T> List<List<T>> loadPerMachine(List<String> machineIds, BiFunction<TagAssignment, Tag, T> mapper) {
+    private <T> List<List<T>> loadPerMachine(List<String> machineIds, UnaryOperator<List<Tag>> tagView,
+                                             BiFunction<TagAssignment, Tag, T> mapper) {
         if (machineIds.isEmpty()) {
             return new ArrayList<>();
         }
@@ -211,7 +218,7 @@ public class TagService {
 
         Map<String, List<TagAssignment>> assignmentsByEntityId = allAssignments.stream()
                 .collect(Collectors.groupingBy(TagAssignment::getEntityId));
-        Map<String, Tag> tagsById = findTagsOf(allAssignments);
+        Map<String, Tag> tagsById = findTagsOf(allAssignments, tagView);
 
         return machineIds.stream()
                 .map(machineId -> {
@@ -225,11 +232,11 @@ public class TagService {
                 .collect(Collectors.toList());
     }
 
-    private Map<String, Tag> findTagsOf(List<TagAssignment> assignments) {
+    private Map<String, Tag> findTagsOf(List<TagAssignment> assignments, UnaryOperator<List<Tag>> tagView) {
         Set<String> tagIds = assignments.stream()
                 .map(TagAssignment::getTagId)
                 .collect(Collectors.toSet());
-        List<Tag> tags = tagRepository.findAllById(new ArrayList<>(tagIds));
+        List<Tag> tags = tagView.apply(tagRepository.findAllById(new ArrayList<>(tagIds)));
         return tags.stream()
                 .collect(Collectors.toMap(Tag::getId, tag -> tag));
     }
@@ -240,8 +247,8 @@ public class TagService {
     public List<Tag> getTagsForMachine(String machineId) {
         log.debug("Getting tags for machine: {}", machineId);
 
-        List<TagAssignment> assignments = tagAssignmentRepository
-                .findByEntityIdAndEntityType(machineId, TagEntityType.DEVICE);
+        List<TagAssignment> assignments = onVisibleDevices(tagAssignmentRepository
+                .findByEntityIdAndEntityType(machineId, TagEntityType.DEVICE));
         if (assignments.isEmpty()) {
             return new ArrayList<>();
         }
@@ -267,15 +274,8 @@ public class TagService {
         if (existing != null) {
             return existing;
         }
-        Map<String, Object> details = new HashMap<>();
-        details.put("entityType", entityType);
-        withAskedValues(details, key, description, color);
-        AuditCall auditCall = AuditCall.of(TAG_CREATE, null, details)
-                .withCompare(false)
-                .withTargetIdInResult(true)
-                .withTargetIdFromResult(created -> ((Tag) created).getId())
-                .withTargetNameOf(_ -> key);
-        return auditedMethodRunner.run(auditCall, () -> saveNewTag(key, entityType, description, color));
+        return apiAudit.createTag(key, entityType, description, color,
+                () -> saveNewTag(key, entityType, description, color));
     }
 
     private Tag saveNewTag(String key, TagEntityType entityType, String description, String color) {
@@ -296,28 +296,16 @@ public class TagService {
     }
 
     @Transactional
+    @Audited(action = TAG_UPDATE, targetId = "#tagId",
+            details = {
+                    @AuditDetail(key = ENTITY_TYPE, value = "#result.entityType"),
+                    @AuditDetail(key = KEY, value = "#key", onlyWhenNoResult = true),
+                    @AuditDetail(key = DESCRIPTION, value = "#description", onlyWhenNoResult = true),
+                    @AuditDetail(key = COLOR, value = "#color", onlyWhenNoResult = true)})
     public Tag updateTag(String tagId, String key, String description, String color) {
+        CallerCustomers.requireEveryCustomer();
         log.info("Updating tag: {}", tagId);
-        Map<String, Object> details = new HashMap<>();
-        AuditCall auditCall = AuditCall.of(TAG_UPDATE, tagId, details)
-                .withDetailsFromResult(updatedTag -> updatedTag == null
-                        ? withAskedValues(details, key, description, color) : details);
-        return auditedMethodRunner.run(auditCall, () -> applyUpdate(tagId, key, description, color, details));
-    }
-
-    private static Map<String, Object> withAskedValues(Map<String, Object> details, String key,
-                                                       String description, String color) {
-        details.put("key", key);
-        details.put("description", description);
-        details.put("color", color);
-        return details;
-    }
-
-    private Tag applyUpdate(String tagId, String key, String description, String color,
-                            Map<String, Object> auditDetails) {
         Tag tag = requireTag(tagId);
-        auditDetails.put("entityType", tag.getEntityType());
-
         if (key != null) {
             TagEntityType entityType = tag.getEntityType();
             boolean duplicateExists = tagRepository.existsByKeyIgnoreCaseAndEntityTypeAndIdNot(key, entityType, tagId);
@@ -338,8 +326,11 @@ public class TagService {
 
     @Transactional
     @Audited(action = TAG_DELETE, targetId = "#tagId",
-            details = {"entityType=#result.entityType", "removedAssignments=#result.removedAssignments"})
+            details = {
+                    @AuditDetail(key = ENTITY_TYPE, value = "#result.entityType"),
+                    @AuditDetail(key = REMOVED_ASSIGNMENTS, value = "#result.removedAssignments")})
     public DeletedTag deleteTag(String tagId) {
+        CallerCustomers.requireEveryCustomer();
         log.info("Deleting tag: {}", tagId);
         Tag tag = requireTag(tagId);
         List<String> entityIds = tagAssignmentRepository.findByTagId(tagId).stream()
@@ -348,7 +339,7 @@ public class TagService {
                 .toList();
         tagAssignmentRepository.deleteByTagId(tagId);
         tagRepository.deleteById(tagId);
-        auditRecorder.recordAll(removalEventsOf(tag, entityIds));
+        apiAudit.recordTagRemovals(tag, entityIds, knowledgeBaseItemRepository::findAllById);
         log.info("Tag deleted with cascade: {}", tagId);
         return new DeletedTag(tag.getEntityType(), entityIds.size());
     }
@@ -356,38 +347,73 @@ public class TagService {
     public record DeletedTag(TagEntityType entityType, int removedAssignments) {
     }
 
-    private List<AuditEntry> removalEventsOf(Tag tag, List<String> entityIds) {
-        return switch (tag.getEntityType()) {
-            case TICKET -> entityIds.stream()
-                    .map(ticketId -> removalEventOf(TICKET_TAG_REMOVE, AuditTargetType.TICKET, ticketId, tag))
-                    .toList();
-            case SCRIPT -> entityIds.stream()
-                    .map(scriptId -> removalEventOf(SCRIPT_TAG_REMOVE, AuditTargetType.SCRIPT, scriptId, tag))
-                    .toList();
-            case KNOWLEDGE_ARTICLE -> knowledgeBaseRemovalEventsOf(tag, entityIds);
-            case DEVICE -> List.of();
-        };
+    /**
+     * The device tag assignments a person limited to some customers may see: those of the devices the customer filter
+     * lets them read. Assignments carry no customer of their own; a caller who is not limited gets them all.
+     */
+    private List<TagAssignment> onVisibleDevices(List<TagAssignment> assignments) {
+        if (CallerCustomers.restriction().isEmpty() || assignments.isEmpty()) {
+            return assignments;
+        }
+        Set<String> machineIds = assignments.stream().map(TagAssignment::getEntityId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<String> visible = machineRepository.findByMachineIdIn(machineIds).stream()
+                .map(Machine::getMachineId)
+                .collect(Collectors.toSet());
+        return assignments.stream().filter(assignment -> visible.contains(assignment.getEntityId())).toList();
     }
 
-    private List<AuditEntry> knowledgeBaseRemovalEventsOf(Tag tag, List<String> itemIds) {
-        List<KnowledgeBaseItem> items = knowledgeBaseItemRepository.findAllById(itemIds);
-        int gone = itemIds.size() - items.size();
-        if (gone > 0) {
-            log.info("Tag {} was on {} knowledge base item(s) that no longer exist", tag.getId(), gone);
+    /** The values of a device tag key on the devices a person limited to some customers can see, in stored order. */
+    private List<String> valuesOnVisibleDevices(Tag tag) {
+        Set<String> used = onVisibleDevices(tagAssignmentRepository
+                .findByTagIdInAndEntityType(List.of(tag.getId()), TagEntityType.DEVICE)).stream()
+                .map(TagAssignment::getValues)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .collect(Collectors.toSet());
+        return tag.getValues().stream().filter(used::contains).toList();
+    }
+
+    /**
+     * The device tags with, for a person limited to some customers, only the values used on the devices they can
+     * see (copies; the keys stay tenant-wide). A caller who is not limited gets the tags as stored.
+     */
+    private List<Tag> withValuesOnVisibleDevices(List<Tag> tags) {
+        if (CallerCustomers.restriction().isEmpty() || tags.isEmpty()) {
+            return tags;
         }
-        return items.stream()
-                .map(item -> removalEventOf(KB_ITEM_TAG_REMOVE, KnowledgeBaseService.targetTypeOf(item), item.getId(),
-                        tag))
+        List<String> tagIds = tags.stream().map(Tag::getId).toList();
+        Map<String, Set<String>> usedValuesByTagId = onVisibleDevices(tagAssignmentRepository
+                .findByTagIdInAndEntityType(tagIds, TagEntityType.DEVICE)).stream()
+                .filter(assignment -> assignment.getValues() != null)
+                .collect(Collectors.groupingBy(TagAssignment::getTagId,
+                        Collectors.flatMapping(assignment -> assignment.getValues().stream(), Collectors.toSet())));
+        return tags.stream()
+                .map(tag -> withValues(tag, usedValuesByTagId.getOrDefault(tag.getId(), Set.of())))
                 .toList();
     }
 
-    private static AuditEntry removalEventOf(AuditAction action, AuditTargetType targetType, String entityId, Tag tag) {
-        return AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetType(targetType)
-                .targetId(entityId)
-                .details(Map.of("tagIds", List.of(tag.getId()), "tagKeys", List.of(tag.getKey())))
+    /**
+     * One tag as {@link #withValuesOnVisibleDevices(List)} returns it; a tag of another entity type as stored.
+     */
+    private Tag withValuesOnVisibleDevicesIfDeviceTag(Tag tag) {
+        return tag.getEntityType() == TagEntityType.DEVICE ? withValuesOnVisibleDevices(List.of(tag)).getFirst() : tag;
+    }
+
+    private static Tag withValues(Tag tag, Set<String> usedValues) {
+        List<String> values = tag.getValues() == null
+                ? null
+                : tag.getValues().stream().filter(usedValues::contains).toList();
+        return Tag.builder()
+                .id(tag.getId())
+                .tenantId(tag.getTenantId())
+                .key(tag.getKey())
+                .description(tag.getDescription())
+                .color(tag.getColor())
+                .values(values)
+                .entityType(tag.getEntityType())
+                .createdAt(tag.getCreatedAt())
+                .createdBy(tag.getCreatedBy())
                 .build();
     }
 

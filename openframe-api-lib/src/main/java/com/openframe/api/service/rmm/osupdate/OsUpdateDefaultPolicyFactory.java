@@ -1,6 +1,7 @@
 package com.openframe.api.service.rmm.osupdate;
 
 import com.openframe.data.document.rmm.osupdate.OsProductType;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -17,12 +18,13 @@ public class OsUpdateDefaultPolicyFactory {
     // The policy "Turn On for All" makes for devices no policy fits: of their product type, for every
     // organization. Not stored: no id, tenant or dates.
     // Workstations restart within 7 days with a 5-minute countdown; servers restart when their user does.
-    public OsUpdatePolicy create(OsProductType osProductType) {
+    public OsUpdatePolicy create(OsProductType osProductType, OsUpdateIncidentSettings incidentDefaults) {
         if (osProductType == OsProductType.SERVER) {
             return OsUpdatePolicy.builder()
                     .name(SERVERS_NAME)
                     .enabled(true)
                     .osProductType(osProductType)
+                    .incidentSettings(incidentDefaults)
                     .build();
         }
         return OsUpdatePolicy.builder()
@@ -31,6 +33,7 @@ public class OsUpdateDefaultPolicyFactory {
                 .restartDeadlineSeconds(WORKSTATIONS_RESTART_DEADLINE_SECONDS)
                 .restartCountdownSeconds(WORKSTATIONS_RESTART_COUNTDOWN_SECONDS)
                 .osProductType(osProductType)
+                .incidentSettings(incidentDefaults)
                 .build();
     }
 }

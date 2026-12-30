@@ -14,6 +14,7 @@ import {
   SearchIcon,
   UserIcon,
   UsersIcon,
+  XmarkIcon,
 } from '../icons-v2-generated';
 import { ActionsMenuDropdown, type ActionsMenuItem } from '../ui/actions-menu';
 import { Button } from '../ui/button';
@@ -50,8 +51,11 @@ export interface MingoChatRailProps extends MingoChatListProps {
   onNewChat?: () => void;
   /** Rail only: the archive is the view on screen. */
   archiveActive?: boolean;
-  /** Rail only — the |← control beside the logo: widen the panel to the list and the chat. */
-  onExpand?: () => void;
+  /**
+   * Rail only: the panel's own controls. `onExpand`, the |← beside the logo, widens the panel to the list and the chat;
+   * `onClose` closes it, passed where the list is the whole panel, so the chat header's × is not on screen.
+   */
+  panel?: { onExpand?: () => void; onClose?: () => void };
 }
 
 /**
@@ -77,8 +81,7 @@ function MingoChatRailPanel({
   onNewChat,
   onOpenArchive,
   archiveActive = false,
-  onWhatToAsk,
-  whatToAskLabel,
+  pinned,
   statusOf,
   onRequestRename,
   onRequestArchive,
@@ -97,7 +100,7 @@ function MingoChatRailPanel({
   pageSize = CHAT_HISTORY_PAGE_SIZE,
   loadError = false,
   onRetry,
-  onExpand,
+  panel,
   className,
 }: Omit<MingoChatRailProps, 'variant'>) {
   // ONE switch: the first page loading (or the page's loading state) draws one page of the rows' own skeleton.
@@ -120,8 +123,14 @@ function MingoChatRailPanel({
       onClick: onOpenArchive,
     });
   }
-  if (onWhatToAsk && whatToAskLabel)
-    items.push({ id: 'ask', label: whatToAskLabel, icon: <ChatQuestionIcon />, onClick: onWhatToAsk });
+  for (const command of pinned?.commands ?? [])
+    items.push({
+      id: command.id,
+      label: command.label,
+      icon: <ChatQuestionIcon />,
+      onClick: () => pinned?.onStart(command),
+    });
+  if (pinned?.loading) items.push({ id: 'pinned', label: 'Loading', icon: <ChatQuestionIcon />, loading: true });
 
   const listMenu: ActionsMenuItem[] = [];
   if (scope && onScopeChange) {
@@ -210,17 +219,28 @@ function MingoChatRailPanel({
       data-accent="mingo"
       aria-label="Mingo chats"
       logo={
-        <div className="flex flex-1 items-center justify-between">
-          <AgentMark agent="mingo" className="size-6 text-ods-text-primary" />
-          {onExpand && (
+        <div className="flex flex-1 items-center gap-[var(--spacing-system-s)]">
+          <AgentMark agent="mingo" className="mr-auto size-6 text-ods-text-primary" />
+          {panel?.onExpand && (
             <Button
               variant="transparent"
               size="icon"
               aria-label="Expand chat"
-              onClick={onExpand}
+              onClick={panel.onExpand}
               className="size-6 p-0 text-ods-text-secondary hover:text-ods-text-primary md:size-6"
             >
               <Arrow02LeftIcon size={24} />
+            </Button>
+          )}
+          {panel?.onClose && (
+            <Button
+              variant="transparent"
+              size="icon"
+              aria-label="Close"
+              onClick={panel.onClose}
+              className="size-6 p-0 text-ods-text-secondary hover:text-ods-text-primary md:size-6"
+            >
+              <XmarkIcon size={24} />
             </Button>
           )}
         </div>
@@ -298,11 +318,12 @@ function MingoChatRailRow({ dialog, active, status, onSelect, menuItems, ...prop
         }
       />
       {hasMenu && (
-        // Revealed on hover or its own focus, and kept while its menu is open.
+        // Revealed on hover or its own keyboard focus (not the one a dialog gives back after a click, which would keep it
+        // drawn), and kept while its menu is open.
         <span
           className={cn(
             'absolute inset-y-0 right-[var(--spacing-system-xs)] flex items-center transition-opacity',
-            menuOpen ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover/row:opacity-100',
+            menuOpen ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 has-[:focus-visible]:opacity-100',
           )}
         >
           <ActionsMenuDropdown

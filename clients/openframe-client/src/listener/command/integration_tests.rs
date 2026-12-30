@@ -101,7 +101,12 @@ impl Agent {
         let tool_ops = ToolOps::default();
         let tool_run_manager = ToolRunManager::new(
             InstalledToolsService::new(directories.clone()).unwrap(),
-            ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+            ToolCommandParamsResolver::new(
+                directories.clone(),
+                initial.clone(),
+                config.clone(),
+                false,
+            ),
             ToolKillService::new(),
             tool_ops.clone(),
         );
@@ -373,7 +378,12 @@ impl Agent {
             self.directories.clone(),
             self.config.clone(),
             self.installed_agent_publisher(),
-            ToolCommandParamsResolver::new(self.directories.clone(), initial, self.config.clone()),
+            ToolCommandParamsResolver::new(
+                self.directories.clone(),
+                initial,
+                self.config.clone(),
+                false,
+            ),
         )
     }
 
@@ -383,6 +393,7 @@ impl Agent {
             self.directories.clone(),
             initial.clone(),
             self.config.clone(),
+            false,
         );
         let installed_tools = InstalledToolsService::new(self.directories.clone()).unwrap();
         let connections = ToolConnectionService::new(self.directories.clone()).unwrap();
@@ -410,6 +421,7 @@ impl Agent {
             self.installed_agent_publisher(),
             connections,
         )
+        .without_settle_for_tests()
     }
 
     fn tool_uninstall_handler(&self) -> ToolUninstallHandler {
@@ -421,6 +433,7 @@ impl Agent {
                     self.directories.clone(),
                     initial,
                     self.config.clone(),
+                    false,
                 ),
                 ToolKillService::new(),
                 self.directories.clone(),
@@ -2199,7 +2212,8 @@ fn tool_uninstall(dispatch_id: &str, tool_agent_id: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a_repeat_is_done() {
+async fn a_tool_uninstall_removes_its_folder_record_connection_and_enroll_secret_and_a_repeat_is_done(
+) {
     const TOOL: &str = "it-uninstall-tool";
     let Some((mut agent, _gate)) = Agent::start().await else {
         return;
@@ -2212,6 +2226,12 @@ async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a
             Vec::new(),
         ))
         .await;
+    let enroll_secret = agent
+        .directories
+        .secured_dir()
+        .join(format!("{TOOL}.enroll_secret"));
+    std::fs::create_dir_all(agent.directories.secured_dir()).unwrap();
+    std::fs::write(&enroll_secret, "secret").unwrap();
     let connections = ToolConnectionService::new(agent.directories.clone()).unwrap();
     connections
         .save(ToolConnection {
@@ -2243,6 +2263,7 @@ async fn a_tool_uninstall_removes_the_folder_the_record_and_the_connection_and_a
         .unwrap();
     assert!(record.is_none(), "{record:?}");
     assert!(connections.get_all().await.unwrap().is_empty());
+    assert!(!enroll_secret.exists());
     assert!(
         !agent.tool_run_manager.supervises(TOOL).await,
         "an uninstalled tool must not stay supervised"
@@ -3264,4 +3285,87 @@ async fn an_os_update_scan_command_wakes_the_report_only_where_the_agent_patches
             "the report answers a scan"
         );
     }
+}
+
+#[tokio::test]
+async fn the_newest_os_update_policy_state_is_kept_and_wakes_the_report_when_it_changes() {
+    use crate::services::deactivation_service::DeactivationService;
+    use crate::services::os_updates::policy::OsUpdatePolicyService;
+
+    let Some((mut agent, _gate)) = Agent::start().await else {
+        return;
+    };
+    let load = |agent: &Agent| {
+        Arc::new(OsUpdatePolicyService::load(
+            &agent.directories,
+            agent.config.clone(),
+            DeactivationService::new(&agent.directories),
+        ))
+    };
+    let policy = load(&agent);
+    let report = Arc::new(Notify::new());
+    let (_gate, context) = agent.context();
+    CommandListener::new(
+        super::OsUpdatePolicyStateHandler::new(policy.clone(), report.clone(), true),
+        context,
+    )
+    .start()
+    .await
+    .unwrap();
+    agent
+        .until_listening::<super::OsUpdatePolicyStateHandler>()
+        .await;
+
+    for (sequence, says, holds, wakes) in [
+        (5, true, true, true),
+        (4, false, true, false),
+        (6, true, true, false),
+        (7, false, false, true),
+    ] {
+        let dispatch_id = format!("policy-{sequence}");
+        let state = json!({
+            "delivery": {
+                "type": "OS_UPDATE_POLICY_STATE",
+                "targetId": MACHINE,
+                "dispatchId": dispatch_id,
+                "sequence": sequence,
+            },
+            "autoUpdateByPolicy": says,
+        });
+        agent
+            .send_to(format!("machine.{MACHINE}.os-update-policy-state"), state)
+            .await;
+        agent.expect(&dispatch_id, DeliveryResult::Acked).await;
+        agent.expect(&dispatch_id, DeliveryResult::Done).await;
+
+        assert_eq!(policy.auto_update_by_policy(), holds, "{sequence}");
+        assert_eq!(load(&agent).auto_update_by_policy(), holds, "{sequence}");
+        assert_eq!(
+            timeout(QUIET, report.notified()).await.is_ok(),
+            wakes,
+            "{sequence}"
+        );
+    }
+
+    let unordered = json!({
+        "delivery": {
+            "type": "OS_UPDATE_POLICY_STATE",
+            "targetId": MACHINE,
+            "dispatchId": "policy-unordered",
+        },
+        "autoUpdateByPolicy": true,
+    });
+    agent
+        .send_to(
+            format!("machine.{MACHINE}.os-update-policy-state"),
+            unordered,
+        )
+        .await;
+    agent
+        .expect("policy-unordered", DeliveryResult::Acked)
+        .await;
+    agent
+        .expect("policy-unordered", DeliveryResult::Failed)
+        .await;
+    assert!(!policy.auto_update_by_policy());
 }

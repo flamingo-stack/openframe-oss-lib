@@ -9,12 +9,13 @@ import com.netflix.graphql.dgs.InputArgument;
 import com.openframe.api.dto.mdm.OrganizationLockScreenMessage;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.service.mdm.LockScreenMessageService;
-import com.openframe.featureflags.WindowsMdmProfilesFlag;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
+import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.concurrent.CompletableFuture;
@@ -31,12 +32,13 @@ public class LockScreenMessageDataFetcher {
     private final LockScreenMessageService lockScreenMessageService;
 
     @DgsQuery
+    @RequiresPermission(Permissions.CUSTOMERS_VIEW)
     public OrganizationLockScreenMessage organizationLockScreenMessage(@InputArgument String organizationId) {
         return lockScreenMessageService.getLockScreenMessage(organizationId);
     }
 
     @DgsMutation
-    @PreAuthorize("hasAnyAuthority('ADMIN', 'OWNER')")
+    @RequiresPermission(Permissions.CUSTOMERS_MANAGE)
     public OrganizationLockScreenMessage setOrganizationLockScreenMessage(@InputArgument String organizationId,
                                                                           @InputArgument String message,
                                                                           @AuthenticationPrincipal AuthPrincipal principal) {

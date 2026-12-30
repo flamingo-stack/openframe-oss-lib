@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const { appStyleSources, routePaths, servedRouteFiles } = createRequire(import.meta.url)(
-  '../../scripts/style-sources.cjs',
-) as {
+const { APP_TAILWIND_CONFIG, appStyleSources, routePaths, servedRouteFiles, withRouteStylesTailwind } = createRequire(
+  import.meta.url,
+)('../../scripts/style-sources.cjs') as {
   appStyleSources: (options: {
     root: string;
     appDir?: string;
@@ -15,7 +15,41 @@ const { appStyleSources, routePaths, servedRouteFiles } = createRequire(import.m
   }) => string[];
   routePaths: (appRoot: string, dir: string) => string[];
   servedRouteFiles: (appRoot: string, files: string[], isServed: (path: string) => boolean) => string[];
+  withRouteStylesTailwind: (config: Record<string, unknown>) => Record<PropertyKey, unknown>;
+  APP_TAILWIND_CONFIG: symbol;
 };
+
+describe('style-sources: the root sheet of a next-styles build', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const lazyConfig = () => {
+    const walk = vi.fn(() => ['/repo/app/page.tsx']);
+    const config = {
+      presets: ['preset'],
+      safelist: ['mt-4'],
+      get content() {
+        return walk();
+      },
+    };
+    return { walk, config };
+  };
+
+  it('never walks the imports for a sheet with no utilities, and keeps them for the complete sheet', () => {
+    vi.stubEnv('NEXT_STYLES', 'routes');
+    const { walk, config } = lazyConfig();
+    const wrapped = withRouteStylesTailwind(config);
+    expect(wrapped).toMatchObject({ presets: ['preset'], safelist: [], content: [{ raw: '', extension: 'html' }] });
+    expect(walk).not.toHaveBeenCalled();
+    expect((wrapped[APP_TAILWIND_CONFIG] as typeof config).content).toEqual(['/repo/app/page.tsx']);
+    expect(walk).toHaveBeenCalledTimes(1);
+  });
+
+  it('is the config itself in any other build', () => {
+    vi.stubEnv('NEXT_STYLES', '');
+    const { config } = lazyConfig();
+    expect(withRouteStylesTailwind(config)).toBe(config);
+  });
+});
 
 describe('style-sources: which routes a build serves', () => {
   const app = '/repo/app';

@@ -103,6 +103,8 @@ function incompleteStateOfParts(parts: readonly ChatPart[]): IncompleteMessageSt
       // - `data-error` ended the turn; resuming it would re-open a bubble the backend has already abandoned.
       // - `data-suggestions` arrives whole: a command's fixed answer (`/what-can-you-do`).
       // - `data-email` is a stored email's envelope, a person's message: no agent turn to continue.
+      // - `data-playbook-inputs` hands the form to the person; `data-playbook-steps` is the hub's, whose turn ends with its
+      //   stream (a step that waits is answered by a new message).
       // - `data-applied-rules` arrives whole, after the text it is about.
       case 'text':
       case 'reasoning':
@@ -116,6 +118,8 @@ function incompleteStateOfParts(parts: readonly ChatPart[]): IncompleteMessageSt
       case 'data-error':
       case 'data-suggestions':
       case 'data-email':
+      case 'data-playbook-inputs':
+      case 'data-playbook-steps':
       case 'data-applied-rules':
         break;
 

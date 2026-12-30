@@ -1,6 +1,7 @@
 package com.openframe.authz.service.validation;
 
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.util.InvitationAcceptToken;
 import com.openframe.data.document.auth.AuthInvitation;
 import com.openframe.data.repository.auth.AuthInvitationRepository;
@@ -28,11 +29,11 @@ public class InvitationValidator {
      */
     public AuthInvitation load(String acceptReference) {
         if (!StringUtils.hasText(acceptReference)) {
-            throw new IllegalArgumentException(NOT_FOUND);
+            throw new NotFoundException(NOT_FOUND);
         }
         String tokenHash = InvitationAcceptToken.hash(acceptReference);
         return invitationRepository.findByAcceptTokenHash(tokenHash)
-                .orElseThrow(() -> new IllegalArgumentException(NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(NOT_FOUND));
     }
 
     public AuthInvitation loadAndEnsureAcceptable(String acceptReference) {

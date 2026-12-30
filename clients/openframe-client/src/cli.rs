@@ -7,7 +7,7 @@ mod restart;
 mod uninstall;
 
 use crate::doctor::healing::{HealOutcome, HealResult};
-use crate::doctor::{CheckResult, Remediation};
+use crate::doctor::{DoctorReport, Mode, Remediation};
 use crate::installation_initial_config_service::InstallConfigParams;
 use crate::models::RemoteAccessMode;
 use anyhow::Result;
@@ -88,7 +88,11 @@ enum Commands {
     #[command(hide = true)]
     CheckPermissions,
     /// Run environment health check (reads config from installed agent)
-    Doctor,
+    Doctor {
+        /// Print the report as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Stop and start the client service (run detached by the client to apply feature flags)
     #[command(hide = true, name = RESTART_SERVICE_SUBCOMMAND)]
     RestartService,
@@ -104,7 +108,7 @@ pub fn run() -> Result<()> {
     match cli.command {
         Some(Commands::Install(args)) => install::run(args, &rt),
         Some(Commands::Auth(args)) => auth::run(args, &rt),
-        Some(Commands::Doctor) => healthcheck::run(&rt),
+        Some(Commands::Doctor { json }) => healthcheck::run(json, &rt),
         Some(Commands::Uninstall) => uninstall::run(&rt),
         Some(Commands::RunAsService) => agent::run_as_service(),
         Some(Commands::CheckPermissions) => permissions::run(),
@@ -129,8 +133,25 @@ fn init_file_logging() {
     }
 }
 
-fn heal_if_needed(results: &[CheckResult], rt: &Runtime) {
-    if crate::doctor::healing::pending(results).is_empty() {
+/// Prints what the checks found; a failed one ends the command.
+fn preflight(mode: Mode<'_>, rt: &Runtime) -> DoctorReport {
+    let report = rt.block_on(crate::doctor::run(mode));
+    println!("{report}");
+
+    if report.failed() {
+        report.record();
+        process::exit(report.exit_code());
+    }
+    report
+}
+
+fn heal_if_needed(report: &mut DoctorReport, rt: &Runtime) {
+    // A link the lock could not remove would send the runtime installers to a folder a user controls.
+    if crate::doctor::healing::pending(report.findings()).is_empty()
+        || crate::platform::DirectoryManager::new()
+            .perform_health_check()
+            .is_err()
+    {
         return;
     }
 
@@ -138,17 +159,30 @@ fn heal_if_needed(results: &[CheckResult], rt: &Runtime) {
         "
 Attempting automatic fixes (this may take a few minutes)..."
     );
-    let heals = rt.block_on(crate::doctor::healing::heal(results));
+    let heals = rt.block_on(crate::doctor::runtimes::heal(report.findings()));
     print_heal_outcomes(&heals);
+    report.update(crate::doctor::runtimes::checks());
 }
 
 fn print_heal_outcomes(heals: &[HealResult]) {
     for heal in heals {
         let label = match heal.remediation {
             Remediation::InstallWebview2 => "WebView2 Runtime install",
+            Remediation::InstallDotnet48 => ".NET Framework 4.8 install",
         };
         match &heal.outcome {
             HealOutcome::Healed => println!("  [+] {} fixed", label),
+            HealOutcome::RestartRequired => {
+                println!("  [+] {} done; restart Windows to finish it", label)
+            }
+            HealOutcome::StillRunning => println!(
+                "  [!] {} still running in the background; run 'openframe-client doctor' later to check",
+                label
+            ),
+            HealOutcome::Unsupported => println!(
+                "  [x] {} not possible: this Windows version does not meet its requirements",
+                label
+            ),
             HealOutcome::Failed(e) => println!("  [x] {} failed: {}", label, e),
         }
     }

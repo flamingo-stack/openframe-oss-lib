@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { docRoutePath, docTreePathOfRoute, normalizeDocPath, sanitizeDocPath } from '../doc-path-utils';
+import { docRoutePath, docTreePathOfRoute, normalizeDocPath } from '../doc-path-utils';
 
 describe('doc path rules', () => {
-  it('strips a hostile tree path to one a docs route may hold', () => {
-    expect(sanitizeDocPath('../../etc/passwd?x=1')).toBe('etc/passwdx1');
-    expect(sanitizeDocPath('docs/./setup guide.md')).toBe('docs/setupguide.md');
-    expect(sanitizeDocPath('')).toBe('');
+  it('a hostile tree path stays inside the docs route, and starts no query', () => {
+    expect(docRoutePath('/kb', '../../etc/passwd?x=1')).toBe('/kb/etc/passwd%3Fx=1');
+    expect(docRoutePath('/kb', 'docs/./setup guide.md')).toBe('/kb/docs/setup%20guide.md');
   });
 
   it("joins a viewer's route and a tree path into the doc's address, segment by segment", () => {

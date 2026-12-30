@@ -15,11 +15,13 @@ import org.bson.Document;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +51,8 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     private static final String FIELD_EXPIRES_AT = "expiresAt";
     private static final String FIELD_FAILURE = "failure";
     private static final String FIELD_ERROR = "error";
+    private static final String FIELD_PARENT_EVENT_ID = "parentEventId";
+    private static final String FIELD_ROOT_EVENT_ID = "rootEventId";
 
     private static final Sort OLDEST_DUE_FIRST = Sort.by(FIELD_DUE_AT);
 
@@ -68,10 +72,36 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
         return findDue(due, limit);
     }
 
+    // candidates only, so a secondary is fine: the rows themselves are read from the primary by machine
     @Override
-    public List<MachineDelivery> findDueExcept(DeliveryStatus status, Set<DeliveryType> types, Instant before, int limit) {
-        Criteria due = Criteria.where(FIELD_STATUS).is(status).and(FIELD_TYPE).nin(types).and(FIELD_DUE_AT).lt(before);
+    public Set<String> findDueMachineIds(DeliveryStatus status, Instant before) {
+        Criteria due = Criteria.where(FIELD_STATUS).is(status).and(FIELD_DUE_AT).lt(before);
+        Query query = new Query(due);
+        List<String> machineIds = mongoTemplate.findDistinct(query, FIELD_MACHINE_ID, MachineDelivery.class, String.class);
+        return Set.copyOf(machineIds);
+    }
+
+    @Override
+    public List<MachineDelivery> findDueOfMachines(DeliveryStatus status, Set<DeliveryType> exceptTypes, Collection<String> machineIds,
+                                                   Instant before, int limit) {
+        Criteria due = dueOfMachines(status, exceptTypes, machineIds, before);
         return findDue(due, limit);
+    }
+
+    // no limit: the caller bounds the query by the machines it names, so no row hides behind older ones for ever
+    @Override
+    public List<MachineDelivery> findDueOfMachines(DeliveryStatus status, Set<DeliveryType> exceptTypes, Collection<String> machineIds,
+                                                   Instant before) {
+        Criteria due = dueOfMachines(status, exceptTypes, machineIds, before);
+        Query query = new Query(due).with(OLDEST_DUE_FIRST).withReadPreference(ReadPreference.primary());
+        return mongoTemplate.find(query, MachineDelivery.class);
+    }
+
+    private static Criteria dueOfMachines(DeliveryStatus status, Set<DeliveryType> exceptTypes, Collection<String> machineIds, Instant before) {
+        return Criteria.where(FIELD_STATUS).is(status)
+                .and(FIELD_TYPE).nin(exceptTypes)
+                .and(FIELD_MACHINE_ID).in(machineIds)
+                .and(FIELD_DUE_AT).lt(before);
     }
 
     // primary on purpose: a receiver that reports by key does so milliseconds after the row was written
@@ -111,6 +141,9 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
                 .unset(FIELD_FINISHED_AT)
                 .unset(FIELD_FAILURE)
                 .unset(FIELD_ERROR);
+        if (delivery.getParentEventId() == null) {
+            update.unset(FIELD_PARENT_EVENT_ID).unset(FIELD_ROOT_EVENT_ID);
+        }
         document.forEach((field, value) -> setField(update, field, value));
         Query notOutranked = notOutranked(delivery);
         try {
@@ -165,9 +198,9 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     }
 
     @Override
-    public boolean markDone(String id, String dispatchId, Set<DeliveryStatus> from, Instant finishedAt, Instant expiresAt) {
+    public Optional<MachineDelivery> markDone(String id, String dispatchId, Set<DeliveryStatus> from, Instant finishedAt, Instant expiresAt) {
         Update update = closed(DeliveryStatus.DONE, finishedAt, expiresAt);
-        return updateOne(thisDispatch(id, from, dispatchId), update);
+        return updateAndReturn(thisDispatch(id, from, dispatchId), update);
     }
 
     @Override
@@ -184,12 +217,12 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
     }
 
     @Override
-    public boolean markFailed(String id, String dispatchId, Set<DeliveryStatus> from, DeliveryFailure failure, String error, Instant finishedAt, Instant expiresAt) {
+    public Optional<MachineDelivery> markFailed(String id, String dispatchId, Set<DeliveryStatus> from, DeliveryFailure failure, String error, Instant finishedAt, Instant expiresAt) {
         Update update = closed(DeliveryStatus.FAILED, finishedAt, expiresAt)
                 .set(FIELD_FAILURE, failure)
                 .set(FIELD_ERROR, error);
         Criteria agentHadIt = publishedDispatch(id, from, dispatchId);
-        return updateOne(agentHadIt, update);
+        return updateAndReturn(agentHadIt, update);
     }
 
     // back to PENDING for a later run; the dispatchId stays until that run is published, so a late DONE still closes the row
@@ -301,5 +334,12 @@ public class CustomMachineDeliveryRepositoryImpl extends TenantAwareRepositorySu
         Query query = new Query(criteria);
         UpdateResult result = mongoTemplate.updateFirst(query, update, MachineDelivery.class);
         return result.getModifiedCount() > 0;
+    }
+
+    private Optional<MachineDelivery> updateAndReturn(Criteria criteria, Update update) {
+        Query query = new Query(criteria);
+        FindAndModifyOptions returnNew = FindAndModifyOptions.options().returnNew(true);
+        MachineDelivery updated = mongoTemplate.findAndModify(query, update, returnNew, MachineDelivery.class);
+        return Optional.ofNullable(updated);
     }
 }

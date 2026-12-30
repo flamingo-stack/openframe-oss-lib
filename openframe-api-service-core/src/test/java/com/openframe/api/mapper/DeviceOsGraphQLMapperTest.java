@@ -4,6 +4,7 @@ import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
@@ -74,6 +75,28 @@ class DeviceOsGraphQLMapperTest {
         assertThat(connection.getEdges())
                 .extracting(GenericEdge::getNode, GenericEdge::getCursor)
                 .containsExactly(tuple(newer, "cursor-2"), tuple(older, "cursor-1"));
+        assertThat(connection.getPageInfo()).isSameAs(pageInfo);
+    }
+
+    @Test
+    void toDeviceOsUpdateConnection_pageOfUpdates_oneEdgePerUpdateWithItsCursorAndThePageInfoAsIs() {
+        // setup
+        DeviceOsUpdateResponse failed = DeviceOsUpdateResponse.builder().identifier("kb-2").cursor("cursor-2").build();
+        DeviceOsUpdateResponse installed =
+                DeviceOsUpdateResponse.builder().identifier("kb-1").cursor("cursor-1").build();
+        PageInfo pageInfo = PageInfo.builder().hasNextPage(true).startCursor("cursor-2").endCursor("cursor-1").build();
+        GenericQueryResult<DeviceOsUpdateResponse> deviceOsUpdates =
+                GenericQueryResult.<DeviceOsUpdateResponse>builder()
+                        .items(List.of(failed, installed)).pageInfo(pageInfo).build();
+
+        // execution
+        GenericConnection<GenericEdge<DeviceOsUpdateResponse>> connection =
+                mapper.toDeviceOsUpdateConnection(deviceOsUpdates);
+
+        // verifications
+        assertThat(connection.getEdges())
+                .extracting(GenericEdge::getNode, GenericEdge::getCursor)
+                .containsExactly(tuple(failed, "cursor-2"), tuple(installed, "cursor-1"));
         assertThat(connection.getPageInfo()).isSameAs(pageInfo);
     }
 

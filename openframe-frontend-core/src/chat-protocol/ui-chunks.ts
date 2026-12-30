@@ -13,6 +13,7 @@
  */
 
 import type { ChatApprovalStatus } from '../components/chat/types/chat.types';
+import type { ChatAppliedRulesPart } from './applied-rules';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import {
   APPROVAL_CANCELLED,
@@ -28,13 +29,19 @@ import {
   type ChatMessageMetadata,
   type ChatRecordCardsPart,
   type ChatSuggestionsPart,
-  type ChatAppliedRulesPart,
   type ChatTicketEscalatedPart,
   type ChatTicketEventPart,
   type ChatToolMetadata,
   type OpenFrameTicketFilesReceipt,
 } from './chat-message';
-import type { ChatProgressStage } from './progress';
+import {
+  type ChatPlaybookInputsPart,
+  type ChatPlaybookStepsPart,
+  parsePlaybookInputs,
+  parsePlaybookSteps,
+  playbookPlanId,
+} from './playbook';
+import type { ChatProgress } from './progress';
 import { CHAT_PROGRESS_STAGES } from './progress';
 import { isRecord } from './wire-narrow';
 
@@ -42,13 +49,13 @@ import { isRecord } from './wire-narrow';
 // The chunk union
 // =============================================================================
 
-/** What a stage reports: `running` opens its row, `done` or `failed` closes it. Copy stays in `chatProgressLabel`. */
+/** What a stage reports: `running` when it starts, `done` or `failed` when it ends. Copy stays in `chatProgressLabel`. */
 export interface ChatProgressChunk {
   type: 'data-chat-progress';
   /** `<turn>:<stage>`. */
   id: string;
   transient: true;
-  data: { stage: ChatProgressStage; count?: number; state: 'running' | 'done' | 'failed' };
+  data: ChatProgress & { state: 'running' | 'done' | 'failed' };
 }
 
 /** A message the stream carries that is not the assistant's (Mingo): the reducer gives it a `ChatMessage` of its own. */
@@ -64,6 +71,8 @@ export interface ChatParticipantChunk {
     displayName?: string;
     userId?: string;
     contextItems?: Array<{ type: string; id: string; label: string }>;
+    /** The playbook the message started, typed or tapped. */
+    playbookCommand?: string;
     /** The files the message carries (OpenFrame chat attachments), drawn under its bubble. */
     attachments?: OpenFrameMessageAttachment[];
     /** A system notice that is a ticket receipt (`TICKET_FILES_ADDED`): its row draws as the receipt chip. */
@@ -110,6 +119,8 @@ export type UiDataPartChunk =
   | DataPartChunk<ChatErrorPart>
   | DataPartChunk<ChatContextCompactionPart>
   | DataPartChunk<ChatSuggestionsPart>
+  | DataPartChunk<ChatPlaybookInputsPart>
+  | DataPartChunk<ChatPlaybookStepsPart>
   | DataPartChunk<ChatAppliedRulesPart>;
 
 export type UiChunk =
@@ -317,6 +328,22 @@ const REQUIRED_STRINGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['tool-output-denied', ['toolCallId']],
 ]);
 
+/** The payloads read by a parser of their own: the part keeps what the parser returns, never the chunk as sent (a run's
+ *  link is model output that becomes an href, and its parser drops an unsafe one). The stored-message reader does the same. */
+const PARSED_PAYLOADS: Partial<Record<string, (chunk: Record<string, unknown>) => object | null>> = {
+  'data-playbook-inputs': ({ data }) => {
+    const form = parsePlaybookInputs(data);
+    return form && { data: form };
+  },
+  'data-playbook-steps': ({ id, data }) => {
+    const steps = parsePlaybookSteps(data);
+    return steps && { id: playbookPlanId(String(id), steps), data: steps };
+  },
+};
+
+/** Data parts a later chunk replaces in place, found by their `id`: one without an id cannot be read. */
+const DATA_PARTS_KEYED_BY_ID: ReadonlySet<string> = new Set(['data-playbook-steps']);
+
 /** Is this a data chunk's payload this build can draw? The check is the whole of what its part needs. */
 function isDataPayload(type: string, data: Record<string, unknown>): boolean {
   switch (type) {
@@ -336,11 +363,16 @@ function isDataPayload(type: string, data: Record<string, unknown>): boolean {
       return data.status === 'started' || data.status === 'completed';
     case 'data-suggestions':
       return Array.isArray(data.groups);
-    case 'data-applied-rules':
-      return typeof data.messageId === 'string' && (data.rules === undefined || Array.isArray(data.rules));
+    case 'data-applied-rules': {
+      const hasValidRules = data.rules === undefined || Array.isArray(data.rules);
+      const hasValidSessionNotes = data.sessionNotes === undefined || Array.isArray(data.sessionNotes);
+      return typeof data.messageId === 'string' && hasValidRules && hasValidSessionNotes;
+    }
     case 'data-chat-progress':
       return (
         (CHAT_PROGRESS_STAGES as readonly unknown[]).includes(data.stage) &&
+        (data.sources === undefined ||
+          (Array.isArray(data.sources) && data.sources.every(name => typeof name === 'string'))) &&
         (data.state === 'running' || data.state === 'done' || data.state === 'failed')
       );
     case 'data-chat-participant':
@@ -361,7 +393,14 @@ function parseUiChunk(value: unknown): UiChunk | null {
   if (!isRecord(value) || typeof value.type !== 'string') return null;
   const { type } = value;
   if (type.startsWith('data-')) {
-    return isRecord(value.data) && isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
+    if (!isRecord(value.data)) return null;
+    if (DATA_PARTS_KEYED_BY_ID.has(type) && typeof value.id !== 'string') return null;
+    const parse = PARSED_PAYLOADS[type];
+    if (parse) {
+      const read = parse(value);
+      return read ? ({ ...value, ...read } as unknown as UiChunk) : null;
+    }
+    return isDataPayload(type, value.data) ? (value as unknown as UiChunk) : null;
   }
   const required = REQUIRED_STRINGS.get(type);
   if (!required || required.some(key => typeof value[key] !== 'string')) return null;

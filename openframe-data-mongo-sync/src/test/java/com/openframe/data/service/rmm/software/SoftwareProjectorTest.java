@@ -66,7 +66,7 @@ class SoftwareProjectorTest {
         assertThat(projector.project("t1", 42L)).isZero();
 
         verify(softwareRepository).deleteByTenantIdAndSoftwareTitleId("t1", 42L);
-        verify(softwareRepository, never()).save(any());
+        verify(softwareRepository, never()).upsertByTitle(any());
     }
 
     @Test
@@ -79,7 +79,7 @@ class SoftwareProjectorTest {
         assertThat(projector.project("t1", 42L)).isEqualTo(2);
 
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         Software saved = captor.getValue();
         assertThat(saved.getTenantId()).isEqualTo("t1");
         assertThat(saved.getSoftwareTitleId()).isEqualTo(42L);
@@ -101,7 +101,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 42L);
 
         ArgumentCaptor<Software> saved = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(saved.capture());
+        verify(softwareRepository).upsertByTitle(saved.capture());
         assertThat(saved.getValue().getLatestVersion()).isEqualTo("10.0");
     }
 
@@ -114,7 +114,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 42L);
 
         ArgumentCaptor<Software> saved = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(saved.capture());
+        verify(softwareRepository).upsertByTitle(saved.capture());
         assertThat(saved.getValue().getCurrentVersion()).isEqualTo("1.7");
         assertThat(saved.getValue().getOlderVersionsCount()).isEqualTo(2);
     }
@@ -128,7 +128,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 42L);
 
         ArgumentCaptor<Software> saved = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(saved.capture());
+        verify(softwareRepository).upsertByTitle(saved.capture());
         assertThat(saved.getValue().getCurrentVersion()).isEqualTo("10.0");
         assertThat(saved.getValue().getOlderVersionsCount()).isEqualTo(1);
     }
@@ -141,7 +141,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 42L);
 
         ArgumentCaptor<Software> saved = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(saved.capture());
+        verify(softwareRepository).upsertByTitle(saved.capture());
         assertThat(saved.getValue().getCurrentVersion()).isNull();
         assertThat(saved.getValue().getOlderVersionsCount()).isZero();
     }
@@ -154,7 +154,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 42L);
 
         ArgumentCaptor<Software> saved = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(saved.capture());
+        verify(softwareRepository).upsertByTitle(saved.capture());
         assertThat(saved.getValue().getLatestVersion()).isNull();
     }
 
@@ -173,7 +173,7 @@ class SoftwareProjectorTest {
         assertThat(program.getFleetSource()).isEqualTo(FleetSource.WINGET_PACKAGES);
         assertThat(program.getWingetIds()).containsExactly("Google.Chrome");
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         Software saved = captor.getValue();
         assertThat(saved.getWingetIds()).containsExactly("Google.Chrome");
         assertThat(saved.getPackageMatch().getState()).isEqualTo(PackageMatchState.MATCHED);
@@ -204,7 +204,7 @@ class SoftwareProjectorTest {
         assertThat(program.getPackageFamilyNames()).containsExactly("google.chrome_x");
         assertThat(program.isSystemComponent()).isFalse();
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         Software saved = captor.getValue();
         assertThat(saved.getVendor()).isEqualTo("Google LLC");
         assertThat(saved.getUpgradeCode()).isEqualTo("{UPGRADE}");
@@ -228,7 +228,7 @@ class SoftwareProjectorTest {
 
         assertThat(asked.getFirst().isSystemComponent()).isTrue();
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         assertThat(captor.getValue().getSystemComponent()).isTrue();
     }
 
@@ -241,7 +241,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 8L);
 
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         assertThat(captor.getValue().getPackageMatch()).isNull();
         assertThat(captor.getValue().getArpKeys()).isEmpty();
         assertThat(captor.getValue().getSystemComponent()).isFalse();
@@ -257,7 +257,7 @@ class SoftwareProjectorTest {
 
         verifyNoInteractions(packageMatcher);
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         assertThat(captor.getValue().getPackageMatch()).isSameAs(stored.getPackageMatch());
     }
 
@@ -280,7 +280,7 @@ class SoftwareProjectorTest {
 
         // verifications
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         Software saved = captor.getValue();
         assertThat(saved.getPackageMatch().getState()).isEqualTo(PackageMatchState.NO_PACKAGE);
         assertThat(saved.getAdoptionMatch().getState()).isEqualTo(PackageMatchState.MATCHED);
@@ -316,7 +316,7 @@ class SoftwareProjectorTest {
         projector.project("t1", 7L);
 
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         assertThat(captor.getValue().getPackageMatch().getState()).isEqualTo(PackageMatchState.NO_PACKAGE);
     }
 
@@ -332,7 +332,7 @@ class SoftwareProjectorTest {
 
         assertThat(asked.getFirst().getProductCodes()).containsExactly("{8A69D345-D564-463C-AFF1-A69D9E530F96}");
         ArgumentCaptor<Software> captor = ArgumentCaptor.forClass(Software.class);
-        verify(softwareRepository).save(captor.capture());
+        verify(softwareRepository).upsertByTitle(captor.capture());
         assertThat(captor.getValue().getPackageMatch().getState()).isEqualTo(PackageMatchState.AMBIGUOUS);
     }
 
@@ -366,7 +366,7 @@ class SoftwareProjectorTest {
         assertThat(program.getBundleIdentifier()).isEqualTo("com.tinyspeck.slackmacgap");
         assertThat(program.getAppFileNames()).containsExactly("Slack");
         assertThat(program.getTopLevelApp()).isTrue();
-        verify(softwareRepository).save(softwareCaptor.capture());
+        verify(softwareRepository).upsertByTitle(softwareCaptor.capture());
         Software saved = softwareCaptor.getValue();
         assertThat(saved.getBundleIdentifier()).isEqualTo("com.tinyspeck.slackmacgap");
         assertThat(saved.getAppFileNames()).containsExactly("Slack");
@@ -389,7 +389,7 @@ class SoftwareProjectorTest {
         assertThat(program.getBundleIdentifier()).isNull();
         assertThat(program.getAppFileNames()).isEmpty();
         assertThat(program.getTopLevelApp()).isNull();
-        verify(softwareRepository).save(softwareCaptor.capture());
+        verify(softwareRepository).upsertByTitle(softwareCaptor.capture());
         Software saved = softwareCaptor.getValue();
         assertThat(saved.getBundleIdentifier()).isNull();
         assertThat(saved.getAppFileNames()).isEmpty();
@@ -426,7 +426,7 @@ class SoftwareProjectorTest {
 
         // verifications
         assertThat(asked).hasSize(1);
-        verify(softwareRepository).save(softwareCaptor.capture());
+        verify(softwareRepository).upsertByTitle(softwareCaptor.capture());
         Software saved = softwareCaptor.getValue();
         assertThat(saved.getBundleIdentifier()).isEqualTo(changed.bundleIdentifier());
         assertThat(saved.getAppFileNames()).isEqualTo(changed.appFileNames());
@@ -549,7 +549,7 @@ class SoftwareProjectorTest {
     }
 
     private Software savedSoftware() {
-        verify(softwareRepository).save(softwareCaptor.capture());
+        verify(softwareRepository).upsertByTitle(softwareCaptor.capture());
         return softwareCaptor.getValue();
     }
 

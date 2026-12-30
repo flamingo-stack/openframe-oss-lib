@@ -32,6 +32,7 @@ class WindowsOsUpdateEnricherTest {
             .cveIds(List.of("CVE-2026-113766", "CVE-2026-96157"))
             .severity(OsUpdateSeverity.IMPORTANT)
             .exploited(false)
+            .cvssScore(9.8)
             .build();
     private static final MsrcKbArticle OCTOBER_CUMULATIVE = MsrcKbArticle.builder()
             .kbArticleId("5126868")
@@ -54,7 +55,7 @@ class WindowsOsUpdateEnricherTest {
     }
 
     @Test
-    void enrich_securityUpdateOfTheMonth_cvesRatingAndCheckedAt() {
+    void enrich_securityUpdateOfTheMonth_cvesRatingCvssAndCheckedAt() {
         // setup
         OsUpdate cumulative = osUpdate(OsPlatform.WINDOWS,
                 "2026-11 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5132061)",
@@ -68,9 +69,29 @@ class WindowsOsUpdateEnricherTest {
         // verifications
         assertThat(cumulative.getCveIds()).containsExactly("CVE-2026-113766", "CVE-2026-96157");
         assertThat(cumulative.getSeverity()).isEqualTo(OsUpdateSeverity.IMPORTANT);
+        assertThat(cumulative.getCvssScore()).isEqualTo(9.8);
         assertThat(cumulative.getExploited()).isFalse();
         assertThat(cumulative.getEnrichedAt()).isEqualTo(ENRICHED_AT);
         verify(osUpdateEnrichmentMetrics).recordEnriched(OsPlatform.WINDOWS);
+    }
+
+    @Test
+    void enrich_updateOfTwoKbs_theHighestCvssOfThem() {
+        // setup
+        OsUpdate cumulative = osUpdate(OsPlatform.WINDOWS, "2026-11 Cumulative Update (KB5132061)",
+                List.of("5132061", "5132043", "5132099"));
+        MsrcKbArticle hotpatch = MsrcKbArticle.builder().kbArticleId("5132043").cveIds(List.of("CVE-2026-1"))
+                .cvssScore(6.1).build();
+        MsrcKbArticle unscored = MsrcKbArticle.builder().kbArticleId("5132099").cveIds(List.of("CVE-2026-2")).build();
+        when(cisaKevClient.getKnownExploitedCveIds()).thenReturn(Set.of());
+        when(msrcCvrfClient.getKbArticles(NOVEMBER)).thenReturn(Map.of(
+                "5132061", NOVEMBER_CUMULATIVE, "5132043", hotpatch, "5132099", unscored));
+
+        // execution
+        enricher.enrich(List.of(cumulative), ENRICHED_AT);
+
+        // verifications
+        assertThat(cumulative.getCvssScore()).isEqualTo(9.8);
     }
 
     @Test
@@ -106,6 +127,7 @@ class WindowsOsUpdateEnricherTest {
         // verifications
         assertThat(preview.getCveIds()).containsExactly("CVE-2026-124194");
         assertThat(preview.getSeverity()).isEqualTo(OsUpdateSeverity.CRITICAL);
+        assertThat(preview.getCvssScore()).isNull();
         assertThat(preview.getExploited()).isTrue();
     }
 

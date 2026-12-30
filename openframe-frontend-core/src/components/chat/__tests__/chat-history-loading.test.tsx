@@ -17,7 +17,6 @@ import { CHAT_HISTORY_PAGE_SIZE, MingoChatHistory } from '../mingo-chat-history'
 import { MingoChatRail } from '../mingo-chat-rail';
 import { MingoHistoryRail } from '../mingo-history-rail';
 import { MingoOnboardingCard } from '../mingo-onboarding-card';
-import { MingoWelcome } from '../mingo-welcome';
 import { ModelDisplay } from '../model-display';
 import { MspOrganizationCard } from '../msp-organization-card';
 
@@ -38,10 +37,9 @@ describe('conversation lists draw one page of their own loading rows', () => {
     ['MingoArchiveList', pageSize => <MingoArchiveList dialogs={[]} isLoading pageSize={pageSize} />],
     [
       'ChatArchivePage',
-      pageSize => <ChatArchivePage embedded dialogs={[]} onSelectDialog={() => {}} isLoading pageSize={pageSize} />,
+      pageSize => <ChatArchivePage dialogs={[]} onSelectDialog={() => {}} isLoading pageSize={pageSize} />,
     ],
     ['ChatSidebar', pageSize => <ChatSidebar dialogs={[]} isLoading pageSize={pageSize} />],
-    ['MingoWelcome', pageSize => <MingoWelcome isLoadingHistory historyPageSize={pageSize} />],
   ];
 
   it.each(lists)('%s draws the host page size', (_, list) => {
@@ -167,8 +165,8 @@ describe('round 2: chat rows are their loaded twins', () => {
     expect(face?.style.width).toBe('20px');
   });
 
-  it('a message skeleton takes the v2 row padding', () => {
-    const v2 = render(<ChatMessageSkeleton appearance="v2" />).container.firstElementChild?.className ?? '';
+  it('a message skeleton takes the padding of a message row', () => {
+    const v2 = render(<ChatMessageSkeleton />).container.firstElementChild?.className ?? '';
     expect(v2).toContain('py-[calc(var(--spacing-system-m)/2)]');
   });
 
@@ -196,7 +194,7 @@ describe('round 2: chat rows are their loaded twins', () => {
   });
 
   it('the archive draws its loading list while the first page is in flight, never nothing', () => {
-    const { container } = render(<ChatArchivePage embedded dialogs={[]} onSelectDialog={() => {}} isFetching />);
+    const { container } = render(<ChatArchivePage dialogs={[]} onSelectDialog={() => {}} isFetching />);
     expect(items(container).length).toBeGreaterThan(0);
   });
 

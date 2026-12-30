@@ -33,21 +33,24 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static com.openframe.delivery.config.DeliveryTestPolicies.ACK_THRESHOLD;
 import static com.openframe.delivery.config.DeliveryTestPolicies.BACKOFF_MULTIPLIER;
 import static com.openframe.delivery.config.DeliveryTestPolicies.BATCH_SIZE;
 import static com.openframe.delivery.config.DeliveryTestPolicies.MAX_ATTEMPTS;
 import static com.openframe.delivery.config.DeliveryTestPolicies.MAX_RETRY_INTERVAL;
-import static com.openframe.delivery.config.DeliveryTestPolicies.RECONNECT_WINDOW;
-import static com.openframe.delivery.config.DeliveryTestPolicies.SWEEP_INTERVAL_MILLIS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static java.util.stream.Collectors.toSet;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -55,6 +58,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -75,12 +79,13 @@ class DeliverySweepServiceTest {
     private static final long TWO_DAYS_SECONDS = 172_800L;
     private static final long THIRTY_DAYS_SECONDS = 2_592_000L;
     private static final long ONE_HOUR_SECONDS = 3_600L;
-    private static final long TEN_SECONDS = 10L;
     private static final long FIRST_RETRY_DELAY = (long) (ACK_THRESHOLD * BACKOFF_MULTIPLIER);
     private static final long CLOCK_SLACK_SECONDS = 5L;
     private static final int MANY_ATTEMPTS_ALLOWED = 10;
     private static final int ATTEMPTS_PAST_CAP = 5;
     private static final int NO_ATTEMPTS = 0;
+    private static final int OFFLINE_MACHINES_PER_QUERY = 100;
+    private static final int MANY_OFFLINE_MACHINES = 150;
 
     @Mock private MachineDeliveryRepository repository;
     @Mock private DeliveryPayloadStore payloads;
@@ -94,6 +99,7 @@ class DeliverySweepServiceTest {
     @Captor private ArgumentCaptor<TestPayload> payloadCaptor;
     @Captor private ArgumentCaptor<Instant> dueAtCaptor;
     @Captor private ArgumentCaptor<RerunPublication> publicationCaptor;
+    @Captor private ArgumentCaptor<Collection<String>> machineIdsCaptor;
 
     private DeliverySweepService service;
 
@@ -289,49 +295,57 @@ class DeliverySweepServiceTest {
     }
 
     @Test
-    void retryPending_offlineFarFromWindowEnd_postponedToNextSweep() {
+    void retryPending_onlyOfflineMachinesWaiting_nothingReadFromThePrimaryOrWritten() {
         // setup
-        Instant before = Instant.now();
-        stubDue(delivery);
-        stubMachineNotOnline();
+        stubWaiting(MACHINE_ID);
+        when(machineOnlineStatus.online(Set.of(MACHINE_ID))).thenReturn(Set.of());
 
         // execution
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), dueAtCaptor.capture());
-        Instant nextSweep = before.plusMillis(SWEEP_INTERVAL_MILLIS);
-        assertThat(dueAtCaptor.getValue())
-                .isAfterOrEqualTo(nextSweep)
-                .isBefore(nextSweep.plusSeconds(CLOCK_SLACK_SECONDS));
-        verifyNoInteractions(closer, metrics);
+        verify(repository, never()).findDueOfMachines(any(DeliveryStatus.class), anySet(), anyCollection(), any(Instant.class), any(Integer.class));
+        verify(repository, never()).postpone(any(String.class), anySet(), any(Instant.class), any(Instant.class));
+        verifyNoInteractions(closer, metrics, publisher);
     }
 
     @Test
-    void retryPending_offlineCloseToWindowEnd_postponedToWindowEnd() {
+    void retryPending_onlineMachineInAStatusTheTypeDoesNotReach_cancelled() {
         // setup
-        Instant recently = Instant.now().minusSeconds(RECONNECT_WINDOW - TEN_SECONDS);
-        delivery.setDispatchedAt(recently);
         stubDue(delivery);
-        stubMachineNotOnline();
+        stubMachine(DeviceStatus.PENDING_DELETION, true);
 
         // execution
         service.retryPending();
 
         // verifications
-        verify(repository).postpone(delivery.getId(), DeliveryStatus.UNACKED, recently, recently.plusSeconds(RECONNECT_WINDOW));
+        verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
+        verifyNoInteractions(publisher, metrics);
     }
 
     @Test
-    void retryPending_offlineReconnectWindowOver_failedOffline() {
+    void closeOffline_offlineWithinWindow_rowLeftAsItIs() {
+        // setup
+        stubOfflineDue(DeviceStatus.OFFLINE, delivery);
+
+        // execution
+        service.closeOffline();
+
+        // verifications
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verify(metrics).recordWaitingOffline(1);
+        verifyNoInteractions(closer, publisher);
+    }
+
+    @Test
+    void closeOffline_reconnectWindowOver_failedOffline() {
         // setup
         Instant twoDaysAgo = Instant.now().minusSeconds(TWO_DAYS_SECONDS);
         delivery.setDispatchedAt(twoDaysAgo);
-        stubDue(delivery);
-        stubMachineNotOnline();
+        stubOfflineDue(DeviceStatus.OFFLINE, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
         verify(closer).fail(eq(delivery), eq(DeliveryFailure.OFFLINE), eq(DeliveryStatus.UNACKED), any(Instant.class));
@@ -339,62 +353,129 @@ class DeliverySweepServiceTest {
     }
 
     @Test
-    void retryPending_offlineWithSkipBehavior_cancelledNotFailed() {
+    void closeOffline_skipBehavior_cancelledNotFailed() {
         // setup
         properties.getDefaults().setOfflineBehavior(DeliveryOfflineBehavior.SKIP);
-        stubDue(delivery);
-        stubMachineNotOnline();
+        stubOfflineDue(DeviceStatus.OFFLINE, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
         verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
         verify(closer, never()).fail(eq(delivery), any(DeliveryFailure.class), eq(DeliveryStatus.UNACKED), any(Instant.class));
-        verifyNoInteractions(metrics);
     }
 
     @Test
-    void retryPending_machineDeleted_cancelled() {
+    void closeOffline_machineDeleted_cancelled() {
         // setup
-        stubDue(delivery);
-        stubMachineGone();
+        stubOfflineDue(DeviceStatus.DELETED, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
         verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
-        verifyNoInteractions(metrics);
     }
 
     @Test
-    void retryPending_machineLeavingAndTypeDoesNotReachIt_cancelled() {
+    void closeOffline_machineLeavingAndTypeDoesNotReachIt_cancelled() {
         // setup
-        stubDue(delivery);
-        stubMachine(DeviceStatus.PENDING_DELETION, false);
+        stubOfflineDue(DeviceStatus.PENDING_DELETION, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
         verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
-        verifyNoInteractions(metrics);
     }
 
     @Test
-    void retryPending_machineLeavingAndTypeReachesIt_waitsForOnlineInstead() {
+    void closeOffline_machineLeavingAndTypeReachesIt_leftForTheMachine() {
         // setup
-        stubDue(delivery);
-        stubMachine(DeviceStatus.PENDING_DELETION, false);
+        stubOfflineDue(DeviceStatus.PENDING_DELETION, delivery);
         when(spec.getDeliverableStatuses()).thenReturn(EnumSet.complementOf(EnumSet.of(DeviceStatus.DELETED)));
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
-        verify(closer, never()).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verifyNoInteractions(closer);
+    }
+
+    @Test
+    void closeOffline_nothingWaiting_machinesNotLookedUp() {
+        // setup
+        stubWaiting();
+
+        // execution
+        service.closeOffline();
+
+        // verifications
+        verify(metrics).recordWaitingOffline(0);
+        verifyNoInteractions(machineOnlineStatus, closer);
+    }
+
+    @Test
+    void closeOffline_onlineMachineAmongTheWaiting_onlyTheOfflineOnesQueried() {
+        // setup
+        stubWaiting(MACHINE_ID, OTHER_MACHINE_ID);
+        when(machineOnlineStatus.online(Set.of(MACHINE_ID, OTHER_MACHINE_ID))).thenReturn(Set.of(MACHINE_ID));
+
+        // execution
+        service.closeOffline();
+
+        // verifications
+        verify(repository).findDueOfMachines(eq(DeliveryStatus.PENDING), anySet(), eq(List.of(OTHER_MACHINE_ID)), any(Instant.class));
+        verify(metrics).recordWaitingOffline(0);
+    }
+
+    @Test
+    void closeOffline_moreMachinesThanOneQueryTakes_queriedInChunks() {
+        // setup
+        Set<String> waiting = IntStream.range(0, MANY_OFFLINE_MACHINES).mapToObj(index -> "mach-" + index).collect(toSet());
+        stubWaiting(waiting);
+        when(machineOnlineStatus.online(waiting)).thenReturn(Set.of());
+
+        // execution
+        service.closeOffline();
+
+        // verifications
+        verify(repository, times(2)).findDueOfMachines(eq(DeliveryStatus.PENDING), anySet(), machineIdsCaptor.capture(), any(Instant.class));
+        assertThat(machineIdsCaptor.getAllValues())
+                .extracting(Collection::size)
+                .containsExactly(OFFLINE_MACHINES_PER_QUERY, MANY_OFFLINE_MACHINES - OFFLINE_MACHINES_PER_QUERY);
+        verify(metrics).recordWaitingOffline(0);
+    }
+
+    @Test
+    void retryPendingFast_offlineWithinWindow_rowLeftAsItIs() {
+        // setup
+        stubFastDue(delivery);
+        stubMachineNotOnline();
+
+        // execution
+        service.retryPendingFast();
+
+        // verifications
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verifyNoInteractions(closer, publisher);
+    }
+
+    @Test
+    void retryPendingFast_offlineWithSkipBehavior_cancelledAtOnce() {
+        // setup
+        properties.getDefaults().setOfflineBehavior(DeliveryOfflineBehavior.SKIP);
+        stubFastDue(delivery);
+        stubMachineNotOnline();
+
+        // execution
+        service.retryPendingFast();
+
+        // verifications
+        verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
     }
 
     @Test
@@ -438,7 +519,7 @@ class DeliverySweepServiceTest {
 
         // verifications
         verify(publisher).publish(eq(SUBJECT), any(TestPayload.class));
-        verify(repository, never()).findDueExcept(any(DeliveryStatus.class), anySet(), any(Instant.class), any(Integer.class));
+        verify(repository, never()).findDueMachineIds(any(DeliveryStatus.class), any(Instant.class));
     }
 
     @Test
@@ -518,13 +599,14 @@ class DeliverySweepServiceTest {
         fast.setFastSweep(true);
         properties.setTypes(Map.of(DeliveryType.TOOL_INSTALLATION, fast));
         properties.setEnabled(Map.of(DeliveryType.TOOL_INSTALLATION, true));
-        stubDue();
+        stubWaiting(MACHINE_ID);
+        when(machineOnlineStatus.online(Set.of(MACHINE_ID))).thenReturn(Set.of(MACHINE_ID));
 
         // execution
         service.retryPending();
 
         // verifications
-        verify(repository).findDueExcept(eq(DeliveryStatus.PENDING), eq(Set.of(DeliveryType.TOOL_INSTALLATION)), any(Instant.class), eq(BATCH_SIZE));
+        verify(repository).findDueOfMachines(eq(DeliveryStatus.PENDING), eq(Set.of(DeliveryType.TOOL_INSTALLATION)), eq(Set.of(MACHINE_ID)), any(Instant.class), eq(BATCH_SIZE));
     }
 
     @Test
@@ -539,7 +621,7 @@ class DeliverySweepServiceTest {
     @Test
     void retryPending_nothingDue_machinesNotLookedUp() {
         // setup
-        stubDue();
+        stubWaiting();
 
         // execution
         service.retryPending();
@@ -563,8 +645,35 @@ class DeliverySweepServiceTest {
                 .build();
     }
 
+    private void stubWaiting(String... machineIds) {
+        stubWaiting(Set.of(machineIds));
+    }
+
+    private void stubWaiting(Set<String> machineIds) {
+        when(repository.findDueMachineIds(eq(DeliveryStatus.PENDING), any(Instant.class))).thenReturn(machineIds);
+    }
+
     private void stubDue(MachineDelivery... rows) {
-        when(repository.findDueExcept(eq(DeliveryStatus.PENDING), anySet(), any(Instant.class), eq(BATCH_SIZE))).thenReturn(List.of(rows));
+        Set<String> machineIds = Arrays.stream(rows).map(MachineDelivery::getMachineId).collect(toSet());
+        stubWaiting(machineIds);
+        when(repository.findDueOfMachines(eq(DeliveryStatus.PENDING), anySet(), eq(machineIds), any(Instant.class), eq(BATCH_SIZE))).thenReturn(List.of(rows));
+    }
+
+    private void stubOfflineDue(DeviceStatus status, MachineDelivery... rows) {
+        stubWaiting(MACHINE_ID);
+        when(machineOnlineStatus.online(Set.of(MACHINE_ID))).thenReturn(Set.of());
+        when(repository.findDueOfMachines(eq(DeliveryStatus.PENDING), anySet(), eq(List.of(MACHINE_ID)), any(Instant.class))).thenReturn(List.of(rows));
+        when(machineOnlineStatus.statuses(Set.of(MACHINE_ID))).thenReturn(Map.of(MACHINE_ID, status));
+        lenient().doReturn(spec).when(registry).require(DeliveryType.TOOL_INSTALLATION);
+        lenient().when(spec.getDeliverableStatuses()).thenReturn(EnumSet.of(DeviceStatus.ONLINE, DeviceStatus.OFFLINE, DeviceStatus.PENDING));
+    }
+
+    private void stubFastDue(MachineDelivery... rows) {
+        PolicyOverride fast = new PolicyOverride();
+        fast.setFastSweep(true);
+        properties.setTypes(Map.of(DeliveryType.TOOL_INSTALLATION, fast));
+        properties.setEnabled(Map.of(DeliveryType.TOOL_INSTALLATION, true));
+        when(repository.findDue(eq(DeliveryStatus.PENDING), eq(Set.of(DeliveryType.TOOL_INSTALLATION)), any(Instant.class), eq(BATCH_SIZE))).thenReturn(List.of(rows));
     }
 
     private void stubMachineOnline() {
@@ -573,10 +682,6 @@ class DeliverySweepServiceTest {
 
     private void stubMachineNotOnline() {
         stubMachine(DeviceStatus.OFFLINE, false);
-    }
-
-    private void stubMachineGone() {
-        stubMachine(DeviceStatus.DELETED, false);
     }
 
     private void stubMachine(DeviceStatus status, boolean online) {
@@ -592,50 +697,46 @@ class DeliverySweepServiceTest {
         when(spec.subject(MACHINE_ID)).thenReturn(SUBJECT);
     }
     @Test
-    void retryPending_offlineRowThatSkipsByItsOwnRule_cancelledWhateverTheType() {
+    void closeOffline_rowThatSkipsByItsOwnRule_cancelledWhateverTheType() {
         // setup
         delivery.setOfflineBehavior(DeliveryOfflineBehavior.SKIP);
-        stubDue(delivery);
-        stubMachineNotOnline();
+        stubOfflineDue(DeviceStatus.OFFLINE, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
         verify(closer).cancel(eq(delivery), eq(DeliveryStatus.UNACKED), any(String.class), any(Instant.class));
-        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
     }
 
     @Test
-    void retryPending_offlineRowThatWaitsByItsOwnRule_parkedThoughTheTypeSkips() {
+    void closeOffline_rowThatWaitsByItsOwnRule_leftThoughTheTypeSkips() {
         // setup
         properties.getDefaults().setOfflineBehavior(DeliveryOfflineBehavior.SKIP);
         delivery.setOfflineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         delivery.setReconnectWindowSeconds(TWO_DAYS_SECONDS);
-        stubDue(delivery);
-        stubMachineNotOnline();
+        stubOfflineDue(DeviceStatus.OFFLINE, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
-        verify(repository).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
+        verify(repository, never()).postpone(eq(delivery.getId()), eq(DeliveryStatus.UNACKED), eq(dispatchedAt), any(Instant.class));
         verifyNoInteractions(closer);
     }
 
     @Test
-    void retryPending_offlineRowPastItsOwnWindow_failedThoughTheTypeWouldStillWait() {
+    void closeOffline_rowPastItsOwnWindow_failedThoughTheTypeWouldStillWait() {
         // setup
         properties.getDefaults().setReconnectWindowSeconds(THIRTY_DAYS_SECONDS);
         Instant twoDaysAgo = Instant.now().minusSeconds(TWO_DAYS_SECONDS);
         delivery.setDispatchedAt(twoDaysAgo);
         delivery.setOfflineBehavior(DeliveryOfflineBehavior.RETRY_ON_RECONNECT);
         delivery.setReconnectWindowSeconds(ONE_HOUR_SECONDS);
-        stubDue(delivery);
-        stubMachineNotOnline();
+        stubOfflineDue(DeviceStatus.OFFLINE, delivery);
 
         // execution
-        service.retryPending();
+        service.closeOffline();
 
         // verifications
         verify(closer).fail(eq(delivery), eq(DeliveryFailure.OFFLINE), eq(DeliveryStatus.UNACKED), any(Instant.class));

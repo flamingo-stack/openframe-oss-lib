@@ -47,7 +47,7 @@ fn fixture() -> Fixture {
     let tool_ops = ToolOps::default();
     let tool_run_manager = ToolRunManager::new(
         InstalledToolsService::new(directories.clone()).unwrap(),
-        ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone()),
+        ToolCommandParamsResolver::new(directories.clone(), initial.clone(), config.clone(), false),
         ToolKillService::new(),
         tool_ops.clone(),
     );
@@ -59,7 +59,7 @@ fn fixture() -> Fixture {
             deactivation.clone(),
         ),
         config.clone(),
-        SharedTokenService::new(directories.clone()),
+        SharedTokenService::new(directories.clone(), false),
     );
     let nats = NatsConnectionManager::new(
         "nats://127.0.0.1:9".into(),
@@ -264,7 +264,7 @@ mod staged_version_check {
     }
 
     #[tokio::test]
-    async fn only_a_clear_mismatch_refuses_the_staged_binary() {
+    async fn only_a_clear_mismatch_or_a_crash_refuses_the_staged_binary() {
         let dir = tempfile::tempdir().unwrap();
         let expected = Version::parse("1.5.107").unwrap();
         let verdict = |reported: &str| {
@@ -283,6 +283,13 @@ mod staged_version_check {
                 .await
                 .unwrap_or_else(|e| panic!("{reported}: {e:#}"));
         }
+
+        let crashing = dir.path().join("staged-crashing");
+        std::fs::write(&crashing, "#!/bin/sh\nexit 3\n").unwrap();
+        let err = OpenFrameClientUpdateService::verify_staged_version(&crashing, &expected)
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("exit status: 3"), "{err:#}");
     }
 
     fn staged_copies(target_file_name: &str) -> Vec<PathBuf> {

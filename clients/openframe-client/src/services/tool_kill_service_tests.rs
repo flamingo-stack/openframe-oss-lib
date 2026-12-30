@@ -211,7 +211,12 @@ async fn stopping_a_tool_folder_stops_a_process_working_inside_it_on_windows_onl
     let stopped = ToolKillService::new()
         .stop_tool_by_path(&tool_dir.to_string_lossy())
         .await;
-    let holder_exited = holder.exited.recv_timeout(BOUND).is_ok();
+    let exit_wait = if cfg!(windows) {
+        BOUND
+    } else {
+        Duration::from_secs(2)
+    };
+    let holder_exited = holder.exited.recv_timeout(exit_wait).is_ok();
     holder.stop();
 
     stopped.expect("stop the processes working under the tool folder");

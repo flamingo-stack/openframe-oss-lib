@@ -6,9 +6,11 @@ import com.mongodb.client.result.UpdateResult;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.data.document.delivery.DeliveryStatus;
+import com.openframe.data.document.delivery.DeliveryType;
 import com.openframe.data.document.delivery.MachineDelivery;
 import com.openframe.data.repository.delivery.RerunPublication;
 import com.openframe.data.mongo.TenantAwareMongoTemplate;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,12 +19,15 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +40,7 @@ class CustomMachineDeliveryRepositoryImplTest {
 
     private static final String ID = "TOOL_INSTALLATION:fleetmdm-agent:mach-42";
     private static final String MACHINE_ID = "mach-42";
+    private static final String OTHER_MACHINE_ID = "mach-43";
     private static final String TENANT_ID = "tenant-1";
     private static final int LIMIT = 500;
     private static final int ATTEMPTS = 1;
@@ -74,6 +80,60 @@ class CustomMachineDeliveryRepositoryImplTest {
         assertThat(query.getReadPreference()).isEqualTo(ReadPreference.primary());
         assertThat(query.getLimit()).isEqualTo(LIMIT);
         assertThat(query.getQueryObject().toString()).contains("PENDING").contains("$lt");
+        assertThat(query.getSortObject().toString()).contains("dueAt");
+    }
+
+    @Test
+    void findDueMachineIds_statusAndDeadline_distinctMachinesOfTheDueRowsFromAnyNode() {
+        // setup
+        when(mongoTemplate.findDistinct(queryCaptor.capture(), eq("machineId"), eq(MachineDelivery.class), eq(String.class)))
+                .thenReturn(List.of(MACHINE_ID, OTHER_MACHINE_ID));
+
+        // execution
+        Set<String> machineIds = repository.findDueMachineIds(DeliveryStatus.PENDING, now);
+
+        // verifications
+        Query query = queryCaptor.getValue();
+        assertThat(machineIds).containsExactlyInAnyOrder(MACHINE_ID, OTHER_MACHINE_ID);
+        assertThat(query.getReadPreference()).isNull();
+        assertThat(query.getQueryObject().toString()).contains("PENDING").contains("$lt").doesNotContain("machineId");
+    }
+
+    @Test
+    void findDueOfMachines_withLimit_readsPrimaryOldestFirstAmongTheMachinesWithoutTheExceptedTypes() {
+        // setup
+        when(mongoTemplate.find(queryCaptor.capture(), eq(MachineDelivery.class))).thenReturn(List.of());
+
+        // execution
+        repository.findDueOfMachines(DeliveryStatus.PENDING, Set.of(DeliveryType.REMOTE_ACCESS_REQUEST), Set.of(MACHINE_ID), now, LIMIT);
+
+        // verifications
+        Query query = queryCaptor.getValue();
+        assertThat(query.getReadPreference()).isEqualTo(ReadPreference.primary());
+        assertThat(query.getLimit()).isEqualTo(LIMIT);
+        assertThat(query.getQueryObject().toString())
+                .contains("PENDING")
+                .contains("$nin")
+                .contains("REMOTE_ACCESS_REQUEST")
+                .contains("machineId")
+                .contains(MACHINE_ID)
+                .contains("$lt");
+        assertThat(query.getSortObject().toString()).contains("dueAt");
+    }
+
+    @Test
+    void findDueOfMachines_withoutLimit_everyDueRowOfTheMachinesOldestFirstFromThePrimary() {
+        // setup
+        when(mongoTemplate.find(queryCaptor.capture(), eq(MachineDelivery.class))).thenReturn(List.of());
+
+        // execution
+        repository.findDueOfMachines(DeliveryStatus.PENDING, Set.of(), List.of(MACHINE_ID, OTHER_MACHINE_ID), now);
+
+        // verifications
+        Query query = queryCaptor.getValue();
+        assertThat(query.getReadPreference()).isEqualTo(ReadPreference.primary());
+        assertThat(query.getLimit()).isZero();
+        assertThat(query.getQueryObject().toString()).contains("PENDING").contains(MACHINE_ID).contains(OTHER_MACHINE_ID);
         assertThat(query.getSortObject().toString()).contains("dueAt");
     }
 
@@ -151,6 +211,37 @@ class CustomMachineDeliveryRepositoryImplTest {
                 .contains("finishedAt")
                 .contains("failure")
                 .contains("error");
+    }
+
+    @Test
+    void upsertPending_newOrderWithoutAnEvent_eventsOfThePreviousOrderUnset() {
+        // setup
+        MachineDelivery delivery = MachineDelivery.builder().id(ID).machineId(MACHINE_ID).build();
+        stubConverterAndTenant();
+
+        // execution
+        repository.upsertPending(delivery);
+
+        // verifications
+        assertThat(unsetFieldsOfTheUpsert()).containsKeys("parentEventId", "rootEventId");
+    }
+
+    @Test
+    void upsertPending_newOrderUnderAnEvent_itsEventsKept() {
+        // setup
+        MachineDelivery delivery = MachineDelivery.builder()
+                .id(ID)
+                .machineId(MACHINE_ID)
+                .parentEventId("event-parent")
+                .rootEventId("event-root")
+                .build();
+        stubConverterAndTenant();
+
+        // execution
+        repository.upsertPending(delivery);
+
+        // verifications
+        assertThat(unsetFieldsOfTheUpsert()).doesNotContainKeys("parentEventId", "rootEventId");
     }
 
     @Test
@@ -251,14 +342,15 @@ class CustomMachineDeliveryRepositoryImplTest {
     @Test
     void markFailed_openRowOfThisDispatch_agentErrorWrittenPayloadDropped() {
         // setup
-        UpdateResult oneRow = UpdateResult.acknowledged(1, 1L, null);
-        when(mongoTemplate.updateFirst(queryCaptor.capture(), updateCaptor.capture(), eq(MachineDelivery.class))).thenReturn(oneRow);
+        MachineDelivery failedRow = MachineDelivery.builder().id(ID).build();
+        when(mongoTemplate.findAndModify(queryCaptor.capture(), updateCaptor.capture(),
+                any(FindAndModifyOptions.class), eq(MachineDelivery.class))).thenReturn(failedRow);
 
         // execution
-        boolean failed = repository.markFailed(ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now);
+        Optional<MachineDelivery> failed = repository.markFailed(ID, DISPATCH_ID, DeliveryStatus.OPEN, DeliveryFailure.AGENT_ERROR, ERROR, now, now);
 
         // verifications
-        assertThat(failed).isTrue();
+        assertThat(failed).containsSame(failedRow);
         assertThat(queryCaptor.getValue().getQueryObject().toString())
                 .contains(ID)
                 .contains("dispatchId=" + DISPATCH_ID)
@@ -415,5 +507,15 @@ class CustomMachineDeliveryRepositoryImplTest {
         assertThat(updateCaptor.getValue().getUpdateObject().toString())
                 .contains("offlineBehavior=SKIP")
                 .contains("reconnectWindowSeconds=" + WINDOW_SECONDS);
+    }
+
+    private void stubConverterAndTenant() {
+        when(mongoTemplate.getConverter()).thenReturn(converter);
+        when(mongoTemplate.tenantId()).thenReturn(TENANT_ID);
+    }
+
+    private Document unsetFieldsOfTheUpsert() {
+        verify(mongoTemplate).upsert(any(Query.class), updateCaptor.capture(), eq(MachineDelivery.class));
+        return updateCaptor.getValue().getUpdateObject().get("$unset", Document.class);
     }
 }

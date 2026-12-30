@@ -1,11 +1,10 @@
 package com.openframe.management.controller;
 
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.targets.ToolCredentialParts;
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.IntegratedToolService;
 import com.openframe.management.hook.IntegratedToolPostSaveHook;
+import com.openframe.management.service.ManagementAudit;
 import com.openframe.debezium.service.DebeziumService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -29,12 +28,12 @@ public class IntegratedToolController {
     private final DebeziumService debeziumService;
     private final TenantIdProvider tenantIdProvider;
     private final List<IntegratedToolPostSaveHook> postSaveHooks;
-    private final AuditRecorder auditRecorder;
+    private final ManagementAudit managementAudit;
 
     @GetMapping
     public Map<String, Object> getTools() {
         List<IntegratedTool> tools = toolService.getAllTools();
-        auditRecorder.recordAll(ToolCredentialParts.views(tools));
+        managementAudit.recordToolCredentialViews(tools);
         return Map.of(
             "status", "success",
             "tools", tools
@@ -44,7 +43,7 @@ public class IntegratedToolController {
     @GetMapping("/{id}")
     public Map<String, Object> getTool(@PathVariable String id) {
         Optional<IntegratedTool> tool = toolService.getTool(id);
-        tool.ifPresent(found -> auditRecorder.recordAll(ToolCredentialParts.views(List.of(found))));
+        tool.ifPresent(found -> managementAudit.recordToolCredentialViews(List.of(found)));
         return tool.map(found -> Map.of("status", "success", "tool", found))
             .orElse(Map.of("status", "error", "message", "Tool not found"));
     }
@@ -69,15 +68,7 @@ public class IntegratedToolController {
             // flip). Uniqueness is on (tenantId, key) via tenant_key_idx.
             Optional<IntegratedTool> existingTool = toolService.getToolByKey(key);
             existingTool.ifPresentOrElse(
-                    existing -> {
-                        tool.setId(existing.getId());
-                        // The chart's register Job re-posts the tool on every sync without the API key
-                        // FleetMdmSetupScheduler minted; don't wipe the stored one with null.
-                        if (tool.getCredentials() != null && tool.getCredentials().getApiKey() == null
-                                && existing.getCredentials() != null) {
-                            tool.getCredentials().setApiKey(existing.getCredentials().getApiKey());
-                        }
-                    },
+                    existing -> keepIdAndApiKey(tool, existing),
                     () -> tool.setId(null));
             tool.setKey(key);
             tool.setTenantId(tenantId);
@@ -88,7 +79,7 @@ public class IntegratedToolController {
                 savedTool = existingTool.get();
                 log.info("Tool configuration unchanged, not saving: {}", key);
             } else {
-                savedTool = toolService.saveTool(tool);
+                savedTool = managementAudit.registerTool(tool, () -> toolService.saveTool(tool));
                 log.info("Successfully saved tool configuration for: {}", key);
             }
 
@@ -106,6 +97,16 @@ public class IntegratedToolController {
             log.error("Failed to save tool: {}", key, e);
             return ResponseEntity.status(INTERNAL_SERVER_ERROR)
                     .body(Map.of("status", "error", "message", e.getMessage()));
+        }
+    }
+
+    private static void keepIdAndApiKey(IntegratedTool tool, IntegratedTool existing) {
+        tool.setId(existing.getId());
+        // The chart's register Job re-posts the tool on every sync without the API key
+        // FleetMdmSetupScheduler minted; don't wipe the stored one with null.
+        if (tool.getCredentials() != null && tool.getCredentials().getApiKey() == null
+                && existing.getCredentials() != null) {
+            tool.getCredentials().setApiKey(existing.getCredentials().getApiKey());
         }
     }
 }

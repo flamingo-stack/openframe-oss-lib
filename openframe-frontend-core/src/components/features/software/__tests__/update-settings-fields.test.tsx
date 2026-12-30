@@ -235,6 +235,27 @@ describe('SoftwareActionForm update settings', () => {
     expect(onSubmit.mock.calls[0][0].updateSettings).toEqual(FORCE_SETTINGS);
   });
 
+  it('a late answer on user notifications changes the untouched defaults, and nothing the user typed', () => {
+    const onSubmit = vi.fn<(values: SoftwareActionFormValues) => void>();
+    const { rerender } = render(<SoftwareActionForm {...base} onSubmit={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Software' }));
+
+    rerender(<SoftwareActionForm {...base} updateUserNotifications onSubmit={onSubmit} />);
+    fireEvent.click(submitButton('Run Update'));
+    expect(onSubmit.mock.calls[0][0].updateSettings).toEqual(DEFAULT_SOFTWARE_UPDATE_SETTINGS);
+    expect(onSubmit.mock.calls[0][0].rows).toHaveLength(2);
+  });
+
+  it('a late answer on user notifications keeps the settings the user chose', () => {
+    const onSubmit = vi.fn<(values: SoftwareActionFormValues) => void>();
+    const { rerender } = render(<SoftwareActionForm {...base} onSubmit={onSubmit} />);
+    pick(DEADLINE, '3 days after the first try');
+
+    rerender(<SoftwareActionForm {...base} updateUserNotifications onSubmit={onSubmit} />);
+    fireEvent.click(submitButton('Run Update'));
+    expect(onSubmit.mock.calls[0][0].updateSettings?.policy).toMatchObject({ mode: 'WAIT', deadlineSeconds: 259200 });
+  });
+
   it('showAutoUpdate={false} offers no auto-update and submits it off', () => {
     const onSubmit = vi.fn<(values: SoftwareActionFormValues) => void>();
     render(<SoftwareActionForm {...base} showAutoUpdate={false} onSubmit={onSubmit} />);

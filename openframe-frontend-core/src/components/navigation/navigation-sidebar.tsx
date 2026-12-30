@@ -12,6 +12,7 @@ import { cn } from '../../utils';
 import { PanelResizeGrip, PanelResizeHandle } from '../ui/panel-resize-handle';
 import { NAVIGATION_SIDEBAR_ATTRIBUTE } from './app-layout-context';
 import {
+  FOCUS_RING,
   NavigationSidebarGroupedEntries,
   NavigationSidebarGroupedSkeleton,
   useOpenNavigationGroup,
@@ -28,6 +29,7 @@ import {
 } from './navigation-sidebar-sectioned';
 import { hasNavigationSidebarSlot, renderNavigationSidebarSlot } from './navigation-sidebar-slot';
 import { NavigationSidebarIconToggle, NavigationSidebarToggle } from './navigation-sidebar-toggle';
+import { useNavigationSidebarOverlay } from './use-navigation-sidebar-overlay';
 
 const MINIMIZED_WIDTH = 56; // 3.5rem = 56px
 const EXPANDED_WIDTH = 224; // 14rem = 224px — the default; a grouped config may set its own
@@ -480,15 +482,13 @@ export function NavigationSidebar({
     onCollapsedChange?.(false);
   }, [revealSignal, isTablet, isDesktopUp, desktopMinimized, isControlled, setStoredMinimized, onCollapsedChange]);
 
-  // Dismiss the tablet overlay with Escape so it behaves like a transient panel
-  useEffect(() => {
-    if (!isOverlayOpen) return undefined;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeOverlay();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOverlayOpen, closeOverlay]);
+  useNavigationSidebarOverlay({
+    open: isOverlayOpen,
+    drawer,
+    asideRef,
+    onClose: closeOverlay,
+    onOpenChange: config.onOverlayOpenChange,
+  });
 
   // The entry the user just clicked, held until the route commits.
   //
@@ -631,12 +631,19 @@ export function NavigationSidebar({
   // which is precisely what cannot agree across the server boundary. Afterwards
   // this is what a toggle moves.
   //
+  // Nor from the hydrating commit: it renders the server's answer (a controlled
+  // host's server snapshot, or `config.minimized`), and written then it replaces
+  // the right seeded width with the server's for the rest of that task. The rail
+  // is back before paint, but a neighbour measuring its row in that commit (the
+  // work area's chat column) keeps the wrong width for a frame.
+  //
   // On the rail, not on `<html>` where the seed sits: the rail is its only reader,
   // and an inherited custom property on the root made WebKit restyle the whole
   // document on every toggle. Its own value overrides the inherited seed.
   useIsomorphicLayoutEffect(() => {
+    if (!hydrated) return;
     asideRef.current?.style.setProperty(widthVar, sidebarWidth);
-  }, [sidebarWidth, widthVar]);
+  }, [hydrated, sidebarWidth, widthVar]);
 
   // There used to be an `isHydrated` gate here — `isMdUp !== undefined && ...`
   // — meant to hold the sidebar's contents back until the media queries
@@ -790,6 +797,8 @@ export function NavigationSidebar({
           'data-[resizing]:transition-none',
           // A closed drawer is nothing at all.
           drawer && minimized && 'md:hidden',
+          // Script-focusable (`useFocusTrap`), never a stop of its own; it holds the focus when it has no row for it.
+          drawer && FOCUS_RING,
           // Snaps where its width moves the content: the desktop rail, and the
           // tablet overlay too when it pushes (its slot above snaps with it).
           !animateWidth &&
@@ -799,6 +808,7 @@ export function NavigationSidebar({
           config.className,
         )}
         ref={asideRef}
+        tabIndex={drawer ? -1 : undefined}
         style={expandedWidthStyle}
         aria-label="Main navigation sidebar"
         {...{ [NAVIGATION_SIDEBAR_ATTRIBUTE]: '' }}

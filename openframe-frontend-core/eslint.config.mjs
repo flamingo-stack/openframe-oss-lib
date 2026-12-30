@@ -280,6 +280,33 @@ export default defineConfig([
       // on the field's role-less box (the `<label>` the Input's className lands on; the inner input has its own), which
       // jsdom does not lay out and no `screen` query reaches, so the test walks up from the input.
       'src/components/features/logs/__tests__/logs-page-view-search-shrinks.test.tsx',
+      // A wrapping text's loading lines per width: the contract is which aria-hidden bar each width shows (its classes)
+      // and how many lines it draws, on boxes no `screen` query reaches.
+      'src/components/loading/__tests__/unified-skeleton.test.tsx',
+      // A markdown table on a phone: the contract is the two role-less boxes around it (the frame that clips, the
+      // scroller that fades), which no `screen` query reaches, so the test walks up from the table.
+      'src/components/ui/__tests__/markdown-table-scroll.test.tsx',
+      // A selector's loading rows are the height of its loaded ones: the contract is which boxes each aria-hidden row
+      // holds (an icon, one line of words or two), which no `screen` query reaches.
+      'src/components/features/__tests__/push-button-selector-loading.test.tsx',
+      // A story cover's square places: the contract is one box (its size classes) loading, with a picture, without one
+      // and with a failed one, on a decorative, aria-hidden box no `screen` query reaches.
+      'src/components/shared/security-story/__tests__/security-story-cover.test.tsx',
+      // The room the list of stories takes: the contract is how many cells its grid draws, read and being read, and a
+      // card being read is aria-hidden, so `screen` cannot count them.
+      'src/components/shared/security-story/__tests__/security-stories-view-room.test.tsx',
+      // A card's check mark: its tooltip listens on the role-less wrapper around the mark, and what is under test beside
+      // it is that the mark adds no keyboard stop inside the card's link, which no `screen` query counts.
+      'src/components/shared/security-story/__tests__/security-story-checkers.test.tsx',
+      // The pager's row loading and loaded: the contract is each cell's classes (the widths it is shown at) on the same
+      // cells, and the loading row is aria-hidden and inert.
+      'src/components/__tests__/pagination-row.test.tsx',
+      // A deck's cards behind: the contract is where each stands (its transform, its order), the same loading and
+      // loaded, on role-less frames no `screen` query reaches.
+      'src/components/shared/security-story/__tests__/security-story-deck.test.tsx',
+      // A menu stops at the room its popup has: the contract is the width class on the menu's own frame, a role-less box
+      // under the menu's role, which jsdom does not lay out and no `screen` query reaches.
+      'src/components/ui/__tests__/actions-menu-width.test.tsx',
     ],
     rules: {
       'testing-library/no-node-access': 'off',
@@ -385,28 +412,17 @@ export default defineConfig([
   },
 
   {
-    // Two host-injection slots: the lib holds an unvalidated row and only the
-    // EMBEDDER can name its type. Every alternative was compiled against the real
-    // consumers, not argued:
-    //   - related-content-section `AdminCampaignCardSlot.Card`, vs the hub's
-    //     `CampaignCardAdmin`: `unknown` blocks host injection (TS2322); `never`
-    //     blocks the rail from handing it a row (TS2769); a generic on the slot's
-    //     owner infers from the host's card but still cannot render (TS2769,
-    //     "'TCampaign' could be instantiated with an arbitrary type").
-    //   - tab-navigation `TabItem.component`, vs two live openframe-oss-frontend
-    //     patterns that demand OPPOSITE defaults for a generic `TabItem<P>`:
-    //     `ComponentType<{scheduleId: string}>` in a `TabItem[]` needs `P = never`,
-    //     while `<TabComponent />` with no props needs `P = Record<string, never>`.
-    //     Each default rejects the other call site (TS2322 / TS2769+TS2786).
-    // Typing either one means changing the injection contract and breaking every
-    // embedder — a product decision, not a lint fix. The reasoning is also in each
-    // declaration's docblock.
-    //
-    // The runtime-keyed card dispatch that used to be exempted here is GONE: it
-    // moved to src/components/related-content/card-registry.tsx (2026-08-25),
-    // which carries each type's own row type and needs no exemption.
+    // A host-injection slot: only the EMBEDDER can name its type. Every alternative
+    // was compiled against the real consumers, not argued: tab-navigation
+    // `TabItem.component`, vs two live openframe-oss-frontend patterns that demand
+    // OPPOSITE defaults for a generic `TabItem<P>`:
+    //   - `ComponentType<{scheduleId: string}>` in a `TabItem[]` needs `P = never`;
+    //   - `<TabComponent />` with no props needs `P = Record<string, never>`.
+    // Each default rejects the other call site (TS2322 / TS2769+TS2786). Typing it
+    // means changing the injection contract and breaking every embedder — a product
+    // decision, not a lint fix. The reasoning is also in the declaration's docblock.
     name: 'openframe-frontend-core/host-injection-slots',
-    files: ['src/components/related-content/related-content-section.tsx', 'src/components/ui/tab-navigation.tsx'],
+    files: ['src/components/ui/tab-navigation.tsx'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
 
@@ -465,13 +481,13 @@ export default defineConfig([
 
   {
     // A link is the boxed `Link` (`src/embed-shims/next-link`), the way a
-    // picture is the boxed `Image` (`@next/next/no-img-element`): see
+    // picture is the boxed `Image` (`@next/next/no-img-element`) and a form is `Form`: see
     // ./eslint-config/boxed-primitives.js. Tests and stories are not shipped.
-    name: 'openframe-frontend-core/boxed-link',
+    name: 'openframe-frontend-core/boxed-primitives',
     files: ['src/**/*.{jsx,tsx}'],
     ignores: ['**/*.{test,spec}.{jsx,tsx}', '**/__tests__/**', '**/*.stories.{jsx,tsx}'],
     plugins: { flamingo: flamingoPlugin },
-    rules: { 'flamingo/no-raw-anchor': 'error' },
+    rules: { 'flamingo/no-raw-anchor': 'error', 'flamingo/no-raw-form': 'error' },
   },
 
   {
@@ -480,6 +496,12 @@ export default defineConfig([
     name: 'openframe-frontend-core/link-primitives',
     files: ['src/embed-shims/next-link.tsx', 'src/components/chat/nav-link-anchor-via-runtime.tsx'],
     rules: { 'flamingo/no-raw-anchor': 'off' },
+  },
+
+  {
+    name: 'openframe-frontend-core/form-primitive',
+    files: ['src/components/ui/form.tsx'],
+    rules: { 'flamingo/no-raw-form': 'off' },
   },
 
   {

@@ -9,6 +9,7 @@ export * from './chat-message';
 export * from './applied-rules';
 export * from './ui-chunks';
 export * from './apply-chunk';
+export * from './apply-chunk-to-messages';
 export * from './ui-writer';
 export * from './citations';
 // Approvals a server reads: the parts a turn left asking, and the answers a request carries.
@@ -28,12 +29,14 @@ export { isRecord, unwrapEnvelope } from './wire-narrow';
 export * from './record-link';
 // Record cards: the records an answer shows, a typed part drawn where it sits (never read from the text).
 export * from './record-cards';
-// The slash command "What to ask?" sends.
-export * from './what-can-you-do';
+// Playbooks: the command builder, what a request starts, the form card and the run's steps.
+export * from './playbook';
+export * from './playbook-run';
+export * from './slash-command-sections';
 // The `[N]` grammar: what a stream removes from a model's text.
 export * from './citation-chip';
-// One row of the docs search, as the hub writes it and the search bar reads it.
-export type { DocSearchResult } from './doc-search';
+// One row of the search, as the hub writes it and the search bar reads it.
+export type { RecordSearchResult } from './record-search';
 // A chat attachment: its constants, its shape and its `file` part, for the hub's routes and the lib's composer.
 export * from './attachment';
 // OpenFrame (Mingo, Fae) chat attachments: each product's limits, types and composer layout, and the view models.

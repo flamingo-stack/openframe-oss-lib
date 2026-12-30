@@ -261,7 +261,7 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM", "WIPED", "ENROLLMENT_FAILED"})
+    @ValueSource(strings = {"MANAGED", "UNENROLLED", "PENDING", "NOT_SUPPORTED", "OTHER_MDM", "WIPED", "ENROLLMENT_FAILED"})
     void mdmEnrollmentState_coversWindowsStates(String value) {
         // setup
         GraphQLEnumType state = schema.getTypeAs("MdmEnrollmentState");
@@ -271,6 +271,26 @@ class MdmSchemaTest {
 
         // verifications
         assertThat(definition).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"removeDeviceFromMdm", "addDeviceToMdm"})
+    void mutation_hasNoSeparateRemoveOrAddFromMdm(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getObjectType("Mutation").getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"removedAt", "removedBy", "removedByUser"})
+    void deviceMdm_hasNoRemovalFields(String field) {
+        // execution
+        GraphQLFieldDefinition definition = schema.getObjectType("DeviceMdm").getFieldDefinition(field);
+
+        // verifications
+        assertThat(definition).isNull();
     }
 
     @ParameterizedTest
@@ -287,7 +307,7 @@ class MdmSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ENROLLED", "PENDING", "LEAVING", "REMOVED", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING", "LOCKED", "WIPE_PENDING", "WIPED", "ENROLLMENT_FAILED"})
+    @ValueSource(strings = {"ENROLLED", "PENDING", "NOT_SUPPORTED", "OTHER_MDM", "LOCK_PENDING", "LOCKED", "WIPE_PENDING", "WIPED", "ENROLLMENT_FAILED"})
     void mdmStatus_coversTheMdmColumn(String value) {
         // setup
         GraphQLEnumType status = schema.getTypeAs("MdmStatus");
@@ -727,7 +747,7 @@ class MdmSchemaTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"DeviceLock:requestedBy", "DeviceWipe:requestedBy", "MdmProfile:createdBy",
-            "OrganizationLockScreenMessage:updatedBy", "WindowsDiskEncryption:updatedBy", "DeviceMdm:removedBy"})
+            "OrganizationLockScreenMessage:updatedBy", "WindowsDiskEncryption:updatedBy"})
     void actorId_comesWithTheUserItNames(String typeAndField) {
         // setup
         String[] parts = typeAndField.split(":");

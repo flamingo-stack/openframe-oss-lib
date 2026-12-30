@@ -1,5 +1,6 @@
 package com.openframe.client.listener.packageupdate;
 
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.delivery.DeliveryFailure;
 import com.openframe.data.document.delivery.DeliveryStatus;
 import com.openframe.data.document.delivery.DeliveryType;
@@ -58,6 +59,7 @@ class PackageUpdateStatusProcessorTest {
     @Mock private DeliveryDispatcher deliveryDispatcher;
     @Mock private DeliveryTracker deliveryTracker;
     @Mock private PackageAutoUpdateRetry autoUpdateRetry;
+    @Mock private AgentAudit agentAudit;
 
     @Captor private ArgumentCaptor<PackageUpdateDeliverySeed> seedCaptor;
 
@@ -773,6 +775,30 @@ class PackageUpdateStatusProcessorTest {
         processor.failUndelivered("m1", "req-1", DeliveryFailure.OFFLINE);
 
         verifyNoInteractions(deviceStateRepository, requestRepository, executionRecorder);
+    }
+
+    @Test
+    void auditForcedUpdateNotDelivered_neverReachedTheDevice_storedForTheRequestOfTheForcedOrder() {
+        // setup
+        machineResolves();
+        PackageUpdateRequest request = request(PackageUpdateSource.ADMIN, PackageUpdateMode.WAIT, 3600L);
+        when(requestRepository.findByTenantIdAndRequestId("t1", "req-1")).thenReturn(Optional.of(request));
+
+        // execution
+        processor.auditForcedUpdateNotDelivered("m1", "req-1:deadline", DeliveryFailure.OFFLINE);
+
+        // verifications
+        verify(agentAudit).recordForcedUpdateNotDelivered(request, "m1", "req-1:deadline", DeliveryFailure.OFFLINE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeliveryFailure.class, names = {"AGENT_ERROR", "TIMEOUT"})
+    void auditForcedUpdateNotDelivered_deviceHadTheOrder_nothingStored(DeliveryFailure failure) {
+        // execution
+        processor.auditForcedUpdateNotDelivered("m1", "req-1:deadline", failure);
+
+        // verifications
+        verifyNoInteractions(agentAudit);
     }
 
     @Test

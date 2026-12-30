@@ -4,6 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use tracing::warn;
 use windows::core::{ComInterface, Error, Result as ComResult, BSTR};
 use windows::Win32::Foundation::{DECIMAL, RPC_E_CHANGED_MODE, VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{
@@ -22,14 +23,16 @@ use super::history_walk::{row_kind, walk_history, HistoryKeep, Kind, Row};
 use super::model::{
     ApplicableSet, HistoryEntry, HistoryOperation, HistoryResult, HistoryWindow, ReadError,
     Reading, RebootBehavior, ScanDates, UpdateCategory, UpdateService, UpdateType, WindowsUpdate,
-    HISTORY_WINDOW,
+    HISTORY_WINDOW, TIMED_OUT,
 };
 use crate::utils::in_progress::InProgress;
 
 const APPLICABLE_CRITERIA: &str = "IsInstalled=0 and IsHidden=0";
 const OLE_EPOCH_UNIX_MILLIS: i64 = -2_209_161_600_000;
 const HISTORY_SCAN_LIMIT: i32 = 5_000;
-const TIMEOUT: Duration = Duration::from_secs(120);
+/// A slow device needs minutes. A read waits as long again for one that runs, and the CIM reads
+/// come on top: all of it stays under the report's `read_limit` and the updater's `LIMITS.states`.
+const TIMEOUT: Duration = Duration::from_secs(4 * 60);
 /// Microsoft's servers answer a search in minutes on a slow device.
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const READER_POLL: Duration = Duration::from_millis(250);
@@ -144,7 +147,7 @@ pub(super) fn search_ended(code: OperationResultCode) -> bool {
 /// running (the hourly report, or an install's gate) is waited for, up to `limit`.
 fn on_reader_thread<T: Send + 'static>(
     guard: &'static InProgress,
-    name: &str,
+    name: &'static str,
     limit: Duration,
     work: impl FnOnce() -> T + Send + 'static,
     failed: impl Fn(ReadError) -> T,
@@ -154,7 +157,7 @@ fn on_reader_thread<T: Send + 'static>(
         if waited_from.elapsed() >= limit {
             return failed(ReadError {
                 step: "WUA",
-                hresult: None,
+                hresult: Some(TIMED_OUT),
                 message: "the previous read has not finished".to_string(),
             });
         }
@@ -163,9 +166,16 @@ fn on_reader_thread<T: Send + 'static>(
     let reading = guard.begin();
     let (sender, receiver) = mpsc::sync_channel(1);
     let spawned = thread::Builder::new().name(name.into()).spawn(move || {
+        let started = Instant::now();
         let read = work();
         drop(reading);
-        let _ = sender.send(read);
+        if sender.send(read).is_err() {
+            warn!(
+                name,
+                took = ?started.elapsed(),
+                "Windows Update answered past its limit"
+            );
+        }
     });
     if let Err(error) = spawned {
         return failed(ReadError::io("WUA thread", error));
@@ -174,7 +184,7 @@ fn on_reader_thread<T: Send + 'static>(
         Ok(read) => return read,
         Err(RecvTimeoutError::Timeout) => ReadError {
             step: "WUA",
-            hresult: None,
+            hresult: Some(TIMED_OUT),
             message: format!("no answer within {limit:?}"),
         },
         // A reader that broke off is a fault of the agent, not a busy Windows Update.

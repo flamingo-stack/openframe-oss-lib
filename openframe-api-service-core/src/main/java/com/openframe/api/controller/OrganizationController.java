@@ -9,6 +9,8 @@ import com.openframe.api.service.organization.OrganizationCommandService;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.service.OrganizationService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
  * REST API Controller for Organization mutations (Create, Update, Delete).
  * Read operations are in external-api for public access.
  */
+@RequiresPermission(Permissions.CUSTOMERS_MANAGE)
 @RestController
 @RequestMapping("/organizations")
 @RequiredArgsConstructor
@@ -73,6 +76,7 @@ public class OrganizationController {
      */
     @GetMapping("/{id}/can-archive")
     @ResponseStatus(HttpStatus.OK)
+    @RequiresPermission(Permissions.CUSTOMERS_VIEW)
     public boolean canArchiveOrganization(@PathVariable String id) {
         requireOrganization(id);
         return organizationService.canArchiveOrganization(id);

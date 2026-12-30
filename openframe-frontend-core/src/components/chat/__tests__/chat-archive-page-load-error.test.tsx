@@ -12,7 +12,7 @@ import { ChatListLoadError } from '../index';
 describe('ChatArchivePage loadError', () => {
   it('shows the load error with Try again instead of the empty state', () => {
     const onRetry = vi.fn();
-    render(<ChatArchivePage embedded dialogs={[]} onSelectDialog={vi.fn()} loadError onRetry={onRetry} />);
+    render(<ChatArchivePage dialogs={[]} onSelectDialog={vi.fn()} loadError onRetry={onRetry} />);
     expect(screen.getByText('Couldn’t load your chats')).toBeInTheDocument();
     expect(screen.queryByText('No Archived Chats')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -22,7 +22,6 @@ describe('ChatArchivePage loadError', () => {
   it('keeps the archived chats it has on screen', () => {
     render(
       <ChatArchivePage
-        embedded
         dialogs={[{ id: 'a', title: 'Old osquery chat', timestamp: new Date() }]}
         onSelectDialog={vi.fn()}
         loadError
@@ -33,13 +32,13 @@ describe('ChatArchivePage loadError', () => {
   });
 
   it('shows the skeleton while a retry loads', () => {
-    render(<ChatArchivePage embedded dialogs={[]} onSelectDialog={vi.fn()} loadError isLoading />);
+    render(<ChatArchivePage dialogs={[]} onSelectDialog={vi.fn()} loadError isLoading />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading conversations');
     expect(screen.queryByText('Couldn’t load your chats')).not.toBeInTheDocument();
   });
 
   it('still shows the empty state without an error', () => {
-    render(<ChatArchivePage embedded dialogs={[]} onSelectDialog={vi.fn()} />);
+    render(<ChatArchivePage dialogs={[]} onSelectDialog={vi.fn()} />);
     expect(screen.getByText('No Archived Chats')).toBeInTheDocument();
   });
 });

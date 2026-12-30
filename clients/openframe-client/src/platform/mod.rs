@@ -1,11 +1,13 @@
 pub mod app_bundle;
 pub mod app_close;
+pub(crate) mod binary_swap;
 pub mod binary_version;
 pub mod binary_writer;
 pub mod console;
 pub mod detached_process;
 pub mod directories;
 pub mod dmg_extractor;
+pub mod dotnet_framework;
 pub mod file_acl;
 pub mod file_lock;
 pub mod installation_detector;
@@ -22,7 +24,9 @@ pub mod process_command;
 pub mod process_kill;
 pub mod process_snapshot;
 pub mod process_tree;
+pub mod secured_lock;
 pub mod system_service;
+pub(crate) mod tactical_settings;
 pub mod tool_updater;
 pub mod uninstall;
 pub mod update_scripts;
@@ -45,6 +49,10 @@ pub mod preferences_writer;
 pub mod privilege;
 #[cfg(target_os = "windows")]
 pub(crate) mod process_image;
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) mod reinstall;
+#[cfg(target_os = "windows")]
+pub(crate) mod webview2;
 #[cfg(target_os = "windows")]
 pub mod windows_cleanup;
 #[cfg(target_os = "windows")]

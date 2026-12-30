@@ -4,14 +4,14 @@ import com.openframe.api.dto.timetracking.CreateTimeEntryInput;
 import com.openframe.api.dto.timetracking.UpdateTimeEntryInput;
 import com.openframe.api.security.TimeEntryAccess;
 import com.openframe.api.service.TimeEntryService;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.timetracking.TimeEntry;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.AccessSecurityConfiguration;
+import com.openframe.security.access.Permissions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,8 +38,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The time entry mutations through Spring method security: the author, a person logging their own time and an
- * Admin pass; anyone else is refused before the service runs.
+ * The time entry mutations through Spring method security: with Time entries Manage a person changes only their
+ * own entries, the Owner and Admins change anyone's; View alone logs nothing; anyone else is refused before the
+ * service runs.
  */
 @SpringBootTest(
         classes = TimeEntryDataFetcherSecurityTest.TimeEntryApp.class,
@@ -52,8 +53,10 @@ class TimeEntryDataFetcherSecurityTest {
     private static final String OTHERS_ENTRY = "entry-other";
     private static final RelayIdCodec CODEC = new RelayIdCodec();
 
+    /** A person who manages their own time entries (a Technician in enforce). */
+    private static final String[] PERSON = {"STAFF", Permissions.TIME_ENTRIES_MANAGE};
+
     @MockitoBean private TimeEntryService timeEntryService;
-    @MockitoBean(answers = Answers.CALLS_REAL_METHODS) private AuditedMethodRunner auditedMethodRunner;
 
     @Autowired private TimeEntryDataFetcher fetcher;
 
@@ -70,7 +73,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void createTimeEntry_forThemselves_allowed() {
-        signIn();
+        signIn(PERSON);
 
         Throwable thrown = catchThrowable(() -> fetcher.createTimeEntry(createFor(CALLER)));
 
@@ -80,7 +83,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void createTimeEntry_forSomeoneElse_refused() {
-        signIn();
+        signIn(PERSON);
 
         Throwable thrown = catchThrowable(() -> fetcher.createTimeEntry(createFor(OTHER)));
 
@@ -108,7 +111,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void updateTimeEntry_ownEntryKeptOwn_allowed() {
-        signIn();
+        signIn(PERSON);
 
         Throwable keepsUser = catchThrowable(() -> fetcher.updateTimeEntry(update(OWN_ENTRY, null)));
         Throwable namesSelf = catchThrowable(() -> fetcher.updateTimeEntry(update(OWN_ENTRY, CALLER)));
@@ -119,7 +122,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void updateTimeEntry_ownEntryMovedToSomeoneElse_refused() {
-        signIn();
+        signIn(PERSON);
 
         Throwable thrown = catchThrowable(() -> fetcher.updateTimeEntry(update(OWN_ENTRY, OTHER)));
 
@@ -129,7 +132,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void updateTimeEntry_someoneElsesEntry_refused() {
-        signIn();
+        signIn(PERSON);
 
         Throwable thrown = catchThrowable(() -> fetcher.updateTimeEntry(update(OTHERS_ENTRY, null)));
 
@@ -148,7 +151,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void unlinkAndDelete_ownEntry_allowed() {
-        signIn();
+        signIn(PERSON);
 
         Throwable unlink = catchThrowable(() -> fetcher.unlinkTicketFromTimeEntry(entryId(OWN_ENTRY)));
         Throwable delete = catchThrowable(() -> fetcher.deleteTimeEntry(entryId(OWN_ENTRY)));
@@ -159,7 +162,7 @@ class TimeEntryDataFetcherSecurityTest {
 
     @Test
     void unlinkAndDelete_someoneElsesEntry_refused() {
-        signIn();
+        signIn(PERSON);
 
         Throwable unlink = catchThrowable(() -> fetcher.unlinkTicketFromTimeEntry(entryId(OTHERS_ENTRY)));
         Throwable delete = catchThrowable(() -> fetcher.deleteTimeEntry(entryId(OTHERS_ENTRY)));
@@ -179,6 +182,30 @@ class TimeEntryDataFetcherSecurityTest {
 
         assertThat(unlink).isNull();
         assertThat(delete).isNull();
+    }
+
+    @Test
+    void ownEntry_personWithoutTimeEntries_refused() {
+        signIn("STAFF", Permissions.TICKETS_MANAGE);
+
+        Throwable create = catchThrowable(() -> fetcher.createTimeEntry(createFor(CALLER)));
+        Throwable delete = catchThrowable(() -> fetcher.deleteTimeEntry(entryId(OWN_ENTRY)));
+
+        assertThat(create).isInstanceOf(AccessDeniedException.class);
+        assertThat(delete).isInstanceOf(AccessDeniedException.class);
+        verify(timeEntryService, never()).createTimeEntry(anyString(), any());
+    }
+
+    @Test
+    void ownEntry_timeEntriesViewOnly_refused() {
+        signIn("STAFF", Permissions.TIME_ENTRIES_VIEW);
+
+        Throwable create = catchThrowable(() -> fetcher.createTimeEntry(createFor(CALLER)));
+        Throwable delete = catchThrowable(() -> fetcher.deleteTimeEntry(entryId(OWN_ENTRY)));
+
+        assertThat(create).isInstanceOf(AccessDeniedException.class);
+        assertThat(delete).isInstanceOf(AccessDeniedException.class);
+        verify(timeEntryService, never()).createTimeEntry(anyString(), any());
     }
 
     @Test
@@ -238,10 +265,10 @@ class TimeEntryDataFetcherSecurityTest {
         return entry;
     }
 
-    /** The fetcher and the access bean, with method security on. */
+    /** The fetcher and the access bean, with method security and the access role hierarchy on. */
     @SpringBootConfiguration
     @EnableMethodSecurity
-    @Import({TimeEntryDataFetcher.class, TimeEntryAccess.class})
+    @Import({TimeEntryDataFetcher.class, TimeEntryAccess.class, AccessSecurityConfiguration.class})
     static class TimeEntryApp {
 
         @Bean

@@ -74,6 +74,37 @@ describe('useTagFilterModal agent version', () => {
   });
 });
 
+describe('useTagFilterModal MDM status', () => {
+  const withMdmFacet = getDeviceFilterColumns({
+    statuses: [{ value: 'MANAGED', count: 3 }],
+    deviceTypes: [],
+    osTypes: [],
+    organizationIds: [],
+    tagKeys: [],
+    filteredCount: 3,
+    mdmStatuses: [{ value: 'LOCKED', count: 1 }],
+  });
+
+  it('sends the ticked MDM options as mdmStatuses, apart from the statuses', () => {
+    const params = apply(withMdmFacet, { status: ['MANAGED'], mdmStatuses: ['LOCKED', 'WIPED'] });
+
+    expect(params.statuses).toEqual(['MANAGED']);
+    expect(params.mdmStatuses).toEqual(['LOCKED', 'WIPED']);
+  });
+
+  it('clears mdmStatuses when none of its options is ticked', () => {
+    expect(apply(withMdmFacet, {}).mdmStatuses).toEqual([]);
+  });
+
+  it('leaves mdmStatuses out for a host without the MDM status facet', () => {
+    expect(apply(getDeviceFilterColumns(null), {})).not.toHaveProperty('mdmStatuses');
+  });
+
+  it('has the MDM group in the filter window of a narrow content area', () => {
+    expect(groupIds(withMdmFacet, 600)).toEqual(['status', 'mdmStatuses', 'os', 'organization']);
+  });
+});
+
 /** The filter window's groups, for a host laid out in a content area this wide. */
 function groupIds(columns: ReturnType<typeof getDeviceFilterColumns>, contentWidth: number) {
   const { result } = renderHook(

@@ -59,7 +59,6 @@ export const Vertical: Story = {
     <div className="w-64 rounded-md border border-ods-border bg-ods-card p-[var(--spacing-system-mf)]">
       <MarqueeWall
         fade="bottom"
-        fadeColor="var(--color-bg-card)"
         copyGap="var(--spacing-system-mf)"
         className="max-h-[240px]"
         contentClassName="flex flex-col gap-[var(--spacing-system-mf)]"

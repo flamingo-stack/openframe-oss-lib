@@ -44,7 +44,7 @@ interface LoadedCustomerInterviewCardProps {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL fallback when `interview.featured_image` is missing. */
+  /** Generated cover URL fallback when `interview.featured_image` is missing. */
   placeholderUrl?: string | null;
   size?: 'default' | 'sm' | 'portrait';
   /** Portrait density: render the content-type chip. Mixed rails only; single-type rails pass false. Default true. */
@@ -139,7 +139,7 @@ export function CustomerInterviewCard(props: CustomerInterviewCardProps) {
 
 function LoadedCustomerInterviewCard({
   interview,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -148,8 +148,8 @@ function LoadedCustomerInterviewCard({
   showTypeBadge = true,
   className,
 }: LoadedCustomerInterviewCardProps) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

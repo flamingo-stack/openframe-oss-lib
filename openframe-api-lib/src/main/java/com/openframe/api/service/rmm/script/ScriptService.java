@@ -12,6 +12,7 @@ import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.ScriptMapper;
 import com.openframe.api.service.rmm.schedule.ScheduleDeliveryRefresher;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
@@ -41,6 +42,12 @@ import java.util.Optional;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_CREATE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_DELETE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.CREATION_SOURCE;
+import static com.openframe.data.document.audit.AuditDetailKey.DEFAULT_TIMEOUT_SECONDS;
+import static com.openframe.data.document.audit.AuditDetailKey.NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
+import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
+import static com.openframe.data.document.audit.AuditDetailKey.SUPPORTED_PLATFORMS;
 
 @Slf4j
 @Service
@@ -59,10 +66,14 @@ public class ScriptService {
     private final ScheduleDeliveryRefresher deliveryRefresher;
 
     @Audited(action = SCRIPT_CREATE, targetId = "#result.id", targetName = "#input.name",
-            details = {"creationSource=#creationSource", "shell=#result == null ? #input.shell : null",
-                    "privilegeLevel=#result == null ? #input.privilegeLevel : null",
-                    "supportedPlatforms=#result == null ? #input.supportedPlatforms : null",
-                    "defaultTimeoutSeconds=#result == null ? #input.defaultTimeoutSeconds : null"})
+            details = {
+                    @AuditDetail(key = CREATION_SOURCE, value = "#creationSource"),
+                    @AuditDetail(key = SHELL, value = "#input.shell", onlyWhenNoResult = true),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel", onlyWhenNoResult = true),
+                    @AuditDetail(key = SUPPORTED_PLATFORMS,
+                            value = "#input.supportedPlatforms", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEFAULT_TIMEOUT_SECONDS,
+                            value = "#input.defaultTimeoutSeconds", onlyWhenNoResult = true)})
     public ScriptResponse create(CreateScriptInput input, String createdBy, ScriptCreationSource creationSource) {
         String tenantId = tenantIdProvider.getTenantId();
 
@@ -196,10 +207,14 @@ public class ScriptService {
     }
 
     @Audited(action = SCRIPT_UPDATE, targetId = "#input.id",
-            details = {"name=#result == null ? #input.name : null", "shell=#result == null ? #input.shell : null",
-                    "privilegeLevel=#result == null ? #input.privilegeLevel : null",
-                    "supportedPlatforms=#result == null ? #input.supportedPlatforms : null",
-                    "defaultTimeoutSeconds=#result == null ? #input.defaultTimeoutSeconds : null"})
+            details = {
+                    @AuditDetail(key = NAME, value = "#input.name", onlyWhenNoResult = true),
+                    @AuditDetail(key = SHELL, value = "#input.shell", onlyWhenNoResult = true),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel", onlyWhenNoResult = true),
+                    @AuditDetail(key = SUPPORTED_PLATFORMS,
+                            value = "#input.supportedPlatforms", onlyWhenNoResult = true),
+                    @AuditDetail(key = DEFAULT_TIMEOUT_SECONDS,
+                            value = "#input.defaultTimeoutSeconds", onlyWhenNoResult = true)})
     public ScriptResponse update(UpdateScriptInput input) {
         String id = input.getId();
         String tenantId = tenantIdProvider.getTenantId();

@@ -9,6 +9,8 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateManageabilityState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -45,6 +47,45 @@ class OsUpdatePolicyDeviceCheckerTest {
 
         // verifications
         assertThat(assignableMachineIds).containsExactly("machine-9", "machine-1");
+    }
+
+    @Test
+    void selectAssignableOrMovableMachineIdsAmong_deviceOfAPolicySelected_notManageableOneNot() {
+        // setup
+        List<Machine> machines =
+                List.of(machine("machine-1", DeviceStatus.ONLINE), machine("machine-2", DeviceStatus.ONLINE));
+        List<DeviceOsState> deviceOsStates = List.of(
+                deviceOsStateOfAPolicy("machine-1"),
+                deviceOsState("machine-2", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
+
+        // execution
+        List<String> assignableMachineIds = osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIdsAmong(
+                List.of("machine-1", "machine-2"), machines, deviceOsStates);
+
+        // verifications
+        assertThat(assignableMachineIds).containsExactly("machine-1");
+    }
+
+    @Test
+    void selectAssignableOrMovableMachineIds_policyGiven_devicesOfNoPolicyAndOfOthersWithoutItsOwn() {
+        // setup
+        DeviceOsState ownDeviceOsState = deviceOsStateOfAPolicy("machine-1");
+        ownDeviceOsState.setOsUpdatePolicyId("policy-own");
+        DeviceOsState otherDeviceOsState = deviceOsStateOfAPolicy("machine-2");
+        otherDeviceOsState.setOsUpdatePolicyId("policy-other");
+        List<DeviceOsState> deviceOsStates = List.of(ownDeviceOsState, otherDeviceOsState,
+                deviceOsState("machine-3", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE),
+                deviceOsState("machine-4", OsPlatform.WINDOWS, OsUpdateManageabilityState.NOT_MANAGEABLE));
+
+        // execution
+        List<String> ofTheStoredPolicy =
+                osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(deviceOsStates, "policy-own");
+        List<String> ofANewPolicy =
+                osUpdatePolicyDeviceChecker.selectAssignableOrMovableMachineIds(deviceOsStates, null);
+
+        // verifications
+        assertThat(ofTheStoredPolicy).containsExactly("machine-2", "machine-3");
+        assertThat(ofANewPolicy).containsExactly("machine-1", "machine-2", "machine-3");
     }
 
     @ParameterizedTest
@@ -94,6 +135,23 @@ class OsUpdatePolicyDeviceCheckerTest {
         assertThat(assignableMachineIds).containsExactly("machine-1", "machine-7");
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = false)
+    void selectAssignableMachineIds_agentCannotInstallOsUpdates_notAssignable(Boolean osUpdateInstall) {
+        // setup
+        DeviceOsState deviceOsState =
+                deviceOsState("machine-1", OsPlatform.WINDOWS, OsUpdateManageabilityState.MANAGEABLE);
+        deviceOsState.setOsUpdateInstall(osUpdateInstall);
+
+        // execution
+        List<String> assignableMachineIds =
+                osUpdatePolicyDeviceChecker.selectAssignableMachineIds(List.of(deviceOsState));
+
+        // verifications
+        assertThat(assignableMachineIds).isEmpty();
+    }
+
     @Test
     void selectAssignableMachineIds_noStateReported_noDevice() {
         // execution
@@ -115,7 +173,7 @@ class OsUpdatePolicyDeviceCheckerTest {
         OsUpdateManageability osUpdateManageability =
                 OsUpdateManageability.builder().state(osUpdateManageabilityState).build();
         return DeviceOsState.builder()
-                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability)
+                .machineId(machineId).platform(osPlatform).manageability(osUpdateManageability).osUpdateInstall(true)
                 .build();
     }
 

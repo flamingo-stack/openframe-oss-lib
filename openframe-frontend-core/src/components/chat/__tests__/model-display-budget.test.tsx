@@ -13,12 +13,12 @@ describe('ModelDisplay context budget', () => {
     const { container } = render(
       <ModelDisplay provider="anthropic" modelName="Claude" usedTokens={12_300} contextWindow={150_000} />,
     );
-    expect(container).toHaveTextContent('12.3K/150K context budget');
+    expect(container).toHaveTextContent('12,300 / 150,000 context budget');
   });
 
   it('shows the budget before the first usage arrives', () => {
     const { container } = render(<ModelDisplay provider="anthropic" modelName="Claude" contextWindow={150_000} />);
-    expect(container).toHaveTextContent('—/150K context budget');
+    expect(container).toHaveTextContent('— / 150,000 context budget');
   });
 
   it('has no tail while the budget is unknown', () => {
@@ -45,7 +45,7 @@ describe('ModelDisplay counter on a narrow row', () => {
     );
     expect(screen.getByTestId('model-row')).toHaveClass('@container', 'min-w-0');
     const counter = screen.getByText(
-      (_, element) => element?.tagName === 'SPAN' && element.textContent === '12.3K/150K context budget',
+      (_, element) => element?.tagName === 'SPAN' && element.textContent === '12,300 / 150,000 context budget',
     );
     expect(counter).toHaveClass('whitespace-nowrap', 'shrink-0');
   });

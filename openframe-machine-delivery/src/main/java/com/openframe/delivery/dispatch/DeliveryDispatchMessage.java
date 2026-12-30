@@ -1,15 +1,18 @@
 package com.openframe.delivery.dispatch;
 
 import tools.jackson.databind.JsonNode;
+import com.openframe.data.document.delivery.DeliveryOfflineBehavior;
 import com.openframe.delivery.spec.DeliveryAudience;
 import com.openframe.kafka.model.KafkaMessage;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
 @Data
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class DeliveryDispatchMessage implements KafkaMessage {
@@ -22,8 +25,10 @@ public class DeliveryDispatchMessage implements KafkaMessage {
     // when the command is due to reach the machine; absent = at once. A client-service older than this field ignores
     // it and publishes at once, so it is deployed before any service schedules over Kafka
     private Instant dueAt;
-
-    public DeliveryDispatchMessage(DeliveryAudience audience, String machineId, JsonNode payload) {
-        this(audience, machineId, payload, null);
-    }
+    // the request's own rule for a machine that is not online; absent = the type's. A client-service older than
+    // these fields ignores them and keeps the type's rule
+    private DeliveryOfflineBehavior offlineBehavior;
+    private Long reconnectWindowSeconds;
+    private String parentEventId;
+    private String rootEventId;
 }

@@ -15,6 +15,7 @@ import com.openframe.api.dto.shared.SortDirection;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.ScriptScheduleMapper;
 import com.openframe.api.service.rmm.script.ScriptService;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
@@ -49,6 +50,15 @@ import java.util.stream.Collectors;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DELETE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.OFFLINE_BEHAVIOR;
+import static com.openframe.data.document.audit.AuditDetailKey.RECONNECT_WINDOW_SECONDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REPEAT;
+import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.START_AT;
+import static com.openframe.data.document.audit.AuditDetailKey.SUPPORTED_PLATFORMS;
+import static com.openframe.data.document.audit.AuditDetailKey.TIME_REFERENCE;
+import static com.openframe.data.document.audit.AuditDetailKey.TRIGGER;
 
 @Slf4j
 @Service
@@ -74,13 +84,17 @@ public class ScheduleScriptService {
      * @throws ConflictException if a schedule with the same name already exists.
      */
     @Audited(action = SCRIPT_SCHEDULE_CREATE, targetId = "#result.id", targetName = "#input.name",
-            details = {"startAt=#result == null ? #input.startAt : null",
-                    "repeat=#result == null ? #input.repeat : null", "trigger=#result == null ? #input.trigger : null",
-                    "scriptIds=#result == null ? #input.scriptIds : null",
-                    "supportedPlatforms=#result == null ? #input.supportedPlatforms : null",
-                    "offlineBehavior=#result == null ? #input.offlineBehavior : null",
-                    "reconnectWindowSeconds=#result == null ? #input.reconnectWindowSeconds : null",
-                    "timeReference=#result == null ? #input.timeReference : null"})
+            details = {
+                    @AuditDetail(key = START_AT, value = "#input.startAt", onlyWhenNoResult = true),
+                    @AuditDetail(key = REPEAT, value = "#input.repeat", onlyWhenNoResult = true),
+                    @AuditDetail(key = TRIGGER, value = "#input.trigger", onlyWhenNoResult = true),
+                    @AuditDetail(key = SCRIPT_IDS, value = "#input.scriptIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = SUPPORTED_PLATFORMS,
+                            value = "#input.supportedPlatforms", onlyWhenNoResult = true),
+                    @AuditDetail(key = OFFLINE_BEHAVIOR, value = "#input.offlineBehavior", onlyWhenNoResult = true),
+                    @AuditDetail(key = RECONNECT_WINDOW_SECONDS,
+                            value = "#input.reconnectWindowSeconds", onlyWhenNoResult = true),
+                    @AuditDetail(key = TIME_REFERENCE, value = "#input.timeReference", onlyWhenNoResult = true)})
     public ScriptScheduleResponse create(CreateScriptScheduleInput input, String createdBy) {
         String tenantId = tenantIdProvider.getTenantId();
 
@@ -212,13 +226,18 @@ public class ScheduleScriptService {
     }
 
     @Audited(action = SCRIPT_SCHEDULE_UPDATE, targetId = "#input.id",
-            details = {"name=#result == null ? #input.name : null", "startAt=#result == null ? #input.startAt : null",
-                    "repeat=#result == null ? #input.repeat : null", "trigger=#result == null ? #input.trigger : null",
-                    "scriptIds=#result == null ? #input.scriptIds : null",
-                    "supportedPlatforms=#result == null ? #input.supportedPlatforms : null",
-                    "offlineBehavior=#result == null ? #input.offlineBehavior : null",
-                    "reconnectWindowSeconds=#result == null ? #input.reconnectWindowSeconds : null",
-                    "timeReference=#result == null ? #input.timeReference : null"})
+            details = {
+                    @AuditDetail(key = NAME, value = "#input.name", onlyWhenNoResult = true),
+                    @AuditDetail(key = START_AT, value = "#input.startAt", onlyWhenNoResult = true),
+                    @AuditDetail(key = REPEAT, value = "#input.repeat", onlyWhenNoResult = true),
+                    @AuditDetail(key = TRIGGER, value = "#input.trigger", onlyWhenNoResult = true),
+                    @AuditDetail(key = SCRIPT_IDS, value = "#input.scriptIds", onlyWhenNoResult = true),
+                    @AuditDetail(key = SUPPORTED_PLATFORMS,
+                            value = "#input.supportedPlatforms", onlyWhenNoResult = true),
+                    @AuditDetail(key = OFFLINE_BEHAVIOR, value = "#input.offlineBehavior", onlyWhenNoResult = true),
+                    @AuditDetail(key = RECONNECT_WINDOW_SECONDS,
+                            value = "#input.reconnectWindowSeconds", onlyWhenNoResult = true),
+                    @AuditDetail(key = TIME_REFERENCE, value = "#input.timeReference", onlyWhenNoResult = true)})
     public ScriptScheduleResponse update(UpdateScriptScheduleInput input) {
         String id = input.getId();
         String tenantId = tenantIdProvider.getTenantId();

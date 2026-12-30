@@ -3,7 +3,7 @@
 /**
  * THE single navigation-EXECUTION primitive for the whole lib.
  *
- * Link BUILDING is unified by `composeContentUrl`; the new-tab DECISION is
+ * A record's ADDRESS is the server's; where a link goes and in which tab is ONE decision,
  * `navLinkTarget` (nav-anchor-props). This is the third leg: ONE place
  * that EXECUTES a navigation — new tab or same tab, in the app through the host's
  * `runtime.navigation.navigate`, or by the browser when the host does not take it.
@@ -15,8 +15,10 @@
  *   1. empty href → no-op (click form preventDefaults + reports handled)
  *   2. (click form) modifier / non-primary button → NOT handled — let the
  *      browser do its native thing (`<a>` opens a new tab, etc.)
- *   3. `navLinkTarget(...).isNewTab` true → `executeNewTabNavigation` (the host's `openExternal`, else
- *      `window.open` with the one referrer rule, `newTabFeatures`)
+ *   3. `navLinkTarget(...).isNewTab` true → (click form) a click on an anchor that already opens this very address in a
+ *      new tab is the BROWSER's (`anchorOpensIt`): a browser that blocks tabs opened from code (`window.open`) still
+ *      follows a link. Else `executeNewTabNavigation` (the host's `openExternal`, else `window.open` with the one
+ *      referrer rule, `newTabFeatures`)
  *   4. else (same-tab) → `runtime.navigation.navigate({href,path,targetPlatform})`,
  *      the host's in-app navigation (every host wires it); a target the host does
  *      not take (another origin) is a browser navigation, `window.location.assign`.
@@ -28,7 +30,14 @@
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../../utils/same-page-hash-nav';
 import { resolveExternalNavigation, stripSameOriginToPath } from './chat-nav-resolution';
-import { isSameOriginAbsoluteHref, type NavOpenIn, navLinkTarget } from './nav-anchor-props';
+import {
+  docPathFor,
+  isSameOriginAbsoluteHref,
+  linkAddress,
+  type NavOpenIn,
+  navLinkTarget,
+  newTabAddress,
+} from './nav-anchor-props';
 import { newTabFeatures } from './new-tab-rel';
 
 /** Absolute `http(s)` URL pointing at an origin that is not ours. */
@@ -40,6 +49,8 @@ function isForeignOriginHref(href: string): boolean {
  *  without casting `React.MouseEvent`. */
 export interface NavClickEvent {
   preventDefault(): void;
+  /** What was clicked: an anchor (or something inside one) that opens the address itself is left to the browser. */
+  target?: EventTarget | null;
   button?: number;
   metaKey?: boolean;
   ctrlKey?: boolean;
@@ -69,6 +80,9 @@ export interface ExecuteNavigationImperativeArgs {
   hostRoute?: boolean;
   /** The caller's explicit tab (see `navLinkTarget`). */
   openIn?: NavOpenIn;
+  /** The click itself asked for a new tab (a modifier or middle click): what the link opens anyway, in a tab of its own.
+   *  Not `openIn`, which is the link's own rule and keeps the address as written. */
+  clickedForNewTab?: boolean;
 }
 
 /**
@@ -89,22 +103,42 @@ export function executeNewTabNavigation({
   else window.open(href, '_blank', newTabFeatures(href, targetPlatform));
 }
 
+/**
+ * Whether the click is on an anchor that opens exactly this address in a new tab by itself. Never when the host opens
+ * its own tabs (`openExternal`), nor when the address resolves to another one than the anchor holds (a hub-relative href
+ * in embed mode, made absolute only here).
+ */
+function anchorOpensIt(
+  event: NavClickEvent,
+  runtime: ChatRuntime | null | undefined,
+  href: string,
+  targetPlatform: string | null | undefined,
+): boolean {
+  if (runtime?.navigation.openExternal || !(event.target instanceof Element)) return false;
+  const anchor = event.target.closest('a');
+  if (anchor?.target !== '_blank') return false;
+  const address = runtime ? resolveExternalNavigation({ href, targetPlatform, runtime }).href : href;
+  return anchor.href === new URL(address, document.baseURI).href;
+}
+
 /** Core: make the new-tab decision (when a runtime is present) and execute. */
 function runNavigation(
   runtime: ChatRuntime | null | undefined,
-  href: string,
+  address: string,
   path: string | null | undefined,
   targetPlatform: string | null | undefined,
   hostRoute?: boolean,
   openIn?: NavOpenIn,
+  clickedForNewTab = false,
 ): void {
   // THE navigation decision (no runtime → same tab).
-  const { isNewTab } = navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn });
-  if (isNewTab) {
-    executeNewTabNavigation({ runtime, href, targetPlatform });
+  const decided = navLinkTarget(runtime, address, targetPlatform, { hostRoute, openIn });
+  if (decided.isNewTab || clickedForNewTab) {
+    executeNewTabNavigation({ runtime, href: newTabAddress(decided, address), targetPlatform });
     return;
   }
-  // A FOREIGN href that the host's `decideNewTab` routed same-tab must reach the
+  const href = linkAddress(decided, address);
+  // A FOREIGN href the caller keeps in this tab (`openIn`, or its named platform) must reach the
   // router whole: stripping its origin pushes `/webinars/x` onto OUR origin and
   // 404s. Same-origin absolutes still get stripped, so an in-app soft nav stays
   // one. (`stripSameOriginToPath` itself strips unconditionally on purpose — the
@@ -123,13 +157,14 @@ function runNavigation(
   if (target.includes('#') && navigateSamePageHash(target, { headerOffset: STICKY_HEADER_OFFSET_PX })) {
     return;
   }
-  if (!runtime?.navigation.navigate?.({ href, path, targetPlatform })) window.location.assign(target);
+  const docPath = docPathFor(decided, address, path);
+  if (!runtime?.navigation.navigate?.({ href, path: docPath, targetPlatform })) window.location.assign(target);
 }
 
 /**
- * Click-handler form. Returns `true` when it took action (called
- * `preventDefault`); `false` for modifier / non-primary clicks the browser
- * should handle natively. Spread the result into your anchor's `onClick`.
+ * Click-handler form. Returns `true` when the click is taken care of: it navigated (and called `preventDefault`), or the
+ * anchor opens its own new tab (`anchorOpensIt`); `false` for modifier / non-primary clicks the browser should handle
+ * natively. Spread the result into your anchor's `onClick`.
  */
 export function executeNavigation({
   event,
@@ -150,6 +185,10 @@ export function executeNavigation({
   // NavClickEvent from a chip tile may omit `button` and MUST be a primary click (navigate).
   if (event.button !== undefined && event.button !== 0) return false;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+  const decided = navLinkTarget(runtime, href, targetPlatform, { hostRoute, openIn });
+  if (decided.isNewTab && anchorOpensIt(event, runtime, newTabAddress(decided, href), targetPlatform)) {
+    return true;
+  }
   event.preventDefault();
   runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn);
   return true;
@@ -166,6 +205,7 @@ export function executeNavigationImperative({
   targetPlatform,
   hostRoute,
   openIn,
+  clickedForNewTab,
 }: ExecuteNavigationImperativeArgs): void {
-  runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn);
+  runNavigation(runtime, href, path, targetPlatform, hostRoute, openIn, clickedForNewTab);
 }

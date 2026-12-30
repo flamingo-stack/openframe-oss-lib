@@ -459,4 +459,18 @@ class DeviceFilterServiceTest {
         verify(pinotDeviceRepository).getDirectorySourceFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         verify(pinotDeviceRepository).getUserLinkFilterOptions(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test
+    void organizationFacet_notRequestedByAPersonLimitedToSomeCustomers_staysWithoutOptions() {
+        assertThat(DeviceFilterService.onlyCallersCustomers(null, java.util.Optional.of(java.util.Set.of("org-a")))).isNull();
+    }
+
+    @Test
+    void organizationFacet_keepsOnlyTheCallersCustomers_everyCustomerKeepsAll() {
+        Map<String, Integer> options = new java.util.LinkedHashMap<>(Map.of("org-a", 2, "org-b", 3));
+
+        assertThat(DeviceFilterService.onlyCallersCustomers(options, java.util.Optional.of(java.util.Set.of("org-a"))))
+                .containsExactly(Map.entry("org-a", 2));
+        assertThat(DeviceFilterService.onlyCallersCustomers(options, java.util.Optional.empty())).isEqualTo(options);
+    }
 }

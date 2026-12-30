@@ -1,4 +1,5 @@
 type Query {
     adminOnly: String
     required: String!
+    devicesManage: String
 }

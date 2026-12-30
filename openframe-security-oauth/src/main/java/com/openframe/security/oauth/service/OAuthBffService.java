@@ -1,5 +1,6 @@
 package com.openframe.security.oauth.service;
 
+import com.openframe.core.exception.BadRequestException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.nimbusds.jwt.JWTParser;
@@ -277,7 +278,7 @@ public class OAuthBffService {
      * Creates the tenant for a verified Apple identity (no account yet). The authorization code
      * is NOT spent here — the caller runs the regular exchange against the returned tenant right
      * after, which redeems it. 4xx bodies (domain taken, account exists) surface as
-     * IllegalArgumentException so the app sees the actual reason.
+     * BadRequestException so the app sees the actual reason.
      */
     public Mono<String> appleNativeRegisterTenant(String identityToken, String nonce,
                                                   String tenantName, String tenantDomain,
@@ -300,7 +301,7 @@ public class OAuthBffService {
                         resp.bodyToMono(String.class).defaultIfEmpty("Registration failed. Please try again.")
                                 .flatMap(b -> {
                                     log.warn("Apple native registration rejected ({}): {}", resp.statusCode(), b);
-                                    return Mono.error(new IllegalArgumentException(extractErrorMessage(b)));
+                                    return Mono.error(new BadRequestException(extractErrorMessage(b)));
                                 }))
                 .bodyToMono(AppleNativeDiscoverResponse.class)
                 .map(AppleNativeDiscoverResponse::tenantId);
@@ -322,7 +323,7 @@ public class OAuthBffService {
      * Finishes a mobile SSO signup: registers the tenant on the auth server for the identity the
      * ticket names, then redeems the ticket at the token endpoint (signup-ticket grant) for the
      * new user's tokens. 4xx bodies from registration (domain taken, expired ticket) surface as
-     * IllegalArgumentException so the app sees the actual reason.
+     * BadRequestException so the app sees the actual reason.
      */
     public Mono<TokenResponse> completeSignupTicket(String ticket,
                                                     String tenantName,
@@ -346,7 +347,7 @@ public class OAuthBffService {
                         resp.bodyToMono(String.class).defaultIfEmpty("")
                                 .flatMap(b -> {
                                     log.warn("Signup ticket completion rejected ({}): {}", resp.statusCode(), b);
-                                    return Mono.error(new IllegalArgumentException(extractErrorMessage(b)));
+                                    return Mono.error(new BadRequestException(extractErrorMessage(b)));
                                 }))
                 .bodyToMono(SignupTicketCompleteResponse.class)
                 .flatMap(completed -> mintWithSignupTicket(completed.tenantId(), ticket, request));

@@ -1,16 +1,10 @@
 /**
- * The addresses of a security story (design doc #107): urgency in a URL, the list and story paths, the Mingo command and
- * the MCP call that reads a story. The shape is `types/security-story`.
+ * The addresses of a security story (design doc #107): urgency in a URL, the list and story paths, and the MCP call
+ * that reads a story. Its playbook opens in OpenFrame through `aiPlaybookLink`. The shape is `types/security-story`.
  */
 
-import { recordHref } from '../chat-protocol/record-link';
-import {
-  SECURITY_STORY_DOCUMENT_TYPE,
-  SECURITY_STORY_URGENCIES,
-  type SecurityStoryScript,
-  type SecurityStoryUrgency,
-} from '../types/security-story';
-import { openFrameAppLink } from './openframe-app-link';
+import { SECURITY_STORY_URGENCIES, type SecurityStory, type SecurityStoryUrgency } from '../types/security-story';
+import { SECURITY_STORY_STEPS_SECTION_ID } from './security-story-copy';
 
 /** An urgency in a URL (`?urgency=act-today`), as RSS, the API and the list page spell it. */
 export const SECURITY_STORY_URGENCY_URL_VALUES: Record<SecurityStoryUrgency, string> = {
@@ -29,27 +23,38 @@ export const SECURITY_STORY_URGENCY_PARAM = 'urgency';
 export function securityStoryUrgencyHref(basePath: string, urgency: SecurityStoryUrgency): string {
   return `${basePath}?${SECURITY_STORY_URGENCY_PARAM}=${SECURITY_STORY_URGENCY_URL_VALUES[urgency]}`;
 }
-/** The command word of every story's Mingo command (`securityStoryMingoCommand`), drawn apart from the slug by a window. */
-export const SECURITY_STORY_MINGO_COMMAND = '/opensec';
-
-/**
- * THE Mingo command of a story: `/opensec <slug>` (design doc #104, 8.1). One command for every story, the story named by
- * its slug; the play stays on the story's row, and its own name is never a command.
- */
-export function securityStoryMingoCommand(slug: string): string {
-  return `${SECURITY_STORY_MINGO_COMMAND} ${slug}`;
-}
-
-/**
- * Fix with OpenFrame Mingo opens the desktop app with this link; it carries the story's command
- * (`securityStoryMingoCommand`) and the source tag the HOST names (the site the reader came from).
- */
-export function securityStoryFixLink(slug: string, source: string): string {
-  return openFrameAppLink('mingo/script', { name: securityStoryMingoCommand(slug), source });
-}
-
-/** Where a story's page lives when the host wires no content link rule (`composeContentUrl`). */
+/** The path of the stories' list on a site that serves them. */
 export const SECURITY_STORY_BASE_PATH = '/stories';
+
+/** The last part of a story's "How Mingo fixes it" page, on a site that has it: `<story>/fix`. */
+export const SECURITY_STORY_FIX_SEGMENT = 'fix';
+
+/** THE address of a story's "How Mingo fixes it" page, from the address of its page (its query and anchor left out). */
+export function securityStoryFixPageHref(storyHref: string): string {
+  return `${storyHref.split(/[?#]/, 1)[0]}/${SECURITY_STORY_FIX_SEGMENT}`;
+}
+
+/** Whether a story has a "How Mingo fixes it" page: the assistant has steps to run for it, and it was not withdrawn. */
+export function hasSecurityStoryFixPage(
+  story: Pick<SecurityStory, 'script'> & Partial<Pick<SecurityStory, 'withdrawn'>>,
+): boolean {
+  return !story.withdrawn && !!story.script && story.script.steps.length > 0;
+}
+
+/**
+ * THE address "See how Mingo fixes it" opens, from the story and the address of its page (`storyHref`, as the host's
+ * link rule gives it): the story's own "How Mingo fixes it" page on a host that says it has those (`fixPage`), else the
+ * steps on the story's page. Null for a story with nothing to fix, which offers no such link.
+ */
+export function securityStoryAgentFixHref(
+  story: Pick<SecurityStory, 'script' | 'steps'> & Partial<Pick<SecurityStory, 'withdrawn'>>,
+  storyHref: string,
+  { fixPage = false }: { fixPage?: boolean } = {},
+): string | null {
+  if (story.withdrawn) return null;
+  if (fixPage && hasSecurityStoryFixPage(story)) return securityStoryFixPageHref(storyHref);
+  return story.steps.length > 0 ? `${storyHref.split('#', 1)[0]}#${SECURITY_STORY_STEPS_SECTION_ID}` : null;
+}
 
 /** A CVE id as its record names it (`CVE-2025-53770`): the year, then four or more digits. */
 const CVE_ID_PATTERN = /^CVE-\d{4}-\d{4,}$/;
@@ -76,38 +81,6 @@ export function securityStoryCveApiPath(endpoint: string, cveId: string): string
 /** A CVE's entry in the US National Vulnerability Database (NVD), the official record a CVE page links to. */
 export function nvdCveUrl(cveId: string): string {
   return `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cveId)}`;
-}
-
-/**
- * A story's Mingo playbook as an agent reads it over MCP, the way an API product shows the call behind each action:
- * the JSON-RPC request (`tools/call` `retrieve_docs` for the story's record) and the playbook it returns (the command,
- * the prompt and each step, with the one that waits for the person's OK). Every value is the story's own; the host names
- * its MCP server's address.
- */
-export function securityStoryMcpCall(args: {
-  storyId: string;
-  slug: string;
-  script: SecurityStoryScript;
-  mcpUrl: string;
-}): {
-  request: string;
-  playbook: string;
-} {
-  const request = {
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'tools/call',
-    params: { name: 'retrieve_docs', arguments: { sourceId: recordHref(SECURITY_STORY_DOCUMENT_TYPE, args.storyId) } },
-  };
-  const playbook = {
-    command: securityStoryMingoCommand(args.slug),
-    prompt: args.script.prompt,
-    steps: args.script.steps.map(s => ({ text: s.text, waitsForOk: s.waitsForOk })),
-  };
-  return {
-    request: `// POST ${args.mcpUrl}\n${JSON.stringify(request, null, 2)}`,
-    playbook: `// The story comes back with its Mingo playbook\n${JSON.stringify(playbook, null, 2)}`,
-  };
 }
 
 /** A CVE's record on cve.org (the CVE Program's own page). */

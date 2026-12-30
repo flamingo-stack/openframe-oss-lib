@@ -202,6 +202,7 @@ describe('getDeviceFilterColumns in the legacy display', () => {
       statuses: [],
       connectivity: ['ONLINE'],
       agentVersion: [],
+      mdmStatuses: [],
     });
   });
 
@@ -239,7 +240,16 @@ describe('deviceStatusFilterGroups', () => {
       statuses: ['PENDING'],
       connectivity: ['ONLINE'],
       agentVersion: [],
+      mdmStatuses: [],
     });
+  });
+
+  it('has the MDM picks as a group of their own in either display, only for a host that passes them', () => {
+    for (const display of ['lifecycle', 'legacy'] as const) {
+      expect(deviceStatusFilterGroups(['PENDING'], [], display, [], ['LOCKED']).mdmStatuses).toEqual(['LOCKED']);
+      expect(deviceStatusFilterGroups(['PENDING'], [], display, [], []).mdmStatuses).toEqual([]);
+      expect(deviceStatusFilterGroups(['PENDING'], [], display)).not.toHaveProperty('mdmStatuses');
+    }
   });
 });
 

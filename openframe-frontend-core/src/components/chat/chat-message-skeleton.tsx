@@ -5,7 +5,6 @@ import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { LoadingItems, loadingItemProps } from '../ui/loading-scope';
 import { SquareAvatar } from '../ui/square-avatar';
-import { useChatAppearance } from './chat-appearance-context';
 import {
   CHAT_MESSAGE_FACE_PX,
   CHAT_MESSAGE_HEADER_CLASS,
@@ -20,7 +19,6 @@ import {
   CHAT_MESSAGE_USER_BUBBLE_CLASS,
   CHAT_MESSAGE_USER_ROW_CLASS,
 } from './chat-message-layout';
-import type { ChatAppearance } from './types/chat.types';
 
 interface ChatMessageSkeletonProps {
   className?: string;
@@ -40,8 +38,6 @@ interface ChatMessageSkeletonProps {
   showTime?: boolean;
   /** How many lines the message takes. Default 3 (a paragraph); 1 for single-line surfaces. */
   bodyLines?: number;
-  /** The thread's appearance (its row padding); the surrounding chat's when not given. */
-  appearance?: ChatAppearance;
   /** List markers (`data-loading-item`), set by the list on its rows. */
   [key: `data-${string}`]: unknown;
 }
@@ -51,7 +47,7 @@ const TIME_BAR_CLASS = 'w-14 shrink-0';
 
 /**
  * One message row while it is read: `ChatMessageEnhanced`'s own layout from its own class constants (the row's
- * padding per appearance, the face line, the parts), the face a 20px round box, and the message as text-h4 lines
+ * padding, the face line, the parts), the face a 20px round box, and the message as text-h4 lines
  * (a bubble at the right for the user's own turn, plain text across the width for anyone else).
  */
 export function ChatMessageSkeleton({
@@ -61,14 +57,11 @@ export function ChatMessageSkeleton({
   showName = false,
   showTime = true,
   bodyLines = 3,
-  appearance: appearanceProp,
   ...props
 }: ChatMessageSkeletonProps) {
-  const inherited = useChatAppearance();
-  const appearance = appearanceProp ?? inherited;
   const lines = Math.max(1, bodyLines);
   return (
-    <div className={cn('relative', CHAT_MESSAGE_ROW_PADDING_CLASS[appearance], className)} {...loadingItemProps(props)}>
+    <div className={cn('relative', CHAT_MESSAGE_ROW_PADDING_CLASS, className)} {...loadingItemProps(props)}>
       <div className={CHAT_MESSAGE_STACK_CLASS}>
         {(showAvatar || showName) && (
           <div className={cn(CHAT_MESSAGE_HEADER_CLASS, isUser && 'justify-end')}>
@@ -128,8 +121,6 @@ interface ChatMessageListSkeletonProps {
    * panel is loading" rather than "a short thread pinned to the bottom".
    */
   fill?: boolean;
-  /** The thread's appearance (its rows' padding), as `ChatMessageList`'s; the surrounding chat's when not given. */
-  appearance?: ChatAppearance;
   /**
    * The thread holds another person's turns, written with their name and time on the face line (`ChatMessageList`
    * with `selfAuthorType="admin"`: the technician reads the end user's replies). One row in three is such a turn.
@@ -146,7 +137,6 @@ export function ChatMessageListSkeleton({
   contentClassName,
   bodyLines,
   fill = false,
-  appearance,
   namedOthers = false,
 }: ChatMessageListSkeletonProps) {
   return (
@@ -180,7 +170,6 @@ export function ChatMessageListSkeleton({
                   showName={namedOthers && index % 3 === 1}
                   // The user's own turns are short: one line in the bubble, unless the surface states its line count.
                   bodyLines={isUser ? (bodyLines ?? 1) : bodyLines}
-                  appearance={appearance}
                   // One message of a read thread, like the loaded rows.
                   data-loading-item
                 />

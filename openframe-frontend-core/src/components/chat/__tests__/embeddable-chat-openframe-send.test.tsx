@@ -29,8 +29,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -106,7 +106,6 @@ function panel(state: UnifiedChatState, files: OpenFrameChatAttachments, client:
             <EmbeddableChat
               shell="none"
               defaultOpen
-              defaultActiveMode="mingo"
               showInternalTrigger={false}
               openframeAttachments={files}
               mingoWelcome={{ quickActions: [{ id: 'patching', label: 'Patching', prompt: 'What needs patching?' }] }}
@@ -162,7 +161,10 @@ describe('EmbeddableChat with OpenFrame files', () => {
 
     expect(order).toEqual(['take', 'send']);
     expect(onMessageSend).toHaveBeenCalledWith('');
-    expect(sendMessage).toHaveBeenCalledWith('', { openframeAttachments: [SENT], onSendFailed: expect.any(Function) });
+    expect(sendMessage).toHaveBeenCalledWith('', {
+      openframeAttachments: [SENT],
+      onSendFailed: expect.any(Function) as unknown,
+    });
   });
 
   it('hands the files back to the host when the send fails and the draft comes back', async () => {

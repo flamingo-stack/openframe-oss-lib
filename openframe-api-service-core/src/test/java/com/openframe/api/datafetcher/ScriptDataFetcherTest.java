@@ -20,6 +20,7 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.mapper.GraphQLScriptMapper;
 import com.openframe.api.service.rmm.script.ScriptDispatchService;
+import com.openframe.api.service.rmm.script.ScriptDispatchService.ScriptRun;
 import com.openframe.api.service.rmm.script.ScriptFilterService;
 import com.openframe.api.service.rmm.script.ScriptService;
 import com.openframe.data.document.rmm.script.ExecutionSource;
@@ -75,7 +76,8 @@ class ScriptDataFetcherTest {
         try {
             RunScriptInput input = new RunScriptInput();
             DispatchResponse response = DispatchResponse.builder().executionId("exec-1").build();
-            when(scriptDispatchService.runScript(input, "user-1", ExecutionSource.MANUAL)).thenReturn(response);
+            when(scriptDispatchService.runScript(input, "user-1", ExecutionSource.MANUAL))
+                    .thenReturn(new ScriptRun(response, null));
 
             assertThat(dataFetcher.runScript(input)).isSameAs(response);
             verify(scriptDispatchService).runScript(input, "user-1", ExecutionSource.MANUAL);
@@ -93,7 +95,8 @@ class ScriptDataFetcherTest {
         try {
             BatchRunScriptInput input = new BatchRunScriptInput();
             DispatchResponse response = DispatchResponse.builder().executionId("exec-batch-1").build();
-            when(scriptDispatchService.batchRunScript(input, "user-1", ExecutionSource.MANUAL)).thenReturn(response);
+            when(scriptDispatchService.batchRunScript(input, "user-1", ExecutionSource.MANUAL))
+                    .thenReturn(new ScriptRun(response, null));
 
             assertThat(dataFetcher.batchRunScript(input)).isSameAs(response);
             verify(scriptDispatchService).batchRunScript(input, "user-1", ExecutionSource.MANUAL);

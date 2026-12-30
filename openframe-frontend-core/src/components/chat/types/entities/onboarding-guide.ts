@@ -84,6 +84,9 @@ export interface OnboardingGuide {
   updated_at: string;
   created_by: string | null;
   updated_by: string | null;
+
+  /** The guides beside this one in its section: answered with one guide, never with a list's rows. */
+  related?: OnboardingGuide[];
 }
 
 export interface OnboardingGuideFilters {

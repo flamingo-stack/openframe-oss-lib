@@ -1,6 +1,7 @@
 'use client';
 
 import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import { TABLE_PIN_UNDER_TOOLBAR_CLASS } from '../../components/ui/data-table/pin-classes';
 
 interface StickyToolbar {
   /** Attach to the sticky toolbar element whose height drives the table-header offset. */
@@ -12,6 +13,9 @@ interface StickyToolbar {
 }
 
 /**
+ * @deprecated For a new table use `DataTable.Frame` (it measures its toolbar with this hook and pins every header
+ * inside). Kept for the lib's own device and log views and for the consumers that still wire it by hand.
+ *
  * Keeps a sticky filter toolbar pinned above a sticky table header. (The page's
  * OWN header and announcement bar are `useHeaderHeight`'s: that one reads the
  * document's chrome; this one measures the toolbar element it is handed.)
@@ -55,6 +59,6 @@ export function useStickyToolbar(): StickyToolbar {
   return {
     toolbarRef,
     containerStyle: { '--sticky-toolbar-h': `${height}px` } as CSSProperties,
-    stickyHeaderOffset: 'top-[var(--sticky-toolbar-h)]',
+    stickyHeaderOffset: TABLE_PIN_UNDER_TOOLBAR_CLASS,
   };
 }

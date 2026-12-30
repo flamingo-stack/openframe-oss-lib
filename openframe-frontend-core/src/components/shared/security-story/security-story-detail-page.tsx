@@ -4,26 +4,24 @@
  * `<SecurityStoryDetailPage>`: one security story, the full page, driven only by `SecurityStory` data. It fetches its
  * own story (`${endpoint}/${slug}`, via `useSelfFetch`, like `<ReleaseDetailPage>`), or takes the server's
  * `initialData`, so every host mounts it the same way. What only the host knows comes as one prop (`host`): the download page,
- * its source tag, its price line, its disclosure and where else the Mingo prompt runs (`mcpLine`). The lib names no
+ * its source tag, its price line and its disclosure. The lib names no
  * site.
  *
- * Layout: ONE centred column, so no side column is left empty for the article's length. The meta row every card leads
- * with (`SecurityStoryMetaRow`), the title and its lead on one measure, then "Does this affect you?" (its answer, and
- * who is and is not affected as its help); what happened, what it could cost, what to do, then the fix card (the fix,
- * the email of the steps and `FixWithMingoButton`, equal secondaries, and `FixWithMingoNote`), and everything else
- * folded under one "Details" list (THE shared FAQ accordion). The page is the article layout every detail page uses (`ArticleDetailLayout`, the blog post's). On a phone a bottom
- * bar (`PhoneActionBar`) carries the stage's one action while neither the check nor the fix card is on screen. The
- * common `BackButton` leads back to the list. A highlight's `[n]` opens the sources and scrolls to the one it
- * rests on. A withdrawn story says so first, an archived one that it is no longer updated (the lib's `Alert`). The
- * host's disclosure (every step works without OpenFrame) closes the fix card's note.
+ * Layout (`SecurityStoryBody`): the header, then the article beside the fix card, which stays in view while the article is
+ * read; one column where there is no room for both. A site's page says where it stands with a trail of links
+ * (`PageBreadcrumbs`); inside a host's own frame (`shell={false}`) the common `BackButton` leads back to its list. A
+ * highlight's `[n]` scrolls to the source it rests on. A withdrawn story says so first, an archived one that it is no
+ * longer updated.
  *
  * While the story is read the page draws itself in a loading scope: every part is its own skeleton.
  */
 
 import type { ReactNode } from 'react';
 
+import { recordHref } from '../../../chat-protocol/record-link';
+import { PageRecord } from '../../../contexts/page-record';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
-import type { SecurityStory } from '../../../types/security-story';
+import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
 import { EmptyState } from '../../empty-state';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
@@ -36,6 +34,8 @@ import {
   type SecurityStoryBackButton,
   type SecurityStoryHostFacts,
 } from './security-story-host-facts';
+import { SecurityStoryLoadError } from './security-story-load-error';
+import { SECURITY_STORY_WIDTH_CLASS } from './security-story-page-frame';
 
 const DEFAULT_ENDPOINT = '/api/stories';
 
@@ -66,16 +66,27 @@ export function SecurityStoryDetailPage({
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
-    shell ? <ArticleDetailLayout>{node}</ArticleDetailLayout> : <div className="page-shell-content">{node}</div>;
+    shell ? (
+      <ArticleDetailLayout contentClassName={SECURITY_STORY_WIDTH_CLASS}>{node}</ArticleDetailLayout>
+    ) : (
+      <div className="page-shell-content">{node}</div>
+    );
   const seed = initialData == null ? undefined : initialData;
   const {
     data: story,
     isLoading,
     error,
+    notFound,
+    reload,
   } = useSelfFetch<SecurityStory>(slug ? `${endpoint}/${encodeURIComponent(slug)}` : null, { initialData: seed });
   const scoped = useLoadingScope();
   const loading = scoped || (isLoading && !story);
 
+  if (!loading && error && !notFound) {
+    return renderShell(
+      <SecurityStoryLoadError message="Failed to load the story." onRetry={reload} backButton={backButton} />,
+    );
+  }
   if (!loading && (error || !story)) {
     return renderShell(
       <EmptyState
@@ -92,9 +103,18 @@ export function SecurityStoryDetailPage({
     <SecurityStoryBody
       story={story ?? EMPTY_SECURITY_STORY}
       backButton={backButton}
+      breadcrumbs={shell}
       host={host}
       relatedContent={relatedContent}
     />
   );
-  return renderShell(loading ? <LoadingFallback label="Loading the story">{page}</LoadingFallback> : page);
+  if (loading) return renderShell(<LoadingFallback label="Loading the story">{page}</LoadingFallback>);
+  return renderShell(
+    <>
+      {/* The chat beside the page offers what can be run for this story: on a site's own page, and in a host with its
+          own Mingo, whose layout is the shell. The desk's preview is about no page. */}
+      {(shell || host.runInMingo) && story && <PageRecord uri={recordHref(SECURITY_STORY_DOCUMENT_TYPE, story.id)} />}
+      {page}
+    </>,
+  );
 }

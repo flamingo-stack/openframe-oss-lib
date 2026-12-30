@@ -20,7 +20,8 @@ export interface SortableItem {
   /**
    * The input-type gate: `false` on touch/narrow viewports (and during SSR).
    * When `false` the item registers no drag at all — render explicit move
-   * controls (`SortableMoveButtons`) instead of the drag handle.
+   * controls (`SortableMoveButtons`) instead of the drag handle. A row that is
+   * in the server's HTML chooses what to draw with `useReorderControls`.
    */
   dragAndDropEnabled: boolean;
 }

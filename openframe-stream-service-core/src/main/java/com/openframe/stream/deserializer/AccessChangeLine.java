@@ -57,7 +57,23 @@ enum AccessChangeLine {
     PROFILES_JOINED(UnifiedEventType.IDENTITY_PROFILES_JOINED,
             change -> "Joined %s into %s",
             List.of(AccessChangeRow::foldedPerson, AccessChangeRow::person),
-            AccessChangeRow.JOIN_DETAILS);
+            AccessChangeRow.JOIN_DETAILS),
+    DEVICE_PRIMARY_USER_SET(UnifiedEventType.IDENTITY_DEVICE_PRIMARY_USER_SET,
+            change -> "Made %s the primary user of %s",
+            List.of(AccessChangeRow::primaryUser, AccessChangeRow::device),
+            AccessChangeRow.DEVICE_DETAILS),
+    DEVICE_PRIMARY_USER_CLEARED(UnifiedEventType.IDENTITY_DEVICE_PRIMARY_USER_CLEARED,
+            change -> "Removed %s as the primary user of %s",
+            List.of(AccessChangeRow::primaryUser, AccessChangeRow::device),
+            AccessChangeRow.DEVICE_DETAILS),
+    DEVICE_SPARE_SET(UnifiedEventType.IDENTITY_DEVICE_SPARE_SET,
+            change -> "Marked %s as spare",
+            List.of(AccessChangeRow::device),
+            AccessChangeRow.DEVICE_USE_DETAILS),
+    DEVICE_SHARED_SET(UnifiedEventType.IDENTITY_DEVICE_SHARED_SET,
+            change -> "Marked %s as shared",
+            List.of(AccessChangeRow::device),
+            AccessChangeRow.DEVICE_USE_DETAILS);
 
     private static final Map<String, AccessChangeLine> BY_ACTION = Arrays.stream(values())
             .collect(Collectors.toMap(Enum::name, Function.identity()));

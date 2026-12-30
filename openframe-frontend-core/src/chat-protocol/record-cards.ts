@@ -25,11 +25,11 @@ export const RECORD_CARDS_MAX = 8;
 /** The tool's description, the one wording every host offers it with. */
 export const SHOW_RECORDS_TOOL_DESCRIPTION =
   'Show records to the user as cards, drawn at the point of your answer where you call it. Call it where the cards ' +
-  'belong, usually before the sentences about them, once for the answer, ' +
+  'belong, right after the first sentence that answers the user and never before you have written it, once for the answer, ' +
   `with up to ${RECORD_CARDS_MAX} records the answer is about, by their record links (record://<type>/<id>) as the ` +
   'records give them. Show a record when the user would open it: the guide, release, video, article or ticket the ' +
-  'answer is about. Do not show every record you read, and do not repeat the cards in the text: the answer that ' +
-  'follows says what they are for.';
+  'answer is about. Do not show every record you read, and do not repeat the cards in the text that ' +
+  'follows them.';
 
 /**
  * The part that shows records as cards: each URI once, in its one spelling. A URI that names no record (a collection,

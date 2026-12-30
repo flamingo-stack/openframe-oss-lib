@@ -1,7 +1,8 @@
 /**
  * The contracts the hub owns, read from the hub that serves them (`GET <hub>/api/ci/scripts/<file>`, group
- * `hub-contracts`), never a copy in this package: the chat wire (stream, history and request shapes) and the record-link
- * vectors. Every repository that speaks the wire reads the same bytes, so a shape is spelled once, on the server.
+ * `hub-contracts`), never a copy in this package: the chat wire (stream, history and request shapes), the playbook wire
+ * and the record-link vectors. Every repository that speaks the wire reads the same bytes, so a shape is spelled once,
+ * on the server.
  *
  * Configuration: `FLAMINGO_HUB_BASE_URL` (the hub's origin; locally a preview such as
  * `https://openframe-git-<branch>-flamingocx.vercel.app`) and `FLAMINGO_HUB_SECRET` (the fleet secret in CI, else a
@@ -47,11 +48,13 @@ async function hubGet(path: string): Promise<string> {
   return response.text();
 }
 
+const readManifest = (): Promise<Record<string, string>> =>
+  (manifest ??= hubGet(MANIFEST_PATH).then(text => JSON.parse(text) as Record<string, string>));
+
 /** One contract file's JSON, checked against the manifest's digest; null when this run cannot read the hub. */
 export async function readHubContract<T>(file: string): Promise<T | null> {
   if (!HUB_CONTRACTS_CONFIGURED) return null;
-  manifest ??= hubGet(MANIFEST_PATH).then(text => JSON.parse(text) as Record<string, string>);
-  const digest = (await manifest)[file];
+  const digest = (await readManifest())[file];
   if (!digest) throw new Error(`[hub-contracts] the hub's manifest lists no ${file}`);
   const text = await hubGet(`/api/ci/scripts/${encodeURIComponent(file)}`);
   const actual = createHash('sha256').update(text).digest('hex');
@@ -128,6 +131,24 @@ export async function readChatWire(): Promise<ChatWire | null> {
     NEW_MESSAGE_STREAMS: streamsByName(wire, wire.NEW_MESSAGE_STREAMS),
     CARD_MESSAGE_STREAMS: streamsByName(wire, wire.CARD_MESSAGE_STREAMS),
   };
+}
+
+/** What a playbook says on the wire: its grammar, its vocabulary, one run and one question. */
+export interface PlaybookWire {
+  limits: Record<string, number>;
+  starts: string[];
+  answerOrigins: string[];
+  stepStates: string[];
+  settledStates: string[];
+  recordField: string;
+  tools: { form: string };
+  commands: { text: string; name: string | null; typed: string | null }[];
+  run: unknown;
+  ask: { text: string; form: unknown };
+}
+
+export function readPlaybookWire(): Promise<PlaybookWire | null> {
+  return readHubContract<PlaybookWire>('playbook-wire.json');
 }
 
 export function readRecordLinkVectors(): Promise<RecordLinkVectors | null> {

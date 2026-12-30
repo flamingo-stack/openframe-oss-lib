@@ -1,4 +1,5 @@
 package com.openframe.data.document.device;
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import com.openframe.data.document.packagesearch.PackageManagerState;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -19,6 +20,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Data
+@CustomerScoped
 @Document(collection = "machines")
 public class Machine implements TenantScoped {
     @Id
@@ -136,5 +138,9 @@ public class Machine implements TenantScoped {
 
     public boolean hasRecoveryKeyStored() {
         return diskEncryption != null && diskEncryption.isRecoveryKeyStored();
+    }
+
+    public boolean isBitLockerReportedOff() {
+        return diskEncryption != null && Boolean.FALSE.equals(diskEncryption.getBitLockerOn());
     }
 }

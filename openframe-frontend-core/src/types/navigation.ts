@@ -86,6 +86,7 @@ export interface NavMenu {
   showSocial?: boolean;
 }
 
+/** A link states the button whole; for the others the host hands over a `cta` where it wants one, `'none'` included. */
 export type SiteNavPrimaryCta = 'trial' | 'waitlist' | 'none' | { label: string; href: string };
 
 export interface SiteNav {
@@ -98,7 +99,8 @@ export interface SiteNav {
   footerColumns: NavGroup[];
   signIn?: NavLink;
   primaryCta: SiteNavPrimaryCta;
-  closingBand?: { heading: string; subheading: string; secondary?: NavLink };
+  /** `signedOutOnly`: a signed-in visitor has what the band offers, so it is hidden for them. */
+  closingBand?: { heading: string; subheading: string; secondary?: NavLink; signedOutOnly?: boolean };
   legal: { company: string; notes: string[]; links: NavLink[] };
   brand: {
     name: string;
@@ -304,7 +306,8 @@ export interface NavigationSidebarConfig {
    * untouched, and back in force once this turns off. While it is on, a change of
    * `currentPath` closes the overlay too. `'drawer'`: the same from md up, and no rail
    * either — closed, the sidebar takes no room and shows nothing; `revealSignal` opens
-   * it (a host's own top bar button). Default `false`.
+   * it (a host's own top bar button), and keyboard focus goes into it and back to that
+   * button on close. Default `false`.
    */
   overlay?: boolean | 'drawer';
   /**
@@ -327,6 +330,13 @@ export interface NavigationSidebarConfig {
    * has done what the user opened the sidebar for. The desktop preference is untouched.
    */
   dismissSignal?: number;
+  /**
+   * Told of every change of the overlay (tablet, `overlay`), whoever made it: a signal, the
+   * toggle, Escape, the scrim, a pick, a new page, the window leaving the overlay's widths, an
+   * unmount while open (`false`). Not called on mount. For a host button that opens AND
+   * closes it: `revealSignal` while closed, `dismissSignal` while open.
+   */
+  onOverlayOpenChange?: (open: boolean) => void;
   /**
    * Let the user resize the expanded sidebar on desktop: a drag handle astride
    * its right edge (the grip the Mingo chat drawer had), arrow keys, Home and

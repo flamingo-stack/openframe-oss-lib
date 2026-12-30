@@ -39,6 +39,8 @@ class AccessChangeEventDeserializerTest {
     private static final String EXTERNAL_KEY = "graph-id-1";
     private static final String SIGN_IN_NAME = "rhea@acme.com";
     private static final String ACTOR_USER_ID = "user-1";
+    private static final String MACHINE_ID = "machine-1";
+    private static final String DEVICE_NAME = "LT-0455";
 
     private final ObjectMapper mapper = new JsonMapper();
     private final AccessChangeEventDeserializer deserializer = new AccessChangeEventDeserializer(mapper);
@@ -551,6 +553,125 @@ class AccessChangeEventDeserializerTest {
                 .returns(UnifiedEventType.IDENTITY_ACCOUNT_LINKED, DeserializedDebeziumMessage::getUnifiedEventType)
                 .returns("Linked Microsoft 365 account to Rhea Patel (by a technician)",
                         DeserializedDebeziumMessage::getMessage);
+    }
+
+    @ParameterizedTest
+    @MethodSource("deviceActions")
+    void deserialize_deviceAction_typeAndLine(String action, String eventType, String line) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result)
+                .returns(line, DeserializedDebeziumMessage::getMessage)
+                .returns(false, DeserializedDebeziumMessage::getSkipProcessing);
+        assertThat(result.getUnifiedEventType()).hasToString(eventType);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEVICE_SPARE_SET", "DEVICE_SHARED_SET"})
+    void deserialize_spareActionWithoutPerson_processedAndNothingReadsNull(String action) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        changed.remove("targetPersonId");
+        changed.remove("targetPersonName");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getSkipProcessing()).isFalse();
+        assertThat(result.getMessage()).contains(DEVICE_NAME).doesNotContain("null");
+        assertThat(result.getDetails()).doesNotContain("null", "targetPersonId");
+    }
+
+    @Test
+    void deserialize_deviceAction_detailsCarryTheDevice() {
+        // setup
+        ObjectNode changed = deviceChange("DEVICE_PRIMARY_USER_SET");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("machineId").asString()).isEqualTo(MACHINE_ID);
+        assertThat(details.path("deviceName").asString()).isEqualTo(DEVICE_NAME);
+        assertThat(details.path("targetPersonId").asString()).isEqualTo(PERSON_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DEVICE_SPARE_SET", "DEVICE_SHARED_SET"})
+    void deserialize_deviceUseAction_detailsCarryThePreviousUse(String action) {
+        // setup
+        ObjectNode changed = deviceChange(action).put("previousUse", "UNASSIGNED");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        JsonNode details = mapper.readTree(result.getDetails());
+        assertThat(details.path("previousUse").asString()).isEqualTo("UNASSIGNED");
+    }
+
+    @ParameterizedTest
+    @MethodSource("linesWithoutNames")
+    void deserialize_deviceActionWithoutNames_lineStaysReadable(String action, String line) {
+        // setup
+        ObjectNode changed = deviceChange(action);
+        changed.remove("deviceName");
+        changed.remove("targetPersonName");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMessage()).isEqualTo(line);
+    }
+
+    @Test
+    void deserialize_deviceChange_machineIdCarriedForTheDeviceLog() {
+        // setup
+        ObjectNode changed = deviceChange("DEVICE_PRIMARY_USER_SET");
+        CommonDebeziumMessage message = message(changed);
+
+        // execution
+        DeserializedDebeziumMessage result = deserializer.deserialize(message, MessageType.ACCESS_CHANGE_EVENT);
+
+        // verifications
+        assertThat(result.getMachineId()).isEqualTo(MACHINE_ID);
+    }
+
+    private ObjectNode deviceChange(String action) {
+        return technicianChange(action)
+                .put("machineId", MACHINE_ID)
+                .put("deviceName", DEVICE_NAME);
+    }
+
+    private static Stream<Arguments> deviceActions() {
+        return Stream.of(
+                Arguments.of("DEVICE_PRIMARY_USER_SET", "IDENTITY_DEVICE_PRIMARY_USER_SET",
+                        "Made Rhea Patel the primary user of LT-0455"),
+                Arguments.of("DEVICE_PRIMARY_USER_CLEARED", "IDENTITY_DEVICE_PRIMARY_USER_CLEARED",
+                        "Removed Rhea Patel as the primary user of LT-0455"),
+                Arguments.of("DEVICE_SPARE_SET", "IDENTITY_DEVICE_SPARE_SET", "Marked LT-0455 as spare"),
+                Arguments.of("DEVICE_SHARED_SET", "IDENTITY_DEVICE_SHARED_SET", "Marked LT-0455 as shared"));
+    }
+
+    private static Stream<Arguments> linesWithoutNames() {
+        return Stream.of(
+                Arguments.of("DEVICE_PRIMARY_USER_SET", "Made a person the primary user of a device"),
+                Arguments.of("DEVICE_PRIMARY_USER_CLEARED", "Removed a person as the primary user of a device"),
+                Arguments.of("DEVICE_SPARE_SET", "Marked a device as spare"),
+                Arguments.of("DEVICE_SHARED_SET", "Marked a device as shared"));
     }
 
     private ObjectNode technicianChange(String action) {

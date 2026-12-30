@@ -146,24 +146,6 @@ public class BaseGlobalExceptionHandler {
                 String.format("Invalid value '%s' for parameter '%s'", ex.getValue(), ex.getName()));
     }
 
-    /**
-     * Mapped to 400, but also thrown by our own code (a bad UUID or number read from stored data), so the stack
-     * trace is kept to tell the two apart.
-     */
-    @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse handleIllegalArgument(IllegalArgumentException ex) {
-        log.warn("Invalid request: {}", ex.getMessage(), ex);
-        return ErrorResponse.of(ErrorCode.BAD_REQUEST, ex.getMessage());
-    }
-
-    @ExceptionHandler(IllegalStateException.class)
-    @ResponseStatus(HttpStatus.CONFLICT)
-    public ErrorResponse handleIllegalState(IllegalStateException ex) {
-        log.debug("Conflict: {}", ex.getMessage());
-        return ErrorResponse.of(ErrorCode.CONFLICT, ex.getMessage());
-    }
-
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
     public ErrorResponse handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {

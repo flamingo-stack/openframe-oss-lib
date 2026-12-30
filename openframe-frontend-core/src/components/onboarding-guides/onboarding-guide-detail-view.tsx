@@ -23,10 +23,11 @@
 
 import { Fragment, type ComponentType, type ReactNode } from 'react';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
+import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
 import { useRouter } from '../../embed-shims';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import { resolveContentHref } from '../../utils/content-href';
-import { buildOgPlaceholderUrl } from '../../utils/og-placeholder';
+import { buildCoverImageUrl } from '../../utils/cover-image';
 import { EntityAuthorCard } from '../chat/entity-cards/entity-author-card';
 import { OnboardingGuideCard } from '../chat/entity-cards/onboarding-guide-card';
 import type { OnboardingGuide } from '../chat/types/entities/onboarding-guide';
@@ -44,6 +45,7 @@ import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import { SharedRecordSuggestions } from '../related-content/shared-record-suggestions';
 import { ArticleAuthorByline } from '../shared/article-author-byline';
 import { LoadError } from '../ui/error-state';
 import { useLoadingScope } from '../ui/loading-scope';
@@ -58,6 +60,7 @@ export interface OnboardingGuideDetailViewProps {
   /** Self-fetch: builds the GET url for a single guide (the api route).
    *  e.g. `(s) => \`/content/api/onboarding-guides/${s}\``. */
   guideEndpoint?: (slug: string) => string;
+  /** The guides beside this one, from a host that read them itself. Without it they are the ones the guide answers. */
   related?: OnboardingGuide[];
   /** Link target for the author name in the metadata grid — the host
    *  computes it (public author page; absent ⇒ plain text). */
@@ -78,8 +81,7 @@ export interface OnboardingGuideDetailViewProps {
   backHref?: string;
   /** Back-link label. Defaults to "Back to Getting Started". */
   backLabel?: string;
-  /** Base path the related-card hrefs default to when
-   *  `runtime.composeContentUrl` is not wired. Default `/onboarding-guides`. */
+  /** The path of the guides' list. Default `/onboarding-guides`. */
   basePath?: string;
   /** Optional slot rendered inside the page chrome, BELOW the article + related
    *  guides — e.g. the hub's cross-type related-content / FAQ rail. Lets the hub
@@ -187,7 +189,7 @@ export function OnboardingGuideDetailView({
   initialData,
   slug,
   guideEndpoint,
-  related = [],
+  related,
   MarkdownRenderer = RichMarkdownRenderer,
   renderRelatedCard,
   backHref,
@@ -196,6 +198,7 @@ export function OnboardingGuideDetailView({
   relatedContent,
   shell = true,
 }: OnboardingGuideDetailViewProps) {
+  const titleSize = useHelpCenterTitleSize();
   const resolvedBackHref = backHref ?? basePath;
   const runtime = useChatRuntime();
   const captions = useCaptions();
@@ -241,15 +244,14 @@ export function OnboardingGuideDetailView({
     view.main_video_thumbnail ||
     view.featured_image ||
     view.og_image_url ||
-    // `buildOgPlaceholderUrl` always returns a usable string (relative route at
+    // `buildCoverImageUrl` always returns a usable string (relative route at
     // worst), so it's the terminal fallback — no trailing `|| undefined` needed.
-    buildOgPlaceholderUrl(runtime?.endpoints, view.title, { aspect: 'wide' });
+    buildCoverImageUrl(runtime?.endpoints, view.title, { aspect: 'wide' });
 
   const defaultRenderRelatedCard = (g: OnboardingGuide) => {
     const cta = resolveContentHref(runtime?.composeContentUrl, {
       type: 'onboarding_guide',
       slug: g.slug,
-      basePath,
       platforms: g.onboarding_guide_platforms,
       url: g.url,
     });
@@ -258,7 +260,7 @@ export function OnboardingGuideDetailView({
   const renderRelatedCardFn = renderRelatedCard ?? defaultRenderRelatedCard;
 
   const page = (
-    <PageLayout title={view.title} loading={loading} titleSize="h1" titleWrap backButton={backCfg}>
+    <PageLayout title={view.title} loading={loading} titleSize={titleSize} titleWrap backButton={backCfg}>
       {/* Tags — flat onboarding_guide_tags[] from entity_tags. */}
       <EntityTagBadges tags={view.onboarding_guide_tags} />
 
@@ -331,7 +333,7 @@ export function OnboardingGuideDetailView({
       />
 
       {/* Related — same-section, ordered by step. */}
-      <RelatedGuides section={view.section} related={related} renderCard={renderRelatedCardFn} />
+      <RelatedGuides section={view.section} related={related ?? view.related ?? []} renderCard={renderRelatedCardFn} />
 
       {/*
        * Host slot — cross-type related-content / FAQ rail.
@@ -352,7 +354,9 @@ export function OnboardingGuideDetailView({
        * auto-key every consumer's children and change reconciliation identity for
        * all of them, and that file carries an explicit FROZEN contract.
        */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
+      <Fragment key="related-content">
+        {relatedContent ?? <SharedRecordSuggestions type="onboarding_guide" id={view.id} />}
+      </Fragment>
     </PageLayout>
   );
   // The loading state is the page itself in a scope, announced once unless a host's scope already did.

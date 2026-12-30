@@ -70,7 +70,7 @@ class DeviceMdmStateRecorderTest {
         assertThat(machine.getDiskEncryption().getBitLockerOn()).isTrue();
         assertThat(machine.getDiskEncryption().getConversionStatus())
                 .isEqualTo(BitLockerConversionStatus.ENCRYPTION_IN_PROGRESS);
-        assertOnlyOverAnOlderRowOfTheTenant("mdmEnrollment.fleetUpdatedAt");
+        assertOnlyOverAnOlderRowOfTheTenantWhileNotDeleted("mdmEnrollment.fleetUpdatedAt");
     }
 
     @Test
@@ -104,7 +104,7 @@ class DeviceMdmStateRecorderTest {
         assertThat(machine.getDiskEncryption().getRecoveryKeyStoredAt()).isEqualTo(NOW);
         assertThat(machine.getDiskEncryption().getKeyProtectorId()).isEqualTo("{A1B2}");
         assertThat(machine.getDiskEncryption().getRequirementUpdatedAt()).isEqualTo(NOW);
-        assertOnlyOverAnOlderRowOfTheTenant("diskEncryption.requirementUpdatedAt");
+        assertOnlyOverAnOlderRowOfTheTenantWhileNotDeleted("diskEncryption.requirementUpdatedAt");
     }
 
     @Test
@@ -137,10 +137,10 @@ class DeviceMdmStateRecorderTest {
         return machine;
     }
 
-    private void assertOnlyOverAnOlderRowOfTheTenant(String path) {
+    private void assertOnlyOverAnOlderRowOfTheTenantWhileNotDeleted(String path) {
         List<Object> conditions = guard.getValue().getCriteriaObject().getList("$and", Object.class);
         assertThat(conditions).containsExactly(
-                new Document("tenantId", TENANT_ID),
+                new Document("tenantId", TENANT_ID).append("status", new Document("$ne", "DELETED")),
                 new Document("$or", List.of(new Document(path, null), new Document(path, new Document("$lt", NOW)))));
     }
 }

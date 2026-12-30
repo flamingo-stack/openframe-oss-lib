@@ -171,7 +171,7 @@ describe('ChatComposer with openframeAttachments (Mingo)', () => {
           onSend={() => {}}
           onStop={() => {}}
           sending={false}
-          placeholder="Ask a question..."
+          placeholder="Enter your Request..."
           contextPicker={withPicker ? picker : undefined}
           contextPickerOpen
           openframeAttachments={attachments}
@@ -207,7 +207,7 @@ describe('ChatComposer with openframeAttachments (Mingo)', () => {
           onSend={() => {}}
           onStop={() => {}}
           sending={false}
-          placeholder="Ask a question..."
+          placeholder="Enter your Request..."
           contextPicker={picker}
           contextPickerOpen
         />
@@ -227,7 +227,7 @@ describe('ChatComposer with openframeAttachments (Mingo)', () => {
           onSend={() => {}}
           onStop={() => {}}
           sending={false}
-          placeholder="Ask a question..."
+          placeholder="Enter your Request..."
           contextPicker={picker}
           selectedContextItems={[{ id: 'd1', type: 'device', label: 'LAPTOP-01' }]}
           openframeAttachments={attachments}

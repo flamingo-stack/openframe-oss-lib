@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams, usePathname } from '../embed-shims/next-navigation';
-import { withQuery } from '../utils/search-params';
+import { PAGE_PARAM, pagedHref } from '../utils/search-params';
 import { Pagination } from './pagination';
 import { useLoadingScope } from './ui/loading-scope';
 
@@ -17,6 +17,12 @@ interface UnifiedPaginationProps {
    */
   syncUrl?: boolean;
   /**
+   * The URL param this list keeps its page in. A caller that owns the URL (`syncUrl={false}`) names it, so its page
+   * controls are real links too (a crawler reaches every page, a person opens one in a new tab) while a plain click
+   * stays the caller's `onPageChange`. Left out there, the page is not in the URL and the controls are buttons.
+   */
+  pageParam?: string;
+  /**
    * Keep the row's height when there is only one page, instead of rendering
    * nothing. Stops a one-page result from shifting the content above it.
    */
@@ -31,6 +37,7 @@ export function UnifiedPagination({
   onPageChange,
   className = 'mt-8 flex justify-center w-full',
   syncUrl = true,
+  pageParam = syncUrl ? PAGE_PARAM : undefined,
   reserveSpace = false,
   loading: loadingProp = false,
 }: UnifiedPaginationProps) {
@@ -38,16 +45,8 @@ export function UnifiedPagination({
   const pathname = usePathname();
   const loading = useLoadingScope() || loadingProp;
 
-  /**
-   * The address of a page of this list: the current URL with `page` set. Page 1
-   * is the list's own address (no `page`), so the first page has one URL.
-   */
-  const pageHref = (page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (page <= 1) params.delete('page');
-    else params.set('page', page.toString());
-    return withQuery(pathname, params.toString());
-  };
+  // The address of a page of this list, or none when its page is not in the URL.
+  const pageHref = pageParam ? (page: number) => pagedHref(pathname, searchParams, page, pageParam) : undefined;
 
   const handlePageChange = (page: number) => {
     // Preserve current scroll position
@@ -62,7 +61,7 @@ export function UnifiedPagination({
     // caller owns the URL (`syncUrl={false}`): a second writer here would race
     // the caller's own param write. The address is the one the page's link
     // carries (`pageHref`), so a click and a new-tab open land on the same URL.
-    if (syncUrl) {
+    if (syncUrl && pageHref) {
       window.history.replaceState(null, '', pageHref(page));
     }
 
@@ -104,12 +103,11 @@ export function UnifiedPagination({
 
   return (
     <div className={className}>
-      {/* Real links only while this component owns `?page=`: a caller that owns the URL names its own parameter. */}
       <Pagination
         currentPage={currentPage}
         totalPages={totalPages}
         onPageChange={handlePageChange}
-        getPageHref={syncUrl ? pageHref : undefined}
+        getPageHref={pageHref}
       />
     </div>
   );

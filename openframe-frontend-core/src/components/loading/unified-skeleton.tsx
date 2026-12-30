@@ -193,12 +193,18 @@ export interface TextLinesByBreakpoint {
   md: number;
   lg: number;
   xl?: number;
+  /**
+   * The lines on a phone's screen, where the content is the whole window. Without it a phone takes `phone`, which
+   * otherwise also states a narrow column in a wide window (a docked chat beside the page): give it when the two
+   * wrap differently (a title that shares the column with an action there and has the window to itself here).
+   */
+  phoneWindow?: number;
 }
 
 /**
  * A text run whose line count changes with the width (a heading or a paragraph that wraps): `TextLineSkeleton` at
- * the typical lines of each step of the content area. Exactly one of the three bars is shown at any width, so the
- * loaded text takes its place at every breakpoint.
+ * the typical lines of each step of the content area (and of a phone's window, with `phoneWindow`). Exactly one bar is
+ * shown at any width, so the loaded text takes its place at every breakpoint.
  */
 export function TextLinesByBreakpointSkeleton({
   lines,
@@ -211,9 +217,36 @@ export function TextLinesByBreakpointSkeleton({
   as?: 'div' | 'span';
   className?: string;
 }) {
+  const Wrap = as;
   return (
     <>
-      <TextLineSkeleton type={type} as={as} lines={lines.phone} className={cn('w-full content-md:hidden', className)} />
+      {lines.phoneWindow === undefined ? (
+        <TextLineSkeleton
+          type={type}
+          as={as}
+          lines={lines.phone}
+          className={cn('w-full content-md:hidden', className)}
+        />
+      ) : (
+        <>
+          {/* The window is a phone: only here, and the content can still reach `content-md` below the window's md. */}
+          <Wrap className="contents md:hidden">
+            <TextLineSkeleton
+              type={type}
+              as={as}
+              lines={lines.phoneWindow}
+              className={cn('w-full content-md:hidden', className)}
+            />
+          </Wrap>
+          {/* A narrow column in a wide window. */}
+          <TextLineSkeleton
+            type={type}
+            as={as}
+            lines={lines.phone}
+            className={cn('hidden w-full md:content-max-md:flex', className)}
+          />
+        </>
+      )}
       <TextLineSkeleton
         type={type}
         as={as}

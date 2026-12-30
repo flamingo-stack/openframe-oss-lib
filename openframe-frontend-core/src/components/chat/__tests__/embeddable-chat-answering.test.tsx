@@ -1,6 +1,6 @@
 /**
  * While an answer is written, the turn's own rows say it is working: no sources strip in a loading form under it, and
- * no second "Thinking…" indicator under the thread once the turn has drawn a row. Before the turn has drawn anything,
+ * no second indicator under the thread once the turn has drawn a row. Before the turn has drawn anything,
  * the indicator is the only sign of life and stays.
  */
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -25,8 +25,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -107,7 +107,7 @@ function chat(messages: UnifiedChatState['messages'], isLoading: boolean, over: 
               ...over,
             })}
           >
-            <EmbeddableChat shell="none" defaultOpen defaultActiveMode="mingo" showInternalTrigger={false} />
+            <EmbeddableChat shell="none" defaultOpen showInternalTrigger={false} />
           </ChatEngineProvider>
         </DialogPrimitive.Root>
       </ChatRuntimeContext.Provider>
@@ -569,11 +569,11 @@ describe('EmbeddableChat - the context gauge', () => {
 
   it('reads what the chat holds now, never the turn`s sum over its requests', () => {
     gauge({ currentContextTokens: 40_600, currentInputTokens: 81_017, currentOutputTokens: 500 });
-    expect(screen.getByText(/context budget/).parentElement?.textContent).toMatch(/^40\.6K/);
+    expect(screen.getByText(/context budget/).parentElement?.textContent).toMatch(/^40,600/);
   });
 
   it('a turn that states no context size reads input plus output', () => {
     gauge({ currentInputTokens: 12_000, currentOutputTokens: 300 });
-    expect(screen.getByText(/context budget/).parentElement?.textContent).toMatch(/^12\.3K/);
+    expect(screen.getByText(/context budget/).parentElement?.textContent).toMatch(/^12,300/);
   });
 });

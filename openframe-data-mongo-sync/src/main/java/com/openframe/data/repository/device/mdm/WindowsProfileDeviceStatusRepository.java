@@ -27,6 +27,8 @@ public interface WindowsProfileDeviceStatusRepository extends MongoRepository<Wi
 
     List<WindowsProfileDeviceStatus> findByTenantIdAndMachineIdAndRemovedFalse(String tenantId, String machineId);
 
+    long deleteByTenantIdAndMachineId(String tenantId, String machineId);
+
     @ReadPreference(PRIMARY_READ_PREFERENCE)
     Optional<WindowsProfileDeviceStatus> findByTenantIdAndProfileUuidAndMachineIdAndRemovedFalse(
             String tenantId, String profileUuid, String machineId);

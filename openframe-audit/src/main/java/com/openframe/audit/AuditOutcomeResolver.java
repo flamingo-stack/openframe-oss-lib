@@ -39,6 +39,7 @@ import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 public class AuditOutcomeResolver {
 
     public static final String UNEXPECTED_FAILURE_REASON = "Something went wrong";
+    public static final String TOO_MANY_REQUESTS_REASON = "Too many requests";
     private static final Set<String> OAUTH_SERVER_FAULTS = Set.of(OAuth2ErrorCodes.SERVER_ERROR,
             OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE, "invalid_token_response", "invalid_user_info_response");
     private static final String MESSAGE_FIELD = "message";
@@ -62,17 +63,26 @@ public class AuditOutcomeResolver {
         return new ActionOutcome(SUCCESS, null);
     }
 
+    /**
+     * A failure's reason is {@link #TOO_MANY_REQUESTS_REASON} when the caller was throttled (429), else
+     * {@link #UNEXPECTED_FAILURE_REASON}; never the exception text: that text is written for developers and stays in
+     * the log, found by the event's request id. A refusal keeps its message, which is written for the user.
+     */
     public ActionOutcome ofFailure(Throwable failure) {
         Throwable handled = exceptionHandlerStatuses.handledExceptionOf(failure);
         HttpStatusCode status = statusOf(handled);
         AuditOutcome outcome = AuditOutcome.ofStatus(status == null ? null : status.value());
         String type = ClassUtils.getShortName(handled.getClass());
         String reason = outcome == FAILURE
-                ? UNEXPECTED_FAILURE_REASON
+                ? failureReasonOf(status)
                 : Objects.requireNonNullElse(refusalReasonOf(handled), type);
         return new ActionOutcome(outcome, reason);
     }
 
+    /**
+     * A database exception gives no reason: its message names our collection and record ids, which the tenant must
+     * not see. Its short class name is stored instead.
+     */
     private String refusalReasonOf(Throwable failure) {
         return switch (failure) {
             case DataAccessException _ -> null;
@@ -97,6 +107,18 @@ public class AuditOutcomeResolver {
         } catch (JacksonException unreadable) {
             return response.getMessage();
         }
+    }
+
+    private static String failureReasonOf(HttpStatusCode status) {
+        return isTooManyRequests(status) ? TOO_MANY_REQUESTS_REASON : UNEXPECTED_FAILURE_REASON;
+    }
+
+    public boolean isThrottled(Throwable failure) {
+        return isTooManyRequests(statusOf(exceptionHandlerStatuses.handledExceptionOf(failure)));
+    }
+
+    private static boolean isTooManyRequests(HttpStatusCode status) {
+        return status != null && status.isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS);
     }
 
     private HttpStatusCode statusOf(Throwable failure) {
@@ -124,8 +146,7 @@ public class AuditOutcomeResolver {
         return switch (failure) {
             case BaseException e -> e.getHttpStatus();
             case ErrorResponse e -> e.getStatusCode();
-            case IllegalArgumentException _, InvalidRelayIdException _ -> HttpStatus.BAD_REQUEST;
-            case IllegalStateException _ -> HttpStatus.CONFLICT;
+            case InvalidRelayIdException _ -> HttpStatus.BAD_REQUEST;
             default -> null;
         };
     }

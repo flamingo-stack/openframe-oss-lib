@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import static com.openframe.data.document.audit.AuditAction.TOOL_CREDENTIALS_VIEW;
+import static com.openframe.data.document.audit.AuditDetailKey.FIELDS;
 import static org.springframework.util.StringUtils.hasText;
 
 public final class ToolCredentialParts {
@@ -28,7 +29,7 @@ public final class ToolCredentialParts {
                         .action(TOOL_CREDENTIALS_VIEW)
                         .outcome(AuditOutcome.SUCCESS)
                         .targetId(tool.getId())
-                        .details(Map.of("fields", sent))
+                        .details(Map.of(FIELDS.getKey(), sent))
                         .build());
             }
         }

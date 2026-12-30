@@ -1,5 +1,6 @@
 package com.openframe.core.email;
 
+import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -112,7 +113,7 @@ class EmailDomainPolicyTest {
         when(databaseList.isBlocked("rogue.example")).thenReturn(true);
         // execution + verifications
         assertThatThrownBy(() -> policy.ensureEmailAllowed("someone@rogue.example"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("rogue.example");
     }
 
@@ -290,7 +291,7 @@ class EmailDomainPolicyTest {
 
         // verifications
         assertThat(thrown)
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining(BLOCKED_ADDRESS_MESSAGE)
                 .hasMessageNotContaining(GMAIL_DOMAIN);
     }

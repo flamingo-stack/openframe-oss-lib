@@ -641,16 +641,33 @@ class OsUpdateStabilityServiceTest {
     }
 
     @Test
+    void applyReport_installsRated_returnsTheSavedStabilities() {
+        // setup
+        DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
+                stabilityReport(List.of(), List.of()));
+
+        // execution
+        List<OsUpdateStability> rated =
+                osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(5)));
+
+        // verifications
+        assertThat(rated).containsExactlyElementsOf(saved());
+        assertThat(rated.getFirst().getUnstableNotifiedAt()).isNull();
+    }
+
+    @Test
     void applyReport_reportWithoutStabilityBlock_nothingRead() {
         // setup
         DeviceOsReport report = report(List.of(install(CUMULATIVE_IDENTIFIER, CUMULATIVE_TITLE, INSTALLED_AT)),
                 null);
 
         // execution
-        osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(5)));
+        List<OsUpdateStability> newlyUnstable =
+                osUpdateStabilityService.applyReport(report, INSTALLED_AT.plus(Duration.ofMinutes(5)));
 
         // verifications
         verifyNoInteractions(osUpdateStabilityRepository);
+        assertThat(newlyUnstable).isEmpty();
     }
 
     private DeviceOsReport report(List<DeviceOsUpdateHistoryEntry> history, DeviceOsStabilityReport stabilityReport) {

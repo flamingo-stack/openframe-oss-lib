@@ -22,8 +22,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -99,11 +99,9 @@ function Host({ initialDialogId }: { initialDialogId: string | null }) {
         <ChatEngineProvider engine={state}>
           <EmbeddableChat
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
             chatMenuExtraItems={[{ id: 'extra', label: 'Reset Onboarding', onClick: noop }]}
           />

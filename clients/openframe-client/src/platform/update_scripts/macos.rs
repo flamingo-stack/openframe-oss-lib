@@ -52,6 +52,7 @@ set_update_phase() {
     if [ -n "$UPDATE_STATE_PATH" ] && [ -f "$UPDATE_STATE_PATH" ]; then
         STATE_TMP="${UPDATE_STATE_PATH}.tmp"
         if sed 's/"phase"[[:space:]]*:[[:space:]]*"[^"]*"/"phase": "'"$PHASE"'"/' "$UPDATE_STATE_PATH" > "$STATE_TMP" 2>/dev/null \
+            && chmod 600 "$STATE_TMP" \
             && [ -f "$UPDATE_STATE_PATH" ] \
             && mv "$STATE_TMP" "$UPDATE_STATE_PATH" 2>/dev/null; then
             log "Update state phase set to '$PHASE'"

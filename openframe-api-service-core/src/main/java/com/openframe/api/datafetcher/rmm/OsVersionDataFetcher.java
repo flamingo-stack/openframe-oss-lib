@@ -15,6 +15,8 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.OsUpdateGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.OsVersionService;
 import com.openframe.data.document.device.Machine;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import lombok.RequiredArgsConstructor;
 import org.dataloader.DataLoader;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,6 +35,7 @@ public class OsVersionDataFetcher {
     private final OsUpdateGraphQLMapper osUpdateGraphQLMapper;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<OsVersionResponse>> osVersions(
             @InputArgument OsVersionFilterInput filter, @InputArgument Integer first, @InputArgument String after) {
         List<String> organizationIds = filter == null ? null : filter.getOrganizationIds();
@@ -42,6 +45,7 @@ public class OsVersionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public GenericConnection<GenericEdge<OsVersionDeviceResponse>> osVersionDevices(
             @InputArgument String osVersion, @InputArgument List<String> organizationIds,
             @InputArgument Integer first, @InputArgument String after) {

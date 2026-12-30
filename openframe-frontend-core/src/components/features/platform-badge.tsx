@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
 import { getPlatformBrandClasses } from '../../utils/platform-identity';
 import { PlatformMark } from '../chat/utils/icon-loading';
@@ -18,6 +19,9 @@ interface PlatformBadgeProps {
   /** The record is still being read: the badge draws its skeleton at its size. A loading scope does the same while
    *  no platform is given. */
   loading?: boolean;
+  /** Draws this mark in the platform's place (an AI agent's own mark on the platform it runs in), at the badge's icon
+   *  size: given the size's icon classes. */
+  mark?: (className: string) => ReactNode;
 }
 
 const sizeClasses = {
@@ -41,7 +45,14 @@ const sizeClasses = {
 /** The chip's frame, read by the badge and by its skeleton, so the skeleton is the badge's size. */
 const PLATFORM_BADGE_FRAME_CLASS = 'inline-flex items-center rounded-full border';
 
-export function PlatformBadge({ platform, size = 'sm', showLabel = true, className, loading }: PlatformBadgeProps) {
+export function PlatformBadge({
+  platform,
+  size = 'sm',
+  showLabel = true,
+  className,
+  loading,
+  mark,
+}: PlatformBadgeProps) {
   // ONE switch: while the record is read its platform is not known and the badge is its skeleton; a platform it is
   // given in a loading scope is the page's own and is drawn as it is.
   const inScope = useLoadingScope();
@@ -69,7 +80,7 @@ export function PlatformBadge({ platform, size = 'sm', showLabel = true, classNa
         className,
       )}
     >
-      <PlatformMark platform={platform.name} className={sizes.icon} />
+      {mark ? mark(sizes.icon) : <PlatformMark platform={platform.name} className={sizes.icon} />}
       {showLabel && <span className={sizes.text}>{platform.display_name || platform.name}</span>}
     </div>
   );

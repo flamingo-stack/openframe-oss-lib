@@ -13,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.StringNode;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -196,6 +197,45 @@ class MeshCentralEventDeserializerTest {
         // verifications
         assertThat(result.getUnifiedEventType()).isEqualTo(UnifiedEventType.LOGIN);
         assertThat(result.getDetails()).isEqualTo("{}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"etype\":\"ugrp\",\"ugrpid\":\"ugrp/8c1d6f0e-4b7a-4a51-9f1e-2b3c4d5e6f70/tV3nKq8ZrB5mXw\",\"msgid\":163}",
+            "{\"etype\":\"user\",\"userid\":\"user/8c1d6f0e-4b7a-4a51-9f1e-2b3c4d5e6f70/openframe\",\"msgid\":67}"})
+    void getTenantId_rowWithoutDomain_readFromTheGroupOrAccountId(String row) {
+        // setup
+        JsonNode after = event(row);
+
+        // execution
+        Optional<String> tenantId = deserializer.getTenantId(after);
+
+        // verifications
+        assertThat(tenantId).contains(TENANT_ID);
+    }
+
+    @Test
+    void getTenantId_idOfTheDefaultDomain_noTenant() {
+        // setup
+        JsonNode after = event("{\"etype\":\"user\",\"userid\":\"user//openframe\"}");
+
+        // execution
+        Optional<String> tenantId = deserializer.getTenantId(after);
+
+        // verifications
+        assertThat(tenantId).isEmpty();
+    }
+
+    @Test
+    void getTenantId_accountIdIsAPlainName_noTenant() {
+        // setup
+        JsonNode after = event("{\"etype\":\"mesh\",\"userid\":\"anna.smith@example.com\",\"msgid\":83}");
+
+        // execution
+        Optional<String> tenantId = deserializer.getTenantId(after);
+
+        // verifications
+        assertThat(tenantId).isEmpty();
     }
 
     private static CommonDebeziumMessage message(String afterJson) {

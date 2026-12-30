@@ -30,6 +30,8 @@ pub enum OsUpdateRestartState {
     Asked,
     Postponed,
     RestartNow,
+    /// A forced restart the agent kept for its work was not made in time and is given up.
+    Dropped,
 }
 
 /// The backend's command to restart Windows for its installed updates; its `DeliveryRef` rides

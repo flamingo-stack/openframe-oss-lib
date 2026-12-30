@@ -1,5 +1,6 @@
 package com.openframe.graphql.node;
 
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.graphql.relay.InvalidRelayIdException;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.ParsedRelayId;
@@ -23,10 +24,9 @@ public class RelayNodeFinder {
     public Optional<Object> findNode(AuthPrincipal principal, String id, GraphQLSchema schema) {
         ParsedRelayId globalId = parseNodeId(id);
         String typeName = globalId.getTypeName();
-        NodeType type = NodeType.fromTypeName(typeName);
-        if (!isResolvable(type, schema)) {
-            throw new IllegalArgumentException(UNSUPPORTED_NODE_TYPE + typeName);
-        }
+        NodeType type = NodeType.findByTypeName(typeName)
+                .filter(found -> isResolvable(found, schema))
+                .orElseThrow(() -> new BadRequestException(UNSUPPORTED_NODE_TYPE + typeName));
         String rawId = globalId.getRawId();
         return findResolvableNode(principal, type, rawId);
     }

@@ -23,6 +23,8 @@ export interface SortableGripProps {
  * const { itemRef, dragHandleProps, dragAndDropEnabled } = useSortableItem();
  * {dragAndDropEnabled ? <SortableDragHandle handleProps={dragHandleProps} /> : <SortableMoveButtons … />}
  * ```
+ *
+ * A row the server renders chooses with `useReorderControls` instead: this flag is `false` in its HTML.
  */
 export function SortableDragHandle({ handleProps, label, className }: SortableGripProps) {
   return (

@@ -1,5 +1,6 @@
 package com.openframe.data.document.mdm;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,6 +13,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
+@CustomerScoped
 @Document(collection = "lock_screen_messages")
 @CompoundIndex(name = "tenant_organization_idx", def = "{'tenantId': 1, 'organizationId': 1}", unique = true)
 @Data

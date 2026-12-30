@@ -1,5 +1,6 @@
 package com.openframe.api.service.rmm.schedule;
 
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.ConflictException;
@@ -22,6 +23,7 @@ import com.openframe.data.repository.rmm.ScriptScheduleRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.ScheduleDeviceTargetResolver;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,10 @@ import java.util.Set;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_ADD;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_REMOVE;
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_SCHEDULE_DEVICES_SET;
+import static com.openframe.data.document.audit.AuditDetailKey.ADDED;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.REMOVED;
+import static com.openframe.data.document.audit.AuditDetailKey.SWITCHED_FROM_CRITERIA;
 import static java.util.stream.Collectors.toSet;
 
 /** Manages the devices and rules that determine where a script schedule runs. */
@@ -61,10 +67,12 @@ public class ScheduleScriptDeviceService {
 
     @Transactional
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_SET, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()",
-            details = {"added=#result.added()", "removed=#result.removed()",
-                    "switchedFromCriteria=#result.switchedFromCriteria() ? true : null",
-                    "machineIds=#result == null ? #machineIds : null"})
+            storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = ADDED, value = "#result.added()"),
+                    @AuditDetail(key = REMOVED, value = "#result.removed()"),
+                    @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null"),
+                    @AuditDetail(key = MACHINE_IDS, value = "#machineIds", onlyWhenNoResult = true)})
     public ScheduleDeviceChange setDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();
         ScheduleScript schedule = requireVisibleSchedule(tenantId, scheduleId);   // throws NotFound if missing / DELETED
@@ -104,6 +112,7 @@ public class ScheduleScriptDeviceService {
             armDeviceOnline(tenantId, schedule, toAdd);
         }
 
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Set {} device(s) on script schedule id={} tenantId={} (+{} -{})",
                 requested.size(), scheduleId, tenantId, toAdd.size(), toRemove.size());
         return new ScheduleDeviceChange(List.copyOf(toAdd), List.copyOf(toRemove), switchedFromCriteria);
@@ -115,9 +124,10 @@ public class ScheduleScriptDeviceService {
      */
     @Transactional
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_ADD, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()",
-            details = {"machineIds=#result == null ? #machineIds : #result.added()",
-                    "switchedFromCriteria=#result.switchedFromCriteria() ? true : null"})
+            storeIf = "!#result.isEmpty()",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result.added()"),
+                    @AuditDetail(key = SWITCHED_FROM_CRITERIA, value = "#result.switchedFromCriteria() ? true : null")})
     public ScheduleDeviceChange addDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();
         ScheduleScript schedule = requireVisibleSchedule(tenantId, scheduleId);
@@ -146,6 +156,7 @@ public class ScheduleScriptDeviceService {
             assignedRepository.saveAll(rows);
             armDeviceOnline(tenantId, schedule, rows.stream().map(ScheduleScriptMachineAssigned::getMachineId).collect(toSet()));
         }
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Added {} device(s) to script schedule id={} tenantId={}", rows.size(), scheduleId, tenantId);
         List<String> added = rows.stream().map(ScheduleScriptMachineAssigned::getMachineId).toList();
         return new ScheduleDeviceChange(added, List.of(), switchedFromCriteria);
@@ -153,7 +164,8 @@ public class ScheduleScriptDeviceService {
 
     /** Removes selected devices from a script schedule that uses an explicit device list. */
     @Audited(action = SCRIPT_SCHEDULE_DEVICES_REMOVE, targetId = "#scheduleId", compare = false,
-            condition = "!#result.isEmpty()", details = "machineIds=#result == null ? #machineIds : #result")
+            storeIf = "!#result.isEmpty()",
+            details = @AuditDetail(key = MACHINE_IDS, value = "#result == null ? #machineIds : #result"))
     public List<String> removeDevices(String scheduleId, List<String> machineIds, String actorUserId) {
         String tenantId = tenantIdProvider.getTenantId();
         if (machineIds == null || machineIds.isEmpty()) {
@@ -166,6 +178,31 @@ public class ScheduleScriptDeviceService {
         } catch (OptimisticLockingFailureException conflict) {
             requireSpecificSelection(tenantId, scheduleId);
             throw new ConflictException("The schedule changed while removing devices. Try again.");
+        }
+    }
+
+    /**
+     * A device-list schedule belongs to the customers of its devices: without them it reads as "every device" and a
+     * person limited to some customers would not see a schedule made by an Admin for one of their customers
+     * (review: SPECIFIC schedules without organizationIds). The devices are read as a system job, so a device the
+     * caller cannot see still names its customer. With no device left the stored customers stay, so the
+     * schedule stays visible to whoever could see it.
+     */
+    private void stampDeviceCustomers(String tenantId, String scheduleId) {
+        Set<String> machineIds = assignedRepository.findByTenantIdAndScriptScheduleId(tenantId, scheduleId).stream()
+                .map(ScheduleScriptMachineAssigned::getMachineId)
+                .filter(java.util.Objects::nonNull)
+                .collect(toSet());
+        // every assigned device counts, also one the caller cannot see: the stamp is the schedule's, not the caller's view
+        List<String> customers = machineIds.isEmpty() ? List.of()
+                : CallerCustomers.asSystem(() -> machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds)).stream()
+                        .map(Machine::getOrganizationId)
+                        .filter(java.util.Objects::nonNull)
+                        .distinct()
+                        .sorted()
+                        .toList();
+        if (!customers.isEmpty()) {
+            scheduleRepository.setDeviceListCustomers(tenantId, scheduleId, customers, ScheduleDeviceSelectionMode.CRITERIA);
         }
     }
 
@@ -186,6 +223,7 @@ public class ScheduleScriptDeviceService {
         assignedRepository.deleteByTenantIdAndScriptScheduleIdAndMachineIdIn(tenantId, scheduleId, ids);
         disarmDeviceOnline(tenantId, scheduleId, ids);
         deliveryRefresher.cancelForMachines(scheduleId, ids, DEVICE_REMOVED);
+        stampDeviceCustomers(tenantId, scheduleId);
         log.info("Removed {} device(s) from script schedule id={} tenantId={}", removed.size(), scheduleId, tenantId);
         return removed;
     }

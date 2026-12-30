@@ -1,9 +1,8 @@
 /**
  * Shared document path utilities.
  * Single source of truth for path/slug operations used by all doc-source viewers
- * (knowledge base, data room, future), and for the two ways a doc's tree path is carried in a route: stripped for an
- * embedder's own docs route (`sanitizeDocPath`), and encoded segment by segment in a viewer's address
- * (`docRoutePath`, read back by `docTreePathOfRoute`). The hub's doc mappers and the lib's resolvers import them from
+ * (knowledge base, data room, future), and for the ONE way a doc's tree path is carried in a route, a host's own docs
+ * route included: encoded segment by segment (`docRoutePath`, read back by `docTreePathOfRoute`). The hub's doc mappers and the lib's resolvers import them from
  * here.
  */
 
@@ -47,17 +46,6 @@ export function normalizeDocPath(segments: string[], folderIndexFile: string = D
   if (lowerPath.endsWith(suffix)) return lowerPath.slice(0, -suffix.length);
   if (lowerPath === lowerIndex) return '';
   return lowerPath;
-}
-
-/** A doc's tree path in the form a route may hold: alphanumerics, slash, dash, dot and underscore, everything else
- *  stripped, and no `.`, `..` or empty segment, so the path stays inside the docs tree. Defends against a hostile row
- *  holding a query string, an injection or a path that climbs out of the tree. */
-export function sanitizeDocPath(path: string): string {
-  return (path || '')
-    .replace(/[^a-zA-Z0-9/_\-.]/g, '')
-    .split('/')
-    .filter(segment => segment !== '' && segment !== '.' && segment !== '..')
-    .join('/');
 }
 
 /** A path segment as an address carries it: `encodeURI`, the exact inverse of the `decodeURI` that

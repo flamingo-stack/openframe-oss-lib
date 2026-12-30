@@ -64,6 +64,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
         long eventTimestamp = occurredAt.toEpochMilli();
         String tenantId = change.text(AccessChangeRow.FIELD_TENANT_ID);
         String organizationName = change.text(AccessChangeRow.FIELD_ORGANIZATION_NAME);
+        String machineId = change.text(AccessChangeRow.FIELD_MACHINE_ID);
         return DeserializedDebeziumMessage.builder()
                 .payload(payload)
                 .ingestDay(ingestDay)
@@ -80,6 +81,7 @@ public class AccessChangeEventDeserializer implements KafkaMessageDeserializer {
                 .tenantId(tenantId)
                 .organizationId(organizationId)
                 .organizationName(organizationName)
+                .machineId(machineId)
                 .build();
     }
 

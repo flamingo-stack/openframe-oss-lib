@@ -246,3 +246,19 @@ fn test_get_secured_directory() {
         assert_eq!(secured_dir, expected);
     }
 }
+
+#[test]
+fn only_the_first_run_after_logging_starts_and_runs_that_create_a_directory_log() {
+    let logged = std::sync::atomic::AtomicBool::new(false);
+    // (logging up, a directory to create, logs)
+    let runs = [
+        (false, false, false),
+        (true, false, true),
+        (true, false, false),
+        (true, true, true),
+        (true, false, false),
+    ];
+    for (n, (logging_up, creates, logs)) in runs.into_iter().enumerate() {
+        assert_eq!(logs_this_run(logging_up, &logged, creates), logs, "run {n}");
+    }
+}

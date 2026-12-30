@@ -7,4 +7,6 @@ import org.springframework.data.domain.Pageable;
 public interface CustomSoftwareRepository {
 
     Page<Software> findTitles(SoftwareTitleQuery titles, Pageable pageable);
+
+    void upsertByTitle(Software software);
 }

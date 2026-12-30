@@ -6,10 +6,12 @@ import com.openframe.data.document.rmm.software.PackageMatchState;
 import com.openframe.data.document.rmm.software.Software;
 import com.openframe.data.document.rmm.software.SoftwareAutoUpdateStatus;
 import lombok.RequiredArgsConstructor;
+import org.bson.Document;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.ReplaceOptions;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
@@ -24,6 +26,7 @@ import static org.springframework.util.StringUtils.hasText;
 @RequiredArgsConstructor
 public class CustomSoftwareRepositoryImpl implements CustomSoftwareRepository {
 
+    private static final String TENANT_ID = "tenantId";
     private static final String SOURCE = "source";
     private static final String MATCH = "packageMatch";
     private static final String MATCH_STATE = "packageMatch.state";
@@ -46,8 +49,17 @@ public class CustomSoftwareRepositoryImpl implements CustomSoftwareRepository {
         return new PageImpl<>(content, pageable, total);
     }
 
+    @Override
+    public void upsertByTitle(Software software) {
+        Criteria key = Criteria.where(TENANT_ID).is(software.getTenantId())
+                .and(TITLE_ID).is(software.getSoftwareTitleId());
+        Document replacement = MongoReplacements.withoutId(mongoTemplate, software);
+        String collection = mongoTemplate.getCollectionName(Software.class);
+        mongoTemplate.replace(Query.query(key), replacement, ReplaceOptions.replaceOptions().upsert(), collection);
+    }
+
     private static Criteria criteria(SoftwareTitleQuery titles) {
-        Criteria criteria = Criteria.where("tenantId").is(titles.getTenantId()).and("devicesCount").gt(0);
+        Criteria criteria = Criteria.where(TENANT_ID).is(titles.getTenantId()).and("devicesCount").gt(0);
         if (hasText(titles.getNameLower())) {
             criteria.and("nameLower").regex(Pattern.quote(titles.getNameLower()));
         }

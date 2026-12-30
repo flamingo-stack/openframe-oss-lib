@@ -1,5 +1,6 @@
 package com.openframe.core.email;
 
+import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,12 +41,12 @@ public class EmailDomainPolicy {
         return isDomainBlocked(domain) ? EmailVerdict.BLOCKED_DOMAIN : EmailVerdict.ALLOWED;
     }
 
-    /** @throws IllegalArgumentException if the address or its domain is blocked */
+    /** @throws BadRequestException if the address or its domain is blocked */
     public void ensureEmailAllowed(String email) {
         switch (verdict(email)) {
-            case BLOCKED_ADDRESS -> throw new IllegalArgumentException(
+            case BLOCKED_ADDRESS -> throw new BadRequestException(
                     "This email address cannot be used. Please use your work email address.");
-            case BLOCKED_DOMAIN -> throw new IllegalArgumentException(
+            case BLOCKED_DOMAIN -> throw new BadRequestException(
                     "Email addresses from " + domainOf(email) + " cannot be used. Please use your work email address.");
             case ALLOWED -> {
             }
@@ -57,7 +58,7 @@ public class EmailDomainPolicy {
         return verdict(email).isAllowed();
     }
 
-    /** @throws IllegalArgumentException if any domain configured for SSO auto-provisioning is blocked */
+    /** @throws BadRequestException if any domain configured for SSO auto-provisioning is blocked */
     public void ensureDomainsAllowed(Collection<String> domains) {
         if (domains == null) {
             return;
@@ -65,7 +66,7 @@ public class EmailDomainPolicy {
         for (String domain : domains) {
             String normalized = canonicalDomain(domain);
             if (normalized != null && isDomainBlocked(normalized)) {
-                throw new IllegalArgumentException(
+                throw new BadRequestException(
                         normalized + " cannot be used for auto-provisioning. Please use a domain your organization owns.");
             }
         }

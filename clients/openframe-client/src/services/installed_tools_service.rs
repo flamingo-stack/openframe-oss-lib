@@ -13,8 +13,10 @@ pub struct InstalledToolsService {
 }
 
 impl InstalledToolsService {
+    pub(crate) const FILE_NAME: &'static str = "installed_tools.json";
+
     pub fn new(directory_manager: DirectoryManager) -> Result<Self> {
-        let path = directory_manager.secured_dir().join("installed_tools.json");
+        let path = directory_manager.secured_dir().join(Self::FILE_NAME);
         directory_manager
             .ensure_directories()
             .with_context(|| "Failed to ensure secured directory exists")?;
@@ -81,6 +83,13 @@ impl InstalledToolsService {
     pub async fn clear_pending_install(&self, tool_agent_id: &str) -> Result<bool> {
         self.modify(tool_agent_id, |tool| tool.pending_install = None)
             .await
+    }
+
+    pub async fn clear_uninstallation_command(&self, tool_agent_id: &str) -> Result<bool> {
+        self.modify(tool_agent_id, |tool| {
+            tool.uninstallation_command_args = None
+        })
+        .await
     }
 
     async fn modify(

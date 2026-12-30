@@ -1,5 +1,6 @@
 package com.openframe.graphql.node;
 
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.graphql.relay.InvalidRelayIdException;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -112,7 +113,7 @@ class RelayNodeFinderTest {
         when(stubDetector.isReferenceStub(schema, NodeType.DIALOG)).thenReturn(false);
 
         // execution
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        BadRequestException exception = assertThrows(BadRequestException.class,
                 () -> finder.findNode(principal, dialogGlobalId, schema));
 
         // verifications
@@ -120,13 +121,13 @@ class RelayNodeFinderTest {
     }
 
     @Test
-    void findNode_typeNameOutsideNodeType_throwsUnknownNodeType() {
+    void findNode_typeNameOutsideNodeType_throwsUnsupportedNodeType() {
         // execution
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        BadRequestException exception = assertThrows(BadRequestException.class,
                 () -> finder.findNode(principal, UNKNOWN_TYPE_GLOBAL_ID, schema));
 
         // verifications
-        assertThat(exception.getMessage()).isEqualTo("Unknown Node type: Foo");
+        assertThat(exception.getMessage()).isEqualTo("Unsupported node type: Foo");
         verifyNoInteractions(registry, stubDetector);
     }
 

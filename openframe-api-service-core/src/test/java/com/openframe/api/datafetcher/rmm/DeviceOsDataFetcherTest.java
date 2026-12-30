@@ -7,10 +7,14 @@ import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsPendingUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsStateResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilterInput;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateFilters;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.dto.shared.SortDirection;
+import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.exception.DeviceNotFoundException;
 import com.openframe.api.mapper.DeviceOsGraphQLMapper;
 import com.openframe.api.service.rmm.osupdate.DeviceOsPendingUpdateService;
@@ -19,6 +23,7 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.OsProductType;
+import com.openframe.data.document.rmm.osupdate.OsUpdateOnDeviceStatus;
 import org.dataloader.DataLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -213,6 +218,43 @@ class DeviceOsDataFetcherTest {
 
         // verifications
         assertThat(found).isSameAs(deviceUpdates);
+    }
+
+    @Test
+    void deviceOsUpdatesConnection_filterSortAndPaging_pageOfTheServiceAsAConnection() {
+        // setup
+        CursorPaginationCriteria pagination = CursorPaginationCriteria.builder().limit(5).cursor(AFTER).build();
+        DeviceOsUpdateFilterInput filter = DeviceOsUpdateFilterInput.builder()
+                .statuses(List.of(OsUpdateOnDeviceStatus.FAILED))
+                .build();
+        SortInput sort = SortInput.builder().field("date").direction(SortDirection.ASC).build();
+        GenericQueryResult<DeviceOsUpdateResponse> deviceUpdates =
+                GenericQueryResult.<DeviceOsUpdateResponse>builder().items(List.of()).build();
+        GenericConnection<GenericEdge<DeviceOsUpdateResponse>> connection =
+                GenericConnection.<GenericEdge<DeviceOsUpdateResponse>>builder().edges(List.of()).build();
+        when(deviceOsGraphQLMapper.toCursorPaginationCriteria(5, AFTER)).thenReturn(pagination);
+        when(osUpdateOnDeviceService.listDeviceUpdates(MACHINE_ID, filter, sort, pagination)).thenReturn(deviceUpdates);
+        when(deviceOsGraphQLMapper.toDeviceOsUpdateConnection(deviceUpdates)).thenReturn(connection);
+
+        // execution
+        GenericConnection<GenericEdge<DeviceOsUpdateResponse>> found =
+                dataFetcher.deviceOsUpdatesConnection(MACHINE_ID, filter, sort, 5, AFTER);
+
+        // verifications
+        assertThat(found).isSameAs(connection);
+    }
+
+    @Test
+    void deviceOsUpdateFilters_filter_optionsTheServiceCountsForIt() {
+        // setup
+        DeviceOsUpdateFilters filters = DeviceOsUpdateFilters.builder().filteredCount(3).build();
+        when(osUpdateOnDeviceService.getDeviceUpdateFilters(MACHINE_ID, null)).thenReturn(filters);
+
+        // execution
+        DeviceOsUpdateFilters found = dataFetcher.deviceOsUpdateFilters(MACHINE_ID, null);
+
+        // verifications
+        assertThat(found).isSameAs(filters);
     }
 
     @Test

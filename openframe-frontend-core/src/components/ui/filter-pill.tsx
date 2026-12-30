@@ -35,6 +35,7 @@ export function FilterPill({
   loading = false,
   box = false,
   size = 'default',
+  disabled = false,
 }: {
   label?: string;
   count?: number | null;
@@ -45,6 +46,8 @@ export function FilterPill({
   box?: boolean;
   /** `small`: 32px, `text-h6` (a page's own short filter); `default`: the filter row's pill. */
   size?: FilterPillSize;
+  /** Shown, reached by the keyboard and announced as unavailable, its state kept (a read-only form's answer). */
+  disabled?: boolean;
 }) {
   const pill = FILTER_PILL_SIZES[size];
   // loading-standard-ok(PROP_ONLY_SWITCH): FilterPillRow reads the scope and draws its skeleton with `box` pills
@@ -65,8 +68,9 @@ export function FilterPill({
       type="button"
       variant={selected ? 'accent' : 'outline'}
       size={pill.size}
-      onClick={onClick}
-      tabIndex={onClick ? undefined : -1}
+      onClick={disabled ? undefined : onClick}
+      tabIndex={onClick || disabled ? undefined : -1}
+      aria-disabled={disabled || undefined}
       aria-pressed={selected}
       leftIcon={icon}
       className={pill.className}

@@ -73,7 +73,7 @@ impl Backend {
 }
 
 fn message(inventory: &WindowsInventory) -> MachineOsUpdatesMessage {
-    report(inventory, &Manageability::Manageable, None)
+    report(inventory, &Manageability::Manageable, None, true, true)
 }
 
 #[tokio::test]
@@ -144,7 +144,13 @@ async fn a_report_over_the_payload_limit_loses_its_stability_before_its_update_l
     inventory.applicable.as_mut().unwrap().updates = vec![update()];
     let mut stability = stable();
     stability.failures.app_crashes = Ok(vec![(inventory.read_at, None); 500]);
-    let mut sent = report(&inventory, &Manageability::Manageable, Some(&stability));
+    let mut sent = report(
+        &inventory,
+        &Manageability::Manageable,
+        Some(&stability),
+        true,
+        true,
+    );
     let state = sent.state.as_mut().unwrap();
     state.stability.as_mut().unwrap().app_crashes = Some(vec![
         AppCrash {

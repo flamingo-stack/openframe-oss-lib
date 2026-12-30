@@ -4,11 +4,14 @@ import com.openframe.client.metrics.DeviceOsReportMetrics;
 import com.openframe.client.listener.rmm.MachineOsUpdatesListener;
 import com.openframe.client.listener.rmm.OsUpdateInstallResultListener;
 import com.openframe.client.listener.rmm.OsUpdateRestartStatusListener;
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.scheduler.OsUpdateInstallScheduler;
 import com.openframe.client.scheduler.OsUpdatePolicyInstallScheduler;
 import com.openframe.client.service.NatsTopicMachineIdExtractor;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.service.rmm.osupdate.parser.DeviceOsReportParser;
 import com.openframe.data.nats.osupdate.OsUpdateInstallDispatchService;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
@@ -53,10 +56,14 @@ class DeviceOsWiringTest {
             .withBean(DeviceOsPendingUpdateService.class, () -> mock(DeviceOsPendingUpdateService.class))
             .withBean(OsUpdateOnDeviceService.class, () -> mock(OsUpdateOnDeviceService.class))
             .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
+            .withBean(OsUpdatePolicyStateService.class, () -> mock(OsUpdatePolicyStateService.class))
             .withBean(DeviceOsUpdateHistoryService.class, () -> mock(DeviceOsUpdateHistoryService.class))
             .withBean(DeviceOsUpdateHistoryLogService.class, () -> mock(DeviceOsUpdateHistoryLogService.class))
             .withBean(DeviceOsReportMetrics.class, () -> mock(DeviceOsReportMetrics.class))
             .withBean(OsUpdateStabilityService.class, () -> mock(OsUpdateStabilityService.class))
+            .withBean(OsUpdateUnstableEpisodeService.class, () -> mock(OsUpdateUnstableEpisodeService.class))
+            .withBean(OsUpdateUnstableNotificationService.class, () -> mock(OsUpdateUnstableNotificationService.class))
+            .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
             .withUserConfiguration(MachineOsUpdatesListener.class, DeviceOsReportFacade.class,
                     OsUpdateInstallScheduler.class, OsUpdateInstallResultListener.class,
                     OsUpdateRestartStatusListener.class);
@@ -75,6 +82,8 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateRepository.class, () -> mock(OsUpdateRepository.class))
             .withBean(NotificationEmitter.class, () -> mock(NotificationEmitter.class))
             .withBean(OsUpdateInstallOutcomeService.class, () -> mock(OsUpdateInstallOutcomeService.class))
+            .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
+            .withBean(AgentAudit.class, () -> mock(AgentAudit.class))
             .withUserConfiguration(OsUpdateOnDeviceService.class);
 
     private final ApplicationContextRunner autoUpdateRunner = new ApplicationContextRunner()
@@ -86,6 +95,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateOnDeviceRepository.class, () -> mock(OsUpdateOnDeviceRepository.class))
             .withBean(OsUpdateInstallDispatchService.class, () -> mock(OsUpdateInstallDispatchService.class))
             .withBean(TenantIdProvider.class, () -> mock(TenantIdProvider.class))
+            .withBean(OsUpdateInstallMetrics.class, () -> mock(OsUpdateInstallMetrics.class))
             .withUserConfiguration(OsUpdateInstallWindowService.class, OsUpdatePolicyInstallService.class,
                     OsUpdatePolicyInstallScheduler.class);
 
@@ -165,11 +175,11 @@ class DeviceOsWiringTest {
     }
 
     @Test
-    void osUpdateOnDeviceService_noAnswerTimeoutKey_waitsThreeHoursForTheAnswerOfTheDevice() {
+    void osUpdateOnDeviceService_noAnswerTimeoutKey_waitsFiveHoursForTheAnswerOfTheDevice() {
         installRunner.run(context -> assertThat(context)
                 .hasNotFailed()
                 .getBean(OsUpdateOnDeviceService.class)
-                .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofHours(3)));
+                .hasFieldOrPropertyWithValue("installAnswerTimeout", Duration.ofHours(5)));
     }
 
     @Test

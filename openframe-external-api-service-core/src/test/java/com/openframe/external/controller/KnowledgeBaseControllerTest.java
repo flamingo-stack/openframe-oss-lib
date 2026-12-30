@@ -9,12 +9,21 @@ import com.openframe.api.dto.knowledgebase.UpdateArticleCommand;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
+import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService.DownloadUrl;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
+import com.openframe.audit.test.RecordedAudit;
+import com.openframe.core.exception.BaseGlobalExceptionHandler;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditEvent;
+import com.openframe.data.document.audit.AuditOutcome;
+import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
@@ -26,6 +35,7 @@ import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.external.dto.knowledgebase.KnowledgeBaseAttachmentResponse;
 import com.openframe.external.dto.knowledgebase.KnowledgeBaseItemResponse;
 import com.openframe.external.dto.knowledgebase.KnowledgeBaseTagResponse;
+import com.openframe.external.exception.GlobalExceptionHandler;
 import com.openframe.external.exception.KnowledgeBaseAttachmentNotFoundException;
 import com.openframe.external.exception.KnowledgeBaseItemNotFoundException;
 import com.openframe.external.exception.KnowledgeBaseTagNotFoundException;
@@ -34,10 +44,13 @@ import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.KnowledgeBaseReadService;
 import com.openframe.external.support.ExternalApiMockMvc;
 import com.openframe.security.authentication.AuthPrincipal;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -55,6 +68,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
@@ -69,6 +83,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -87,6 +102,7 @@ class KnowledgeBaseControllerTest {
 
     private static final String BASE = "/api/v1/knowledge-base";
     private static final String OWNER_ID = "owner-7";
+    private static final String ITEM_NOT_FOUND = "Knowledge base item not found: missing";
 
     @Mock
     private KnowledgeBaseService knowledgeBaseService;
@@ -99,13 +115,17 @@ class KnowledgeBaseControllerTest {
     @Mock
     private ApiKeyPrincipalResolver principalResolver;
 
+    private final RecordedAudit audit = RecordedAudit.withoutRecords(GlobalExceptionHandler.class,
+            BaseGlobalExceptionHandler.class);
+    private final ApiAudit apiAudit = new ApiAudit(audit.runner(), audit.recorder());
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         mockMvc = ExternalApiMockMvc.standalone(new KnowledgeBaseController(
                 knowledgeBaseService, knowledgeBaseTagService, knowledgeBaseAttachmentService,
-                knowledgeBaseReadService, new KnowledgeBaseMapper(), principalResolver));
+                knowledgeBaseReadService, new KnowledgeBaseMapper(), principalResolver, apiAudit));
     }
 
     @Test
@@ -935,7 +955,7 @@ class KnowledgeBaseControllerTest {
     void createArticleUnderAnArticleIs409FromTheDomain() throws Exception {
         when(principalResolver.resolve(ExternalApiMockMvc.USER_ID)).thenReturn(owner());
         when(knowledgeBaseService.createArticle(eq(OWNER_ID), any()))
-                .thenThrow(new IllegalStateException("Parent must be a folder: art-1"));
+                .thenThrow(new ConflictException("Parent must be a folder: art-1"));
 
         mockMvc.perform(json(post(BASE + "/articles"), Map.of("name", "VPN setup", "parentId", "art-1")))
                 .andExpect(status().isConflict())
@@ -1117,7 +1137,7 @@ class KnowledgeBaseControllerTest {
     @Test
     void unarchiveOfANonArchivedArticleIs409() throws Exception {
         when(knowledgeBaseService.unarchiveArticle("art-1", null))
-                .thenThrow(new IllegalStateException("Item is not archived: art-1"));
+                .thenThrow(new ConflictException("Item is not archived: art-1"));
 
         mockMvc.perform(json(post(BASE + "/articles/art-1/unarchive"), Map.of()))
                 .andExpect(status().isConflict())
@@ -1316,10 +1336,8 @@ class KnowledgeBaseControllerTest {
         KnowledgeBaseItemAttachment attachment = attachment("att-1", "art-1");
         when(knowledgeBaseReadService.requireAttachment("att-1")).thenReturn(attachment);
         when(knowledgeBaseAttachmentService.generateDownloadUrl(eq("att-1"), any()))
-                .thenAnswer(invocation -> {
-                    invocation.<Supplier<KnowledgeBaseItemAttachment>>getArgument(1).get();
-                    return "https://storage.test/download/att-1";
-                });
+                .thenAnswer(invocation -> new DownloadUrl("https://storage.test/download/att-1",
+                        invocation.<Supplier<KnowledgeBaseItemAttachment>>getArgument(1).get()));
 
         mockMvc.perform(get(BASE + "/attachments/att-1/download-url"))
                 .andExpect(status().isOk())
@@ -1365,6 +1383,108 @@ class KnowledgeBaseControllerTest {
                 .andExpect(jsonPath("$.code").value("KNOWLEDGE_BASE_ATTACHMENT_NOT_FOUND"));
     }
 
+    // ---------------------------------------------------------------- audit
+
+    @ParameterizedTest
+    @MethodSource("changesOfAnyItem")
+    void changeOfAnUnknownItemIsAuditedOnceAsRefused(MockHttpServletRequestBuilder request, AuditAction action,
+                                                     Map<String, Object> details) throws Exception {
+        when(knowledgeBaseReadService.requireItem("missing")).thenThrow(new KnowledgeBaseItemNotFoundException("missing"));
+
+        mockMvc.perform(request).andExpect(status().isNotFound());
+
+        assertRefused(action, AuditTargetType.KB_ARTICLE, "missing", details, ITEM_NOT_FOUND);
+    }
+
+    private static Stream<Arguments> changesOfAnyItem() throws Exception {
+        String item = BASE + "/items/missing";
+        return Stream.of(
+                Arguments.of(json(post(item + "/move"), Map.of("parentId", "folder-2")), AuditAction.KB_ITEM_MOVE,
+                        Map.of("parentId", "folder-2")),
+                Arguments.of(post(item + "/tags/tag-1"), AuditAction.KB_ITEM_TAG_ADD, Map.of("tagIds", List.of("tag-1"))),
+                Arguments.of(delete(item + "/tags/tag-1"), AuditAction.KB_ITEM_TAG_REMOVE,
+                        Map.of("tagIds", List.of("tag-1"))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("changesOfAFolder")
+    void changeOfAnUnknownFolderIsAuditedOnceAsRefused(MockHttpServletRequestBuilder request, AuditAction action,
+                                                       Map<String, Object> details) throws Exception {
+        when(knowledgeBaseReadService.requireItem("missing", KnowledgeBaseItemType.FOLDER))
+                .thenThrow(new KnowledgeBaseItemNotFoundException("missing"));
+
+        mockMvc.perform(request).andExpect(status().isNotFound());
+
+        assertRefused(action, AuditTargetType.KB_FOLDER, "missing", details, ITEM_NOT_FOUND);
+    }
+
+    private static Stream<Arguments> changesOfAFolder() throws Exception {
+        String folder = BASE + "/folders/missing";
+        return Stream.of(
+                Arguments.of(json(patch(folder), Map.of("name", "Network")), AuditAction.KB_FOLDER_RENAME,
+                        Map.of("name", "Network")),
+                Arguments.of(delete(folder), AuditAction.KB_FOLDER_DELETE, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("changesOfAnArticle")
+    void changeOfAnUnknownArticleIsAuditedOnceAsRefused(MockHttpServletRequestBuilder request, AuditAction action,
+                                                        Map<String, Object> details) throws Exception {
+        lenient().when(principalResolver.resolve(anyString())).thenReturn(owner());
+        when(knowledgeBaseReadService.requireItem("missing", KnowledgeBaseItemType.ARTICLE))
+                .thenThrow(new KnowledgeBaseItemNotFoundException("missing"));
+
+        mockMvc.perform(request).andExpect(status().isNotFound());
+
+        assertRefused(action, AuditTargetType.KB_ARTICLE, "missing", details, ITEM_NOT_FOUND);
+    }
+
+    private static Stream<Arguments> changesOfAnArticle() throws Exception {
+        String article = BASE + "/articles/missing";
+        return Stream.of(
+                Arguments.of(json(patch(article), Map.of("name", "VPN setup")), AuditAction.KB_ARTICLE_UPDATE,
+                        Map.of("name", "VPN setup")),
+                Arguments.of(post(article + "/publish"), AuditAction.KB_ARTICLE_PUBLISH, null),
+                Arguments.of(post(article + "/unpublish"), AuditAction.KB_ARTICLE_UNPUBLISH, null),
+                Arguments.of(post(article + "/archive"), AuditAction.KB_ARTICLE_ARCHIVE, null),
+                Arguments.of(json(post(article + "/unarchive"), Map.of("parentId", "folder-2")),
+                        AuditAction.KB_ARTICLE_UNARCHIVE, Map.of("parentId", "folder-2")),
+                Arguments.of(json(post(article + "/attachments"),
+                                Map.of("fileName", "vpn.png", "contentType", "image/png", "fileSize", 10)),
+                        AuditAction.KB_ATTACHMENT_ADD, Map.of("fileNames", List.of("vpn.png"))));
+    }
+
+    @Test
+    void addOfAnUnknownTagIsAuditedOnceAsRefused() throws Exception {
+        when(knowledgeBaseReadService.requireTag("missing")).thenThrow(new KnowledgeBaseTagNotFoundException("missing"));
+
+        mockMvc.perform(post(BASE + "/items/art-1/tags/missing")).andExpect(status().isNotFound());
+
+        assertRefused(AuditAction.KB_ITEM_TAG_ADD, AuditTargetType.KB_ARTICLE, "art-1",
+                Map.of("tagIds", List.of("missing")), new KnowledgeBaseTagNotFoundException("missing").getMessage());
+    }
+
+    @Test
+    void articleCreatedWithAnUnknownTagIsAuditedOnceAsRefusedUnderItsAskedName() throws Exception {
+        lenient().when(principalResolver.resolve(anyString())).thenReturn(owner());
+        when(knowledgeBaseReadService.requireTag("missing")).thenThrow(new KnowledgeBaseTagNotFoundException("missing"));
+
+        mockMvc.perform(json(post(BASE + "/articles"), Map.of("name", "VPN setup", "tagIds", List.of("missing"))))
+                .andExpect(status().isNotFound());
+
+        assertRefused(AuditAction.KB_ARTICLE_CREATE, AuditTargetType.KB_ARTICLE, null,
+                Map.of("name", "VPN setup", "tagIds", List.of("missing")),
+                new KnowledgeBaseTagNotFoundException("missing").getMessage());
+    }
+
+    private void assertRefused(AuditAction action, AuditTargetType targetType, String targetId,
+                               Map<String, Object> details, String reason) {
+        assertThat(audit.events()).singleElement()
+                .extracting(AuditEvent::getAction, AuditEvent::getOutcome, AuditEvent::getReason,
+                        AuditEvent::getTargetType, AuditEvent::getTargetId, AuditEvent::getDetails)
+                .containsExactly(action.getName(), AuditOutcome.REFUSED, reason, targetType, targetId, details);
+    }
+
     // -------------------------------------------------------------- helpers
 
     private MockMvc mockMvcWithRealReadService() {
@@ -1374,7 +1494,7 @@ class KnowledgeBaseControllerTest {
                 mock(TagRepository.class), mock(KnowledgeBaseItemAttachmentRepository.class), mapper);
         return ExternalApiMockMvc.standalone(new KnowledgeBaseController(
                 knowledgeBaseService, knowledgeBaseTagService, knowledgeBaseAttachmentService,
-                realReadService, mapper, principalResolver));
+                realReadService, mapper, principalResolver, apiAudit));
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, Object body) throws Exception {

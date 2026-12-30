@@ -4,8 +4,13 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use async_nats::rustls::pki_types::PrivatePkcs8KeyDer;
+use async_nats::rustls::ServerConfig;
+use futures::SinkExt;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_rustls::TlsAcceptor;
+use tokio_websockets::ServerBuilder;
 
 use crate::clients::AuthClient;
 use crate::platform::directories::DirectoryManager;
@@ -127,7 +132,7 @@ pub(crate) fn connection_manager(
             deactivation.clone(),
         ),
         config.clone(),
-        SharedTokenService::new(directories.clone()),
+        SharedTokenService::new(directories.clone(), false),
     );
     NatsConnectionManager::new(
         url,
@@ -236,6 +241,99 @@ pub(crate) async fn mock_server_with_body(statuses: &[u16], body: impl AsRef<[u8
         }
     });
     MockServer { url, requests }
+}
+
+/// Issued by the test CA for 127.0.0.1.
+pub(crate) const SERVER_CERTIFICATE: &str = include_str!("test_support/server.pem");
+/// Issued by the test CA for another name.
+pub(crate) const OTHER_NAME_CERTIFICATE: &str = include_str!("test_support/other_name.pem");
+/// The key of both.
+pub(crate) const SERVER_KEY: &str = include_str!("test_support/server.key");
+pub(crate) const TEST_CA_PATH: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/src/test_support/ca.pem");
+
+/// What [`tls_server`] does with a client after TLS.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum After {
+    /// Answers the request with this HTTP status.
+    Status(u16),
+    CutUpgrade,
+    CloseUpgraded,
+    DropUpgraded,
+    Silence,
+}
+
+/// The `host:port` of a server that speaks TLS 1.3 and WebSocket.
+pub(crate) async fn tls_server(certificate: &str, after: After) -> String {
+    let certificates = rustls_pemfile::certs(&mut certificate.as_bytes()).unwrap();
+    let key = rustls_pemfile::pkcs8_private_keys(&mut SERVER_KEY.as_bytes()).unwrap();
+    let config = ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(
+            certificates.into_iter().map(Into::into).collect(),
+            PrivatePkcs8KeyDer::from(key[0].clone()).into(),
+        )
+        .unwrap();
+    let acceptor = TlsAcceptor::from(Arc::new(config));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            // A client that only connects or refuses the certificate ends the handshake.
+            if let Ok(stream) = acceptor.accept(stream).await {
+                let _ = serve_after_tls(stream, after).await;
+            }
+        }
+    });
+    host
+}
+
+async fn serve_after_tls(
+    mut stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
+    after: After,
+) -> Result<(), tokio_websockets::Error> {
+    if let After::CloseUpgraded | After::DropUpgraded = after {
+        let (_, mut socket) = ServerBuilder::new().accept(stream).await?;
+        if let After::CloseUpgraded = after {
+            socket.close().await?;
+        }
+        return Ok(());
+    }
+    if stream.read(&mut [0; 4096]).await? == 0 {
+        return Ok(());
+    }
+    match after {
+        After::Status(status) => {
+            let answer = format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\n\r\n");
+            stream.write_all(answer.as_bytes()).await?;
+            stream.shutdown().await?;
+        }
+        After::Silence => std::future::pending().await,
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Reruns the test in a process of its own, since a process reads the proxy variables once. True in that process.
+pub(crate) fn runs_behind_proxy(test: &str, proxy: &str) -> bool {
+    const CHILD: &str = "OPENFRAME_TEST_BEHIND_PROXY";
+    if std::env::var_os(CHILD).is_some() {
+        return true;
+    }
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    child
+        .args(["--exact", test])
+        .envs([(CHILD, "1"), ("HTTPS_PROXY", proxy)]);
+    for other in ["NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy"] {
+        child.env_remove(other);
+    }
+    let child = child.output().unwrap();
+    let output = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && output.contains("1 passed"),
+        "{output}"
+    );
+    false
 }
 
 /// The durable status outbox as `lib.rs` wires it, with its flusher running; the store shows what is still pending,

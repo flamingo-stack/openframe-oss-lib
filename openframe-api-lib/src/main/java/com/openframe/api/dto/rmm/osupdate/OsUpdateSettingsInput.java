@@ -1,6 +1,6 @@
 package com.openframe.api.dto.rmm.osupdate;
 
-import jakarta.validation.constraints.NotNull;
+import com.openframe.data.document.rmm.osupdate.OsUpdateIncidentSettings;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,6 +12,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class OsUpdateSettingsInput {
 
-    @NotNull
+    // Null keeps the stored value.
     private Boolean addNewDevicesAutomatically;
+
+    // Null keeps the stored ones.
+    private OsUpdateIncidentSettings incidentDefaults;
 }

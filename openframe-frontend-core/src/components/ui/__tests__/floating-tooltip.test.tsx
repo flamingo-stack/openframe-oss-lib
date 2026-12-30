@@ -34,6 +34,22 @@ describe('FloatingTooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('puts nothing in <body> until it opens, and takes it away on close', () => {
+    render(
+      <FloatingTooltip content="Tip">
+        <button type="button">Target</button>
+      </FloatingTooltip>,
+    );
+    const portals = () => (document.body.innerHTML.match(/data-floating-ui-portal/g) ?? []).length;
+    const target = screen.getByRole('button', { name: 'Target' });
+    // A table draws one of these per truncated cell: a portal node each would restyle the page on every added row.
+    expect(portals()).toBe(0);
+    hover(target);
+    expect(portals()).toBe(1);
+    fireEvent.mouseLeave(triggerOf(target));
+    expect(portals()).toBe(0);
+  });
+
   it('opens on a finger’s compatibility mouseenter unless mouseOnly', () => {
     const { unmount } = render(
       <FloatingTooltip content="Tip">
@@ -118,5 +134,43 @@ describe('FloatingTooltip', () => {
       'named-bubble',
     );
     expect(screen.getByRole('button', { name: 'Target' })).toHaveAccessibleDescription('Named');
+  });
+
+  describe('withFocusAround', () => {
+    const card = (on: boolean) => (
+      <a href="/story">
+        <FloatingTooltip as="span" content="Checked by Ada" withFocusAround={on}>
+          <span>Mark</span>
+        </FloatingTooltip>
+      </a>
+    );
+    /** Focus the link; jsdom does not tell a keyboard's focus from a click's, so the test says which it is. */
+    const focusLink = (keyboard: boolean) => {
+      const link = screen.getByRole('link');
+      vi.spyOn(link, 'matches').mockReturnValue(keyboard);
+      fireEvent.focus(link);
+      return link;
+    };
+
+    it('opens while the link around it has the keyboard, and closes on blur and on Escape', () => {
+      render(card(true));
+      const link = focusLink(true);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Checked by Ada');
+      fireEvent.blur(link);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      fireEvent.focus(link);
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('stays shut on a click’s focus, and without the prop', () => {
+      const { unmount } = render(card(true));
+      focusLink(false);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      unmount();
+      render(card(false));
+      focusLink(true);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
   });
 });

@@ -3,6 +3,7 @@ package com.openframe.client.controller;
 import com.openframe.client.exception.MachineDeletedException;
 import com.openframe.client.exception.TenantBlockedException;
 import com.openframe.client.service.AgentAuthService;
+import com.openframe.core.exception.BadRequestException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -59,7 +60,7 @@ class AgentAuthControllerTest {
     void getClientToken_credentialRefused_answersUnauthorized() {
         // setup
         when(agentAuthService.issueClientToken(GRANT_TYPE, REFRESH_TOKEN, null, null))
-                .thenThrow(new IllegalArgumentException("Refresh token has expired"));
+                .thenThrow(new BadRequestException("Refresh token has expired"));
 
         // execution
         ResponseEntity<?> response = controller.getClientToken(GRANT_TYPE, REFRESH_TOKEN, null, null);

@@ -38,8 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Today's gateway auth config alone, as api, ai-agent and external-api load it (none of them scans
- * {@code com.openframe.security}): it brings the access role hierarchy with it, today's tokens and today's {@code @PreAuthorize} expressions give the same answers as before, and
- * the new permissions refuse every token issued today.
+ * {@code com.openframe.security}): it brings the access role hierarchy with it, today's {@code @PreAuthorize}
+ * expressions give the same answers as before, and the catalogue annotations answer today's tokens as today: Admin
+ * and Owner pass, only the Owner transfers ownership, a device passes only the device annotations.
  */
 @WebMvcTest(controllers = AccessSecurityWithGatewayAuthTest.ExpressionsController.class)
 @ContextConfiguration(classes = {GatewayAuthSecurityConfig.class,
@@ -77,29 +78,16 @@ class AccessSecurityWithGatewayAuthTest {
                 .andExpect(status().is(expectedStatus));
     }
 
-    @ParameterizedTest
-    @MethodSource("todaysTokens")
-    void newPermissionsRefuseEveryTokenIssuedToday(List<String> roles) throws Exception {
-        mockMvc.perform(post("/devices-view").header(HttpHeaders.AUTHORIZATION, bearer(roles)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/staff-only").header(HttpHeaders.AUTHORIZATION, bearer(roles)))
-                .andExpect(status().isForbidden());
+    @ParameterizedTest(name = "{0} on {1} -> {2}")
+    @MethodSource("catalogueAnnotations")
+    void catalogueAnnotationsAnswerTodaysTokensAsToday(List<String> roles, String path, int expectedStatus)
+            throws Exception {
+        mockMvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, bearer(roles)))
+                .andExpect(status().is(expectedStatus));
     }
 
     @Test
-    void noTokenIssuedTodayPassesTheOwnershipPermission() throws Exception {
-        mockMvc.perform(post("/owner-permission").header(HttpHeaders.AUTHORIZATION, bearer(OWNER)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/owner-permission").header(HttpHeaders.AUTHORIZATION, bearer(ADMIN)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void accessExemptAdmitsNoTokenIssuedToday() throws Exception {
-        mockMvc.perform(post("/exempt").header(HttpHeaders.AUTHORIZATION, bearer(AGENT)))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post("/exempt").header(HttpHeaders.AUTHORIZATION, bearer(OWNER)))
-                .andExpect(status().isForbidden());
+    void aRequestWithoutATokenIsUnauthorized() throws Exception {
         mockMvc.perform(post("/exempt")).andExpect(status().isUnauthorized());
     }
 
@@ -122,8 +110,36 @@ class AccessSecurityWithGatewayAuthTest {
                 arguments(admin, "/agent", 403));
     }
 
-    private static Stream<List<String>> todaysTokens() {
-        return Stream.of(OWNER, ADMIN, AGENT, NO_ROLES);
+    /**
+     * The bridge in the role hierarchy: Admin and Owner pass every catalogue permission and the staff annotations,
+     * only the Owner transfers ownership, a device passes the device annotations, a token without roles nothing.
+     */
+    private static Stream<Arguments> catalogueAnnotations() {
+        Named<List<String>> owner = Named.of("owner", OWNER);
+        Named<List<String>> admin = Named.of("admin", ADMIN);
+        Named<List<String>> agent = Named.of("agent", AGENT);
+        Named<List<String>> none = Named.of("no roles", NO_ROLES);
+        return Stream.of(
+                arguments(owner, "/devices-view", 200),
+                arguments(admin, "/devices-view", 200),
+                arguments(agent, "/devices-view", 403),
+                arguments(none, "/devices-view", 403),
+                arguments(owner, "/staff-only", 200),
+                arguments(admin, "/staff-only", 200),
+                arguments(agent, "/staff-only", 403),
+                arguments(none, "/staff-only", 403),
+                arguments(owner, "/owner-permission", 200),
+                arguments(admin, "/owner-permission", 403),
+                arguments(agent, "/owner-permission", 403),
+                arguments(owner, "/exempt", 200),
+                arguments(admin, "/exempt", 200),
+                arguments(agent, "/exempt", 403),
+                arguments(none, "/exempt", 403),
+                arguments(agent, "/device-only", 200),
+                arguments(admin, "/device-only", 403),
+                arguments(agent, "/staff-or-device", 200),
+                arguments(admin, "/staff-or-device", 200),
+                arguments(none, "/staff-or-device", 403));
     }
 
     private static String bearer(List<String> roles) {
@@ -201,6 +217,18 @@ class AccessSecurityWithGatewayAuthTest {
         @PostMapping("/exempt")
         @AccessExempt(reason = "test")
         String exempt() {
+            return "ok";
+        }
+
+        @PostMapping("/device-only")
+        @DeviceOnly
+        String deviceOnly() {
+            return "ok";
+        }
+
+        @PostMapping("/staff-or-device")
+        @StaffOrDevice
+        String staffOrDevice() {
             return "ok";
         }
     }

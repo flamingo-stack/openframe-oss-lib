@@ -49,21 +49,12 @@ extend type Query {
         after: String
     ): MdmProfileDeviceConnection!
 
-    """What happened to one device in MDM, newest first: enrollment, removal, encryption, recovery key views, lock,
+    """What happened to one device in MDM, newest first: enrollment, encryption, recovery key views, lock,
     unlock, wipe, and profiles taken off or brought back."""
     mdmDeviceEvents(machineId: String!, first: Int, after: String): MdmDeviceEventConnection!
 }
 
 extend type Mutation {
-    """Takes OpenFrame's profiles off the PC and stops managing it. The PC turns LEAVING, unenrolls at its next
-    check-in and then stays REMOVED until addDeviceToMdm; the agent keeps working, BitLocker stays on and the recovery
-    key stays in OpenFrame."""
-    removeDeviceFromMdm(machineId: String!): Machine!
-
-    """Brings back a PC that removeDeviceFromMdm took out. It turns PENDING and enrolls once it is online
-    and someone signs in to Windows."""
-    addDeviceToMdm(machineId: String!): Machine!
-
     """Sets which organizations' PCs in MDM must encrypt. An organization taken out decrypts nothing: BitLocker stays on
     at its PCs and their recovery keys stay in OpenFrame; OpenFrame stops checking them."""
     updateWindowsDiskEncryption(input: UpdateWindowsDiskEncryptionInput!): WindowsDiskEncryption!
@@ -71,9 +62,9 @@ extend type Mutation {
     """BitLocker locks the system drive and the PC restarts to the BitLocker recovery screen, which
     shows the lock screen message of the PC's organization (organizationLockScreenMessage); it starts again only with
     the recovery key. Open apps close without asking and unsaved work is
-    lost; nothing is erased. Runs the next time the PC is online when it is offline. Needs BitLocker on the system
-    drive and its recovery key in OpenFrame. There is no unlock command: revealRecoveryKey gives the key to read to
-    the person at the PC. Only when LOCK is available in the device's mdm.actions."""
+    lost; nothing is erased. Runs the next time the PC is online when it is offline. Needs BitLocker to protect
+    the system drive and its recovery key in OpenFrame. There is no unlock command: revealRecoveryKey gives the key
+    to read to the person at the PC. Only when LOCK is available in the device's mdm.actions."""
     lockWindowsDevice(input: LockWindowsDeviceInput!): Machine!
 
     """Resets the PC to factory settings over MDM: every file, app and account is erased, the agent
@@ -166,15 +157,10 @@ type MdmPlatformStatus {
 
 enum MdmEnrollmentState {
     MANAGED
-    """Left MDM without removeDeviceFromMdm, e.g. unenrolled on the PC itself."""
+    """Left MDM, e.g. unenrolled on the PC itself."""
     UNENROLLED
     """The agent enrolls the PC once it is online and someone signs in to Windows."""
     PENDING
-    """A technician took it out with removeDeviceFromMdm. Unenrolls at its next check-in; nothing new is
-    sent until then."""
-    LEAVING
-    """Unenrolled after removeDeviceFromMdm. It stays out until addDeviceToMdm brings it back."""
-    REMOVED
     """This PC can never enroll; notSupportedReason says why."""
     NOT_SUPPORTED
     """The PC reports that another MDM manages it (otherMdmName); OpenFrame does not try to enroll it."""
@@ -204,11 +190,6 @@ type DeviceMdm {
     notSupportedReason: MdmNotSupportedReason
     """The other MDM's name as the PC reports it, e.g. Microsoft Intune; set when state is OTHER_MDM."""
     otherMdmName: String
-    """When and by whom removeDeviceFromMdm took the PC out. removedBy is the raw User.id."""
-    removedAt: Instant
-    removedBy: String
-    """The user removedBy names; null once that user is gone."""
-    removedByUser: User
     """The PC's reason when state is ENROLLMENT_FAILED, as Windows reports it: free text, not a code."""
     enrollmentError: String
     """Every action of the device menu, in menu order, each with whether it can run now and why not. Show the
@@ -234,8 +215,6 @@ type DeviceMdm {
 enum MdmStatus {
     ENROLLED
     PENDING
-    LEAVING
-    REMOVED
     NOT_SUPPORTED
     OTHER_MDM
     LOCK_PENDING
@@ -254,7 +233,8 @@ type MdmDeviceActionAvailability {
 }
 
 enum MdmActionUnavailableReason {
-    """Lock and View recovery key need BitLocker on the system drive and its recovery key in OpenFrame."""
+    """OpenFrame holds no recovery key for the system drive or, for LOCK only, the PC last reported that BitLocker
+    doesn't protect it, e.g. while it is still encrypting."""
     NOT_ENCRYPTED
     """Commands can't reach a PC on the BitLocker recovery screen."""
     LOCKED
@@ -379,8 +359,6 @@ enum MdmDeviceAction {
     """No command reaches a locked PC: it opens the recovery key (revealRecoveryKey) to read to the person at the PC."""
     UNLOCK
     WIPE
-    REMOVE_FROM_MDM
-    ADD_TO_MDM
     """Opens the recovery key (revealRecoveryKey); available while OpenFrame holds one, locked or not, and never on a
     wiped PC."""
     VIEW_RECOVERY_KEY
@@ -389,7 +367,7 @@ enum MdmDeviceAction {
 enum DiskEncryptionState {
     """BitLocker protects the system drive and its recovery key is in OpenFrame."""
     ENCRYPTED
-    """BitLocker is encrypting; the recovery key arrives when it finishes."""
+    """BitLocker is encrypting and doesn't protect the drive yet; the recovery key can already be in OpenFrame."""
     ENCRYPTING
     """Encryption finished on the PC; OpenFrame is checking it and storing the recovery key."""
     VERIFYING
@@ -659,8 +637,6 @@ type MdmProfileDeviceEdge {
 enum MdmDeviceEventType {
     ENROLLED
     UNENROLLED
-    REMOVED_FROM_MDM
-    ADDED_TO_MDM
     RECOVERY_KEY_STORED
     RECOVERY_KEY_VIEWED
     ENCRYPTION_FAILED

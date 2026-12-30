@@ -2,6 +2,7 @@ package com.openframe.client.service.rmm;
 
 import java.util.List;
 import com.openframe.data.document.rmm.script.ScriptEnvVar;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.client.support.TestEncryption;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.exception.EncryptionException;
@@ -29,6 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static com.openframe.core.crypto.service.SecretPurpose.AGENT_LOG_KEY;
 import static com.openframe.core.crypto.service.SecretPurpose.SCRIPT_ENV_VAR;
@@ -36,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,6 +48,7 @@ class PackageManagerBootstrapServiceTest {
 
     private static final String TENANT_ID = "tenant-1";
     private static final String MACHINE_ID = "machine-1";
+    private static final String ORGANIZATION_ID = "org-1";
     private static final String SCRIPT_ID = "script-1";
     private static final long COOLDOWN_SECONDS = 1800;
 
@@ -52,6 +56,7 @@ class PackageManagerBootstrapServiceTest {
     private ScriptRepository scriptRepository;
     private ScriptExecutionRepository scriptExecutionRepository;
     private ScriptBootstrapNatsPublisher scriptBootstrapNatsPublisher;
+    private AgentAudit agentAudit;
     private PackageManagerBootstrapService service;
 
     @BeforeEach
@@ -60,9 +65,13 @@ class PackageManagerBootstrapServiceTest {
         scriptRepository = mock(ScriptRepository.class);
         scriptExecutionRepository = mock(ScriptExecutionRepository.class);
         scriptBootstrapNatsPublisher = mock(ScriptBootstrapNatsPublisher.class);
+        agentAudit = mock(AgentAudit.class);
+        when(agentAudit.installPackageManager(any(), any(), eq(SCRIPT_ID), any()))
+                .thenAnswer(call -> call.<Supplier<String>>getArgument(3).get());
         service = new PackageManagerBootstrapService(
                 machineRepository, scriptRepository, scriptExecutionRepository,
-                scriptBootstrapNatsPublisher, TestEncryption.SERVICE, TestEncryption.tenant());
+                scriptBootstrapNatsPublisher, TestEncryption.SERVICE, TestEncryption.tenant(),
+                agentAudit);
         ReflectionTestUtils.setField(service, "cooldownSeconds", COOLDOWN_SECONDS);
     }
 
@@ -71,6 +80,7 @@ class PackageManagerBootstrapServiceTest {
         machine.setMachineId(MACHINE_ID);
         machine.setTenantId(TENANT_ID);
         machine.setStatus(status);
+        machine.setOrganizationId(ORGANIZATION_ID);
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
     }
 
@@ -160,6 +170,8 @@ class PackageManagerBootstrapServiceTest {
     @Test
     @DisplayName("first report: persists a RUNNING SYSTEM_BOOTSTRAP row and publishes the script with ITS privilege level")
     void dispatchesOnFirstReport() {
+        when(agentAudit.parentEventId()).thenReturn("event-parent");
+        when(agentAudit.rootEventId()).thenReturn("event-root");
         givenMachine(DeviceStatus.ONLINE);
         givenSeededScript();
         when(scriptExecutionRepository.findFirstByTenantIdAndMachineIdAndScriptIdAndSourceOrderByDispatchedAtDesc(
@@ -175,6 +187,9 @@ class PackageManagerBootstrapServiceTest {
         assertThat(row.getValue().getPrivilegeLevel()).isEqualTo(PrivilegeLevel.USER);
         assertThat(row.getValue().getTimeoutSeconds()).isEqualTo(1800);
         assertThat(row.getValue().getPackageManager()).isEqualTo(PackageManagerType.WINGET);
+        assertThat(row.getValue().getOrganizationId()).isEqualTo(ORGANIZATION_ID);
+        assertThat(row.getValue().getParentEventId()).isEqualTo("event-parent");
+        assertThat(row.getValue().getRootEventId()).isEqualTo("event-root");
 
         ArgumentCaptor<ScriptMessage> message = ArgumentCaptor.forClass(ScriptMessage.class);
         verify(scriptBootstrapNatsPublisher).publishBootstrapScript(anyString(), message.capture());

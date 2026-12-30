@@ -17,7 +17,8 @@ public enum AuditActorType {
     API_KEY("API key"),
     DEVICE("Device"),
     SYSTEM("System"),
-    STAFF("OpenFrame staff");
+    STAFF("OpenFrame staff"),
+    TOOL_ACCOUNT("Tool account");
 
     private static final Map<String, String> LABELS = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(AuditActorType::name, AuditActorType::getLabel));

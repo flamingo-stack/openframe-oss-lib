@@ -1,20 +1,18 @@
 package com.openframe.client.service.installer;
 
-import com.openframe.audit.AuditRecorder;
 import com.openframe.client.dto.installer.InstallerTicketRequest;
 import com.openframe.client.dto.installer.InstallerTicketResponse;
 import com.openframe.client.exception.InstallCodeNotFoundException;
 import com.openframe.client.exception.InstallerOutdatedException;
 import com.openframe.client.exception.InstallerRateLimitedException;
+import com.openframe.client.service.auth.AgentAudit;
+import com.openframe.client.service.installer.InstallerTicketService.IssuedTicket;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.service.SecretKeyGenerator;
 import com.openframe.core.util.Sha256;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.installer.InstallCode;
 import com.openframe.data.document.installer.RegistrationTicket;
 import com.openframe.data.document.organization.Organization;
-import com.openframe.data.model.audit.AuditActor;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.installer.InstallCodeRepository;
 import com.openframe.data.repository.installer.RegistrationTicketRepository;
 import com.openframe.data.service.OrganizationService;
@@ -36,8 +34,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.function.Supplier;
 
-import static com.openframe.data.document.audit.AuditAction.REGISTRATION_TICKET_ISSUE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -74,7 +72,7 @@ class InstallerTicketServiceTest {
     @Mock
     private SecretKeyGenerator secretKeyGenerator;
     @Mock
-    private AuditRecorder auditRecorder;
+    private AgentAudit agentAudit;
     @Spy
     private InstallerTicketProperties properties = new InstallerTicketProperties();
 
@@ -82,8 +80,6 @@ class InstallerTicketServiceTest {
     private ArgumentCaptor<RegistrationTicket> ticketCaptor;
     @Captor
     private ArgumentCaptor<Instant> instantCaptor;
-    @Captor
-    private ArgumentCaptor<AuditEntry> auditEntryCaptor;
 
     @InjectMocks
     private InstallerTicketService service;
@@ -105,6 +101,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_validCode_repliesWithTheTicketAndTheCodeFields() {
         // setup
+        auditRunsTheIssue();
         stubValidCode();
         stubTicketStored();
 
@@ -118,6 +115,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_validCode_storesOnlyTheTicketHashValidForThirtyMinutes() {
         // setup
+        auditRunsTheIssue();
         stubValidCode();
         stubTicketStored();
 
@@ -139,6 +137,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_validCode_setsLastUsedAtOfTheCode() {
         // setup
+        auditRunsTheIssue();
         stubValidCode();
         stubTicketStored();
 
@@ -151,28 +150,9 @@ class InstallerTicketServiceTest {
     }
 
     @Test
-    void issue_validCode_recordsTheIssueAsSystemWithoutCodeOrTicketValues() {
-        // setup
-        stubValidCode();
-        stubTicketStored();
-
-        // execution
-        service.issue(request, CLIENT_IP);
-
-        // verifications
-        verify(auditRecorder).record(auditEntryCaptor.capture(), eq(AuditActor.system()));
-        assertThat(auditEntryCaptor.getValue())
-                .extracting(AuditEntry::getAction, AuditEntry::getOutcome, AuditEntry::getTargetId, AuditEntry::getOrganizationId)
-                .containsExactly(REGISTRATION_TICKET_ISSUE, AuditOutcome.SUCCESS, CODE_ID, ORGANIZATION_ID);
-        assertThat(auditEntryCaptor.getValue().getDetails())
-                .containsEntry("registrationTicketId", TICKET_ID)
-                .containsEntry("platform", "windows");
-        assertThat(auditEntryCaptor.getValue()).asString().doesNotContain(TICKET).doesNotContain(CODE);
-    }
-
-    @Test
     void issue_validCode_checksRunInTheSpecifiedOrder() {
         // setup
+        auditRunsTheIssue();
         stubValidCode();
         stubTicketStored();
 
@@ -190,6 +170,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_addressOverTheLimit_throwsRateLimitedBeforeTheCodeIsLookedUp() {
         // setup
+        auditRunsTheIssue();
         doThrow(new InstallerRateLimitedException()).when(rateLimiter).checkIp(CLIENT_IP);
 
         // execution
@@ -206,6 +187,7 @@ class InstallerTicketServiceTest {
     @ValueSource(strings = {"0.1.9", "0.1", "0", "0.1.10"})
     void issue_versionBelowTheMinimum_throwsOutdatedBeforeTheCodeIsLookedUp(String installerVersion) {
         // setup
+        auditRunsTheIssue();
         properties.setMinInstallerVersion("0.2.0");
         InstallerTicketRequest outdated = new InstallerTicketRequest(CODE, installerVersion, "windows");
 
@@ -224,6 +206,7 @@ class InstallerTicketServiceTest {
     @ValueSource(strings = {"0.2.0", "0.2.1", "0.10.0", "1.0"})
     void issue_versionAtOrAboveTheMinimum_ticketIssued(String installerVersion) {
         // setup
+        auditRunsTheIssue();
         properties.setMinInstallerVersion("0.2.0");
         InstallerTicketRequest current = new InstallerTicketRequest(CODE, installerVersion, "windows");
         stubValidCode();
@@ -241,6 +224,7 @@ class InstallerTicketServiceTest {
     void issue_versionEqualToTheMinimumWithFewerSegments_ticketIssued(String installerVersion,
                                                                       String minInstallerVersion) {
         // setup
+        auditRunsTheIssue();
         properties.setMinInstallerVersion(minInstallerVersion);
         InstallerTicketRequest current = new InstallerTicketRequest(CODE, installerVersion, "windows");
         stubValidCode();
@@ -258,6 +242,7 @@ class InstallerTicketServiceTest {
     @ValueSource(strings = {"", " "})
     void issue_noMinimumConfigured_lowestVersionAccepted(String minInstallerVersion) {
         // setup
+        auditRunsTheIssue();
         properties.setMinInstallerVersion(minInstallerVersion);
         InstallerTicketRequest oldest = new InstallerTicketRequest(CODE, "0.0.1", "windows");
         stubValidCode();
@@ -273,6 +258,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_unknownCode_throwsNotFoundAndIssuesNothing() {
         // setup
+        auditRunsTheIssue();
         when(installCodeRepository.findByCodeHash(Sha256.hex(CODE))).thenReturn(Optional.empty());
 
         // execution
@@ -283,12 +269,12 @@ class InstallerTicketServiceTest {
         assertThat(ex.getMessage()).isEqualTo(NOT_FOUND_MESSAGE);
         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSTALL_CODE_NOT_FOUND);
         verifyNoInteractions(ticketRepository);
-        verifyNoInteractions(auditRecorder);
     }
 
     @Test
     void issue_revokedCode_throwsTheSameNotFound() {
         // setup
+        auditRunsTheIssue();
         installCode.setRevokedAt(Instant.now().minus(1, ChronoUnit.HOURS));
         when(installCodeRepository.findByCodeHash(Sha256.hex(CODE))).thenReturn(Optional.of(installCode));
 
@@ -305,6 +291,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_revokedCode_refusedBeforeItsOrganizationIsLookedUp() {
         // setup
+        auditRunsTheIssue();
         installCode.setRevokedAt(Instant.now().minus(1, ChronoUnit.HOURS));
         when(installCodeRepository.findByCodeHash(Sha256.hex(CODE))).thenReturn(Optional.of(installCode));
 
@@ -320,6 +307,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_organizationOfTheCodeIsGone_throwsTheSameNotFound() {
         // setup
+        auditRunsTheIssue();
         when(installCodeRepository.findByCodeHash(Sha256.hex(CODE))).thenReturn(Optional.of(installCode));
         when(organizationService.getOrganizationByOrganizationId(ORGANIZATION_ID)).thenReturn(Optional.empty());
 
@@ -344,6 +332,7 @@ class InstallerTicketServiceTest {
     })
     void issue_codeOfTheWrongShape_throwsTheSameNotFoundWithoutLookup(String code) {
         // setup
+        auditRunsTheIssue();
         InstallerTicketRequest malformed = new InstallerTicketRequest(code, "0.1.0", "windows");
 
         // execution
@@ -359,6 +348,7 @@ class InstallerTicketServiceTest {
     @Test
     void issue_codeOverTheLimit_throwsRateLimitedAndIssuesNothing() {
         // setup
+        auditRunsTheIssue();
         stubValidCode();
         doThrow(new InstallerRateLimitedException()).when(rateLimiter).checkCode(CODE_ID);
 
@@ -371,7 +361,11 @@ class InstallerTicketServiceTest {
         assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.INSTALLER_RATE_LIMITED);
         verifyNoInteractions(ticketRepository);
         verify(installCodeRepository, never()).markUsed(eq(CODE_ID), any(Instant.class));
-        verifyNoInteractions(auditRecorder);
+    }
+
+    private void auditRunsTheIssue() {
+        when(agentAudit.issueRegistrationTicket(eq("windows"), eq(CLIENT_IP), any()))
+                .thenAnswer(call -> call.<Supplier<IssuedTicket>>getArgument(2).get());
     }
 
     private void stubValidCode() {

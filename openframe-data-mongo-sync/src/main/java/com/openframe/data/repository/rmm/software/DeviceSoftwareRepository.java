@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface DeviceSoftwareRepository extends MongoRepository<DeviceSoftware, String> {
+public interface DeviceSoftwareRepository extends MongoRepository<DeviceSoftware, String>, CustomDeviceSoftwareRepository {
 
     Optional<DeviceSoftware> findByTenantIdAndMachineIdAndSoftwareTitleId(
             String tenantId, String machineId, Long softwareTitleId);

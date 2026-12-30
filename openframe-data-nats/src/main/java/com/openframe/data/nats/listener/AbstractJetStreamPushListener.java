@@ -8,6 +8,7 @@ import io.nats.client.api.ConsumerInfo;
 import io.nats.client.api.DeliverPolicy;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import com.openframe.core.access.SystemJob;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 
@@ -70,7 +71,9 @@ public abstract class AbstractJetStreamPushListener {
                     .configuration(consumerConfig)
                     .build();
 
-            subscription = js.subscribe(getSubject(), dispatcher, this::handleMessage, false, pushOptions);
+            // a device's message, handled on the dispatcher's thread with no caller: system work (SystemJob)
+            subscription = js.subscribe(getSubject(), dispatcher,
+                    message -> SystemJob.run(() -> handleMessage(message)), false, pushOptions);
 
             log.info("Subscribed to JetStream with Dispatcher: subject={} consumer={} (maxDeliver={}, ackWait={})",
                     getSubject(), getConsumerName(), getMaxDeliver(), getAckWait());

@@ -48,7 +48,7 @@ class ScheduleScriptDeviceServiceAuditTest {
     void setDevices_refused_keepsTheAskedDevicesInTheDetails() {
         audited().setDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(null))
+        assertThat(capturedCall().detailsOf().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("machineIds", ASKED_IDS));
     }
 
@@ -63,7 +63,7 @@ class ScheduleScriptDeviceServiceAuditTest {
     void addDevices_refused_keepsTheAskedDevicesInTheDetails() {
         audited().addDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(null))
+        assertThat(capturedCall().detailsOf().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("machineIds", ASKED_IDS));
     }
 
@@ -71,7 +71,7 @@ class ScheduleScriptDeviceServiceAuditTest {
     void addDevices_someAlreadyAssigned_storesOnlyTheAddedDevices() {
         audited().addDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(new ScheduleDeviceChange(List.of("m-2"), List.of(), false)))
+        assertThat(capturedCall().detailsOf().apply(new ScheduleDeviceChange(List.of("m-2"), List.of(), false)))
                 .containsEntry("machineIds", List.of("m-2"));
     }
 
@@ -93,7 +93,7 @@ class ScheduleScriptDeviceServiceAuditTest {
     void removeDevices_refused_keepsTheAskedDevicesInTheDetails() {
         audited().removeDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(null))
+        assertThat(capturedCall().detailsOf().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("machineIds", ASKED_IDS));
     }
 
@@ -101,7 +101,7 @@ class ScheduleScriptDeviceServiceAuditTest {
     void removeDevices_someNotAssigned_storesOnlyTheRemovedDevices() {
         audited().removeDevices(SCHEDULE_ID, ASKED_IDS, "user-1");
 
-        assertThat(capturedCall().detailsFromResult().apply(List.of("m-2")))
+        assertThat(capturedCall().detailsOf().apply(List.of("m-2")))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("machineIds", List.of("m-2")));
     }
 

@@ -10,7 +10,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { applyChunkToMessages, createWireState } from '../../../chat-protocol/apply-chunk';
+import { createWireState } from '../../../chat-protocol/apply-chunk';
+import { applyChunkToMessages } from '../../../chat-protocol/apply-chunk-to-messages';
 import { isToolPart, type ChatMessage, type ChatToolPart } from '../../../chat-protocol/chat-message';
 import { createMingoDecoder } from '../../../chat-protocol/message-decoder';
 import { normalizePolicyReview } from '../../../chat-protocol/policy-review';

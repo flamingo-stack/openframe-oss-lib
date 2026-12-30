@@ -1,67 +1,44 @@
 use std::process;
 
+use anyhow::Result;
 use tokio::runtime::Runtime;
 use tracing::error;
 
 use super::InstallArgs;
-use crate::doctor::DoctorReport;
+use crate::doctor::Mode;
 use crate::installation_initial_config_service::{
     InstallConfigParams, InstallationInitialConfigService,
 };
 use crate::platform::DirectoryManager;
 use crate::service::Service;
+use crate::services::agent_registration_service::ensure_key_accepted;
 
 pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     crate::banner::print();
     let params = args.to_params();
 
-    let report = preflight(&params, rt);
+    let mut report = super::preflight(Mode::Auth(&params), rt);
     super::init_file_logging();
-    super::heal_if_needed(&report.results, rt);
+    rt.block_on(Service::lock_data_folder(&DirectoryManager::new()));
+    super::heal_if_needed(&mut report, rt);
+    report.record();
 
-    save_authentication(params);
+    println!("\nSaving authentication...\n");
+    if let Err(e) = rt.block_on(save_authentication(params, DirectoryManager::new())) {
+        error!("Failed to save authentication: {:#}", e);
+        println!("Authentication failed. Check logs for details.\n{:#}", e);
+        process::exit(1);
+    }
     restart_service(rt);
 }
 
-fn preflight(params: &InstallConfigParams, rt: &Runtime) -> DoctorReport {
-    let report = rt.block_on(crate::doctor::run_auth(params));
-    report.print();
-
-    if report.has_failures() {
-        println!(
-            "\n{} check(s) failed. Nothing was saved — fix the issues above and run 'openframe-client auth' again.",
-            report.failure_count()
-        );
-        process::exit(1);
-    }
-
-    let warns = report.warn_count();
-    if warns > 0 {
-        println!(
-            "\n{} warning(s). Authentication will proceed, but the agent may have connectivity issues.",
-            warns
-        );
-    }
-
-    report
-}
-
-fn save_authentication(params: InstallConfigParams) {
-    println!("\nSaving authentication...\n");
-
-    let config_service = match InstallationInitialConfigService::new(DirectoryManager::new()) {
-        Ok(service) => service,
-        Err(e) => {
-            error!("Failed to initialize configuration service: {:#}", e);
-            process::exit(1);
-        }
-    };
-
-    if let Err(e) = config_service.build_and_save(params) {
-        error!("Failed to save authentication: {:#}", e);
-        println!("Authentication failed. Check logs for details.");
-        process::exit(1);
-    }
+async fn save_authentication(
+    params: InstallConfigParams,
+    dir_manager: DirectoryManager,
+) -> Result<()> {
+    let config = InstallationInitialConfigService::build(params.clone())?;
+    ensure_key_accepted(&config, &dir_manager).await?;
+    InstallationInitialConfigService::new(dir_manager)?.build_and_save(params)
 }
 
 fn restart_service(rt: &Runtime) -> ! {
@@ -87,3 +64,7 @@ fn restart_service(rt: &Runtime) -> ! {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod tests;

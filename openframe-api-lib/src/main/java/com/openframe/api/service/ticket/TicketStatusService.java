@@ -12,37 +12,41 @@ import com.openframe.api.exception.ticket.SystemTicketStatusModificationExceptio
 import com.openframe.api.exception.ticket.TicketStatusInUseException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusOperation;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.targets.OssAuditTargets;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
+import com.openframe.security.access.CallerCustomers;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import static com.openframe.api.exception.ticket.TicketStatusOperation.*;
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
-import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CREATE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_DELETE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_MOVE;
 import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.AFTER_STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.BEFORE_STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.COLOR;
+import static com.openframe.data.document.audit.AuditDetailKey.NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.REPLACEMENT_STATUS_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.STALE_AFTER_MINUTES;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKETS_MOVED;
 import static com.openframe.data.document.ticket.TicketStatusKind.*;
 
 /**
@@ -56,9 +60,17 @@ import static com.openframe.data.document.ticket.TicketStatusKind.*;
 public class TicketStatusService {
 
     private final TicketStatusDefinitionRepository statusRepository;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
     private final TicketRepository ticketRepository;
     private final TicketTransitionPolicyValidator transitionPolicy;
+
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
 
     public List<TicketStatusDefinition> list() {
         return statusRepository.findAllByOrderByPositionAsc();
@@ -66,7 +78,9 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_CREATE, targetId = "#result.id", targetName = "#input.name",
-            details = {"color=#input.color", "staleAfterMinutes=#input.staleAfterMinutes"})
+            details = {
+                    @AuditDetail(key = COLOR, value = "#input.color"),
+                    @AuditDetail(key = STALE_AFTER_MINUTES, value = "#input.staleAfterMinutes")})
     public TicketStatusDefinition create(AuthPrincipal principal, @Valid CreateTicketStatusInput input) {
         validateAdminAccess(principal);
         ensureUniqueName(input.getName());
@@ -86,8 +100,11 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_UPDATE, targetId = "#input.id",
-            details = {"name=#result == null ? #input.name : null", "color=#result == null ? #input.color : null",
-                    "staleAfterMinutes=#result == null ? #input.staleAfterMinutes : null"})
+            details = {
+                    @AuditDetail(key = NAME, value = "#input.name", onlyWhenNoResult = true),
+                    @AuditDetail(key = COLOR, value = "#input.color", onlyWhenNoResult = true),
+                    @AuditDetail(key = STALE_AFTER_MINUTES,
+                            value = "#input.staleAfterMinutes", onlyWhenNoResult = true)})
     public TicketStatusDefinition update(AuthPrincipal principal, @Valid UpdateTicketStatusInput input) {
         validateAdminAccess(principal);
         TicketStatusDefinition status = requireStatus(input.getId());
@@ -101,16 +118,19 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_DELETE, targetId = "#input.id",
-            details = {"ticketsMoved=#result",
-                    "replacementStatusId=#result == null || #result > 0 ? #input.replacementStatusId : null"})
+            details = {
+                    @AuditDetail(key = TICKETS_MOVED, value = "#result"),
+                    @AuditDetail(key = REPLACEMENT_STATUS_ID,
+                            value = "#result == null || #result > 0 ? #input.replacementStatusId : null")})
     public long delete(AuthPrincipal principal, @Valid DeleteTicketStatusInput input) {
         validateAdminAccess(principal);
         TicketStatusDefinition status = requireStatus(input.getId());
         ensureCustomStatus(status, DELETE);
 
-        long inUseCount = ticketRepository.countByStatusId(status.getId());
+        // Statuses are tenant-wide, so a delete counts and moves every customer's tickets, not only the caller's.
+        long inUseCount = CallerCustomers.asSystem(() -> ticketRepository.countByStatusId(status.getId()));
         if (inUseCount > 0) {
-            deleteWithReplacement(status, input.getReplacementStatusId(), inUseCount);
+            deleteWithReplacement(principal, status, input.getReplacementStatusId(), inUseCount);
             return inUseCount;
         }
 
@@ -121,7 +141,9 @@ public class TicketStatusService {
 
     @Transactional
     @Audited(action = TICKET_STATUS_MOVE, targetId = "#input.id",
-            details = {"afterStatusId=#input.afterStatusId", "beforeStatusId=#input.beforeStatusId"})
+            details = {
+                    @AuditDetail(key = AFTER_STATUS_ID, value = "#input.afterStatusId"),
+                    @AuditDetail(key = BEFORE_STATUS_ID, value = "#input.beforeStatusId")})
     public TicketStatusDefinition reorder(AuthPrincipal principal, @Valid ReorderTicketStatusInput input) {
         validateAdminAccess(principal);
         TicketStatusDefinition status = requireStatus(input.getId());
@@ -264,11 +286,12 @@ public class TicketStatusService {
         }
     }
 
-    private void deleteWithReplacement(TicketStatusDefinition status,
+    private void deleteWithReplacement(AuthPrincipal principal,
+                                       TicketStatusDefinition status,
                                        String replacementStatusId,
                                        long inUseCount) {
         if (replacementStatusId == null) {
-            throw new TicketStatusInUseException(status.getId(), inUseCount);
+            throw inUse(status.getId(), inUseCount);
         }
         if (status.getId().equals(replacementStatusId)) {
             throw InvalidTicketStatusReplacementException.sameStatus(status.getId(), replacementStatusId);
@@ -276,37 +299,32 @@ public class TicketStatusService {
         TicketStatusDefinition replacement = requireStatus(replacementStatusId);
         ensureValidReplacement(status, replacement);
 
-        List<Ticket> moved = ticketRepository.findAuditFieldsByStatusId(status.getId());
-        int reassigned = ticketRepository.reassignTicketsToStatus(
-                status.getId(), replacement.getId(), replacement.getKind());
+        List<Ticket> moved = CallerCustomers.asSystem(() -> ticketRepository.findAuditFieldsByStatusId(status.getId()));
+        int movedOneByOne = writeInterceptor.needsEachStatusChange()
+                ? CallerCustomers.asSystem(() -> new BulkStatusMove(
+                        ticketRepository, writeInterceptor, principal, status, replacement).move(moved).size())
+                : 0;
+        // Also takes the tickets the step above could not move and the ones that came into the status meanwhile.
+        int reassigned = CallerCustomers.asSystem(() -> ticketRepository.reassignTicketsToStatus(
+                status.getId(), replacement.getId(), replacement.getKind()));
         statusRepository.delete(status);
-        auditRecorder.recordAllWithoutLoadingTargets(moved.stream()
-                .map(ticket -> statusChangeEventOf(ticket, replacement))
-                .toList());
+        apiAudit.recordTicketsMovedToStatus(moved, replacement);
         log.info("Deleted custom status {} with {} tickets reassigned to {}",
-                status.getId(), reassigned, replacement.getId());
+                status.getId(), movedOneByOne + reassigned, replacement.getId());
     }
 
-    private static AuditEntry statusChangeEventOf(Ticket ticket, TicketStatusDefinition replacement) {
-        Map<String, AuditChange> changes = new HashMap<>();
-        changes.put("statusId", new AuditChange(ticket.getStatusId(), replacement.getId()));
-        if (ticket.getStatusKind() != replacement.getKind()) {
-            changes.put("statusKind",
-                    new AuditChange(kindName(ticket.getStatusKind()), kindName(replacement.getKind())));
+    /**
+     * The in-use refusal, with the number of tickets only when the caller sees all of them: a caller limited to some
+     * customers must not learn how many tickets other customers have.
+     */
+    private TicketStatusInUseException inUse(String statusId, long inUseCount) {
+        if (CallerCustomers.restriction().isEmpty()) {
+            return new TicketStatusInUseException(statusId, inUseCount);
         }
-        return AuditEntry.builder()
-                .action(TICKET_STATUS_CHANGE)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticket.getId())
-                .targetName(OssAuditTargets.ticketName(ticket))
-                .organizationId(ticket.getOrganizationId())
-                .deviceId(ticket.getDeviceId())
-                .changes(changes)
-                .build();
-    }
-
-    private static String kindName(TicketStatusKind kind) {
-        return kind == null ? null : kind.name();
+        long visibleCount = ticketRepository.countByStatusId(statusId);
+        return visibleCount == inUseCount
+                ? new TicketStatusInUseException(statusId, visibleCount)
+                : new TicketStatusInUseException(statusId);
     }
 
     private TicketStatusDefinition requireStatus(String id) {

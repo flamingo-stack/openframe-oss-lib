@@ -10,18 +10,17 @@ import { useScrollToHash } from '../../hooks/use-scroll-to-hash';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import type { Faq } from '../../types/faq';
 import { cn } from '../../utils/cn';
-import { serializeJsonLd } from '../../utils/common';
 import { faqSectionSlug, parseFaqHash, type FaqHashTarget } from '../../utils/faq-anchor';
 import { navigateSamePageHash, STICKY_HEADER_OFFSET_PX } from '../../utils/same-page-hash-nav';
 import { buildSuggestionUrl } from '../../utils/suggestion-url';
 import { FAQ_ACCORDION_SKELETON_ROWS, FaqAccordion, type FaqItem } from '../faq-accordion';
-import { SECTION_HEADING_CLASS } from '../layout/page-heading';
+import { SECTION_HEADING_CLASS, SectionHeading } from '../layout/page-heading';
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { PageTopicLabel } from '../page-topic-label';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import { FaqAskCard, faqAskCardShown, type FaqAskOptions } from './faq-ask-card';
-import { buildFaqJsonLdFromFaqs, type FaqSchemaOptions } from './json-ld';
+import { FAQ_TITLE } from './json-ld';
 
 export interface FaqSectionProps {
   /**
@@ -35,7 +34,7 @@ export interface FaqSectionProps {
   entityId?: number | string;
   /**
    * Heading node above the grouped list. `undefined` → default
-   * `<h2>`"Frequently Asked Questions". `null` → no heading (the host page
+   * `<h2>`"Frequently asked questions". `null` → no heading (the host page
    * owns the `<h1>`, as the standalone /faqs surface does). A React node lets a
    * platform drill its own <PageHeading> without the lib referencing platform
    * state. Also drives category nesting so the document outline stays correct:
@@ -43,11 +42,6 @@ export interface FaqSectionProps {
    * otherwise categories render `<h3>` beneath this heading.
    */
   heading?: React.ReactNode | null;
-  /** Inject FAQPage schema.org JSON-LD as a <script>. Off by default so embeds
-   *  don't emit duplicate schema. */
-  emitJsonLd?: boolean;
-  /** Overrides for the JSON-LD's name/description/url. */
-  jsonLd?: FaqSchemaOptions;
   className?: string;
   /** The `id` of the rendered section: what an in-page link to the FAQ points at (`PAGE_FAQ_SECTION_ID` for a page's own block). */
   id?: string;
@@ -57,6 +51,8 @@ export interface FaqSectionProps {
    * heading, so whoever edits the FAQs can see which topic a page asks for. Default: the host's choice (`PageTopicsProvider showTopic`), else off. The section always carries it as `data-faq-topic` too.
    */
   showTopic?: boolean;
+  /** The site's whole list, in its categories (the `/faqs` page), not the questions written for this page. */
+  wholeList?: boolean;
   /** Maps to /api/faqs `?count=` (the 5-tier fill target). Absent → param
    *  not sent (server default applies). */
   minResults?: number;
@@ -94,7 +90,6 @@ export interface FaqSectionProps {
   skeletonNav?: boolean;
 }
 
-const DEFAULT_HEADING_TEXT = 'Frequently Asked Questions';
 /** The hub's FAQ list, same-origin: what a host with no `apiBaseUrl` and no `faqsUrl` is asked. */
 const DEFAULT_FAQS_PATH = '/api/faqs';
 
@@ -139,6 +134,8 @@ export interface FaqSkeletonGroup {
   heading?: boolean;
   /** Question rows the group draws: the group's count. Default `FAQ_SECTION_SKELETON_QUESTIONS`, a typical count. */
   rows?: number;
+  /** The rows' lines on a phone, a repeating pattern (`FaqAccordion`'s `skeletonPhoneLines`). */
+  phoneLines?: readonly number[];
 }
 
 /**
@@ -202,7 +199,7 @@ function FaqLayout({
 /** The heading above the questions: the host's node (or the default `<h2>`), with the topic's bare name under it. */
 function faqHeadingNode(heading: React.ReactNode | null | undefined, showTopic: boolean, topic?: string) {
   // `undefined` → default <h2> title; `null` → the host page owns the <h1>, so no title renders here.
-  const titleNode = heading === undefined ? <h2 className={SECTION_HEADING_CLASS}>{DEFAULT_HEADING_TEXT}</h2> : heading;
+  const titleNode = heading === undefined ? <SectionHeading title={FAQ_TITLE} /> : heading;
   if (!(showTopic && topic)) return titleNode;
   // The host's heading may arrive from a server component, still streaming: React cannot check such a
   // node when it sits in a list of siblings and warns about a missing key. So it is the ONLY child of its
@@ -537,7 +534,9 @@ interface FaqsResponse {
  * render through this single path, so they cannot drift.
  *
  * - Standalone /faqs page: pass `initialFaqs` (SSR) + `heading={null}` (the
- *   page owns the <h1>) + `emitJsonLd` with `jsonLd` overrides for SEO.
+ *   page owns the <h1>). Its FAQPage schema is the host's, built on its server
+ *   (`buildFaqJsonLdFromFaqs`, `./components/faq/json-ld`): the builder reads
+ *   markdown, which a browser would have to load for a script no crawler runs.
  * - Per-entity embed: pass `entityType` + `entityId` (no `initialFaqs`); the
  *   hook self-fetches `GET /api/faqs`, and `heading` is this block's own <h2>.
  * - A page's own FAQ: the page's topic is read from its address
@@ -554,11 +553,10 @@ export function FaqSection({
   entityType,
   entityId,
   heading,
-  emitJsonLd = false,
-  jsonLd,
   className,
   id,
   showTopic: showTopicProp,
+  wholeList = false,
   minResults,
   apiBaseUrl,
   aside: asideProp,
@@ -580,7 +578,7 @@ export function FaqSection({
   const runtimeFaqsUrl = useEndpointsRuntime()?.faqsUrl;
   const endpoint =
     apiBaseUrl !== undefined ? `${apiBaseUrl}${DEFAULT_FAQS_PATH}` : (runtimeFaqsUrl ?? DEFAULT_FAQS_PATH);
-  const url = buildFaqsUrl(endpoint, entityType, entityId, minResults, topic);
+  const url = buildFaqsUrl(endpoint, entityType, entityId, minResults, wholeList ? undefined : topic);
   // Memoized — useSelfFetch re-syncs on [initialData]; a fresh per-render
   // wrapper object would setState-loop under re-rendering parents.
   const initialData = useMemo<FaqsResponse | undefined>(
@@ -623,29 +621,17 @@ export function FaqSection({
   }
   if (faqs.length === 0) return null;
 
-  const schema = emitJsonLd ? buildFaqJsonLdFromFaqs(faqs, jsonLd) : null;
-
   return (
-    <>
-      <section id={id} data-faq-topic={topic} className={className ?? SECTION_DEFAULT_CLASS}>
-        {!aside && headingNode}
-        <GroupedFaqList
-          groups={groups}
-          categoryHeadingAs={heading === null ? 'h2' : 'h3'}
-          heading={aside ? headingNode : undefined}
-          aside={aside}
-          navDeclared={skeletonNav}
-        />
-      </section>
-      {schema && (
-        <script
-          type="application/ld+json"
-          // serializeJsonLd, NOT raw JSON.stringify — FAQ answers are
-          // admin-entered; an embedded "</script>" must not break the tag.
-          dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
-        />
-      )}
-    </>
+    <section id={id} data-faq-topic={topic} className={className ?? SECTION_DEFAULT_CLASS}>
+      {!aside && headingNode}
+      <GroupedFaqList
+        groups={groups}
+        categoryHeadingAs={heading === null ? 'h2' : 'h3'}
+        heading={aside ? headingNode : undefined}
+        aside={aside}
+        navDeclared={skeletonNav}
+      />
+    </section>
   );
 }
 
@@ -662,7 +648,7 @@ interface FaqSectionSkeletonProps extends Pick<
 }
 
 /**
- * The FAQ block while its questions are read: the heading (the host's node, or "Frequently Asked Questions") and the
+ * The FAQ block while its questions are read: the heading (the host's node, or "Frequently asked questions") and the
  * topic line real, the aside (the ask card, which draws its own loading state) in its place, then the `shape`'s groups:
  * a named one with its heading bar (two or more named ones draw the nav's pills), each its question rows, as bars.
  */
@@ -718,6 +704,7 @@ function FaqSectionSkeleton({
               loading
               items={[]}
               skeletonCount={Math.max(1, group.rows ?? FAQ_SECTION_SKELETON_QUESTIONS)}
+              skeletonPhoneLines={group.phoneLines}
             />
           </section>
         );

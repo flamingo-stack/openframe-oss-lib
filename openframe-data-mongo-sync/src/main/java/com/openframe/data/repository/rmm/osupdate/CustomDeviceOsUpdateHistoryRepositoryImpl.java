@@ -19,6 +19,8 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 @RequiredArgsConstructor
 public class CustomDeviceOsUpdateHistoryRepositoryImpl implements CustomDeviceOsUpdateHistoryRepository {
 
+    // The cursor is not repeated back: decoded, it is bytes the caller never sent.
+    private static final String INVALID_CURSOR = "Invalid OS update history cursor";
     private static final String FIELD_ID = "_id";
     private static final String FIELD_TENANT_ID = "tenantId";
     private static final String FIELD_MACHINE_ID = "machineId";
@@ -51,7 +53,7 @@ public class CustomDeviceOsUpdateHistoryRepositoryImpl implements CustomDeviceOs
         }
         int separator = cursor.lastIndexOf(CURSOR_SEPARATOR);
         if (separator < 0) {
-            throw new BadRequestException("Invalid OS update history cursor (no separator): " + cursor);
+            throw new BadRequestException(INVALID_CURSOR);
         }
         String installedAtMillis = cursor.substring(0, separator);
         String idHex = cursor.substring(separator + 1);
@@ -67,7 +69,7 @@ public class CustomDeviceOsUpdateHistoryRepositoryImpl implements CustomDeviceOs
         try {
             return Instant.ofEpochMilli(Long.parseLong(millis));
         } catch (NumberFormatException e) {
-            throw new BadRequestException("Unparseable epoch millis in OS update history cursor: " + millis);
+            throw new BadRequestException(INVALID_CURSOR);
         }
     }
 
@@ -75,7 +77,7 @@ public class CustomDeviceOsUpdateHistoryRepositoryImpl implements CustomDeviceOs
         try {
             return new ObjectId(hex);
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid ObjectId in OS update history cursor: " + hex);
+            throw new BadRequestException(INVALID_CURSOR);
         }
     }
 }

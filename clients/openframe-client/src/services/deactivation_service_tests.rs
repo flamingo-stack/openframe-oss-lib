@@ -4,6 +4,7 @@
 use super::*;
 use crate::services::os_updates::update::WindowsInstalls;
 use crate::test_support::directories;
+use crate::utils::in_progress::InProgress;
 
 struct Fixture {
     _dir: tempfile::TempDir,
@@ -116,6 +117,18 @@ async fn a_pause_probes_back_off_up_to_ten_minutes() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn the_tenant_gone_marker_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+
+    fx.feed(StatusCode::GONE, 5).await;
+
+    let mode = std::fs::metadata(&fx.marker).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[tokio::test]
 async fn a_410_during_a_403_pause_starts_the_gone_clock() {
     let fx = Fixture::new();
@@ -159,6 +172,14 @@ fn launched_after_restart(_: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+static LAUNCHES_AFTER_RUNTIME: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+fn launched_after_runtime(_: &Path) -> anyhow::Result<()> {
+    LAUNCHES_AFTER_RUNTIME.fetch_add(1, Ordering::SeqCst);
+    Ok(())
+}
+
 fn launched(_: &Path) -> anyhow::Result<()> {
     LAUNCHES.fetch_add(1, Ordering::SeqCst);
     Ok(())
@@ -181,7 +202,7 @@ fn tool_run_manager(dm: &DirectoryManager) -> ToolRunManager {
     let initial = InitialConfigurationService::new(dm.clone()).unwrap();
     ToolRunManager::new(
         InstalledToolsService::new(dm.clone()).unwrap(),
-        ToolCommandParamsResolver::new(dm.clone(), initial, config),
+        ToolCommandParamsResolver::new(dm.clone(), initial, config, false),
         ToolKillService::new(),
         ToolOps::default(),
     )
@@ -198,6 +219,7 @@ async fn the_self_uninstall_stops_new_installs_waits_for_the_running_one_then_la
     service.start(
         tool_run_manager(&dm),
         installs.view(),
+        InProgress::default().view(),
         uninstall_wanted.clone(),
         WindowsRestart::default(),
         launched,
@@ -233,6 +255,7 @@ async fn the_self_uninstall_waits_for_the_windows_restart_the_agent_asked_for() 
     service.start(
         tool_run_manager(&dm),
         WindowsInstalls::default().view(),
+        InProgress::default().view(),
         Latch::default(),
         restart.clone(),
         launched_after_restart,
@@ -251,6 +274,34 @@ async fn the_self_uninstall_waits_for_the_windows_restart_the_agent_asked_for() 
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_self_uninstall_waits_for_a_running_runtime_install() {
+    let dir = tempfile::tempdir().unwrap();
+    let dm = directories(&dir);
+    let service = DeactivationService::new(&dm);
+    let runtime_installs = InProgress::default();
+    let install = runtime_installs.begin();
+    service.start(
+        tool_run_manager(&dm),
+        WindowsInstalls::default().view(),
+        runtime_installs.view(),
+        Latch::default(),
+        WindowsRestart::default(),
+        launched_after_runtime,
+    );
+
+    service.request_uninstall().await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(
+        LAUNCHES_AFTER_RUNTIME.load(Ordering::SeqCst),
+        0,
+        "not while a runtime installs"
+    );
+
+    drop(install);
+    crate::test_support::wait_until(|| LAUNCHES_AFTER_RUNTIME.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let dm = directories(&dir);
@@ -259,6 +310,7 @@ async fn a_self_uninstall_that_cannot_launch_lets_updates_go_on() {
     service.start(
         tool_run_manager(&dm),
         WindowsInstalls::default().view(),
+        InProgress::default().view(),
         uninstall_wanted.clone(),
         WindowsRestart::default(),
         cannot_launch,

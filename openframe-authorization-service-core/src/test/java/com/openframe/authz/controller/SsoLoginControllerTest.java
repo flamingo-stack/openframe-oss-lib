@@ -21,6 +21,8 @@ import com.openframe.authz.support.BindingOnlyValidator;
 import com.openframe.authz.web.AuthErrorResponder;
 import com.openframe.core.constants.SsoFlowCookieNames;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ConflictException;
 import com.openframe.data.document.auth.SsoIdentity;
 import com.openframe.data.document.tenant.Tenant;
 import com.openframe.data.document.tenant.TenantStatus;
@@ -294,8 +296,8 @@ class SsoLoginControllerTest {
         when(signupTicketService.peek("tk")).thenReturn(Optional.of(
                 new PendingSignup("f@newco.com", "F", "", "google", true, null, null, null, null)));
         when(registrationService.registerTenant(any()))
-                .thenThrow(new IllegalArgumentException("This domain is already in use. Please try a different one."))
-                .thenThrow(new IllegalStateException("gatekeeping"));
+                .thenThrow(new BadRequestException("This domain is already in use. Please try a different one."))
+                .thenThrow(new ConflictException("gatekeeping"));
 
         assertStatus(() -> controller.completeSsoRegistrationByTicket(
                 new SsoLoginController.SignupTicketCompleteRequest("tk", "NewCo", "taken", null)), HttpStatus.BAD_REQUEST);
@@ -378,7 +380,7 @@ class SsoLoginControllerTest {
         assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))
                 .returns("Signup session expired. Please sign in again.", ResponseStatusException::getReason);
 
-        assertThat(recordedRefusal(signup)).isInstanceOf(IllegalStateException.class)
+        assertThat(recordedRefusal(signup)).isInstanceOf(ConflictException.class)
                 .hasMessage("Signup session expired. Please sign in again.");
     }
 
@@ -401,7 +403,7 @@ class SsoLoginControllerTest {
     void completeSsoRegistrationByTicket_registrationRefused_recordsTheRegistrationsOwnRefusal() {
         Signup signup = signup();
         ticketPeeks(new PendingSignup("f@newco.com", "F", "", "google", true, null, null, null, null));
-        IllegalArgumentException domainTaken = new IllegalArgumentException("This domain is already in use. Please try a different one.");
+        BadRequestException domainTaken = new BadRequestException("This domain is already in use. Please try a different one.");
         when(registrationService.registerTenant(any(TenantRegistrationRequest.class))).thenThrow(domainTaken);
 
         assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))
@@ -415,7 +417,7 @@ class SsoLoginControllerTest {
         Signup signup = signup();
         ticketPeeks(new PendingSignup("f@newco.com", "F", "", "google", true, null, null, null, null));
         registrationSucceeds();
-        IllegalStateException expired = new IllegalStateException("Signup session expired. Please sign in again.");
+        ConflictException expired = new ConflictException("Signup session expired. Please sign in again.");
         doThrow(expired).when(signupTicketService).bind("tk", "owner-1", "tenant-1");
 
         assertThatThrownBy(this::completeByTicket).asInstanceOf(type(ResponseStatusException.class))

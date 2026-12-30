@@ -6,7 +6,9 @@ import com.openframe.api.dto.rmm.osupdate.OsUpdateInstalledTogether;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateStabilityResponse;
 import com.openframe.api.dto.rmm.osupdate.OsUpdateTenantStability;
 import com.openframe.api.mapper.OsUpdateResponseMapper;
+import com.openframe.api.service.device.DeviceService;
 import com.openframe.data.config.OsUpdateStabilityProperties;
+import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.rmm.osupdate.OsStabilityBaseline;
 import com.openframe.data.document.rmm.osupdate.OsStabilityFailures;
 import com.openframe.data.document.rmm.osupdate.OsUpdateStability;
@@ -16,6 +18,7 @@ import com.openframe.data.document.rmm.osupdate.OsUpdateStabilityStatus;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateStabilityRepository;
 import com.openframe.data.service.TenantIdProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +41,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
 // The service on a real Mongo: the summaries come from the aggregation of OsUpdateStabilityRepository.
 @ExtendWith(MockitoExtension.class)
@@ -62,6 +68,7 @@ class OsUpdateTenantStabilityServiceIT {
     private static OsUpdateStabilityRepository osUpdateStabilityRepository;
 
     @Mock private TenantIdProvider tenantIdProvider;
+    @Mock private DeviceService deviceService;
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
@@ -88,7 +95,7 @@ class OsUpdateTenantStabilityServiceIT {
         mongoTemplate.dropCollection(OsUpdateStability.class);
         OsUpdateStabilityProperties osUpdateStabilityProperties = new OsUpdateStabilityProperties();
         osUpdateTenantStabilityService = new OsUpdateTenantStabilityService(osUpdateStabilityRepository,
-                new OsUpdateResponseMapper(), tenantIdProvider,
+                new OsUpdateResponseMapper(), tenantIdProvider, deviceService,
                 new OsUpdateTenantStabilityMetrics(meterRegistry),
                 new OsUpdateRatingStatistics(osUpdateStabilityProperties));
         osUpdateDeviceStabilityService = new OsUpdateDeviceStabilityService(osUpdateStabilityRepository,
@@ -176,6 +183,25 @@ class OsUpdateTenantStabilityServiceIT {
         assertThat(found)
                 .extracting(OsUpdateTenantStability::getRatedDeviceCount, OsUpdateTenantStability::getMedianScore)
                 .containsExactly(1, 9.0);
+    }
+
+    @Test
+    void findTenantStabilities_deletedDevice_notCounted() {
+        // setup
+        mongoTemplate.insertAll(
+                List.of(rated("m1", CUMULATIVE, 9.0, 0, 0.0), rated("m-deleted", CUMULATIVE, 1.0, 3, 0.0)));
+        when(deviceService.findMachineIdsWithStatusIn(
+                argThat(machineIds -> machineIds.size() == 2 && machineIds.contains("m-deleted")),
+                eq(DeviceStatus.FROZEN))).thenReturn(Set.of("m-deleted"));
+
+        // execution
+        OsUpdateTenantStability found = findOne();
+
+        // verifications
+        assertThat(found)
+                .extracting(OsUpdateTenantStability::getRatedDeviceCount, OsUpdateTenantStability::getMedianScore,
+                        OsUpdateTenantStability::getBlueScreenDeviceCount)
+                .containsExactly(1, 9.0, 0);
     }
 
     @Test
@@ -297,7 +323,7 @@ class OsUpdateTenantStabilityServiceIT {
     }
 
     @Test
-    void findDeviceStabilities_twoInstallsOfTheUpdate_theLatestOneAndNothingForAnUpdateNeverRated() {
+    void findStabilities_twoInstallsOfTheUpdate_theLatestOneAndNothingForAnUpdateNeverRatedOrAnotherDevice() {
         // setup
         OsUpdateStability earlier = OsUpdateStability.builder().tenantId(TENANT_ID).machineId(MACHINE_ID)
                 .identifier(CUMULATIVE).installedAt(INSTALLED_AT).reasons(List.of()).build();
@@ -314,15 +340,17 @@ class OsUpdateTenantStabilityServiceIT {
                         .type(OsUpdateStabilityReasonType.BLUE_SCREEN)
                         .afterInstall(2).expected(0.1).firstDay(1).penalty(7.0).programs(List.of()).build()))
                 .build();
+        OsUpdateStability ofAnotherDevice = OsUpdateStability.builder().tenantId(TENANT_ID).machineId("machine-other")
+                .identifier(CUMULATIVE).installedAt(INSTALLED_AT).reasons(List.of()).build();
         List<String> identifiers = List.of(CUMULATIVE, DOTNET);
-        mongoTemplate.insertAll(List.of(latest, earlier));
+        mongoTemplate.insertAll(List.of(latest, earlier, ofAnotherDevice));
 
         // execution
-        Map<String, OsUpdateStabilityResponse> found =
-                osUpdateDeviceStabilityService.findDeviceStabilities(MACHINE_ID, identifiers);
+        Map<String, Map<String, OsUpdateStabilityResponse>> found =
+                osUpdateDeviceStabilityService.findStabilities(List.of(MACHINE_ID), identifiers);
 
         // verifications
-        assertThat(found).isEqualTo(Map.of(CUMULATIVE, expected));
+        assertThat(found).isEqualTo(Map.of(MACHINE_ID, Map.of(CUMULATIVE, expected)));
     }
 
     @Test

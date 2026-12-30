@@ -34,6 +34,7 @@ public class AuditEventMessage {
     String sourceIp;
     String userAgent;
     String sessionId;
+    String remoteSessionId;
     String correlationId;
     String parentEventId;
     String rootEventId;

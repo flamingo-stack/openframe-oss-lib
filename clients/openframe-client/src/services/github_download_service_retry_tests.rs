@@ -29,7 +29,15 @@ async fn download(replies: &'static [u16]) -> (Option<Vec<u8>>, usize) {
     });
 
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
-    let service = GithubDownloadService::new(client, DmgExtractor::new());
+    let service = GithubDownloadService {
+        timings: DownloadTimings {
+            retry_budget: Duration::from_secs(10),
+            first_retry_delay: Duration::from_millis(50),
+            max_retry_delay: Duration::from_millis(50),
+            ..DownloadTimings::default()
+        },
+        ..GithubDownloadService::new(client, DmgExtractor::new())
+    };
     let result = service.download_with_retry(&url).await;
     (
         result.ok().map(|bytes| bytes.to_vec()),

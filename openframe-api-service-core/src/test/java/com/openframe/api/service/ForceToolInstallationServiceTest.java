@@ -4,6 +4,7 @@ import com.openframe.api.dto.force.request.ForceToolInstallationRequest;
 import com.openframe.api.dto.force.response.ForceAgentStatus;
 import com.openframe.api.dto.force.response.ForceToolAgentInstallationResponse;
 import com.openframe.api.dto.force.response.ForceToolAgentInstallationResponseItem;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.toolagent.IntegratedToolAgent;
 import com.openframe.data.repository.device.MachineRepository;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +39,8 @@ class ForceToolInstallationServiceTest {
     @Mock private IntegratedToolAgentService integratedToolAgentService;
     @Mock private ToolInstallationService toolInstallationService;
     @Mock private MachineRepository machineRepository;
+    @Mock private ApiServiceAudit apiServiceAudit;
+    @Mock private MachineScopeGuard machineScopeGuard;
 
     @InjectMocks private ForceToolInstallationService service;
 
@@ -68,6 +72,7 @@ class ForceToolInstallationServiceTest {
                         ForceToolAgentInstallationResponseItem::getToolAgentId,
                         ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, AGENT_KEY, ForceAgentStatus.NOT_SUPPORTED));
+        verify(apiServiceAudit).recordToolAgentInstallNotSupported(MACHINE_ID, AGENT_KEY, false);
     }
 
     @Test
@@ -81,6 +86,7 @@ class ForceToolInstallationServiceTest {
                 .extracting(ForceToolAgentInstallationResponseItem::getMachineId,
                         ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, ForceAgentStatus.PROCESSED));
+        verifyNoInteractions(apiServiceAudit);
     }
 
     @ParameterizedTest
@@ -95,6 +101,7 @@ class ForceToolInstallationServiceTest {
                 .extracting(ForceToolAgentInstallationResponseItem::getMachineId,
                         ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(tuple(MACHINE_ID, ForceAgentStatus.FAILED));
+        verifyNoInteractions(apiServiceAudit);
     }
 
     @Test
@@ -124,6 +131,7 @@ class ForceToolInstallationServiceTest {
         assertThat(response.getItems())
                 .extracting(ForceToolAgentInstallationResponseItem::getStatus)
                 .containsExactly(ForceAgentStatus.NOT_SUPPORTED);
+        verify(apiServiceAudit).recordToolAgentInstallNotSupported(MACHINE_ID, AGENT_KEY, true);
     }
 
     @Test
@@ -161,7 +169,7 @@ class ForceToolInstallationServiceTest {
     }
 
     @Test
-    void process_blankToolAgentId_throwsIllegalArgument() {
+    void process_blankToolAgentId_throwsBadRequest() {
         // setup
         ForceToolInstallationRequest blankAgent = ForceToolInstallationRequest.builder()
                 .toolAgentId(" ")
@@ -169,14 +177,14 @@ class ForceToolInstallationServiceTest {
                 .build();
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.process(blankAgent));
+        BadRequestException ex = assertThrows(BadRequestException.class, () -> service.process(blankAgent));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("No tool agent id provided");
     }
 
     @Test
-    void process_noMachineIds_throwsIllegalArgument() {
+    void process_noMachineIds_throwsBadRequest() {
         // setup
         ForceToolInstallationRequest noMachines = ForceToolInstallationRequest.builder()
                 .toolAgentId(AGENT_KEY)
@@ -184,7 +192,7 @@ class ForceToolInstallationServiceTest {
                 .build();
 
         // execution
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.process(noMachines));
+        BadRequestException ex = assertThrows(BadRequestException.class, () -> service.process(noMachines));
 
         // verifications
         assertThat(ex.getMessage()).isEqualTo("No machine ids provided");

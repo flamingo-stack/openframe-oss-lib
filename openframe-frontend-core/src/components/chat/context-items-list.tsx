@@ -11,13 +11,13 @@
  * 16px→24px responsive icon, h4 label, border-b, hover surface.
  */
 
-import { Component, type ReactNode, type UIEvent, useCallback } from 'react';
+import { Component, createContext, type ReactNode, type UIEvent, useCallback, useContext } from 'react';
 import { cn } from '../../utils/cn';
 import { CheckFillIcon } from '../icons-v2-generated/signs-and-symbols/check-fill-icon';
 import { LoadingRegion } from '../loading/loading-region';
-import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { BUTTON_KIND_CLASS, Button } from '../ui/button';
 import { LoadingItems, loadingItemProps, useLoadingScope } from '../ui/loading-scope';
+import { ContextRowContent } from './context-row-content';
 import type { ChatContextItem } from './types/context-item.types';
 
 const itemKey = (i: { type: string; id: string }) => `${i.type}:${i.id}`;
@@ -26,9 +26,6 @@ const itemKey = (i: { type: string; id: string }) => `${i.type}:${i.id}`;
 // every level is visually identical and there's one source of truth.
 export const CONTEXT_ROW_CLASS =
   'flex w-full items-center gap-2 border-b border-ods-border bg-ods-bg py-3 pl-4 pr-2 text-left outline-none transition-colors last:border-b-0 hover:bg-ods-bg-hover focus-visible:bg-ods-bg-hover [&_svg]:size-4 md:[&_svg]:size-6';
-export const CONTEXT_ICON_CLASS =
-  'flex size-4 shrink-0 items-center justify-center text-ods-text-secondary md:size-6 [&_svg]:size-4 md:[&_svg]:size-6';
-export const CONTEXT_LABEL_CLASS = 'flex-1 truncate text-h4 font-medium leading-6 text-ods-text-primary';
 /** The bar that pins a level's Back row while the list under it scrolls: its surface keeps rows from showing through. */
 export const CONTEXT_BACK_BAR_CLASS = 'sticky top-0 z-10 shrink-0 bg-ods-bg';
 export const CONTEXT_STATE_CLASS = 'bg-ods-bg px-4 py-3 text-h4 text-ods-text-secondary';
@@ -47,7 +44,9 @@ export interface ContextMenuRowProps {
   /** Lead glyph (entity-type icon). Omit for item rows (label only). */
   icon?: ReactNode;
   label: ReactNode;
-  /** Trailing slot (e.g. the selected ✓). */
+  /** A second line under the label, in the secondary colour: what the row is, not part of its name. */
+  description?: ReactNode;
+  /** Trailing slot (e.g. the selected ✓, or the command a row types). */
   trailing?: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
@@ -60,9 +59,11 @@ export interface ContextMenuRowProps {
   loading?: boolean;
 }
 
+/** One menu row the focus lands on: a button. A list a field owns and moves through is `ContextMenuActiveRow`. */
 export function ContextMenuRow({
   icon,
   label,
+  description,
   trailing,
   onClick,
   disabled = false,
@@ -77,13 +78,7 @@ export function ContextMenuRow({
   const inScope = useLoadingScope();
   const loading = loadingProp || (inScope && (label == null || label === ''));
   const content = (
-    <>
-      {icon != null && <span className={CONTEXT_ICON_CLASS}>{icon}</span>}
-      <span className={CONTEXT_LABEL_CLASS}>
-        {loading ? <TextLineSkeleton type="inherit" as="span" className="w-1/2" /> : label}
-      </span>
-      {!loading && trailing}
-    </>
+    <ContextRowContent icon={icon} label={label} description={description} trailing={trailing} loading={loading} />
   );
   if (loading) {
     return (
@@ -97,10 +92,10 @@ export function ContextMenuRow({
       variant="row"
       type="button"
       role={role}
+      title={title}
       aria-selected={role === 'option' ? selected : undefined}
       disabled={disabled}
       onClick={onClick}
-      title={title}
       {...loadingItemProps(props)}
     >
       {content}
@@ -108,14 +103,17 @@ export function ContextMenuRow({
   );
 }
 
-// ===========================================================================
-// SKELETON — Suspense fallback (initial load) + inline load-more rows.
-// ===========================================================================
-
 /** Item rows while they are read: `count` loading item rows (`ContextMenuRow loading`), each one item of the list. */
 function ContextItemsSkeleton({ count }: { count: number }) {
   return <LoadingItems count={count}>{() => <ContextMenuRow loading label="" data-loading-item />}</LoadingItems>;
 }
+
+/**
+ * How a list's items are shown: as rows (`ContextItemRows`) unless a component around the list presents them its own
+ * way, as a form's field does (`RecordField` gives them to its own control). Hosts render `ContextItemsList` from
+ * `renderItems` and never choose.
+ */
+export const ContextItemsPresenterContext = createContext<((props: ContextItemsListProps) => ReactNode) | null>(null);
 
 // ===========================================================================
 // LIST — host-fed items + scroll-driven load-more. (Initial load / errors are
@@ -138,11 +136,20 @@ export interface ContextItemsListProps {
   /** The host's page size: the rows the loading list and each next page draw. Default
    *  {@link CONTEXT_ITEMS_PAGE_SIZE}. */
   pageSize?: number;
+  /** The item's picture (a customer's logo), drawn where a form's field lists the items. Picker rows are words. */
+  iconOf?: (item: ChatContextItem) => ReactNode;
   emptyLabel?: string;
   className?: string;
 }
 
-export function ContextItemsList({
+/** A host's list of items: shown by the presenter around it, else as rows. */
+export function ContextItemsList(props: ContextItemsListProps) {
+  const present = useContext(ContextItemsPresenterContext);
+  return present ? present(props) : <ContextItemRows {...props} />;
+}
+
+/** The items as selectable rows, a page at a time, more read as the list scrolls to its end. */
+export function ContextItemRows({
   items,
   selectedKeys,
   onToggle,

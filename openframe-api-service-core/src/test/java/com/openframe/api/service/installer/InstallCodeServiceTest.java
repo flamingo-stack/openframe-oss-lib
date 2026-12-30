@@ -34,7 +34,6 @@ class InstallCodeServiceTest {
     private static final String MSP_NAME = "Acme IT";
     private static final String TOKEN = "Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu";
     private static final String TOKEN_CODE = "TQcXKEOn9y30W22Ukai9IBfAOwXVU4oD";
-    private static final String RECIPIENT = "client@example.com";
 
     @Mock
     private InstallCodeRepository installCodeRepository;
@@ -47,19 +46,11 @@ class InstallCodeServiceTest {
     @InjectMocks
     private InstallCodeService service;
 
-    private NewInstallerLink emailedLink;
-    private NewInstallerLink copiedLink;
+    private NewInstallerLink newLink;
 
     @BeforeEach
     void setUp() {
-        emailedLink = NewInstallerLink.builder()
-                .organizationId(ORGANIZATION_ID)
-                .userId(USER_ID)
-                .mspName(MSP_NAME)
-                .token(TOKEN)
-                .recipient(RECIPIENT)
-                .build();
-        copiedLink = NewInstallerLink.builder()
+        newLink = NewInstallerLink.builder()
                 .organizationId(ORGANIZATION_ID)
                 .userId(USER_ID)
                 .mspName(MSP_NAME)
@@ -131,7 +122,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        service.issueForLink(emailedLink);
+        service.issueForLink(newLink);
 
         // verifications
         verify(installCodeRepository).save(codeCaptor.capture());
@@ -149,7 +140,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        service.issueForLink(copiedLink);
+        service.issueForLink(newLink);
 
         // verifications
         verify(installCodeRepository).save(codeCaptor.capture());
@@ -167,7 +158,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        InstallCode stored = service.issueForLink(emailedLink);
+        InstallCode stored = service.issueForLink(newLink);
 
         // verifications
         assertThat(stored.getId()).isEqualTo(CODE_ID);
@@ -179,7 +170,7 @@ class InstallCodeServiceTest {
         stubLinkStored();
 
         // execution
-        service.issueForLink(emailedLink);
+        service.issueForLink(newLink);
 
         // verifications
         verifyNoInteractions(secretKeyGenerator);

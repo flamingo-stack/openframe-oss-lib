@@ -16,6 +16,7 @@ import {
   CHAT_TIMED_OUT_AFTER_RUN_NOTICE,
 } from '../../../chat-protocol/ui-chunks';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
+import { ChatHostExtensionsProvider } from '../chat-host-extensions';
 import { ChatMessageEnhanced } from '../chat-message-enhanced';
 import type { ChatRef } from '../chat-ref.types';
 import { ChatCardLoader } from '../entity-cards/dispatch';
@@ -65,6 +66,20 @@ describe('ChatMessageEnhanced — record links', () => {
     expect(screen.queryByTestId('chip-device-mac-1')).toBeNull();
     expect(screen.getByText(/See the Mac first\./)).toBeTruthy();
   });
+
+  it.each([
+    ['through the host', (props: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />],
+    ['with no host', undefined],
+  ])(
+    "never takes the answer's word for the tab a link opens in, or for what that tab may reach: %s",
+    (_how, anchor) => {
+      const text = 'Go to <a href="https://example.com/x" target="_blank" rel="opener">the page</a>.';
+      render(<ChatMessageEnhanced role="assistant" parts={[{ type: 'text', text }]} NavLinkAnchor={anchor} />);
+      const link = screen.getByRole('link', { name: 'the page' });
+      expect(link).not.toHaveAttribute('target');
+      expect(link).not.toHaveAttribute('rel');
+    },
+  );
 
   it('draws a record address in raw HTML as no link at all', () => {
     show('Open <a href="record://script/6aad91a3b776f95ad7491bd9">this script</a> now.');
@@ -188,6 +203,98 @@ describe('ChatMessageEnhanced — record links', () => {
   it('draws no card for a type the chat has none for, even in the part', () => {
     show('Run it.', [{ type: 'script', id: '6aad91a3b776f95ad7491bd9' }]);
     expect(screen.queryByTestId('chat-record-cards')).toBeNull();
+  });
+
+  describe("a type only the host knows gets the host's card", () => {
+    const recordCard = {
+      handles: (type: string) => type === 'audit_event',
+      render: (ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>,
+    };
+    const showWithHost = (parts: ChatPart[], withEntityCards = true) =>
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={parts}
+            renderEntityCard={withEntityCards ? renderEntityCard : undefined}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+
+    it('where the part sits, with the name the answer gave it', () => {
+      showWithHost([
+        { type: 'text', text: '[Script deleted](record://audit_event/ev-1) by Anna.' },
+        { type: 'data-record-cards', data: { records: ['record://audit_event/ev-1', 'record://blog_post/7'] } },
+      ]);
+      expect(screen.getByTestId('host-card-ev-1').textContent).toBe('Script deleted');
+      // A type the lib has a card for keeps the lib's.
+      expect(screen.getByTestId('card-7')).toBeTruthy();
+      expect(screen.queryByTestId('host-card-7')).toBeNull();
+    });
+
+    it('even where the chat has no card renderer of its own', () => {
+      showWithHost([{ type: 'data-record-cards', data: { records: ['record://audit_event/ev-2'] } }], false);
+      expect(screen.getByTestId('host-card-ev-2')).toBeTruthy();
+    });
+
+    it('a type neither knows stays without a card', () => {
+      showWithHost([{ type: 'data-record-cards', data: { records: ['record://script/6aad91a3b776f95ad7491bd9'] } }]);
+      expect(screen.queryByTestId('chat-record-cards')).toBeNull();
+    });
+
+    it('a person never gets a card', () => {
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard }}>
+          <ChatMessageEnhanced
+            role="user"
+            parts={[{ type: 'data-record-cards', data: { records: ['record://audit_event/ev-3'] } }]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+      expect(screen.queryByTestId('host-card-ev-3')).toBeNull();
+    });
+
+    it("a type the lib also draws gets the host's card when the host claims it", () => {
+      const claimsBlogPosts = {
+        handles: (type: string) => type === 'blog_post',
+        render: (ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>,
+      };
+      render(
+        <ChatHostExtensionsProvider value={{ recordCard: claimsBlogPosts }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={[{ type: 'data-record-cards', data: { records: ['record://blog_post/7'] } }]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>,
+      );
+      expect(screen.getByTestId('host-card-7')).toBeTruthy();
+      expect(screen.queryByTestId('card-7')).toBeNull();
+    });
+
+    it('keeps the same card while the answer streams on', () => {
+      const drawCard = vi.fn((ref: ChatRef) => <div data-testid={`host-card-${ref.id}`}>{ref.title}</div>);
+      const streamingCard = { handles: recordCard.handles, render: drawCard };
+      const message = (text: string) => (
+        <ChatHostExtensionsProvider value={{ recordCard: streamingCard }}>
+          <ChatMessageEnhanced
+            role="assistant"
+            parts={[
+              { type: 'data-record-cards', data: { records: ['record://audit_event/ev-4'] } },
+              { type: 'text', text },
+            ]}
+            renderEntityCard={renderEntityCard}
+          />
+        </ChatHostExtensionsProvider>
+      );
+      const { rerender } = render(message('The event'));
+      const card = screen.getByTestId('host-card-ev-4');
+      rerender(message('The event shows who deleted the script.'));
+      expect(screen.getByText(/who deleted the script/)).toBeTruthy();
+      expect(screen.getByTestId('host-card-ev-4')).toBe(card);
+      expect(drawCard).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('draws no chip and no card for a record link quoted in code', () => {
@@ -1349,18 +1456,9 @@ describe('ChatMessageEnhanced — tool and approval parts', () => {
     expect(screen.getByText('Close p1')).toBeTruthy();
   });
 
-  it('draws the turn’s stages as rows above its parts, and the notice of a cut stream under its text', () => {
-    render(
-      <ChatMessageEnhanced
-        role="assistant"
-        progress={[{ id: 't:searching', stage: 'searching', count: 3, state: 'done' }]}
-        interrupted
-        parts={[{ type: 'text', text: 'Half an answer' }]}
-      />,
-    );
-    const stage = screen.getByText('Searching 3 sources');
-    const body = screen.getByText('Half an answer');
-    expect(stage.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('draws the notice of a cut stream under its text', () => {
+    render(<ChatMessageEnhanced role="assistant" interrupted parts={[{ type: 'text', text: 'Half an answer' }]} />);
+    expect(screen.getByText('Half an answer')).toBeTruthy();
     expect(screen.getByText(/The answer was interrupted before it finished/)).toBeTruthy();
   });
 

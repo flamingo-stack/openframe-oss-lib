@@ -92,3 +92,17 @@ describe('FilterPillRow', () => {
     expect(screen.queryByRole('group', { name: 'Range' })).not.toBeInTheDocument();
   });
 });
+
+describe('a disabled pill', () => {
+  it('stays reachable and announced, with its state, and takes no click', async () => {
+    const { FilterPill } = await import('../filter-pill');
+    const click = vi.fn();
+    render(<FilterPill label="Yes" selected disabled onClick={click} />);
+    const pill = screen.getByRole('button', { name: 'Yes' });
+    expect(pill.getAttribute('aria-disabled')).toBe('true');
+    expect(pill.getAttribute('aria-pressed')).toBe('true');
+    expect(pill.getAttribute('tabindex')).toBeNull();
+    pill.click();
+    expect(click).not.toHaveBeenCalled();
+  });
+});

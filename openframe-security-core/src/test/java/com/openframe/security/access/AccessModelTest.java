@@ -39,14 +39,20 @@ class AccessModelTest {
     @EnumSource(Area.class)
     void everyAreaHasAGroupAndItsPermissionsFollowItsName(Area area) {
         assertThat(area.getGroup()).isNotNull();
-        assertThat(area.permission(Level.MANAGE)).isEqualTo(area.name() + "_MANAGE");
-        if (area.canSet(Level.VIEW)) {
-            assertThat(area.allowedLevels()).isEqualTo(EnumSet.allOf(Level.class));
-            assertThat(area.permission(Level.VIEW)).isEqualTo(area.name() + "_VIEW");
-        } else {
-            assertThat(area.allowedLevels()).containsExactlyInAnyOrder(Level.NONE, Level.MANAGE);
-            assertThatThrownBy(() -> area.permission(Level.VIEW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(area.allowedLevels()).contains(Level.NONE);
+        for (Level level : EnumSet.of(Level.VIEW, Level.MANAGE)) {
+            if (area.canSet(level)) {
+                assertThat(area.permission(level)).isEqualTo(area.name() + "_" + level.name());
+            } else {
+                assertThatThrownBy(() -> area.permission(level)).isInstanceOf(IllegalArgumentException.class);
+            }
         }
+        Set<Level> expected = switch (area) {
+            case UNATTENDED_ACCESS -> EnumSet.of(Level.NONE, Level.MANAGE);
+            case AUDIT_LOG -> EnumSet.of(Level.NONE, Level.VIEW);
+            default -> EnumSet.allOf(Level.class);
+        };
+        assertThat(area.allowedLevels()).isEqualTo(expected);
     }
 
     @Test
@@ -67,7 +73,7 @@ class AccessModelTest {
         assertThat(levels.level(Area.TICKETS)).isEqualTo(Level.NONE);
         assertThat(levels.permissions()).containsExactly(Permissions.DEVICES_VIEW);
         assertThat(AccessLevels.none().permissions()).isEmpty();
-        assertThat(AccessLevels.allManage().permissions()).hasSize(Area.values().length);
+        assertThat(AccessLevels.highest().permissions()).hasSize(Area.values().length);
     }
 
     @Test
@@ -198,7 +204,7 @@ class AccessModelTest {
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new Access.WithRole(PrincipalType.STAFF, "ADMIN", null, CustomerScope.allCustomers()))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new Access.WithRole(PrincipalType.STAFF, "ADMIN", AccessLevels.allManage(), null))
+        assertThatThrownBy(() -> new Access.WithRole(PrincipalType.STAFF, "ADMIN", AccessLevels.highest(), null))
                 .isInstanceOf(NullPointerException.class);
     }
 
@@ -239,13 +245,13 @@ class AccessModelTest {
     }
 
     @Test
-    void theHierarchyLeavesTodaysAuthoritiesAlone() {
+    void theHierarchyLeavesPrefixedRolesAndScopesAlone() {
         RoleHierarchy hierarchy = AccessRoleHierarchy.create();
 
         assertThat(hierarchy.getReachableGrantedAuthorities(
-                AuthorityUtils.createAuthorityList("ADMIN", "OWNER", "AGENT", "ROLE_ADMIN", "SCOPE_openid")))
+                AuthorityUtils.createAuthorityList("ROLE_ADMIN", "ROLE_OWNER", "SCOPE_openid")))
                 .extracting(GrantedAuthority::getAuthority)
-                .containsExactlyInAnyOrder("ADMIN", "OWNER", "AGENT", "ROLE_ADMIN", "SCOPE_openid");
+                .containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_OWNER", "SCOPE_openid");
     }
 
     @Test
@@ -279,7 +285,7 @@ class AccessModelTest {
     @Test
     void accessRefusesARoleThatDoesNotFitTheType() {
         CustomerScope one = CustomerScope.of(Set.of("org-a"));
-        AccessLevels all = AccessLevels.allManage();
+        AccessLevels all = AccessLevels.highest();
 
         assertThatThrownBy(() -> new Access.WithRole(PrincipalType.DEVICE, "OWNER", all, CustomerScope.allCustomers()))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -300,16 +306,16 @@ class AccessModelTest {
 
         assertThatThrownBy(() -> new Access.WithRole(PrincipalType.STAFF, "ADMIN", AccessLevels.none(),
                 CustomerScope.allCustomers())).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Access.WithRole(PrincipalType.STAFF, "OWNER", AccessLevels.allManage(), one))
+        assertThatThrownBy(() -> new Access.WithRole(PrincipalType.STAFF, "OWNER", AccessLevels.highest(), one))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Access.WithRole(PrincipalType.API_KEY, "OWNER", AccessLevels.allManage(),
+        assertThatThrownBy(() -> new Access.WithRole(PrincipalType.API_KEY, "OWNER", AccessLevels.highest(),
                 CustomerScope.allCustomers())).isInstanceOf(IllegalArgumentException.class);
 
-        Access.WithRole adminKey = new Access.WithRole(PrincipalType.API_KEY, "ADMIN", AccessLevels.allManage(),
+        Access.WithRole adminKey = new Access.WithRole(PrincipalType.API_KEY, "ADMIN", AccessLevels.highest(),
                 CustomerScope.allCustomers());
         assertThat(adminKey.isAdmin()).isTrue();
         assertThat(adminKey.authorities()).doesNotContain(Permissions.OWNERSHIP_TRANSFER);
-        Access.WithRole mingoOwner = new Access.WithRole(PrincipalType.MINGO, "OWNER", AccessLevels.allManage(),
+        Access.WithRole mingoOwner = new Access.WithRole(PrincipalType.MINGO, "OWNER", AccessLevels.highest(),
                 CustomerScope.allCustomers());
         assertThat(mingoOwner.authorities()).contains("STAFF", "MINGO").doesNotContain(Permissions.OWNERSHIP_TRANSFER);
         assertThat(mingoOwner.isOwner()).isTrue();
@@ -443,7 +449,7 @@ class AccessModelTest {
     }
 
     @Test
-    void aTamperedSessionCannotDeserializeAnImpossibleLevel() throws Exception {
+    void aTamperedSessionWithAnImpossibleLevelIsLoweredNeverWidened() throws Exception {
         AccessLevels levels = AccessLevels.of(Map.of(Area.UNATTENDED_ACCESS, Level.MANAGE));
         java.lang.reflect.Field field = AccessLevels.class.getDeclaredField("levels");
         field.setAccessible(true);
@@ -456,11 +462,41 @@ class AccessModelTest {
             out.writeObject(levels);
         }
 
-        assertThatThrownBy(() -> {
-            try (java.io.ObjectInputStream in = new java.io.ObjectInputStream(
-                    new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
-                in.readObject();
-            }
-        }).isInstanceOf(IllegalArgumentException.class);
+        AccessLevels copy;
+        try (java.io.ObjectInputStream in = new java.io.ObjectInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (AccessLevels) in.readObject();
+        }
+
+        // lowered to the highest level the area has below it, never kept and never widened
+        assertThat(copy.level(Area.UNATTENDED_ACCESS)).isEqualTo(Level.NONE);
+        assertThat(copy).isEqualTo(AccessLevels.none());
+    }
+
+    @Test
+    void anOwnerSessionFromBeforeAuditLogStoppedAtViewStillDeserializes() throws Exception {
+        AccessLevels levels = AccessLevels.highest();
+        java.lang.reflect.Field field = AccessLevels.class.getDeclaredField("levels");
+        field.setAccessible(true);
+        Map<Area, Level> before = new java.util.EnumMap<>(Area.class);
+        for (Area area : Area.values()) {
+            before.put(area, Level.MANAGE);
+        }
+        field.set(levels, before);
+
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.ObjectOutputStream out = new java.io.ObjectOutputStream(bytes)) {
+            out.writeObject(levels);
+        }
+        AccessLevels copy;
+        try (java.io.ObjectInputStream in = new java.io.ObjectInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            copy = (AccessLevels) in.readObject();
+        }
+
+        assertThat(copy).isEqualTo(BuiltInRole.OWNER.getTemplateLevels());
+        assertThat(copy.level(Area.AUDIT_LOG)).isEqualTo(Level.VIEW);
+        assertThat(new Access.WithRole(PrincipalType.STAFF, "OWNER", copy, CustomerScope.allCustomers()))
+                .isEqualTo(Access.staff(BuiltInRole.OWNER));
     }
 }

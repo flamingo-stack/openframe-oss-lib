@@ -395,11 +395,9 @@ function RealMingo({
           onOpenChange={open => {
             if (!open) close();
           }}
-          appearance="v2"
           onCollapse={collapsesTo ? collapse : undefined}
           collapseTo={collapsesTo === 'column' ? 'column' : 'list'}
           onExpand={canExpand ? expand : undefined}
-          defaultActiveMode="mingo"
           showInternalTrigger={false}
         />
       </ChatEngineProvider>

@@ -2,6 +2,7 @@ package com.openframe.security.oauth.controller;
 
 import com.openframe.core.constants.SsoFlowCookieNames;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.security.cookie.CookieService;
 import com.openframe.security.oauth.dto.OAuthCallbackResult;
 import com.openframe.security.oauth.dto.TokenResponse;
@@ -395,7 +396,7 @@ class OAuthBffControllerFlowTest {
     @Test
     void shouldValidateAndMapMobileSignupErrors() {
         when(oauthBffService.completeSignupTicket(eq("tk"), any(), any(), any(), any()))
-                .thenReturn(Mono.error(new IllegalArgumentException("already_linked")))
+                .thenReturn(Mono.error(new BadRequestException("already_linked")))
                 .thenReturn(Mono.error(new IllegalStateException("Sign-up failed. Please try again.")));
 
         assertThat(controller.completeSignup(new OAuthBffController.SignupTicketCompleteRequest("tk", " ", "d", null), request)
@@ -475,7 +476,7 @@ class OAuthBffControllerFlowTest {
     @Test
     void shouldReturnRegistrationErrorMessageToApp() {
         when(oauthBffService.appleNativeRegisterTenant(any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(Mono.error(new IllegalArgumentException("This domain is already in use. Please try a different one.")));
+                .thenReturn(Mono.error(new BadRequestException("This domain is already in use. Please try a different one.")));
 
         ResponseEntity<Object> response = controller.appleNativeRegister(new OAuthBffController.AppleNativeRegisterRequest(
                 "id", "code", "n", null, null, "NewCo", "taken"), request).block();

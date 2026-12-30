@@ -8,6 +8,7 @@ fn exited(retcode: u32, timed_out: bool) -> ExecResult {
         stderr: String::new(),
         retcode: retcode as i32,
         timed_out,
+        cancelled: false,
         agent_failure: None,
     }
 }
@@ -360,7 +361,14 @@ async fn a_script_file_that_cannot_be_opened_is_not_launched() {
         privilege: crate::executor::Privilege::Agent,
         env_vars: &[],
     };
-    let r = launch(&interpreter, &missing, &params, None).await;
+    let r = launch(
+        &interpreter,
+        &missing,
+        &params,
+        None,
+        ExecutionCancellation::default(),
+    )
+    .await;
     assert_eq!(r.retcode, 85);
     assert!(r.stdout.is_empty(), "stdout: {}", r.stdout);
     assert!(
@@ -399,6 +407,7 @@ fn a_loader_failure_is_could_not_launch_and_a_script_exit_is_not() {
             stderr: stderr.to_string(),
             retcode,
             timed_out: false,
+            cancelled: false,
             agent_failure: None,
         })
     };

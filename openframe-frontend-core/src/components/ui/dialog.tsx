@@ -6,8 +6,9 @@ import { type ComponentPropsWithoutRef, type ElementRef, type HTMLAttributes, fo
 
 import { ViewportBreakpoints } from '../../hooks/ui/use-content-breakpoint';
 import { cn } from '../../utils/cn';
+import { DialogPanel, DialogRoot } from './focus-return';
 
-const Dialog = DialogPrimitive.Root;
+const Dialog = DialogRoot;
 
 const DialogTrigger = DialogPrimitive.Trigger;
 
@@ -36,7 +37,7 @@ const DialogContent = forwardRef<
 >(({ className, children, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
-    <DialogPrimitive.Content
+    <DialogPanel
       ref={ref}
       className={cn(
         // Centered on the KEYBOARD-FREE area, not the layout viewport: nothing
@@ -73,7 +74,7 @@ const DialogContent = forwardRef<
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+    </DialogPanel>
   </DialogPortal>
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;

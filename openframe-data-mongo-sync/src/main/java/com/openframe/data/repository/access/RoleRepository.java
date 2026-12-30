@@ -30,6 +30,9 @@ public interface RoleRepository extends Repository<Role, String> {
     /** How many roles the tenant has stored, for the limit of 50. */
     long countByTenantId(String tenantId);
 
+    /** How many custom roles the tenant has: the stored ones that override no built-in role. */
+    long countByTenantIdAndOverridesIsNull(String tenantId);
+
     /** Whether the name is taken in this tenant, ignoring case, the same way the unique index compares it. */
     @Collation(Role.NAME_COLLATION)
     boolean existsByTenantIdAndName(String tenantId, String name);

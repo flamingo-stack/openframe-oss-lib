@@ -6,7 +6,7 @@
 
 import type { SecurityStorySummary } from '../../../types/security-story';
 import { countOf } from '../../../utils/count-of';
-import { formatDateShort } from '../../../utils/date-formatters';
+import { formatDateShort, formatDayShort } from '../../../utils/date-formatters';
 
 /** One row of a story page's list (a piece of software, a tool): hairlines between rows. */
 export const SECURITY_STORY_ROW_CLASS =
@@ -17,6 +17,11 @@ export function storyDate(value: string | null | undefined): string | null {
   return value ? formatDateShort(value) : null;
 }
 
+/** A story card's day: "Jul 20", and its year only when it is not `now`'s ("Jul 20, 2025"). */
+export function storyCardDate(value: string, now: Date = new Date()): string {
+  return value.startsWith(`${now.getUTCFullYear()}-`) ? formatDayShort(value) : formatDateShort(value);
+}
+
 /** "3 sources": what a story is built on, in the words a business reader uses (posts and links alike). */
 export function securityStorySourcesLine(story: Pick<SecurityStorySummary, 'postCount' | 'linkCount'>): string | null {
   const sources = story.postCount + story.linkCount;
@@ -25,21 +30,26 @@ export function securityStorySourcesLine(story: Pick<SecurityStorySummary, 'post
 }
 
 /**
- * THE facts of a story, wherever they are shown (a card, the story page): when it was first reported, when it was
- * rechecked and what it is built on (["Nov 27, 2026", "updated Dec 8, 2026", "3 sources"]). `compact` (a card): the
- * date and the sources only.
+ * THE facts of a story, wherever they are shown (a card, the story page): when it was first reported, when we published
+ * it, when it was rechecked and what it is built on (["Reported Nov 27, 2026", "published Nov 28, 2026", "updated Dec 8,
+ * 2026", "3 sources"]); a date the one before it already states is left out. `compact` (a card): the date it was first
+ * reported only.
  */
 export function securityStoryFacts(
-  story: Pick<SecurityStorySummary, 'firstReportedAt' | 'checkedAt' | 'postCount' | 'linkCount'>,
+  story: Pick<SecurityStorySummary, 'firstReportedAt' | 'publishedAt' | 'checkedAt' | 'postCount' | 'linkCount'>,
   compact = false,
 ): string[] {
   const reported = storyDate(story.firstReportedAt);
+  // A card pictures its sources on a row of their own; the count is the story page's.
+  if (compact) return reported ? [reported] : [];
+  const published = storyDate(story.publishedAt);
   const checked = storyDate(story.checkedAt);
+  const ourDate = published && published !== reported ? published : null;
   return [
-    reported,
-    !compact && checked && checked !== reported ? `updated ${checked}` : null,
-    // A card pictures its sources on a row of their own; the count is the story page's.
-    compact ? null : securityStorySourcesLine(story),
+    reported ? (ourDate ? `Reported ${reported}` : reported) : null,
+    ourDate ? `${reported ? 'published' : 'Published'} ${ourDate}` : null,
+    checked && checked !== reported && checked !== published ? `updated ${checked}` : null,
+    securityStorySourcesLine(story),
   ].filter((fact): fact is string => !!fact);
 }
 

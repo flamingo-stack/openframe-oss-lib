@@ -43,7 +43,7 @@ class KnowledgeBaseServiceAuditTest {
     void createArticle_refused_keepsTheAskedArticleInTheDetails() {
         audited().createArticle(USER_ID, createCommand());
 
-        assertThat(capturedCall().detailsFromResult().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
+        assertThat(capturedCall().detailsOf().apply(null)).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "parentId", "folder-1", "status", PUBLISHED, "tagIds", List.of("tag-1"),
                 "organizationIds", List.of("org-1"), "deviceIds", List.of("device-1"),
                 "ticketIds", List.of("ticket-1"), "articleIds", List.of("article-2"),

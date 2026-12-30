@@ -151,22 +151,8 @@ class OsUpdateHistoryEventDeserializerTest {
     }
 
     @Test
-    void deserialize_event_timestampIsTheInstallTimeNotThePublishTime() {
+    void deserialize_event_timestampIsTheReportTimeNotTheInstallTime() {
         // setup
-        CommonDebeziumMessage message = message(event);
-
-        // execution
-        DeserializedDebeziumMessage deserialized = deserializer.deserialize(message, MessageType.OS_UPDATE_HISTORY_EVENT);
-
-        // verifications
-        assertThat(deserialized.getEventTimestamp()).isEqualTo(INSTALLED_AT);
-        assertThat(deserialized.getIngestDay()).contains("2026-11-15");
-    }
-
-    @Test
-    void deserialize_eventWithoutAnInstallTime_timestampFallsBackToThePublishTime() {
-        // setup
-        event.setInstalledAt(null);
         CommonDebeziumMessage message = message(event);
 
         // execution
@@ -174,6 +160,7 @@ class OsUpdateHistoryEventDeserializerTest {
 
         // verifications
         assertThat(deserialized.getEventTimestamp()).isEqualTo(PUBLISHED_AT);
+        assertThat(deserialized.getIngestDay()).contains("2026-11-20");
     }
 
     @Test
@@ -270,7 +257,8 @@ class OsUpdateHistoryEventDeserializerTest {
                 .put("identifier", IDENTIFIER)
                 .put("operation", "INSTALL")
                 .put("result", "FAILED")
-                .put("error_code", "0x80240017");
+                .put("error_code", "0x80240017")
+                .put("installed_at", "2026-11-15T03:12:44.250Z");
 
         // execution
         DeserializedDebeziumMessage deserialized = deserializer.deserialize(message, MessageType.OS_UPDATE_HISTORY_EVENT);
@@ -287,7 +275,8 @@ class OsUpdateHistoryEventDeserializerTest {
         expectedDetails.putObject("additional_info")
                 .put("identifier", IDENTIFIER)
                 .put("operation", "INSTALL")
-                .put("result", "SUCCEEDED");
+                .put("result", "SUCCEEDED")
+                .put("installed_at", "2026-11-15T03:12:44.250Z");
 
         // execution
         DeserializedDebeziumMessage deserialized = deserializer.deserialize(message, MessageType.OS_UPDATE_HISTORY_EVENT);

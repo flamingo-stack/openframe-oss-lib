@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher.rmm;
 
 import com.netflix.graphql.dgs.DgsComponent;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.netflix.graphql.dgs.DgsMutation;
@@ -11,6 +12,8 @@ import com.openframe.api.dto.rmm.software.SoftwareManagementInput;
 import com.openframe.api.service.rmm.software.SoftwareInstallUpdateManagementService;
 import com.openframe.data.document.rmm.script.ExecutionSource;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +27,11 @@ import java.util.List;
 
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_INSTALL;
 import static com.openframe.data.document.audit.AuditAction.SOFTWARE_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 import static com.openframe.graphql.relay.NodeType.MACHINE;
 
+@RequiresPermission(Permissions.SOFTWARE_MANAGE)
 @DgsComponent
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
 @RequiredArgsConstructor
@@ -33,25 +39,28 @@ import static com.openframe.graphql.relay.NodeType.MACHINE;
 @Validated
 public class SoftwareInstallUpdatedDataFetcher {
 
+    private static final String PACKAGE_NAMES = "T(String).join(', ', #result == null "
+            + "? #input.packages.![packageName ?: softwareId] : #result.![packageName])";
+
     private final SoftwareInstallUpdateManagementService softwareInstallUpdateManagementService;
     private final RelayIdCodec relayIdCodec;
 
     @DgsMutation
-    @Audited(action = SOFTWARE_INSTALL, compare = false, condition = "!#result.isEmpty()",
-            targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
-            details = {"machineIds=#input.machineIds",
-                    "packages=#result == null ? #input.packages.![packageName ?: softwareId] : #result.![packageName]",
-                    "executionIds=#result.![executionId]"})
+    @Audited(action = SOFTWARE_INSTALL, compare = false, storeIf = "!#result.isEmpty()",
+            targetName = PACKAGE_NAMES, deviceId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "#result.![executionId]")})
     public List<SoftwareDispatchResult> installSoftware(@InputArgument @Valid SoftwareManagementInput input) {
         return softwareInstallUpdateManagementService.install(input, getCurrentUserId(), ExecutionSource.PACKAGE_INSTALLATION);
     }
 
     @DgsMutation
-    @Audited(action = SOFTWARE_UPDATE, compare = false, condition = "!#result.isEmpty()",
-            targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
-            details = {"machineIds=#input.machineIds",
-                    "packages=#result == null ? #input.packages.![packageName ?: softwareId] : #result.![packageName]",
-                    "executionIds=#result.![executionId]"})
+    @Audited(action = SOFTWARE_UPDATE, compare = false, storeIf = "!#result.isEmpty()",
+            targetName = PACKAGE_NAMES, deviceId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds.size() > 1 ? #input.machineIds : null"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "#result.![executionId]")})
     public List<SoftwareDispatchResult> updateSoftware(@InputArgument @Valid SoftwareManagementInput input) {
         return softwareInstallUpdateManagementService.update(input, getCurrentUserId(), ExecutionSource.PACKAGE_UPDATE);
     }

@@ -10,6 +10,7 @@ import java.util.List;
 public class OsUpdateDeviceFilters {
 
     List<OsUpdateFilterOption> statuses;
+    List<OsUpdateFilterOption> organizationIds;
     Integer filteredCount;
     Integer notManageableDeviceCount;
 }

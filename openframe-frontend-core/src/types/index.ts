@@ -30,6 +30,7 @@ export * from './auth';
 // Content types
 export * from './blog';
 export * from './entity-author';
+export * from './entity-list';
 export * from './case-study';
 export * from './entity-platform';
 export * from './customer-interview';
@@ -37,6 +38,7 @@ export * from './customer-interview-ai.types';
 export * from './luma';
 export * from './product-release';
 export * from './fix-disruption';
+export * from './demo-conversation';
 export * from './security-story';
 export * from './delivery';
 export * from './design-doc';

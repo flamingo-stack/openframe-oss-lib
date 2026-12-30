@@ -1,7 +1,7 @@
 'use client';
 
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { type ComponentPropsWithoutRef, type ElementRef, forwardRef } from 'react';
+import { type ComponentPropsWithoutRef, type ElementRef, forwardRef, type ReactNode } from 'react';
 
 import { cn } from '../../utils/cn';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
@@ -82,18 +82,27 @@ TabsList.displayName = TabsPrimitive.List.displayName;
 interface TabsTriggerProps extends ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger> {
   /** Match the `variant` set on the surrounding `TabsList`. */
   variant?: TabsVariant;
+  /** What the tab says while it is read, for a label known only in part (a name whose count is still to come: the name
+   *  and a bar). Default: a string label as it is, a bar for any other. */
+  loadingLabel?: ReactNode;
 }
 
 /** @deprecated for `variant="default"` — use `TabNavigation`. `variant="admin-rail"` is the sanctioned admin tabs styling. See {@link Tabs}. */
 const TabsTrigger = forwardRef<ElementRef<typeof TabsPrimitive.Trigger>, TabsTriggerProps>(
-  ({ className, variant = 'default', ...props }, ref) => {
-    // In a loading scope the tab is its skeleton: the trigger's own box; a tab named by a string (a tab name the page
-    // states) keeps its name, any other label is a bar.
-    if (useLoadingScope()) {
-      const label = typeof props.children === 'string' && props.children !== '' ? props.children : undefined;
-      return <TabsTriggerSkeleton variant={variant} label={label} className={className} />;
-    }
-    return <TabsPrimitive.Trigger ref={ref} className={cn(tabsTriggerVariantClasses[variant], className)} {...props} />;
+  ({ className, variant = 'default', loadingLabel, children, ...props }, ref) => {
+    const loading = useLoadingScope();
+    return (
+      <TabsPrimitive.Trigger
+        ref={ref}
+        className={cn(tabsTriggerVariantClasses[variant], className)}
+        {...props}
+        // In a loading scope the tab is its skeleton: the same trigger, so the active one keeps its look, but inert
+        // (and never faded as a disabled one: its gate may still be out).
+        {...(loading && { 'aria-hidden': true, inert: true, disabled: false })}
+      >
+        {loading ? (loadingLabel ?? tabSkeletonLabel(children, variant)) : children}
+      </TabsPrimitive.Trigger>
+    );
   },
 );
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
@@ -101,24 +110,10 @@ TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
 /** The label's type step per variant: the step its trigger's classes set. */
 const TRIGGER_LABEL_TYPE: Record<TabsVariant, 'h4' | 'h6'> = { default: 'h6', 'admin-rail': 'h4' };
 
-/**
- * A tab while it is read: the trigger's own box (padding, border, type step). `label` is a tab name the page states,
- * drawn as it is; without one the label is a bar.
- */
-function TabsTriggerSkeleton({
-  variant = 'default',
-  label,
-  className,
-}: {
-  variant?: TabsVariant;
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <div aria-hidden className={cn(tabsTriggerVariantClasses[variant], className)}>
-      {label ?? <TextLineSkeleton type={TRIGGER_LABEL_TYPE[variant]} className="w-20" />}
-    </div>
-  );
+/** A tab's label while it is read: a tab name the page states (a string) as it is, any other label a bar. */
+function tabSkeletonLabel(label: ReactNode, variant: TabsVariant) {
+  if (typeof label === 'string' && label !== '') return label;
+  return <TextLineSkeleton as="span" type={TRIGGER_LABEL_TYPE[variant]} className="w-20" />;
 }
 
 /** @deprecated Use `TabNavigation` from `components/ui/tab-navigation`. See {@link Tabs}. */

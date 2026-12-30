@@ -26,6 +26,8 @@ import com.openframe.api.service.rmm.software.SoftwareInventoryService;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -58,17 +60,20 @@ public class SoftwareBundleDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareBundleResponse softwareBundle(@InputArgument String id) {
         String bundleId = relayIdCodec.decode(id, SOFTWARE_BUNDLE);
         return softwareBundleService.findById(bundleId).orElse(null);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareBundleResponse createSoftwareBundle() {
         return softwareBundleService.createBundleStub(getCurrentUserId());
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareBundleResponse addDevicesToSoftwareBundle(@InputArgument String bundleId,
                                                              @InputArgument List<String> machineIds) {
         String rawBundleId = relayIdCodec.decode(bundleId, SOFTWARE_BUNDLE);
@@ -78,6 +83,7 @@ public class SoftwareBundleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareBundleResponse removeDevicesFromSoftwareBundle(@InputArgument String bundleId,
                                                                   @InputArgument List<String> machineIds) {
         String rawBundleId = relayIdCodec.decode(bundleId, SOFTWARE_BUNDLE);
@@ -87,6 +93,7 @@ public class SoftwareBundleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareBundleResponse addAllDevicesToSoftwareBundle(@InputArgument String bundleId,
                                                                 @InputArgument @Valid DeviceFilterInput filter,
                                                                 @InputArgument String search,
@@ -102,6 +109,7 @@ public class SoftwareBundleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareBundleResponse removeAllDevicesFromSoftwareBundle(@InputArgument String bundleId,
                                                                      @InputArgument @Valid DeviceFilterInput filter,
                                                                      @InputArgument String search) {
@@ -113,6 +121,7 @@ public class SoftwareBundleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareBundleResponse submitSoftwareBundle(@InputArgument @Valid SubmitSoftwareBundleInput input) {
         String bundleGlobalId = input.getId();
         String bundleId = relayIdCodec.decode(bundleGlobalId, SOFTWARE_BUNDLE);
@@ -122,6 +131,7 @@ public class SoftwareBundleDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public boolean deleteSoftwareBundle(@InputArgument String id) {
         String bundleId = relayIdCodec.decode(id, SOFTWARE_BUNDLE);
         String userId = getCurrentUserId();

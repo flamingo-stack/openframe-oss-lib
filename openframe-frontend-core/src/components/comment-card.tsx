@@ -3,7 +3,7 @@
 import { cn } from '../utils/cn';
 import { formatRelativeTime } from '../utils/date-utils';
 import { useAuth } from './auth-stub';
-import { CommentMarkdown } from './comment-markdown';
+import { BodyMarkdown } from './body-markdown';
 import { TrashIcon } from './icons-v2-generated';
 import { TextLineSkeleton, UnifiedSkeleton } from './loading/unified-skeleton';
 import { Button } from './ui/button';
@@ -228,14 +228,14 @@ export function CommentCard({
           )}
           {fullBody ? (
             // Thread bodies are read in full — no fixed height, no clamp.
-            <CommentMarkdown content={comment.content} className="max-w-full break-words" />
+            <BodyMarkdown content={comment.content} className="max-w-full break-words" />
           ) : (
             <div className={commentBodyRow(compact)}>
               <div
                 className="max-w-full overflow-hidden break-words"
                 style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3 }}
               >
-                <CommentMarkdown content={comment.content} />
+                <BodyMarkdown content={comment.content} />
               </div>
             </div>
           )}

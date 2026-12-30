@@ -31,6 +31,23 @@ export function getToolCallTitle(opts: {
 }
 
 /**
+ * A call's one line for an operator, in its row and in a fold: its title, else its explanation, else the first line of
+ * what it ran (the row opens onto the rest), else its name. A host's own summary (`useChatHostExtensions`) is the row's.
+ */
+export function toolCallLineOf(call: {
+  title?: string;
+  explanation?: string;
+  args?: Record<string, unknown>;
+  name: string;
+}): string {
+  return (
+    call.title?.trim() ||
+    call.explanation?.trim() ||
+    getToolCallTitle({ args: call.args, name: call.name }).trim().split('\n', 1)[0]
+  );
+}
+
+/**
  * Extract a human-readable command string from a batch tool call.
  * Thin adapter over {@link getToolCallTitle}.
  */

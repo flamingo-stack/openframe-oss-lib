@@ -7,6 +7,8 @@ import {
   DEVICE_AGENT_VERSION_OPTIONS,
   DEVICE_CONNECTIVITY_FILTER_SECTION,
   DEVICE_CONNECTIVITY_VALUES,
+  DEVICE_MDM_FILTER_OPTIONS,
+  DEVICE_MDM_FILTER_SECTION,
   DEVICE_STATUS,
   joinStatusFilterValue,
   mergeStatusFacets,
@@ -82,7 +84,7 @@ function statusOptionLabel(tagLabel: string): string {
 /**
  * Status / OS / customer options, shared by the table headers and the grid row.
  * @param statusOptions The lifecycle statuses the STATUS filter offers (UI values). A set without MANAGED (the Trash's
- * `TRASH_STATUSES`) gets no Agent version or Connectivity group: neither narrows devices on their way out.
+ * `TRASH_STATUSES`) gets no Agent version, Connectivity or MDM group: none narrows devices on their way out.
  */
 export function buildDeviceFilterOptions(
   deviceFilters: DeviceFilters | null | undefined,
@@ -92,6 +94,7 @@ export function buildDeviceFilterOptions(
   status: DeviceFilterOption[];
   connectivity: DeviceFilterOption[];
   agentVersion: DeviceFilterOption[];
+  mdm: DeviceFilterOption[];
   os: DeviceFilterOption[];
   organization: DeviceFilterOption[];
   user: DeviceFilterOption[];
@@ -121,6 +124,17 @@ export function buildDeviceFilterOptions(
       }))
     : [];
 
+  // Locked / Wiped, a group of their own in either display. A host without the `mdmStatuses` facet gets no group.
+  const mdmRows = offersManaged ? deviceFilters?.mdmStatuses : undefined;
+  const mdm = mdmRows
+    ? DEVICE_MDM_FILTER_OPTIONS.map(({ value, label }) => ({
+        id: value,
+        label,
+        value,
+        count: mdmRows.find(row => row.value === value)?.count ?? 0,
+      }))
+    : [];
+
   // Online / Offline, in that order, from the connectivity facet (none from a backend without one).
   const connectivityRows = offersManaged ? (deviceFilters?.connectivity ?? []) : [];
   const connectivity = DEVICE_CONNECTIVITY_VALUES.flatMap(value => {
@@ -142,24 +156,26 @@ export function buildDeviceFilterOptions(
         .filter(option => connectivity.length === 0 || option.value !== DEVICE_STATUS.MANAGED)
         .map(option => ({ ...option, label: statusOptionLabel(getDeviceStatusConfig(option.value).label) })),
     ];
-    return { ...buildOtherFilterOptions(deviceFilters), status: legacyStatus, connectivity: [], agentVersion };
+    return { ...buildOtherFilterOptions(deviceFilters), status: legacyStatus, connectivity: [], agentVersion, mdm };
   }
 
-  return { ...buildOtherFilterOptions(deviceFilters), status, connectivity, agentVersion };
+  return { ...buildOtherFilterOptions(deviceFilters), status, connectivity, agentVersion, mdm };
 }
 
 /**
- * The status funnel's extra groups, after its statuses and in the order of Figma 5263:161987: Agent version, then
- * Connectivity. Each only when the backend counts it: an empty group would offer nothing to pick. The table header
- * draws them as sections of the status funnel, the filter window as columns of their own.
+ * The status funnel's extra groups, after its statuses and in the order of Figma 6158:252565: Agent version,
+ * Connectivity, then MDM. Each only when the backend counts it: an empty group would offer nothing to pick. The table
+ * header draws them as sections of the status funnel, the filter window as columns of their own.
  */
 export function statusExtraGroups(
   agentVersion: DeviceFilterOption[],
   connectivity: DeviceFilterOption[],
+  mdm: DeviceFilterOption[],
 ): { id: string; title: string; options: DeviceFilterOption[] }[] {
   return [
     { id: DEVICE_AGENT_VERSION_FILTER_SECTION, title: 'Agent version', options: agentVersion },
     { id: DEVICE_CONNECTIVITY_FILTER_SECTION, title: 'Connectivity', options: connectivity },
+    { id: DEVICE_MDM_FILTER_SECTION, title: 'MDM', options: mdm },
   ].filter(group => group.options.length > 0);
 }
 
@@ -217,7 +233,7 @@ export function getDeviceFilterColumns(
       filterable: true,
       filterOptions: options.status,
     },
-    ...statusExtraGroups(options.agentVersion, options.connectivity).map(group => ({
+    ...statusExtraGroups(options.agentVersion, options.connectivity, options.mdm).map(group => ({
       key: group.id,
       label: group.title.toUpperCase(),
       filterable: true,

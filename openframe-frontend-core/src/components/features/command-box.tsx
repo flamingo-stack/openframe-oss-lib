@@ -8,6 +8,7 @@ import { Copy02Icon } from '../icons-v2-generated/documents/copy-02-icon';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { Button, buttonVariants } from '../ui/button';
 import { FadePreview } from '../ui/fade-preview';
+import { TextHold } from '../ui/layout-hold';
 import { useLoadingScope } from '../ui/loading-scope';
 
 export interface CommandBoxAction {
@@ -23,6 +24,18 @@ export interface CommandBoxAction {
   disabled?: boolean;
   /** Whether the button is in loading state */
   loading?: boolean;
+}
+
+/** The wait for a command, and what the host knows about it: the shape the loading box takes. */
+export interface CommandBoxLoading {
+  /** The command is still being read. A loading scope draws the loading box whatever this says. */
+  active: boolean;
+  /** A text as long as the command still being read (the command itself, stand-ins for its unread keys), for a box that
+   *  shows the whole command (no `maxLines`, no `visibleLines`): the bars take the lines it wraps onto at every width.
+   *  Never shown and never copied. Default: two lines. */
+  command?: string;
+  /** The title is read with the command: the loading box draws a bar in its place. */
+  title?: boolean;
 }
 
 export interface CommandBoxProps {
@@ -55,8 +68,8 @@ export interface CommandBoxProps {
   /** Accessible label for the corner copy button */
   copyAriaLabel?: string;
   /** The command is still being read: the box draws its skeleton, as tall as the command, its action labels real. A
-   *  loading scope does the same. */
-  loading?: boolean;
+   *  loading scope does the same. A host that knows more about the wait says it here (`CommandBoxLoading`). */
+  loading?: boolean | CommandBoxLoading;
 }
 
 /**
@@ -106,6 +119,8 @@ const lineClampClasses: Record<number, string> = {
 const COMMAND_BOX_CLASS = 'flex flex-col gap-2';
 const COMMAND_BOX_TITLE_CLASS = 'text-ods-text-primary text-h4';
 const COMMAND_BOX_FRAME_CLASS = 'rounded-[6px] border border-ods-border bg-ods-bg p-4';
+/** The command's text: it breaks anywhere, so its length alone decides its lines. */
+const COMMAND_TEXT_CLASS = 'break-all text-ods-text-primary text-code';
 const COMMAND_BOX_COPY_ROW_CLASS = 'flex items-start gap-4';
 /**
  * The copy button's slot, one line of the command's text class tall: the taller button overflows it evenly, so the
@@ -128,15 +143,19 @@ export function CommandBox({
   visibleLines,
   onCopy,
   copyAriaLabel = 'Copy command',
-  loading,
+  loading = false,
 }: CommandBoxProps) {
+  const wait: CommandBoxLoading = typeof loading === 'boolean' ? { active: loading } : loading;
   const fixedHeight = visibleLines !== undefined && visibleLines > 0;
   // While the page is read the command is not known: the box is drawn as its skeleton, as tall as the command.
-  if (useLoadingScope() || loading) {
+  if (useLoadingScope() || wait.active) {
     return (
       <CommandBoxSkeleton
         title={title}
+        titleLoading={Boolean(wait.title)}
         lines={!fixedHeight && maxLines > 0 ? maxLines : undefined}
+        heldCommand={!fixedHeight && maxLines <= 0 ? wait.command : undefined}
+        commandClassName={commandClassName}
         visibleLines={fixedHeight ? visibleLines : undefined}
         primaryActionLabel={primaryAction?.label}
         primaryActionIcon={primaryAction?.icon}
@@ -154,12 +173,7 @@ export function CommandBox({
 
   const text = (
     <div
-      className={cn(
-        'break-all text-ods-text-primary text-code',
-        !fixedHeight && onCopy && 'min-w-0 flex-1',
-        lineClampClass,
-        commandClassName,
-      )}
+      className={cn(COMMAND_TEXT_CLASS, !fixedHeight && onCopy && 'min-w-0 flex-1', lineClampClass, commandClassName)}
     >
       {command}
     </div>
@@ -236,7 +250,10 @@ export function CommandBox({
  */
 function CommandBoxSkeleton({
   title,
+  titleLoading,
   lines = 2,
+  heldCommand,
+  commandClassName,
   visibleLines,
   primaryActionLabel,
   primaryActionIcon,
@@ -248,7 +265,12 @@ function CommandBoxSkeleton({
   className,
 }: {
   title?: string;
+  titleLoading: boolean;
   lines?: number;
+  /** The text whose own lines the bars take, in place of `lines` (`CommandBoxLoading` `command`). */
+  heldCommand?: string;
+  /** The held text wraps by the command's own classes. */
+  commandClassName?: string;
   /** The box's fixed-height mode (`CommandBox` `visibleLines`): that many rows tall, plus the toggle row. */
   visibleLines?: number;
   primaryActionLabel?: string;
@@ -279,12 +301,20 @@ function CommandBoxSkeleton({
           {COMMAND_TOGGLE_LABELS.more}
         </Button>
       </div>
+    ) : heldCommand ? (
+      <div className={cn(COMMAND_TEXT_CLASS, showCopy && 'min-w-0 flex-1', commandClassName)}>
+        <TextHold>{heldCommand}</TextHold>
+      </div>
     ) : (
       <TextLineSkeleton type="code" lines={Math.max(lines, 1)} className={cn(showCopy && 'min-w-0 flex-1')} />
     );
   return (
     <div className={cn(COMMAND_BOX_CLASS, className)} aria-hidden inert>
-      {title && <div className={COMMAND_BOX_TITLE_CLASS}>{title}</div>}
+      {title ? (
+        <div className={COMMAND_BOX_TITLE_CLASS}>{title}</div>
+      ) : (
+        titleLoading && <TextLineSkeleton type="h4" className="w-24" />
+      )}
       <div className={COMMAND_BOX_FRAME_CLASS}>
         {showCopy ? (
           <div className={COMMAND_BOX_COPY_ROW_CLASS}>

@@ -17,7 +17,7 @@
  * never rendering, and the SYSTEM name-only row still renders.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ChatPart } from '../../../chat-protocol/chat-message';
 import { createChatStreamReducer } from '../stream/chat-stream-reducer';
@@ -188,22 +188,85 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
     expect(screen.queryAllByRole('status')).toHaveLength(1);
   });
 
-  it('renders the assistant row when it carries a stage of the turn', () => {
-    const withStage: ChatMessage[] = [
+  describe('a stage of the turn is the working line', () => {
+    const stage = (state: 'running' | 'done' | 'failed', parts: ChatMessage['parts'] = []): ChatMessage[] => [
       pending[0],
       {
         id: 'a1',
         role: 'assistant',
         metadata: {
           author: { name: 'Mingo' },
-          progress: [{ id: 't:searching', stage: 'searching', count: 3, state: 'running' }],
+          progress: [
+            { id: 't:searching', stage: 'searching', count: 3, state: 'done' },
+            { id: 't:reading', stage: 'reading', count: 12, sources: ['Design Docs'], state },
+          ],
         },
-        parts: [],
+        parts,
       },
     ];
-    render(<ChatMessageList dialogId="d" messages={withStage} isTyping />);
-    expect(names()).toEqual(['Michael Assraf', 'Mingo']);
-    expect(screen.queryAllByRole('status')).toHaveLength(0);
+
+    it.each(['running', 'done'] as const)('(%s) says the newest one, once, and draws no row for it', state => {
+      render(<ChatMessageList dialogId="d" messages={stage(state)} isTyping />);
+      expect(names()).toEqual(['Michael Assraf']);
+      expect(screen.getByRole('status').textContent).toBe('Reading 12 results from Design Docs');
+      expect(screen.queryByText('Searching 3 sources')).toBeNull();
+    });
+
+    it('is gone at the first words', () => {
+      render(<ChatMessageList dialogId="d" messages={stage('done', [{ type: 'text', text: 'Two' }])} isTyping />);
+      expect(names()).toEqual(['Michael Assraf', 'Mingo']);
+      expect(screen.queryAllByRole('status')).toHaveLength(0);
+      expect(screen.queryByText(/Reading 12 results/)).toBeNull();
+    });
+
+    it('before the first one it is the dots alone: no word is shown, and a screen reader is told once', () => {
+      const [asked, answer] = stage('running');
+      const starting = [asked, { ...answer, metadata: { author: { name: 'Mingo' } } }];
+      render(<ChatMessageList dialogId="d" messages={starting} isTyping />);
+      const said = within(screen.getByRole('status')).getByText('Working on the answer');
+      expect(said).toHaveClass('sr-only');
+      expect(screen.getByRole('status').textContent).toBe('Working on the answer');
+    });
+
+    it('that failed is not said, and the host’s own line wins over a stage', () => {
+      const { rerender } = render(<ChatMessageList dialogId="d" messages={stage('failed')} isTyping />);
+      expect(screen.getByRole('status').textContent).not.toContain('Reading');
+      rerender(<ChatMessageList dialogId="d" messages={stage('running')} isTyping typingMessage="Connecting" />);
+      expect(screen.getByRole('status').textContent).toBe('Connecting');
+    });
+  });
+
+  it('keeps its room for the whole turn, so a tool at work never moves the thread, and closes it after', () => {
+    const [asked, answer] = pending;
+    const tool = (state: 'input-available' | 'output-available'): ChatMessage[] => [
+      asked,
+      {
+        ...answer,
+        parts: [
+          {
+            type: 'dynamic-tool',
+            toolName: 'run_command',
+            toolCallId: 'e1',
+            title: 'Run command',
+            input: { cmd: 'ls' },
+            toolMetadata: { integratedToolType: 'SHELL' },
+            ...(state === 'input-available' ? { state } : { state, output: 'ok' }),
+          },
+        ],
+      },
+    ];
+    const room = () => screen.getByTestId('working-line-room');
+    const { rerender } = render(<ChatMessageList dialogId="d" messages={pending} isTyping />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(room()).toHaveClass('grid-rows-[1fr]');
+    rerender(<ChatMessageList dialogId="d" messages={tool('input-available')} isTyping />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(room()).toHaveClass('grid-rows-[1fr]');
+    rerender(<ChatMessageList dialogId="d" messages={tool('output-available')} isTyping />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(room()).toHaveClass('grid-rows-[1fr]');
+    rerender(<ChatMessageList dialogId="d" messages={tool('output-available')} />);
+    expect(room()).toHaveClass('grid-rows-[0fr]');
   });
 
   it('renders the assistant row when it carries a NON-text part (tool call)', () => {
@@ -233,6 +296,33 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
   it('renders a completed empty-ish assistant row when NOT typing', () => {
     render(<ChatMessageList dialogId="d" messages={pending} />);
     expect(names()).toEqual(['Michael Assraf', 'Mingo']);
+  });
+
+  it('renders no row for an answer whose work is all under the plan of an earlier message, unless it was cut', () => {
+    const plan: ChatPart = {
+      type: 'data-playbook-steps',
+      id: 'run-1',
+      data: {
+        ref: '/disk-cleanup',
+        title: 'Clean up a disk',
+        summary: '',
+        runId: 'run-1',
+        playbookId: 'p',
+        version: 1,
+        steps: [{ text: 'Measure', state: 'done' }],
+      },
+    };
+    const [question, answer] = pending;
+    const thread = (metadata: ChatMessage['metadata'] = {}): ChatMessage[] => [
+      question,
+      { ...answer, id: 'a1', parts: [plan] },
+      { ...question, id: 'u2', metadata: { ...question.metadata, playbookRun: 'run-1' } },
+      { ...answer, id: 'a2', metadata: { ...answer.metadata, ...metadata } },
+    ];
+    const { rerender } = render(<ChatMessageList dialogId="d" messages={thread()} />);
+    expect(names()).toEqual(['Michael Assraf', 'Mingo', 'Michael Assraf']);
+    rerender(<ChatMessageList dialogId="d" messages={thread({ finishReason: 'interrupted' })} />);
+    expect(names()).toEqual(['Michael Assraf', 'Mingo', 'Michael Assraf', 'Mingo']);
   });
 });
 

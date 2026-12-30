@@ -30,16 +30,32 @@ public final class AccessJwtAuthentication extends JwtAuthenticationToken implem
 
     /** @param legacy the token as today's converter authenticates it; its {@code roles} authorities are dropped */
     public AccessJwtAuthentication(JwtAuthenticationToken legacy, Access access) {
-        super(legacy.getToken(), authoritiesOf(legacy, Objects.requireNonNull(access, "access")), legacy.getName());
+        this(legacy, access, "");
+    }
+
+    /**
+     * For a chain whose role checks carry a prefix: the gateway's {@code hasRole("ADMIN")} reads
+     * {@code ROLE_ADMIN}. The catalogue authorities never carry it.
+     *
+     * @param legacy     the token as today's converter authenticates it; its role authorities are dropped
+     * @param rolePrefix prepended to the legacy roles derived from the access, e.g. {@code ROLE_}
+     */
+    public AccessJwtAuthentication(JwtAuthenticationToken legacy, Access access, String rolePrefix) {
+        super(legacy.getToken(),
+                authoritiesOf(legacy, Objects.requireNonNull(access, "access"), Objects.requireNonNull(rolePrefix)),
+                legacy.getName());
         this.access = access;
     }
 
-    private static Collection<GrantedAuthority> authoritiesOf(JwtAuthenticationToken legacy, Access access) {
+    private static Collection<GrantedAuthority> authoritiesOf(JwtAuthenticationToken legacy, Access access,
+                                                              String rolePrefix) {
         Map<String, GrantedAuthority> authorities = new LinkedHashMap<>();
         legacy.getAuthorities().stream()
                 .filter(AccessJwtAuthentication::isScopeOrFactor)
                 .forEach(authority -> authorities.putIfAbsent(authority.getAuthority(), authority));
-        LegacyRoles.of(access).forEach(role -> authorities.putIfAbsent(role, new SimpleGrantedAuthority(role)));
+        LegacyRoles.of(access).stream()
+                .map(role -> rolePrefix + role)
+                .forEach(role -> authorities.putIfAbsent(role, new SimpleGrantedAuthority(role)));
         access.authorities().forEach(name -> authorities.putIfAbsent(name, new SimpleGrantedAuthority(name)));
         return authorities.values();
     }

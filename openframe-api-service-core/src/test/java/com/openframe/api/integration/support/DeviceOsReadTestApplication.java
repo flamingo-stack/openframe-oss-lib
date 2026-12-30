@@ -10,6 +10,7 @@ import com.openframe.api.dataloader.MachineDataLoader;
 import com.openframe.api.exception.GraphQLExceptionHandler;
 import com.openframe.api.mapper.DeviceFilterOptionMapper;
 import com.openframe.api.mapper.GraphQLDeviceMapper;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.mdm.WindowsProfileTicketRuleValidator;
 import com.openframe.api.service.FleetVulnerabilityStatusService;
 import com.openframe.api.service.NotificationRecipientResolver;
@@ -23,18 +24,22 @@ import com.openframe.audit.AuditRecorder;
 import com.openframe.data.config.ClientVersionThreshold;
 import com.openframe.data.config.TenantIsolationAutoConfiguration;
 import com.openframe.data.nats.delivery.route.DeliveryRouter;
+import com.openframe.data.nats.delivery.route.NatsAudit;
 import com.openframe.data.repository.device.CustomMachineRepositoryImpl;
 import com.openframe.data.repository.tag.TagAssignmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.ToolOsSupportService;
 import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.repository.device.mdm.FleetHostDeletionRepository;
+import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
 import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
 import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
+import com.openframe.delivery.dispatch.DeliveryRefresher;
 import com.openframe.delivery.track.DeliveryTracker;
 import com.openframe.featureflags.WindowsMdmProfilesFlag;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
@@ -72,6 +77,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         basePackages = "com.openframe.data.repository",
         includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                 ".*\\.MachineRepository",
+                ".*\\.OrganizationRepository",
                 ".*\\.ScriptScheduleMachineAssignedRepository",
                 ".*\\.ScriptScheduleRepository",
                 ".*\\.SoftwareScheduleMachineAssignedRepository",
@@ -79,6 +85,10 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
                 ".*\\.DeviceOnlineDispatchRepository",
                 ".*\\.DeviceSoftwareRepository",
+                ".*\\.MdmDeviceEventRepository",
+                ".*\\.WindowsProfileDeviceStatusRepository",
+                ".*\\.ToolConnectionRepository",
+                ".*\\.OrganizationRepository",
                 ".*\\.osupdate\\..*"
         }))
 @ComponentScan(
@@ -100,6 +110,8 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         CustomMachineRepositoryImpl.class,
         MachineWriter.class,
         DeletedMachineCleanup.class,
+        FleetHostDeletionRequests.class,
+        FleetHostDeletionRepository.class,
         TenantIsolationAutoConfiguration.class
 })
 public class DeviceOsReadTestApplication {
@@ -128,6 +140,11 @@ public class DeviceOsReadTestApplication {
     @Bean
     MachinePackageManagerService machinePackageManagerService() {
         return Mockito.mock(MachinePackageManagerService.class);
+    }
+
+    @Bean
+    ApiAudit apiAudit() {
+        return Mockito.mock(ApiAudit.class);
     }
 
     @Bean
@@ -225,5 +242,15 @@ public class DeviceOsReadTestApplication {
     @Bean
     DeliveryTracker deliveryTracker() {
         return Mockito.mock(DeliveryTracker.class);
+    }
+
+    @Bean
+    NatsAudit natsAudit() {
+        return Mockito.mock(NatsAudit.class);
+    }
+
+    @Bean
+    DeliveryRefresher deliveryRefresher() {
+        return Mockito.mock(DeliveryRefresher.class);
     }
 }

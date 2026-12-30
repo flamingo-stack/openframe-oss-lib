@@ -218,7 +218,7 @@ class AuditOutcomeResolverTest {
     void ofFailure_authFlowRefusalWhoseMessageNamesTheUser_isRefusedWithItsErrorCode() {
         AuthFlowException failure = AuthFlowException.withDetail(AuthErrorCode.ACCOUNT_NOT_FOUND,
                 "No account found for jane@acme.com. Please sign up first.");
-        noHandlerAnswers(failure);
+        refusedByTheHandler(failure);
 
         assertThat(resolver.ofFailure(failure))
                 .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "ACCOUNT_NOT_FOUND"));
@@ -274,11 +274,11 @@ class AuditOutcomeResolverTest {
 
     @Test
     void ofFailure_refusalWithoutMessage_isNamedByItsType() {
-        IllegalStateException failure = new IllegalStateException();
+        ForbiddenException failure = new ForbiddenException(null);
         noHandlerAnswers(failure);
 
         assertThat(resolver.ofFailure(failure))
-                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "IllegalStateException"));
+                .isEqualTo(new ActionOutcome(AuditOutcome.REFUSED, "ForbiddenException"));
     }
 
     @Test
@@ -291,8 +291,63 @@ class AuditOutcomeResolverTest {
     }
 
     @Test
-    void ofFailure_statusUnknown_isFailureWithTheFixedReason() {
-        RuntimeException failure = new RuntimeException("Stripe is down");
+    void ofFailure_handlerAnswers429_isFailureWithTheTooManyRequestsReason() {
+        // setup
+        RuntimeException failure = new RuntimeException("Rate limit of 10 per minute reached for 203.0.113.1");
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.TOO_MANY_REQUESTS));
+
+        // execution
+        ActionOutcome outcome = resolver.ofFailure(failure);
+
+        // verifications
+        assertThat(outcome).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, "Too many requests"));
+    }
+
+    @Test
+    void isThrottled_handlerAnswers429_isTrue() {
+        // setup
+        RuntimeException failure = new RuntimeException("Too many requests");
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.TOO_MANY_REQUESTS));
+
+        // execution
+        boolean throttled = resolver.isThrottled(failure);
+
+        // verifications
+        assertThat(throttled).isTrue();
+    }
+
+    @Test
+    void isThrottled_handlerAnswersAnotherClientError_isFalse() {
+        // setup
+        RuntimeException failure = new RuntimeException("This domain is already in use");
+        handledAsThrown(failure);
+        when(exceptionHandlerStatuses.statusOf(failure)).thenReturn(Optional.of(HttpStatus.CONFLICT));
+
+        // execution
+        boolean throttled = resolver.isThrottled(failure);
+
+        // verifications
+        assertThat(throttled).isFalse();
+    }
+
+    @Test
+    void isThrottled_statusUnknown_isFalse() {
+        // setup
+        RuntimeException failure = new RuntimeException("Mongo timed out");
+        noHandlerAnswers(failure);
+
+        // execution
+        boolean throttled = resolver.isThrottled(failure);
+
+        // verifications
+        assertThat(throttled).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("exceptionsWithoutAStatus")
+    void ofFailure_statusUnknown_isFailureWithTheFixedReason(RuntimeException failure) {
         noHandlerAnswers(failure);
 
         assertThat(resolver.ofFailure(failure)).isEqualTo(new ActionOutcome(AuditOutcome.FAILURE, UNEXPECTED_FAILURE_REASON));
@@ -372,9 +427,13 @@ class AuditOutcomeResolverTest {
         return Stream.of(new AccessDeniedException(REFUSAL), new BadCredentialsException(REFUSAL));
     }
 
+    private static Stream<RuntimeException> exceptionsWithoutAStatus() {
+        return Stream.of(new RuntimeException("Stripe is down"), new IllegalStateException("Fleet MDM tool not configured"),
+                new IllegalArgumentException("Delivery payload body is not serializable"));
+    }
+
     private static Stream<RuntimeException> exceptionsWithAClientErrorStatusOfTheirOwn() {
-        return Stream.of(new ForbiddenException(REFUSAL), new IllegalArgumentException(REFUSAL),
-                new IllegalStateException(REFUSAL));
+        return Stream.of(new ForbiddenException(REFUSAL), new InvalidRelayIdException(REFUSAL));
     }
 
     private static HttpClientErrorException badRequest(String body) {

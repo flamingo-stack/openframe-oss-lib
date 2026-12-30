@@ -21,6 +21,8 @@ import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import com.openframe.api.service.rmm.schedule.ScheduleRunFilterService;
 import com.openframe.api.service.rmm.schedule.ScheduleRunService;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -53,12 +55,14 @@ public class ScheduleRunDataFetcher {
     /** Relay global id ("ScheduleRun:&lt;rawId&gt;") for the {@code id} field. */
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScheduleRunResponse scheduleRun(@InputArgument @NotBlank String id) {
         String runId = relayIdCodec.decode(id, SCHEDULE_RUN);
         return scheduleRunService.get(runId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public CountedGenericConnection<GenericEdge<ScheduleRunResponse>> scheduleRuns(
             @InputArgument @NotBlank String scheduleId,
             @InputArgument @Valid ScheduleRunFilterInput filter,
@@ -80,6 +84,7 @@ public class ScheduleRunDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScheduleRunFilters scheduleRunFilters(
             @InputArgument @NotBlank String scheduleId,
             @InputArgument @Valid ScheduleRunFilterInput filter,

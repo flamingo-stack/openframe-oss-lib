@@ -5,6 +5,7 @@ import com.openframe.authz.config.tenant.TenantContext;
 import com.openframe.authz.service.sso.SSOConfigService;
 import com.openframe.authz.service.sso.SsoIdentityService;
 import com.openframe.authz.service.user.UserService;
+import com.openframe.core.exception.AuthFlowException;
 import com.openframe.data.document.auth.AuthUser;
 import com.openframe.data.document.auth.SsoIdentity;
 import com.openframe.data.document.tenant.SSOPerTenantConfig;
@@ -96,7 +97,7 @@ class MicrosoftLoginEmailGateTest {
         linkTo(activeUser("user-1", "other-tenant", "ceo@victim.com"));
 
         assertThatThrownBy(() -> gate.require(authentication("microsoft", untrusted)))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(AuthFlowException.class);
     }
 
     @Test
@@ -104,7 +105,7 @@ class MicrosoftLoginEmailGateTest {
         linkTo(activeUser("user-1", TENANT, "someone@victim.com"));
 
         assertThatThrownBy(() -> gate.require(authentication("microsoft", untrusted)))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(AuthFlowException.class);
     }
 
     @Test
@@ -114,13 +115,13 @@ class MicrosoftLoginEmailGateTest {
         when(userService.findActiveById("user-1")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> gate.require(authentication("microsoft", untrusted)))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(AuthFlowException.class);
     }
 
     @Test
     void shouldRejectUntrustedEmailWithoutLink() {
         assertThatThrownBy(() -> gate.require(authentication("microsoft", untrusted)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(AuthFlowException.class)
                 .hasMessageContaining("not verified");
     }
 

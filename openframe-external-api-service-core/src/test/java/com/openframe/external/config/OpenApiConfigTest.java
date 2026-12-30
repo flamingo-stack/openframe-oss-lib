@@ -291,10 +291,19 @@ class OpenApiConfigTest {
     }
 
     @Test
-    void openApi_version_1_8_0_announcesTheAlertDedupKey() {
+    void openApi_version_1_9_0_announcesTheTicketFileDownload() {
         Info info = config.openAPI().getInfo();
 
-        assertEquals("1.8.0", info.getVersion());
+        assertEquals("1.9.0", info.getVersion());
+        assertTrue(info.getDescription().contains("**1.9.0**"), "changelog has no 1.9.0 entry");
+        assertTrue(info.getDescription().contains("/api/v1/tickets/{ticketId}/attachments/{attachmentId}/download-url"),
+                "changelog does not name the download-url endpoint");
+    }
+
+    @Test
+    void openApi_changelog_1_8_0_announcesTheAlertDedupKey() {
+        Info info = config.openAPI().getInfo();
+
         assertTrue(info.getDescription().contains("**1.8.0**"), "changelog has no 1.8.0 entry");
         assertTrue(info.getDescription().contains("dedupKey"), "changelog does not name the dedupKey field");
     }

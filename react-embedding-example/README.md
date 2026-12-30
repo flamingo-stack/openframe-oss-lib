@@ -88,7 +88,7 @@ The chat's corner switch picks which chat answers:
 
 | Mode | Who answers | Path |
 |---|---|---|
-| Guide | The hub's own chat, the Help Center chat | browser → `/content/api/docs/chat` → hub |
+| Guide | The hub's own chat, the Help Center chat | browser → `/content/api/chat` → hub |
 | Mingo | The OpenFrame AI agent, as production runs him | browser → `/agent/mingo/chat` → [`proxy/agent.mjs`](proxy/agent.mjs) (Anthropic) → hub `/api/mcp` |
 
 Mingo's loop is a port of the OpenFrame AI agent service (`openframe-saas-ai-agent`, openframe-saas-tenant): it reaches
@@ -122,12 +122,12 @@ All client calls use `/content/api/...`. Per-surface retargeting:
 
 | Surface | Endpoint(s) | Retargeted via |
 |---------|-------------|----------------|
-| Chat (`EmbeddableChat`) | `/content/api/docs/chat`, `/commands`, `/auth/identity`, … | `ChatRuntime` |
+| Chat (`EmbeddableChat`) | `/content/api/chat`, `/commands`, `/auth/identity`, … | `ChatRuntime` |
 | Onboarding catalog/detail | `/content/api/onboarding-guides[/:slug\|/sections]` | props-driven fetch (`content-api.ts`) |
 | Roadmap | `/content/api/roadmap`, `/roadmap/vote`, `/roadmap/:id` | `items` + `buildRefreshUrl` + `votingOptions` |
 | Delivery | `/content/api/delivery/{completed,in-progress}` | `completedApiEndpoint` / `inProgressApiEndpoint` |
 | Release detail | `/content/api/product-releases/:slug`, `/roadmap` | host-resolved `release` / `isLoading` / `error` + injected section |
-| Authors (`ArticleAuthorByline` + `RelatedContentSection authorId`) | `/content/api/related-content?authorId=…` + per-type list endpoints, `/content/api/image-proxy` (avatar) | `apiBaseUrl` prop + ambient `ChatRuntime` |
+| Authors (`ArticleAuthorByline` + `EntityList`) | `/content/api/related-content?authorId=…`, `/content/api/image-proxy` (avatar) | the page's own requests + ambient `ChatRuntime` |
 | Trust center (`TrustCenterPage`) | `/content/api/trust-center` (+ `/content/api/contact` for document requests) | `endpoint` prop (`EP.trustCenter`) + `EndpointsRuntime.contactUrl` |
 | Download (`DownloadAppsPage`) | `/content/api/downloads` | `endpoint` prop (`EP.downloads`); the store links and the install QR code are lib constants |
 | Legal | `/content/api/legal/:docType` | `apiEndpoint` |
@@ -168,7 +168,7 @@ supported path.
 ### Two documented `/api` exceptions (dev only)
 
 Two lib surfaces still hardcode bare `/api` with no override prop today:
-- the onboarding **catalog's in-view doc-search** → `/api/docs/search`
+- the onboarding **catalog's in-view search** → `/api/search`
 - the **tickets** hooks → `/api/chat/agent/{find-ticket,ticket-action,list-engagements}`
 
 `vite.config.ts` (and `proxy/server.mjs`) add a narrow fallback that forwards just those two
@@ -200,7 +200,7 @@ Two distinct concerns, configured in two places:
 ### 1. The app's own page routes — `src/app-routes.tsx`
 
 Plain react-router; each `<Route>` mounts a lib page. The paths are yours, but they must
-match what you tell the lib about *where content lives* (§2–3) so a chat card and a nav link
+match what you tell the lib about *where content lives* (§2) so a chat card and a nav link
 land on the same place.
 
 ```tsx
@@ -209,49 +209,32 @@ land on the same place.
 <Route path="releases/:slug" element={<ReleaseDetailRoute />} />
 ```
 
-### 2. Where *content* navigates — `composeContentUrl` (in `content-runtime.ts`)
+### 2. Which pages this app has — `navigation.ownPage` (in `content-runtime.ts`)
 
-When the chat renders an entity card (release, roadmap item, …) or a page lists links, the
-lib asks **one resolver** "where does this go?". Wire it once → chat cards and page links
-agree. The server answers every record's address; the lib's one embedder composer opens a record
-on the page this app names for it, and every other record at the server's address.
-
-```ts
-composeContentUrl: makeEmbedderComposeContentUrl({
-  // A record with no address of its own opens the hub.
-  contentOrigin: HUB_PUBLIC_ORIGIN,
-  // The pages this app has: each one named, every other record opens on the hub in a new tab.
-  routes: {
-    onboardingGuide: slug => `/onboarding-guides/${slug}`,
-    release: slug => `/releases/${slug}`,
-    knowledgeBase: '/knowledge-base',
-    roadmap: '/roadmap',
-    delivery: '/delivery',
-  },
-}),
-```
-
-| Content type | Resolution | Lands at |
-|---|---|---|
-| `onboarding_guide`, `product_release` | a detail route | in-app, by slug |
-| `roadmap_item`, `delivery_item` | a list route | in-app `/<route>?search=<id>` (filtered to that item) |
-| `podcast`, `webinar`, `blog_post`, `author`, … | the server's address | hub, new tab |
-
-### 3. Where *doc chips* navigate — `docPlatformTargets` (in `content-runtime.ts`)
-
-Doc chips (`markdown` = product docs, `data_room_doc` = data room) carry no public URL, so
-they're routed **per `documentType`** to the platform whose public doc viewer hosts them — a
-chat mixing several doc sources sends each to its own home, no single static fallback:
+The server answers every record (release, roadmap item, …) with the address of a web page, and a link in an answer or a
+document is an address already. Only this app knows which of those pages it has, so it says so **once**: its routes, by
+the path each page has on our sites. The lib asks that one question of every link it draws.
 
 ```ts
-docPlatformTargets: {
-  markdown:      { platform: 'flamingo',    basePath: 'knowledge-base' },
-  data_room_doc: { platform: 'company-hub', basePath: 'data-room' },
-},
-// markdown chip → getPlatformUrl('flamingo')/knowledge-base/<path>, opened in a new tab.
+const OWN_ROUTES: OwnRoutes = {
+  '/roadmap': '/roadmap',
+  '/releases/:slug': slug => `/releases/${encodeURIComponent(slug)}`, // one record
+  '/knowledge-base/*': path => `/docs/${path}`,          // a tree
+  '/roadmap-and-releases?tab=delivery': '/delivery',     // a page that is a tab there
+}
+
+navigation: { mode: 'host', navigate, ownPage: href => ownRouteOf(href, OWN_ROUTES) },
 ```
 
-### 4. Shared-page chrome — `DevSectionPage` props
+| The address, on any of our sites | Lands at |
+|---|---|
+| a page declared here (`/releases/v1`, `/payment-terms#refunds`) | in-app, same tab, `#section` and query kept |
+| any other page (`/blog/…`, `/webinars/…`) | the server's address, new tab |
+
+An app that already has a registry of its routes needs no table: `mountedRoutes('/help-center', routes.helpCenter)`
+reads them off it.
+
+### 3. Shared-page chrome — `DevSectionPage` props
 
 The roadmap / delivery / releases pages share `DevSectionPage`. Its hero **title**,
 **subtitle**, and **back button** default to the section's (OpenFrame) copy but are
@@ -274,8 +257,8 @@ per-page overridable — nothing is hard-shared:
 2. Add a page under `src/pages/` that renders the lib component (data via `content-api.ts` or
    the component's own endpoint props).
 3. Register one `<Route>` in `src/app-routes.tsx`.
-4. If the chat can reference this content, point the lib at the new page — add the type to
-   `hostedTypes` / `overrides` in `composeContentUrl` (see *Configuring routes & navigation*).
+4. If our sites have the page too, add its path to `OWN_ROUTES` in `content-runtime.ts` (see *Configuring routes &
+   navigation*): cards, chips and written links open it here from then on.
 
 ## Troubleshooting
 
@@ -285,8 +268,7 @@ per-page overridable — nothing is hard-shared:
   window transiently can't find the file. It's harmless: **reload once the lib rebuild
   finishes**. If it persists, the lib build failed or is stale — rebuild it:
   `cd ../openframe-frontend-core && npm run build`.
-- **Doc / roadmap / delivery chips don't navigate** — check `composeContentUrl` /
-  `docPlatformTargets` in `content-runtime.ts` (see *Configuring routes & navigation*); an
-  unmapped type falls back to Ask-only or the hub origin.
+- **A doc / roadmap / delivery chip opens the hub instead of this app's page** — the page is missing from
+  `OWN_ROUTES` in `content-runtime.ts` (see *Configuring routes & navigation*).
 - **Chat 401s with `CHAT_PROXY_AUTH_INVALID`** — no credentials pasted on `/debug`, or the
   key is revoked / minted on a different platform than `HUB_ORIGIN` points at.

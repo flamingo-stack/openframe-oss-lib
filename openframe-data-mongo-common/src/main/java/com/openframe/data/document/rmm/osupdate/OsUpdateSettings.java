@@ -36,6 +36,9 @@ public class OsUpdateSettings implements TenantScoped {
     @Builder.Default
     private boolean addNewDevicesAutomatically = true;
 
+    // The incident settings new policies start with: those "Turn On for All" makes. Null = no incident.
+    private OsUpdateIncidentSettings incidentDefaults;
+
     private Instant createdAt;
 
     private Instant updatedAt;

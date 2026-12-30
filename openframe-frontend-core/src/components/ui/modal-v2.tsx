@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { RemoveScroll } from 'react-remove-scroll';
 import { ViewportBreakpoints } from '../../hooks/ui/use-content-breakpoint';
 import { cn } from '../../utils/cn';
+import { focusReturnTarget } from '../../utils/focus-return-target';
 import { XmarkIcon } from '../icons-v2-generated';
 import { Button } from './button';
 import { CollisionBoundaryContext, PortalContainerContext } from './portal-container';
@@ -55,6 +56,8 @@ interface ModalContentProps {
 
 interface ModalHeaderProps {
   children: ReactNode;
+  /** Show the close button on a phone too: for a modal whose own actions never close it. */
+  closeOnPhone?: boolean;
   className?: string;
 }
 
@@ -113,12 +116,12 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
     // missing: focus moves INTO the dialog on open (a modal opened from a
     // Radix dropdown otherwise loses the focus race to the menu's
     // close-restore and focus stays on the page), Tab cycles inside it, and
-    // focus returns to the opener on close.
+    // focus returns to the opener on close (`focusReturnTarget`).
     useEffect(() => {
       if (!isOpen) return undefined;
       const stackId = stackIdRef.current;
       modalStack.push(stackId);
-      restoreFocusRef.current = document.activeElement as HTMLElement | null;
+      restoreFocusRef.current = focusReturnTarget(document.activeElement as HTMLElement | null);
       const raf = requestAnimationFrame(() => {
         const panel = panelRef.current;
         if (!panel) return;
@@ -389,7 +392,7 @@ const ModalTwoColumn = forwardRef<HTMLDivElement, ModalTwoColumnProps>(({ left, 
 ));
 ModalTwoColumn.displayName = 'ModalV2TwoColumn';
 
-const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(({ children, className }, ref) => {
+const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(({ children, closeOnPhone, className }, ref) => {
   const { onClose } = useContext(ModalContext);
   return (
     <div ref={ref} className={cn('flex items-center gap-[var(--spacing-system-sf)]', className)}>
@@ -400,7 +403,7 @@ const ModalHeader = forwardRef<HTMLDivElement, ModalHeaderProps>(({ children, cl
           size="icon-sm"
           type="button"
           onClick={onClose}
-          className="hidden shrink-0 md:inline-flex"
+          className={cn('shrink-0', !closeOnPhone && 'hidden md:inline-flex')}
           aria-label="Close"
         >
           <XmarkIcon className="text-ods-text-secondary" />

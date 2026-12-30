@@ -1,13 +1,12 @@
-import type { SecurityStory } from '../../../../types/security-story';
+import type { SecurityStory, SecurityStoryFixExample } from '../../../../types/security-story';
 
 export const STORY: SecurityStory = {
   id: 'st-1',
   slug: 'sharepoint-toolshell',
   url: 'https://www.opensec.ai/stories/sharepoint-toolshell',
-  title: 'Criminals are taking over company SharePoint servers',
+  title: 'Attackers are taking over company SharePoint servers',
   subtitle: 'If your company runs its own SharePoint server, attackers can get in without a password.',
   urgency: 'act_today',
-  trend: 'steady',
   kind: 'weakness',
   fixLine: "Install Microsoft's July 2025 SharePoint update, then change the server's machine keys.",
   highlights: [
@@ -36,22 +35,26 @@ export const STORY: SecurityStory = {
   linkCount: 1,
   noLongerUpdated: false,
   withdrawn: false,
+  checkers: [
+    {
+      name: 'Ada Lovelace',
+      avatarUrl: null,
+      href: 'https://site-a.test/authors/ada-lovelace',
+      slug: 'ada-lovelace',
+      jobTitle: 'Security editor',
+      editor: true,
+    },
+    { name: 'Lin Chen', avatarUrl: null, href: null },
+  ],
   whoAffected: 'companies that host SharePoint on their own servers.',
   notAffected: 'SharePoint in Microsoft 365.',
-  whatHappened: 'In July 2025, criminals found a way into those servers without a password.',
-  whyHere: 'Servers that were never updated are still being broken into.',
-  questions: [
-    { id: 'a', question: 'Does your company run SharePoint on its own servers?', howToFind: 'Ask IT.', showIf: null },
-  ],
-  verdicts: [
-    { when: { a: ['no'] }, notAffected: true, text: 'You are not affected. Nothing to do.' },
-    { when: {}, notAffected: false, text: 'At risk now. Start with step 1 today.' },
-  ],
+  whatHappened: 'In July 2025, attackers found a way into those servers without a password.',
+  howToFind: 'Ask IT.',
   steps: [
     { action: 'Take the server off the internet', who: 'Your IT person, 30 minutes.' },
     { action: "Install Microsoft's July 2025 update", who: 'Your IT person, about 1 hour per server.' },
   ],
-  messages: [{ audience: 'it_provider', title: 'Provider', body: 'A problem was reported: {link}. Can you check?' }],
+  providerMessage: 'A problem was reported: {link}. Can you check?',
   impact: {
     money: null,
     time: {
@@ -93,7 +96,7 @@ export const STORY: SecurityStory = {
     refs: [1],
   },
   script: {
-    name: 'sharepoint-toolshell-check',
+    command: '/opensec sharepoint-toolshell',
     prompt: 'Check every Windows server for SharePoint.',
     asksFor: 'Which computers',
     steps: [
@@ -102,8 +105,7 @@ export const STORY: SecurityStory = {
     ],
     example: null,
   },
-  software: [{ vendorId: 1, name: 'SharePoint Server', url: null, alternatives: [{ name: 'Nextcloud', url: null }] }],
-  helps: [],
+  software: [{ vendorId: 1, name: 'SharePoint Server', url: null }],
   evidence: [
     {
       position: 1,
@@ -142,3 +144,70 @@ export const STORY: SecurityStory = {
   correctedAt: null,
   checkedBy: 'Drafted with AI from the sources below, checked by an OpenSec editor.',
 };
+
+const RUN = {
+  title: 'Fix a security story',
+  steps: [
+    { text: 'Find every server that runs it.', waitsForOk: false },
+    { text: 'Check each version.', waitsForOk: false },
+    { text: 'Propose the update and wait for my OK.', waitsForOk: true },
+  ],
+};
+/** The three examples of "How Mingo fixes it", one per way it can end. */
+export const FIX_EXAMPLES: SecurityStoryFixExample[] = [
+  {
+    id: 'fixed',
+    company: 'Logistics company',
+    size: '40 to 60 computers',
+    askedBy: { name: 'Nora Quill', role: 'Office manager' },
+    approvedBy: { name: 'Theo Marsh', role: 'IT lead' },
+    minutes: 6,
+    result: 'fixed',
+    conversation: {
+      id: 'fixed',
+      greeting: 'Hi Nora, I am Mingo.',
+      request: 'Find every computer running SharePoint.',
+      reply: 'Two of 48 computers run it. Both need the fix.',
+      run: RUN,
+      findings: 'Two of 48 computers need the fix.',
+      approval: { question: 'Apply the fix on 2 computers?', approvedBy: 'Theo Marsh', approved: 'Thanks, Theo.' },
+      outcome: 'Both computers have the fix.',
+      followUps: [{ request: 'Can I get a summary?', reply: '48 checked, 2 fixed.' }],
+    },
+  },
+  {
+    id: 'not-affected',
+    company: 'Dental clinic group',
+    size: '10 to 20 computers',
+    askedBy: { name: 'Ines Calder', role: 'Practice manager' },
+    approvedBy: null,
+    minutes: 2,
+    result: 'not_affected',
+    conversation: {
+      id: 'not-affected',
+      request: 'Are we affected by the SharePoint problem?',
+      reply: 'Checking all 14 computers.',
+      run: { ...RUN, steps: RUN.steps.filter(step => !step.waitsForOk) },
+      approval: null,
+      outcome: 'No. None of your 14 computers runs it.',
+    },
+  },
+  {
+    id: 'scheduled',
+    company: 'Law firm',
+    size: '100+ computers',
+    askedBy: { name: 'Owen Farrow', role: 'IT manager' },
+    approvedBy: { name: 'Lena Voss', role: 'Managing partner' },
+    minutes: 9,
+    result: 'scheduled',
+    conversation: {
+      id: 'scheduled',
+      request: 'Fix SharePoint tonight, after we close.',
+      reply: 'One server of 112 computers runs it.',
+      run: RUN,
+      approval: { question: 'Apply the fix at 9 PM?', approvedBy: 'Lena Voss' },
+      outcome: 'It is set for 9 PM. I will check it after and tell you.',
+      scheduled: true,
+    },
+  },
+];

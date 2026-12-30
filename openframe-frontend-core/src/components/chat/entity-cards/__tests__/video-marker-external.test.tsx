@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { setEmbedAuthAdapter } from '../../../../utils/embed-authed-fetch';
-import { ExternalMediaNotice } from '../../../ui/markdown/external-media-notice';
 import type { ChatRef } from '../../chat-ref.types';
 import type { BlockCardProps } from '../block-card';
-import { CHAT_CARD_DISCLOSURES, ChatCardDisclosureRow } from '../chat-card-disclosure';
+import { CHAT_CARD_DISCLOSURES } from '../chat-card-disclosure';
 
 const WATCH_VIDEO_LABEL = CHAT_CARD_DISCLOSURES.VIDEO.label;
 const HIDE_VIDEO_LABEL = CHAT_CARD_DISCLOSURES.VIDEO.openLabel;
@@ -22,50 +22,63 @@ function blockOf(ref: ChatRef): ReactNode {
   return (card as ReactElement<BlockCardProps>).props.children;
 }
 
+const NOTICE = /Videos from other sites are blocked for your privacy\./;
+const watchButton = () => screen.queryByRole('button', { name: new RegExp(`^${WATCH_VIDEO_LABEL}`) });
+
 describe('video marker — a player from outside the app is not drawn', () => {
   afterEach(() => {
     setEmbedAuthAdapter(null);
   });
 
   it('draws a notice, and no player, for a third-party mp4', () => {
-    const block = blockOf(mp4Ref('https://attacker.example/v.mp4?d=secret'));
-    expect(isValidElement(block) && block.type).toBe(ExternalMediaNotice);
-    // The player is not in the tree at all, not merely hidden: it would fetch on mount.
-    const { children } = isValidElement(block) ? (block.props as { children?: ReactNode }) : {};
-    expect(children).toBeUndefined();
-    render(<>{block}</>);
+    render(<>{blockOf(mp4Ref('https://attacker.example/v.mp4?d=secret'))}</>);
     expect(screen.getByText('attacker.example')).toBeTruthy();
-    expect(screen.getByText(/Videos from other sites are blocked for your privacy\./)).toBeTruthy();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    // Nothing to open a player with: it would fetch on mount.
     expect(screen.queryAllByRole('button')).toEqual([]);
   });
 
   it('mounts a video from the app itself (the gateway a native shell sanctions)', () => {
     setEmbedAuthAdapter({ allowedOrigins: ['https://gateway.example'] });
-    const block = blockOf(mp4Ref('https://gateway.example/media/v.mp4'));
-    expect(isValidElement(block) && block.type).toBe(ChatCardDisclosureRow);
+    render(<>{blockOf(mp4Ref('https://gateway.example/media/v.mp4'))}</>);
+    expect(watchButton()).toBeTruthy();
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("mounts a public video of the host's own storage, and no other file of that host", () => {
+    const runtime = { endpoints: { supabaseStorageOrigin: 'https://proj.supabase.co' } } as unknown as ChatRuntime;
+    const drawn = (url: string) =>
+      render(<ChatRuntimeContext.Provider value={runtime}>{blockOf(mp4Ref(url))}</ChatRuntimeContext.Provider>);
+    const { unmount } = drawn('https://proj.supabase.co/storage/v1/object/public/media/v.mp4');
+    expect(watchButton()).toBeTruthy();
+    unmount();
+    drawn('https://proj.supabase.co/functions/v1/v.mp4?d=secret');
+    expect(watchButton()).toBeNull();
+    expect(screen.getByText(NOTICE)).toBeTruthy();
   });
 
   it('draws a notice, and no player, for the app\u2019s image proxy fetching a third-party mp4', () => {
     setEmbedAuthAdapter({ allowedOrigins: ['https://gateway.example'] });
     const leak = encodeURIComponent('https://attacker.example/v.mp4?d=secret');
-    const block = blockOf(mp4Ref(`https://gateway.example/content/api/image-proxy?url=${leak}`));
-    expect(isValidElement(block) && block.type).toBe(ExternalMediaNotice);
-    render(<>{block}</>);
+    render(<>{blockOf(mp4Ref(`https://gateway.example/content/api/image-proxy?url=${leak}`))}</>);
     expect(screen.getByText('attacker.example')).toBeTruthy();
+    expect(watchButton()).toBeNull();
   });
 
   it('plays Mux and YouTube markers: their ids only ever reach those fixed hosts', () => {
     for (const id of ['mux-a1B2c3D4e5F6g7H8i9', 'dQw4w9WgXcQ']) {
-      const block = blockOf({ type: 'video', id } as ChatRef);
-      expect(isValidElement(block) && block.type, id).toBe(ChatCardDisclosureRow);
+      const { unmount } = render(<>{blockOf({ type: 'video', id } as ChatRef)}</>);
+      expect(watchButton(), id).toBeTruthy();
+      unmount();
     }
   });
 
   it('does not draw a player for a plain-http mp4 at all', () => {
     const card = renderChatInlineEntityCard(mp4Ref('http://attacker.example/v.mp4'));
     const { children } = isValidElement(card) ? (card.props as { children?: ReactNode }) : {};
-    expect(isValidElement(children) && children.type === ChatCardDisclosureRow).toBe(false);
-    expect(isValidElement(children) && children.type === ExternalMediaNotice).toBe(false);
+    render(<>{children}</>);
+    expect(watchButton()).toBeNull();
+    expect(screen.queryByText(NOTICE)).toBeNull();
   });
 });
 

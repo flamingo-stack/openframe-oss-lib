@@ -34,7 +34,7 @@ fn removes_update_leftovers_next_to_windows_binary() {
         touch(dir.path(), name);
     }
 
-    remove_binary_siblings(&dir.path().join("openframe-client.exe"));
+    remove_binary_siblings(&dir.path().join("openframe-client.exe"), None);
 
     assert_eq!(
         remaining(dir.path()),
@@ -61,7 +61,7 @@ fn removes_update_leftovers_next_to_unix_binary() {
         touch(dir.path(), name);
     }
 
-    remove_binary_siblings(&dir.path().join("openframe-client"));
+    remove_binary_siblings(&dir.path().join("openframe-client"), None);
 
     assert_eq!(
         remaining(dir.path()),
@@ -70,9 +70,29 @@ fn removes_update_leftovers_next_to_unix_binary() {
 }
 
 #[test]
+fn a_reinstall_keeps_the_old_binary_it_still_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "openframe-client",
+        "openframe-client.replaced",
+        "openframe-client.prev",
+    ] {
+        touch(dir.path(), name);
+    }
+    let target = dir.path().join("openframe-client");
+
+    remove_binary_siblings(&target, Some(&dir.path().join("openframe-client.replaced")));
+
+    assert_eq!(
+        remaining(dir.path()),
+        vec!["openframe-client", "openframe-client.replaced"]
+    );
+}
+
+#[test]
 fn missing_directory_is_ignored() {
     let dir = tempfile::tempdir().unwrap();
-    remove_binary_siblings(&dir.path().join("missing").join("openframe-client"));
+    remove_binary_siblings(&dir.path().join("missing").join("openframe-client"), None);
 }
 
 #[tokio::test]

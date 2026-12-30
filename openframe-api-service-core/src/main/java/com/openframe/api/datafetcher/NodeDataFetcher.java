@@ -14,6 +14,7 @@ import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.GraphQLSchema;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.util.List;
@@ -32,6 +33,7 @@ public class NodeDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @PreAuthorize("@nodeAccess.canView(#id, authentication)")
     public Object node(@InputArgument String id, @AuthenticationPrincipal AuthPrincipal principal,
                        DataFetchingEnvironment environment) {
         log.debug("Resolving node with global ID: {}", id);
@@ -41,6 +43,7 @@ public class NodeDataFetcher {
     }
 
     @DgsQuery
+    @PreAuthorize("@nodeAccess.canViewAll(#ids, authentication)")
     public List<Object> nodes(@InputArgument List<String> ids, @AuthenticationPrincipal AuthPrincipal principal,
                               DataFetchingEnvironment environment) {
         log.debug("Resolving {} nodes", ids.size());

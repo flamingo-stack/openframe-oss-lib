@@ -23,8 +23,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -78,26 +78,26 @@ function newChatState(): UnifiedChatState {
   };
 }
 
-function renderChat(contextPicker: ChatContextPickerConfig | undefined) {
+/** An agent's chat (a host engine), unless `hubChat`: the hub's own, which sends no context items. */
+function renderChat(contextPicker: ChatContextPickerConfig | undefined, { hubChat = false } = {}) {
   const handle = createRef<EmbeddableChatHandle>();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const chat = (
+    <EmbeddableChat
+      ref={handle}
+      shell="inline"
+      closable={false}
+      open
+      onOpenChange={vi.fn()}
+      showInternalTrigger={false}
+      contextPicker={contextPicker}
+      rail="none"
+    />
+  );
   render(
     <QueryClientProvider client={client}>
       <ChatRuntimeContext.Provider value={runtime}>
-        <ChatEngineProvider engine={newChatState()}>
-          <EmbeddableChat
-            ref={handle}
-            shell="inline"
-            appearance="v2"
-            closable={false}
-            open
-            onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
-            showInternalTrigger={false}
-            contextPicker={contextPicker}
-            rail="none"
-          />
-        </ChatEngineProvider>
+        {hubChat ? chat : <ChatEngineProvider engine={newChatState()}>{chat}</ChatEngineProvider>}
       </ChatRuntimeContext.Provider>
     </QueryClientProvider>,
   );
@@ -117,6 +117,15 @@ describe('EmbeddableChatHandle.openContextPicker', () => {
 
   it('does nothing in a chat without a picker', () => {
     const handle = renderChat(undefined);
+
+    act(() => handle.current?.openContextPicker());
+
+    expect(screen.queryByRole('dialog', { name: 'Add context' })).not.toBeInTheDocument();
+  });
+
+  it("offers no picker on the hub's chat, which sends no context items", () => {
+    const handle = renderChat(PICKER, { hubChat: true });
+    expect(screen.queryByRole('button', { name: 'Add context' })).not.toBeInTheDocument();
 
     act(() => handle.current?.openContextPicker());
 

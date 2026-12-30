@@ -1,10 +1,13 @@
 package com.openframe.client.scheduler;
 
+import com.openframe.client.metrics.OsUpdateInstallMetrics;
 import com.openframe.client.service.rmm.osupdate.OsUpdatePolicyInstallService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
@@ -18,6 +21,8 @@ import static org.mockito.Mockito.when;
 class OsUpdatePolicyInstallSchedulerTest {
 
     @Mock private OsUpdatePolicyInstallService osUpdatePolicyInstallService;
+
+    @Spy private OsUpdateInstallMetrics osUpdateInstallMetrics = new OsUpdateInstallMetrics(new SimpleMeterRegistry());
 
     @InjectMocks private OsUpdatePolicyInstallScheduler scheduler;
 

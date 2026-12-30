@@ -8,19 +8,15 @@ import type {
   OpenFrameAttachmentProfile,
   OpenFrameMessageAttachment,
 } from '../../../chat-protocol/attachment-profiles';
-import type {
-  ChatMessage,
-  ChatMessageMetadata,
-  ChatPart,
-  OpenFrameTicketFilesReceipt,
-} from '../../../chat-protocol/chat-message';
+import type { ChatMessage, ChatPart, OpenFrameTicketFilesReceipt } from '../../../chat-protocol/chat-message';
+import type { SlashCommandSection } from '../../../chat-protocol/slash-command-sections';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
 import type { ChatRef } from '../chat-ref.types';
 import type { MspOrganizationCardProps } from '../msp-organization-card';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
-import type { ApprovalBlockVariant, AssistantType, AuthorType, ChatAppearance, ConnectionStatus } from './chat.types';
-import type { ChatContextItem } from './context-item.types';
+import type { ApprovalBlockVariant, AssistantType, AuthorType, ConnectionStatus } from './chat.types';
+import type { ChatContextItem, PickedRecord } from './context-item.types';
 import type { AskOptionData, ChatMessageActions, ToolExecutionData } from './message.types';
 
 /**
@@ -150,9 +146,6 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
    *  (Fae desktop app) title-only card. Forwarded to
    *  the one approval card, ApprovalBatchMessage. */
   approvalVariant?: ApprovalBlockVariant;
-  /** Visual generation of the row. Omit to inherit the thread's
-   *  (`ChatMessageList.appearance`); `classic` outside a list. */
-  appearance?: ChatAppearance;
   assistantIcon?: ReactNode;
   avatar?: string | null;
   timestamp?: Date;
@@ -163,10 +156,9 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   actions?: ChatMessageActions;
   /** The approval tiers drawn while pending (`approvalDisplaysInline`). `undefined` draws every tier. */
   displayApprovalTypes?: readonly string[];
-  /** The stages of the turn (`metadata.progress`), drawn as one-line rows above its parts. */
-  progress?: ChatMessageMetadata['progress'];
-  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. */
-  interrupted?: boolean;
+  /** The stream ended with no completion signal (`metadata.finishReason`): what it said stays, over a notice. `ran` and
+   *  `unknown` are `metadata.interruptedApproval`. */
+  interrupted?: boolean | 'ran' | 'unknown';
   /**
    * Entity-context items attached to this (user) message. When present the
    * bubble renders a read-only chip strip beneath its text (Figma node
@@ -239,8 +231,11 @@ export interface ChatMessageEnhancedProps extends HTMLAttributes<HTMLDivElement>
   onOpenAttachment?: (attachment: OpenFrameMessageAttachment) => void;
   /** The picture of a sent OpenFrame image that has none of its own (see `OpenFrameChatAttachments`). */
   resolveAttachmentPreview?: (attachment: OpenFrameMessageAttachment) => Promise<string>;
-  /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip, in both appearances. */
+  /** The row is a ticket receipt (`metadata.openframeTicketFiles`): one centred chip. */
   openframeTicketFiles?: OpenFrameTicketFilesReceipt;
+  /** The playbook the message started, as the server says it (`metadata.playbookCommand`): written beside its time, and
+   *  never to the end user (`approvalVariant` `client`). */
+  playbookCommand?: string;
 }
 
 // ========== Chat Message List Props ==========
@@ -261,8 +256,8 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
   /** The message `isTyping` is about, when the transport names it: a card's answer continues the card's message, which a
    *  newer answer may have followed. Unset or null, the last message. */
   writingMessageId?: string | null;
-  /** The line shown beside the pending-turn loader: what the turn is doing right
-   *  now ("Searching 28 sources"). Omitted, the loader cycles its generic phrases. */
+  /** The line shown beside the pending-turn loader: what the turn is doing right now, when the host knows. Omitted, it is
+   *  the turn's own newest stage ("Reading 12 results from Design Docs"), and before the first one the dots alone. */
   typingMessage?: string;
   smoothScroll?: boolean;
   autoScroll?: boolean;
@@ -320,9 +315,6 @@ export interface ChatMessageListProps extends HTMLAttributes<HTMLDivElement> {
    *  (all `admin`) write — so who said what is information. Default false: a
    *  two-party thread (Mingo, the Fae client) is told apart by its faces. */
   nameEveryTurn?: boolean;
-  /** Visual generation of the whole thread, blocks included. Default
-   *  `classic`; the Fae client passes `v2`. See `ChatAppearance`. */
-  appearance?: ChatAppearance;
   assistantIcon?: ReactNode;
   /** What the messages' controls do. Forwarded verbatim to every message's ChatMessageEnhanced. */
   actions?: ChatMessageActions;
@@ -408,17 +400,10 @@ export interface SlashCommandSummary {
    *  e.g. `/podcasts [title or id]`. Per 2026 best practice (Codex CLI /
    *  Claude Code SDK argument-hint frontmatter). */
   argumentHint?: string;
-  /** Opaque source id (e.g. `'podcasts'`, `'clickup-roadmap'`) — resolved
-   *  by the consumer-provided `resolveSourceIcon` callback into an icon
-   *  so the autocomplete row carries the same visual identity as the
-   *  empty-state chip. When the resolver returns undefined OR this
-   *  field is missing, the row renders without an icon (fallback). */
+  /** The source the command reads (e.g. `'podcasts'`, `'clickup-roadmap'`). */
   primarySourceId?: string;
-  /** Human-readable command label (e.g. "My Tickets", "Product Releases").
-   *  When set, the dropdown row renders this as the bold heading instead
-   *  of the raw `primarySourceId` slug. Single source of truth: same
-   *  field that backs the empty-state chip's title. Falls back to the
-   *  `primarySourceId` slug when undefined. */
+  /** Human-readable command label (e.g. "My Tickets", "Product Releases"): the row's title and the empty-state chip's.
+   *  The command id when undefined. */
   label?: string;
   /** Action affordances declared by the server-side registry. The
    *  dropdown row renders one button per entry, in array order. Empty
@@ -426,38 +411,30 @@ export interface SlashCommandSummary {
    *  ≥1 action). Single source of truth — same array drives the
    *  empty-state chip on the host side via the synchronous registry. */
   actions: SlashCommandSummaryAction[];
-  /** Icon-registry key — drives both the empty-state chip glyph AND the
-   *  autocomplete dropdown row glyph. Optional; falls back to the
-   *  `primarySourceId`-based resolution when missing. */
+  /** Icon-registry key: the empty-state chip's glyph and the menu row's. The server names one for every command. */
   iconName?: string;
-  /** Admin-UI bucket id. */
-  category?: string;
+  /** The menu section the command is listed under, as the server names it (its key and heading). */
+  section?: SlashCommandSection;
+  /** The server offers the command in the chat's own list too, beside "Start New Chat". */
+  pinned?: boolean;
   /** Empty-state chip-grid sort key. Undefined = NOT a chip (utility /
    *  thematic command — autocomplete dropdown only). Lower = earlier. */
   displayOrder?: number;
-}
-
-/** Icon + label pair returned by the consumer's `resolveSourceIcon`. The
- *  Icon is a React component (lucide-react or UI-Kit shape); the label
- *  is the human-readable source name (e.g. "Podcasts", "ClickUp Roadmap"). */
-export interface SlashCommandSourceMeta {
-  Icon: ComponentType<{ className?: string }>;
-  label: string;
+  /** Its address, what a tap on it starts (`/release-email`). */
+  ref?: string;
+  /** The kind of record the command takes after it, in words ("release"). A space after such a command searches them. */
+  recordType?: string;
+  /** Where that record comes from: a content source of the hub, or an OpenFrame record type (`device`). */
+  recordSource?: string;
 }
 
 export interface SlashCommandsProp {
-  /** Server-side fetch — typically wraps `GET /api/docs/commands`. The hub
+  /** Server-side fetch — typically wraps `GET /api/chat/commands`. The hub
    *  provides this; the OSS-lib has no knowledge of hub route paths. The
    *  chat source is resolved server-side from the calling deployment, so
    *  this callback does NOT take a `source` parameter — passing one would
    *  let a tampered client request a different platform's commands. */
   fetchCommands: (prefix: string, signal?: AbortSignal) => Promise<SlashCommandSummary[]>;
-  /** Optional: resolve a `primarySourceId` to an icon + label pair so the
-   *  autocomplete row carries the same visual identity as the empty-state
-   *  chip for that source. The host provides this by looking up the
-   *  table's icon name and resolving to a React component. Returns
-   *  undefined for unknown ids; the row falls back to no-icon rendering. */
-  resolveSourceIcon?: (sourceId: string) => SlashCommandSourceMeta | undefined;
   /** Generic action handler — fires when the user clicks any of the
    *  command's declared action buttons (Recent / Search / Find / …).
    *  The host owns the mapping from `actionId` to the chat-input-ref
@@ -468,11 +445,13 @@ export interface SlashCommandsProp {
    *  When undefined, no action buttons are rendered (the row is still
    *  clickable for the default select behavior). */
   onAction?: (cmd: SlashCommandSummary, actionId: SlashCommandActionId) => void;
+  /** A record was picked for a command. True: the host wrote it in the message itself, as a record attached to it. */
+  onPickRecord?: (cmd: SlashCommandSummary, record: PickedRecord) => boolean;
 }
 
 /**
  * OpenFrame (Mingo, Fae) attachments in a composer: ONE opt-in prop on `ChatInput`, `ChatComposer` and
- * `EmbeddableChat`. Absent, the composer draws and behaves exactly as without the feature (the hub's Guide mode keeps
+ * `EmbeddableChat`. Absent, the composer draws and behaves exactly as without the feature (the hub's chat keeps
  * its own attachment props). Present, it adds the tray, the entry point of the profile, drop and paste, the counter and
  * the Send gate. The host owns the items: the lib hands it the files people add and the ids they remove.
  */
@@ -550,10 +529,6 @@ export interface ChatInputProps extends Omit<TextareaHTMLAttributes<HTMLTextArea
   /** Size of the whole team when `awaitingTeam` is only a sample of it: the
    *  bar shows those faces and "+N" for the rest. */
   awaitingTeamCount?: number;
-  /** `v2`: the fae chat v2 hand-off bar ("Handed off to your technical
-   *  support team" + faces). `classic` (default): "Waiting for Technician
-   *  Response". Only the awaiting state differs. */
-  appearance?: ChatAppearance;
   /** Same `fullWidth` semantics as `ChatHeaderProps.fullWidth` — drops
    *  the default `max-w-ods-content-narrow` so the input fills the
    *  parent. */

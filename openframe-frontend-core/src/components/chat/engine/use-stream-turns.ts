@@ -15,6 +15,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { approvalStatusOf, isToolPart, type ChatMessage, type ChatToolPart } from '../../../chat-protocol/chat-message';
+import type { UiChunk } from '../../../chat-protocol/ui-chunks';
 import type { UnifiedSendMessageOptions } from '../types/unified-chat-state.types';
 import type { WireCommandOverride } from '../utils/slash-dispatch-utils';
 import type { ChatThreadStore } from './chat-thread-store';
@@ -58,8 +59,63 @@ function cardOfApproval(
   return null;
 }
 
+/** How long a stopped request may still take to name the chat it began. */
+const NAMING_LIMIT_MS = 10_000;
+
+/** A request stopped before the server named its chat: it is ended once it has, and the next message waits for the name. */
+interface Naming {
+  request: AbortController;
+  done: Promise<void>;
+  /** The chat was left meanwhile. */
+  left: boolean;
+}
+
 function isAbort(err: unknown, ctrl: AbortController): boolean {
   return (err as { name?: string } | null)?.name === 'AbortError' || ctrl.signal.aborted;
+}
+
+/**
+ * The message the answer to a card goes on in: the card's own. A card a playbook run asked for is with the run's plan, which
+ * can be above later questions, so its answer goes on in the thread's last answer, or in a new one (null) under a question
+ * that has none.
+ */
+function continuedMessageOf(
+  messages: readonly ChatMessage[],
+  card: { message: ChatMessage; parts: readonly ChatToolPart[] },
+): ChatMessage | null {
+  if (!card.parts.some(part => part.toolMetadata?.playbookStep)) return card.message;
+  const last = messages[messages.length - 1];
+  return last?.role === 'assistant' ? last : null;
+}
+
+function interruptedApprovalOf(
+  messages: readonly ChatMessage[],
+  turn: Extract<ChatStreamTurn, { kind: 'approval' }>,
+): 'unknown' | 'ran' | undefined {
+  if (!turn.parts.some(part => part.toolMetadata?.playbookStep)) return undefined;
+  if (messages[messages.length - 1]?.id === turn.message.id) return undefined;
+  const ids = new Set(turn.parts.map(part => part.toolCallId));
+  const calls = messages.flatMap(message => message.parts.filter(isToolPart)).filter(part => ids.has(part.toolCallId));
+  const hasUnknownOutcome = calls.some(
+    part => part.state === 'approval-responded' || approvalStatusOf(part) === 'unknown',
+  );
+  if (hasUnknownOutcome) return 'unknown';
+  return calls.some(part => approvalStatusOf(part) === 'approved') ? 'ran' : undefined;
+}
+
+function withApprovalOutcome(
+  chunk: UiChunk,
+  turn: ChatStreamTurn,
+  store: ChatThreadStore<string>,
+  key: string,
+): UiChunk {
+  const uninterrupted = chunk.type !== 'finish' || chunk.finishReason !== 'interrupted';
+  if (uninterrupted) return chunk;
+  const noApprovedAction = turn.kind !== 'approval' || !turn.approved;
+  if (noApprovedAction) return chunk;
+  store.flush();
+  const interruptedApproval = interruptedApprovalOf(store.snapshotOf(key).messages, turn);
+  return { ...chunk, messageMetadata: { ...chunk.messageMetadata, interruptedApproval } };
 }
 
 export interface StreamTurnSend extends UnifiedSendMessageOptions {
@@ -81,7 +137,10 @@ export interface UseStreamTurnsArgs {
 }
 
 export interface StreamTurns {
-  /** Resolves true on a clean turn, false when the request failed or a stream is already open. Never rejects. */
+  /**
+   * Resolves true on a clean turn, false when the request failed, was stopped before it went out, or a stream is already
+   * open. Never rejects.
+   */
   send: (text: string, options?: StreamTurnSend) => Promise<boolean>;
   /** Answer an approval by its id or its batch's id. False when a row ended with no answer, or a stream is open. */
   answer: (id: string, approved: boolean, reason?: string) => Promise<boolean>;
@@ -117,11 +176,23 @@ export function useStreamTurns({
     setStreamOpen(false);
     return true;
   }, []);
+  /** The request of the first message of a chat the server has not named yet. */
+  const unnamedRef = useRef<Naming | null>(null);
+  const namingRef = useRef<Naming | null>(null);
   /** Stopped or left, a stream writes no more, whatever its reader is still doing. */
-  const abort = useCallback(() => {
+  const endStream = useCallback(() => {
     abortControllerRef.current?.abort();
     setStreamOpen(false);
   }, []);
+  /** The chat is left: a name still on its way would open it again. */
+  const abort = useCallback(() => {
+    unnamedRef.current?.request.abort();
+    if (namingRef.current) {
+      namingRef.current.left = true;
+      namingRef.current.request.abort();
+    }
+    endStream();
+  }, [endStream]);
   /**
    * A stream writes where the wire names and Stop reaches one request, so anything sent on top of one takes both: its answer
    * lands under the new question, and Stop misses the stream still writing.
@@ -143,17 +214,45 @@ export function useStreamTurns({
     async (key: string, turn: ChatStreamTurn, ctrl: AbortController, hidden: boolean): Promise<boolean> => {
       const port = portsRef.current.transport;
       if (!port) throw new Error('This chat has no stream transport.');
-      const chunks = await port.openTurn(turn, ctrl.signal);
+      // The request ends with the turn, except one stopped before its chat has a name: cut there, the id is lost and the
+      // next message starts another chat, without the question the server has stored.
+      const request = new AbortController();
+      const endRequest = () => {
+        if (namingRef.current?.request !== request) request.abort();
+      };
+      ctrl.signal.addEventListener('abort', endRequest);
+      if (ctrl.signal.aborted) endRequest();
+      let named = () => {};
+      const mayNameChat = turn.kind === 'message' && turn.dialogId === null && Boolean(port.dialogIdOf);
+      if (mayNameChat) {
+        unnamedRef.current = { request, done: new Promise(resolve => (named = resolve)), left: false };
+      }
       let minted = false;
       const thread = store.bind(key);
-      for await (const chunk of chunks) {
-        if (ctrl.signal.aborted) break;
+      const applyStreamChunk = (chunk: UiChunk) => {
         const dialogId = port.dialogIdOf?.(chunk) ?? null;
-        if (dialogId && dialogId !== portsRef.current.currentDialogId()) {
+        const createdDialog = dialogId && dialogId !== portsRef.current.currentDialogId();
+        if (createdDialog && !request.signal.aborted) {
           minted = true;
           portsRef.current.onMinted(dialogId, key, hidden);
         }
-        thread.apply({ chunks: [chunk] });
+        // The name is in `start` or in the chunk after it (a fixed answer), or nothing will name the chat.
+        if ((dialogId || chunk.type !== 'start') && unnamedRef.current?.request === request) unnamedRef.current = null;
+        if (ctrl.signal.aborted) return;
+        thread.apply({ chunks: [withApprovalOutcome(chunk, turn, store, key)] });
+      };
+      try {
+        for await (const chunk of await port.openTurn(turn, request.signal)) {
+          const stopped = ctrl.signal.aborted;
+          if (!stopped || namingRef.current?.request === request) applyStreamChunk(chunk);
+          if (stopped && (request.signal.aborted || unnamedRef.current?.request !== request)) break;
+        }
+      } finally {
+        ctrl.signal.removeEventListener('abort', endRequest);
+        if (ctrl.signal.aborted) request.abort();
+        if (unnamedRef.current?.request === request) unnamedRef.current = null;
+        if (namingRef.current?.request === request) namingRef.current = null;
+        named();
       }
       return minted;
     },
@@ -164,16 +263,23 @@ export function useStreamTurns({
     async (text: string, options?: StreamTurnSend): Promise<boolean> => {
       const port = portsRef.current.transport;
       if (!port || isStreamWriting()) return false;
-      const { hidden = false, attachments = [], commandOverride } = options ?? {};
+      const { hidden = false, attachments = [], commandOverride, playbook } = options ?? {};
       const key = portsRef.current.currentKey();
       const files = port.filePartsOf?.(attachments) ?? [];
       // Optimistic user bubble + assistant placeholder + phase 'thinking': one reducer command.
-      store.mutate(key, r => r.beginSseSend({ text, files, hidden }));
+      store.mutate(key, r => r.beginSseSend({ text, files, hidden, playbookCommand: playbook?.ref }));
 
       const ctrl = new AbortController();
       openStream(ctrl);
       let minted = false;
       try {
+        const naming = namingRef.current;
+        if (naming) {
+          await naming.done;
+          // Stopped before it went out: nothing reached the server, so the composer takes the text back. Not in a chat left
+          // meanwhile: the composer is the next chat's by then.
+          if (ctrl.signal.aborted) return naming.left;
+        }
         minted = await streamInto(
           key,
           {
@@ -182,6 +288,7 @@ export function useStreamTurns({
             text,
             files,
             ...(commandOverride ? { commandOverride } : {}),
+            ...(playbook ? { playbook } : {}),
           },
           ctrl,
           hidden,
@@ -237,7 +344,8 @@ export function useStreamTurns({
           ],
         });
       }
-      store.mutate(key, r => r.continueMessage(message.id));
+      const continued = continuedMessageOf(store.snapshotOf(key).messages, card);
+      store.mutate(key, r => (continued ? r.continueMessage(continued.id) : r.beginSseSend({ text: '' })));
 
       const ctrl = new AbortController();
       openStream(ctrl);
@@ -289,11 +397,16 @@ export function useStreamTurns({
   );
 
   const stop = useCallback(() => {
-    abort();
+    const unnamed = unnamedRef.current;
+    if (unnamed && namingRef.current !== unnamed) {
+      namingRef.current = unnamed;
+      setTimeout(() => unnamed.request.abort(), NAMING_LIMIT_MS);
+    }
+    endStream();
     store.flush();
     // The turn ends here: what it said stays, and nothing is left reading as streaming.
     store.bind(portsRef.current.currentKey()).apply({ chunks: [{ type: 'abort', reason: 'user' }] });
-  }, [abort, store]);
+  }, [endStream, store]);
 
   // `finish` stops naming the message, and the turn runs until its reader has stopped: until then it is still the one
   // being written, or the last message, a newer answer perhaps, would read as being written and rebuild its text.

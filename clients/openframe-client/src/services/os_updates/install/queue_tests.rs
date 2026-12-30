@@ -110,6 +110,35 @@ fn a_start_and_the_restarts_are_remembered_across_a_restart() {
 }
 
 #[test]
+fn a_file_of_an_agent_that_did_not_count_restarts_keeps_its_command_and_owed_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("q.json");
+    let written = serde_json::json!({
+        "pending": [{
+            "machine_id": "m",
+            "request_id": "r-1",
+            "identifiers": ["u-1"],
+            "accepted_at": 1
+        }],
+        "restarts": {
+            "owed_until": "2026-12-21T12:00:00Z",
+            "last": "2026-12-20T12:00:00Z"
+        }
+    });
+    std::fs::write(&path, written.to_string()).unwrap();
+
+    let queue = InstallQueue::load(path);
+
+    assert_eq!(queue.next().unwrap().request_id, "r-1");
+    let restarts = queue.restarts();
+    assert_eq!(
+        restarts.owed_until,
+        Some("2026-12-21T12:00:00Z".parse().unwrap())
+    );
+    assert_eq!(restarts.in_a_row, 0);
+}
+
+#[test]
 fn the_window_of_the_newest_command_bounds_an_owed_restart() {
     let dir = tempfile::tempdir().unwrap();
     let queue = InstallQueue::load(dir.path().join("q.json"));

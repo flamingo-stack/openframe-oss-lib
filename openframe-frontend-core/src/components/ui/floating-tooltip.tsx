@@ -16,7 +16,7 @@ import {
   safePolygon,
   arrow,
 } from '@floating-ui/react';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '../../utils/cn';
 
 interface FloatingTooltipProps {
@@ -61,6 +61,11 @@ interface FloatingTooltipProps {
    * Floating UI makes one up, as before.
    */
   contentId?: string;
+  /**
+   * Also open it while the link or button AROUND the trigger has the keyboard's focus. For a trigger inside a card that
+   * is one link: it cannot be a keyboard stop of its own there, so this is how a keyboard reader sees the tooltip.
+   */
+  withFocusAround?: boolean;
 }
 
 // Parse colored text markup like [YELLOW]text[/YELLOW] into JSX
@@ -133,6 +138,7 @@ export function FloatingTooltip({
   onOpenChange,
   mouseOnly = false,
   contentId,
+  withFocusAround = false,
 }: FloatingTooltipProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isOpen = open ?? uncontrolledOpen;
@@ -197,7 +203,22 @@ export function FloatingTooltip({
   // property read on floating-ui's ref bag on every render, which the compiler
   // reads as touching a ref in render even though these are plain callback
   // setters being handed straight to React.
-  const { setReference, setFloating } = refs;
+  const { setReference, setFloating, domReference } = refs;
+
+  // `useFocus` hears the trigger and what is inside it, never what is around it.
+  useEffect(() => {
+    if (!withFocusAround || disabled) return undefined;
+    const around = domReference.current?.parentElement?.closest<HTMLElement>('a[href], button');
+    if (!around) return undefined;
+    const onFocus = () => around.matches(':focus-visible') && handleOpenChange(true);
+    const onBlur = () => handleOpenChange(false);
+    around.addEventListener('focus', onFocus);
+    around.addEventListener('blur', onBlur);
+    return () => {
+      around.removeEventListener('focus', onFocus);
+      around.removeEventListener('blur', onBlur);
+    };
+  }, [withFocusAround, disabled, domReference, handleOpenChange]);
 
   // Parse content if it's a string with color markup
   const parsedContent = useMemo(() => {
@@ -227,8 +248,10 @@ export function FloatingTooltip({
       >
         {children}
       </TriggerTag>
-      <FloatingPortal>
-        {isOpen && (
+      {/* The portal mounts with the bubble: a closed one would still append an empty node to `<body>`, one per
+          truncated cell of a table. */}
+      {isOpen && (
+        <FloatingPortal>
           <div
             ref={setFloating}
             style={{
@@ -274,8 +297,8 @@ export function FloatingTooltip({
               })}
             />
           </div>
-        )}
-      </FloatingPortal>
+        </FloatingPortal>
+      )}
     </>
   );
 }

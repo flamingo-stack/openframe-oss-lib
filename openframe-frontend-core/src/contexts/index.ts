@@ -38,6 +38,14 @@ export {
   type AssistantOpenRequest,
   type AssistantRuntime,
 } from './assistant-runtime-context';
+export { PageRecord, type PageRecordProps, type StatedPageRecord, usePageRecord } from './page-record';
 export { PageTopicsProvider, usePageAddress, usePageTopic, usePageTopicStamp } from './page-topics-context';
+export {
+  HelpCenterTitleSizeProvider,
+  useHelpCenterTitleSize,
+  type HelpCenterTitleSize,
+  type HelpCenterTitleSizeProviderProps,
+} from './help-center-title-size-context';
 
+export { SiteNavLinkProvider, useSiteNavLink } from './site-nav-link-context';
 export { useOuterOrDefault } from './use-outer-or-default';

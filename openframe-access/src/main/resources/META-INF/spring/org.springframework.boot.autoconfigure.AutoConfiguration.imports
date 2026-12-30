@@ -1,1 +1,2 @@
 com.openframe.access.AccessAutoConfiguration
+com.openframe.access.MingoAccessAutoConfiguration

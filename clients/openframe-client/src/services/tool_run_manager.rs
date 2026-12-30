@@ -2,6 +2,7 @@ use crate::models::installed_tool::{Installation, InstalledTool, ToolRecordState
 use crate::platform::process_command::tokio_command;
 use crate::platform::system_service;
 use crate::services::installed_tools_service::InstalledToolsService;
+use crate::services::tactical_cleanup_service::TACTICAL_TOOL_AGENT_ID;
 use crate::services::tool_command_params_resolver::ToolCommandParamsResolver;
 use crate::services::tool_connection_processing_manager::reap_orphaned_helpers;
 use crate::services::tool_kill_service::ToolKillService;
@@ -377,6 +378,61 @@ impl ToolRunManager {
         }
     }
 
+    /// The chat's stored launch copies follow token-key-free: without the token key under it, with it otherwise.
+    pub async fn align_chat_token_key(&self, chat_id: &str) -> Result<()> {
+        let chat = self
+            .installed_tools_service
+            .get_by_tool_agent_id(chat_id)
+            .await?;
+        let Some(chat) = launchable_gui_app(chat) else {
+            return Ok(());
+        };
+        #[cfg(windows)]
+        {
+            let mut args = self
+                .params_processor
+                .process(&chat.tool_agent_id, chat.run_command_args.clone())?;
+            args.extend(gui_launch_flag(&chat.tool_agent_id).map(String::from));
+            let command_path = self
+                .params_processor
+                .directory_manager
+                .get_tool_executable_path(&chat.tool_agent_id, chat.installation.executable_path());
+            crate::utils::windows_helpers::register_autorun(
+                &chat.tool_agent_id,
+                &command_path.to_string_lossy(),
+                &args,
+            )?;
+            // As install and update write it: with the key back when the flag is off.
+            crate::utils::windows_helpers::write_app_config(&chat.tool_agent_id, &args)?;
+            if self.params_processor.token_key_free {
+                crate::utils::windows_helpers::delete_app_config_value(
+                    &chat.tool_agent_id,
+                    "openframe-secret",
+                )?;
+            }
+        }
+        // Each launch writes the preferences from the resolved args, the key included when the flag is off.
+        #[cfg(target_os = "macos")]
+        match chat.installation {
+            Installation::GuiApp {
+                bundle_id: Some(bundle_id),
+                ..
+            } if self.params_processor.token_key_free => {
+                tokio::task::spawn_blocking(move || {
+                    crate::platform::preferences_writer::delete_for_all_users(
+                        &bundle_id,
+                        "openframe-secret",
+                    )
+                })
+                .await?;
+            }
+            _ => {}
+        }
+        #[cfg(target_os = "linux")]
+        let _ = chat;
+        Ok(())
+    }
+
     async fn try_mark_running(&self, tool_id: &str) -> bool {
         let mut set = self.running_tools.write().await;
         if set.contains(tool_id) {
@@ -394,6 +450,12 @@ impl ToolRunManager {
 
     #[allow(unused_variables)]
     async fn run_tool(&self, tool: InstalledTool, launch_now: bool) {
+        // Decommissioned: started, it would race its own removal, or outlive one that failed
+        if tool.tool_agent_id == TACTICAL_TOOL_AGENT_ID {
+            info!("Not starting TacticalRMM, it is being removed");
+            self.clear_running_tool(&tool.tool_agent_id).await;
+            return;
+        }
         if tool.installation.is_service() {
             info!(
                 "Installation::Service for {} - self-managed, skipping launch",

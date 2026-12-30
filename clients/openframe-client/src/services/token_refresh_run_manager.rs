@@ -12,7 +12,7 @@ use crate::utils::server_clock::ServerClock;
 use openframe_common::auth::jwt;
 
 /// Device-vs-server clock difference worth a warning.
-const SKEW_WARN: Duration = Duration::from_secs(5 * 60);
+pub(crate) const SKEW_WARN: Duration = Duration::from_secs(5 * 60);
 
 /// Refresh timing; production values by default, shrunk in tests to run the real loop at millisecond scale.
 #[derive(Debug, Clone, Copy)]
@@ -84,7 +84,7 @@ impl TokenRefreshRunManager {
 
         tokio::spawn(async move {
             // Refresh once at start: the stored token's remaining life is unknowable without trusting the
-            // device clock, and shared_token.enc must be valid before the tools connect.
+            // device clock. Tools start without waiting for it, so Fleet can poll with an expired token until it lands.
             let mut schedule = RefreshSchedule::now();
 
             loop {

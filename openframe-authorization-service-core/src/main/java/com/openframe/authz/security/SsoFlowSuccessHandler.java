@@ -72,7 +72,7 @@ public class SsoFlowSuccessHandler extends SavedRequestAwareAuthenticationSucces
             if (flowHandlers.stream().noneMatch(h -> h.isActivated(request))) {
                 try {
                     microsoftLoginEmailGate.require(authentication);
-                } catch (IllegalStateException e) {
+                } catch (AuthFlowException e) {
                     refuseSignIn(request, response, "sso-login-unverified-email", e, EMAIL_NOT_VERIFIED, signIn);
                     return;
                 }

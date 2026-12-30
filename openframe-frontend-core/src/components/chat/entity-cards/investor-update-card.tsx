@@ -42,7 +42,7 @@ interface LoadedInvestorUpdateCardProps {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL used when `update.featured_image` is missing. */
+  /** Generated cover URL used when `update.featured_image` is missing. */
   placeholderUrl?: string | null;
   size?: 'default' | 'sm' | 'portrait';
   /** Portrait density: render the content-type chip. Mixed rails only; single-type rails pass false. Default true. */
@@ -116,7 +116,7 @@ export function InvestorUpdateCard(props: InvestorUpdateCardProps) {
 
 function LoadedInvestorUpdateCard({
   update,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -125,8 +125,8 @@ function LoadedInvestorUpdateCard({
   showTypeBadge = true,
   className,
 }: LoadedInvestorUpdateCardProps) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

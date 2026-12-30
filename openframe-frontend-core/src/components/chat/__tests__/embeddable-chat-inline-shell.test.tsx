@@ -21,8 +21,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -79,14 +79,7 @@ describe('EmbeddableChat inline shell', () => {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ChatRuntimeContext.Provider value={runtime}>
           <ChatEngineProvider engine={createState()}>
-            <EmbeddableChat
-              shell="inline"
-              closable={false}
-              open
-              onOpenChange={vi.fn()}
-              defaultActiveMode="mingo"
-              showInternalTrigger={false}
-            />
+            <EmbeddableChat shell="inline" closable={false} open onOpenChange={vi.fn()} showInternalTrigger={false} />
           </ChatEngineProvider>
         </ChatRuntimeContext.Provider>
       </QueryClientProvider>,
@@ -101,15 +94,7 @@ describe('EmbeddableChat inline shell', () => {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ChatRuntimeContext.Provider value={runtime}>
           <ChatEngineProvider engine={createState()}>
-            <EmbeddableChat
-              shell="inline"
-              appearance="v2"
-              closable={false}
-              open
-              onOpenChange={vi.fn()}
-              defaultActiveMode="mingo"
-              showInternalTrigger={false}
-            />
+            <EmbeddableChat shell="inline" closable={false} open onOpenChange={vi.fn()} showInternalTrigger={false} />
           </ChatEngineProvider>
         </ChatRuntimeContext.Provider>
       </QueryClientProvider>,
@@ -132,15 +117,7 @@ describe('EmbeddableChat inline shell', () => {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ChatRuntimeContext.Provider value={runtime}>
           <ChatEngineProvider engine={state}>
-            <EmbeddableChat
-              shell="inline"
-              appearance="v2"
-              closable={false}
-              open
-              onOpenChange={vi.fn()}
-              defaultActiveMode="mingo"
-              showInternalTrigger={false}
-            />
+            <EmbeddableChat shell="inline" closable={false} open onOpenChange={vi.fn()} showInternalTrigger={false} />
           </ChatEngineProvider>
         </ChatRuntimeContext.Provider>
       </QueryClientProvider>,

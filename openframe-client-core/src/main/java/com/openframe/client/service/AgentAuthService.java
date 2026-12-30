@@ -3,6 +3,7 @@ package com.openframe.client.service;
 import com.openframe.client.dto.AgentTokenResponse;
 import com.openframe.client.service.auth.ClientCredentialsHandler;
 import com.openframe.client.service.auth.RefreshTokenHandler;
+import com.openframe.core.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,7 +30,7 @@ public class AgentAuthService {
         return switch (grantType) {
             case CLIENT_CREDENTIALS_GRANT_TYPE -> clientCredentialsHandler.handle(clientId, clientSecret);
             case REFRESH_TOKEN_GRANT_TYPE -> refreshTokenHandler.handle(refreshToken);
-            default -> throw new IllegalArgumentException("Unsupported grant type: " + grantType);
+            default -> throw new BadRequestException("Unsupported grant type: " + grantType);
         };
     }
 }

@@ -37,7 +37,7 @@ class UserServiceAuditTest {
         audited().updateUser("u-1", request);
 
         verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        assertThat(callCaptor.getValue().detailsFromResult().apply(null))
+        assertThat(callCaptor.getValue().detailsOf().apply(null))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("firstName", "Jane", "lastName", "Doe"));
     }
 

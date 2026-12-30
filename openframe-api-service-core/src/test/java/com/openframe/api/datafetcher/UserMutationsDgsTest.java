@@ -18,6 +18,7 @@ import com.openframe.api.dto.user.FilterOption;
 import com.openframe.api.dto.user.UserFilterInput;
 import com.openframe.api.dto.user.UserFilters;
 import com.openframe.api.dto.user.UserResponse;
+import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.mapper.GraphQLUserMapper;
 import com.openframe.api.service.user.InvitationService;
 import com.openframe.api.service.user.InvitationService.InviteUsersResult;
@@ -161,7 +162,7 @@ class UserMutationsDgsTest {
 
     @SpringBootConfiguration
     @ImportAutoConfiguration({GraphQlAutoConfiguration.class, DgsSpringGraphQLAutoConfiguration.class, RelayAutoConfiguration.class})
-    @Import({UserDataFetcher.class, InvitationDataFetcher.class, GraphQLUserMapper.class, InstantScalarConfig.class,
+    @Import({UserDataFetcher.class, InvitationDataFetcher.class, GraphQLUserMapper.class, GraphQLAccessMapper.class, InstantScalarConfig.class,
             DateScalarConfig.class, LongScalarConfig.class, JsonScalarConfig.class})
     static class UserMutationsGraphQlApp {
     }

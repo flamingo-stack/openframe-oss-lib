@@ -9,6 +9,7 @@ import { InfoHint } from '../info-hint';
 import { useDataTableContext } from './data-table';
 import type { DataTableBulkActions } from './data-table-bulk-bar';
 import { DataTableColumnFilter } from './data-table-column-filter';
+import { useDataTableHeaderPinning } from './data-table-frame';
 import { useDataTableLayout } from './data-table-grid';
 import { DataTableGridHeader } from './data-table-grid-header';
 import { useGridStructure } from './data-table-grid-prefs';
@@ -26,9 +27,15 @@ export interface DataTableSortState {
 
 export interface DataTableHeaderProps {
   className?: string;
-  /** Keep the header visible while scrolling. */
+  /**
+   * Keep the header visible while scrolling. Leave it out to take the frame's (`DataTable.Frame`: pinned) or the app's
+   * default (`DataTablePinning`); a wrapper with nothing to say forwards `undefined`, never its own `true` / `false`.
+   */
   stickyHeader?: boolean;
-  /** Tailwind top class for sticky offset, e.g. `'top-[56px]'`. */
+  /**
+   * Tailwind top class for sticky offset, e.g. `'top-[56px]'`. Leave it out to pin flush under the frame's toolbar, or
+   * at the page's pinned chrome (`--table-pin-top`) outside a frame.
+   */
   stickyHeaderOffset?: string;
   /**
    * Content rendered at the right edge of the header, on the same row as
@@ -66,8 +73,10 @@ export interface DataTableHeaderProps {
 
 export function DataTableHeader(props: DataTableHeaderProps) {
   const layout = useDataTableLayout();
-  if (layout === 'grid') return <DataTableGridHeaderSwitch {...props} />;
-  return <DataTableCardsHeader {...props} />;
+  // Each field from the table, else the frame around it, else the app's default (`DataTablePinning`).
+  const pinning = useDataTableHeaderPinning(props.stickyHeader, props.stickyHeaderOffset);
+  if (layout === 'grid') return <DataTableGridHeaderSwitch {...props} {...pinning} />;
+  return <DataTableCardsHeader {...props} {...pinning} />;
 }
 
 /**

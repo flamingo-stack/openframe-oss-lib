@@ -249,7 +249,7 @@ class SoftwareScheduleDataFetcherTest {
         SoftwareScheduleResponse returned =
                 auditedFetcher().updateSoftwareSchedule(updateInput("gid-schedule-1", GLOBAL_MACHINE_IDS), TECHNICIAN);
 
-        assertThat(recordedDetails(returned).values()).containsOnlyNulls();
+        assertThat(recordedDetails(returned)).isEmpty();
     }
 
     private static CountedGenericQueryResult<Machine> page(String startCursor, String endCursor) {
@@ -283,7 +283,7 @@ class SoftwareScheduleDataFetcherTest {
 
     private Map<String, Object> recordedDetails(SoftwareScheduleResponse result) {
         verify(auditedMethodRunner).run(callCaptor.capture(), any());
-        return callCaptor.getValue().detailsFromResult().apply(result);
+        return callCaptor.getValue().detailsOf().apply(result);
     }
 
     private void decodesTheMachineIds() {

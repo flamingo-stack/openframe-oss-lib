@@ -17,8 +17,7 @@
  *   - A `tool-*` chunk whose call the parts do not hold is ignored, and a tool part never moves back from a later state
  *     to an earlier one (a redelivered chunk is a no-op).
  *
- * Above it, {@link applyChunkToMessages} is the ONE list rule: a resolution finds its part across messages, newest
- * first, and everything else goes to the message being built.
+ * Above it, `applyChunkToMessages` (`./apply-chunk-to-messages`) is the ONE list rule.
  *
  * Copy-on-write: `parts`, `messages` and each part are never mutated, and a chunk that changes nothing returns the same
  * reference, so memoization over an untouched message survives redelivery. What a stream remembers between chunks is on
@@ -27,17 +26,15 @@
  * Server-safe: no React, no browser APIs.
  */
 
+import { withCallTime } from './call-times';
 import {
-  approvalBatchIdOf,
+  breakBetween,
   isSourcePart,
   isToolPart,
   rebaseCitation,
   sourcePartOfCitationSource,
   type ChatCitation,
-  type ChatMessage,
-  type ChatMessageMetadata,
   type ChatPart,
-  type ChatProgressRow,
   type ChatSourcePart,
   type ChatTextPart,
   type ChatTicketEventPart,
@@ -46,8 +43,10 @@ import {
   type ChatToolMetadata,
   type ChatToolPart,
 } from './chat-message';
+import { insertAt, replaceAt, sameValue } from './copy-on-write';
 import { normalizeRecordUris, normalizeSourceId } from './record-link';
-import type { ChatProgressChunk, UiChunk, UiDataPartChunk, UiTransientChunk } from './ui-chunks';
+import { toolPartMatches } from './tool-part-match';
+import type { UiChunk, UiDataPartChunk, UiTransientChunk } from './ui-chunks';
 import { isRecord } from './wire-narrow';
 
 // =============================================================================
@@ -58,6 +57,9 @@ import { isRecord } from './wire-narrow';
 export interface WireState {
   /** Where each wire text id started, in the text part it continues. */
   textOffsets: Map<string, number>;
+  /** A card above the text was updated where it stands, so the text that follows is a new paragraph, not the same sentence. */
+  startsParagraph: boolean;
+  setStartsParagraph: (starts: boolean) => void;
   /** The message being built. Null between turns: then a chunk goes to the trailing assistant message, else a new one. */
   messageId: string | null;
   /** Names the message being built: a card's, before it resolves the card, so the answer continues there. */
@@ -66,57 +68,32 @@ export interface WireState {
   onTransient?: (chunk: UiTransientChunk) => void;
   /** The id of a message a chunk had to create. */
   newMessageId: () => string;
+  /** The time of the chunk being applied (ISO), for how long a call ran. Absent: calls carry no times. */
+  now?: () => string;
 }
 
 function defaultMessageId(): string {
   return `assistant-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function createWireState(options: Partial<Pick<WireState, 'onTransient' | 'newMessageId'>> = {}): WireState {
+export function createWireState(
+  options: Partial<Pick<WireState, 'onTransient' | 'newMessageId' | 'now'>> = {},
+): WireState {
   const wire: WireState = {
     textOffsets: new Map(),
+    startsParagraph: false,
+    setStartsParagraph(starts) {
+      wire.startsParagraph = starts;
+    },
     messageId: null,
     setMessageId(id) {
       wire.messageId = id;
     },
     onTransient: options.onTransient,
     newMessageId: options.newMessageId ?? defaultMessageId,
+    ...(options.now ? { now: options.now } : {}),
   };
   return wire;
-}
-
-// =============================================================================
-// Small copy-on-write helpers
-// =============================================================================
-
-function replaceAt<T>(list: readonly T[], index: number, item: T): T[] {
-  const next = list.slice();
-  next[index] = item;
-  return next;
-}
-
-function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
-  return [...list.slice(0, index), item, ...list.slice(index)];
-}
-
-/** JSON-shape equality: a part is JSON, so a redelivery that writes the same values is a no-op. */
-function sameValue(a: unknown, b: unknown): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return isRecord(value) && !Array.isArray(value);
-}
-
-/** Objects merge field by field (the SDK's rule for message metadata); anything else replaces. */
-function mergeDeep(base: Record<string, unknown>, over: Record<string, unknown>): Record<string, unknown> {
-  const merged: Record<string, unknown> = { ...base };
-  for (const [key, value] of Object.entries(over)) {
-    if (value === undefined) continue;
-    const current = merged[key];
-    merged[key] = isPlainObject(current) && isPlainObject(value) ? mergeDeep(current, value) : value;
-  }
-  return merged;
 }
 
 function lastTextIndex(parts: readonly ChatPart[]): number {
@@ -172,9 +149,13 @@ function rebasedCitations(citations: readonly ChatCitation[], offset: number, le
 function applyTextDelta(parts: ChatPart[], id: string, delta: string, wire: WireState): ChatPart[] {
   if (delta === '') return parts;
   const last = parts[parts.length - 1];
+  const paragraph = wire.startsParagraph;
+  wire.setStartsParagraph(false);
   if (last?.type === 'text') {
-    if (!wire.textOffsets.has(id)) wire.textOffsets.set(id, last.text.length);
-    return replaceAt<ChatPart>(parts, parts.length - 1, { ...last, text: last.text + delta, state: 'streaming' });
+    const begins = !wire.textOffsets.has(id);
+    const before = paragraph && begins ? last.text + breakBetween(last.text, delta) : last.text;
+    if (begins) wire.textOffsets.set(id, before.length);
+    return replaceAt<ChatPart>(parts, parts.length - 1, { ...last, text: before + delta, state: 'streaming' });
   }
   // A new part. An id already writing (reasoning came between) keeps counting from where it began: that many characters
   // are behind this part, in the text part before it.
@@ -281,6 +262,12 @@ function openCompactionIndex(parts: readonly ChatPart[]): number {
   return -1;
 }
 
+/** True when a data part with this id is already in the message, behind the text it ends with (the AI SDK replaces such a part where it stands). */
+function updatesAboveText(parts: readonly ChatPart[], chunk: UiDataPartChunk): boolean {
+  if (chunk.id === undefined || parts[parts.length - 1]?.type !== 'text') return false;
+  return parts.some(part => part.type === chunk.type && 'id' in part && part.id === chunk.id);
+}
+
 function applyData(parts: ChatPart[], received: UiDataPartChunk): ChatPart[] {
   const chunk =
     received.type === 'data-record-cards'
@@ -310,16 +297,6 @@ function applyData(parts: ChatPart[], received: UiDataPartChunk): ChatPart[] {
 // Tools
 // =============================================================================
 
-/**
- * Does this chunk's id name this part: by its call, its approval, or the batch it is in? A row of a batch that needs no
- * approval of its own carries the batch on its metadata, so a denied batch takes that row with it: it will never run.
- */
-function toolPartMatches(part: ChatToolPart, id: string): boolean {
-  if (part.toolCallId === id) return true;
-  const approval = 'approval' in part ? part.approval : undefined;
-  return approval?.id === id || approvalBatchIdOf(part) === id;
-}
-
 function isFinal(part: ChatToolPart): boolean {
   return part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied';
 }
@@ -343,10 +320,6 @@ function updateToolParts(parts: ChatPart[], id: string, update: (part: ChatToolP
     next[i] = updated;
   }
   return next;
-}
-
-function holdsToolPart(parts: readonly ChatPart[], id: string): boolean {
-  return parts.some(part => isToolPart(part) && toolPartMatches(part, id));
 }
 
 function baseOf(part: ChatToolPart) {
@@ -395,6 +368,26 @@ function deniedPartOf(part: ChatToolPart): ChatToolPart {
  */
 function isRejected(part: ChatToolPart): boolean {
   return approvalOf(part)?.approved === false;
+}
+
+/** Rejoin a stored result with the call that asked for approval on an earlier page. */
+export function joinToolCall(earlier: ChatToolPart, later: ChatToolPart): ChatToolPart {
+  if (isFinal(earlier)) return earlier;
+  const denied = isRejected(earlier) || later.state === 'output-denied';
+  if (denied) return deniedPartOf(earlier);
+  const toolMetadata = {
+    ...earlier.toolMetadata,
+    ...later.toolMetadata,
+    playbookStep: earlier.toolMetadata?.playbookStep ?? later.toolMetadata?.playbookStep,
+    startedAt: earlier.toolMetadata?.startedAt ?? later.toolMetadata?.startedAt,
+  };
+  const hasResult = later.state === 'output-available' || later.state === 'output-error';
+  if (hasResult) {
+    return { ...later, ...baseOf(earlier), input: earlier.input, toolMetadata, ...grantedApprovalOf(earlier) };
+  }
+  const keepEarlierState = later.state === 'input-available' || earlier.state === 'approval-responded';
+  if (keepEarlierState) return { ...earlier, toolMetadata };
+  return { ...later, input: earlier.input, toolMetadata };
 }
 
 function applyToolInput(parts: ChatPart[], chunk: Extract<UiChunk, { type: 'tool-input-available' }>): ChatPart[] {
@@ -580,7 +573,7 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
         ...(chunk.filename !== undefined ? { filename: chunk.filename } : {}),
       });
     case 'tool-input-available':
-      return applyToolInput(parts, chunk);
+      return withCallTime(parts, applyToolInput(parts, chunk), chunk.toolCallId, wire.now);
     case 'tool-input-error':
       return applyToolInputError(parts, chunk);
     case 'tool-approval-request':
@@ -588,14 +581,15 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
     case 'tool-approval-response':
       return applyApprovalResponse(parts, chunk);
     case 'tool-output-available':
-      return applyOutput(parts, chunk);
+      return withCallTime(parts, applyOutput(parts, chunk), chunk.toolCallId, wire.now);
     case 'tool-output-error':
-      return applyOutputError(parts, chunk);
+      return withCallTime(parts, applyOutputError(parts, chunk), chunk.toolCallId, wire.now);
     case 'tool-output-denied':
       return applyOutputDenied(parts, chunk.toolCallId);
     case 'finish':
     case 'abort':
       wire.textOffsets.clear();
+      wire.setStartsParagraph(false);
       return closeStreaming(parts);
     case 'error':
       wire.textOffsets.clear();
@@ -608,219 +602,8 @@ export function applyChunk(parts: ChatPart[], chunk: UiChunk, wire: WireState): 
         wire.onTransient?.(chunk);
         return parts;
       }
+      // A card updated where it stands, above the text being written: what follows it is a new paragraph.
+      if (updatesAboveText(parts, chunk)) wire.setStartsParagraph(true);
       return applyData(parts, chunk);
-  }
-}
-
-// =============================================================================
-// applyChunkToMessages
-// =============================================================================
-
-/** The message that holds a part this chunk names, newest first. */
-function messageHolding(messages: readonly ChatMessage[], holds: (parts: readonly ChatPart[]) => boolean): number {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (holds(messages[i].parts)) return i;
-  }
-  return -1;
-}
-
-/**
- * The chunks that can name a part of an earlier message (what resolves a card, a tool that runs after one, an offer's
- * answer): the index of the message that holds what this chunk names, newest first, or -1.
- */
-export function messageHoldingChunk(messages: readonly ChatMessage[], chunk: UiChunk): number {
-  switch (chunk.type) {
-    case 'tool-approval-response':
-      return messageHolding(messages, parts => holdsToolPart(parts, chunk.approvalId));
-    case 'tool-input-available':
-    case 'tool-input-error':
-    case 'tool-output-available':
-    case 'tool-output-error':
-    case 'tool-output-denied':
-      return messageHolding(messages, parts => holdsToolPart(parts, chunk.toolCallId));
-    case 'data-applied-rules': {
-      const { messageId, lastChunkStreamSeq } = chunk.data;
-      const byId = messages.findIndex(
-        message =>
-          message.role === 'assistant' &&
-          (message.id === messageId ||
-            message.parts.some(part => part.type === 'data-applied-rules' && part.data.messageId === messageId)),
-      );
-      if (byId >= 0 || lastChunkStreamSeq === undefined) return byId;
-      return messages.findIndex(
-        message => message.role === 'assistant' && message.metadata?.streamSeq === lastChunkStreamSeq,
-      );
-    }
-    case 'data-escalation-offer':
-    case 'data-ticket-event': {
-      const { id } = chunk;
-      if (id === undefined) return -1;
-      return messageHolding(messages, parts =>
-        parts.some(part => part.type === chunk.type && 'id' in part && part.id === id),
-      );
-    }
-    default:
-      return -1;
-  }
-}
-
-/** Index of the message being built, or -1. */
-function currentMessageIndex(messages: readonly ChatMessage[], wire: WireState): number {
-  if (wire.messageId !== null) {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].id === wire.messageId) return i;
-    }
-  }
-  const last = messages[messages.length - 1];
-  return last?.role === 'assistant' ? messages.length - 1 : -1;
-}
-
-function withParts(message: ChatMessage, parts: ChatPart[]): ChatMessage {
-  return parts === message.parts ? message : { ...message, parts };
-}
-
-function withMetadata(message: ChatMessage, over: ChatMessageMetadata | undefined): ChatMessage {
-  if (!over || Object.keys(over).length === 0) return message;
-  const metadata = mergeDeep((message.metadata ?? {}) as Record<string, unknown>, over as Record<string, unknown>);
-  return sameValue(message.metadata, metadata) ? message : { ...message, metadata: metadata };
-}
-
-function withProgress(message: ChatMessage, chunk: ChatProgressChunk): ChatMessage {
-  const row: ChatProgressRow = { id: chunk.id, ...chunk.data };
-  const rows = message.metadata?.progress ?? [];
-  const index = rows.findIndex(existing => existing.id === chunk.id);
-  if (index !== -1 && sameValue(rows[index], row)) return message;
-  const progress = index === -1 ? [...rows, row] : replaceAt(rows, index, row);
-  return { ...message, metadata: { ...message.metadata, progress } };
-}
-
-/**
- * A stage still running when its turn ends will never say how it went: it finished on a turn that finished, and failed
- * on one that did not. Nothing else would stop its loader.
- */
-function withSettledProgress(message: ChatMessage, state: 'done' | 'failed'): ChatMessage {
-  const rows = message.metadata?.progress;
-  if (!rows?.some(row => row.state === 'running')) return message;
-  const progress = rows.map(row => (row.state === 'running' ? { ...row, state } : row));
-  return { ...message, metadata: { ...message.metadata, progress } };
-}
-
-/** How the stages a turn left running ended, from how it ended. */
-function stageStateOfEnd(chunk: Extract<UiChunk, { type: 'finish' | 'abort' }>): 'done' | 'failed' {
-  if (chunk.type === 'abort') return 'failed';
-  return chunk.finishReason === 'interrupted' || chunk.finishReason === 'error' ? 'failed' : 'done';
-}
-
-/** Applies `update` to the message being built. A chunk that only describes a message makes none. */
-function updateCurrent(
-  messages: ChatMessage[],
-  wire: WireState,
-  update: (message: ChatMessage) => ChatMessage,
-): ChatMessage[] {
-  const index = currentMessageIndex(messages, wire);
-  if (index === -1) return messages;
-  const message = messages[index];
-  const updated = update(message);
-  return updated === message ? messages : replaceAt(messages, index, updated);
-}
-
-/** One chunk into the message being built, creating it when the chunk gave it something to hold. */
-function applyToCurrent(messages: ChatMessage[], chunk: UiChunk, wire: WireState): ChatMessage[] {
-  const index = currentMessageIndex(messages, wire);
-  if (index !== -1) {
-    return updateCurrent(messages, wire, message => withParts(message, applyChunk(message.parts, chunk, wire)));
-  }
-  const parts = applyChunk([], chunk, wire);
-  if (parts.length === 0) return messages;
-  const id = wire.newMessageId();
-  wire.setMessageId(id);
-  return [...messages, { id, role: 'assistant', parts }];
-}
-
-function applyStart(
-  messages: ChatMessage[],
-  chunk: Extract<UiChunk, { type: 'start' }>,
-  wire: WireState,
-): ChatMessage[] {
-  const { messageId, messageMetadata } = chunk;
-  if (messageId === undefined) {
-    // No id: the answer continues the message being built (the card's, on an approval), like a standard reader.
-    const index = currentMessageIndex(messages, wire);
-    if (index !== -1) {
-      wire.setMessageId(messages[index].id);
-      return updateCurrent(messages, wire, message => withMetadata(message, messageMetadata));
-    }
-    const id = wire.newMessageId();
-    wire.setMessageId(id);
-    return [...messages, withMetadata({ id, role: 'assistant', parts: [] }, messageMetadata)];
-  }
-  const known = messages.findIndex(message => message.id === messageId);
-  if (known !== -1) {
-    wire.setMessageId(messageId);
-    return updateCurrent(messages, wire, message => withMetadata(message, messageMetadata));
-  }
-  // The server names the message the client is already holding a placeholder for.
-  const current = wire.messageId === null ? -1 : messages.findIndex(message => message.id === wire.messageId);
-  wire.setMessageId(messageId);
-  if (current !== -1 && messages[current].parts.length === 0) {
-    return replaceAt(messages, current, withMetadata({ ...messages[current], id: messageId }, messageMetadata));
-  }
-  return [...messages, withMetadata({ id: messageId, role: 'assistant', parts: [] }, messageMetadata)];
-}
-
-/**
- * One chunk into a message list: the ONE list rule. A chunk that resolves a tool part or an offer finds its part across
- * messages, newest first, by `toolCallId`, `approval.id` or `approval.descriptor.batchId`, because a card lives in an
- * earlier message than the answer it unlocks. Every other chunk goes to the message being built.
- */
-export function applyChunkToMessages(messages: ChatMessage[], chunk: UiChunk, wire: WireState): ChatMessage[] {
-  switch (chunk.type) {
-    case 'start':
-      return applyStart(messages, chunk, wire);
-    case 'message-metadata':
-      return updateCurrent(messages, wire, message => withMetadata(message, chunk.messageMetadata));
-    case 'finish':
-    case 'abort': {
-      const over: ChatMessageMetadata =
-        chunk.type === 'abort'
-          ? { aborted: true }
-          : {
-              ...chunk.messageMetadata,
-              ...(chunk.finishReason !== undefined ? { finishReason: chunk.finishReason } : {}),
-            };
-      const ended = updateCurrent(messages, wire, message =>
-        withSettledProgress(
-          withParts(withMetadata(message, over), applyChunk(message.parts, chunk, wire)),
-          stageStateOfEnd(chunk),
-        ),
-      );
-      wire.setMessageId(null);
-      return ended;
-    }
-    case 'error': {
-      const failed = updateCurrent(applyToCurrent(messages, chunk, wire), wire, message =>
-        withSettledProgress(message, 'failed'),
-      );
-      wire.setMessageId(null);
-      return failed;
-    }
-    case 'data-chat-progress':
-      wire.onTransient?.(chunk);
-      return updateCurrent(messages, wire, message => withProgress(message, chunk));
-    case 'data-chat-participant':
-    case 'data-token-usage':
-    case 'data-dialog-closed':
-      wire.onTransient?.(chunk);
-      return messages;
-    default: {
-      const holder = messageHoldingChunk(messages, chunk);
-      if (holder === -1) {
-        if (chunk.type === 'data-applied-rules' && chunk.data.lastChunkStreamSeq !== undefined) return messages;
-        return applyToCurrent(messages, chunk, wire);
-      }
-      const message = messages[holder];
-      const parts = applyChunk(message.parts, chunk, wire);
-      return parts === message.parts ? messages : replaceAt(messages, holder, { ...message, parts });
-    }
   }
 }

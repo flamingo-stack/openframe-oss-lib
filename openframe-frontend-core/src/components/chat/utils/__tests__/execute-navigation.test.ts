@@ -56,9 +56,8 @@ describe('decideNewTab', () => {
   });
 
   it('lets a matching targetPlatform beat the origin compare — same tab, cross-origin', () => {
-    // The trap openframe hit: the RAG tags every row `openframe`, so a hub URL
-    // matched `source` and went same-tab. Pinned because it is surprising, and
-    // because hosts that do NOT host that content must pass `targetPlatform: null`.
+    // Why a record names no platform on a host without a rule of its own (`resolveSourceRowCTA`): a hub address tagged
+    // with the platform the chat runs as would open here, where that page is not.
     expect(
       decideNewTab({
         href: 'https://www.flamingo.run/webinars/x',
@@ -66,10 +65,6 @@ describe('decideNewTab', () => {
         currentSource: 'openframe',
       }),
     ).toBe(false);
-  });
-
-  it('forces a new tab in embed mode regardless of origin', () => {
-    expect(decideNewTab({ href: '/anything', currentSource: 'openframe', runtimeMode: 'embed' })).toBe(true);
   });
 });
 
@@ -134,8 +129,9 @@ describe('executeNavigation', () => {
     // The hub's case: one app, several origins, absolute in-app href routed same-tab.
     executeNavigation({
       event: primaryClick(),
-      runtime: runtimeWith({ navigate: () => false, decideNewTab: () => false }),
+      runtime: runtimeWith({ navigate: () => false }),
       href: `${ORIGIN}/releases/v1?x=1#top`,
+      openIn: 'same-tab',
     });
 
     expect(assign).toHaveBeenCalledWith('/releases/v1?x=1#top');
@@ -145,8 +141,9 @@ describe('executeNavigation', () => {
     // Regression: it used to arrive origin-stripped and 404 locally.
     executeNavigation({
       event: primaryClick(),
-      runtime: runtimeWith({ navigate: () => false, decideNewTab: () => false }),
+      runtime: runtimeWith({ navigate: () => false }),
       href: 'https://www.flamingo.run/webinars/x',
+      openIn: 'same-tab',
     });
 
     expect(assign).toHaveBeenCalledWith('https://www.flamingo.run/webinars/x');
@@ -157,12 +154,55 @@ describe('executeNavigation', () => {
 
     executeNavigation({
       event: primaryClick(),
-      runtime: runtimeWith({ openExternal, decideNewTab: () => true }),
+      runtime: runtimeWith({ openExternal }),
       href: 'https://www.flamingo.run/blog/x',
     });
 
     expect(openExternal).toHaveBeenCalledWith('https://www.flamingo.run/blog/x');
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  describe('a click on an anchor that opens the address in a new tab itself', () => {
+    const PULL = 'https://github.com/flamingo-stack/openframe-saas-tenant/pull/5202';
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    beforeEach(() => open.mockClear());
+
+    /** A click on the words inside an anchor, as a person makes one. */
+    function clickInside(href: string, target = '_blank') {
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.target = target;
+      const words = anchor.appendChild(document.createElement('span'));
+      return { ...primaryClick(), target: words };
+    }
+
+    it('is left to the browser, which may block a tab opened from code', () => {
+      const event = clickInside(PULL);
+
+      expect(executeNavigation({ event, runtime: runtimeWith(), href: PULL })).toBe(true);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('is still the host’s when it opens its own tabs', () => {
+      const openExternal = vi.fn();
+      const event = clickInside(PULL);
+
+      executeNavigation({ event, runtime: runtimeWith({ openExternal }), href: PULL });
+
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(openExternal).toHaveBeenCalledWith(PULL);
+    });
+
+    it('is opened here when the anchor holds another address, or stays in this tab', () => {
+      const embed = runtimeWith({ mode: 'embed', defaultContentOrigin: 'https://www.flamingo.run' });
+      for (const event of [clickInside('/blog/x'), clickInside('https://www.flamingo.run/blog/x', '')]) {
+        executeNavigation({ event, runtime: embed, href: '/blog/x' });
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(open).toHaveBeenLastCalledWith('https://www.flamingo.run/blog/x', '_blank', expect.any(String));
+      }
+      expect(open).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('opens a new tab when the caller asks for one, whatever the rule', () => {

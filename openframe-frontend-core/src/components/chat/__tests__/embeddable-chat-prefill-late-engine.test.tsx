@@ -26,8 +26,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -117,15 +117,13 @@ function useEngine(): UnifiedChatState {
 
 type HostProps = { handle: React.Ref<EmbeddableChatHandle> };
 
-/** The panel over the host's engine; `modes={{}}`, so the panel's Mingo mode is that engine and nothing else. */
+/** The panel over the host's engine. */
 function Panel({ engine, handle }: HostProps & { engine: UnifiedChatState }) {
   return (
     <ChatEngineProvider engine={engine}>
       <EmbeddableChat
         ref={handle}
-        modes={{}}
         shell="inline"
-        appearance="v2"
         closable={false}
         open
         onOpenChange={vi.fn()}

@@ -12,7 +12,7 @@
  */
 
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
-import { RecordAnchor } from './entity-cards/dispatch';
+import { RecordAnchor } from './entity-cards/record-anchor';
 import { useMessageSourceOfNumber } from './message-citations';
 import { recordLinkTargetOf, resolveRecordDestination } from './utils/card-destination';
 import { sourceRowInputOf, sourceTitleOf } from './utils/cited-sources';

@@ -63,6 +63,24 @@ class MsrcCvrfDocument {
 
         @JsonProperty("Remediations")
         private List<MsrcCvrfEntry> remediations;
+
+        @JsonProperty("CVSSScoreSets")
+        private List<MsrcCvrfScoreSet> msrcCvrfScoreSets;
+    }
+
+    // The CVSS score of the CVE for some products.
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    static class MsrcCvrfScoreSet {
+
+        @JsonProperty("BaseScore")
+        private Double baseScore;
+
+        @JsonProperty("ProductID")
+        private List<String> productIds;
     }
 
     // A threat or a remediation: both are a typed description of some products.

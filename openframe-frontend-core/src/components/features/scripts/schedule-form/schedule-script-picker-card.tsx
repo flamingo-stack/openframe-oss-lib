@@ -3,6 +3,9 @@
 
 import { Controller, useFormContext } from 'react-hook-form';
 import { useContentMdUp } from '../../../../hooks/ui/use-content-breakpoint';
+import { useReorderControls } from '../../../../hooks/ui/use-drag-and-drop-enabled';
+import { useIsHydrated } from '../../../../hooks/ui/use-is-hydrated';
+import { cn } from '../../../../utils/cn';
 import { DraggerIcon } from '../../../icons-v2-generated/interface/dragger-icon';
 import { TrashIcon } from '../../../icons-v2-generated/interface/trash-icon';
 import { ScriptArguments } from '../../../platform/ScriptArguments';
@@ -59,7 +62,8 @@ interface ScheduleScriptPickerCardProps {
  * the keyboard path (Arrow Up / Arrow Down, one press one move) with
  * live-region announcements wired up by the list. On touch/narrow viewports
  * no drag exists at all — an up/down button pair renders beside the delete
- * button instead.
+ * button instead. The server cannot know which of the two a visitor has, so its
+ * HTML holds both and CSS shows one (`useReorderControls`).
  *
  * Arguments and env vars ARE persisted, as this schedule's per-script override
  * (`scriptCustomParams`): they seed from the picked script's defaults, and only
@@ -89,10 +93,12 @@ export function ScheduleScriptPickerCard({
   // seeded from it, so they stay locked until there is a script to belong to.
   const runParamsLocked = disabled || !selected?.scriptId;
 
-  const { itemRef, dragHandleProps, isDragging, dragAndDropEnabled } = useSortableItem();
-  // Mobile folds the args/env editors into accordions; `undefined` (SSR/first
-  // render) keeps the expanded variant and settles before first paint.
+  const { itemRef, dragHandleProps, isDragging } = useSortableItem();
+  const reorderControls = useReorderControls();
+  // Mobile folds the args/env editors into accordions. The server's HTML does not know the width: it holds both forms
+  // and the `content-md:` classes show one.
   const isMdUp = useContentMdUp();
+  const paramsByCss = !useIsHydrated() && isMdUp === undefined;
 
   const handleScriptPick = (row: ScheduleFormScriptRow | null) => {
     if (!row) {
@@ -109,6 +115,20 @@ export function ScheduleScriptPickerCard({
     setValue(`scripts.${index}`, row, { shouldValidate: true, shouldDirty: true });
   };
 
+  // Beside the move buttons on touch, beside the timeout where the card is dragged.
+  const removeButton = (visibility: string) => (
+    <Button
+      variant="outline"
+      size="icon"
+      onClick={onRemove}
+      disabled={!canRemove || disabled}
+      aria-label="Remove script from schedule"
+      className={cn('text-ods-error disabled:opacity-30', visibility)}
+    >
+      <TrashIcon size={20} />
+    </Button>
+  );
+
   return (
     <div
       ref={itemRef}
@@ -122,15 +142,9 @@ export function ScheduleScriptPickerCard({
           move buttons + delete in the Select Script row, spaced by a fixed 8px;
           with DnD the approved desktop layout stays — handle beside the select,
           delete beside the timeout, the two halves side by side from md. */}
-      <div
-        className={`flex flex-col gap-[var(--spacing-system-sf)] content-md:gap-[var(--spacing-system-lf)] ${dragAndDropEnabled ? 'content-md:flex-row content-md:items-end' : ''}`}
-      >
-        <div
-          className={`flex min-w-0 flex-1 items-end ${
-            dragAndDropEnabled ? 'gap-[var(--spacing-system-xs)]' : 'gap-[var(--spacing-system-xsf)]'
-          }`}
-        >
-          {dragAndDropEnabled && (
+      <div className="flex flex-col gap-[var(--spacing-system-sf)] content-md:gap-[var(--spacing-system-lf)] can-drag:content-md:flex-row can-drag:content-md:items-end">
+        <div className="flex min-w-0 flex-1 items-end gap-[var(--spacing-system-xsf)] can-drag:gap-[var(--spacing-system-xs)]">
+          {reorderControls !== 'buttons' && (
             <Button
               variant="bare"
               size="icon"
@@ -138,7 +152,7 @@ export function ScheduleScriptPickerCard({
               {...dragHandleProps}
               disabled={disabled}
               aria-label={`Reorder ${selected?.name || `script ${index + 1}`}`}
-              className={`shrink-0 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+              className={cn('shrink-0 no-drag:hidden', isDragging ? 'cursor-grabbing' : 'cursor-grab')}
             >
               <DraggerIcon size={24} />
             </Button>
@@ -162,19 +176,15 @@ export function ScheduleScriptPickerCard({
             )}
           />
 
-          {!dragAndDropEnabled && (
+          {reorderControls !== 'drag' && (
             <>
-              <SortableMoveButtons index={index} count={count} label={selected?.name || `script ${index + 1}`} />
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={onRemove}
-                disabled={!canRemove || disabled}
-                aria-label="Remove script from schedule"
-                className="text-ods-error disabled:opacity-30"
-              >
-                <TrashIcon size={20} />
-              </Button>
+              <SortableMoveButtons
+                index={index}
+                count={count}
+                label={selected?.name || `script ${index + 1}`}
+                className="can-drag:hidden"
+              />
+              {removeButton('can-drag:hidden')}
             </>
           )}
         </div>
@@ -206,18 +216,7 @@ export function ScheduleScriptPickerCard({
             />
           </div>
 
-          {dragAndDropEnabled && (
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={onRemove}
-              disabled={!canRemove || disabled}
-              aria-label="Remove script from schedule"
-              className="text-ods-error disabled:opacity-30"
-            >
-              <TrashIcon size={20} />
-            </Button>
-          )}
+          {reorderControls !== 'buttons' && removeButton('no-drag:hidden')}
         </div>
       </div>
 
@@ -227,8 +226,11 @@ export function ScheduleScriptPickerCard({
           Mobile folds the two editors into "Edit Default …" accordions (per the
           mock); from md up they stay expanded side by side. The editors are the
           only difference — both branches render the same controlled fields. */}
-      {!showParams ? null : isMdUp === false ? (
-        <Accordion type="multiple" className="overflow-hidden rounded-[6px] border border-ods-border">
+      {showParams && (isMdUp === false || paramsByCss) && (
+        <Accordion
+          type="multiple"
+          className={cn('overflow-hidden rounded-[6px] border border-ods-border', paramsByCss && 'content-md:hidden')}
+        >
           <AccordionItem value="args" className="border-ods-border data-[state=closed]:bg-ods-card">
             <AccordionTrigger className="h-14 px-[var(--spacing-system-sf)] py-0 text-ods-text-primary text-h6 hover:no-underline [&>svg]:text-ods-text-secondary">
               Edit Default Script Arguments
@@ -277,8 +279,14 @@ export function ScheduleScriptPickerCard({
             </AccordionContent>
           </AccordionItem>
         </Accordion>
-      ) : (
-        <div className="flex flex-col items-start gap-[var(--spacing-system-lf)] content-md:flex-row">
+      )}
+      {showParams && isMdUp !== false && (
+        <div
+          className={cn(
+            'flex flex-col items-start gap-[var(--spacing-system-lf)] content-md:flex-row',
+            paramsByCss && 'content-max-md:hidden',
+          )}
+        >
           <div className="w-full min-w-0 flex-1">
             <Controller
               name={`scripts.${index}.args`}

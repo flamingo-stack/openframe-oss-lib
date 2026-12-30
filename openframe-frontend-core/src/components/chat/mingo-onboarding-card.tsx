@@ -197,6 +197,3 @@ export function MingoOnboardingCard({
     </div>
   );
 }
-
-/** Slash-command cards the loading state draws: a typical list, since the commands list has no page size of its own. */
-export const MINGO_ONBOARDING_SKELETON_ROWS = ROW_VARIANTS.length;

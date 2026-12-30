@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 
-import static com.openframe.data.document.audit.AuditAction.INSTALL_CODE_CREATE;
 import static com.openframe.data.document.audit.AuditAction.INSTALL_LINK_CREATE;
 
 @Service
@@ -23,7 +22,6 @@ public class InstallCodeService {
     private final InstallCodeRepository installCodeRepository;
     private final SecretKeyGenerator secretKeyGenerator;
 
-    @Audited(action = INSTALL_CODE_CREATE, targetId = "#result.installCode.id")
     public IssuedInstallCode issue(String organizationId, InstallerPlatform platform, String userId, String mspName) {
         String code = secretKeyGenerator.generate();
         String codeHash = Sha256.hex(code);
@@ -43,8 +41,7 @@ public class InstallCodeService {
                 .build();
     }
 
-    @Audited(action = INSTALL_LINK_CREATE, targetId = "#result.id",
-            details = {"emailed=#link.emailed", "recipient=#link.recipient"})
+    @Audited(action = INSTALL_LINK_CREATE, targetId = "#result.id")
     public InstallCode issueForLink(NewInstallerLink link) {
         String token = link.getToken();
         String code = InstallerLinkCode.of(token);
@@ -62,8 +59,7 @@ public class InstallCodeService {
         installCode.setMspName(mspName);
         installCode.setCreatedAt(now);
         InstallCode stored = installCodeRepository.save(installCode);
-        log.info("Installer link {} created for organization {} by user {}, emailed: {}", stored.getId(), organizationId,
-                userId, link.isEmailed());
+        log.info("Installer link {} created for organization {} by user {}", stored.getId(), organizationId, userId);
         return stored;
     }
 }

@@ -118,8 +118,9 @@ fn the_offset_file_name_is_the_fnv1a_hash_of_the_log_path() {
     assert_eq!(path_hash(Path::new("a")), 0xaf63_dc4c_8601_ec8c);
 }
 
-/// A log connection to the NATS server at `url`, returned once its client is connected.
-async fn connected_log_connection(
+const RECONNECT_DELAY: Duration = Duration::from_millis(200);
+
+fn log_connection(
     tmp: &tempfile::TempDir,
     url: String,
     deactivation: &Arc<DeactivationService>,
@@ -134,14 +135,33 @@ async fn connected_log_connection(
         agent,
         deactivation.clone(),
     ));
-    let mut connection = NatsLogConnection::new(
+    NatsLogConnection::new(
         url,
         "tenant".into(),
         LogStreamKey::Log("key".into()),
         "machine".into(),
         log_key_service,
         deactivation.clone(),
-    );
+    )
+}
+
+#[test]
+fn the_logs_client_waits_five_seconds_between_connect_attempts() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
+    let connection = log_connection(&tmp, "nats://127.0.0.1:9".into(), &deactivation);
+    assert_eq!(connection.reconnect_delay, Duration::from_secs(5));
+}
+
+/// A log connection to the NATS server at `url`, returned once its client is connected.
+async fn connected_log_connection(
+    tmp: &tempfile::TempDir,
+    url: String,
+    deactivation: &Arc<DeactivationService>,
+    reconnect_delay: Duration,
+) -> NatsLogConnection {
+    let mut connection =
+        log_connection(tmp, url, deactivation).with_reconnect_delay(reconnect_delay);
     connection.connect().await.unwrap();
     let client = connection.jetstream.as_ref().unwrap().client();
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -172,7 +192,7 @@ async fn start_shipper(
         log_path.to_path_buf(),
         offset_path.clone(),
     )));
-    let connection = connected_log_connection(tmp, url, deactivation).await;
+    let connection = connected_log_connection(tmp, url, deactivation, RECONNECT_DELAY).await;
     let (_source_tx, source_rx) = mpsc::channel(1);
 
     tokio::spawn(log_streaming_loop(
@@ -181,6 +201,7 @@ async fn start_shipper(
         LogRotationManager::new(log_path.to_path_buf(), offset_path),
         connection,
         batch_interval,
+        Duration::from_millis(100),
         "host".into(),
         "tenant".into(),
         initial,
@@ -324,6 +345,229 @@ async fn a_backlog_bigger_than_one_batch_is_shipped_in_one_tick() {
 }
 
 #[tokio::test]
+async fn a_backlog_bigger_than_one_tick_keeps_draining_before_the_next_minute() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let tester = async_nats::connect(server.url()).await.unwrap();
+    let mut stream = jetstream::new(tester)
+        .create_stream(jetstream::stream::Config {
+            name: "AGENT_LOGS".into(),
+            subjects: vec![NATS_SUBJECT.into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let lines = MAX_BATCHES_PER_TICK * MAX_LOGS_PER_BATCH * 2 + 200;
+    let (log_path, backlog) = write_log(&tmp, lines);
+    let logs = capture_logs();
+
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        Duration::from_secs(BATCH_INTERVAL_SECS),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
+
+    wait_for_offset(
+        &tmp,
+        backlog.len(),
+        "a backlog of several ticks drained without waiting a minute per tick",
+    )
+    .await;
+    shipper.abort();
+
+    assert_eq!(
+        stream.info().await.unwrap().state.messages,
+        lines.div_ceil(MAX_LOGS_PER_BATCH) as u64
+    );
+    let text = logs.text();
+    assert_eq!(
+        text.matches("NATS logs: backlog, sending every").count(),
+        1,
+        "{text}"
+    );
+    assert!(
+        text.contains("NATS logs: backlog drained after 2 fast runs"),
+        "{text}"
+    );
+}
+
+/// Byte offset after the first `lines` lines of `content`.
+fn offset_after(content: &str, lines: usize) -> usize {
+    content
+        .split_inclusive('\n')
+        .take(lines)
+        .map(str::len)
+        .sum()
+}
+
+/// Log lines of this thread, which runs the shipper in a `#[tokio::test]`, while the returned value lives.
+struct CapturedLogs {
+    lines: Arc<std::sync::Mutex<Vec<u8>>>,
+    _guard: tracing::subscriber::DefaultGuard,
+}
+
+impl CapturedLogs {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.lines.lock().unwrap()).into_owned()
+    }
+}
+
+struct LogSink(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogSink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn capture_logs() -> CapturedLogs {
+    let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = lines.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || LogSink(sink.clone()))
+        .finish();
+    CapturedLogs {
+        lines,
+        _guard: tracing::subscriber::set_default(subscriber),
+    }
+}
+
+async fn logs_stream(server: &crate::test_support::NatsServer) -> jetstream::stream::Stream {
+    let tester = async_nats::connect(server.url()).await.unwrap();
+    jetstream::new(tester)
+        .create_stream(jetstream::stream::Config {
+            name: "AGENT_LOGS".into(),
+            subjects: vec![NATS_SUBJECT.into()],
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_tick_that_empties_the_log_keeps_the_regular_pace() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let _stream = logs_stream(&server).await;
+    let (log_path, first) = write_log(&tmp, MAX_LOGS_PER_BATCH * 2);
+
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        Duration::from_secs(BATCH_INTERVAL_SECS),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
+    wait_for_offset(&tmp, first.len(), "the first tick ships the log").await;
+    let more = "2026-04-06T14:15:11.000Z INFO openframe::test: later\n".repeat(10);
+    std::fs::write(&log_path, format!("{first}{more}")).unwrap();
+
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    shipper.abort();
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("log_stream_offset")).unwrap(),
+        first.len().to_string(),
+        "lines written after a tick that emptied the log wait for the next regular tick"
+    );
+}
+
+#[tokio::test]
+async fn a_tick_whose_publish_fails_after_some_batches_keeps_the_regular_pace() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let tester = async_nats::connect(server.url()).await.unwrap();
+    // The stream refuses a fourth message, so the first tick sends 3 batches and then fails.
+    let _stream = jetstream::new(tester)
+        .create_stream(jetstream::stream::Config {
+            name: "AGENT_LOGS".into(),
+            subjects: vec![NATS_SUBJECT.into()],
+            max_messages: 3,
+            discard: jetstream::stream::DiscardPolicy::New,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let (log_path, backlog) = write_log(&tmp, MAX_BATCHES_PER_TICK * MAX_LOGS_PER_BATCH * 2);
+    let logs = capture_logs();
+
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        Duration::from_secs(BATCH_INTERVAL_SECS),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
+    wait_for_offset(
+        &tmp,
+        offset_after(&backlog, 3 * MAX_LOGS_PER_BATCH),
+        "three batches are acked",
+    )
+    .await;
+
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    shipper.abort();
+    assert!(
+        logs.text().contains("Failed to publish log batch"),
+        "{}",
+        logs.text()
+    );
+    assert!(
+        !logs.text().contains("NATS logs: backlog"),
+        "a failed tick is not a backlog tick: {}",
+        logs.text()
+    );
+}
+
+#[tokio::test]
+async fn a_backlog_that_outlasts_the_fast_ticks_falls_back_to_the_regular_pace() {
+    let Some(server) = crate::test_support::NatsServer::start() else {
+        return;
+    };
+    let tmp = tempfile::TempDir::new().unwrap();
+    let _stream = logs_stream(&server).await;
+    let per_tick = MAX_BATCHES_PER_TICK * MAX_LOGS_PER_BATCH;
+    // The first tick plus MAX_BACKLOG_TICKS fast ones, and more lines than they can carry.
+    let fast = per_tick * (MAX_BACKLOG_TICKS as usize + 1);
+    let (log_path, backlog) = write_log(&tmp, fast + per_tick);
+
+    let shipper = start_shipper(
+        &tmp,
+        server.url(),
+        &log_path,
+        Duration::from_secs(BATCH_INTERVAL_SECS),
+        &DeactivationService::new(&crate::test_support::directories(&tmp)),
+    )
+    .await;
+    let offset = offset_after(&backlog, fast);
+    wait_for_offset(&tmp, offset, "the fast ticks ship their share").await;
+
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    shipper.abort();
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join("log_stream_offset")).unwrap(),
+        offset.to_string(),
+        "after MAX_BACKLOG_TICKS fast ticks the next one waits the regular minute"
+    );
+}
+
+#[tokio::test]
 async fn a_client_whose_publishes_keep_failing_is_replaced() {
     let Some(server) = crate::test_support::NatsServer::start() else {
         return;
@@ -359,16 +603,17 @@ async fn a_paused_client_that_loses_its_connection_waits_before_reconnecting() {
     let tmp = tempfile::TempDir::new().unwrap();
     let mut proxy = Proxy::start(server.url()).await;
     let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
-    let _connection = connected_log_connection(&tmp, proxy.url.clone(), &deactivation).await;
+    let _connection =
+        connected_log_connection(&tmp, proxy.url.clone(), &deactivation, RECONNECT_DELAY).await;
     proxy.accepted.recv().await.expect("the first connection");
     pause(&deactivation).await;
 
     proxy.cut();
 
     assert_eq!(
-        proxy.accepts_within(Duration::from_secs(7)).await,
+        proxy.accepts_within(RECONNECT_DELAY * 5).await,
         0,
-        "no reconnect within the 5 s delay used outside a pause"
+        "no reconnect within five times the delay used outside a pause"
     );
 }
 
@@ -381,7 +626,9 @@ async fn a_client_replaced_before_the_pause_keeps_retrying_until_it_runs_out() {
     let tmp = tempfile::TempDir::new().unwrap();
     let mut proxy = Proxy::start(server.url()).await;
     let deactivation = DeactivationService::new(&crate::test_support::directories(&tmp));
-    let mut connection = connected_log_connection(&tmp, proxy.url.clone(), &deactivation).await;
+    let delay = Duration::from_millis(500);
+    let mut connection =
+        connected_log_connection(&tmp, proxy.url.clone(), &deactivation, delay).await;
     proxy.accepted.recv().await.expect("the first connection");
     // The old client is reconnecting when it is replaced, as after repeated publish failures.
     proxy.cut();
@@ -397,12 +644,14 @@ async fn a_client_replaced_before_the_pause_keeps_retrying_until_it_runs_out() {
     connection.connect().await.unwrap();
     pause(&deactivation).await;
     // Delays chosen before the pause still run out: the first attempts of both clients.
-    proxy.accepts_within(Duration::from_secs(6)).await;
+    proxy
+        .accepts_within(delay + Duration::from_millis(800))
+        .await;
 
-    assert!(
-        proxy.accepts_within(Duration::from_secs(7)).await >= 1,
-        "the replaced client keeps the 5 s delay, so it does not linger for hours"
-    );
+    tokio::time::timeout(Duration::from_secs(3), proxy.accepted.recv())
+        .await
+        .expect("the replaced client keeps the short delay, so it does not linger for hours")
+        .unwrap();
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -481,7 +730,7 @@ async fn ticks_missed_while_the_process_was_frozen_are_not_replayed() {
     let mut attempts = tester.subscribe(NATS_SUBJECT).await.unwrap();
     tester.flush().await.unwrap();
     let (log_path, _) = write_log(&tmp, 1);
-    let interval = Duration::from_secs(1);
+    let interval = Duration::from_millis(400);
     let shipper = start_shipper(
         &tmp,
         server.url(),

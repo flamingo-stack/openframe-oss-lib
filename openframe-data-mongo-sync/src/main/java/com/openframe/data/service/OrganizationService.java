@@ -1,5 +1,8 @@
 package com.openframe.data.service;
 
+import com.openframe.core.exception.BadRequestException;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.organization.Organization;
 import com.openframe.data.document.organization.OrganizationStatus;
@@ -103,7 +106,7 @@ public class OrganizationService {
      */
     public boolean canArchiveOrganization(String id) {
         Organization organization = organizationRepository.findByOrganizationId(id)
-                .orElseThrow(() -> new IllegalArgumentException("Organization not found with id: " + id));
+                .orElseThrow(() -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found with id: " + id));
 
         var excludedStatuses = EnumSet.of(DeviceStatus.ARCHIVED, DeviceStatus.DELETED);
         return !machineRepository.existsByOrganizationIdAndStatusNotIn(organization.getOrganizationId(), excludedStatuses);
@@ -121,16 +124,16 @@ public class OrganizationService {
         log.info("Attempting to update organization {} status to {}", id, newStatus);
 
         Organization organization = organizationRepository.findByOrganizationId(id)
-                .orElseThrow(() -> new IllegalArgumentException("Organization not found with id: " + id));
+                .orElseThrow(() -> new NotFoundException(ErrorCode.ORGANIZATION_NOT_FOUND, "Organization not found with id: " + id));
 
         if (organization.getStatus() == newStatus) {
             log.warn("Organization {} is already in status {}", id, newStatus);
-            throw new IllegalArgumentException("Organization is already in status " + newStatus);
+            throw new BadRequestException("Organization is already in status " + newStatus);
         }
 
         if (organization.getIsDefault()) {
             log.warn("The default organization {} status cannot be changed", id);
-            throw new IllegalArgumentException("The default organization status cannot be changed");
+            throw new BadRequestException("The default organization status cannot be changed");
         }
 
         if (newStatus == OrganizationStatus.ARCHIVED) {
@@ -143,7 +146,7 @@ public class OrganizationService {
         }
 
         if (newStatus == OrganizationStatus.ACTIVE && !organization.isArchived()) {
-            throw new IllegalArgumentException("Only archived organizations can be set to ACTIVE");
+            throw new BadRequestException("Only archived organizations can be set to ACTIVE");
         }
 
         organization.setStatus(newStatus);

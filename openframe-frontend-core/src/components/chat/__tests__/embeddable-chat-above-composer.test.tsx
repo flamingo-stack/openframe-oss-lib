@@ -29,8 +29,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -99,7 +99,6 @@ function renderPanel(state: UnifiedChatState, aboveComposer?: ReactNode, threadC
             <EmbeddableChat
               shell="none"
               defaultOpen
-              defaultActiveMode="mingo"
               showInternalTrigger={false}
               aboveComposer={aboveComposer}
               threadContainer={threadContainer}
@@ -111,7 +110,7 @@ function renderPanel(state: UnifiedChatState, aboveComposer?: ReactNode, threadC
   );
 }
 
-const editor = () => screen.getByRole('textbox', { name: 'Ask a question...' });
+const editor = () => screen.getByRole('textbox', { name: 'Enter your Request...' });
 
 describe('EmbeddableChat - aboveComposer', () => {
   it('renders the block between the thread and the composer of an open conversation', () => {
@@ -127,7 +126,7 @@ describe('EmbeddableChat - aboveComposer', () => {
     renderPanel(createState({ activeDialogId: null }), <p>Getting started</p>);
 
     expect(screen.queryByText('Getting started')).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Ask a question...' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Enter your Request...' })).not.toBeInTheDocument();
   });
 
   it('leaves the panel as it was when nothing is passed', () => {

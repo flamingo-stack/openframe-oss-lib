@@ -5,7 +5,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { NO_CHAT_WIRE, readChatWire } from '../__fixtures__/hub-contracts';
-import { applyChunk, applyChunkToMessages, createWireState } from '../apply-chunk';
+import { applyChunk, createWireState } from '../apply-chunk';
+import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import {
   approvalStatusOf,
   isSourcePart,
@@ -65,6 +66,45 @@ function text(id: string, delta: string, citations?: ChatCitation[]): UiChunk[] 
     { type: 'text-end', id, ...(citations ? { citations } : {}) },
   ];
 }
+
+describe('text around a playbook step report', () => {
+  const steps = (state: 'doing' | 'done'): UiChunk => ({
+    type: 'data-playbook-steps',
+    id: 'run-1',
+    data: { ref: '/patch', title: 'Patch', playbookId: 'p', version: 1, steps: [{ text: 'Find', state }] },
+  });
+  const textsOf = (parts: ChatPart[]) => parts.flatMap(part => (part.type === 'text' ? [part.text] : []));
+
+  it('is a new paragraph once the card above it moved, and keeps its citations in place', () => {
+    const cited: ChatCitation = { source, startIndex: 0, endIndex: 5 };
+    const parts = accumulate([
+      steps('doing'),
+      ...text('t1', 'Nothing needs to move.'),
+      steps('done'),
+      ...text('t2', 'Front desk is fine.', [cited]),
+      ...text('t3', ' All done.'),
+    ]);
+    const [body] = textsOf(parts);
+    expect(textsOf(parts)).toEqual(['Nothing needs to move.\n\nFront desk is fine. All done.']);
+    const part = parts.find(found => found.type === 'text');
+    const [citation] = part?.type === 'text' ? (part.citations ?? []) : [];
+    expect(body.slice(citation.startIndex, citation.endIndex)).toBe('Front');
+  });
+
+  it('adds no second break to text that brings its own', () => {
+    expect(
+      textsOf(
+        accumulate([
+          ...text('t1', 'One.'),
+          steps('doing'),
+          ...text('t2', 'Two.'),
+          steps('done'),
+          ...text('t3', '\nThree.'),
+        ]),
+      ),
+    ).toEqual(['One.', 'Two.\nThree.']);
+  });
+});
 
 describe.skipIf(!WIRE)('text', () => {
   it('coalesces wire ids into one part, never one per Anthropic block', () => {
@@ -889,8 +929,8 @@ describe('applyChunkToMessages: a stage left running ends with its turn', () => 
     role: 'assistant',
     metadata: {
       progress: [
-        { id: 't:understanding', stage: 'understanding', state: 'done' },
-        { id: 't:searching', stage: 'searching', count: 2, state: 'running' },
+        { id: 't:searching', stage: 'searching', count: 2, state: 'done' },
+        { id: 't:reading', stage: 'reading', count: 2, state: 'running' },
       ],
     },
     parts: [],

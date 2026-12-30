@@ -28,6 +28,8 @@ import com.openframe.api.service.rmm.software.SoftwareInventoryService;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.document.rmm.software.FleetSource;
 import com.openframe.graphql.relay.RelayIdCodec;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import com.openframe.security.authentication.AuthPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -53,11 +55,13 @@ public class SoftwareDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareResponse software(@InputArgument String id) {
         return softwareInventoryService.findById(id).orElse(null);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<SoftwareResponse>> softwares(
             @InputArgument SoftwareFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
@@ -79,6 +83,7 @@ public class SoftwareDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<SoftwareResponse>> deviceSoftware(
             @InputArgument String machineId, @InputArgument SoftwareFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
@@ -91,6 +96,7 @@ public class SoftwareDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<SoftwareOnDeviceResponse>> softwareDevices(
             @InputArgument String softwareId, @InputArgument SoftwareOnDeviceFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
@@ -103,6 +109,7 @@ public class SoftwareDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<SoftwareVulnerabilityResponse>> softwareVulnerabilities(
             @InputArgument String softwareId, @InputArgument SoftwareVulnerabilityFilterInput filter,
             @InputArgument Integer first, @InputArgument String after,
@@ -117,17 +124,20 @@ public class SoftwareDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareFilters softwareFilters(@InputArgument SoftwareFilterInput filter, @InputArgument String search) {
         return softwareInventoryService.getSoftwareFilters(filter, search);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareFilters deviceSoftwareFilters(@InputArgument String machineId, @InputArgument Object filter,
                                                  @InputArgument String search) {
         return softwareInventoryService.getDeviceSoftwareFilters(machineId, search);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareOnDeviceFilters softwareDeviceFilters(@InputArgument String softwareId,
                                                          @InputArgument SoftwareOnDeviceFilterInput filter,
                                                          @InputArgument String search) {
@@ -135,11 +145,13 @@ public class SoftwareDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public SoftwareAutoUpdatePolicyResponse softwareAutoUpdatePolicy(@InputArgument String softwareId) {
         return softwareAutoUpdateService.getPolicy(softwareId);
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareResponse turnOnSoftwareAutoUpdate(@InputArgument @Valid TurnOnSoftwareAutoUpdateInput input) {
         String bundleGlobalId = input.getBundleId();
         String bundleId = relayIdCodec.decode(bundleGlobalId, SOFTWARE_BUNDLE);
@@ -149,6 +161,7 @@ public class SoftwareDataFetcher {
     }
 
     @DgsMutation
+    @RequiresPermission(Permissions.SOFTWARE_MANAGE)
     public SoftwareResponse turnOffSoftwareAutoUpdate(@InputArgument String softwareId) {
         return softwareInventoryService.turnOffAutoUpdate(softwareId, getCurrentUserId()).software();
     }

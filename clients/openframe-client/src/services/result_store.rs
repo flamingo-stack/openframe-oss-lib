@@ -107,7 +107,15 @@ impl ResultStore {
     }
 
     fn open(path: &Path) -> Result<Database> {
-        let db = Database::create(path).context("create redb database")?;
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        // The start lock runs once, so a store created later must already be owner-only.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let file = options.open(path).context("open redb database file")?;
+        let db = Database::builder()
+            .create_file(file)
+            .context("create redb database")?;
         let txn = db.begin_write()?;
         {
             txn.open_table(JOURNAL)?;
@@ -290,6 +298,7 @@ impl ResultStore {
                 exit_code: 85,
                 execution_time_ms: 0,
                 timed_out: false,
+                cancelled: false,
                 error: Some(error.to_string()),
                 failure_reason: flags
                     .is_enabled(Feature::ScriptFailureReason)

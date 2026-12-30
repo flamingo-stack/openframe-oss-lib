@@ -4,6 +4,7 @@ import com.openframe.api.dto.GenericConnection;
 import com.openframe.api.dto.GenericEdge;
 import com.openframe.api.dto.GenericQueryResult;
 import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateHistoryEntryResponse;
+import com.openframe.api.dto.rmm.osupdate.DeviceOsUpdateResponse;
 import com.openframe.api.dto.shared.ConnectionArgs;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -31,11 +32,29 @@ public class DeviceOsGraphQLMapper {
                 .build();
     }
 
+    public GenericConnection<GenericEdge<DeviceOsUpdateResponse>> toDeviceOsUpdateConnection(
+            GenericQueryResult<DeviceOsUpdateResponse> deviceOsUpdates) {
+        List<GenericEdge<DeviceOsUpdateResponse>> edges = deviceOsUpdates.getItems().stream()
+                .map(DeviceOsGraphQLMapper::toEdge)
+                .toList();
+        return GenericConnection.<GenericEdge<DeviceOsUpdateResponse>>builder()
+                .edges(edges)
+                .pageInfo(deviceOsUpdates.getPageInfo())
+                .build();
+    }
+
     private static GenericEdge<DeviceOsUpdateHistoryEntryResponse> toEdge(
             DeviceOsUpdateHistoryEntryResponse historyEntry) {
         return GenericEdge.<DeviceOsUpdateHistoryEntryResponse>builder()
                 .node(historyEntry)
                 .cursor(historyEntry.getCursor())
+                .build();
+    }
+
+    private static GenericEdge<DeviceOsUpdateResponse> toEdge(DeviceOsUpdateResponse deviceOsUpdate) {
+        return GenericEdge.<DeviceOsUpdateResponse>builder()
+                .node(deviceOsUpdate)
+                .cursor(deviceOsUpdate.getCursor())
                 .build();
     }
 }

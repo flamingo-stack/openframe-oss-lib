@@ -14,5 +14,4 @@ public class InstallerLink {
 
     @ToString.Exclude
     private String link;
-    private boolean emailed;
 }

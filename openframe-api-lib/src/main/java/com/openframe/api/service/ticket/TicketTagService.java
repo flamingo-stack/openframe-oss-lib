@@ -1,13 +1,9 @@
 package com.openframe.api.service.ticket;
 
 import com.openframe.api.exception.ticket.TicketNotFoundException;
-import com.openframe.audit.AuditRecorder;
-import com.openframe.audit.AuditedMethodRunner;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.NotFoundException;
-import com.openframe.data.document.audit.AuditAction;
-import com.openframe.data.model.audit.AuditEntry;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
@@ -24,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.validation.annotation.Validated;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,9 +28,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
-import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
-import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
-import static com.openframe.data.document.audit.AuditTargetType.TICKET;
 
 @Service
 @Slf4j
@@ -47,8 +39,7 @@ public class TicketTagService {
     private final TagRepository tagRepository;
     private final TagAssignmentRepository tagAssignmentRepository;
     private final TicketRepository ticketRepository;
-    private final AuditRecorder auditRecorder;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiAudit apiAudit;
 
     public List<Tag> getTags(AuthPrincipal principal) {
         validateAdminAccess(principal);
@@ -71,8 +62,11 @@ public class TicketTagService {
 
     @Transactional
     public boolean addTagToTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String tagId) {
-        return auditedMethodRunner.runWhenChanged(TICKET_TAG_ADD, TICKET, ticketId, tagDetails(tagId),
-                () -> assignTag(principal, ticketId, tagId));
+        return apiAudit.addTicketTag(ticketId, tagId, tagOf(tagId), () -> assignTag(principal, ticketId, tagId));
+    }
+
+    private Tag tagOf(String tagId) {
+        return tagRepository.findById(tagId).orElse(null);
     }
 
     private boolean assignTag(AuthPrincipal principal, String ticketId, String tagId) {
@@ -93,14 +87,7 @@ public class TicketTagService {
 
     @Transactional
     public boolean removeTagFromTicket(AuthPrincipal principal, @NotBlank String ticketId, @NotBlank String tagId) {
-        return auditedMethodRunner.runWhenChanged(TICKET_TAG_REMOVE, TICKET, ticketId, tagDetails(tagId),
-                () -> unassignTag(principal, ticketId, tagId));
-    }
-
-    private Map<String, Object> tagDetails(String tagId) {
-        Map<String, Object> details = new HashMap<>(Map.of("tagIds", List.of(tagId)));
-        tagRepository.findById(tagId).ifPresent(tag -> details.put("tagKeys", List.of(tag.getKey())));
-        return details;
+        return apiAudit.removeTicketTag(ticketId, tagId, tagOf(tagId), () -> unassignTag(principal, ticketId, tagId));
     }
 
     private boolean unassignTag(AuthPrincipal principal, String ticketId, String tagId) {
@@ -132,7 +119,7 @@ public class TicketTagService {
                         .build())
                 .toList();
         tagAssignmentRepository.saveAll(assignments);
-        distinctIds.forEach(tagId -> recordTagChange(TICKET_TAG_ADD, ticketId, tagId));
+        distinctIds.forEach(tagId -> apiAudit.recordTicketTagAdded(ticketId, tagId, tagOf(tagId)));
     }
 
     @Transactional
@@ -151,17 +138,8 @@ public class TicketTagService {
         Set<String> newTagIds = new HashSet<>(distinctIds);
         List<String> removed = removeStaleAssignments(currentAssignments, newTagIds);
         List<String> added = addNewAssignments(ticketId, distinctIds, currentTagIds);
-        removed.forEach(tagId -> recordTagChange(TICKET_TAG_REMOVE, ticketId, tagId));
-        added.forEach(tagId -> recordTagChange(TICKET_TAG_ADD, ticketId, tagId));
-    }
-
-    private void recordTagChange(AuditAction action, String ticketId, String tagId) {
-        auditRecorder.record(AuditEntry.builder()
-                .action(action)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticketId)
-                .details(tagDetails(tagId))
-                .build());
+        removed.forEach(tagId -> apiAudit.recordTicketTagRemoved(ticketId, tagId, tagOf(tagId)));
+        added.forEach(tagId -> apiAudit.recordTicketTagAdded(ticketId, tagId, tagOf(tagId)));
     }
 
     public List<String> getTicketIdsByTagIds(List<String> tagIds) {

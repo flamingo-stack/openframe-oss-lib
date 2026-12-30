@@ -1,6 +1,8 @@
 package com.openframe.gatewayauth;
 
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.core.exception.ErrorCode;
+import com.openframe.security.authentication.ExplainedAccessDenial;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -55,6 +57,47 @@ class AccessDeniedExceptionHandlerTest {
         handler.handleAccessDenied(refused());
 
         assertThat(told).containsExactly(REASON);
+    }
+
+    @Test
+    void handleAccessDenied_aRefusalThatSaysWhy_answersItsCodeMessageAndReason() {
+        signIn();
+
+        ResponseEntity<ErrorResponse> response = handler.handleAccessDenied(new GrantRefused());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody())
+                .returns("GRANT_NOT_ALLOWED", ErrorResponse::getCode)
+                .returns("You cannot change your own access", ErrorResponse::getMessage)
+                .returns("SELF", ErrorResponse::getReason)
+                .returns(null, ErrorResponse::getPermission);
+    }
+
+    @Test
+    void handleAccessDenied_aRuleWithoutOnePermission_namesNone() {
+        signIn();
+
+        ResponseEntity<ErrorResponse> response = handler.handleAccessDenied(refused());
+
+        assertThat(response.getBody()).returns(null, ErrorResponse::getPermission);
+    }
+
+    /** A grant rule's refusal, as the API's GrantNotAllowedException carries one. */
+    private static final class GrantRefused extends AuthorizationDeniedException implements ExplainedAccessDenial {
+
+        GrantRefused() {
+            super("You cannot change your own access", new AuthorizationDecision(false));
+        }
+
+        @Override
+        public ErrorCode errorCode() {
+            return ErrorCode.GRANT_NOT_ALLOWED;
+        }
+
+        @Override
+        public String reason() {
+            return "SELF";
+        }
     }
 
     private static AuthorizationDeniedException refused() {

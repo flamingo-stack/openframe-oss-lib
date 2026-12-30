@@ -5,7 +5,7 @@ import { cn } from '../../utils/cn';
 import { LoadingItems, useLoadingScope } from '../ui/loading-scope';
 import {
   MarqueeWall,
-  MarqueeWallFades,
+  marqueeWallFadeMask,
   type MarqueeSyncController,
   type MarqueeWallFadeEdge,
   type MarqueeWallProps,
@@ -104,8 +104,6 @@ export interface QuickActionWallProps {
    *  Enabled on the embeddable-chat quick-action walls. */
   dragScroll?: boolean;
   fade?: MarqueeWallFadeEdge | ReadonlyArray<MarqueeWallFadeEdge>;
-  /** Color behind the wall — the fades blend into it. */
-  fadeColor?: string;
   fadeSize?: MarqueeWallProps['fadeSize'];
   /** THE wall pitch — one value drives the chip gap, the clone-seam gap, and
    *  (in brick mode) the row-stack gap, so the courses read as a uniform wall
@@ -185,7 +183,6 @@ export function QuickActionWall({
   pauseOnHover,
   dragScroll = false,
   fade,
-  fadeColor,
   fadeSize,
   copyGap,
   minChips,
@@ -327,7 +324,11 @@ export function QuickActionWall({
     });
     const skelPerRow = Math.ceil(skeletonCount / stackRows);
     return (
-      <div ref={brickRef} className={cn('relative flex flex-col overflow-hidden', className)} style={{ gap }}>
+      <div
+        ref={brickRef}
+        className={cn('relative flex flex-col overflow-hidden', className)}
+        style={{ gap, ...(mode === 'animated' ? marqueeWallFadeMask(fade, fadeSize) : {}) }}
+      >
         {rowLists.map((list, r) => (
           <MarqueeWall
             key={r}
@@ -345,7 +346,6 @@ export function QuickActionWall({
             {loading ? renderSkeletons(skelPerRow, r * 3) : renderChipNodes(list)}
           </MarqueeWall>
         ))}
-        {mode === 'animated' && <MarqueeWallFades fade={fade} fadeColor={fadeColor} fadeSize={fadeSize} />}
       </div>
     );
   }
@@ -361,7 +361,6 @@ export function QuickActionWall({
       pauseOnHover={pauseOnHover}
       dragScroll={dragScroll}
       fade={fade}
-      fadeColor={fadeColor}
       fadeSize={fadeSize}
       copyGap={gap}
       className={className}

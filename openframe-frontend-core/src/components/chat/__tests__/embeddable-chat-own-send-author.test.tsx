@@ -25,8 +25,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 const runtime: ChatRuntime = {
   source: 'openframe',
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -85,11 +85,9 @@ function Host({ messages, avatarUrl = VIEWER_PHOTO }: { messages: ChatMessage[];
         <ChatEngineProvider engine={state}>
           <EmbeddableChat
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
             userDisplayName={VIEWER}
             userAvatarUrl={avatarUrl}

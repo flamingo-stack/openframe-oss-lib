@@ -166,7 +166,7 @@ class LoginSsoHandlerTest {
     @Test
     void shouldRejectUntrustedEmailWithoutLink() {
         assertThatThrownBy(() -> handler.handle(request(), response, authentication("microsoft", untrustedMicrosoft)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(AuthFlowException.class)
                 .hasMessageContaining("not verified by the provider");
         verify(userService, never()).findActiveByEmail(anyString());
         verify(ssoIdentityService, never()).link(anyString(), any(), any());

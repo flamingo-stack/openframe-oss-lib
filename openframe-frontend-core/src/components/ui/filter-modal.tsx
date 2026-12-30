@@ -8,11 +8,12 @@ import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { Button } from './button';
 import type { DataTableFilters } from './data-table/types';
 import { DateFilterPanel, type DateFilterResult } from './date-picker';
+import { LIST_FADE_PX, edgeFadeMask } from './edge-fade-mask';
 import { FilterGroupLoadingRows } from './filter-group-loading-rows';
 import { FilterGroupSection } from './filter-group-section';
 import { LoadingItems, LoadingScope } from './loading-scope';
 import { ModalV2, ModalV2Content, ModalV2Footer, ModalV2Header, ModalV2Title } from './modal-v2';
-import { ScrollFadeOverlay, useScrollFade } from './scroll-fade';
+import { useScrollFade } from './scroll-fade';
 import { SortColumnItem, type SortConfig, type SortDirection } from './sort-column-item';
 import { TagKeyValueFilter, type TagKeyConfig } from './tag-key-value-filter';
 import { useFilterQueries, useGroupsOpenChange } from './use-filter-open-state';
@@ -222,6 +223,7 @@ export function FilterModal({
             ref={scrollRef}
             onScroll={updateFade}
             className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto md:py-3"
+            style={edgeFadeMask({ top: fadeTop && LIST_FADE_PX, bottom: fadeBottom && LIST_FADE_PX })}
           >
             {isEmpty ? (
               <div className="flex h-[240px] flex-col items-center justify-center gap-6 p-6">
@@ -310,10 +312,6 @@ export function FilterModal({
               </LoadingScope>
             )}
           </div>
-
-          {/* Scroll shadows over the filter list edges */}
-          <ScrollFadeOverlay edge="top" visible={fadeTop} />
-          <ScrollFadeOverlay edge="bottom" visible={fadeBottom} />
         </div>
       </ModalV2Content>
 

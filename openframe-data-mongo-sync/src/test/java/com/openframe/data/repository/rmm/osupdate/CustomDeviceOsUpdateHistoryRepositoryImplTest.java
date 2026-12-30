@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -100,20 +99,14 @@ class CustomDeviceOsUpdateHistoryRepositoryImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-            "1795142470000,                          no separator",
-            "yesterday|6aff19c07ce86a3f0386ff82,     Unparseable epoch millis",
-            "1795142470000|not-an-object-id,         Invalid ObjectId"
-    })
-    void findPage_cursorOfAnotherShape_throwsBadRequest(String cursor, String expectedMessage) {
-        // setup
-
+    @ValueSource(strings = {"1795142470000", "yesterday|6aff19c07ce86a3f0386ff82", "1795142470000|not-an-object-id"})
+    void findPage_cursorOfAnotherShape_throwsBadRequestWithoutRepeatingTheCursor(String cursor) {
         // execution
         BadRequestException ex = assertThrows(BadRequestException.class,
                 () -> repository.findPage(TENANT_ID, MACHINE_ID, cursor, 5));
 
         // verifications
-        assertThat(ex.getMessage()).contains(expectedMessage);
+        assertThat(ex.getMessage()).isEqualTo("Invalid OS update history cursor");
     }
 
     @Test

@@ -5,11 +5,10 @@ import com.openframe.api.dto.command.CancelExecutionInput;
 import com.openframe.api.dto.command.RunCommandInput;
 import com.openframe.api.dto.rmm.DispatchResponse;
 import com.openframe.api.exception.DeviceNotFoundException;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
 import com.openframe.api.service.rmm.command.CommandDispatchService;
 import com.openframe.api.service.rmm.command.CommandExecutionService;
-import com.openframe.audit.AuditCall;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.PrivilegeLevel;
@@ -24,7 +23,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
@@ -33,8 +31,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
-import static com.openframe.data.document.audit.AuditAction.EXECUTION_CANCEL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,13 +57,11 @@ class CommandDispatchServiceTest {
     @Mock
     private CommandExecutionService commandExecutionService;
     @Mock
-    private TestRunPolicy testRunPolicy;
-    @Mock
     private ScriptExecutionRepository scriptExecutionRepository;
     @Mock
     private CommandExecutionRepository commandExecutionRepository;
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private AuditedMethodRunner auditedMethodRunner;
+    @Mock
+    private ApiAudit apiAudit;
 
     @InjectMocks
     private CommandDispatchService commandDispatchService;
@@ -125,24 +121,15 @@ class CommandDispatchServiceTest {
     }
 
     @Test
-    @DisplayName("runCommand: a regular run stays pure transport — no execution row is recorded")
-    void runCommand_regularRunPersistsNothing() {
-        commandDispatchService.runCommand(input, INITIATED_BY);
-
-        verifyNoInteractions(commandExecutionService);
-    }
-
-    @Test
-    @DisplayName("runCommand: a test run records its row under the published executionId, so its result can be kept out of the logs")
-    void runCommand_testRunRecordsRowUnderPublishedExecutionId() {
-        when(testRunPolicy.isTestRun()).thenReturn(true);
-
+    @DisplayName("runCommand: every run records its row under the published executionId, before the command is sent")
+    void runCommand_recordsRowUnderPublishedExecutionIdBeforePublishing() {
         DispatchResponse response = commandDispatchService.runCommand(input, INITIATED_BY);
 
-        verify(commandExecutionService).createBatch(response.getExecutionId(), "df -h", ScriptShell.BASH,
-                List.of(MACHINE_ID), PrivilegeLevel.ADMIN, null, INITIATED_BY);
         ArgumentCaptor<CommandMessage> captor = ArgumentCaptor.forClass(CommandMessage.class);
-        verify(commandNatsPublisher).publishCommand(eq(MACHINE_ID), captor.capture());
+        InOrder order = inOrder(commandExecutionService, commandNatsPublisher);
+        order.verify(commandExecutionService).createBatch(response.getExecutionId(), "df -h", ScriptShell.BASH,
+                List.of(MACHINE_ID), PrivilegeLevel.ADMIN, null, INITIATED_BY);
+        order.verify(commandNatsPublisher).publishCommand(eq(MACHINE_ID), captor.capture());
         assertThat(captor.getValue().getExecutionId()).isEqualTo(response.getExecutionId());
     }
 
@@ -188,6 +175,7 @@ class CommandDispatchServiceTest {
     @Test
     @DisplayName("cancelExecution: publishes a CancelMessage carrying the supplied executionId to the target machine, and echoes the executionId back")
     void cancelExecution_publishesCancelAndEchoesExecutionId() {
+        runsTheCancel();
         CancelExecutionInput cancelInput = new CancelExecutionInput();
         cancelInput.setMachineId(MACHINE_ID);
         cancelInput.setExecutionId("exec-abc-123");
@@ -202,6 +190,20 @@ class CommandDispatchServiceTest {
     }
 
     @Test
+    void cancelExecution_doesNotPublishToAnInaccessibleMachine() {
+        runsTheCancel();
+        CancelExecutionInput cancelInput = new CancelExecutionInput();
+        cancelInput.setMachineId(MACHINE_ID);
+        cancelInput.setExecutionId("exec-abc-123");
+        doThrow(new DeviceNotFoundException("Device not found: " + MACHINE_ID))
+                .when(deviceService).verifyExists(MACHINE_ID);
+
+        assertThatThrownBy(() -> commandDispatchService.cancelExecution(cancelInput))
+                .isInstanceOf(DeviceNotFoundException.class);
+        verifyNoInteractions(commandNatsPublisher);
+    }
+
+    @Test
     void cancelExecution_recordsTheCancelAgainstThatMachinesExecutionRow() {
         CancelExecutionInput cancelInput = new CancelExecutionInput();
         cancelInput.setMachineId(MACHINE_ID);
@@ -211,11 +213,7 @@ class CommandDispatchServiceTest {
 
         commandDispatchService.cancelExecution(cancelInput);
 
-        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
-        verify(auditedMethodRunner).run(call.capture(), any());
-        assertThat(call.getValue().action()).isEqualTo(EXECUTION_CANCEL);
-        assertThat(call.getValue().targetIdBeforeCall().get()).isEqualTo("row-1");
-        assertThat(call.getValue().deviceIdOf().apply(null)).isEqualTo(MACHINE_ID);
+        assertThat(cancelledRowId()).isEqualTo("row-1");
     }
 
     @Test
@@ -228,14 +226,13 @@ class CommandDispatchServiceTest {
 
         commandDispatchService.cancelExecution(cancelInput);
 
-        ArgumentCaptor<AuditCall> call = ArgumentCaptor.forClass(AuditCall.class);
-        verify(auditedMethodRunner).run(call.capture(), any());
-        assertThat(call.getValue().targetIdBeforeCall().get()).isEqualTo("command-row-1");
+        assertThat(cancelledRowId()).isEqualTo("command-row-1");
     }
 
     @Test
     @DisplayName("cancelExecution: does NOT generate a new executionId — it relays the one supplied by the caller verbatim")
     void cancelExecution_doesNotGenerateNewExecutionId() {
+        runsTheCancel();
         CancelExecutionInput cancelInput = new CancelExecutionInput();
         cancelInput.setMachineId(MACHINE_ID);
         cancelInput.setExecutionId("exec-original-id");
@@ -253,6 +250,7 @@ class CommandDispatchServiceTest {
     @Test
     @DisplayName("cancelExecution: does NOT call publishCommand — runCommand and cancelExecution take different NATS paths (separate subjects)")
     void cancelExecution_doesNotPublishCommand() {
+        runsTheCancel();
         CancelExecutionInput cancelInput = new CancelExecutionInput();
         cancelInput.setMachineId(MACHINE_ID);
         cancelInput.setExecutionId("exec-abc-123");
@@ -262,6 +260,18 @@ class CommandDispatchServiceTest {
         verify(commandNatsPublisher).publishCancel(eq(MACHINE_ID), any(CancelMessage.class));
         verify(commandNatsPublisher, org.mockito.Mockito.never())
                 .publishCommand(any(), any());
+    }
+
+    private void runsTheCancel() {
+        when(apiAudit.cancelExecution(any(), any(), any(), any()))
+                .thenAnswer(call -> call.<Supplier<DispatchResponse>>getArgument(3).get());
+    }
+
+    @SuppressWarnings("unchecked")
+    private String cancelledRowId() {
+        ArgumentCaptor<Supplier<String>> rowId = ArgumentCaptor.forClass(Supplier.class);
+        verify(apiAudit).cancelExecution(eq(MACHINE_ID), eq("exec-abc-123"), rowId.capture(), any());
+        return rowId.getValue().get();
     }
 
     private BatchRunCommandInput batchInput(List<String> machineIds) {

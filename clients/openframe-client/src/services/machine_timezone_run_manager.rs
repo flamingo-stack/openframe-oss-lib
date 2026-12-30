@@ -3,10 +3,13 @@ use crate::services::machine_timezone_publisher::MachineTimezonePublisher;
 use crate::services::nats_connection_manager::NatsConnectionManager;
 use async_nats::connection::State;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::time::{interval, sleep, timeout, Duration};
+use tokio::time::{interval, sleep, timeout, Duration, Instant};
 use tracing::{error, info, warn};
 
 const TIMEZONE_POLL_INTERVAL: Duration = Duration::from_secs(300);
+/// The backend keeps a time zone message an hour: one it missed is sent again well within that,
+/// one poll and a slow publish included.
+const TIMEZONE_RESEND_INTERVAL: Duration = Duration::from_secs(50 * 60);
 const TIMEZONE_PUBLISH_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_WAIT_POLL: Duration = Duration::from_millis(500);
 
@@ -49,7 +52,7 @@ impl MachineTimezoneRunManager {
         }
 
         let mut interval = interval(TIMEZONE_POLL_INTERVAL);
-        let mut last_sent: Option<String> = None;
+        let mut last_sent: Option<(String, Instant)> = None;
 
         loop {
             let on_reconnect = tokio::select! {
@@ -68,7 +71,7 @@ impl MachineTimezoneRunManager {
                 continue;
             };
 
-            if !on_reconnect && last_sent.as_deref() == Some(timezone.as_str()) {
+            if !on_reconnect && !due(last_sent.as_ref(), &timezone) {
                 continue;
             }
 
@@ -78,10 +81,19 @@ impl MachineTimezoneRunManager {
             )
             .await
             {
-                Ok(Ok(())) => last_sent = Some(timezone),
+                Ok(Ok(())) => last_sent = Some((timezone, Instant::now())),
                 Ok(Err(e)) => error!("Failed to send timezone: {:#}", e),
                 Err(_) => error!("Timezone report timed out - NATS may be disconnected"),
             }
         }
     }
 }
+
+/// A new time zone goes out at once, the same one again once the backend may have dropped it.
+fn due(last_sent: Option<&(String, Instant)>, timezone: &str) -> bool {
+    !last_sent.is_some_and(|(sent, at)| sent == timezone && at.elapsed() < TIMEZONE_RESEND_INTERVAL)
+}
+
+#[cfg(test)]
+#[path = "machine_timezone_run_manager_tests.rs"]
+mod tests;

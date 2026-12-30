@@ -17,6 +17,7 @@
  */
 
 import type { ReactNode } from 'react';
+import type { ChatPlaybookOption } from '../../../chat-protocol/playbook';
 
 /**
  * A selectable entity TYPE shown in the first-level picker list
@@ -56,6 +57,11 @@ export interface ChatContextItem {
   description?: string;
 }
 
+/** A record picked for a playbook: what goes after its command or in its form, and the host's own item when it is one. */
+export interface PickedRecord extends ChatPlaybookOption {
+  item?: ChatContextItem;
+}
+
 /**
  * Arguments the picker passes to `ChatContextPickerConfig.renderItems` for the
  * active entity type. The HOST renders the items list for `type`, fetching with
@@ -74,6 +80,8 @@ export interface ContextItemsRenderArgs {
   onToggle: (item: ChatContextItem) => void;
   /** True when the selection cap is reached (non-selected rows are disabled). */
   atLimit: boolean;
+  /** How many items the list reads at once; absent for the picker's own page. A form's field reads more. */
+  pageSize?: number;
 }
 
 /**

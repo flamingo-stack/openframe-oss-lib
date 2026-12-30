@@ -7,23 +7,21 @@ import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.exception.ticket.InvalidTicketTransitionException;
 import com.openframe.api.exception.ticket.TicketNotFoundException;
 import com.openframe.api.exception.ticket.TicketStatusNotFoundException;
+import com.openframe.api.service.ApiAudit;
+import com.openframe.api.service.ApiAudit.TicketTransition;
 import com.openframe.api.service.ticket.spi.TicketEventListener;
-import com.openframe.audit.AuditRecorder;
+import com.openframe.api.service.ticket.spi.TicketWriteInterceptor;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.AuditedMethodRunner;
-import com.openframe.audit.targets.OssAuditTargets;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.core.exception.InternalException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.core.exception.ValidationException;
-import com.openframe.data.document.audit.AuditChange;
-import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.document.ticket.TicketStatusKind;
 import com.openframe.data.document.ticket.filter.TicketQueryFilter;
-import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
@@ -33,6 +31,7 @@ import jakarta.validation.Valid;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,16 +39,14 @@ import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import static com.openframe.api.service.ticket.TicketTransitionPolicyValidator.MANUALLY_CREATABLE_KINDS;
 import static com.openframe.api.util.AuthPrincipalUtils.validateAdminAccess;
 import static com.openframe.data.document.audit.AuditAction.TICKET_ARCHIVE;
-import static com.openframe.data.document.audit.AuditAction.TICKET_STATUS_CHANGE;
+import static com.openframe.data.document.audit.AuditDetailKey.TICKET_IDS;
 import static com.openframe.data.document.ticket.TicketStatusKind.AI_ASSISTANCE;
 import static com.openframe.data.document.ticket.TicketStatusKind.RESOLVED;
 import static org.springframework.util.StringUtils.hasText;
@@ -77,8 +74,15 @@ public class TicketLifecycleService {
     private final TicketResolverStamp ticketResolverStamp;
     private final TicketStatusHistoryService historyService;
     private final List<TicketEventListener> listeners;
-    private final AuditedMethodRunner auditedMethodRunner;
-    private final AuditRecorder auditRecorder;
+    private final ApiAudit apiAudit;
+
+    private TicketWriteInterceptor writeInterceptor = TicketWriteInterceptor.NONE;
+
+    // Optional: a service without an interceptor writes tickets directly.
+    @Autowired(required = false)
+    void setWriteInterceptor(TicketWriteInterceptor writeInterceptor) {
+        this.writeInterceptor = writeInterceptor;
+    }
 
     @Transactional
     public Ticket transition(AuthPrincipal principal, @Valid TransitionTicketInput input) {
@@ -91,18 +95,16 @@ public class TicketLifecycleService {
      * {@code this} (the proxy would be bypassed and its settings silently ignored).
      */
     private Ticket doTransition(AuthPrincipal principal, TransitionTicketInput input, TransitionSource source) {
-        Map<String, Object> details = new HashMap<>();
-        details.put("toStatusId", input.getToStatusId());
-        details.put("reason", input.getReason());
-        details.put("reopenReason", input.getReopenReason());
-        return auditedMethodRunner.run(TICKET_STATUS_CHANGE, input.getTicketId(), details,
-                () -> transitionTicket(principal, input, source));
+        return apiAudit.transitionTicket(input,
+                transition -> transitionTicket(principal, input, source, transition));
     }
 
-    private Ticket transitionTicket(AuthPrincipal principal, TransitionTicketInput input, TransitionSource source) {
+    private Ticket transitionTicket(AuthPrincipal principal, TransitionTicketInput input, TransitionSource source,
+                                    TicketTransition transition) {
         TransitionContext context = loadContext(input.getTicketId());
         Ticket ticket = context.ticket();
         TicketStatusDefinition target = transitionPolicy.validateAndResolve(ticket, input.getToStatusId());
+        transition.statusesFound(context.currentStatus(), target);
 
         if (isSameStatus(context.currentStatus(), target)) {
             return context.ticket();
@@ -116,7 +118,7 @@ public class TicketLifecycleService {
             clearResolutionTrace(context.ticket());
             retakeDedupKey(context.ticket());
         }
-        ticketRepository.save(context.ticket());
+        writeInterceptor.onStatusChange(principal, context.currentStatus(), () -> saveTransitioned(ticket));
         String transitionReason = hasText(input.getReopenReason()) ? input.getReopenReason() : input.getReason();
         historyService.record(context.ticket(), context.currentStatus(), target, principal, transitionReason);
         for (TicketEventListener listener : listeners) {
@@ -128,6 +130,11 @@ public class TicketLifecycleService {
                 context.ticket().getId(), context.currentStatus().getKind(), target.getKind(),
                 principal.getDisplayName());
         return context.ticket();
+    }
+
+    private Optional<Ticket> saveTransitioned(Ticket ticket) {
+        ticketRepository.save(ticket);
+        return Optional.of(ticket);
     }
 
     // A reopened alert ticket takes its key back, unless another open ticket holds it by now.
@@ -259,7 +266,8 @@ public class TicketLifecycleService {
     }
 
     @Transactional
-    @Audited(action = TICKET_ARCHIVE, compare = false, condition = "!#result.isEmpty()", details = "ticketIds=#result")
+    @Audited(action = TICKET_ARCHIVE, compare = false, storeIf = "!#result.isEmpty()",
+            details = @AuditDetail(key = TICKET_IDS, value = "#result"))
     public List<String> archiveResolvedTickets(AuthPrincipal principal, TicketFilterInput filterInput) {
         validateAdminAccess(principal);
         TicketStatusDefinition resolved = requireByKind(TicketStatusKind.RESOLVED);
@@ -273,34 +281,13 @@ public class TicketLifecycleService {
         CursorPosition fromTheStart = new CursorPosition.None();
         List<Ticket> resolvedTickets = ticketRepository.findTicketsWithCursor(query, fromTheStart, false, 0, "order", "ASC");
 
-        List<Ticket> archivedTickets = resolvedTickets.stream()
-                .map(ticket -> ticketRepository.moveFromStatus(ticket.getId(), resolvedId, archived.getId(), archived.getKind()))
-                .flatMap(Optional::stream)
-                .toList();
+        List<Ticket> archivedTickets =
+                new BulkStatusMove(ticketRepository, writeInterceptor, principal, resolved, archived).move(resolvedTickets);
         log.info("Archived {} of {} resolved tickets (lifecycle)", archivedTickets.size(), resolvedTickets.size());
-        auditRecorder.recordAllWithoutLoadingTargets(archivedTickets.stream()
-                .map(ticket -> statusChangeEventOf(ticket, archived))
-                .toList());
+        apiAudit.recordTicketsArchived(archivedTickets, archived);
         List<String> archivedIds = archivedTickets.stream().map(Ticket::getId).toList();
         listeners.forEach(listener -> listener.onTicketsArchived(archivedIds, principal));
         return archivedIds;
-    }
-
-    private static AuditEntry statusChangeEventOf(Ticket ticket, TicketStatusDefinition archived) {
-        return AuditEntry.builder()
-                .action(TICKET_STATUS_CHANGE)
-                .outcome(AuditOutcome.SUCCESS)
-                .targetId(ticket.getId())
-                .targetName(OssAuditTargets.ticketName(ticket))
-                .organizationId(ticket.getOrganizationId())
-                .deviceId(ticket.getDeviceId())
-                .changes(Map.of("statusId", new AuditChange(ticket.getStatusId(), archived.getId()),
-                        "statusKind", new AuditChange(kindName(ticket.getStatusKind()), kindName(archived.getKind()))))
-                .build();
-    }
-
-    private static String kindName(TicketStatusKind kind) {
-        return kind == null ? null : kind.name();
     }
 
     @Transactional

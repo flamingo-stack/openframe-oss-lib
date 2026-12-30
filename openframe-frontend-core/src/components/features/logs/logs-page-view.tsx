@@ -61,7 +61,7 @@ export function LogsPageView({
         {!hideSearch && (
           <div
             ref={toolbarRef}
-            className="sticky top-0 z-20 -my-[var(--spacing-system-l)] flex items-center gap-[var(--spacing-system-m)] bg-ods-bg py-[var(--spacing-system-l)]"
+            className="sticky top-[var(--table-pin-top,0px)] z-20 -my-[var(--spacing-system-l)] flex items-center gap-[var(--spacing-system-m)] bg-ods-bg py-[var(--spacing-system-l)]"
           >
             {/* `min-w-0`: the field shrinks to leave the filter button whole in a narrow frame (a carousel card at phone width), as the Devices toolbar's search does. */}
             <Input

@@ -177,11 +177,9 @@ function Shell({ page: initialPage }: { page: Page }) {
           <EmbeddableChat
             ref={chatRef}
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
 
             threadContainer={onChat ? chatPage : null}

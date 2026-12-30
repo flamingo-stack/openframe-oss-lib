@@ -26,6 +26,7 @@ import {
   OVERLAY_BACKDROP_CLASS,
   type DrawerSide,
 } from '../ui/drawer';
+import { DialogPanel, DialogRoot } from '../ui/focus-return';
 import { PanelResizeHandle } from '../ui/panel-resize-handle';
 import { CollisionBoundaryContext, PortalContainerContext } from '../ui/portal-container';
 import {
@@ -118,9 +119,9 @@ const AppLayoutDrawerRoot = ({
 
   return (
     <DrawerOpenContext.Provider value={open}>
-      <DialogPrimitive.Root {...rest} open={open} onOpenChange={handleOpenChange} modal={modal}>
+      <DialogRoot {...rest} open={open} onOpenChange={handleOpenChange} modal={modal}>
         {children}
-      </DialogPrimitive.Root>
+      </DialogRoot>
     </DrawerOpenContext.Provider>
   );
 };
@@ -444,7 +445,7 @@ const AppLayoutDrawerContent = forwardRef<ComponentRef<typeof DialogPrimitive.Co
             overlayClassName,
           )}
         />
-        <DialogPrimitive.Content
+        <DialogPanel
           ref={ref}
           forceMount={persist || undefined}
           // Persist mode: the panel stays mounted while closed (slid off-screen
@@ -529,7 +530,7 @@ const AppLayoutDrawerContent = forwardRef<ComponentRef<typeof DialogPrimitive.Co
           </div>
           {/* Outside the panel: its overflow would clip a popup at the panel's edge. */}
           <div ref={setPortalHost} className="contents" />
-        </DialogPrimitive.Content>
+        </DialogPanel>
       </DialogPrimitive.Portal>
     );
   },

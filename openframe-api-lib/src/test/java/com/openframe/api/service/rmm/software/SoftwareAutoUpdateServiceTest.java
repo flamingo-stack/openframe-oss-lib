@@ -18,6 +18,9 @@ import com.openframe.data.nats.packageupdate.PackageAutoUpdateWithdrawal;
 import com.openframe.data.repository.rmm.PackageAutoUpdatePolicyRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.data.service.rmm.software.PackageAutoUpdatePolicyService;
+import com.openframe.data.repository.device.MachineRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +33,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
+import static com.openframe.api.service.ScopedTestCallers.signInScopedTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,6 +66,7 @@ class SoftwareAutoUpdateServiceTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private PackageAutoUpdateWithdrawal withdrawal;
     @Mock private PackageAutoUpdatePolicyService packageAutoUpdatePolicyService;
+    @Mock private MachineRepository machineRepository;
 
     @Captor private ArgumentCaptor<RunningExecutionRows> executionCaptor;
     @Captor private ArgumentCaptor<PackageAutoUpdatePolicy> templateCaptor;
@@ -361,6 +367,70 @@ class SoftwareAutoUpdateServiceTest {
 
         assertThat(service.hasPolicy("3522")).isTrue();
         assertThat(service.hasPolicy("42")).isFalse();
+    }
+
+    @Test
+    void getPolicy_personLimitedToA_listsOnlyTheirDevices() {
+        signInScopedTo("org-a");
+        when(policyRepository.findByTenantIdAndSoftwareIdIn(TENANT, List.of("chrome")))
+                .thenReturn(List.of(policy("m-a", true, WAIT, EARLIER), policy("m-b", true, FORCE, EARLIER)));
+        seesOnly("m-a");
+
+        assertThat(service.getPolicy("chrome").getMachineIds()).containsExactly("m-a");
+    }
+
+    @Test
+    void turnOff_personLimitedToA_turnsOffOnlyTheirDevicesAndWithdrawsOnlyThose() {
+        signInScopedTo("org-a");
+        PackageAutoUpdatePolicy ofA = chromePolicy("m-a", true);
+        PackageAutoUpdatePolicy ofB = chromePolicy("m-b", true);
+        when(policyRepository.findByTenantIdAndSoftwareIdIn(TENANT, List.of("chrome"))).thenReturn(List.of(ofA, ofB));
+        seesOnly("m-a");
+
+        List<String> turnedOff = service.turnOff("chrome", "tech-a");
+
+        assertThat(turnedOff).containsExactly("m-a");
+        verify(policyRepository).disableBySoftwareIdAmong(TENANT, "chrome", "tech-a", Set.of("m-a"));
+        verify(policyRepository, never()).disableBySoftwareId(any(), any(), any());
+        verify(withdrawal, never()).withdraw(eq(ofB), any());
+    }
+
+    @Test
+    void turnOn_personLimitedToA_turnsOffOthersOnlyAmongTheirDevices() {
+        signInScopedTo("org-a");
+        when(policyRepository.findByTenantIdAndSoftwareIdIn(TENANT, List.of("chrome")))
+                .thenReturn(List.of(chromePolicy("m-a", true), chromePolicy("m-a2", true), chromePolicy("m-b", true)));
+        seesOnly("m-a", "m-a2");
+
+        SoftwareAutoUpdateService.DevicesChanged changed = service.turnOn("chrome", CHROME, List.of("m-a"), WAIT, "tech-a");
+
+        assertThat(changed.removed()).containsExactly("m-a2");
+        verify(policyRepository).disableOthersOfSoftwareAmong(any(PackageAutoUpdatePolicy.class), eq(List.of("m-a")),
+                eq(Set.of("m-a", "m-a2")));
+        verify(policyRepository, never()).disableOthersOfSoftware(any(), any());
+    }
+
+    @Test
+    void turnOff_callerNotLimited_turnsOffEveryDeviceWithoutLookingDevicesUp() {
+        when(policyRepository.findByTenantIdAndSoftwareIdIn(TENANT, List.of("chrome")))
+                .thenReturn(List.of(chromePolicy("m-a", true), chromePolicy("m-b", true)));
+
+        assertThat(service.turnOff("chrome", "admin@x")).containsExactly("m-a", "m-b");
+        verify(policyRepository).disableBySoftwareId(TENANT, "chrome", "admin@x");
+        verifyNoInteractions(machineRepository);
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void seesOnly(String... machineIds) {
+        when(machineRepository.findByMachineIdIn(any())).thenReturn(java.util.Arrays.stream(machineIds).map(id -> {
+            Machine machine = new Machine();
+            machine.setMachineId(id);
+            return machine;
+        }).toList());
     }
 
     private static PackageAutoUpdatePolicy policy(String machineId, String softwareId, boolean enabled) {

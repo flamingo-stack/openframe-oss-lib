@@ -25,7 +25,7 @@ describe('chat composer without openframeAttachments', () => {
         onSend={() => {}}
         onStop={() => {}}
         sending={false}
-        placeholder="Ask a question..."
+        placeholder="Enter your Request..."
         contextPicker={{ entityTypes: [], renderItems: () => null }}
       />,
     );
@@ -39,7 +39,7 @@ describe('chat composer without openframeAttachments', () => {
         onSend={() => {}}
         onStop={() => {}}
         sending={false}
-        placeholder="Ask a question..."
+        placeholder="Enter your Request..."
         showAttachmentButton
         attachmentsCount={1}
         onAddFiles={() => {}}

@@ -119,7 +119,26 @@ describe('isAppMediaUrl and the app\u2019s URL fetchers', () => {
     expect(isAppMediaUrl(`/api/og-scraper?url=${LEAK}`)).toBe(false);
     expect(isAppMediaUrl(`/api/blog/og-scraper?url=${LEAK}`)).toBe(false);
     expect(isAppMediaUrl(`/api/video-poster?src=${LEAK}`)).toBe(false);
-    expect(isAppMediaUrl(`/api/og-placeholder?src=${LEAK}`)).toBe(false);
+    expect(isAppMediaUrl(`/api/og-placeholder?title=T&src=${LEAK}`)).toBe(false);
+  });
+
+  it('rejects a generated image that is given a source to fetch, whatever its name and spelling', () => {
+    for (const path of [
+      '/images/cover.png',
+      '/content/images/opengraph.png',
+      '/images/article-16x9.png',
+      '/images/cover%2Epng',
+      '/images//cover.png/',
+    ]) {
+      expect(isAppMediaUrl(`${path}?title=T&src=${LEAK}`)).toBe(false);
+      expect(isAppMediaUrl(`${path}?%73rc=${LEAK}`)).toBe(false);
+    }
+  });
+
+  it('accepts a picture in a folder of that name, and a generated cover, which fetch nothing', () => {
+    expect(isAppMediaUrl('/images/logo.png')).toBe(true);
+    expect(isAppMediaUrl('/knowledge-base/images/banner.png?v=2')).toBe(true);
+    expect(isAppMediaUrl('/content/images/cover.png?title=T')).toBe(true);
   });
 
   it('rejects them behind a prefix: a tenant proxies /content/ to the hub', () => {
@@ -161,6 +180,32 @@ describe('isAppMediaUrl and the app\u2019s URL fetchers', () => {
   });
 });
 
+/** The host's own storage: its public files only, whatever the adapter sanctions. */
+describe('isAppMediaUrl and the host\u2019s own storage', () => {
+  const STORAGE = 'https://proj.supabase.co';
+  const origins: AppOrigins = { pageUrl: 'https://acme.openframe.ai/', allowedOrigins: [], storageOrigin: STORAGE };
+  const FILE = '/storage/v1/object/public/blog/post.png';
+
+  it('accepts a public file, and nothing else on that host', () => {
+    expect(isAppMediaUrl(`${STORAGE}${FILE}`, origins)).toBe(true);
+    expect(isAppMediaUrl(`${STORAGE}/functions/v1/log?d=secret`, origins)).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}/storage/v1/object/sign/private/x.png`, origins)).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}/storage/v1/object/public/../../../../functions/v1/log`, origins)).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}/storage/v1/object/public/%2e%2e/%2e%2e/rest/v1/x`, origins)).toBe(false);
+  });
+
+  it('rejects the same path on any other host, another project of the same service included', () => {
+    expect(isAppMediaUrl(`https://other.supabase.co${FILE}`, origins)).toBe(false);
+    expect(isAppMediaUrl(`https://proj.supabase.co.attacker.example${FILE}`, origins)).toBe(false);
+    expect(isAppMediaUrl(`http://proj.supabase.co${FILE}`, origins)).toBe(false);
+  });
+
+  it('is off until the host names its storage, and a broken name opens nothing', () => {
+    expect(isAppMediaUrl(`${STORAGE}${FILE}`, { ...origins, storageOrigin: undefined })).toBe(false);
+    expect(isAppMediaUrl(`${STORAGE}${FILE}`, { ...origins, storageOrigin: 'not a url' })).toBe(false);
+  });
+});
+
 describe('blockedMediaUrl (what a notice names)', () => {
   it('names a third-party URL as it is', () => {
     expect(blockedMediaUrl('https://attacker.example/x.png')).toBe('https://attacker.example/x.png');
@@ -171,7 +216,7 @@ describe('blockedMediaUrl (what a notice names)', () => {
     const leak = 'https://attacker.example/?d=secret';
     expect(blockedMediaUrl(`/api/image-proxy?url=${encodeURIComponent(leak)}`)).toBe(leak);
     expect(blockedMediaUrl(`/api/video-poster?src=${encodeURIComponent(leak)}`)).toBe(leak);
-    expect(blockedMediaUrl(`/api/og-placeholder?src=${encodeURIComponent(leak)}`)).toBe(leak);
+    expect(blockedMediaUrl(`/images/cover.png?src=${encodeURIComponent(leak)}`)).toBe(leak);
     const inner = `/api/image-proxy?url=${encodeURIComponent(leak)}`;
     expect(blockedMediaUrl(`/content/_next/image?url=${encodeURIComponent(inner)}&w=64`)).toBe(leak);
   });

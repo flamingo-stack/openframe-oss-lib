@@ -118,41 +118,11 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      # ~1s; a broken eslint config makes every lint result below meaningless.
-      # Disabled: covered by "Flamingo Code Review / tests and checks" (npm run lint:config-smoke in openframe-frontend-core). Kept here, not deleted: the repository variable FLAMINGO_LEGACY_CHECKS=on runs it again. CU-17tkuw60a9u
-      - name: Lint Config Smoke
-        if: vars.FLAMINGO_LEGACY_CHECKS == 'on'
-        run: npm run lint:config-smoke
-
+      # Lint, formatting and tests run in the Flamingo review, never here: a build builds and publishes.
       # Disabled: covered by "Flamingo Code Review / tests and checks" (npm run type-check in openframe-frontend-core). Kept here, not deleted: the repository variable FLAMINGO_LEGACY_CHECKS=on runs it again. CU-17tkuw60a9u
       - name: Type Check
         if: vars.FLAMINGO_LEGACY_CHECKS == 'on'
         run: npm run type-check
-
-      # Disabled: covered by "Flamingo Code Review / tests and checks" (npm run lint in openframe-frontend-core). Kept here, not deleted: the repository variable FLAMINGO_LEGACY_CHECKS=on runs it again. CU-17tkuw60a9u
-      - name: Lint
-        if: vars.FLAMINGO_LEGACY_CHECKS == 'on'
-        run: npm run lint
-
-      # Needs a TypeScript program and an 8 GB heap; the slowest check, so kept apart.
-      # Disabled: covered by "Flamingo Code Review / tests and checks" (npm run lint:types in openframe-frontend-core). Kept here, not deleted: the repository variable FLAMINGO_LEGACY_CHECKS=on runs it again. CU-17tkuw60a9u
-      - name: Lint (type-aware)
-        if: vars.FLAMINGO_LEGACY_CHECKS == 'on'
-        run: npm run lint:types
-
-      - name: Format
-        run: npm run format
-
-      # The chat wire and the record-link vectors are the hub's contracts, read from the hub that serves them
-      # (chat-protocol/__fixtures__/hub-contracts.ts). With the secret they are required; a fork's pull request has none,
-      # so they are skipped there. FLAMINGO_HUB_CONTRACTS_URL points them at a hub preview before its contracts reach
-      # production.
-      - name: Test
-        env:
-          FLAMINGO_HUB_BASE_URL: ${{ secrets.FLAMINGO_HUB_SECRET != '' && (vars.FLAMINGO_HUB_CONTRACTS_URL || vars.FLAMINGO_HUB_BASE_URL) || '' }}
-          FLAMINGO_HUB_SECRET: ${{ secrets.FLAMINGO_HUB_SECRET }}
-          FLAMINGO_HUB_CONTRACTS_REQUIRED: ${{ secrets.FLAMINGO_HUB_SECRET != '' && '1' || '' }}
-        run: npm run test:run
 
       - name: Build
         run: npm run build

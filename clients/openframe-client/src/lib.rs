@@ -20,7 +20,6 @@ pub mod banner;
 pub mod doctor;
 pub mod installation_initial_config_service;
 pub mod logging;
-pub mod monitoring;
 pub mod service;
 /// Cross-platform service manager adapters
 ///
@@ -49,9 +48,9 @@ use crate::config::update_config::{
 };
 use crate::listener::command::{
     ClientUninstallHandler, ClientUpdateHandler, CommandContext, CommandListener,
-    FeatureFlagsHandler, OsUpdateInstallHandler, OsUpdateRestartHandler, OsUpdateScanHandler,
-    PackageAdoptHandler, PackageUpdateHandler, RestartGate, ToolInstallationHandler,
-    ToolUninstallHandler, ToolUpdateHandler,
+    FeatureFlagsHandler, OsUpdateInstallHandler, OsUpdatePolicyStateHandler,
+    OsUpdateRestartHandler, OsUpdateScanHandler, PackageAdoptHandler, PackageUpdateHandler,
+    RestartGate, ToolInstallationHandler, ToolUninstallHandler, ToolUpdateHandler,
 };
 use crate::listener::execution_listener::ExecutionListener;
 use crate::listener::remote_access_message_listener::RemoteAccessMessageListener;
@@ -88,6 +87,7 @@ use crate::services::openframe_client_info_service::OpenFrameClientInfoService;
 use crate::services::openframe_client_update_service::OpenFrameClientUpdateService;
 use crate::services::os_info_report_publisher::OsInfoReportPublisher;
 use crate::services::os_updates::install::{on_hung, InstallQueue, InstallWorker};
+use crate::services::os_updates::policy::OsUpdatePolicyService;
 use crate::services::os_updates::report_publisher::OsUpdatesReportPublisher;
 use crate::services::os_updates::report_run_manager::OsUpdatesReportRunManager;
 use crate::services::os_updates::update::{OsUpdateActivity, OsUpdater};
@@ -115,8 +115,8 @@ use crate::services::InstalledToolsService;
 use crate::services::MachineIdService;
 use crate::services::{
     AgentAuthService, AgentRegistrationService, InitialConfigurationService,
-    ToolCommandParamsResolver, ToolConnectionProcessingManager, ToolKillService, ToolOps,
-    ToolRunManager, ToolUninstallService, ToolUrlParamsResolver,
+    TacticalCleanupService, ToolCommandParamsResolver, ToolConnectionProcessingManager,
+    ToolKillService, ToolOps, ToolRunManager, ToolUninstallService, ToolUrlParamsResolver,
 };
 use crate::services::{
     LastKnownGoodService, LogKeyService, UpdateCleanupService, UpdateHandlerService,
@@ -211,6 +211,7 @@ pub struct Client {
     tool_installation_listener: CommandListener<ToolInstallationHandler>,
     tool_update_listener: CommandListener<ToolUpdateHandler>,
     tool_uninstall_listener: CommandListener<ToolUninstallHandler>,
+    tactical_cleanup_service: TacticalCleanupService,
     client_update_listener: CommandListener<ClientUpdateHandler>,
     client_uninstall_listener: CommandListener<ClientUninstallHandler>,
     package_update: Option<PackageUpdate>,
@@ -231,9 +232,11 @@ pub struct Client {
     package_manager_report_run_manager: PackageManagerReportRunManager,
     os_updates_report_run_manager: Option<OsUpdatesReportRunManager>,
     os_update_scan_listener: Option<CommandListener<OsUpdateScanHandler>>,
+    os_update_policy_state_listener: Option<CommandListener<OsUpdatePolicyStateHandler>>,
     os_update_activity: OsUpdateActivity,
     uninstall_wanted: Latch,
     windows_restart: WindowsRestart,
+    runtime_gates: crate::doctor::runtimes::AgentGates,
     hostname_report_publisher: HostnameReportPublisher,
     os_info_report_publisher: OsInfoReportPublisher,
     machine_timezone_run_manager: MachineTimezoneRunManager,
@@ -304,8 +307,6 @@ impl Client {
         )
         .context("Failed to create download HTTP client")?;
 
-        platform::os_updates::set_our_server(initial_configuration_service.get_server_url()?);
-
         // Initialize http url
         let http_url = format!(
             "https://{}",
@@ -339,8 +340,14 @@ impl Client {
             deactivation_service.clone(),
         );
 
+        let feature_flags_service = Arc::new(FeatureFlagsService::load_saved(&directory_manager));
+        let token_key_free = feature_flags_service
+            .flags()
+            .is_enabled(Feature::TokenKeyFree);
+
         // Initialize shared token service
-        let shared_token_service = SharedTokenService::new(directory_manager.clone());
+        let shared_token_service =
+            SharedTokenService::new(directory_manager.clone(), token_key_free);
 
         // Initialize authentication service
         let auth_service = AgentAuthService::new(
@@ -350,8 +357,11 @@ impl Client {
         );
 
         // Initialize authentication processor
-        let auth_processor =
-            InitialAuthenticationProcessor::new(auth_service.clone(), config_service.clone());
+        let auth_processor = InitialAuthenticationProcessor::new(
+            auth_service.clone(),
+            config_service.clone(),
+            shared_token_service.clone(),
+        );
 
         // Initialize proactive token refresh run manager (keeps shared_token.enc valid
         // independent of NATS reconnects)
@@ -437,6 +447,7 @@ impl Client {
             directory_manager.clone(),
             initial_configuration_service.clone(),
             config_service.clone(),
+            token_key_free,
         );
 
         // Initialize tool URL params resolver
@@ -453,10 +464,6 @@ impl Client {
         let os_update_activity = OsUpdateActivity::default();
         let windows_restart = WindowsRestart::default();
 
-        let feature_flags_service = Arc::new(FeatureFlagsService::load(
-            directory_manager.secured_dir().join("feature_flags.json"),
-            env!("OPENFRAME_VERSION").to_string(),
-        ));
         let package_auto_update_enabled = feature_flags_service
             .flags()
             .is_enabled(Feature::PackageAutoUpdate);
@@ -468,6 +475,12 @@ impl Client {
             && feature_flags_service
                 .flags()
                 .is_enabled(Feature::OsUpdateInstall);
+
+        let os_update_policy = Arc::new(OsUpdatePolicyService::load(
+            &directory_manager,
+            config_service.clone(),
+            deactivation_service.clone(),
+        ));
 
         // Initialize tool run manager
         let tool_run_manager = ToolRunManager::new(
@@ -496,6 +509,7 @@ impl Client {
             tool_ops.clone(),
             deactivation_service.clone(),
             http_client.clone(),
+            token_key_free,
         );
 
         // Initialize tool connection service
@@ -636,6 +650,18 @@ impl Client {
             package_upgrades.clone(),
             brew_lock.clone(),
         ));
+        let runtime_deactivation = deactivation_service.clone();
+        let runtime_gates = crate::doctor::runtimes::AgentGates {
+            signals: RestartSignals {
+                client_update: tool_run_manager.client_update_pending(),
+                agent_restart: agent_restart.view(),
+                windows_restart: windows_restart.clone(),
+                uninstall: uninstall_wanted.view(),
+            },
+            package_upgrades: package_upgrades.clone(),
+            installs: InProgress::default(),
+            suspended: Arc::new(move || runtime_deactivation.is_suspended()),
+        };
         let package_adopt = PackageAdopt {
             listener: CommandListener::new(
                 PackageAdoptHandler::new(package_adopt_runner.clone()),
@@ -675,6 +701,7 @@ impl Client {
         });
         let agent_restart_gate = restart_gate.clone();
         let install_deactivation = deactivation_service.clone();
+        let install_policy = os_update_policy.clone();
         let chat_tool_run_manager = tool_run_manager.clone();
         let mut os_update_install = os_patching_enabled.then(|| {
             let queue = Arc::new(InstallQueue::load(
@@ -700,6 +727,7 @@ impl Client {
                     },
                 )
                 .held_while(move || install_deactivation.is_suspended())
+                .taking_over_while(move || install_policy.takes_over())
                 .on_hung(on_hung(queue.clone(), move || {
                     let restart = agent_restart_gate.clone();
                     tokio::spawn(async move { restart.drain_and_request().await });
@@ -769,15 +797,23 @@ impl Client {
             ),
             command_context.clone(),
         );
+        let tool_uninstall_service = ToolUninstallService::new(
+            installed_tools_service.clone(),
+            tool_command_params_resolver.clone(),
+            tool_kill_service.clone(),
+            directory_manager.clone(),
+            tool_connection_service.clone(),
+        );
+        let tactical_cleanup_service = TacticalCleanupService::new(
+            installed_tools_service.clone(),
+            tool_uninstall_service.clone(),
+            tool_ops.clone(),
+            tool_run_manager.clone(),
+            installed_agent_message_publisher.clone(),
+        );
         let tool_uninstall_listener = CommandListener::new(
             ToolUninstallHandler::new(
-                ToolUninstallService::new(
-                    installed_tools_service.clone(),
-                    tool_command_params_resolver.clone(),
-                    tool_kill_service.clone(),
-                    directory_manager.clone(),
-                    tool_connection_service.clone(),
-                ),
+                tool_uninstall_service,
                 tool_run_manager.clone(),
                 tool_ops.clone(),
                 installed_agent_message_publisher.clone(),
@@ -826,6 +862,7 @@ impl Client {
                     config_service.clone(),
                 ),
                 os_patching_enabled,
+                os_update_policy.clone(),
                 os_update_activity.installing.view(),
             )
         });
@@ -840,6 +877,17 @@ impl Client {
                 command_context.clone(),
             )
         });
+        let os_update_policy_state_listener =
+            os_updates_report_run_manager.as_ref().map(|report| {
+                CommandListener::new(
+                    OsUpdatePolicyStateHandler::new(
+                        os_update_policy,
+                        report.wake_handle(),
+                        os_patching_enabled,
+                    ),
+                    command_context.clone(),
+                )
+            });
 
         let script_bootstrap_execution_listener = ExecutionListener::<BootstrapScriptMessage>::new(
             nats_connection_manager.clone(),
@@ -904,6 +952,7 @@ impl Client {
             tool_installation_listener,
             tool_update_listener,
             tool_uninstall_listener,
+            tactical_cleanup_service,
             client_update_listener,
             client_uninstall_listener,
             package_update,
@@ -924,9 +973,11 @@ impl Client {
             package_manager_report_run_manager,
             os_updates_report_run_manager,
             os_update_scan_listener,
+            os_update_policy_state_listener,
             os_update_activity,
             uninstall_wanted,
             windows_restart,
+            runtime_gates,
             hostname_report_publisher,
             os_info_report_publisher,
             machine_timezone_run_manager,
@@ -955,6 +1006,7 @@ impl Client {
         self.deactivation_service.start(
             self.tool_run_manager.clone(),
             self.os_update_activity.installs.view(),
+            self.runtime_gates.installs.view(),
             self.uninstall_wanted.clone(),
             self.windows_restart.clone(),
             crate::platform::uninstall::spawn_detached_uninstall,
@@ -1014,10 +1066,30 @@ impl Client {
         self.nats_connection_manager.start_connection_watchdog();
         self.result_outbox_run_manager.start();
 
+        // Before the NATS wait below: Fleet and the chat app don't need NATS.
+        if let Err(e) = self.tool_run_manager.run().await {
+            error!("Failed to start tool run manager: {:#}", e);
+        }
+
+        // The flag may have changed either way since install or update wrote them.
+        let tool_run_manager = self.tool_run_manager.clone();
+        tokio::spawn(async move {
+            if let Err(e) = tool_run_manager
+                .align_chat_token_key(crate::models::CHAT_TOOL_AGENT_ID)
+                .await
+            {
+                error!(
+                    "Failed to align the chat's launch copies with token-key-free: {:#}",
+                    e
+                );
+            }
+        });
+
         self.update_handler_service.publish_running_version().await;
         self.tool_agent_update_service
             .publish_installed_versions()
             .await;
+        self.tactical_cleanup_service.start();
 
         if let Err(e) = self
             .nats_connection_manager
@@ -1041,6 +1113,9 @@ impl Client {
         }
         if let Some(os_update_scan) = &self.os_update_scan_listener {
             os_update_scan.start().await?;
+        }
+        if let Some(os_update_policy_state) = &self.os_update_policy_state_listener {
+            os_update_policy_state.start().await?;
         }
         if let Some(os_update_install) = &self.os_update_install {
             os_update_install.listener.start().await?;
@@ -1150,10 +1225,11 @@ impl Client {
             os_update_install.worker.start();
         }
         self.package_adopt.runner.start();
-
-        if let Err(e) = self.tool_run_manager.run().await {
-            error!("Failed to start tool run manager: {:#}", e);
-        }
+        tokio::spawn(crate::doctor::runtimes::heal_on_start(
+            self.directory_manager.secured_dir().to_path_buf(),
+            self.feature_flags.is_enabled(Feature::Chocolatey),
+            self.runtime_gates.clone(),
+        ));
 
         // Start mesh self-heal watcher (re-fetch .msh + bounce agent if held on a stale MeshID).
         self.mesh_self_heal_service.run().await?;

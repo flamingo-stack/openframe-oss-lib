@@ -20,7 +20,7 @@ import { MINGO_CHAT_PATH } from '../../proxy/agent-path.mjs'
  * matching the hub's retired-dock model.
  *
  * The chooser below switches between the two chats:
- *   - Guide: the hub's own chat (`/api/docs/chat`), the Help Center chat.
+ *   - Guide: the hub's own chat (`/api/chat`), the Help Center chat.
  *   - Mingo: the OpenFrame AI agent, as production runs him: a model loop that reaches the hub ONLY over its MCP
  *     server (proxy/agent.mjs, a port of the AI service's loop). The chat's turns go to that loop; its opening screen
  *     is still Mingo's display config (`aiAgentConfigUrl`, `/content/api/ai-agents/mingo`), as in the OpenFrame app.
@@ -50,25 +50,25 @@ const AGENT_CHOICES: ReadonlyArray<{ slug: string | undefined; label: string }> 
 ]
 
 export function AskAi() {
-  // `undefined` → default Guide mode; a slug → OpenFrame agent mode.
+  // `undefined` → the hub's own chat; a slug → an OpenFrame AI agent's.
   const [activeAgentSlug, setActiveAgentSlug] = useState<string | undefined>(undefined)
 
   // An "ask" surface asked for the chat (`openEmbedChat`). This embed answers
-  // every such request in the Guide chat, so it leaves agent mode first and
+  // every such request in the hub's chat, so it leaves the agent's first and
   // opens its panel only once that switch has rendered (the effect below):
-  // the panel must read the Guide chat's config, never the agent's it just left.
+  // the panel must read the hub chat's config, never the agent's it just left.
   const [pendingOpen, setPendingOpen] = useState<AssistantOpenRequest | null>(null)
   useEffect(() => {
     const onOpen = (event: Event) => {
       setActiveAgentSlug(undefined)
-      setPendingOpen({ prompt: (event as CustomEvent<AssistantOpenRequest>).detail.prompt })
+      setPendingOpen((event as CustomEvent<AssistantOpenRequest>).detail)
     }
     window.addEventListener(EMBED_CHAT_OPEN_EVENT, onOpen)
     return () => window.removeEventListener(EMBED_CHAT_OPEN_EVENT, onOpen)
   }, [])
   useEffect(() => {
     if (!pendingOpen || activeAgentSlug !== undefined) return
-    openAskAi(undefined, { prompt: pendingOpen.prompt })
+    openAskAi(undefined, pendingOpen)
     setPendingOpen(null)
   }, [pendingOpen, activeAgentSlug])
 
@@ -78,12 +78,12 @@ export function AskAi() {
   const chatRuntime = useMemo(() => {
     if (!runtime || activeAgentSlug !== 'mingo') return runtime
     const { chatConversationsUrl: _list, ...endpoints } = runtime.endpoints
-    return { ...runtime, endpoints: { ...endpoints, chatStreamUrl: MINGO_CHAT_PATH, chatHistoryUrl: undefined } }
+    return { ...runtime, endpoints: { ...endpoints, chatStreamUrl: MINGO_CHAT_PATH } }
   }, [runtime, activeAgentSlug])
 
   return (
     <>
-      {/* Demo-only chooser: flip the SAME chat between Guide mode and an
+      {/* Demo-only chooser: flip the SAME chat between the hub's own and an
           OpenFrame AI agent. A real embedder might hardcode one agent slug.
           Bottom-RIGHT — opposite corner from the floating walkthrough-video
           widget (bottom-left), so neither covers the other.
@@ -119,8 +119,6 @@ export function AskAi() {
           and this always-mounted panel listens. */}
       <ChatRuntimeContext.Provider value={chatRuntime}>
         <EmbeddableChat
-          modes={{ guide: {} }}
-          defaultActiveMode="guide"
           showInternalTrigger={false}
           activeAgentSlug={activeAgentSlug}
         />

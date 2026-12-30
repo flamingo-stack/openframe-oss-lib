@@ -28,8 +28,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -125,11 +125,9 @@ function renderChat(
           <EmbeddableChat
             ref={handleRef}
             shell="inline"
-            appearance="v2"
             closable={false}
             open
             onOpenChange={vi.fn()}
-            defaultActiveMode="mingo"
             showInternalTrigger={false}
 
             {...p}
@@ -188,10 +186,10 @@ describe('EmbeddableChat split: composer only (threadContainer null)', () => {
 describe('EmbeddableChat split: quick actions over a lone composer', () => {
   const ACTIONS = [
     { id: 'qa-1', label: 'Reboot a device', prompt: 'Reboot the device I name.' },
-    { id: 'qa-2', label: 'Disk scan', prompt: 'Run a disk scan.' },
+    { id: 'qa-2', label: 'Disk scan', prompt: 'Run a disk scan.', playbook: '/disk-scan' },
   ];
 
-  it("draws the page's quick actions over the composer, and a click sends the prompt where the host says", () => {
+  it("draws the page's quick actions over the composer, and a click sends its words where the host says", () => {
     const onQuickActionSend = vi.fn();
     renderChat(createState(), {
       threadContainer: null,
@@ -201,7 +199,9 @@ describe('EmbeddableChat split: quick actions over a lone composer', () => {
     });
     const row = screen.getByTestId('chat-composer-quick-actions');
     fireEvent.click(within(row).getByRole('button', { name: 'Reboot a device' }));
-    expect(onQuickActionSend).toHaveBeenCalledWith('Reboot the device I name.');
+    expect(onQuickActionSend).toHaveBeenCalledWith('Reboot the device I name.', undefined);
+    fireEvent.click(within(row).getByRole('button', { name: 'Disk scan' }));
+    expect(onQuickActionSend).toHaveBeenLastCalledWith('Disk scan', { ref: '/disk-scan', start: 'chip' });
   });
 
   it('draws none unless the host asks: its thread may be on screen', () => {

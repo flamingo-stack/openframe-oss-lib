@@ -19,6 +19,7 @@ public class UserMapper {
                 .status(entity.getStatus().name())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
+                .access(entity.getAccess())
                 .build();
     }
 }

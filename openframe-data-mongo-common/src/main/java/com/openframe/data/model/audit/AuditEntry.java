@@ -44,6 +44,7 @@ public class AuditEntry {
     private final String organizationId;
     private final String deviceId;
     private final AuditOriginTool originTool;
+    private final String remoteSessionId;
     private final Map<String, Object> details;
     private final Map<String, AuditChange> changes;
 

@@ -69,7 +69,7 @@ export function ScriptsTable({
   hideColumns,
   renderActions,
   emptyMessage = 'No scripts found.',
-  stickyHeader = false,
+  stickyHeader,
   stickyHeaderOffset,
   rightSlot,
   skeletonRows,

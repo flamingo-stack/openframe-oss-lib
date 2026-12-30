@@ -27,15 +27,17 @@ public class OsUpdatePolicyAutoAddService {
     private final OsUpdatePolicyChooser osUpdatePolicyChooser;
 
     // The device reports its OS for the first time: it joins the policy OsUpdatePolicyChooser chooses. It stays
-    // without a policy when the tenant switched this off, it is not a manageable Windows device, its product
-    // type is not reported or no policy fits: no policy is made here.
+    // without a policy when the tenant switched this off, it is not a manageable Windows device, its agent cannot
+    // install OS updates, its product type is not reported or no policy fits: no policy is made here.
     // WARNING: call it before the first report is stored: the policy is only set on reportedState here and is
     // stored with it; after the report is stored the device is never tried.
     public void addNewDevice(DeviceOsState reportedState) {
         String tenantId = reportedState.getTenantId();
         String machineId = reportedState.getMachineId();
         OsProductType osProductType = reportedState.getOsProductType();
-        boolean placeable = isManageableWindowsDevice(reportedState) && osProductType != null;
+        boolean placeable = isManageableWindowsDevice(reportedState)
+                && reportedState.isOsUpdateInstallable()
+                && osProductType != null;
         if (!placeable || !isSwitchedOn(tenantId)) {
             return;
         }

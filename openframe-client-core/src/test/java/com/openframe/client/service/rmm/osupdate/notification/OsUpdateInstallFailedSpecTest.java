@@ -134,7 +134,7 @@ class OsUpdateInstallFailedSpecTest {
     }
 
     @Test
-    void categoryEntityAndSeverity_seed_deviceWarning() {
+    void categoryEntityAndSeverity_seed_softwareDeviceWarning() {
         // setup
         OsUpdateInstallFailedSpec.Seed seed = seed(ERROR_CODE, TECHNICIAN_ID);
 
@@ -145,7 +145,7 @@ class OsUpdateInstallFailedSpecTest {
         assertThat(entity).isPresent();
         assertThat(entity.get().getType()).isEqualTo(NotificationEntityType.DEVICE);
         assertThat(entity.get().getId()).isEqualTo(DEVICE_ID);
-        assertThat(spec.category(seed)).isEqualTo(NotificationCategory.DEVICES);
+        assertThat(spec.category(seed)).isEqualTo(NotificationCategory.SOFTWARE);
         assertThat(spec.severity(seed)).isEqualTo(NotificationSeverity.WARNING);
     }
 

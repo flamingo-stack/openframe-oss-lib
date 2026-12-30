@@ -15,8 +15,8 @@ import { useUnifiedChat } from '../use-unified-chat';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -37,7 +37,7 @@ function usageOf(engine: UnifiedChatState) {
         createElement(ChatEngineProvider, { engine }, children),
       ),
     );
-  const { result } = renderHook(() => useUnifiedChat({ modes: {}, activeMode: 'mingo' }), { wrapper });
+  const { result } = renderHook(() => useUnifiedChat(), { wrapper });
   return result.current.usagePanel;
 }
 

@@ -139,7 +139,7 @@ class NodeFederationDgsTest {
     }
 
     @Test
-    void node_typeOutsideNodeType_answersUnknownNodeType() {
+    void node_typeOutsideNodeType_answersUnsupportedNodeType() {
         // setup
         Map<String, Object> variables = Map.of("id", UNKNOWN_TYPE_GLOBAL_ID);
 
@@ -149,7 +149,7 @@ class NodeFederationDgsTest {
         // verifications
         assertThat(result.getErrors()).singleElement()
                 .extracting(GraphQLError::getMessage, as(STRING))
-                .contains("Unknown Node type: Foo");
+                .contains("Unsupported node type: Foo");
     }
 
     @Test

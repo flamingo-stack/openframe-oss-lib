@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class AuditEventFilterCriteria {
     Instant occurredFrom;
     Instant occurredTo;
@@ -25,6 +25,7 @@ public class AuditEventFilterCriteria {
     String correlationId;
     String parentEventId;
     String rootEventId;
+    List<String> remoteSessionIds;
     boolean topLevelOnly;
     String search;
 }

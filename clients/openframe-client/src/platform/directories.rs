@@ -34,6 +34,8 @@ pub enum DirectoryError {
     ValidationFailed(PathBuf, String),
     FixFailed(PathBuf, String),
     HomeDirectoryNotFound,
+    /// A link the lock could not remove: whatever is written through it lands where its maker chose.
+    Link(PathBuf),
 }
 
 impl std::fmt::Display for DirectoryError {
@@ -59,6 +61,11 @@ impl std::fmt::Display for DirectoryError {
             DirectoryError::HomeDirectoryNotFound => {
                 write!(f, "Could not determine user's home directory")
             }
+            DirectoryError::Link(path) => write!(
+                f,
+                "{} is a link that could not be removed; reboot and install again",
+                path.display()
+            ),
         }
     }
 }
@@ -215,16 +222,9 @@ pub fn get_update_staging_directory() -> PathBuf {
 
 /// Sets the correct platform-specific permissions on a directory
 pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
+    // Windows: outside dev mode, platform::secured_lock sets the data folder's ACLs.
     #[cfg(target_os = "windows")]
-    {
-        // On Windows, we rely on default permissions from the system
-        // When running as Administrator, directories inherit proper permissions automatically
-        info!(
-            "Windows directory created, using default system permissions: {}",
-            path.display()
-        );
-        // No explicit permission setting needed
-    }
+    info!("Windows directory created: {}", path.display());
 
     #[cfg(target_os = "macos")]
     {
@@ -236,10 +236,10 @@ pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
 
         // These commands will fail gracefully if not run as root
         let _ = Command::new("chown")
-            .args(["-R", "root:admin", path.to_str().unwrap()])
+            .args(["root:admin", path.to_str().unwrap()])
             .status();
         let _ = Command::new("chmod")
-            .args(["-R", "755", path.to_str().unwrap()])
+            .args(["755", path.to_str().unwrap()])
             .status();
     }
 
@@ -268,24 +268,15 @@ pub fn set_directory_permissions(path: &Path) -> io::Result<()> {
 
 /// Sets admin-only permissions on a secured directory
 pub fn set_secured_directory_permissions(path: &Path) -> io::Result<()> {
+    // Windows and macOS: locked at startup by platform::secured_lock.
     #[cfg(target_os = "windows")]
     {
-        // On Windows, we rely on default permissions from the system
-        // When running as Administrator, secured directories inherit proper admin-only permissions
-        info!(
-            "Windows secured directory created, using default system permissions: {}",
-            path.display()
-        );
-        // No explicit permission setting needed
+        info!("Windows secured directory created: {}", path.display());
     }
 
     #[cfg(target_os = "macos")]
     {
-        info!(
-            "macOS secured directory created with default permissions: {}",
-            path.display()
-        );
-        // No explicit permission setting - files will be readable by user processes
+        info!("macOS secured directory created: {}", path.display());
     }
 
     #[cfg(target_os = "linux")]
@@ -380,7 +371,7 @@ impl DirectoryManager {
     }
 
     /// Checks if this DirectoryManager is configured for development mode
-    fn is_development_mode(&self) -> bool {
+    pub(crate) fn is_development_mode(&self) -> bool {
         // Development mode is detected when user_logs_dir is set and
         // the logs_dir points to a user directory (not system directory)
         if let Some(user_logs) = &self.user_logs_dir {
@@ -449,6 +440,32 @@ impl DirectoryManager {
 
     /// Ensures all required directories exist with correct permissions
     pub fn ensure_directories(&self) -> Result<(), DirectoryError> {
+        // About a dozen services run this at every start, the first before logging is up. Log the first run after
+        // that and any run with a directory to create; the others only re-apply the same permissions.
+        static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let creates = [&self.logs_dir, &self.app_support_dir, &self.secured_dir]
+            .into_iter()
+            .chain(&self.user_logs_dir)
+            .any(|dir| !dir.exists());
+        if logs_this_run(tracing::dispatcher::has_been_set(), &LOGGED, creates) {
+            self.apply_directories()
+        } else {
+            tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || {
+                self.apply_directories()
+            })
+        }
+    }
+
+    fn apply_directories(&self) -> Result<(), DirectoryError> {
+        // The lock removes the links users can plant here; one it could not remove is never written through.
+        #[cfg(windows)]
+        if !self.is_development_mode() {
+            for dir in [&self.app_support_dir, &self.logs_dir, &self.secured_dir] {
+                if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+                    return Err(DirectoryError::Link(dir.clone()));
+                }
+            }
+        }
         info!("Ensuring required directories exist...");
 
         let dir_perms = Permissions::directory();
@@ -671,7 +688,6 @@ impl DirectoryManager {
         #[cfg(target_os = "macos")]
         {
             // On macOS, we only check that the directory is owned by root
-            // We use default permissions to allow user processes to read files
             if let Ok(metadata) = fs::metadata(path) {
                 use std::os::unix::fs::MetadataExt;
                 metadata.uid() == 0
@@ -692,71 +708,6 @@ impl DirectoryManager {
                 false
             }
         }
-    }
-
-    /// Attempts to fix permissions on all directories
-    pub fn fix_permissions(&self) -> Result<(), DirectoryError> {
-        let dir_perms = Permissions::directory();
-
-        self.fix_directory_permissions(&self.logs_dir, &dir_perms)?;
-        self.fix_directory_permissions(&self.app_support_dir, &dir_perms)?;
-
-        // Fix secured directory with admin-only permissions
-        self.fix_secured_directory_permissions(&self.secured_dir)?;
-
-        // Fix user logs directory if set
-        if let Some(user_logs) = &self.user_logs_dir {
-            self.fix_directory_permissions(user_logs, &dir_perms)?;
-        }
-
-        Ok(())
-    }
-
-    /// Attempts to fix permissions for a specific directory
-    fn fix_directory_permissions(
-        &self,
-        path: &Path,
-        perms: &Permissions,
-    ) -> Result<(), DirectoryError> {
-        if !path.exists() {
-            return Err(DirectoryError::ValidationFailed(
-                path.to_path_buf(),
-                "Directory does not exist".to_string(),
-            ));
-        }
-
-        // Set platform-specific permissions
-        set_directory_permissions(path)
-            .map_err(|e| DirectoryError::FixFailed(path.to_path_buf(), e.to_string()))?;
-
-        // Apply specific permission mode
-        perms
-            .apply(path)
-            .map_err(|e| DirectoryError::FixFailed(path.to_path_buf(), e.to_string()))?;
-
-        Ok(())
-    }
-
-    /// Attempts to fix permissions for the secured directory (admin-only access)
-    fn fix_secured_directory_permissions(&self, path: &Path) -> Result<(), DirectoryError> {
-        if !path.exists() {
-            return Err(DirectoryError::ValidationFailed(
-                path.to_path_buf(),
-                "Secured directory does not exist".to_string(),
-            ));
-        }
-
-        if self.is_development_mode() {
-            // In development mode, use regular permissions
-            set_directory_permissions(path)
-                .map_err(|e| DirectoryError::FixFailed(path.to_path_buf(), e.to_string()))?;
-        } else {
-            // Set admin-only permissions in production mode
-            set_secured_directory_permissions(path)
-                .map_err(|e| DirectoryError::FixFailed(path.to_path_buf(), e.to_string()))?;
-        }
-
-        Ok(())
     }
 
     /// Determines if a user can write to the given directory
@@ -933,6 +884,13 @@ pub async fn remove_app_bundle_path(executable_path: &Path) -> Result<()> {
 
     info!("Successfully removed app bundle: {}", app_bundle.display());
     Ok(())
+}
+
+/// Whether an `ensure_directories` run logs: the first run once logging is up (`logged` remembers it), and any
+/// run that has a directory to create.
+fn logs_this_run(logging_up: bool, logged: &std::sync::atomic::AtomicBool, creates: bool) -> bool {
+    let first = logging_up && !logged.swap(true, std::sync::atomic::Ordering::Relaxed);
+    first || creates
 }
 
 #[cfg(test)]

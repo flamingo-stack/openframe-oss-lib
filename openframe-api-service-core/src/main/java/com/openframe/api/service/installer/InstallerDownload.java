@@ -12,6 +12,7 @@ import lombok.ToString;
 @AllArgsConstructor
 public class InstallerDownload {
 
+    private String installCodeId;
     private String fileName;
     @ToString.Exclude
     private byte[] content;

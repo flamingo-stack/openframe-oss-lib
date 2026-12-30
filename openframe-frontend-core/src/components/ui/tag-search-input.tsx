@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  type KeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, useRef } from 'react';
 
 import { MEASURE_LAYER_CLASS, useAutoLimitTags } from '../../hooks/ui/use-auto-limit-tags';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
@@ -16,7 +9,9 @@ import { SearchIcon } from '../icons-v2-generated/interface/search-icon';
 import { XmarkCircleIcon } from '../icons-v2-generated/signs-and-symbols/xmark-circle-icon';
 import { Button } from './button';
 import { HiddenTagsPopup } from './hidden-tags-popup';
+import { leftUnderBadge } from './left-under-badge';
 import { Tag } from './tag';
+import { useHiddenTagsList } from './use-hidden-tags-list';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -58,6 +53,12 @@ export interface TagSearchInputProps<T = string> {
   getLimitTagsText?: (more: number) => ReactNode;
   /** Maximum number of visible tags. Set to "auto" for automatic calculation based on available width. Default "auto" */
   limitTags?: number | 'auto';
+  /** The field's accessible name. Without it the name is the placeholder, which changes once there are tags. */
+  'aria-label'?: string;
+  /** Id of the text about the field, such as an error the page draws under it */
+  'aria-describedby'?: string;
+  /** Whether the typed text is refused */
+  'aria-invalid'?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +81,9 @@ export function TagSearchInput<T = string>({
   renderTag,
   getLimitTagsText = (more: number) => `+${more}`,
   limitTags = 'auto',
+  'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
+  'aria-invalid': ariaInvalid,
 }: TagSearchInputProps<T>) {
   const currentPlaceholder = tags.length === 0 ? placeholder : addMorePlaceholder;
 
@@ -90,22 +94,12 @@ export function TagSearchInput<T = string>({
   });
 
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsRef = useRef<HTMLDivElement>(null);
-  const hiddenTagsPopupRef = useRef<HTMLDivElement>(null);
-  const [showHiddenTags, setShowHiddenTags] = useState(false);
-
-  // ---- Close hidden tags popup on outside click ----
-  useEffect(() => {
-    if (!showHiddenTags) return undefined;
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!hiddenTagsRef.current?.contains(target) && !hiddenTagsPopupRef.current?.contains(target)) {
-        setShowHiddenTags(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [showHiddenTags]);
+  const {
+    isOpen: showHiddenTags,
+    setIsOpen: setShowHiddenTags,
+    listRef: hiddenTagsPopupRef,
+    onEscape: closeHiddenTagsOnEscape,
+  } = useHiddenTagsList({ fieldRef: wrapperRef, badgeRef });
 
   // The popup is rendered OUTSIDE the overflow-hidden tag row, so it has to be
   // pushed across to sit under the `+N` badge. Measured in a layout effect
@@ -118,9 +112,8 @@ export function TagSearchInput<T = string>({
   useIsomorphicLayoutEffect(() => {
     const popup = hiddenTagsPopupRef.current;
     const badge = badgeRef.current;
-    if (!popup || !badge) return;
-    const originLeft = wrapperRef.current?.getBoundingClientRect().left ?? 0;
-    popup.style.left = `${badge.getBoundingClientRect().left - originLeft}px`;
+    const field = wrapperRef.current;
+    if (popup && badge && field) popup.style.left = leftUnderBadge(popup, badge, field);
   });
 
   // ---- Derived state ----
@@ -188,7 +181,7 @@ export function TagSearchInput<T = string>({
 
           {/* "+N" overflow badge */}
           {hiddenCount > 0 && (
-            <div ref={hiddenTagsRef} className="shrink-0">
+            <div className="shrink-0">
               <Button
                 variant="chip"
                 ref={badgeRef}
@@ -213,6 +206,9 @@ export function TagSearchInput<T = string>({
             onKeyDown={handleKeyDown}
             placeholder={currentPlaceholder}
             disabled={disabled}
+            aria-label={ariaLabel}
+            aria-describedby={ariaDescribedBy}
+            aria-invalid={ariaInvalid}
             className={cn(
               'min-w-[60px] flex-1 border-none bg-transparent outline-none',
               'text-h4',
@@ -244,6 +240,7 @@ export function TagSearchInput<T = string>({
           ref={hiddenTagsPopupRef}
           items={hiddenTags}
           disabled={disabled}
+          onEscape={closeHiddenTagsOnEscape}
           onRemove={value => {
             onTagRemove(value as T);
             if (hiddenCount <= 1) setShowHiddenTags(false);

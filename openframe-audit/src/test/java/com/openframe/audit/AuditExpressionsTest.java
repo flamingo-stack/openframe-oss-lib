@@ -6,6 +6,7 @@ import org.springframework.util.ReflectionUtils;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,7 +20,8 @@ class AuditExpressionsTest {
             ReflectionUtils.findMethod(TicketEndpoints.class, "addTag", String.class, String.class);
     private static final Method ARCHIVE_ALL = ReflectionUtils.findMethod(TicketEndpoints.class, "archiveAll", List.class);
     private static final Object[] TAG_ARGUMENTS = {"ticket-1", "tag-9"};
-    private static final String[] TAG_DETAILS = {"tagId=#tagId", "ticketTitle=#result?.ticket?.title"};
+    private static final List<DetailExpression> TAG_DETAILS = List.of(new DetailExpression("tagId", "#tagId", false),
+            new DetailExpression("ticketTitle", "#result?.ticket?.title", false));
     private static final TicketView TICKET = new TicketView("ticket-1", "Printer offline", "org-1");
 
     private final AuditExpressions expressions = new AuditExpressions(new RelayIdCodec());
@@ -122,34 +124,71 @@ class AuditExpressionsTest {
 
     @Test
     void details_noResultAndAnEntryFallsBackToAnArgument_keepsIt() {
-        String[] fallingBack = {"ticketId = #result?.ticket?.id ?: #ticketId"};
+        // setup
+        List<DetailExpression> fallingBack =
+                List.of(new DetailExpression("ticketId", "#result?.ticket?.id ?: #ticketId", false));
 
-        assertThat(expressions.details(fallingBack, ADD_TAG, TAG_ARGUMENTS, null))
-                .containsOnly(entry("ticketId", "ticket-1"));
+        // execution
+        Map<String, Object> details = expressions.details(fallingBack, ADD_TAG, TAG_ARGUMENTS, null);
+
+        // verifications
+        assertThat(details).containsOnly(entry("ticketId", "ticket-1"));
+    }
+
+    @Test
+    void details_onlyWhenNoResultAndNoResult_keepsIt() {
+        // setup
+        List<DetailExpression> onlyWhenNoResult = List.of(new DetailExpression("tagId", "#tagId", true));
+
+        // execution
+        Map<String, Object> details = expressions.details(onlyWhenNoResult, ADD_TAG, TAG_ARGUMENTS, null);
+
+        // verifications
+        assertThat(details).containsOnly(entry("tagId", "tag-9"));
+    }
+
+    @Test
+    void details_onlyWhenNoResultAndAResult_leavesItOut() {
+        // setup
+        List<DetailExpression> onlyWhenNoResult = List.of(new DetailExpression("tagId", "#tagId", true));
+
+        // execution
+        Map<String, Object> details = expressions.details(onlyWhenNoResult, ADD_TAG, TAG_ARGUMENTS,
+                new TicketPayload(TICKET, true));
+
+        // verifications
+        assertThat(details).isEmpty();
     }
 
     @Test
     void details_rawIdOfAListOfIds_mapsEachId() {
-        String[] rawIds = {"ticketIds = rawId(#ids)", "projected = #ids.![#root.rawId(#this)]"};
+        // setup
+        List<DetailExpression> rawIds = List.of(new DetailExpression("ticketIds", "rawId(#ids)", false),
+                new DetailExpression("projected", "#ids.![#root.rawId(#this)]", false));
         Object[] ids = {List.of("VGlja2V0OnJhdy03", "671a9e03c2f4")};
 
-        assertThat(expressions.details(rawIds, ARCHIVE_ALL, ids, null)).containsExactly(
+        // execution
+        Map<String, Object> details = expressions.details(rawIds, ARCHIVE_ALL, ids, null);
+
+        // verifications
+        assertThat(details).containsExactly(
                 entry("ticketIds", List.of("raw-7", "671a9e03c2f4")),
                 entry("projected", List.of("raw-7", "671a9e03c2f4")));
     }
 
     @Test
-    void details_spacesAroundSeparator_trimsTheKey() {
-        assertThat(expressions.details(new String[]{" tagId = #tagId "}, ADD_TAG, TAG_ARGUMENTS, null))
-                .containsOnly(entry("tagId", "tag-9"));
-    }
-
-    @Test
     void details_oneExpressionFails_keepsTheOtherDetails() {
-        String[] failingFirst = {"ticketTitle=#result.ticket.title", "tagId=#tagId"};
+        // setup
+        List<DetailExpression> failingFirst = List.of(
+                new DetailExpression("ticketTitle", "#result.ticket.title", false),
+                new DetailExpression("tagId", "#tagId", false));
+        TicketPayload withoutTicket = new TicketPayload(null, false);
 
-        assertThat(expressions.details(failingFirst, ADD_TAG, TAG_ARGUMENTS, new TicketPayload(null, false)))
-                .containsOnly(entry("tagId", "tag-9"));
+        // execution
+        Map<String, Object> details = expressions.details(failingFirst, ADD_TAG, TAG_ARGUMENTS, withoutTicket);
+
+        // verifications
+        assertThat(details).containsOnly(entry("tagId", "tag-9"));
     }
 
     record TicketView(String id, String title, String organizationId) {

@@ -224,6 +224,54 @@ impl CrossPlatformServiceManager {
         Ok(())
     }
 
+    /// Updates the existing service without deleting it.
+    /// False: the service is missing or Windows is already deleting it.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn update_registration(&self) -> Result<bool> {
+        use winapi::shared::winerror::{
+            ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_MARKED_FOR_DELETE,
+        };
+        use windows_service::{
+            service::{
+                ServiceAccess, ServiceErrorControl, ServiceInfo, ServiceStartType, ServiceType,
+            },
+            service_manager::{ServiceManager, ServiceManagerAccess},
+        };
+
+        let service_name = format!("com.openframe.{}", self.config.name.to_lowercase());
+        // The same values `install` passes to `sc create`
+        let info = ServiceInfo {
+            name: OsString::from(&service_name),
+            display_name: OsString::from(&service_name),
+            service_type: ServiceType::OWN_PROCESS,
+            start_type: ServiceStartType::AutoStart,
+            error_control: ServiceErrorControl::Normal,
+            executable_path: self.config.exec_path.clone(),
+            launch_arguments: vec![OsString::from("run-as-service")],
+            dependencies: vec![],
+            account_name: None,
+            account_password: None,
+        };
+        let updated = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+            .and_then(|scm| scm.open_service(&service_name, ServiceAccess::CHANGE_CONFIG))
+            .and_then(|service| service.change_config(&info));
+        match updated {
+            Ok(()) => {}
+            Err(windows_service::Error::Winapi(e))
+                if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32)
+                    || e.raw_os_error() == Some(ERROR_SERVICE_MARKED_FOR_DELETE as i32) =>
+            {
+                return Ok(false);
+            }
+            Err(e) => return Err(e).context("Failed to change the service configuration"),
+        }
+        if let Some(recovery) = &self.config.recovery {
+            apply_windows_recovery(&service_name, recovery)
+                .context("Failed to configure Windows recovery actions")?;
+        }
+        Ok(true)
+    }
+
     pub fn uninstall(&self) -> Result<()> {
         // Create a service label
         let label = ServiceLabel::from_str(&format!(

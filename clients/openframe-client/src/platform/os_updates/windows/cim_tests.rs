@@ -72,12 +72,11 @@ fn output_that_is_not_the_expected_json_is_an_error() {
 #[test]
 fn a_script_that_hangs_is_killed_at_the_limit() {
     let started = Instant::now();
-    let message = message_of(run::<Option<BitLockerFacts>>(
-        "test",
-        "Start-Sleep -Seconds 120",
-        Duration::from_secs(2),
-    ));
-    assert_eq!(message, "timed out after 2s");
+    let error =
+        run::<Option<BitLockerFacts>>("test", "Start-Sleep -Seconds 120", Duration::from_secs(2))
+            .unwrap_err();
+    assert!(error.unanswered());
+    assert_eq!(error.message, "timed out after 2s");
     assert!(started.elapsed() < Duration::from_secs(30));
 }
 

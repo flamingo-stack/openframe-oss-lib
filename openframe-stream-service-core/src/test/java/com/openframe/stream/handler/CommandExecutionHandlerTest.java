@@ -12,6 +12,7 @@ import com.openframe.data.model.enums.Destination;
 import com.openframe.data.model.enums.EventHandlerType;
 import com.openframe.data.repository.rmm.CommandExecutionRepository;
 import com.openframe.kafka.model.debezium.DebeziumMessage;
+import com.openframe.stream.audit.StreamAudit;
 import com.openframe.stream.handler.rmm.CommandExecutionHandler;
 import com.openframe.stream.metrics.RmmExecutionMetrics;
 import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
@@ -46,6 +47,8 @@ class CommandExecutionHandlerTest {
 
     @Mock
     private CommandExecutionRepository commandExecutionRepository;
+    @Mock
+    private StreamAudit streamAudit;
 
     private CommandExecutionHandler handler;
     private final ObjectMapper mapper = new JsonMapper();
@@ -54,7 +57,7 @@ class CommandExecutionHandlerTest {
     @BeforeEach
     void setUp() {
         handler = new CommandExecutionHandler(commandExecutionRepository, new RmmExecutionMetrics(meterRegistry),
-                new ExecutionOutcomeClassifier(true));
+                new ExecutionOutcomeClassifier(true), streamAudit);
     }
 
     @Test
@@ -85,6 +88,27 @@ class CommandExecutionHandlerTest {
         assertThat(saved.getFinishedAt()).isNotNull();
         assertThat(saved.getStatusChangedAt()).isNotNull();
         assertThat(meterRegistry.get(COMPLETED_COUNTER).tags("kind", "command", "status", "SUCCESS", "source", "MANUAL", "manager", "NONE").counter().count()).isEqualTo(1.0);
+        verify(streamAudit).recordRunEnd(saved);
+    }
+
+    @Test
+    @DisplayName("A cancelled command keeps the partial output and records cancellation as a terminal outcome")
+    void handle_cancelledCommand_keepsPartialOutput() {
+        when(commandExecutionRepository.findByMachineIdAndExecutionId(MACHINE_ID, EXECUTION_ID))
+                .thenReturn(Optional.of(runningRow()));
+        DeserializedDebeziumMessage message = messageWith(143, false, null, 42L, "partial output\n", "partial error\n");
+        ((ObjectNode) message.getPayload().getAfter()).put("cancelled", true);
+
+        handler.handle(message, new IntegratedToolEnrichedData());
+
+        ArgumentCaptor<CommandExecution> captor = ArgumentCaptor.forClass(CommandExecution.class);
+        verify(commandExecutionRepository).save(captor.capture());
+        CommandExecution saved = captor.getValue();
+        assertThat(saved.getStatus().name()).isEqualTo("CANCELLED");
+        assertThat(saved.getStatus().isTerminal()).isTrue();
+        assertThat(saved.getFailureReason()).isNull();
+        assertThat(saved.getStdout()).isEqualTo("partial output\n");
+        assertThat(saved.getStderr()).isEqualTo("partial error\n");
     }
 
     @Test
@@ -182,11 +206,12 @@ class CommandExecutionHandlerTest {
 
         verify(commandExecutionRepository, never()).save(any());
         assertThat(meterRegistry.find(COMPLETED_COUNTER).counter()).isNull();
+        verifyNoInteractions(streamAudit);
     }
 
     @Test
-    @DisplayName("handle: row not RUNNING and not terminal (QUEUED) → save NOT called")
-    void handle_queuedRow_doesNotTakeTheResult() {
+    @DisplayName("A result can settle a queued command when it arrives before the acknowledgment")
+    void handle_queuedRow_acceptsResultBeforeAcknowledgment() {
         CommandExecution row = runningRow();
         row.setStatus(ExecutionStatus.QUEUED);
         when(commandExecutionRepository.findByMachineIdAndExecutionId(MACHINE_ID, EXECUTION_ID))
@@ -194,8 +219,9 @@ class CommandExecutionHandlerTest {
 
         handler.handle(messageWith(0, false, null, null, null, null), new IntegratedToolEnrichedData());
 
-        verify(commandExecutionRepository, never()).save(any());
-        assertThat(row.getStatus()).isEqualTo(ExecutionStatus.QUEUED);
+        ArgumentCaptor<CommandExecution> captor = ArgumentCaptor.forClass(CommandExecution.class);
+        verify(commandExecutionRepository).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(ExecutionStatus.SUCCESS);
     }
 
     @Test

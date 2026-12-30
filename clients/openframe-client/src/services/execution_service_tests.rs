@@ -16,6 +16,30 @@ fn req(code: &str) -> ExecutionRequest<'_> {
     }
 }
 
+#[test]
+fn cancellation_is_latched_only_for_a_matching_in_flight_execution() {
+    let service = ExecutionService::default();
+    assert!(!service.cancel("first"));
+
+    let first = service.register_cancellable("first").unwrap();
+    let second = service.register_cancellable("second").unwrap();
+    assert!(service.register_cancellable("first").is_none());
+    assert!(!first.cancellation.is_cancelled());
+
+    assert!(service.cancel("first"));
+    assert!(!service.cancel("first"));
+    assert!(first.cancellation.is_cancelled());
+    assert!(!second.cancellation.is_cancelled());
+
+    drop(first);
+    assert!(!service.cancel("first"));
+    assert!(!service
+        .register_cancellable("first")
+        .unwrap()
+        .cancellation
+        .is_cancelled());
+}
+
 #[tokio::test]
 async fn maps_successful_execution() {
     let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
@@ -74,9 +98,15 @@ async fn a_script_counts_as_running_until_it_finishes() {
     let running = service.running_scripts();
     assert!(!running.any());
 
+    let dir = tempfile::tempdir().unwrap();
+    let go = dir.path().join("go");
+    let code = format!(
+        "#!/bin/sh\nuntil [ -e '{}' ]; do sleep 0.01; done\n",
+        go.display()
+    );
     let script = tokio::spawn({
         let service = service.clone();
-        async move { service.execute(&req("#!/bin/sh\nsleep 1\n"), "m").await }
+        async move { service.execute(&req(&code), "m").await }
     });
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         while !running.any() {
@@ -85,7 +115,10 @@ async fn a_script_counts_as_running_until_it_finishes() {
     })
     .await
     .expect("the script never started");
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert!(!script.is_finished() && running.any());
 
+    std::fs::write(&go, "").unwrap();
     let result = script.await.unwrap();
     assert_eq!(result.exit_code, 0);
     assert!(!running.any());
@@ -100,6 +133,7 @@ fn each_agent_failure_goes_out_as_its_reason() {
         stderr: String::new(),
         retcode: 85,
         timed_out,
+        cancelled: false,
         agent_failure,
     };
     for (timed_out, agent_failure, expected) in [

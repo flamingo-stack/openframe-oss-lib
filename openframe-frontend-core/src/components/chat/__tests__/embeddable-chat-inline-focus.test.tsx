@@ -21,8 +21,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -82,13 +82,7 @@ function renderChat(shell: EmbeddableChatProps['shell']) {
     <QueryClientProvider client={client}>
       <ChatRuntimeContext.Provider value={runtime}>
         <ChatEngineProvider engine={state}>
-          <EmbeddableChat
-            shell={shell}
-            appearance="v2"
-            defaultOpen
-            defaultActiveMode="mingo"
-            showInternalTrigger={false}
-          />
+          <EmbeddableChat shell={shell} defaultOpen showInternalTrigger={false} />
         </ChatEngineProvider>
       </ChatRuntimeContext.Provider>
     </QueryClientProvider>,

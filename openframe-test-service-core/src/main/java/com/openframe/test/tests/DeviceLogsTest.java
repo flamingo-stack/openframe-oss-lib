@@ -175,22 +175,22 @@ public class DeviceLogsTest extends BaseTest {
         DeviceLogFilterInput tooLong = DeviceLogFilterInput.builder()
                 .from(to.minus(MAX_RANGE).minus(Duration.ofHours(1)).toString()).to(to.toString()).build();
         List<GraphqlError> rangeErrors = DeviceLogApi.attemptDeviceLogsErrors(null, tooLong, null, null);
-        assertThat(codes(rangeErrors)).as("A 30-day-and-an-hour range is a VALIDATION_ERROR").containsExactly("VALIDATION_ERROR");
+        assertThat(codes(rangeErrors)).as("A 30-day-and-an-hour range is a BAD_REQUEST").containsExactly("BAD_REQUEST");
         assertThat(rangeErrors).extracting(GraphqlError::getMessage).as("The refusal names the limit").contains("Time range cannot exceed 30 days");
 
         DeviceLogFilterInput inverted = DeviceLogFilterInput.builder().from(to.toString()).to(to.minus(Duration.ofHours(1)).toString()).build();
         assertThat(codes(DeviceLogApi.attemptDeviceLogsErrors(null, inverted, null, null)))
-                .as("from after to is a VALIDATION_ERROR").containsExactly("VALIDATION_ERROR");
+                .as("from after to is a BAD_REQUEST").containsExactly("BAD_REQUEST");
 
         List<GraphqlError> emptyErrors = DeviceLogApi.attemptDeviceLogsErrors(List.of(), null, null, null);
-        assertThat(codes(emptyErrors)).as("An empty machineIds list is a VALIDATION_ERROR, not a tenant-wide read").containsExactly("VALIDATION_ERROR");
+        assertThat(codes(emptyErrors)).as("An empty machineIds list is a BAD_REQUEST, not a tenant-wide read").containsExactly("BAD_REQUEST");
         assertThat(emptyErrors).extracting(GraphqlError::getMessage).as("The refusal says to omit machineIds instead")
                 .contains("machineIds must name at least one device; omit it to query every device");
 
         RunId runId = RunId.next();
         List<String> tooMany = IntStream.rangeClosed(1, 51).mapToObj(i -> "no-such-machine-" + runId + "-" + i).toList();
         List<GraphqlError> tooManyErrors = DeviceLogApi.attemptDeviceLogsErrors(tooMany, null, null, null);
-        assertThat(codes(tooManyErrors)).as("51 machineIds is a VALIDATION_ERROR").containsExactly("VALIDATION_ERROR");
+        assertThat(codes(tooManyErrors)).as("51 machineIds is a BAD_REQUEST").containsExactly("BAD_REQUEST");
         assertThat(tooManyErrors).extracting(GraphqlError::getMessage).as("The refusal names the limit").contains("Cannot query more than 50 devices at once");
     }
 
@@ -212,7 +212,7 @@ public class DeviceLogsTest extends BaseTest {
                 .as("A 257-character excludes term is a VALIDATION_ERROR").containsExactly("VALIDATION_ERROR");
 
         assertThat(codes(DeviceLogApi.attemptDeviceLogsErrors(null, null, PAGE, "not-a-cursor")))
-                .as("A cursor deviceLogs did not issue is a VALIDATION_ERROR, not a silent restart at page one").containsExactly("VALIDATION_ERROR");
+                .as("A cursor deviceLogs did not issue is an INVALID_CURSOR, not a silent restart at page one").containsExactly("INVALID_CURSOR");
     }
 
     @Tag("feature")

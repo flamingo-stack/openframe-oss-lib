@@ -38,4 +38,5 @@ public class AuditEventSummary {
     private String targetTypeLabel;
     private String targetId;
     private String targetName;
+    private String remoteSessionId;
 }

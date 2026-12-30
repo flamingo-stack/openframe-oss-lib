@@ -1,6 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { sentByChip } from '../../chat-protocol/playbook';
+import type { AssistantOpenRequest } from '../../contexts/assistant-runtime-context';
 import { cn } from '../../utils/cn';
 import { AgentMark } from '../agent-mark';
 import { MingoAiButton, openAskAi } from '../navigation/mingo-ai-button';
@@ -10,12 +12,14 @@ import { ASK_PROMPTS_DEFAULT_COUNT } from './hooks/use-ask-prompts';
 import { QuickActionChipButton, type QuickActionIconSpec } from './quick-action-chip';
 import { ASK_AI_TRIGGER_ATTRIBUTE } from './utils/ask-ai-events';
 
-/** One question a page offers: the chip shows `label` as written, the chat is sent `prompt`. */
+/** One question a page offers: the chip shows `label` as written, and the chat is sent what `sentByChip` says. */
 export interface AskPrompt {
   id: string;
   label: string;
-  /** What is sent to the chat. Absent: the label itself. */
+  /** What a plain question sends to the chat. Absent, or with a `playbook`: the label itself. */
   prompt?: string;
+  /** The playbook the question starts (`/name`), sent beside the label. Absent: a plain question. */
+  playbook?: string;
   icon?: ReactNode | QuickActionIconSpec;
 }
 
@@ -43,11 +47,9 @@ export interface AskPromptsProps {
    * event of `source` (`openAskAi`). The launcher beside the questions takes
    * its opener from the assistant runtime, never from here.
    */
-  onOpen?: (request: { prompt?: string }) => void;
+  onOpen?: (request: AssistantOpenRequest) => void;
   /** After the chat was asked (analytics). */
   onAsk?: (prompt: AskPrompt) => void;
-  /** The surface the row sits on, as a CSS colour: what its edge fade dissolves into. Default: the page background. */
-  fadeColor?: string;
   className?: string;
 }
 
@@ -121,7 +123,8 @@ function QuestionChips({
                 labelCh={SKELETON_LABEL_CH[slot % SKELETON_LABEL_CH.length]}
                 onSelect={() => {
                   if (!prompt) return;
-                  const request = { prompt: prompt.prompt ?? prompt.label };
+                  const { text, playbook } = sentByChip(prompt);
+                  const request = { prompt: text, playbook };
                   if (onOpen) onOpen(request);
                   else openAskAi(source, request);
                   onAsk?.(prompt);
@@ -156,7 +159,6 @@ export function AskPrompts({
   icon,
   onOpen,
   onAsk,
-  fadeColor,
   className,
 }: AskPromptsProps) {
   // ONE switch: in a page's loading state (or while the host reads the questions) the slots hold chip skeletons.
@@ -167,7 +169,6 @@ export function AskPrompts({
   return (
     <ScrollShadow
       axis="horizontal"
-      color={fadeColor}
       className="w-full min-w-0 content-md:w-auto"
       scrollClassName={cn(ASK_PROMPTS_ROW_CLASS, end ? 'content-md:items-end' : 'content-md:items-start', className)}
     >

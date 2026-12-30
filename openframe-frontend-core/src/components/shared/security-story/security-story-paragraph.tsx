@@ -1,12 +1,31 @@
 'use client';
 
-import { TextLineSkeleton } from '../../loading/unified-skeleton';
-import { useLoadingScope } from '../../ui/loading-scope';
-import { P } from '../../ui/typography';
+import type { ReactNode } from 'react';
 
-/** A paragraph of read text: its own bars while the story is read. */
-export function StoryParagraph({ text, lines = 3 }: { text: string | null; lines?: number }) {
-  if (useLoadingScope()) return <TextLineSkeleton type="h4" lines={lines} className="w-full" />;
-  if (!text) return null;
-  return <P size="h4">{text}</P>;
+import { useLoadingScope } from '../../ui/loading-scope';
+import { P, type ParagraphProps } from '../../ui/typography';
+
+/**
+ * A run of a story's own words (its title, its lead, its fix, a paragraph): its own bars while the story is read, and
+ * nothing when the story has none.
+ */
+export function StoryParagraph({
+  text,
+  before,
+  size = 'h4',
+  lines = 3,
+  ...rest
+}: {
+  text: string | null;
+  /** Words of ours in front of it ("For you:"). */
+  before?: ReactNode;
+} & Omit<ParagraphProps, 'children' | 'loading'>) {
+  const loading = useLoadingScope();
+  if (!loading && !text) return null;
+  return (
+    <P size={size} loading={loading} lines={lines} {...rest}>
+      {before}
+      {text}
+    </P>
+  );
 }

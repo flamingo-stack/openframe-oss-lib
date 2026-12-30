@@ -19,3 +19,12 @@ async fn before_the_first_connection_the_server_max_payload_is_unknown() {
 
     assert_eq!(NatsMessagePublisher::new(manager).max_payload().await, None);
 }
+
+#[tokio::test]
+async fn acked_publishes_keep_the_jetstream_default_ack_timeout() {
+    let dir = TempDir::new().unwrap();
+    let dm = directories(&dir);
+    let config = registered_agent(&dm).await;
+    let manager = connection_manager("nats://127.0.0.1:9".into(), &dm, &config);
+    assert_eq!(NatsMessagePublisher::new(manager).ack_timeout, None);
+}

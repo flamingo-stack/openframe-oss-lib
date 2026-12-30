@@ -1,6 +1,7 @@
 package com.openframe.client.service.rmm;
 
 import java.util.List;
+import com.openframe.client.service.auth.AgentAudit;
 import com.openframe.data.document.rmm.script.ScriptEnvVar;
 import com.openframe.core.crypto.service.EncryptionContext;
 import com.openframe.core.crypto.service.EncryptionService;
@@ -44,6 +45,7 @@ public class PackageManagerBootstrapService {
     private final ScriptBootstrapNatsPublisher scriptBootstrapNatsPublisher;
     private final EncryptionService encryptionService;
     private final TenantIdProvider tenantIdProvider;
+    private final AgentAudit agentAudit;
 
     @Value("${openframe.rmm.package-manager-bootstrap.cooldown-seconds}")
     private long cooldownSeconds;
@@ -95,7 +97,8 @@ public class PackageManagerBootstrapService {
             }
         }
 
-        String executionId = dispatch(tenantId, machineId, packageManager, script);
+        String executionId = agentAudit.installPackageManager(machine, packageManager, script.getId(),
+                () -> dispatch(machine, packageManager, script));
         return BootstrapDispatch.running(executionId);
     }
 
@@ -110,7 +113,9 @@ public class PackageManagerBootstrapService {
         return dispatchedAt != null && dispatchedAt.isAfter(cooldownStart);
     }
 
-    private String dispatch(String tenantId, String machineId, PackageManagerType packageManager, Script script) {
+    private String dispatch(Machine machine, PackageManagerType packageManager, Script script) {
+        String tenantId = machine.getTenantId();
+        String machineId = machine.getMachineId();
         String executionId = UUID.randomUUID().toString();
         Instant now = Instant.now();
 
@@ -119,6 +124,7 @@ public class PackageManagerBootstrapService {
                 .executionId(executionId)
                 .scriptId(script.getId())
                 .machineId(machineId)
+                .organizationId(machine.getOrganizationId())
                 .privilegeLevel(script.getPrivilegeLevel())
                 .timeoutSeconds(script.getDefaultTimeoutSeconds())
                 .source(ExecutionSource.SYSTEM_BOOTSTRAP)
@@ -126,6 +132,8 @@ public class PackageManagerBootstrapService {
                 .status(ExecutionStatus.RUNNING)
                 .dispatchedAt(now)
                 .statusChangedAt(now)
+                .parentEventId(agentAudit.parentEventId())
+                .rootEventId(agentAudit.rootEventId())
                 .build());
 
         // the agent gets a stored secret in the clear

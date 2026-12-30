@@ -48,6 +48,7 @@ import { SECTION_HEADING_CLASS } from '../layout/page-heading';
 import { ListEmptyState } from '../list-empty-state';
 import { LoadingRegion } from '../loading/loading-region';
 import { InteractiveSkeleton, TextLineSkeleton, TextSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
+import { ListToolbar } from '../shared/list-search/list-toolbar';
 import { Button } from '../ui/button/button';
 import { COMPLIANCE_LOGO_SIZE_CLASS, ComplianceLogo } from '../ui/compliance-badge';
 import { EntityImage } from '../ui/entity-image';
@@ -252,9 +253,6 @@ const CONTROLS_LIST_HEIGHT = 'h-[calc(var(--controls-rows)*(var(--control-row-h)
 const CONTROLS_SECTION_CLASS =
   'flex flex-col gap-[var(--spacing-system-m)] [--control-row-h:3.5rem] content-md:[--control-row-h:5rem]';
 /** The controls toolbar (summary line + search), loaded and loading. */
-const CONTROLS_TOOLBAR_CLASS =
-  'flex flex-col gap-[var(--spacing-system-s)] content-md:flex-row content-md:items-center content-md:justify-between';
-const CONTROLS_SEARCH_CLASS = 'w-full content-md:w-80';
 const CONTROLS_SEARCH_PLACEHOLDER = 'Search controls';
 /** Category tabs the Controls skeleton draws (the categories are read). */
 const CONTROLS_SKELETON_TABS = 4;
@@ -378,20 +376,21 @@ function ControlsSectionLoaded({ endpoint, seed }: { endpoint: string; seed: Tru
           setDomain(categories.find(category => controlsTabId(category.domain) === tabId)?.domain ?? null)
         }
       />
-      <div className={CONTROLS_TOOLBAR_CLASS}>
-        <p className={BODY_TEXT} aria-live="polite">
-          {summary}
-        </p>
-        <div className={CONTROLS_SEARCH_CLASS}>
-          <SearchInput
-            placeholder={CONTROLS_SEARCH_PLACEHOLDER}
-            value={typed}
-            onChange={setTyped}
-            debounceMs={0}
-            showDropdown={false}
-          />
-        </div>
-      </div>
+      <ListToolbar
+        summary={
+          <p className={BODY_TEXT} aria-live="polite">
+            {summary}
+          </p>
+        }
+      >
+        <SearchInput
+          placeholder={CONTROLS_SEARCH_PLACEHOLDER}
+          value={typed}
+          onChange={setTyped}
+          debounceMs={0}
+          showDropdown={false}
+        />
+      </ListToolbar>
       <ScrollShadow className={CONTROLS_LIST_HEIGHT} scrollClassName="h-full" data-testid="controls-list">
         {body}
       </ScrollShadow>
@@ -495,14 +494,13 @@ export function DocumentRequestModal({
             <ContactForm
               rescue={RESCUE_FORMS.trustCenterRequest}
               title=""
+              footerText=""
               noBorder
               noPadding
               hideFields={['companySize', 'referralSource', 'helpCategory']}
               defaultValues={{ helpCategory: category, message }}
               submitLabel="Request access"
-              successRedirectUrl=""
-              successToastMessage="Thanks — our security team will follow up by email."
-              onSubmitSuccess={onClose}
+              successText="Our security team will follow up by email."
             />
           </div>
         ) : null}
@@ -687,7 +685,8 @@ function TrustPanelSkeleton({
             }
           />
         ),
-        value: <TextLineSkeleton type="inherit" as="span" className="w-1/3" />,
+        // A width of its own: the value's box is as wide as its text, so a share of it would be nothing.
+        value: <TextLineSkeleton type="inherit" as="span" className="w-40" />,
         label: (
           <>
             <TextLineSkeleton type="inherit" as="span" lines={shape.lines.phone} className="w-full content-md:hidden" />
@@ -732,20 +731,21 @@ function ControlsSectionSkeleton() {
   return (
     <div className={CONTROLS_SECTION_CLASS} style={controlsSectionStyle}>
       <TabNavigation loading tabs={[]} skeletonCount={CONTROLS_SKELETON_TABS} />
-      <div className={CONTROLS_TOOLBAR_CLASS}>
-        <p className={BODY_TEXT}>
-          <ControlsSummarySkeleton />
-        </p>
-        <div className={CONTROLS_SEARCH_CLASS}>
-          <SearchInput
-            placeholder={CONTROLS_SEARCH_PLACEHOLDER}
-            value=""
-            onChange={() => undefined}
-            debounceMs={0}
-            showDropdown={false}
-          />
-        </div>
-      </div>
+      <ListToolbar
+        summary={
+          <p className={BODY_TEXT}>
+            <ControlsSummarySkeleton />
+          </p>
+        }
+      >
+        <SearchInput
+          placeholder={CONTROLS_SEARCH_PLACEHOLDER}
+          value=""
+          onChange={() => undefined}
+          debounceMs={0}
+          showDropdown={false}
+        />
+      </ListToolbar>
       <div className={CONTROLS_LIST_HEIGHT}>
         <ControlsListSkeleton region={false} />
       </div>

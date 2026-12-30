@@ -77,8 +77,15 @@ export interface MingoGraphqlHistoryOptions {
    * backend with Mingo Memory: any other refuses the whole history. A function is asked on every page.
    */
   appliedRules?: boolean | (() => boolean);
+  /** The session notes each answer used. Only for compatible Mingo Memory backends. */
+  appliedSessionNotes?: boolean | (() => boolean);
   /** Pending approval capabilities for compatible backends. */
   approvalRuleScopes?: boolean | (() => boolean);
+  /**
+   * The playbook a message started is read with it (`TextData.playbookCommand`), drawn beside the
+   * message's time. Only for an operator's chat on a backend with playbooks. A function is asked on every page.
+   */
+  playbookCommand?: boolean | (() => boolean);
 }
 
 const asked = (option: boolean | (() => boolean)): boolean => (typeof option === 'function' ? option() : option);
@@ -90,7 +97,9 @@ export function createMingoGraphqlHistory(
     email = false,
     attachments = false,
     appliedRules = false,
+    appliedSessionNotes = false,
     approvalRuleScopes = false,
+    playbookCommand = false,
   }: MingoGraphqlHistoryOptions = {},
 ): (params: FetchDialogMessagesParams) => Promise<FetchDialogMessagesResult> {
   return async ({ dialogId, cursor, limit = 50 }) => {
@@ -99,7 +108,9 @@ export function createMingoGraphqlHistory(
         email: asked(email),
         attachments: asked(attachments),
         appliedRules: asked(appliedRules),
+        appliedSessionNotes: asked(appliedSessionNotes),
         approvalRuleScopes: asked(approvalRuleScopes),
+        playbookCommand: asked(playbookCommand),
       }),
       mingoMessagesVariables({ dialogId, chatType, cursor, limit }),
     );

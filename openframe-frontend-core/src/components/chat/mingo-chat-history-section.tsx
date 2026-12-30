@@ -4,6 +4,7 @@ import { useControllableState } from '@radix-ui/react-use-controllable-state';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDebounce } from '../../hooks/ui/use-debounce';
+import { useMenuTriggerTooltip } from '../../hooks/ui/use-menu-trigger-tooltip';
 import { useVisitorOs } from '../../hooks/ui/use-visitor-os';
 import { cn } from '../../utils/cn';
 import { shortcutLabel, usesCommandKey } from '../../utils/visitor-os';
@@ -243,8 +244,7 @@ export function MingoChatHistorySection({
   onSelectDialog,
   draftTitle,
   onOpenArchive,
-  onWhatToAsk,
-  whatToAskLabel,
+  pinned,
   moreMenuItems = [],
   statusOf,
   onRequestRename,
@@ -279,6 +279,8 @@ export function MingoChatHistorySection({
   const hasSearch = !!searchQuery?.trim();
   const showSearch = searchOpen && !!onSearchChange;
   const shortcut = visitor.known ? shortcutLabel(visitor.os, 'K') : null;
+  // A dialog opened from the ⋯ gives the focus back to its button: after a click, that must not show the tooltip.
+  const more = useMenuTriggerTooltip();
 
   const listProps = {
     dialogs,
@@ -305,16 +307,12 @@ export function MingoChatHistorySection({
           },
         ]
       : []),
-    ...(onWhatToAsk && whatToAskLabel
-      ? [
-          {
-            id: 'what-to-ask',
-            label: whatToAskLabel,
-            icon: <QuestionCircleIcon className={chatMenuIconClassName} />,
-            onClick: onWhatToAsk,
-          },
-        ]
-      : []),
+    ...(pinned?.commands ?? []).map(command => ({
+      id: command.id,
+      label: command.label,
+      icon: <QuestionCircleIcon className={chatMenuIconClassName} />,
+      onClick: () => pinned?.onStart(command),
+    })),
     ...moreMenuItems,
   ];
 
@@ -423,13 +421,15 @@ export function MingoChatHistorySection({
             </Tooltip>
           )}
           {moreGroups.length > 0 && (
-            <Tooltip>
+            <Tooltip open={more.tooltipOpen} onOpenChange={more.onTooltipOpenChange}>
               <ActionsMenuDropdown
                 triggerAriaLabel="More"
                 groups={moreGroups}
+                open={more.menuOpen}
+                onOpenChange={more.onMenuOpenChange}
                 onCloseAutoFocus={e => e.preventDefault()}
                 customTrigger={
-                  <TooltipTrigger asChild>
+                  <TooltipTrigger asChild {...more.triggerProps}>
                     <Button variant="transparent" size="icon" aria-label="More" className={iconButtonClass}>
                       <Ellipsis01Icon size={iconSize} />
                     </Button>

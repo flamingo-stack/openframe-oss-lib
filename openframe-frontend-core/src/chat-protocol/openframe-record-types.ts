@@ -50,6 +50,23 @@ export const OPENFRAME_RECORD_TYPE: Record<OpenFrameRecordKind, string> = {
   VULNERABILITY: 'vulnerability',
 };
 
+/** What OpenFrame calls one of each kind, for a sentence ("Which customer is this for?"). */
+export const OPENFRAME_RECORD_NOUN: Record<OpenFrameRecordKind, string> = {
+  DEVICE: 'device',
+  SCRIPT: 'script',
+  TICKET: 'ticket',
+  ORGANIZATION: 'customer',
+  USER: 'user',
+  KB_ARTICLE: 'knowledge base article',
+  KB_FOLDER: 'knowledge base folder',
+  POLICY: 'policy',
+  QUERY: 'query',
+  SCHEDULED_SCRIPT: 'scheduled script',
+  INSIGHT: 'incident',
+  SOFTWARE: 'software title',
+  VULNERABILITY: 'vulnerability',
+};
+
 /** An earlier conversation the agent recalls from chat memory (`record://chat/<id>`): not an entity, it opens a chat. */
 export const OPENFRAME_CHAT_RECORD_TYPE = 'chat';
 

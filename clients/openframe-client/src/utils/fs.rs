@@ -7,7 +7,7 @@ use tempfile::NamedTempFile;
 use tracing::warn;
 
 /// Write `contents` to `path` atomically via a same-dir temp file + rename, so a concurrent
-/// writer or reader never observes a torn file.
+/// writer or reader never observes a torn file. On Unix the file is owner-only (0600).
 pub fn atomic_write(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     let parent = path.parent().context("path has no parent directory")?;
     std::fs::create_dir_all(parent)?;
@@ -15,13 +15,6 @@ pub fn atomic_write(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     let mut tmp = NamedTempFile::new_in(parent)
         .with_context(|| format!("failed to create temp file in {}", parent.display()))?;
     tmp.write_all(contents.as_ref())?;
-    // NamedTempFile defaults to 0o600; restore fs::write's 0o644 so user processes can read.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        tmp.as_file()
-            .set_permissions(std::fs::Permissions::from_mode(0o644))?;
-    }
     // Without the flush a power loss can keep the rename but drop the data, leaving a NUL-filled file.
     tmp.as_file()
         .sync_all()

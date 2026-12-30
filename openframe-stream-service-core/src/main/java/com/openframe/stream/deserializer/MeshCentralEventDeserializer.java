@@ -25,6 +25,7 @@ public class MeshCentralEventDeserializer extends IntegratedToolEventDeserialize
     private static final String FIELD_OID = "$oid";
     private static final String FIELD_MSG = "msg";
     private static final String FIELD_DOMAIN = "domain";
+    private static final List<String> FIELDS_WITH_DOMAIN = List.of("ugrpid", "userid");
     private static final String FIELD_TIME = "time";
     private static final String FIELD_DATE = "$date";
     private static final String FIELD_MSG_ID = "msgid";
@@ -85,7 +86,18 @@ public class MeshCentralEventDeserializer extends IntegratedToolEventDeserialize
         if (after == null) {
             return Optional.empty();
         }
-        return parseAndExtractField(after, FIELD_DOMAIN);
+        return parseAndExtractField(after, FIELD_DOMAIN)
+                .or(() -> domainInsideId(after));
+    }
+
+    private Optional<String> domainInsideId(JsonNode after) {
+        return FIELDS_WITH_DOMAIN.stream()
+                .flatMap(field -> parseAndExtractField(after, field).stream())
+                .map(id -> id.split("/"))
+                .filter(parts -> parts.length == 3)
+                .map(parts -> parts[1])
+                .filter(StringUtils::isNotBlank)
+                .findFirst();
     }
 
     private Optional<JsonNode> parseJson(JsonNode rawNode) {

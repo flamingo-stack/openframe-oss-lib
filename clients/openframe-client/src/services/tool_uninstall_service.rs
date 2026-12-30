@@ -17,7 +17,7 @@ use anyhow::{Context, Result};
 use std::process::Stdio;
 use std::time::Instant;
 use tokio::io::AsyncReadExt;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 
 const UNINSTALL_COMMAND_TIMEOUT_SECS: u64 = 90;
 const OUTPUT_DRAIN_TIMEOUT_SECS: u64 = 5;
@@ -179,6 +179,14 @@ impl ToolUninstallService {
             .await
             .with_context(|| format!("Failed to remove {}", tool_folder.display()))?;
         remove_fleet_orbit_state(&self.tool_kill_service, tool_agent_id).await;
+        let enroll_secret = self
+            .command_params_resolver
+            .enroll_secret_path(tool_agent_id);
+        if let Err(e) = std::fs::remove_file(&enroll_secret) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                warn!("Failed to remove {}: {}", enroll_secret.display(), e);
+            }
+        }
 
         if let Err(e) = self
             .tool_connection_service
@@ -307,11 +315,6 @@ impl ToolUninstallService {
             .process(tool_agent_id, uninstall_args.clone())
             .context("Failed to process uninstallation command parameters")?;
 
-        debug!(
-            "Processed uninstallation args for {}: {:?}",
-            tool_agent_id, processed_args
-        );
-
         let agent_path = self
             .directory_manager
             .get_tool_executable_path(tool_agent_id, tool.installation.executable_path());
@@ -327,10 +330,9 @@ impl ToolUninstallService {
         }
 
         info!(
-            "Running uninstallation command for tool: {}: {} {:?}",
+            "Running uninstallation command for tool: {}: {}",
             tool_agent_id,
-            agent_path.display(),
-            processed_args
+            agent_path.display()
         );
 
         // Execute uninstallation command

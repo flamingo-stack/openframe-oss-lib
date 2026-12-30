@@ -7,6 +7,9 @@ import com.openframe.client.publisher.EventLogsPublisher;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.osupdate.DeviceOsUpdateHistoryEntry;
+import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
+import com.openframe.data.nats.delivery.OsUpdatePolicyStateDeliverySeed;
+import com.openframe.data.nats.delivery.route.DeliveryRouter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.kafka.model.debezium.CommonDebeziumMessage;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -45,6 +48,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +72,20 @@ import static org.mockito.Mockito.verify;
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {
                 "openframe.rmm.os-update.enabled=true",
-                "openframe.rmm.package-manager-bootstrap.enabled=true"
+                "openframe.rmm.package-manager-bootstrap.enabled=true",
+                "openframe.delivery.sweep.interval=30000",
+                "openframe.delivery.sweep.batch-size=500",
+                "openframe.delivery.defaults.ack-threshold-seconds=30",
+                "openframe.delivery.defaults.max-attempts=3",
+                "openframe.delivery.defaults.backoff.multiplier=2",
+                "openframe.delivery.defaults.backoff.max-interval-seconds=300",
+                "openframe.delivery.defaults.backoff.jitter=0.2",
+                "openframe.delivery.defaults.offline-behavior=RETRY_ON_RECONNECT",
+                "openframe.delivery.defaults.reconnect-window-seconds=2592000",
+                "openframe.delivery.defaults.result-timeout-seconds=600",
+                "openframe.delivery.defaults.ttl-seconds=2592000",
+                "openframe.delivery.defaults.max-runs=1",
+                "openframe.delivery.defaults.rerun-after-seconds=10800"
         })
 @Tag("integration")
 @EnabledIfSystemProperty(named = "integration.tests", matches = "true")
@@ -125,11 +142,17 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     private EventLogsPublisher eventLogsPublisher;
 
     @Autowired
+    private DeliveryRouter deliveryRouter;
+
+    @Autowired
     private MeterRegistry meterRegistry;
 
     private final ArgumentCaptor<CommonDebeziumMessage> logEventCaptor = ArgumentCaptor.captor();
 
     private final ArgumentCaptor<Map<String, Object>> logHeadersCaptor = ArgumentCaptor.captor();
+
+    private final ArgumentCaptor<Collection<OsUpdatePolicyStateDeliverySeed>> policyStateCaptor =
+            ArgumentCaptor.captor();
 
     private long lastStored;
 
@@ -308,7 +331,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
-    void windowsReport_pendingUpdateThatNeedsARestart_listedAsRestartPendingUntilTheDeviceStopsSayingSo() {
+    void windowsReport_pendingUpdateThatNeedsARestart_listedAsRestartPending_failedAsRolledBackWhenTheDeviceStopsSayingSo() {
         // setup
         String machineId = newMachine();
         ObjectNode waitingForRestart = windowsReport();
@@ -328,7 +351,9 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
 
         // verifications
         assertThat(afterTheFirstReport).containsEntry("status", "RESTART_PENDING");
-        assertThat(afterTheLaterReport).containsEntry("status", "NOT_INSTALLED");
+        assertThat(afterTheLaterReport)
+                .containsEntry("status", "FAILED")
+                .containsEntry("lastInstallErrorCode", "ROLLED_BACK");
     }
 
     @Test
@@ -543,7 +568,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                 .containsEntry("osBuild", "26100.4061")
                 .containsEntry("osProductName", "Windows 11 Pro")
                 .containsEntry("osUpdateAuthorization", "NOT_REQUIRED")
-                .doesNotContainKeys("pendingUpdatesConfidence", "patchState", "scanState", "lastScanAt",
+                .doesNotContainKeys("pendingUpdatesConfidence", "patchState", "scanState",
                         "rebootPending", "lastOsInstall");
         assertThat(osState.get("manageability", Document.class))
                 .containsEntry("state", "NOT_MANAGEABLE")
@@ -915,14 +940,13 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
     }
 
     @Test
-    void installStoredForTheFirstTime_publishedToTheLogsOnceUnderTheMachineId_laterReportsPublishNothingMore() {
+    void recentInstallStoredForTheFirstTime_publishedToTheLogsOnce_anOldOneOnlyStored_laterReportsPublishNothingMore() {
         // setup
         String machineId = newMachine();
         ObjectNode report = windowsReport();
         history(report).add(historyEntry("eeee0000-0000-0000-0000-000000000001", 7, TWO_STEPS_AGO.toString(),
                 "UNINSTALL", "FAILED", 2149842967L));
-        String firstEntryKey = WINDOWS_INSTALLED + "|" + WINDOWS_INSTALLED_AT.toEpochMilli() + "|INSTALL";
-        String secondEntryKey = "eeee0000-0000-0000-0000-000000000001:7|" + TWO_STEPS_AGO.toEpochMilli() + "|UNINSTALL";
+        String recentEntryKey = "eeee0000-0000-0000-0000-000000000001:7|" + TWO_STEPS_AGO.toEpochMilli() + "|UNINSTALL";
 
         // execution
         long sequence = store(machineId, report.toString());
@@ -932,7 +956,7 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         awaitProcessed();
 
         // verifications
-        verify(eventLogsPublisher, times(2))
+        verify(eventLogsPublisher)
                 .publish(eq(machineId), logEventCaptor.capture(), logHeadersCaptor.capture());
         assertThat(logHeadersCaptor.getAllValues())
                 .containsOnly(Map.of("message-type", "OS_UPDATE_HISTORY_EVENT"));
@@ -941,10 +965,8 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
                         logEvent -> logField(logEvent, "entryKey"), logEvent -> logField(logEvent, "operation"),
                         logEvent -> logField(logEvent, "result"), logEvent -> logField(logEvent, "errorCode"),
                         logEvent -> logField(logEvent, "installedAt"))
-                .containsExactlyInAnyOrder(
-                        tuple(TENANT_ID, machineId, firstEntryKey, "INSTALL", "SUCCEEDED", null,
-                                String.valueOf(WINDOWS_INSTALLED_AT.toEpochMilli())),
-                        tuple(TENANT_ID, machineId, secondEntryKey, "UNINSTALL", "FAILED", "0x80240017",
+                .containsExactly(
+                        tuple(TENANT_ID, machineId, recentEntryKey, "UNINSTALL", "FAILED", "0x80240017",
                                 String.valueOf(TWO_STEPS_AGO.toEpochMilli())));
         assertThat(historyRows(machineId)).hasSize(2);
     }
@@ -1140,6 +1162,34 @@ class MachineOsUpdatesIngestIT extends BaseOsReportIngestIT {
         // verifications
         assertThat(osState(machineId)).containsEntry("osVersion", "11 24H2");
         assertThat(machine(machineId)).isEqualTo(machineBefore);
+    }
+
+    @Test
+    void deviceOfAnEnabledPolicy_agentReportsItHoldsNoPolicy_theStateSentOnce_notAfterTheAgentReportsItApplied() {
+        // setup
+        String machineId = newMachine();
+        OsUpdatePolicy osUpdatePolicy = mongoTemplate.save(
+                OsUpdatePolicy.builder().tenantId(TENANT_ID).name("Laptops").enabled(true).build());
+        stateCollection().insertOne(new Document("tenantId", TENANT_ID).append("machineId", machineId)
+                .append("version", 0L)
+                .append("platform", "WINDOWS")
+                .append("osUpdatePolicyId", osUpdatePolicy.getId())
+                .append("receivedAt", Date.from(TWO_STEPS_AGO)));
+
+        // execution
+        publish(machineId, windowsReport().put("autoUpdateByPolicy", false).toString());
+        publish(machineId, windowsReport().put("autoUpdateByPolicy", true).toString());
+        awaitProcessed();
+        mongoTemplate.remove(osUpdatePolicy);
+
+        // verifications
+        verify(deliveryRouter).dispatchAll(policyStateCaptor.capture());
+        assertThat(policyStateCaptor.getValue())
+                .extracting(OsUpdatePolicyStateDeliverySeed::getMachineId,
+                        OsUpdatePolicyStateDeliverySeed::isAutoUpdateByPolicy)
+                .containsExactly(tuple(machineId, true));
+        assertThat(osState(machineId)).containsEntry("autoUpdateByPolicy", true);
+        assertNothingLeftForRedelivery();
     }
 
     @Test

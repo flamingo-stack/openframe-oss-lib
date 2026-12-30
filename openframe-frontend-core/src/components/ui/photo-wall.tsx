@@ -171,8 +171,6 @@ export interface PhotoWallProps {
   columns?: number;
   /** Drift speed in px/s (the marquee unit). Default 24. */
   speed?: number;
-  /** The surface the top and bottom fades blend into. Default the page background. */
-  fadeColor?: string;
   /** Sizing lives here: the wall needs a height (e.g. `h-[420px] md:h-[560px]`). */
   className?: string;
   /** The pictures are still being fetched: show the wall's own placeholder frames. */
@@ -191,7 +189,6 @@ export function PhotoWall({
   images,
   columns = 2,
   speed = 24,
-  fadeColor,
   className,
   loading: loadingProp = false,
   sizes,
@@ -303,7 +300,6 @@ export function PhotoWall({
               speed={speed * (1 + (index % 2) * 0.15)}
               pauseOnHover={false}
               fade={['top', 'bottom']}
-              fadeColor={fadeColor}
               copyGap={COLUMN_GAP_PX}
               className="h-full"
               contentClassName="flex flex-col"

@@ -16,8 +16,6 @@ export interface SecurityStoryCardListProps {
   loading?: boolean;
   /** The cards the list draws while loading: the list's page size or limit. */
   skeletonRows: number;
-  /** Fallback detail-href prefix when the host wires no `composeContentUrl`. Default `/stories`. */
-  basePath?: string;
   /** The cards' size: `digest` for an email's list of stories (the recap). Default `default`. */
   size?: SecurityStoryCardSize;
   className?: string;
@@ -28,7 +26,6 @@ export function SecurityStoryCardList({
   stories = [],
   loading: loadingProp,
   skeletonRows,
-  basePath,
   size = 'default',
   className,
 }: SecurityStoryCardListProps) {
@@ -46,7 +43,7 @@ export function SecurityStoryCardList({
     >
       {rows.map((story, i) => (
         <li key={story?.slug ?? i} data-loading-item>
-          <SecurityStoryCard story={story} loading={loading} basePath={basePath} size={size} />
+          <SecurityStoryCard story={story} loading={loading} size={size} />
         </li>
       ))}
     </ul>

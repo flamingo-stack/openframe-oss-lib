@@ -5,6 +5,7 @@ import com.openframe.authz.security.AuthAudit.SignIn;
 import com.openframe.authz.service.auth.AuthErrorDetailStore;
 import com.openframe.core.exception.AuthErrorCode;
 import com.openframe.core.exception.AuthFlowException;
+import com.openframe.core.exception.BaseException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -101,13 +102,17 @@ public class AuthErrorResponder {
     }
 
     private String classify(Exception e) {
-        if (e instanceof IllegalArgumentException || e instanceof IllegalStateException) {
+        if (isUserInputError(e)) {
             return "USER_INPUT";
         }
         if (e instanceof OAuth2AuthenticationException oauthException) {
             return classifyProvider(oauthException);
         }
         return "UNEXPECTED";
+    }
+
+    private static boolean isUserInputError(Exception e) {
+        return e instanceof BaseException b && b.getHttpStatus().is4xxClientError();
     }
 
     private String classifyProvider(OAuth2AuthenticationException e) {

@@ -4,11 +4,10 @@ import com.openframe.api.dto.command.BatchRunCommandInput;
 import com.openframe.api.dto.command.CancelExecutionInput;
 import com.openframe.api.dto.command.RunCommandInput;
 import com.openframe.api.dto.rmm.DispatchResponse;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.device.DeviceService;
-import com.openframe.api.service.rmm.TestRunPolicy;
-import com.openframe.audit.AuditCall;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
-import com.openframe.audit.AuditedMethodRunner;
 import com.openframe.data.document.rmm.command.CommandExecution;
 import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.nats.rmm.model.CancelMessage;
@@ -22,12 +21,19 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static com.openframe.data.document.audit.AuditAction.COMMAND_RUN;
-import static com.openframe.data.document.audit.AuditAction.EXECUTION_CANCEL;
+import static com.openframe.data.document.audit.AuditDetailKey.COMMAND;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.PRIVILEGE_LEVEL;
+import static com.openframe.data.document.audit.AuditDetailKey.SHELL;
 
+/**
+ * Dispatches ad-hoc commands to eligible devices and sends cancellation requests
+ * for devices visible to the caller.
+ */
 @Slf4j
 @Service
 @ConditionalOnProperty("spring.cloud.stream.enabled")
@@ -37,23 +43,24 @@ public class CommandDispatchService {
     private final CommandNatsPublisher commandNatsPublisher;
     private final DeviceService deviceService;
     private final CommandExecutionService commandExecutionService;
-    private final TestRunPolicy testRunPolicy;
     private final ScriptExecutionRepository scriptExecutionRepository;
     private final CommandExecutionRepository commandExecutionRepository;
-    private final AuditedMethodRunner auditedMethodRunner;
+    private final ApiAudit apiAudit;
 
     @Audited(action = COMMAND_RUN, targetId = "#input.machineId", compare = false,
-            details = {"machineIds={#input.machineId}", "command=#input.command", "shell=#input.shell",
-                    "privilegeLevel=#input.privilegeLevel", "executionIds={#result.executionId}"})
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "{#input.machineId}"),
+                    @AuditDetail(key = COMMAND, value = "#input.command"),
+                    @AuditDetail(key = SHELL, value = "#input.shell"),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.executionId}")})
     public DispatchResponse runCommand(RunCommandInput input, String initiatedBy) {
         deviceService.verifyDispatchable(input.getMachineId());
 
         String executionId = UUID.randomUUID().toString();
 
-        if (testRunPolicy.isTestRun()) {
-            commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
-                    List.of(input.getMachineId()), input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
-        }
+        commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
+                List.of(input.getMachineId()), input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
 
         CommandMessage message = CommandMessage.builder()
                 .executionId(executionId)
@@ -74,13 +81,17 @@ public class CommandDispatchService {
 
     /**
      * Dispatch one ad-hoc command to several machines under a single shared
-     * {@code executionId}, persisting one RUNNING {@code CommandExecution} row per
+     * {@code executionId}, persisting one QUEUED {@code CommandExecution} row per
      * machine first ({@code initiatedBy} attributes the dispatch).
      */
     @Audited(action = COMMAND_RUN, compare = false,
             targetId = "#input.machineIds.size() == 1 ? #input.machineIds[0] : null",
-            details = {"machineIds=#input.machineIds", "command=#input.command", "shell=#input.shell",
-                    "privilegeLevel=#input.privilegeLevel", "executionIds={#result.executionId}"})
+            details = {
+                    @AuditDetail(key = MACHINE_IDS, value = "#input.machineIds"),
+                    @AuditDetail(key = COMMAND, value = "#input.command"),
+                    @AuditDetail(key = SHELL, value = "#input.shell"),
+                    @AuditDetail(key = PRIVILEGE_LEVEL, value = "#input.privilegeLevel"),
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#result.executionId}")})
     public DispatchResponse batchRunCommand(BatchRunCommandInput input, String initiatedBy) {
         List<String> machineIds = input.getMachineIds().stream().distinct().toList();
 
@@ -90,8 +101,6 @@ public class CommandDispatchService {
 
         String executionId = UUID.randomUUID().toString();
 
-        // Persist one RUNNING row per machine (tenant-scoped, via the service) before
-        // anything hits the wire — the agent's result transitions each row later.
         commandExecutionService.createBatch(executionId, input.getCommand(), input.getShell(),
                 machineIds, input.getPrivilegeLevel(), input.getTimeoutSeconds(), initiatedBy);
 
@@ -118,13 +127,11 @@ public class CommandDispatchService {
     public DispatchResponse cancelExecution(CancelExecutionInput input) {
         String machineId = input.getMachineId();
         String executionId = input.getExecutionId();
-        AuditCall auditCall = AuditCall.of(EXECUTION_CANCEL, null,
-                        Map.of("executionIds", List.of(executionId), "machineIds", List.of(machineId)))
-                .withTargetIdBeforeCall(() -> executionRowId(machineId, executionId))
-                .withCompare(false)
-                .withTargetNameOf(_ -> executionId)
-                .withDeviceIdOf(_ -> machineId);
-        return auditedMethodRunner.run(auditCall, () -> publishCancel(input));
+        return apiAudit.cancelExecution(machineId, executionId, () -> executionRowId(machineId, executionId),
+                () -> {
+                    deviceService.verifyExists(machineId);
+                    return publishCancel(input);
+                });
     }
 
     private String executionRowId(String machineId, String executionId) {

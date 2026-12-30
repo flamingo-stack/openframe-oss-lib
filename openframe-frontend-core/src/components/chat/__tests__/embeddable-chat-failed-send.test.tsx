@@ -24,8 +24,8 @@ import type { UnifiedChatState, UnifiedSendMessageOptions } from '../types/unifi
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -102,14 +102,7 @@ function renderPanel(sendMessage: Send, extra: { composerMaxLength?: number } = 
       <ChatRuntimeContext.Provider value={runtime}>
         <DialogPrimitive.Root open>
           <ChatEngineProvider engine={createState(sendMessage)}>
-            <EmbeddableChat
-              shell="none"
-              defaultOpen
-              defaultActiveMode="mingo"
-              showInternalTrigger={false}
-              contextPicker={PICKER}
-              {...extra}
-            />
+            <EmbeddableChat shell="none" defaultOpen showInternalTrigger={false} contextPicker={PICKER} {...extra} />
           </ChatEngineProvider>
         </DialogPrimitive.Root>
       </ChatRuntimeContext.Provider>
@@ -117,7 +110,7 @@ function renderPanel(sendMessage: Send, extra: { composerMaxLength?: number } = 
   );
 }
 
-const editor = () => screen.getByRole('textbox', { name: 'Ask a question...' });
+const editor = () => screen.getByRole('textbox', { name: 'Enter your Request...' });
 
 /** Type the way the browser does: mutate the DOM, then fire `input` so the editor reads it back. */
 function type(text: string) {

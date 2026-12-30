@@ -18,6 +18,7 @@ import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.SortInput;
 import com.openframe.api.dto.user.UserResponse;
 import com.openframe.api.mapper.GraphQLScriptExecutionMapper;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -27,6 +28,8 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.filter.ExecutionOwnerScope;
 import com.openframe.data.document.rmm.software.SoftwareAction;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +40,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static com.openframe.data.document.audit.AuditAction.SCRIPT_OUTPUT_VIEW;
+import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.MACHINE_IDS;
 import static com.openframe.data.document.audit.AuditTargetType.EXECUTION;
 import static com.openframe.graphql.relay.NodeType.SCRIPT;
 import static com.openframe.graphql.relay.NodeType.SCRIPT_EXECUTION;
@@ -69,12 +74,14 @@ public class ScriptExecutionDataFetcher {
     private final RelayIdCodec relayIdCodec;
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptExecutionResponse scriptExecution(@InputArgument @NotBlank String id) {
         String executionId = relayIdCodec.decode(id, SCRIPT_EXECUTION);
         return scriptExecutionService.get(executionId);
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptExecutionResponse>> scriptExecutions(
             @InputArgument @NotBlank String scriptId,
             @InputArgument @Valid ScriptExecutionFilterInput filter,
@@ -90,6 +97,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptExecutionResponse>> scheduleExecutions(
             @InputArgument @NotBlank String scheduleId,
             @InputArgument @Valid ScriptExecutionFilterInput filter,
@@ -105,6 +113,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public CountedGenericConnection<GenericEdge<ScriptExecutionResponse>> softwareExecutions(
             @InputArgument PackageManagerType packageManager,
             @InputArgument @NotBlank String packageName,
@@ -121,6 +130,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptExecutionFilters scriptExecutionFilters(
             @InputArgument @NotBlank String scriptId,
             @InputArgument ScriptExecutionFilterInput filter,
@@ -131,6 +141,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SOFTWARE_VIEW)
     public ScriptExecutionFilters softwareExecutionFilters(
             @InputArgument PackageManagerType packageManager,
             @InputArgument @NotBlank String packageName,
@@ -141,6 +152,7 @@ public class ScriptExecutionDataFetcher {
     }
 
     @DgsQuery
+    @RequiresPermission(Permissions.SCRIPT_RUNS_VIEW)
     public ScriptExecutionFilters scheduleExecutionFilters(
             @InputArgument @NotBlank String scheduleId,
             @InputArgument ScriptExecutionFilterInput filter,
@@ -234,8 +246,10 @@ public class ScriptExecutionDataFetcher {
     @DgsData(parentType = "ScriptExecution", field = "stdout")
     @DgsData(parentType = "ScriptExecution", field = "stderr")
     @Audited(action = SCRIPT_OUTPUT_VIEW, targetType = EXECUTION, targetId = "#dfe.source.id",
-            condition = "T(org.springframework.util.StringUtils).hasText(#result)",
-            details = {"executionIds={#dfe.source.executionId}", "machineIds={#dfe.source.machineId}"})
+            storeIf = "#result?.isBlank() == false",
+            details = {
+                    @AuditDetail(key = EXECUTION_IDS, value = "{#dfe.source.executionId}"),
+                    @AuditDetail(key = MACHINE_IDS, value = "{#dfe.source.machineId}")})
     public String output(DgsDataFetchingEnvironment dfe) {
         ScriptExecutionResponse execution = dfe.getSource();
         return "stdout".equals(dfe.getField().getName()) ? execution.getStdout() : execution.getStderr();

@@ -21,9 +21,11 @@ import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceStatusCount;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateFilter;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateIdentifiersOfPlatform;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOptionCount;
+import com.openframe.data.repository.rmm.osupdate.OsUpdateProductNamesOfIdentifier;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateSort;
 import com.openframe.data.service.TenantIdProvider;
+import com.openframe.security.access.CallerCustomers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -56,6 +58,7 @@ public class OsUpdateService {
     private final CursorPageAssembler cursorPageAssembler;
     private final OsUpdateResponseMapper osUpdateResponseMapper;
     private final TenantIdProvider tenantIdProvider;
+    private final OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
 
     // A scope of some organizations: only the updates pending on or installed by their devices.
     public GenericQueryResult<OsUpdateResponse> listOsUpdates(OsUpdateFilter osUpdateFilter,
@@ -135,19 +138,30 @@ public class OsUpdateService {
 
     @Audited(action = OS_UPDATE_SKIP, targetId = "#osUpdateId")
     public OsUpdateResponse skipOsUpdate(String osUpdateId, String skippedBy) {
+        CallerCustomers.requireEveryCustomer();
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
         List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
         Instant skippedAt = Instant.now();
-        for (OsUpdate skippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
-            skippedOsUpdate.setSkippedAt(skippedAt);
-            skippedOsUpdate.setSkippedBy(skippedBy);
+        // An update skipped already keeps when and by whom it was skipped first.
+        List<OsUpdate> skippedOsUpdates = withOthers(osUpdate, otherOsUpdatesOfTheKb);
+        for (OsUpdate skippedOsUpdate : skippedOsUpdates) {
+            if (skippedOsUpdate.getSkippedAt() == null) {
+                skippedOsUpdate.setSkippedAt(skippedAt);
+                skippedOsUpdate.setSkippedBy(skippedBy);
+            }
         }
         osUpdateRepository.saveAll(otherOsUpdatesOfTheKb);
-        return saveAndRespond(osUpdate);
+        OsUpdateResponse osUpdateResponse = saveAndRespond(osUpdate);
+        List<String> skippedIdentifiers = skippedOsUpdates.stream()
+                .map(OsUpdate::getIdentifier)
+                .toList();
+        osUpdateDeliveryRefresher.withdrawSkipped(skippedIdentifiers);
+        return osUpdateResponse;
     }
 
     @Audited(action = OS_UPDATE_UNSKIP, targetId = "#osUpdateId")
     public OsUpdateResponse unskipOsUpdate(String osUpdateId) {
+        CallerCustomers.requireEveryCustomer();
         OsUpdate osUpdate = getOsUpdate(osUpdateId);
         List<OsUpdate> otherOsUpdatesOfTheKb = findOtherOsUpdatesOfTheKb(osUpdate);
         for (OsUpdate unskippedOsUpdate : withOthers(osUpdate, otherOsUpdatesOfTheKb)) {
@@ -208,6 +222,21 @@ public class OsUpdateService {
         return deviceCountsByOsUpdateId;
     }
 
+    // The product names of the devices of each update, sorted: two updates of one KB are Microsoft's packages for
+    // two editions. An update none of whose devices reported a product name is absent.
+    public Map<String, List<String>> findOsProductNames(Collection<String> osUpdateIds,
+                                                        OsUpdateDeviceScope osUpdateDeviceScope) {
+        String tenantId = tenantIdProvider.getTenantId();
+        List<OsUpdate> osUpdates = osUpdateRepository.findByTenantIdAndIdIn(tenantId, osUpdateIds);
+        List<String> organizationIds = osUpdateDeviceScope.getOrganizationIds();
+        Map<OsPlatform, List<OsUpdate>> osUpdatesByPlatform = osUpdates.stream()
+                .collect(Collectors.groupingBy(OsUpdate::getPlatform));
+        Map<String, List<String>> osProductNamesByOsUpdateId = new HashMap<>();
+        osUpdatesByPlatform.forEach((platform, platformOsUpdates) -> osProductNamesByOsUpdateId.putAll(
+                findOsProductNamesOfPlatform(platform, platformOsUpdates, organizationIds, tenantId)));
+        return osProductNamesByOsUpdateId;
+    }
+
     // An identifier names one update within one platform. Organizations null or empty = every organization.
     // A status no device of an update has is absent.
     public List<OsUpdateOnDeviceStatusCount> countDevicesByStatus(OsPlatform platform, Collection<String> identifiers,
@@ -240,10 +269,10 @@ public class OsUpdateService {
         return new OsUpdateSort(field, ascending);
     }
 
-    // Null = every update.
+    // Null = every update. A person limited to some customers who names none gets the updates of their customers.
     private Collection<String> findOsUpdateIdsOfScope(OsUpdateFilter osUpdateFilter,
                                                       OsUpdateDeviceScope osUpdateDeviceScope) {
-        List<String> organizationIds = osUpdateDeviceScope.getOrganizationIds();
+        List<String> organizationIds = CallerCustomers.narrow(osUpdateDeviceScope.getOrganizationIds());
         return isEmpty(organizationIds)
                 ? osUpdateFilter.getOsUpdateIds()
                 : findOsUpdateIdsOfOrganizations(organizationIds);
@@ -285,6 +314,28 @@ public class OsUpdateService {
             deviceCountsByOsUpdateId.put(osUpdateId, deviceCounts);
         }
         return deviceCountsByOsUpdateId;
+    }
+
+    private Map<String, List<String>> findOsProductNamesOfPlatform(OsPlatform platform, List<OsUpdate> osUpdates,
+                                                                   List<String> organizationIds, String tenantId) {
+        List<String> identifiers = osUpdates.stream()
+                .map(OsUpdate::getIdentifier)
+                .toList();
+        List<OsUpdateProductNamesOfIdentifier> productNamesOfIdentifiers =
+                osUpdateOnDeviceRepository.findProductNamesByIdentifier(platform, identifiers, organizationIds, tenantId);
+        Map<String, List<String>> osProductNamesByIdentifier = productNamesOfIdentifiers.stream()
+                .collect(Collectors.toMap(OsUpdateProductNamesOfIdentifier::getIdentifier,
+                        productNamesOfIdentifier -> productNamesOfIdentifier.getOsProductNames().stream()
+                                .sorted()
+                                .toList()));
+        Map<String, List<String>> osProductNamesByOsUpdateId = new HashMap<>();
+        for (OsUpdate osUpdate : osUpdates) {
+            List<String> osProductNames = osProductNamesByIdentifier.get(osUpdate.getIdentifier());
+            if (osProductNames != null) {
+                osProductNamesByOsUpdateId.put(osUpdate.getId(), osProductNames);
+            }
+        }
+        return osProductNamesByOsUpdateId;
     }
 
     private OsUpdateResponse toResponse(OsUpdate osUpdate, OsUpdateSort osUpdateSort) {

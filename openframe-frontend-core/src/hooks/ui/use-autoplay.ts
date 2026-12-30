@@ -8,6 +8,18 @@ import { usePrefersReducedMotionState } from './use-prefers-reduced-motion';
 export interface AutoplayHoldProps {
   onPointerDown: (event: PointerEvent<HTMLElement>) => void;
   onFocus: (event: FocusEvent<HTMLElement>) => void;
+  /** Only with `holdOnHover`. */
+  onPointerEnter?: (event: PointerEvent<HTMLElement>) => void;
+  onPointerLeave?: (event: PointerEvent<HTMLElement>) => void;
+}
+
+export interface UseAutoplayOptions {
+  /**
+   * Also hold it while a mouse rests on it: for a thing to READ at the reader's own pace (a stage of stories), where the
+   * text changing under the eye is worse than a stage that waits. Off by default: a demo is there to be watched, and one
+   * that stops under the mouse reads as stuck.
+   */
+  holdOnHover?: boolean;
 }
 
 export interface UseAutoplayResult {
@@ -66,7 +78,7 @@ const RELEASE_EVENTS = ['pointerup', 'pointercancel', 'mouseup', 'touchend', 'dr
  *
  * There is NO pause button. A visitor holds it by PRESSING on it (a finger or
  * the mouse button down, as a story is held) or by having KEYBOARD focus inside
- * it. Each ends by itself (the press is released, wherever that happens; focus
+ * it (and, where the caller asks, by resting the mouse on it). Each ends by itself (the press is released, wherever that happens; focus
  * moves on), so it can never be left stopped with no visible way to start it again.
  *
  * HOW it knows, which is what keeps it from sticking. Each hold has more than
@@ -89,14 +101,14 @@ const RELEASE_EVENTS = ['pointerup', 'pointercancel', 'mouseup', 'touchend', 'dr
  *     into state.
  *
  * What does NOT hold it, each tried and removed:
- *   - HOVER: a visitor watching a demo rests the mouse on it, so it stopped the
- *     moment it had their attention and read as stuck;
+ *   - HOVER, unless the caller asks for it (`holdOnHover`): a visitor watching a demo rests the mouse on it, so it
+ *     stopped the moment it had their attention and read as stuck;
  *   - a WHEEL event or a passing touch: that is what scrolling the PAGE past
  *     the thing produces (the browser cancels a press the moment it becomes a scroll);
  *   - focus the browser shows no ring for: a browser re-reports focus when its
  *     window is re-activated, and a mouse click on a control is not the keyboard.
  */
-export function useAutoplay(onScreen: boolean): UseAutoplayResult {
+export function useAutoplay(onScreen: boolean, { holdOnHover = false }: UseAutoplayOptions = {}): UseAutoplayResult {
   const reducedState = usePrefersReducedMotionState();
   const tabHidden = useSyncExternalStore(subscribeToTab, tabIsHidden, never);
 
@@ -127,6 +139,8 @@ export function useAutoplay(onScreen: boolean): UseAutoplayResult {
   const focused = useSyncExternalStore(subscribeToKeyboard, keyboardIsInside, never);
 
   const [pressed, setPressed] = useState(false);
+  // A resting mouse is a state, not an act: a choice made on the thing (`release`) does not end it, leaving does.
+  const [hovered, setHovered] = useState(false);
   const holdProps = useMemo<AutoplayHoldProps>(
     () => ({
       onPointerDown: event => {
@@ -153,8 +167,13 @@ export function useAutoplay(onScreen: boolean): UseAutoplayResult {
         // Only focus that arrives by keyboard holds it (the browser draws its ring as it comes in).
         if (event.target.matches(':focus-visible')) keyboardCameIn.current = true;
       },
+      ...(holdOnHover && {
+        // A finger has no hover: its press is the hold above, and nothing would report it leaving.
+        onPointerEnter: event => setHovered(event.pointerType === 'mouse'),
+        onPointerLeave: () => setHovered(false),
+      }),
     }),
-    [],
+    [holdOnHover],
   );
 
   // Bumped by `release`, so the keyboard store re-reads after it lets go.
@@ -165,7 +184,7 @@ export function useAutoplay(onScreen: boolean): UseAutoplayResult {
     setReleases(count => count + 1);
   }, []);
 
-  const held = pressed || focused;
+  const held = pressed || focused || (holdOnHover && hovered);
   return {
     playing: onScreen && !held && !tabHidden && reducedState === false,
     held,

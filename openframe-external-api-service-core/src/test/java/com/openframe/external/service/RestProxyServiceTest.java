@@ -87,7 +87,7 @@ class RestProxyServiceTest {
     @BeforeEach
     void createService() {
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
-        service = new RestProxyService(toolRepository, proxyUrlResolver, toolUrlService, toolProxyPolicies, httpClient, PassThroughAudit.runner());
+        service = new RestProxyService(toolRepository, proxyUrlResolver, toolUrlService, toolProxyPolicies, httpClient, PassThroughAudit.apiAudit());
     }
 
     @AfterEach
@@ -448,7 +448,7 @@ class RestProxyServiceTest {
         environment.setActiveProfiles("test");
         ProxyUrlResolver resolver = new ProxyUrlResolver(environment);
         CloseableHttpClient httpClient = new ToolProxyHttpClientConfig().toolProxyHttpClient();
-        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), toolProxyPolicies, httpClient, PassThroughAudit.runner());
+        return new RestProxyService(toolRepository, resolver, new ToolUrlService(), toolProxyPolicies, httpClient, PassThroughAudit.apiAudit());
     }
 
     private void startUpstream(int status, String responseBody) throws IOException {

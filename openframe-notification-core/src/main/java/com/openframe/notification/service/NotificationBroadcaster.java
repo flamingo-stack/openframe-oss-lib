@@ -78,7 +78,7 @@ public class NotificationBroadcaster {
             log.info("No recipients left after settings filtering — nothing persisted for '{}'", command.getTitle());
             return Optional.empty();
         }
-        return Optional.of(Recipients.of(admins, machines));
+        return Optional.of(Recipients.of(admins, machines, audience.getCustomers()));
     }
 
     private Notification store(NotificationCommand command, Recipients recipients) {
@@ -115,10 +115,12 @@ public class NotificationBroadcaster {
         Notification saved = store(command, recipients);
         NotificationEntityRef entity = command.getEntity();
         if (!recipients.getUsers().isEmpty()) {
-            readStateService.createForAudienceInTransaction(saved, entity, RecipientType.USER, recipients.getUsers());
+            readStateService.createForAudienceInTransaction(saved, entity, RecipientType.USER, recipients.getUsers(),
+                    recipients.getCustomers());
         }
         if (!recipients.getMachines().isEmpty()) {
-            readStateService.createForAudienceInTransaction(saved, entity, RecipientType.MACHINE, recipients.getMachines());
+            readStateService.createForAudienceInTransaction(saved, entity, RecipientType.MACHINE, recipients.getMachines(),
+                    recipients.getCustomers());
         }
         events.publishEvent(new NotificationStored(saved, recipients));
     }
@@ -135,10 +137,12 @@ public class NotificationBroadcaster {
 
     private void storeRecipientStates(NotificationEntityRef entity, Notification saved, Recipients recipients) {
         if (!recipients.getUsers().isEmpty()) {
-            readStateService.createForAudience(saved, entity, RecipientType.USER, recipients.getUsers());
+            readStateService.createForAudience(saved, entity, RecipientType.USER, recipients.getUsers(),
+                    recipients.getCustomers());
         }
         if (!recipients.getMachines().isEmpty()) {
-            readStateService.createForAudience(saved, entity, RecipientType.MACHINE, recipients.getMachines());
+            readStateService.createForAudience(saved, entity, RecipientType.MACHINE, recipients.getMachines(),
+                    recipients.getCustomers());
         }
     }
 

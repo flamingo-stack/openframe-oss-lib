@@ -52,7 +52,7 @@ export function HeaderButton({
               'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
             )
           : // Square cell width follows the TopNavigation size (56px small /
-            // 72px big) via the shell's --top-nav-cell var; 56px fallback for
+            // 64 or 72px big) via the shell's --top-nav-cell var; 56px fallback for
             // standalone use.
             'w-[var(--top-nav-cell,3.5rem)]',
         className,

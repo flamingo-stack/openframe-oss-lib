@@ -1,5 +1,6 @@
 package com.openframe.data.document.rmm.software;
 
+import com.openframe.data.document.CustomerScoped;
 import com.openframe.data.document.TenantScoped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,6 +17,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CustomerScoped
 @Document(collection = "device_software")
 @CompoundIndex(
         name = "tenant_machine_title",
@@ -38,6 +40,13 @@ public class DeviceSoftware implements TenantScoped {
     private String tenantId;
 
     private String machineId;
+
+    /**
+     * The customer the device belongs to now. Unlike a run, the inventory follows the device: a reconcile rewrites a
+     * row whose customer is not the device's current one; a device without a customer leaves the stored value. Null
+     * for a device without a customer, and on rows written before the stamp until the backfill.
+     */
+    private String organizationId;
 
     private Long softwareTitleId;
 

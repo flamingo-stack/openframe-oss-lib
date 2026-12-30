@@ -46,7 +46,7 @@ class TicketLifecycleServiceAuditTest {
 
     @Test
     void archiveResolvedTickets_refused_storesNoTicketIds() {
-        assertThat(capturedArchiveCall().detailsFromResult().apply(null)).isEmpty();
+        assertThat(capturedArchiveCall().detailsOf().apply(null)).isEmpty();
     }
 
     @Test
@@ -61,7 +61,7 @@ class TicketLifecycleServiceAuditTest {
 
     @Test
     void archiveResolvedTickets_ticketsArchived_storesTheirIds() {
-        assertThat(capturedArchiveCall().detailsFromResult().apply(List.of("t-1", "t-2")))
+        assertThat(capturedArchiveCall().detailsOf().apply(List.of("t-1", "t-2")))
                 .containsOnly(entry("ticketIds", List.of("t-1", "t-2")));
     }
 

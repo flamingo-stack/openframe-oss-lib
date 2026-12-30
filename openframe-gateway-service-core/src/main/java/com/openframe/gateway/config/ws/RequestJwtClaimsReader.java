@@ -56,6 +56,18 @@ public class RequestJwtClaimsReader {
         return requireSubject(claims);
     }
 
+    /**
+     * The {@code userId} claim alone, without the {@code sub} fallback: present only on a token that names a person,
+     * whatever their role.
+     */
+    public Optional<String> findUserIdClaim(ServerWebExchange exchange) {
+        Object userId = getClaims(exchange).get(USER_ID_CLAIM);
+        if (userId == null || isBlank(String.valueOf(userId))) {
+            return Optional.empty();
+        }
+        return Optional.of(String.valueOf(userId));
+    }
+
     /** The {@code roles} claim as strings; empty when the token has none. */
     public List<String> getRoles(ServerWebExchange exchange) {
         Claims claims = getClaims(exchange);

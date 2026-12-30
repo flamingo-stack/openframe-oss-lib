@@ -1,6 +1,7 @@
 package com.openframe.api.service.mdm;
 
 import com.openframe.api.dto.mdm.OrganizationLockScreenMessage;
+import com.openframe.audit.AuditDetail;
 import com.openframe.audit.Audited;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.NotFoundException;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import java.util.Objects;
 
 import static com.openframe.data.document.audit.AuditAction.ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE;
+import static com.openframe.data.document.audit.AuditDetailKey.MESSAGE;
 
 @Service
 @Validated
@@ -43,7 +45,7 @@ public class LockScreenMessageService {
     }
 
     @Audited(action = ORGANIZATION_LOCK_SCREEN_MESSAGE_UPDATE, targetId = "#organizationId", compare = false,
-            storeIfUnchanged = true, details = "message=#message")
+            storeIfUnchanged = true, details = @AuditDetail(key = MESSAGE, value = "#message"))
     public OrganizationLockScreenMessage setLockScreenMessage(@NotBlank String organizationId, String message,
                                                               @NotBlank String updatedBy) {
         Optional<String> text = LockScreenMessageText.of(message);

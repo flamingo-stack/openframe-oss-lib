@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { useState } from 'react';
+import { arrangeSlashCommands } from '../chat-protocol/slash-command-sections';
 import { SlashCommandSuggestions } from '../components/chat/slash-command-suggestions';
 import type { SlashCommandActionId, SlashCommandSummary } from '../components/chat/types';
 
@@ -11,7 +12,7 @@ const meta: Meta<typeof SlashCommandSuggestions> = {
     docs: {
       description: {
         component:
-          'Slash-command autocomplete dropdown — opens above the chat input when the user types `/`. Each row is a `MingoOnboardingCard` so the dropdown and the empty-state list share one card design. Icons resolve through the shared `resolveIcon` registry; the production `/api/docs/commands` short keys (`clickup`, `github`, `slack`, `openframe`, `rocket`, `briefcase`, `graduation-cap`, `video`, `headphones`, `calendar`, …) are wired up alongside the legacy Figma-style aliases.',
+          'Slash-command autocomplete dropdown — opens above the chat input when the user types `/`. Each row is a `MingoOnboardingCard` so the dropdown and the empty-state list share one card design. Icons resolve through the shared `resolveIcon` registry; the production `/api/chat/commands` short keys (`clickup`, `github`, `slack`, `openframe`, `rocket`, `briefcase`, `graduation-cap`, `video`, `headphones`, `calendar`, …) are wired up alongside the legacy Figma-style aliases.',
       },
     },
   },
@@ -19,7 +20,6 @@ const meta: Meta<typeof SlashCommandSuggestions> = {
     onHover: { control: false },
     onSelect: { control: false },
     onAction: { control: false },
-    resolveSourceIcon: { control: false },
   },
   decorators: [
     Story => (
@@ -42,7 +42,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 // =============================================================================
-// Sample commands — keys match the live `/api/docs/commands` contract
+// Sample commands — keys match the live `/api/chat/commands` contract
 // in multi-platform-hub. `iconName` resolves via the onboarding registry.
 // =============================================================================
 
@@ -256,7 +256,8 @@ const SAMPLE_COMMANDS: SlashCommandSummary[] = [
 /** Static — first row highlighted, full command set visible. */
 export const Default: Story = {
   args: {
-    commands: SAMPLE_COMMANDS,
+    id: 'slash-menu',
+    rows: arrangeSlashCommands(SAMPLE_COMMANDS, ''),
     highlightedIdx: 0,
     onHover: () => {},
     onSelect: cmd => {
@@ -276,7 +277,7 @@ export const Interactive: Story = {
     return (
       <SlashCommandSuggestions
         {...args}
-        commands={SAMPLE_COMMANDS}
+        rows={arrangeSlashCommands(SAMPLE_COMMANDS, '')}
         highlightedIdx={idx}
         onHover={setIdx}
         onSelect={cmd => {
@@ -294,7 +295,8 @@ export const Interactive: Story = {
 /** Single match — narrow result set, mimics typing `/road` to filter. */
 export const FilteredSingle: Story = {
   args: {
-    commands: SAMPLE_COMMANDS.slice(0, 1),
+    id: 'slash-menu',
+    rows: arrangeSlashCommands(SAMPLE_COMMANDS.slice(0, 1), ''),
     highlightedIdx: 0,
     onHover: () => {},
     onSelect: () => {},
@@ -306,7 +308,8 @@ export const FilteredSingle: Story = {
  *  and the row is click-only (default-select behavior). */
 export const NoActions: Story = {
   args: {
-    commands: SAMPLE_COMMANDS,
+    id: 'slash-menu',
+    rows: arrangeSlashCommands(SAMPLE_COMMANDS, ''),
     highlightedIdx: 2,
     onHover: () => {},
     onSelect: () => {},

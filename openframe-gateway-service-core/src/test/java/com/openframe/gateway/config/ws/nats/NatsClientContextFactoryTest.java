@@ -90,9 +90,41 @@ class NatsClientContextFactoryTest {
     }
 
     @Test
+    void create_personTokenWithoutAdminRole_userContextScopedToThePerson() {
+        // setup
+        when(requestJwtClaimsReader.getRoles(exchange)).thenReturn(List.of());
+        when(requestJwtClaimsReader.findUserIdClaim(exchange)).thenReturn(Optional.of(USER_ID));
+
+        // execution
+        NatsClientContext context = factory.create(exchange, PATH, TENANT_ID, Context.empty());
+
+        // verifications
+        assertThat(context.getIdentity()).isEqualTo(NatsClientIdentity.user(USER_ID));
+        assertThat(context.getPolicy().allowsSubscribe("user.u-1.notification")).isTrue();
+        assertThat(context.getPolicy().allowsSubscribe("user.u-2.notification")).isFalse();
+        verify(requestJwtClaimsReader, never()).getMachineId(exchange);
+        verify(requestJwtClaimsReader, never()).getUserId(exchange);
+    }
+
+    @Test
+    void create_personTokenWithoutAdminRoleAndAnIdThatIsNotOneSubjectToken_throws() {
+        // setup
+        when(requestJwtClaimsReader.getRoles(exchange)).thenReturn(List.of());
+        when(requestJwtClaimsReader.findUserIdClaim(exchange)).thenReturn(Optional.of("u.*"));
+
+        // execution
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> factory.create(exchange, PATH, TENANT_ID, Context.empty()));
+
+        // verifications
+        assertThat(exception.getMessage()).contains("literal NATS token");
+    }
+
+    @Test
     void create_tokenWithoutDeviceOrAdminRole_throws() {
         // setup
         when(requestJwtClaimsReader.getRoles(exchange)).thenReturn(List.of("SUPPORT"));
+        when(requestJwtClaimsReader.findUserIdClaim(exchange)).thenReturn(Optional.empty());
 
         // execution
         IllegalStateException exception = assertThrows(IllegalStateException.class,

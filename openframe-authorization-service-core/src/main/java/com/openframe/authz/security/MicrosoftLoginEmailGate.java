@@ -51,7 +51,7 @@ public class MicrosoftLoginEmailGate {
                 .isPresent();
     }
 
-    /** @throws IllegalStateException when the login must not proceed */
+    /** @throws AuthFlowException when the login must not proceed */
     public void require(Authentication authentication) {
         if (!microsoftProps.isRequireVerifiedEmail()
                 || !(authentication instanceof OAuth2AuthenticationToken token)

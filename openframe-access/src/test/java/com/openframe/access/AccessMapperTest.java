@@ -102,7 +102,9 @@ class AccessMapperTest {
                 user(assignment("TECHNICIAN", organizations("org-1"))), roles);
 
         assertThat(technician.roleId()).isEqualTo("TECHNICIAN");
-        assertThat(technician.levels()).isEqualTo(BuiltInRole.TECHNICIAN.getTemplateLevels());
+        // decision 2: named customers leave Monitoring at none
+        assertThat(technician.levels())
+                .isEqualTo(BuiltInRole.TECHNICIAN.getTemplateLevels().with(Area.MONITORING, Level.NONE));
         assertThat(technician.scope()).isEqualTo(CustomerScope.of(Set.of("org-1")));
     }
 
@@ -118,6 +120,18 @@ class AccessMapperTest {
         assertThat(levels.level(Area.TICKETS)).isEqualTo(Level.MANAGE);
         assertThat(levels.level(Area.UNATTENDED_ACCESS)).isEqualTo(Level.MANAGE);
         assertThat(levels.level(Area.SCRIPT_RUNS)).isEqualTo(Level.MANAGE);
+    }
+
+    @Test
+    void auditLog_storedViewIsView_storedManageReadsAsView_absentIsNone() {
+        custom.put(TENANT + "/" + CUSTOM_ID, role(Map.of("AUDIT_LOG", "MANAGE", "TICKETS", "MANAGE")));
+        custom.put(TENANT + "/viewer", role(Map.of("AUDIT_LOG", "VIEW")));
+        custom.put(TENANT + "/silent", role(Map.of("TICKETS", "VIEW")));
+
+        assertThat(AccessMapper.levelsOf(TENANT, CUSTOM_ID, roles).asMap())
+                .isEqualTo(Map.of(Area.AUDIT_LOG, Level.VIEW, Area.TICKETS, Level.MANAGE));
+        assertThat(AccessMapper.levelsOf(TENANT, "viewer", roles).level(Area.AUDIT_LOG)).isEqualTo(Level.VIEW);
+        assertThat(AccessMapper.levelsOf(TENANT, "silent", roles).level(Area.AUDIT_LOG)).isEqualTo(Level.NONE);
     }
 
     @Test
@@ -260,5 +274,14 @@ class AccessMapperTest {
 
     private static Role role(Map<String, String> levels) {
         return Role.builder().tenantId(TENANT).levels(new HashMap<>(levels)).build();
+    }
+
+    @Test
+    void monitoring_onlyWithEveryCustomer() {
+        AccessLevels technician = BuiltInRole.TECHNICIAN.getTemplateLevels();
+
+        assertThat(AccessMapper.withinScope(technician, CustomerScope.of(java.util.Set.of("org-a")))
+                .level(Area.MONITORING)).isEqualTo(Level.NONE);
+        assertThat(AccessMapper.withinScope(technician, CustomerScope.allCustomers())).isEqualTo(technician);
     }
 }

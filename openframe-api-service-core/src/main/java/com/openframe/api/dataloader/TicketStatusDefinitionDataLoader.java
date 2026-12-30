@@ -1,5 +1,6 @@
 package com.openframe.api.dataloader;
 
+import com.openframe.security.access.SecurityContextExecutors;
 import com.netflix.graphql.dgs.DgsDataLoader;
 import com.openframe.data.document.ticket.TicketStatusDefinition;
 import com.openframe.data.repository.ticket.TicketStatusDefinitionRepository;
@@ -30,6 +31,6 @@ public class TicketStatusDefinitionDataLoader implements MappedBatchLoader<Strin
     public CompletionStage<Map<String, TicketStatusDefinition>> load(Set<String> statusIds) {
         return CompletableFuture.supplyAsync(() ->
                 StreamSupport.stream(statusRepository.findAllById(statusIds).spliterator(), false)
-                        .collect(Collectors.toMap(TicketStatusDefinition::getId, Function.identity())));
+                        .collect(Collectors.toMap(TicketStatusDefinition::getId, Function.identity())), SecurityContextExecutors.commonPool());
     }
 }

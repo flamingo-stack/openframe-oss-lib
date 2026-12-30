@@ -159,6 +159,32 @@ export const NarrowContainer: Story = {
 };
 
 /**
+ * A phone's width and a name longer than it — open "+N": the popup stays inside the field, the name truncates and its
+ * remove button stays in view.
+ */
+export const LongNamesOnAPhone: Story = {
+  render: function Render() {
+    const [tags, setTags] = useState<TagSearchOption[]>([
+      { label: 'Northwind Traders', value: 'northwind' },
+      { label: 'A customer whose name is far longer than a phone screen', value: 'long' },
+      { label: 'Contoso', value: 'contoso' },
+    ]);
+    const [search, setSearch] = useState('');
+    return (
+      <div style={{ width: 283 }}>
+        <TagSearchInput
+          aria-label="Search device logs"
+          tags={tags}
+          searchValue={search}
+          onSearchChange={setSearch}
+          onTagRemove={val => setTags(t => t.filter(x => x.value !== val))}
+        />
+      </div>
+    );
+  },
+};
+
+/**
  * Disabled state.
  */
 export const Disabled: Story = {

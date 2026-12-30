@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HelpCenterTitleSizeProvider } from '../../../contexts/help-center-title-size-context';
 import { resetDownloadsStore } from '../../../hooks/use-downloads';
 import {
   DOWNLOADS_MOBILE_TITLE,
@@ -45,6 +46,11 @@ const DATA: DownloadsPublic = {
     },
   ],
 };
+
+/** The loading command boxes that keep a title's line over the command. */
+function titledCommandBoxes(page: ParentNode): number {
+  return page.querySelectorAll('[inert] > [aria-hidden="true"].text-h4').length;
+}
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -160,6 +166,24 @@ describe('DownloadAppsPage', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/content/api/downloads');
   });
 
+  it('loads as the cards a deployment typically answers with: each system, its installers and its titled commands', () => {
+    fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+    const { container } = render(<DownloadAppsPage />);
+    const systems = screen.getAllByRole('heading', { level: 3, hidden: true }).map(heading => heading.textContent);
+    expect(systems).toEqual(expect.arrayContaining(['Mac', 'Windows']));
+    expect(systems).not.toContain('Linux');
+    // One command box per package manager (Homebrew; WinGet and Chocolatey), each under a bar for its name.
+    expect(titledCommandBoxes(container)).toBe(3);
+  });
+
+  it('holds the installers’ and commands’ own widths while it loads, so they wrap as they will once read', () => {
+    fetchMock.mockReturnValue(new Promise<Response>(() => {}));
+    render(<DownloadAppsPage />);
+    const held = ['Download for Mac', 'Download for Windows (x64)', 'Download for Windows (ARM)', /^winget install /];
+    for (const text of held) expect(screen.getByText(text)).toHaveClass('text-transparent');
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+  });
+
   it('gives a system a card only for what the deployment names', () => {
     const homebrew = DATA.desktop.find(row => row.id === 'homebrew') as AppDownload;
     // Windows has installers and no command; the Mac has a command and no installer.
@@ -201,5 +225,20 @@ describe('DownloadAppsPage', () => {
     );
     expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Scan with your phone')).not.toBeInTheDocument();
+  });
+
+  it("sizes its title by the host's HelpCenterTitleSizeProvider: text-h1 without one, text-h2 under size h2", () => {
+    const { unmount } = render(<DownloadAppsPage initialData={DATA} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-h1');
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('text-h2');
+    unmount();
+
+    render(
+      <HelpCenterTitleSizeProvider size="h2">
+        <DownloadAppsPage initialData={DATA} />
+      </HelpCenterTitleSizeProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('text-h2');
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('text-h1');
   });
 });

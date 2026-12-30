@@ -5,6 +5,8 @@ import com.openframe.external.dto.ticket.TicketConversationResponse;
 import com.openframe.external.security.ApiKeyPrincipalResolver;
 import com.openframe.external.service.TicketConversationService;
 import com.openframe.external.web.ApiCaller;
+import com.openframe.security.access.Permissions;
+import com.openframe.security.access.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@RequiresPermission(Permissions.TICKETS_VIEW)
 @RestController
 @RequestMapping("/api/v1/tickets")
 @RequiredArgsConstructor

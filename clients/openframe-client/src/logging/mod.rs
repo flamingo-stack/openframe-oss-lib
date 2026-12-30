@@ -254,13 +254,38 @@ fn init_inner(
             DirectoryManager::new()
         };
 
-        if let Err(e) = dir_manager.perform_health_check() {
-            init_result = Err(std::io::Error::other(format!(
-                "Failed to initialize logging directories: {}",
-                e
-            )));
-            eprintln!("ERROR: Failed to initialize logging directories: {}", e);
-            return;
+        // The health check writes into the data folder, so a link a user planted there must go first.
+        #[cfg(windows)]
+        let locked = crate::platform::PermissionUtils::is_admin()
+            .then(|| crate::platform::secured_lock::apply_top(&dir_manager));
+        // The lock runs before there is a log, so what it did is logged once there is one.
+        let log_lock = || {
+            #[cfg(windows)]
+            if let Some(locked) = &locked {
+                crate::platform::secured_lock::log(locked);
+            }
+        };
+
+        match dir_manager.perform_health_check() {
+            // Logging opens nothing through the link and the other commands still run, though uninstall removes through it.
+            Err(e @ crate::platform::DirectoryError::Link(_)) => {
+                eprintln!("ERROR: {}; logging to stderr only", e);
+                let _ = tracing_subscriber::fmt()
+                    .with_writer(std::io::stderr)
+                    .with_ansi(false)
+                    .try_init();
+                log_lock();
+                return;
+            }
+            Err(e) => {
+                init_result = Err(std::io::Error::other(format!(
+                    "Failed to initialize logging directories: {}",
+                    e
+                )));
+                eprintln!("ERROR: Failed to initialize logging directories: {}", e);
+                return;
+            }
+            Ok(()) => {}
         }
 
         // Get the log file path from the directory manager
@@ -341,26 +366,9 @@ fn init_inner(
                 .finish(file);
             let _ = LOG_GUARD.set(guard); // keep guard alive
 
-            // stdout layer (compact, single-line) — omitted in file_only mode
-            let stdout_layer = if file_only {
-                None
-            } else {
-                Some(
-                    fmt::layer()
-                        .with_target(true)
-                        .with_level(true)
-                        .compact()
-                        .with_ansi(false),
-                )
-            };
-
-            // file layer (compact, single-line)
-            let file_layer = fmt::layer()
-                .with_target(true)
-                .with_level(true)
-                .compact()
-                .with_ansi(false)
-                .with_writer(file_writer);
+            // stdout layer — omitted in file_only mode
+            let stdout_layer = (!file_only).then(|| text_layer(std::io::stdout));
+            let file_layer = text_layer(file_writer);
 
             let subscriber = Registry::default()
                 .with(env_filter)
@@ -380,6 +388,7 @@ fn init_inner(
 
         // Force an initial log entry with explicit info level to ensure logging is working
         tracing::info!("OpenFrame logging system initialized");
+        log_lock();
         if !file_only {
             manual_log("INFO", "Logging system initialized");
         }
@@ -396,6 +405,31 @@ fn init_inner(
     });
 
     init_result
+}
+
+/// Compact, single-line text, the format the log shipping parses.
+fn text_layer<S, W>(writer: W) -> impl Layer<S>
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+    W: for<'a> fmt::MakeWriter<'a> + 'static,
+{
+    fmt::layer()
+        .with_target(true)
+        .with_level(true)
+        .compact()
+        .with_ansi(false)
+        .with_writer(writer)
+}
+
+/// Bypasses the shared writer, which loses its buffer on exit and keeps a file that a reinstall deleted.
+pub(crate) fn write_now(dir_manager: &DirectoryManager, log: impl FnOnce()) -> std::io::Result<()> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(get_log_file_path(dir_manager))?;
+    let subscriber = Registry::default().with(text_layer(Arc::new(file)));
+    tracing::subscriber::with_default(subscriber, log);
+    Ok(())
 }
 
 // Static storage for metrics

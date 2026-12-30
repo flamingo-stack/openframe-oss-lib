@@ -72,13 +72,7 @@ type Story = StoryObj<typeof QuickActionWall>;
 export const VerticalMixedStream: Story = {
   render: () => (
     <div className="rounded-md border border-ods-border bg-ods-card p-[var(--spacing-system-mf)]">
-      <QuickActionWall
-        chips={interleave(IT_ACTIONS, SEC_ACTIONS)}
-        lozenges
-        fade="bottom"
-        fadeColor="var(--color-bg-card)"
-        className="max-h-[180px]"
-      />
+      <QuickActionWall chips={interleave(IT_ACTIONS, SEC_ACTIONS)} lozenges fade="bottom" className="max-h-[180px]" />
     </div>
   ),
 };
@@ -116,14 +110,7 @@ export const Plain: Story = {
 export const Loading: Story = {
   render: () => (
     <div className="rounded-md border border-ods-border bg-ods-card p-[var(--spacing-system-mf)]">
-      <QuickActionWall
-        chips={[]}
-        loading
-        lozenges
-        fade="bottom"
-        fadeColor="var(--color-bg-card)"
-        className="max-h-[180px]"
-      />
+      <QuickActionWall chips={[]} loading lozenges fade="bottom" className="max-h-[180px]" />
     </div>
   ),
 };
@@ -149,7 +136,6 @@ export const BrickAgentCapped: Story = {
       dragScroll
       fade={['left', 'right']}
       fadeSize={{ left: 32 }}
-      fadeColor="var(--color-bg)"
       copyGap="var(--spacing-system-xxs)"
       className="max-h-44"
     />
@@ -169,7 +155,6 @@ export const BrickFewActions: Story = {
       dragScroll
       fade={['left', 'right']}
       fadeSize={{ left: 32 }}
-      fadeColor="var(--color-bg)"
       copyGap="var(--spacing-system-xxs)"
       className="max-h-44"
     />
@@ -192,7 +177,6 @@ export const BrickNarrowComposer: Story = {
         dragScroll
         fade={['left', 'right']}
         fadeSize={{ left: 32 }}
-        fadeColor="var(--color-bg-card)"
         copyGap="var(--spacing-system-xxs)"
         className="max-h-44"
       />
@@ -215,7 +199,6 @@ export const BrickSingleShortChip: Story = {
         dragScroll
         fade={['left', 'right']}
         fadeSize={{ left: 32 }}
-        fadeColor="var(--color-bg-card)"
         copyGap="var(--spacing-system-xxs)"
         className="max-h-44"
       />
@@ -233,7 +216,6 @@ export const BrickNonAgent: Story = {
       rows={4}
       fade={['left', 'right']}
       fadeSize={{ left: 32 }}
-      fadeColor="var(--color-bg)"
       copyGap="var(--spacing-system-xxs)"
       className="max-h-56"
     />

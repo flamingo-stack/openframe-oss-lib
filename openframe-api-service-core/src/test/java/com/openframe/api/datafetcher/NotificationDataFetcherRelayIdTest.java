@@ -1,6 +1,7 @@
 package com.openframe.api.datafetcher;
 
 import com.openframe.api.mapper.GraphQLNotificationMapper;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.graphql.relay.InvalidRelayIdException;
 import com.openframe.graphql.relay.NodeType;
 import com.openframe.graphql.relay.RelayIdCodec;
@@ -96,9 +97,9 @@ class NotificationDataFetcherRelayIdTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", " "})
-    void markNotificationAsRead_blankId_throwsIllegalArgument(String notificationId) {
+    void markNotificationAsRead_blankId_throwsBadRequest(String notificationId) {
         // execution
-        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+        BadRequestException exception = assertThrows(BadRequestException.class,
                 () -> dataFetcher.markNotificationAsRead(notificationId));
 
         // verifications

@@ -40,6 +40,7 @@ public class DeliveryMetrics {
     private static final String ROLLOUT_MACHINES_COUNTER = "openframe.delivery.rollout.machines";
     private static final String ROLLOUT_DURATION_TIMER = "openframe.delivery.rollout.duration";
     private static final String ROLLOUT_RUNNING_GAUGE = "openframe.delivery.rollout.running";
+    private static final String SWEEP_WAITING_OFFLINE_GAUGE = "openframe.delivery.sweep.waiting_offline";
     private static final String ROLLOUT_BELOW_FLOOR_COUNTER = "openframe.delivery.rollout.below_floor";
     private static final String ROUTE_UNREACHABLE_COUNTER = "openframe.delivery.route.unreachable";
     private static final String TAG_TYPE = "type";
@@ -54,6 +55,7 @@ public class DeliveryMetrics {
     private final MeterRegistry meterRegistry;
     // a gauge keeps only a weak reference to its number; the map keeps the numbers alive
     private final Map<DeliveryType, AtomicInteger> rolloutsRunning = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> sweepGauges = new ConcurrentHashMap<>();
 
     public void recordRetried(DeliveryType type) {
         String typeTag = tagValue(type.name());
@@ -170,6 +172,16 @@ public class DeliveryMetrics {
         String typeTag = tagValue(type.name());
         Tags tags = Tags.of(TAG_TYPE, typeTag);
         return meterRegistry.gauge(ROLLOUT_RUNNING_GAUGE, tags, new AtomicInteger());
+    }
+
+    // set on every offline pass: due rows whose machine is not online, read by the pass and left unwritten
+    public void recordWaitingOffline(int rows) {
+        AtomicInteger waiting = sweepGauges.computeIfAbsent(SWEEP_WAITING_OFFLINE_GAUGE, this::registerGauge);
+        waiting.set(rows);
+    }
+
+    private AtomicInteger registerGauge(String name) {
+        return meterRegistry.gauge(name, new AtomicInteger());
     }
 
     public void timeSweepPass(String pass, Runnable body) {

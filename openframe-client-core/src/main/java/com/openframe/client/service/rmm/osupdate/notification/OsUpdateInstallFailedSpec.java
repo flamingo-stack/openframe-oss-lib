@@ -83,7 +83,7 @@ public class OsUpdateInstallFailedSpec implements NotificationTypeSpec<OsUpdateI
 
     @Override
     public NotificationCategory category(Seed seed) {
-        return NotificationCategory.DEVICES;
+        return NotificationCategory.SOFTWARE;
     }
 
     @Override

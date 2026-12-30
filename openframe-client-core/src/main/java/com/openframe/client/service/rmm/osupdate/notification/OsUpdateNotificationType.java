@@ -6,5 +6,6 @@ import com.openframe.notification.spec.NotificationType;
 // name must not repeat one of theirs.
 public enum OsUpdateNotificationType implements NotificationType {
 
-    OS_UPDATE_INSTALL_FAILED
+    OS_UPDATE_INSTALL_FAILED,
+    OS_UPDATE_UNSTABLE
 }

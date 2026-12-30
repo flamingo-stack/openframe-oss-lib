@@ -22,6 +22,7 @@ fn exited(retcode: u32) -> crate::executor::ExecResult {
         stderr: String::new(),
         retcode: retcode as i32,
         timed_out: false,
+        cancelled: false,
         agent_failure: None,
     }
 }

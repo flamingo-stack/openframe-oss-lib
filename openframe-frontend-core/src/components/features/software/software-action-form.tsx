@@ -91,6 +91,7 @@ export interface SoftwareActionFormProps<TRef extends string = string> {
   /**
    * The devices can notify the user: "Update Settings" open on the server's defaults (a 7-day deadline). Default false:
    * they open on Force update right away, so no app is closed a week later with nobody told. The choices are the same.
+   * It may change while the form is open (a flag that answers late): settings the user has not touched follow it.
    */
   updateUserNotifications?: boolean;
   /**
@@ -143,9 +144,12 @@ export function SoftwareActionForm<TRef extends string = string>({
   const [date, setDate] = useState<Date | null>(initialValues.date ?? null);
   const [time, setTime] = useState(initialValues.time ?? '');
   const [timeReference, setTimeReference] = useState<TRef>(initialValues.timeReference);
-  const [updateSettings, setUpdateSettings] = useState<SoftwareUpdateSettingsValues>(
-    () => initialValues.updateSettings ?? defaultSoftwareUpdateSettings(updateUserNotifications),
+  // Null until the user sets them: untouched, they are the defaults `updateUserNotifications` gives, so a host whose
+  // answer to it arrives after the form is drawn changes them without mounting the form again.
+  const [chosenUpdateSettings, setChosenUpdateSettings] = useState<SoftwareUpdateSettingsValues | null>(
+    initialValues.updateSettings ?? null,
   );
+  const updateSettings = chosenUpdateSettings ?? defaultSoftwareUpdateSettings(updateUserNotifications);
   const withUpdateSettings = action === 'UPDATE' && showUpdateSettings;
 
   // The picker's frame: devices on the OS the chosen packages install on, or the title is on.
@@ -252,7 +256,7 @@ export function SoftwareActionForm<TRef extends string = string>({
       {withUpdateSettings && (
         <SoftwareUpdateSettingsFields
           value={updateSettings}
-          onChange={setUpdateSettings}
+          onChange={setChosenUpdateSettings}
           showAutoUpdate={showAutoUpdate}
         />
       )}

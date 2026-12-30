@@ -11,7 +11,6 @@ import com.openframe.data.repository.delivery.RerunPublication;
 import com.openframe.delivery.config.DeliveryProperties;
 import com.openframe.delivery.track.DeliveryCloser;
 import com.openframe.delivery.config.DeliveryProperties.Policy;
-import com.openframe.delivery.config.DeliveryProperties.Sweep;
 import com.openframe.delivery.dispatch.DeliveryPayloadJson;
 import com.openframe.delivery.dispatch.DeliveryPayloadStore;
 import com.openframe.delivery.dispatch.DeliveryPublisher;
@@ -32,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static java.util.stream.Collectors.toSet;
 
@@ -52,13 +52,25 @@ public class DeliverySweepService {
     private final DeliveryPayloadJson payloadJson;
     private final RetryBackoff retryBackoff;
 
-    // the regular pass leaves the types with fast-sweep to the fast pass: one publisher per row at a time
+    // bounds one offline query by machines, not rows: a closable row never hides behind older waiting ones
+    private static final int OFFLINE_MACHINES_PER_QUERY = 100;
+
+    // the regular pass selects the due rows of online machines only; a row of an offline machine stays unread and
+    // unwritten until the machine is back or the offline pass closes it. Types with fast-sweep belong to the fast pass.
     public void retryPending() {
         Instant now = Instant.now();
+        Set<String> waiting = repository.findDueMachineIds(DeliveryStatus.PENDING, now);
+        if (waiting.isEmpty()) {
+            return;
+        }
+        Set<String> online = machineOnlineStatus.online(waiting);
+        if (online.isEmpty()) {
+            return;
+        }
         int batchSize = properties.getSweep().getBatchSize();
         Set<DeliveryType> fastTypes = properties.fastTypes();
-        List<MachineDelivery> due = repository.findDueExcept(DeliveryStatus.PENDING, fastTypes, now, batchSize);
-        retry(due, now);
+        List<MachineDelivery> due = repository.findDueOfMachines(DeliveryStatus.PENDING, fastTypes, online, now, batchSize);
+        retry(due, online, now);
     }
 
     public void retryPendingFast() {
@@ -69,17 +81,56 @@ public class DeliverySweepService {
         Instant now = Instant.now();
         int batchSize = properties.getSweep().getBatchSize();
         List<MachineDelivery> due = repository.findDue(DeliveryStatus.PENDING, fastTypes, now, batchSize);
-        retry(due, now);
+        retryAll(due, now);
     }
 
-    private void retry(List<MachineDelivery> due, Instant now) {
+    public void closeOffline() {
+        Instant now = Instant.now();
+        Set<String> waiting = repository.findDueMachineIds(DeliveryStatus.PENDING, now);
+        List<String> offline = notOnline(waiting);
+        Set<DeliveryType> fastTypes = properties.fastTypes();
+        int rows = 0;
+        for (List<String> machineIds : chunks(offline, OFFLINE_MACHINES_PER_QUERY)) {
+            List<MachineDelivery> due = repository.findDueOfMachines(DeliveryStatus.PENDING, fastTypes, machineIds, now);
+            closeAll(due, now);
+            rows += due.size();
+        }
+        metrics.recordWaitingOffline(rows);
+    }
+
+    private List<String> notOnline(Set<String> machineIds) {
+        if (machineIds.isEmpty()) {
+            return List.of();
+        }
+        Set<String> online = machineOnlineStatus.online(machineIds);
+        return machineIds.stream().filter(machineId -> !online.contains(machineId)).toList();
+    }
+
+    private void retryAll(List<MachineDelivery> due, Instant now) {
         if (due.isEmpty()) {
             return;
         }
-        Set<String> machineIds = due.stream().map(MachineDelivery::getMachineId).collect(toSet());
-        Map<String, DeviceStatus> statuses = machineOnlineStatus.statuses(machineIds);
+        Set<String> machineIds = machineIdsOf(due);
         Set<String> online = machineOnlineStatus.online(machineIds);
+        retry(due, online, now);
+    }
+
+    private void retry(List<MachineDelivery> due, Set<String> online, Instant now) {
+        if (due.isEmpty()) {
+            return;
+        }
+        Set<String> machineIds = machineIdsOf(due);
+        Map<String, DeviceStatus> statuses = machineOnlineStatus.statuses(machineIds);
         due.forEach(delivery -> retryOne(delivery, statuses, online, now));
+    }
+
+    private void closeAll(List<MachineDelivery> due, Instant now) {
+        if (due.isEmpty()) {
+            return;
+        }
+        Set<String> machineIds = machineIdsOf(due);
+        Map<String, DeviceStatus> statuses = machineOnlineStatus.statuses(machineIds);
+        due.forEach(delivery -> closeOne(delivery, statuses, now));
     }
 
     private void retryOne(MachineDelivery delivery, Map<String, DeviceStatus> statuses, Set<String> online, Instant now) {
@@ -92,17 +143,25 @@ public class DeliverySweepService {
         }
     }
 
+    private void closeOne(MachineDelivery delivery, Map<String, DeviceStatus> statuses, Instant now) {
+        try {
+            closeOrLeave(delivery, statuses, now);
+        } catch (Exception e) {
+            metrics.recordRowError();
+            countErrorAndBackOff(delivery, now);
+            log.error("Delivery sweep failed for row, postponed: id={}", delivery.getId(), e);
+        }
+    }
+
     private void retryOrClose(MachineDelivery delivery, Map<String, DeviceStatus> statuses, Set<String> online, Instant now) {
-        String machineId = delivery.getMachineId();
-        DeliveryType type = delivery.getType();
-        DeviceStatus status = statuses.get(machineId);
-        if (status != null && !registry.require(type).getDeliverableStatuses().contains(status)) {
-            closer.cancel(delivery, DeliveryStatus.UNACKED, "machine in status " + status + " takes no " + type, now);
+        if (cancelledForMachineStatus(delivery, statuses, now)) {
             return;
         }
+        DeliveryType type = delivery.getType();
         Policy policy = properties.resolve(type);
+        String machineId = delivery.getMachineId();
         if (!online.contains(machineId)) {
-            parkSkipOrFailOffline(delivery, policy, now);
+            closeByRuleOrLeave(delivery, policy, now);
             return;
         }
         if (hasAttemptsLeft(delivery, policy)) {
@@ -112,7 +171,32 @@ public class DeliverySweepService {
         closer.fail(delivery, DeliveryFailure.EXHAUSTED, DeliveryStatus.UNACKED, now);
     }
 
-    private void parkSkipOrFailOffline(MachineDelivery delivery, Policy policy, Instant now) {
+    private void closeOrLeave(MachineDelivery delivery, Map<String, DeviceStatus> statuses, Instant now) {
+        if (cancelledForMachineStatus(delivery, statuses, now)) {
+            return;
+        }
+        DeliveryType type = delivery.getType();
+        Policy policy = properties.resolve(type);
+        closeByRuleOrLeave(delivery, policy, now);
+    }
+
+    private boolean cancelledForMachineStatus(MachineDelivery delivery, Map<String, DeviceStatus> statuses, Instant now) {
+        String machineId = delivery.getMachineId();
+        DeviceStatus status = statuses.get(machineId);
+        if (status == null) {
+            return false;
+        }
+        DeliveryType type = delivery.getType();
+        Set<DeviceStatus> deliverable = registry.require(type).getDeliverableStatuses();
+        if (deliverable.contains(status)) {
+            return false;
+        }
+        closer.cancel(delivery, DeliveryStatus.UNACKED, "machine in status " + status + " takes no " + type, now);
+        return true;
+    }
+
+    // the row of a machine that is not online: closed when its rule says so, otherwise left where it is, unwritten
+    private void closeByRuleOrLeave(MachineDelivery delivery, Policy policy, Instant now) {
         if (shouldSkipOffline(delivery, policy)) {
             closer.cancel(delivery, DeliveryStatus.UNACKED, "machine not online, offline machines are skipped", now);
             return;
@@ -122,14 +206,7 @@ public class DeliverySweepService {
             closer.fail(delivery, DeliveryFailure.OFFLINE, DeliveryStatus.UNACKED, now);
             return;
         }
-        Sweep sweep = properties.getSweep();
-        long recheckMillis = sweep.getInterval();
-        Instant recheckAt = now.plusMillis(recheckMillis);
-        Instant dueAt = earliest(windowEnd, recheckAt);
-        String id = delivery.getId();
-        Instant dispatchedAt = delivery.getDispatchedAt();
-        repository.postpone(id, DeliveryStatus.UNACKED, dispatchedAt, dueAt);
-        log.debug("Delivery waits for the machine to come online: id={} dueAt={} windowEnd={}", id, dueAt, windowEnd);
+        log.debug("Delivery waits for the machine to come online: id={} windowEnd={}", delivery.getId(), windowEnd);
     }
 
     private void republish(MachineDelivery delivery, Policy policy, Instant now) {
@@ -273,8 +350,22 @@ public class DeliverySweepService {
     }
 
 
-    private static Instant earliest(Instant first, Instant second) {
-        return first.isBefore(second) ? first : second;
+    private static Set<String> machineIdsOf(List<MachineDelivery> due) {
+        return due.stream().map(MachineDelivery::getMachineId).collect(toSet());
+    }
+
+    private static List<List<String>> chunks(List<String> ids, int size) {
+        int total = ids.size();
+        int count = (total + size - 1) / size;
+        return IntStream.range(0, count)
+                .mapToObj(index -> chunk(ids, index * size, size))
+                .toList();
+    }
+
+    private static List<String> chunk(List<String> ids, int from, int size) {
+        int total = ids.size();
+        int to = Math.min(total, from + size);
+        return ids.subList(from, to);
     }
 
     private static boolean hasAttemptsLeft(MachineDelivery delivery, Policy policy) {

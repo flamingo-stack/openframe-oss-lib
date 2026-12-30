@@ -9,7 +9,7 @@
  *              `readUiChunks`. The wire carries ONLY the newest message (the server re-reads `chat_messages` by
  *              conversation id on every turn); an approval is the standard's round trip on the same endpoint, the card's
  *              message going back holding the answered parts.
- *   history    `hubChatHistory`: the transcript the server keeps (`GET <chatStreamUrl>/history`), and with
+ *   history    `hubChatHistory`: the transcript the server keeps (`GET <conversations>/<id>/messages`), and with
  *              `chatConversationsUrl` the conversation list (`createChatConversationsApi`).
  *   memory     the conversation id the SERVER minted and echoed in the stream, and nothing else
  *              (`chat-conversation-storage`): the engine opens it again on mount and reads its history.
@@ -29,10 +29,14 @@ import { useMemo } from 'react';
 import { filePartOfAttachment } from '../../../chat-protocol/attachment';
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import { messageOfStoredRow } from '../../../chat-protocol/message-decoder';
+import { openFrameRecordKindOf } from '../../../chat-protocol/openframe-record-types';
+import { type PlaybookRequest, playbookOfMessage } from '../../../chat-protocol/playbook';
+import { parseRecordHref } from '../../../chat-protocol/record-link';
 import { readServerErrorMessage } from '../../../chat-protocol/server-error';
 import { readUiChunks, type UiChunk } from '../../../chat-protocol/ui-chunks';
 import { isRecord, unwrapEnvelope } from '../../../chat-protocol/wire-narrow';
 import { useRequiredChatRuntime, type ChatRuntime } from '../../../contexts/chat-runtime-context';
+import { currentPageRecord } from '../../../contexts/page-record';
 import { embedAuthedFetch } from '../../../utils/embed-authed-fetch';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
 import {
@@ -76,6 +80,16 @@ function conversationIdOfChunk(chunk: UiChunk): string | null {
   return typeof id === 'string' && id !== '' ? id : null;
 }
 
+/**
+ * The playbook a message starts, with the record the page shows, so `/opensec` on a story's page is about that story. The
+ * page's record is named only when it is the hub's content: an OpenFrame record stays in OpenFrame.
+ */
+function onPageRecord(request: PlaybookRequest | undefined): PlaybookRequest | undefined {
+  const page = currentPageRecord()?.uri;
+  const type = page ? parseRecordHref(page)?.type : undefined;
+  return request && page && type && !openFrameRecordKindOf(type) ? { ...request, page } : request;
+}
+
 /** The hub's chat endpoint as a stream transport. */
 export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStreamTransport {
   return {
@@ -85,6 +99,7 @@ export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStrea
       attachments.map(attachment => filePartOfAttachment(attachment, endpoints.attachmentViewUrlPrefix)),
     openTurn: async (turn, signal) => {
       // `source` is NOT in the body: the chat route resolves it server-side, a tamper-proof binding.
+      const playbook = turn.kind === 'message' ? onPageRecord(playbookOfMessage(turn.text, turn.playbook)) : undefined;
       const body =
         turn.kind === 'message'
           ? {
@@ -98,6 +113,7 @@ export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStrea
                 },
               ],
               ...(turn.commandOverride ? { commandOverride: turn.commandOverride } : {}),
+              ...(playbook ? { playbook } : {}),
             }
           : {
               id: turn.dialogId,
@@ -146,17 +162,20 @@ export function sseChatTransport(endpoints: ChatRuntime['endpoints']): ChatStrea
  * by an account this browser is signed out of) is `missing`; an owned but empty one is not.
  */
 export function hubChatHistory({
-  historyUrl,
+  chatUrl,
   conversationsUrl,
 }: {
-  historyUrl: string;
+  /** The chat's own address, which the conversations sit under when the host names no address for them. */
+  chatUrl: string;
+  /** The host's conversations address: the list, and one conversation's messages under it. */
   conversationsUrl?: string;
 }): ChatHistoryBackend {
+  const conversations = (conversationsUrl ?? `${chatUrl.replace(/\/+$/, '')}/conversations`).replace(/\/+$/, '');
   const fetchDialogMessages = async ({ dialogId }: FetchDialogMessagesParams): Promise<FetchDialogMessagesResult> => {
-    const response = await embedAuthedFetch(`${historyUrl}?conversationId=${encodeURIComponent(dialogId)}`, {
+    const response = await embedAuthedFetch(`${conversations}/${encodeURIComponent(dialogId)}/messages`, {
       method: 'GET',
     });
-    if (!response.ok) throw new Error(`History request failed: ${response.status}`);
+    if (!response.ok) throw new Error(`Messages request failed: ${response.status}`);
     // Untrusted wire: narrowed rather than asserted. A row that is not an object is dropped, the good ones kept.
     const body = unwrapEnvelope(await response.json().catch(() => null));
     const rawRows = isRecord(body) ? body.messages : undefined;
@@ -204,9 +223,11 @@ export function useSseEngineConfig(options?: UseSseChatAdapterOptions, active = 
   // The engine reads its transport when a turn starts, so a new one for new endpoints is taken by the next turn.
   const transport = useMemo(() => sseChatTransport(endpoints), [endpoints]);
 
-  const historyUrl = endpoints.chatHistoryUrl ?? `${endpoints.chatStreamUrl.replace(/\/+$/, '')}/history`;
-  const conversationsUrl = endpoints.chatConversationsUrl;
-  const history = useMemo(() => hubChatHistory({ historyUrl, conversationsUrl }), [historyUrl, conversationsUrl]);
+  const { chatStreamUrl, chatConversationsUrl } = endpoints;
+  const history = useMemo(
+    () => hubChatHistory({ chatUrl: chatStreamUrl, conversationsUrl: chatConversationsUrl }),
+    [chatStreamUrl, chatConversationsUrl],
+  );
 
   // The same react-query entry `EmbeddableChat`'s onboarding list reads, so the catalog is fetched once.
   const { commands: slashCommands } = useSlashCommandRegistry(endpoints.commandsUrl, { enabled: active });

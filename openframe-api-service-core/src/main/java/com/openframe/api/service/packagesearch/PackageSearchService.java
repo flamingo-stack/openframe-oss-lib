@@ -9,6 +9,7 @@ import com.openframe.api.dto.packagesearch.PackageSearchResult;
 import com.openframe.api.dto.shared.CursorCodec;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.dto.shared.PageInfo;
+import com.openframe.core.exception.BadRequestException;
 import com.openframe.data.config.PackageManagerProperties;
 import com.openframe.data.document.packagesearch.BrewPackageType;
 import com.openframe.data.document.packagesearch.PackageManagerType;
@@ -42,7 +43,7 @@ public class PackageSearchService {
     public CountedGenericConnection<GenericEdge<PackageSearchItem>> search(
             PackageManagerType packageManager, String rawSearch, CursorPaginationCriteria pagination) {
         if (pagination.isBackward()) {
-            throw new IllegalArgumentException("package search pages forward only: use first/after");
+            throw new BadRequestException("package search pages forward only: use first/after");
         }
         String search = rawSearch == null ? "" : rawSearch.trim();
         int limit = clamp(pagination.getLimit());
@@ -55,7 +56,7 @@ public class PackageSearchService {
 
     public PackageDetails findPackage(PackageManagerType packageManager, String packageId, BrewPackageType packageType) {
         if (!hasText(packageId)) {
-            throw new IllegalArgumentException("packageId must not be blank");
+            throw new BadRequestException("packageId must not be blank");
         }
         String id = packageId.trim();
         PackageManagerClient client = clientFor(packageManager);
@@ -96,7 +97,7 @@ public class PackageSearchService {
 
     private PackageManagerClient clientFor(PackageManagerType packageManager) {
         if (packageManagerProperties.isDisabled(packageManager)) {
-            throw new IllegalArgumentException("package manager " + packageManager + " is currently disabled");
+            throw new BadRequestException("package manager " + packageManager + " is currently disabled");
         }
         PackageManagerClient client = clients.get(packageManager);
         if (client == null) {

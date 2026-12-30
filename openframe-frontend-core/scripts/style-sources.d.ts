@@ -11,7 +11,10 @@ export interface AppStyleSourcesOptions {
 /** The files a Next.js app's served routes import, for Tailwind's `content`. */
 export function appStyleSources(options: AppStyleSourcesOptions): string[];
 
-/** The root sheet's Tailwind config: no utilities under `next-styles build` (each route brings its own). */
+/**
+ * The root sheet's Tailwind config: no utilities under `next-styles build` (each route brings its own). `content` is
+ * not read there, so state it as a getter over {@link appStyleSources}.
+ */
 export function withRouteStylesTailwind<T extends object>(config: T): T;
 
 /** Where a config wrapped by {@link withRouteStylesTailwind} keeps the app's own (the complete sheet's). */

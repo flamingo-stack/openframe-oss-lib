@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import java.util.Map;
 public class DeviceOsUpdateHistoryLogService {
 
     private static final String OPERATION_CREATE = "c";
+    private static final Duration LOGGED_AGE = Duration.ofDays(7);
     private static final Map<String, Object> LOG_EVENT_HEADERS =
             Map.of(KafkaHeader.MESSAGE_TYPE_HEADER, MessageType.OS_UPDATE_HISTORY_EVENT.name());
 
@@ -29,10 +31,13 @@ public class DeviceOsUpdateHistoryLogService {
     private final ObjectMapper objectMapper;
     private final DeviceOsReportMetrics deviceOsReportMetrics;
 
-    // The stored history expires; the log keeps every install. An entry whose operation or result the
-    // backend does not know is not logged: the log would have to guess whether it succeeded.
+    // The first report of a device brings months of history: only the recent entries are logged, all of them stay in
+    // the device's history. An entry whose operation or result the backend does not know is not logged: the log
+    // would have to guess whether it succeeded.
     public void logNewEntries(List<DeviceOsUpdateHistoryEntry> newHistoryEntries) {
+        Instant loggedSince = Instant.now().minus(LOGGED_AGE);
         newHistoryEntries.stream()
+                .filter(historyEntry -> !historyEntry.getInstalledAt().isBefore(loggedSince))
                 .filter(DeviceOsUpdateHistoryLogService::isOutcomeKnown)
                 .forEach(this::publishLogEvent);
     }

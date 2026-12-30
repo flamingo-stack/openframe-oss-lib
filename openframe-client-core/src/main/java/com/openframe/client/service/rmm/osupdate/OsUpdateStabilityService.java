@@ -63,10 +63,10 @@ public class OsUpdateStabilityService {
     private final OsUpdateStabilityProperties osUpdateStabilityProperties;
 
     // Opens the stability of each new install of the report and refreshes the open ones. A report without a stability
-    // block changes nothing.
-    public void applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
+    // block changes nothing. Returns the stabilities it rated, as saved.
+    public List<OsUpdateStability> applyReport(DeviceOsReport deviceOsReport, Instant receivedAt) {
         if (deviceOsReport.getStabilityReport() == null) {
-            return;
+            return List.of();
         }
         List<InstallBatch> installBatches = findInstallBatches(deviceOsReport.getHistoryEntries());
         Map<InstallKey, OsUpdateStability> stabilityByInstall =
@@ -87,6 +87,7 @@ public class OsUpdateStabilityService {
                 .toList();
         refreshedStabilities.forEach(stability -> refresh(stability, deviceOsReport, installBatches, receivedAt));
         osUpdateStabilityRepository.saveAll(refreshedStabilities);
+        return refreshedStabilities;
     }
 
 

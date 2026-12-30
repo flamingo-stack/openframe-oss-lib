@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SecurityStoryImpact } from '../../../../types/security-story';
 import { compactMoneyValue, securityStoryMoneyFigure } from '../../../../utils/security-story-copy';
-import { figureShare, splitFigure } from '../security-story-figures';
+import { figureShare, securityStoryFacts, splitFigure } from '../security-story-figures';
 
 describe('figureShare', () => {
   it('draws days as months of a year', () => {
@@ -69,5 +69,38 @@ describe('splitFigure', () => {
   });
   it('is one part of words when there is no number', () => {
     expect(shape('Every US state')).toEqual(['Every US state']);
+  });
+});
+
+describe('securityStoryFacts', () => {
+  const story = {
+    firstReportedAt: '2026-12-18',
+    publishedAt: '2026-12-21T09:23:14Z',
+    checkedAt: '2026-12-21T09:23:14Z',
+    postCount: 9,
+    linkCount: 1,
+  };
+
+  it('states when it was reported and when we published it, on the story page', () => {
+    expect(securityStoryFacts(story)).toEqual(['Reported Dec 18, 2026', 'published Dec 21, 2026', '10 sources']);
+  });
+
+  it('states a later recheck as an update', () => {
+    expect(securityStoryFacts({ ...story, checkedAt: '2026-12-23T10:00:00Z' })).toEqual([
+      'Reported Dec 18, 2026',
+      'published Dec 21, 2026',
+      'updated Dec 23, 2026',
+      '10 sources',
+    ]);
+  });
+
+  it('states one date once when it was published the day it was reported', () => {
+    expect(
+      securityStoryFacts({ ...story, publishedAt: '2026-12-18T15:00:00Z', checkedAt: '2026-12-18T15:00:00Z' }),
+    ).toEqual(['Dec 18, 2026', '10 sources']);
+  });
+
+  it('keeps a card to the day it was reported', () => {
+    expect(securityStoryFacts(story, true)).toEqual(['Dec 18, 2026']);
   });
 });
