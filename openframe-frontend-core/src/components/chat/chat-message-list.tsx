@@ -26,6 +26,7 @@ import {
   CHAT_MESSAGE_LIST_SCROLLER_CLASS,
 } from './chat-message-layout';
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
+import { useEasedGrowth } from './hooks/use-eased-growth';
 import { useThreadPlaybooks } from './hooks/use-thread-playbooks';
 import { PlaybookPinnedStep } from './playbook-pinned-step';
 import { PlaybookRunsProvider } from './playbook-runs-context';
@@ -179,6 +180,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       resize: 'smooth',
       initial: false,
     });
+    const setSpacer = useEasedGrowth(scrollRef, `${dialogId ?? ''}:${messages[0]?.id ?? ''}`);
 
     // ---- Ask cards go stale once answered ------------------------------
     // A clarification card asks about the turn it belongs to. The moment the
@@ -977,7 +979,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
             approvals bar, and anchoring against THAT box put the button over
             the loader for the whole of every stream — precisely when it is
             most likely to be visible. */}
-              <div className="relative flex min-h-0 flex-1 flex-col">
+              <div className="relative flex min-h-0 flex-1 flex-col overflow-y-clip">
                 <div
                   ref={setScrollRef}
                   className={cn(
@@ -1009,7 +1011,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                     style={fadeEnd ? { minHeight: '100%', paddingBottom: CHAT_THREAD_FADE_PX } : { minHeight: '100%' }}
                   >
                     {hasNextPage && <div ref={sentinelRef} className="h-px" />}
-                    <div className="flex-1" />
+                    <div ref={setSpacer} className="flex-1" />
                     {messages.map((message, index) => {
                       // Hidden messages (synthetic continuation prompts the host
                       // injects after an approval card) are part of the API
@@ -1137,30 +1139,45 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                 />
               )}
 
-              {/* Footer-pinned streaming loader — outside the scroller so it
-            doesn't jitter as the streaming message grows. Color is set
-            via inline style (CSS var) rather than a Tailwind class so it
-            is JIT-independent when this lib is consumed via yalc. */}
-              {showStreamingLoader && (
-                <div
-                  className={cn(
-                    fullWidth
-                      ? 'flex w-full items-center gap-[var(--spacing-system-xxs)] py-[var(--spacing-system-xs)]'
-                      : 'mx-auto flex w-full max-w-ods-content-narrow items-center gap-[var(--spacing-system-xxs)] py-[var(--spacing-system-xs)]',
-                    contentClassName ?? 'px-[var(--spacing-system-m)]',
-                  )}
-                  style={{ color: 'var(--color-text-muted)' }}
-                  role="status"
-                  aria-live="polite"
-                >
-                  <DotsLoaderIcon className="h-6 w-6" />
-                  {/* What the turn is doing, when the host or the turn's own stages say. Until then the dots alone: a
-                    word that says nothing is only read out. One line, updated in place. */}
-                  <span className={workingLine ? 'min-w-0 truncate text-h6' : 'sr-only'} aria-atomic="true">
-                    {workingLine ?? 'Working on the answer'}
-                  </span>
+              {/* The working line, under the scroller so it stays put while the answer grows. Its room is kept for the whole
+                turn, whether or not it speaks: a tool at work says so itself, and taking the line away for each one dropped
+                the thread and pushed it back up. The room closes once the turn has ended. */}
+              <div
+                data-testid="working-line-room"
+                className={cn(
+                  'grid shrink-0',
+                  isTyping
+                    ? 'grid-rows-[1fr]'
+                    : 'grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none',
+                )}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div
+                    className={cn(
+                      'flex w-full py-[var(--spacing-system-xs)]',
+                      !fullWidth && 'mx-auto max-w-ods-content-narrow',
+                      contentClassName ?? 'px-[var(--spacing-system-m)]',
+                    )}
+                  >
+                    <div className="flex h-6 min-w-0 items-center">
+                      {showStreamingLoader && (
+                        <div
+                          className="flex min-w-0 items-center gap-[var(--spacing-system-xxs)] text-ods-text-muted"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          <DotsLoaderIcon className="h-6 w-6 shrink-0" />
+                          {/* What the turn is doing, when the host or the turn's own stages say. Until then the dots
+                            alone: a word that says nothing is only read out. One line, updated in place. */}
+                          <span className={workingLine ? 'min-w-0 truncate text-h6' : 'sr-only'} aria-atomic="true">
+                            {workingLine ?? 'Working on the answer'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           </PlaybookRunsProvider>
         </OverlayOpenRegistryProvider>
