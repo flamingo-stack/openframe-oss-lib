@@ -2,6 +2,7 @@ package com.openframe.gateway.security;
 
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.FleetToolAccess;
 import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
@@ -71,7 +72,8 @@ import static org.mockito.Mockito.mock;
  *   as it was before the change), so a person below Admin is refused everywhere a role is needed;</li>
  *   <li>enforce: every person passes {@code /api}, {@code /chat} and {@code /content}, and NATS while the subject
  *   filter is enabled and enforcing (Admin and devices only otherwise); the tools stay Admin only, but for MeshCentral's
- *   remote sessions (relay, control channel, device status read), which follow Remote sessions Manage; devices, API
+ *   remote sessions (relay, control channel, device status read), which follow Remote sessions Manage, and Fleet's
+ *   mapped calls (hosts: Devices, queries: Monitoring), an unmapped Fleet call staying Admin only; devices, API
  *   keys and anonymous callers answer as today.</li>
  * </ul>
  */
@@ -128,6 +130,8 @@ class GatewayStaffRouteMatrixTest {
     private static final String CHAT_CONTENT = CHAT_PREFIX + "/content/api/chat";
     private static final String CONTENT = CONTENT_PREFIX + "/api/tickets";
     private static final String TOOLS = TOOLS_PREFIX + "/fleetmdm-server/api/v1/fleet/hosts";
+    private static final String FLEET_QUERIES = TOOLS_PREFIX + "/fleetmdm-server/api/v1/fleet/queries";
+    private static final String FLEET_UNMAPPED = TOOLS_PREFIX + "/fleetmdm-server/api/v1/fleet/software";
     private static final String TOOLS_AGENT = TOOLS_PREFIX + "/agent/fleetmdm-server/x";
     private static final String MESH_RELAY = WS_TOOLS_PREFIX + "/meshcentral-server/meshrelay.ashx";
     private static final String MESH_CONTROL = WS_TOOLS_PREFIX + "/meshcentral-server/control.ashx";
@@ -142,7 +146,7 @@ class GatewayStaffRouteMatrixTest {
     private static final String INSTALLER_FILE_INFO = INSTALLER_FILE + "/info";
 
     private static final List<String> ROUTES = List.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT, NATS_WS_ENDPOINT_PATH,
-            NATS_API_WS_ENDPOINT_PATH, TOOLS, TOOLS_AGENT, MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS, MESH_OTHER_HTTP,
+            NATS_API_WS_ENDPOINT_PATH, TOOLS, FLEET_QUERIES, FLEET_UNMAPPED, TOOLS_AGENT, MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS, MESH_OTHER_HTTP,
             WS_TOOLS_AGENT, CLIENTS, CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     private static final List<String> BELOW_ADMIN = List.of("technician", "read-only", "custom", "custom-all", "no-role");
@@ -154,7 +158,7 @@ class GatewayStaffRouteMatrixTest {
 
     /** Admin and Owner, in every mode: everything but the device routes. */
     private static final Set<String> ADMIN_PASSES = Set.of(API, ROUTER, CHAT, CHAT_CONTENT, CONTENT,
-            NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH, TOOLS, MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS,
+            NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH, TOOLS, FLEET_QUERIES, FLEET_UNMAPPED, MESH_RELAY, MESH_CONTROL, MESH_DEVICE_STATUS,
             MESH_OTHER_HTTP, CLIENT_TOKEN, EXTERNAL_API, FRONTEND, INSTALLER_FILE, INSTALLER_FILE_INFO);
 
     /** A device, in every mode. */
@@ -171,6 +175,17 @@ class GatewayStaffRouteMatrixTest {
 
     /** The people below Admin who hold Remote sessions Manage: the Technician. */
     private static final Set<String> HOLD_REMOTE_SESSIONS_MANAGE = Set.of("technician");
+
+    /**
+     * Fleet's host reads and the people below Admin who hold Devices View: every role here but the one without levels
+     * (the custom role limited to one customer too, since Fleet has no customer below the tenant).
+     */
+    private static final Set<String> FLEET_HOSTS = Set.of(TOOLS);
+    private static final Set<String> HOLD_DEVICES_VIEW = Set.of("technician", "read-only", "custom", "custom-all");
+
+    /** Fleet's Monitoring reads and the people below Admin who hold Monitoring View: the Technician and Read-only. */
+    private static final Set<String> FLEET_MONITORING = Set.of(FLEET_QUERIES);
+    private static final Set<String> HOLD_MONITORING_VIEW = Set.of("technician", "read-only");
 
     /** NATS, which a person below Admin reaches in enforce only while the subject filter scopes them. */
     private static final Set<String> NATS = Set.of(NATS_WS_ENDPOINT_PATH, NATS_API_WS_ENDPOINT_PATH);
@@ -201,7 +216,9 @@ class GatewayStaffRouteMatrixTest {
             return OPEN.contains(route) ? 200 : 403;
         }
         boolean passes = STAFF_PASSES_IN_ENFORCE.contains(route) || (natsFilterEnforcing && NATS.contains(route))
-                || (HOLD_REMOTE_SESSIONS_MANAGE.contains(person) && REMOTE_SESSIONS.contains(route));
+                || (HOLD_REMOTE_SESSIONS_MANAGE.contains(person) && REMOTE_SESSIONS.contains(route))
+                || (HOLD_DEVICES_VIEW.contains(person) && FLEET_HOSTS.contains(route))
+                || (HOLD_MONITORING_VIEW.contains(person) && FLEET_MONITORING.contains(route));
         return passes ? 200 : 403;
     }
 
@@ -241,7 +258,7 @@ class GatewayStaffRouteMatrixTest {
     private static WebFilterChainProxy chain(AccessMode mode, boolean natsFilterEnforcing) {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode, null, true),
-                new MeshCentralToolAccess(mode),
+                new MeshCentralToolAccess(mode), new FleetToolAccess(mode),
                 new StaffRouteAccess(mode, natsFilterEnforcing)));
     }
 

@@ -37,7 +37,10 @@ class ToolProxyAccessTest {
             "DELETE, /labels/id/4,               MONITORING_MANAGE",
             "GET,    /labels,                    MONITORING_VIEW",
             "GET,    /software,                  SETTINGS_MANAGE",
-            "GET,    '',                         SETTINGS_MANAGE"
+            "GET,    '',                         SETTINGS_MANAGE",
+            "GET,    /%68osts,                   SETTINGS_MANAGE",
+            "GET,    /hosts/../policies,         SETTINGS_MANAGE",
+            "POST,   /trigger,                   SETTINGS_MANAGE"
     })
     void fleetCallsNeedTheirArea(String method, String path, String permission) {
         assertThat(ToolProxyAccess.permissionFor(FLEET, method, ROOT + path)).isEqualTo(permission);

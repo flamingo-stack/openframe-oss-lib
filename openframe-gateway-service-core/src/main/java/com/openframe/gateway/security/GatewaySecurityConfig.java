@@ -1,9 +1,11 @@
 package com.openframe.gateway.security;
 
+import com.openframe.core.fleet.FleetEndpointMatcher;
 import com.openframe.gateway.config.ws.MeshControlCommandProperties;
 import com.openframe.gateway.config.ws.nats.NatsSubjectFilterProperties;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.AccessModes;
+import com.openframe.gateway.security.access.FleetToolAccess;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
 import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
@@ -177,6 +179,17 @@ public class GatewaySecurityConfig {
     }
 
     /**
+     * {@code /tools/fleetmdm-server/**}: Admin and Owner with the mode off or shadow; in enforce each Fleet call follows
+     * the permission it maps to (hosts: Devices, policies, queries and labels: Monitoring; CU-17tkuw6b737), anything
+     * unmapped stays Admin and Owner. In shadow it resolves the caller's access to log whom enforce would answer
+     * otherwise, so it takes the resolver when there is one.
+     */
+    @Bean
+    public FleetToolAccess fleetToolAccess(AccessModes accessModes, ObjectProvider<ReactiveTokenAccess> tokenAccess) {
+        return new FleetToolAccess(accessModes, tokenAccess.getIfAvailable());
+    }
+
+    /**
      * {@code /api/**}, {@code /chat/**}, {@code /content/**} and NATS: Admin and Owner (and devices where they go
      * today) with the mode off or shadow; in enforce every person, since the services check each operation's
      * permission and the NATS subject filter scopes a person to their own subjects. NATS opens to every person only
@@ -227,7 +240,10 @@ public class GatewaySecurityConfig {
      * enforces, its control channel ({@link MeshCentralSessionAccess})
      * and the device status read the remote-session pages make ({@link MeshCentralToolAccess}) follow Remote sessions
      * Manage. Nothing ties the device to the caller's customers there yet, so a role limited to some customers reaches
-     * every device's remote session (accepted gap, CU-17tkuw6jdu2). Fleet and every other tool stay Admin only.
+     * every device's remote session (accepted gap, CU-17tkuw6jdu2). The other is Fleet's browser proxy in enforce
+     * ({@link FleetToolAccess}, CU-17tkuw6b737): hosts follow Devices, policies, queries and labels follow Monitoring,
+     * View to read and Manage to write, and the endpoint allowlist still bounds what the proxy forwards at all. Fleet's
+     * sockets and every other tool stay Admin only.
      */
     @Bean
     public SecurityWebFilterChain springSecurityFilterChain(
@@ -237,6 +253,7 @@ public class GatewaySecurityConfig {
             WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
             MeshCentralSessionAccess meshCentralSessionAccess,
             MeshCentralToolAccess meshCentralToolAccess,
+            FleetToolAccess fleetToolAccess,
             StaffRouteAccess staffRouteAccess
     ) {
         return http
@@ -271,6 +288,8 @@ public class GatewaySecurityConfig {
                         .pathMatchers(CHAT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CONTENT_PREFIX + "/**").access(staffRouteAccess.staffOrDevice())
                         .pathMatchers(CLIENTS_PREFIX + "/**").hasRole(AGENT)
+                        // Admin only with the mode off or shadow; in enforce Fleet follows the role: see the method's javadoc
+                        .pathMatchers(TOOLS_PREFIX + "/" + FleetEndpointMatcher.FLEET_TOOL_ID + "/**").access(fleetToolAccess)
                         // Admin only in every mode, but MeshCentral's remote sessions in enforce: see the method's javadoc
                         .pathMatchers(TOOLS_PREFIX + "/**").access(meshCentralToolAccess)
                         .pathMatchers(WS_TOOLS_PREFIX + "/**").access(meshCentralSessionAccess)

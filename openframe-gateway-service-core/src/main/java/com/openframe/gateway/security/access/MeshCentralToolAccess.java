@@ -29,7 +29,8 @@ import java.util.Set;
  * MeshCentralSessionAccess}); the one HTTP call on those pages is the device status read,
  * {@code GET /tools/meshcentral-server/api/deviceStatus}, which tells the page whether the device is online. That
  * call alone is opened: the proxy calls MeshCentral with the tool's own admin credential, so the rest of MeshCentral's
- * HTTP surface (and Fleet, and every other tool) stays {@code ROLE_ADMIN} in every mode, deny-by-default.
+ * HTTP surface (and every other tool but Fleet, which {@link FleetToolAccess} gates before this) stays
+ * {@code ROLE_ADMIN} in every mode, deny-by-default.
  * <p>
  * An opened call must be spelled exactly: the raw path and the decoded one ({@code URI.getPath()}, which the proxy
  * routes on) must both be the endpoint, with the tool segment as the proxy keys it and the endpoint in any case or

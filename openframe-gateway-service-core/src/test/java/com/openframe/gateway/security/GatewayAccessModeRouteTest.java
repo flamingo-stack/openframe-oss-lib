@@ -3,6 +3,7 @@ package com.openframe.gateway.security;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
+import com.openframe.gateway.security.access.FleetToolAccess;
 import com.openframe.gateway.security.access.MeshCentralToolAccess;
 import com.openframe.gateway.security.access.ReactiveTokenAccess;
 import com.openframe.gateway.security.access.StaffRouteAccess;
@@ -96,7 +97,11 @@ class GatewayAccessModeRouteTest {
             "ENFORCE, /ws/tools/fleetmdm-server/x, 200, 200, 403, 403",
             "ENFORCE, /tools/meshcentral-server/api/deviceStatus, 200, 200, 200, 403",
             "ENFORCE, /tools/meshcentral-server/api/users, 200, 200, 403, 403",
-            "ENFORCE, /tools/fleetmdm-server/api/v1/fleet/hosts, 200, 200, 403, 403",
+            "ENFORCE, /tools/fleetmdm-server/api/v1/fleet/hosts, 200, 200, 200, 403",
+            "ENFORCE, /tools/fleetmdm-server/api/v1/fleet/queries, 200, 200, 200, 403",
+            "ENFORCE, /tools/fleetmdm-server/api/v1/fleet/software, 200, 200, 403, 403",
+            "OFF, /tools/fleetmdm-server/api/v1/fleet/hosts, 200, 200, 200, 403",
+            "SHADOW, /tools/fleetmdm-server/api/v1/fleet/hosts, 200, 200, 200, 403",
             "OFF, /ws/tools/meshcentral-server/control.ashx, 200, 200, 200, 403",
             "OFF, /tools/meshcentral-server/api/deviceStatus, 200, 200, 200, 403",
             "SHADOW, /tools/meshcentral-server/api/deviceStatus, 200, 200, 200, 403",
@@ -177,7 +182,8 @@ class GatewayAccessModeRouteTest {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
                 new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(mode, null, true), new MeshCentralToolAccess(mode), new StaffRouteAccess(mode, true)));
+                new MeshCentralSessionAccess(mode, null, true), new MeshCentralToolAccess(mode),
+                new FleetToolAccess(mode), new StaffRouteAccess(mode, true)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {
