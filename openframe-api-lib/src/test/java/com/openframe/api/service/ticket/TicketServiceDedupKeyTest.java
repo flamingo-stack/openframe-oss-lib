@@ -13,6 +13,8 @@ import com.openframe.data.document.ticket.filter.TicketQueryFilter;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
+import com.openframe.data.repository.tool.IntegratedToolRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -68,7 +70,9 @@ class TicketServiceDedupKeyTest {
                 new TicketQueryFilterMapper(ticketStalenessResolver, mock(TicketRequesterReader.class)), machineRepository,
                 organizationRepository, userRepository, assignmentService, ticketLifecycleService,
                 ticketResolverStamp, clientOwnerScopeResolver, List.of(),
-                new ApiAudit(auditedMethodRunner, auditRecorder), ticketRequesters);
+                new ApiAudit(auditedMethodRunner, auditRecorder, mock(IntegratedToolRepository.class),
+                        mock(ToolConnectionRepository.class), machineRepository),
+                ticketRequesters);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(ticketNumberService.getNextTicketNumber()).thenReturn(7);
     }

@@ -102,7 +102,7 @@ public class PasswordResetService {
             dropActiveMark(activeKey);
             logFailure("send_failed", tenantIds, ip, e);
             accounts.forEach(account ->
-                    authAudit.recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST, account, email, e));
+                    authAudit.recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST, account, email));
             return;
         }
         logRequest("sent", tenantIds, ip);

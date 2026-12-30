@@ -15,6 +15,7 @@ import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
+import com.openframe.data.service.AuditDocumentConverter;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
 import org.bson.types.Decimal128;
@@ -892,6 +893,20 @@ class AuditedMethodRunnerTest {
     }
 
     @Test
+    void run_callNamesATenant_recordsTheEventForThatTenant() {
+        // setup
+        runsTheWork();
+        succeeds("added");
+        AuditCall call = taggedTicket().withTenantIdOf(_ -> TENANT_ID);
+
+        // execution
+        runner.run(call, () -> "added");
+
+        // verifications
+        assertThat(recordedEntry().getTenantId()).isEqualTo(TENANT_ID);
+    }
+
+    @Test
     void run_updateTurnsAChildActionFieldOn_recordsTheChildEventUnderTheUpdate() {
         runsTheWork();
         succeeds("saved");
@@ -1105,6 +1120,24 @@ class AuditedMethodRunnerTest {
                 new Document("CORE", consent("PENDING", "[hidden]")),
                 new Document("CORE", consent("GRANTED", "[hidden]"))
                         .append("AUDIT", List.of(consent("PENDING", "[hidden]"))))));
+    }
+
+    @Test
+    void run_fieldHoldsAKeyThatIsMaskedOnlyInsideAnotherField_storesItsValue() {
+        // setup
+        ticketIdKnown();
+        runsTheWork();
+        succeeds("updated");
+        Document before = consent("PENDING", "n-1");
+        Document after = consent("GRANTED", "n-2");
+        updated(new Document("contacts", before), new Document("contacts", after));
+
+        // execution
+        runner.run(AuditAction.TICKET_UPDATE, TICKET_ID, () -> "updated");
+
+        // verifications
+        assertThat(recordedEntry().getChanges())
+                .containsExactly(Map.entry("contacts", new AuditChange(before, after)));
     }
 
     @Test

@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -171,13 +172,15 @@ class GatewayAccessModeRouteTest {
         Converter<Jwt, Mono<AbstractAuthenticationToken>> converter = GatewaySecurityConfig.jwtConverter(mode, LEGACY, store());
         JwtReactiveAuthenticationManager manager = new JwtReactiveAuthenticationManager(GatewayAccessModeRouteTest::decode);
         manager.setJwtAuthenticationConverter(converter);
-        ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = exchange -> Mono.just(manager);
+        ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = _ -> Mono.just(manager);
         CookieService cookieService = new CookieService();
         ReflectionTestUtils.setField(cookieService, "cookieSameSite", "Lax");
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
                 resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(mode, null, true), new MeshCentralToolAccess(mode), new StaffRouteAccess(mode, true)));
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class), gatewayAudit()),
+                new AuditedAccessDeniedHandler(gatewayAudit()),
+                new MeshCentralSessionAccess(mode, null, true), new MeshCentralToolAccess(mode),
+                new StaffRouteAccess(mode, true)));
     }
 
     private static ObjectProvider<ReactiveTokenAccess> store() {

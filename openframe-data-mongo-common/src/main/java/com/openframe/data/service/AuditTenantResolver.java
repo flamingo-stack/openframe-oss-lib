@@ -32,8 +32,8 @@ public class AuditTenantResolver {
         return actor.tenantFor(requestedTenantId, superTenantId, this::servedTenantId);
     }
 
-    public boolean belongsToAnotherTenant(String recordTenantId, String eventTenantId) {
-        return !tenantIsolated && recordTenantId != null && !recordTenantId.equals(eventTenantId)
-                && !superTenantId.equals(eventTenantId);
+    public boolean belongsToTenant(String recordTenantId, String eventTenantId) {
+        return tenantIsolated || recordTenantId == null || recordTenantId.equals(eventTenantId)
+                || superTenantId.equals(eventTenantId);
     }
 }

@@ -3,6 +3,7 @@ package com.openframe.stream.audit;
 import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditOriginTool;
 import com.openframe.data.document.audit.AuditTargetType;
+import com.openframe.data.document.audit.RemoteTunnelKind;
 import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
@@ -113,28 +114,27 @@ public class MeshAuditEvents {
             Map.entry(MeshCentral.DESKTOP_REJECTED, "rejected"),
             Map.entry(MeshCentral.FILES_REJECTED, "rejected"),
             Map.entry(MeshCentral.DESKTOP_CLOSED_BY_DEVICE_USER, "closed_by_end_user"));
-    private static final String FILES_TUNNEL = "files";
-    private static final Map<Integer, String> TUNNEL_KINDS = Map.ofEntries(
-            Map.entry(MeshCentral.RELAY_SESSION_STARTED, "relay"),
-            Map.entry(MeshCentral.RELAY_SESSION_ENDED, "relay"),
-            Map.entry(MeshCentral.TERMINAL_SESSION_STARTED, "terminal"),
-            Map.entry(MeshCentral.TERMINAL_SESSION_ENDED, "terminal"),
-            Map.entry(MeshCentral.DESKTOP_SESSION_STARTED, "desktop"),
-            Map.entry(MeshCentral.DESKTOP_SESSION_ENDED, "desktop"),
-            Map.entry(MeshCentral.FILES_SESSION_STARTED, FILES_TUNNEL),
-            Map.entry(MeshCentral.FILES_SESSION_ENDED, FILES_TUNNEL),
-            Map.entry(MeshCentral.LOCAL_RELAY_SESSION_STARTED, "local_relay"),
-            Map.entry(MeshCentral.LOCAL_RELAY_SESSION_ENDED, "local_relay"),
-            Map.entry(MeshCentral.WEB_SSH_SESSION_STARTED, "web_ssh"),
-            Map.entry(MeshCentral.WEB_SSH_SESSION_ENDED, "web_ssh"),
-            Map.entry(MeshCentral.WEB_SFTP_SESSION_STARTED, "web_sftp"),
-            Map.entry(MeshCentral.WEB_SFTP_SESSION_ENDED, "web_sftp"),
-            Map.entry(MeshCentral.WEB_RDP_SESSION_STARTED, "web_rdp"),
-            Map.entry(MeshCentral.WEB_RDP_SESSION_ENDED, "web_rdp"),
-            Map.entry(MeshCentral.WEB_VNC_SESSION_STARTED, "web_vnc"),
-            Map.entry(MeshCentral.WEB_VNC_SESSION_ENDED, "web_vnc"),
-            Map.entry(MeshCentral.MESSENGER_SESSION_STARTED, "messenger"),
-            Map.entry(MeshCentral.MESSENGER_SESSION_ENDED, "messenger"));
+    private static final Map<Integer, RemoteTunnelKind> TUNNEL_KINDS = Map.ofEntries(
+            Map.entry(MeshCentral.RELAY_SESSION_STARTED, RemoteTunnelKind.RELAY),
+            Map.entry(MeshCentral.RELAY_SESSION_ENDED, RemoteTunnelKind.RELAY),
+            Map.entry(MeshCentral.TERMINAL_SESSION_STARTED, RemoteTunnelKind.TERMINAL),
+            Map.entry(MeshCentral.TERMINAL_SESSION_ENDED, RemoteTunnelKind.TERMINAL),
+            Map.entry(MeshCentral.DESKTOP_SESSION_STARTED, RemoteTunnelKind.DESKTOP),
+            Map.entry(MeshCentral.DESKTOP_SESSION_ENDED, RemoteTunnelKind.DESKTOP),
+            Map.entry(MeshCentral.FILES_SESSION_STARTED, RemoteTunnelKind.FILES),
+            Map.entry(MeshCentral.FILES_SESSION_ENDED, RemoteTunnelKind.FILES),
+            Map.entry(MeshCentral.LOCAL_RELAY_SESSION_STARTED, RemoteTunnelKind.LOCAL_RELAY),
+            Map.entry(MeshCentral.LOCAL_RELAY_SESSION_ENDED, RemoteTunnelKind.LOCAL_RELAY),
+            Map.entry(MeshCentral.WEB_SSH_SESSION_STARTED, RemoteTunnelKind.WEB_SSH),
+            Map.entry(MeshCentral.WEB_SSH_SESSION_ENDED, RemoteTunnelKind.WEB_SSH),
+            Map.entry(MeshCentral.WEB_SFTP_SESSION_STARTED, RemoteTunnelKind.WEB_SFTP),
+            Map.entry(MeshCentral.WEB_SFTP_SESSION_ENDED, RemoteTunnelKind.WEB_SFTP),
+            Map.entry(MeshCentral.WEB_RDP_SESSION_STARTED, RemoteTunnelKind.WEB_RDP),
+            Map.entry(MeshCentral.WEB_RDP_SESSION_ENDED, RemoteTunnelKind.WEB_RDP),
+            Map.entry(MeshCentral.WEB_VNC_SESSION_STARTED, RemoteTunnelKind.WEB_VNC),
+            Map.entry(MeshCentral.WEB_VNC_SESSION_ENDED, RemoteTunnelKind.WEB_VNC),
+            Map.entry(MeshCentral.MESSENGER_SESSION_STARTED, RemoteTunnelKind.MESSENGER),
+            Map.entry(MeshCentral.MESSENGER_SESSION_ENDED, RemoteTunnelKind.MESSENGER));
     private static final Map<Integer, String> LOGIN_FAILURES = Map.ofEntries(
             Map.entry(MeshCentral.LOGIN_WRONG_SECOND_FACTOR, "WRONG_SECOND_FACTOR"),
             Map.entry(MeshCentral.LOGIN_ACCOUNT_LOCKED, "ACCOUNT_LOCKED"),
@@ -366,13 +366,13 @@ public class MeshAuditEvents {
             case MESH_DEVICE_COMMAND_RUN -> List.of("cmds", "cmdType", "runAsUser")
                     .forEach(field -> details.put(field, ToolRows.plain(raw.path(field))));
             case MESH_CONSENT_CHANGE -> details.put(ANSWER.getKey(), CONSENT_ANSWERS.get(row.msgId()));
-            case REMOTE_TUNNEL_START, REMOTE_TUNNEL_END -> details.put(KIND.getKey(), tunnelKindOf(row));
+            case REMOTE_TUNNEL_START, REMOTE_TUNNEL_END -> details.put(KIND.getKey(), tunnelKindOf(row).getValue());
         }
         return details;
     }
 
-    private static String tunnelKindOf(MeshRow row) {
-        return row.msgId() == null ? FILES_TUNNEL : TUNNEL_KINDS.get(row.msgId());
+    private static RemoteTunnelKind tunnelKindOf(MeshRow row) {
+        return row.msgId() == null ? RemoteTunnelKind.FILES : TUNNEL_KINDS.get(row.msgId());
     }
 
     private static String keyOf(String type, Integer msgId) {

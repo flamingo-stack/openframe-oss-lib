@@ -8,14 +8,15 @@ import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.audit.UnsentAuditEvent;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.mapper.AuditEventMapperImpl;
+import com.openframe.data.mapper.AuditEventMessageMapperImpl;
 import com.openframe.data.model.audit.AuditActor;
 import com.openframe.data.model.audit.AuditEntry;
 import com.openframe.data.model.audit.AuditRequestInfo;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.audit.UnsentAuditEventRepository;
-import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditDocumentConverter;
 import com.openframe.data.service.AuditTenantResolver;
 import com.openframe.kafka.config.AuditKafkaAutoConfiguration;
 import org.apache.kafka.clients.admin.AdminClient;
@@ -46,6 +47,7 @@ import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
@@ -207,7 +209,7 @@ class AuditKafkaProducerIT {
         AuditTenantResolver tenantResolver = new AuditTenantResolver(() -> TENANT_ID, "super-tenant", true);
         AuditTargetRegistry targets = new AuditTargetRegistry(List.of());
         AuditClock clock = new AuditClock();
-        AuditEventWriter writer = new AuditEventWriter(producer, mock(UserRepository.class), mock(MachineRepository.class),
+        AuditEventWriter writer = new AuditEventWriter(producer, mock(UserRepository.class),
                 mock(AuditTargetRepository.class), tenantResolver, targets, new AuditEventMapperImpl(), clock);
         return new AuditRecorder(mock(ApiKeyRepository.class), tenantResolver, mock(AuditOutcomeResolver.class),
                 writer, clock, true);
@@ -219,7 +221,7 @@ class AuditKafkaProducerIT {
         ((DefaultKafkaProducerFactory<?, ?>) producerFactory).setPhysicalCloseTimeout(PRODUCER_CLOSE_TIMEOUT_SECONDS);
         KafkaTemplate<String, String> template = kafka.auditKafkaTemplate(producerFactory);
         AuditEventMessageMapperImpl messageMapper = new AuditEventMessageMapperImpl();
-        messageMapper.documentConverter = new AuditDocumentConverter(mongoConverter());
+        ReflectionTestUtils.setField(messageMapper, "documentConverter", new AuditDocumentConverter(mongoConverter()));
         return new AuditKafkaProducer(template, messageMapper, unsentRepository, topic, true);
     }
 

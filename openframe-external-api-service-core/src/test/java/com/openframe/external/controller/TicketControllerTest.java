@@ -29,6 +29,9 @@ import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.audit.AuditOutcome;
 import com.openframe.data.document.audit.AuditTargetType;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.tool.IntegratedToolRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.external.exception.GlobalExceptionHandler;
 import com.openframe.external.exception.TicketNoteNotFoundException;
 import com.openframe.api.service.ticket.TicketDedupService;
@@ -92,6 +95,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -137,7 +141,9 @@ class TicketControllerTest {
 
     private final RecordedAudit audit = RecordedAudit.withoutRecords(GlobalExceptionHandler.class,
             BaseGlobalExceptionHandler.class);
-    private final ApiAudit apiAudit = new ApiAudit(audit.runner(), audit.recorder());
+    private final ApiAudit apiAudit = new ApiAudit(audit.runner(), audit.recorder(),
+            mock(IntegratedToolRepository.class), mock(ToolConnectionRepository.class),
+            mock(MachineRepository.class));
 
     private MockMvc mockMvc;
 

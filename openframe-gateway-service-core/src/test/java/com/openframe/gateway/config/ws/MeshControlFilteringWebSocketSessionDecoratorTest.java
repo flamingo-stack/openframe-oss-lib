@@ -6,10 +6,12 @@ import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.web.reactive.socket.WebSocketMessage;
 import org.springframework.web.reactive.socket.WebSocketSession;
 import reactor.core.publisher.Flux;
+import reactor.util.context.Context;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -155,7 +157,7 @@ class MeshControlFilteringWebSocketSessionDecoratorTest {
 
         MeshControlFilteringWebSocketSessionDecorator decorator =
                 new MeshControlFilteringWebSocketSessionDecorator(delegate, "/ws/tools/meshcentral-server/control.ashx",
-                        "tenant-1", props, MAPPER);
+                        "tenant-1", props, MAPPER, null, gatewayAudit(), Context.empty());
 
         return decorator.receive().map(WebSocketMessage::getPayloadAsText).collectList().block();
     }

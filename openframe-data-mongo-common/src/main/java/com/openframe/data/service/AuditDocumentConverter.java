@@ -1,4 +1,4 @@
-package com.openframe.audit;
+package com.openframe.data.service;
 
 import org.bson.Document;
 import org.bson.json.JsonMode;

@@ -1,6 +1,7 @@
 package com.openframe.audit;
 
 import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditDetailKey;
 import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.graphql.relay.RelayIdCodec;
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +24,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,7 +34,6 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuditAspectTest {
-
 
     @Mock private AuditedMethodRunner auditedMethodRunner;
     @Captor private ArgumentCaptor<AuditCall> callCaptor;
@@ -133,6 +134,59 @@ class AuditAspectTest {
         assertThat(capturedCall().storeIf().test("archived ticket-1")).isTrue();
     }
 
+    @Test
+    void capture_conditionOnTheResult_recordsOnlyTheResultsThatMeetIt() {
+        // execution
+        proxied(TicketEndpoints.class).addNote("ticket-1", null);
+
+        // verifications
+        assertThat(capturedCall().storeIf()).accepts("note-1").rejects((Object) null);
+    }
+
+    @Test
+    void capture_tenantTargetCustomerDeviceAndDetailNamed_readsEachFromItsOwnExpression() {
+        // setup
+        NoteDraft draft = new NoteDraft("tenant-1", "Printer offline", "org-1", "machine-1", "dialog-1");
+
+        // execution
+        proxied(TicketEndpoints.class).addNote("ticket-1", draft);
+
+        // verifications
+        assertThat(capturedCall())
+                .returns("tenant-1", call -> call.tenantIdOf().apply(null))
+                .returns("Printer offline", call -> call.targetNameOf().apply(null))
+                .returns("org-1", call -> call.organizationIdOf().apply(null))
+                .returns("machine-1", call -> call.deviceIdOf().apply(null))
+                .returns(Map.of("dialogId", "dialog-1"), call -> call.detailsOf().apply(null));
+    }
+
+    @Test
+    void capture_comparisonTurnedOff_doesNotCompareTheTarget() {
+        // execution
+        proxied(TicketEndpoints.class).addNote("ticket-1", null);
+
+        // verifications
+        assertThat(capturedCall().compare()).isFalse();
+    }
+
+    @Test
+    void capture_ordinaryAction_doesNotRecordItWhenNothingChanged() {
+        // execution
+        proxied(TicketEndpoints.class).archive("ticket-1");
+
+        // verifications
+        assertThat(capturedCall().storeIfUnchanged()).rejects("archived ticket-1");
+    }
+
+    @Test
+    void capture_actionThatCountsWithoutAChange_recordsItWhenNothingChanged() {
+        // execution
+        proxied(TicketEndpoints.class).remind("ticket-1");
+
+        // verifications
+        assertThat(capturedCall().storeIfUnchanged()).accepts("reminded ticket-1");
+    }
+
     private <T> T proxied(Class<T> type) {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.register(ProxyConfiguration.class, AuditAspect.class, TicketEndpoints.class,
@@ -174,6 +228,9 @@ class AuditAspectTest {
     record Ticket(String id, String title) {
     }
 
+    record NoteDraft(String tenantId, String ticketTitle, String customerId, String machineId, String dialogId) {
+    }
+
     static class TicketDraft {
 
         private String id;
@@ -210,6 +267,18 @@ class AuditAspectTest {
         public void link(String targetId) {
         }
 
+        @Audited(action = AuditAction.TICKET_NOTE_ADD, targetId = "#ticketId", compare = false,
+                storeIf = "#result != null", tenantId = "#draft.tenantId()", targetName = "#draft.ticketTitle()",
+                organizationId = "#draft.customerId()", deviceId = "#draft.machineId()",
+                details = @AuditDetail(key = AuditDetailKey.DIALOG_ID, value = "#draft.dialogId()"))
+        public String addNote(String ticketId, NoteDraft draft) {
+            return "note-1";
+        }
+
+        @Audited(action = AuditAction.TICKET_UPDATE, targetId = "#id", storeIfUnchanged = true)
+        public String remind(String id) {
+            return "reminded " + id;
+        }
     }
 
     interface Archiver<T> {

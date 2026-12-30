@@ -56,7 +56,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-import static com.openframe.audit.AuditOutcomeResolver.UNEXPECTED_FAILURE_REASON;
 import static com.openframe.authz.security.SsoRegistrationConstants.ONBOARDING_TENANT_ID;
 import static com.openframe.core.exception.AuthErrorCode.ACCOUNT_NOT_FOUND;
 import static com.openframe.core.exception.AuthErrorCode.PASSWORD_LOGIN_DISABLED;
@@ -87,6 +86,7 @@ import static com.openframe.data.document.audit.AuditOutcome.SUCCESS;
 import static com.openframe.data.document.user.UserStatus.ACTIVE;
 import static com.openframe.data.model.audit.AuditConstants.ONCE_WINDOW;
 import static com.openframe.data.model.audit.AuditConstants.SESSION_ATTRIBUTE;
+import static com.openframe.data.model.audit.AuditConstants.UNEXPECTED_FAILURE_REASON;
 
 @Slf4j
 @Component
@@ -225,7 +225,7 @@ public class AuthAudit {
         });
     }
 
-    public void recordLinkFailed(AuthUser user, String provider, Exception failure) {
+    public void recordLinkFailed(AuthUser user, String provider) {
         tryToRecord(SSO_IDENTITY_LINK, () -> recordLinkNotWritten(user, provider, UNEXPECTED_FAILURE));
     }
 
@@ -355,12 +355,12 @@ public class AuthAudit {
         record(AUTH_EMAIL_VERIFICATION_REQUEST, owner, Map.of());
     }
 
-    public void recordVerificationMailFailed(AuthUser owner, Exception failure) {
+    public void recordVerificationMailFailed(AuthUser owner) {
         tryToRecord(AUTH_EMAIL_VERIFICATION_REQUEST, () -> auditRecorder.record(
                 failureEventOf(AUTH_EMAIL_VERIFICATION_REQUEST, owner), actorOf(owner)));
     }
 
-    public void recordFailedByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail, Exception failure) {
+    public void recordFailedByUnprovenEmail(AuditAction action, AuthUser user, String typedEmail) {
         tryToRecord(action, () -> auditRecorder.recordOnce(failureEventOf(action, user), user.getId(),
                 auditRecorder.context(unprovenActor(typedEmail)), ONCE_WINDOW));
     }
