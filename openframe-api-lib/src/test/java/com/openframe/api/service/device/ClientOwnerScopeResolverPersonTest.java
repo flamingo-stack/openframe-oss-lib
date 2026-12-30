@@ -24,6 +24,9 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +38,7 @@ class ClientOwnerScopeResolverPersonTest {
     private static final String PERSON_ID = "profile-1";
     private static final Instant ASSIGNED_AT = Instant.parse("2026-10-20T10:00:00Z");
     private static final Set<String> LINKED_ACCOUNT_IDS = Set.of("account-1");
+    private static final Set<String> OWN_ACCOUNT_IDS = Set.of("account-own");
 
     @Mock private MachineRepository machineRepository;
     @Mock private ObjectProvider<ClientRequesterAccounts> requesterAccountsProvider;
@@ -50,21 +54,54 @@ class ClientOwnerScopeResolverPersonTest {
     }
 
     @Test
-    void scopeOf_agentWithASignedInPerson_scopeOfTheDeviceCarriesThePerson() {
+    void scopeOf_agentWithASignedInPerson_scopeOfTheDeviceCarriesThePersonAndTheirOwnAccounts() {
         // setup
         AuthPrincipal signedIn = agent(MACHINE_ID, PERSON_ID);
         Machine machine = machine();
         when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
         when(requesterAccountsProvider.getIfAvailable()).thenReturn(requesterAccounts);
         when(requesterAccounts.accountIdsOf(machine)).thenReturn(LINKED_ACCOUNT_IDS);
+        when(requesterAccounts.accountIdsOfPerson(PERSON_ID)).thenReturn(OWN_ACCOUNT_IDS);
         ClientOwnerScope device = new ClientOwnerScope(MACHINE_ID, CUSTOMER, ASSIGNED_AT, LINKED_ACCOUNT_IDS);
 
         // execution
         ClientOwnerScope scope = resolver.scopeOf(signedIn);
 
         // verifications
-        assertThat(scope).isEqualTo(device.withPerson(PERSON_ID));
+        assertThat(scope).isEqualTo(device.withPerson(PERSON_ID, OWN_ACCOUNT_IDS));
         assertThat(scope.getPersonId()).isEqualTo(PERSON_ID);
+        assertThat(scope.getRequesterAccountIds()).isEqualTo(OWN_ACCOUNT_IDS);
+    }
+
+    @Test
+    void scopeOf_agentWithNobodySignedInOnADeviceWithLinkedAccounts_accountsOfTheDeviceAndNoPersonRead() {
+        // setup
+        AuthPrincipal nobodySignedIn = agent(MACHINE_ID, null);
+        Machine machine = machine();
+        when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine));
+        when(requesterAccountsProvider.getIfAvailable()).thenReturn(requesterAccounts);
+        when(requesterAccounts.accountIdsOf(machine)).thenReturn(LINKED_ACCOUNT_IDS);
+
+        // execution
+        ClientOwnerScope scope = resolver.scopeOf(nobodySignedIn);
+
+        // verifications
+        assertThat(scope.getRequesterAccountIds()).isEqualTo(LINKED_ACCOUNT_IDS);
+        verify(requesterAccounts, never()).accountIdsOfPerson(any());
+    }
+
+    @Test
+    void scopeOf_signedInPersonWhereNoAccountsSourceIsLoaded_noRequesterAccounts() {
+        // setup
+        when(machineRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(machine()));
+        when(requesterAccountsProvider.getIfAvailable()).thenReturn(null);
+
+        // execution
+        ClientOwnerScope scope = resolver.scopeOf(MACHINE_ID, PERSON_ID);
+
+        // verifications
+        assertThat(scope.getPersonId()).isEqualTo(PERSON_ID);
+        assertThat(scope.getRequesterAccountIds()).isEmpty();
     }
 
     @Test

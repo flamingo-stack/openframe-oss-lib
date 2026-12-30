@@ -59,6 +59,7 @@ class TicketPersonVisibilityIT {
     private static final String OTHER_PERSON = "profile-2";
     private static final String FOLDED_PERSON = "profile-folded";
     private static final String LINKED_ACCOUNT = "account-1";
+    private static final String OWN_ACCOUNT = "account-own";
     private static final String OTHER_TENANT_TICKET = "ticket-of-tenant-2";
     private static final String INDEX = "tenant_owner_person";
     private static final Instant ASSIGNED_AT = Instant.parse("2026-10-20T10:00:00Z");
@@ -317,8 +318,8 @@ class TicketPersonVisibilityIT {
     private static Stream<Arguments> visibilityCases() {
         ClientOwnerScope nobody = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT);
         ClientOwnerScope person = nobody.withPerson(PERSON);
-        ClientOwnerScope linkedPerson =
-                new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, Set.of(LINKED_ACCOUNT)).withPerson(PERSON);
+        ClientOwnerScope linkedPerson = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, Set.of(LINKED_ACCOUNT))
+                .withPerson(PERSON, Set.of(OWN_ACCOUNT));
         ClientOwnerScope linkedNobody = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, Set.of(LINKED_ACCOUNT));
         return Stream.of(
                 Arguments.of("own ticket on this device", person,
@@ -357,8 +358,12 @@ class TicketPersonVisibilityIT {
                         requestedBy(new AdminTicketOwner("admin-1"), PERSON, RequesterSource.TECHNICIAN_PICK), false),
                 Arguments.of("email ticket of an unlinked account whose sender is the signed-in person", linkedPerson,
                         emailTicketFrom("account-9", PERSON), false),
-                Arguments.of("email ticket of a linked account, somebody signed in", linkedPerson,
-                        emailTicket(LINKED_ACCOUNT), true),
+                Arguments.of("email ticket of an account linked to the device, somebody signed in", linkedPerson,
+                        emailTicket(LINKED_ACCOUNT), false),
+                Arguments.of("email ticket of the signed-in person's own account on a device not linked to it",
+                        linkedPerson, emailTicket(OWN_ACCOUNT), true),
+                Arguments.of("email ticket of the signed-in person's own account, nobody signed in", linkedNobody,
+                        emailTicket(OWN_ACCOUNT), false),
                 Arguments.of("email ticket of a linked account, nobody signed in", linkedNobody,
                         emailTicket(LINKED_ACCOUNT), true));
     }
