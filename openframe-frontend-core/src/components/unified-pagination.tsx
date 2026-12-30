@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams, usePathname } from '../embed-shims/next-navigation';
-import { PAGE_PARAM, pagedHref } from '../utils/search-params';
+import { asPageTurn, PAGE_PARAM, pagedHref } from '../utils/search-params';
 import { Pagination } from './pagination';
 import { useLoadingScope } from './ui/loading-scope';
 
@@ -11,9 +11,9 @@ interface UnifiedPaginationProps {
   onPageChange?: (page: number) => void;
   className?: string;
   /**
-   * Write `?page=` into the URL on every change (default true, the historical
-   * behaviour). Set false when the CALLER owns the URL — a surface whose whole
-   * filter state is one schema would otherwise get two writers racing on it.
+   * Write `?page=` into the URL on every change (default true). The list reads its page from there: each page is a step
+   * of the browser's history, so Back changes the address and the list has to follow it. Set false when the caller
+   * writes the URL itself through a router, or when the page is not in the URL at all (a list in a drawer or a modal).
    */
   syncUrl?: boolean;
   /**
@@ -54,17 +54,15 @@ export function UnifiedPagination({
 
     // Call the callback to update local state (prevents reload)
     const before = window.location.href;
-    if (onPageChange) {
-      onPageChange(page);
-    }
+    asPageTurn(() => onPageChange?.(page));
 
-    // Update the address bar in place (a bookmark, a shared link), unless the
-    // caller owns the URL: it says so (`syncUrl={false}`), or it has just
-    // written it. A second write here starts from the address before the
+    // Put the page in the address bar (Back, a bookmark, a shared link), unless
+    // it is the page already shown, or the caller owns the URL: it says so
+    // (`syncUrl={false}`), or it has just written it. A second write here starts from the address before the
     // click, so it would undo the caller's own. The address is the one the
     // page's link carries, so a click and a new-tab open land on the same URL.
-    if (syncUrl && pageHref && window.location.href === before) {
-      window.history.replaceState(null, '', pageHref(page));
+    if (syncUrl && pageHref && page !== currentPage && window.location.href === before) {
+      window.history.pushState(null, '', pageHref(page));
     }
 
     // Restore scroll position after a brief delay to allow content to render

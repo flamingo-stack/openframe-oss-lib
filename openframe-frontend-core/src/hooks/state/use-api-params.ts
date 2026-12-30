@@ -21,7 +21,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from '../../embed-shims/next-navigation';
-import { createSearchParams, parseSchemaParams, type ParamSchema, type JSType } from '../../utils/search-params';
+import {
+  addressHistory,
+  createSearchParams,
+  parseSchemaParams,
+  type ParamSchema,
+  type JSType,
+} from '../../utils/search-params';
 import { shouldIncludeInUrl } from '../../utils/search-params';
 import type { FlattenedParam } from './flatten-schema';
 
@@ -478,9 +484,9 @@ export function useApiParams<TSchema extends ParamSchema>(
         console.log('[useApiParams] Updating URL:', url);
       }
 
-      // Replace by default (shallow routing, no history spam); a page move, or a reset the caller wants undoable,
-      // pushes.
-      const history = writeOptions?.history ?? (clearedReset ? resetHistory : 'replace');
+      // Replace by default (shallow routing, no history spam); a page turned with the pager, or a reset the caller
+      // wants undoable, pushes.
+      const history = writeOptions?.history ?? (clearedReset ? resetHistory : addressHistory());
       if (history === 'push') router.push(url, { scroll: false });
       else router.replace(url, { scroll: false });
     },

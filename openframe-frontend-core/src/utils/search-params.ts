@@ -313,3 +313,26 @@ export function pagedHref(
   else params.set(pageParam, String(page));
   return withQuery(path, params.toString());
 }
+
+// ── Turning a page is a step of the browser's history ───────────────────────
+
+let turningPage = false;
+
+/**
+ * Runs a page change of a list, so that whoever writes the list's address during it leaves the page it was on behind as
+ * a step: Back returns to it. The pager wraps every page change in this, so a list states nothing about history.
+ * A filter, a sort or a page the list corrects by itself is not a page turn: it rewrites the step it is on.
+ */
+export function asPageTurn(change: () => void): void {
+  turningPage = true;
+  try {
+    change();
+  } finally {
+    turningPage = false;
+  }
+}
+
+/** How an address written NOW enters the history. Every shared writer of a list's address asks this. */
+export function addressHistory(): 'push' | 'replace' {
+  return turningPage ? 'push' : 'replace';
+}

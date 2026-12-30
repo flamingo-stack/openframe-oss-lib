@@ -21,6 +21,7 @@
 import type { DocumentNode } from 'graphql';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from '../../embed-shims/next-navigation';
+import { addressHistory } from '../../utils/search-params';
 
 import { flattenQueryVariables, mergeDefaults, validateSchema, type FlattenedParam } from './flatten-schema';
 import { extractVariablesFromQuery } from './graphql-parser';
@@ -268,8 +269,8 @@ export function useQueryParams<TVariables = GraphQLVariables>(
         console.log('[useQueryParams] Updating URL:', url);
       }
 
-      // Use replace for shallow routing (no page reload, no history spam)
-      router.replace(url, { scroll: false });
+      // Replace by default (no history spam); a page turned with the pager is a step Back returns from.
+      router[addressHistory()](url, { scroll: false });
     },
     [router, debug],
   );

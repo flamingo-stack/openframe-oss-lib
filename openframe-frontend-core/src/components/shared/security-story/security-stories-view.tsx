@@ -119,7 +119,7 @@ export function SecurityStoriesView({
       else params.delete(key);
     });
   const goToPage = (page: number) =>
-    router.replace(pagedHref(pathname, searchParams, page, PAGE_PARAM_KEY), { scroll: false });
+    router.push(pagedHref(pathname, searchParams, page, PAGE_PARAM_KEY), { scroll: false });
   const resetFilters = () =>
     writeParams(params => {
       for (const key of [PAGE_PARAM_KEY, SEARCH_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);

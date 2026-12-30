@@ -159,7 +159,7 @@ export function ProductReleasesView({
   const showEmpty = !isLoading && !error && releases.length === 0;
 
   const goToPage = (page: number) =>
-    router.replace(pagedHref(pathname, searchParams, page, pageParamKey), { scroll: false });
+    router.push(pagedHref(pathname, searchParams, page, pageParamKey), { scroll: false });
   const resetFilters = () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete(searchParamKey);
