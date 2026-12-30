@@ -36,7 +36,7 @@ fn a_process_lives_and_dies_with_its_job() {
     let nul = HANDLE(nul_file.as_raw_handle() as isize);
     unsafe { make_inheritable(nul) }.unwrap();
     let start = |job: &JobHandle, command: &str, attribute: u32| {
-        start_in_job(&token, job, command, &env_block, [nul; 3], attribute)
+        start_in_job(&token, job, command, &env_block, [nul; 3], attribute, true)
     };
     let ping = "ping.exe -n 60 127.0.0.1";
 
@@ -88,5 +88,9 @@ fn a_process_lives_and_dies_with_its_job() {
     assert!(
         start(&full, ping, PROC_THREAD_ATTRIBUTE_JOB_LIST).is_err(),
         "a process the job has no room for was started outside it"
+    );
+    assert!(
+        start(&full, ping, UNKNOWN_ATTRIBUTE).is_err(),
+        "a process that could not join its job was left to run"
     );
 }

@@ -1,4 +1,5 @@
 mod process;
+mod process_tree;
 mod run_as_user;
 
 use std::os::unix::fs::PermissionsExt;
@@ -8,13 +9,24 @@ use anyhow::{anyhow, Result};
 
 use crate::executor::env::apply_env_vars;
 use crate::executor::tempfile::{temp_script_name, TempFileGuard};
-use crate::executor::{ExecResult, ScriptParams};
+use crate::executor::{ExecResult, ExecutionCancellation, ScriptParams};
 
 use process::execute_with_timeout;
 pub(crate) use run_as_user::console_user_present;
 use run_as_user::{configure_preexec, resolve_run_as, RunAs};
 
 pub async fn execute_script(params: ScriptParams<'_>) -> ExecResult {
+    execute_cancellable_script(params, ExecutionCancellation::default()).await
+}
+
+pub(crate) async fn execute_cancellable_script(
+    params: ScriptParams<'_>,
+    cancellation: ExecutionCancellation,
+) -> ExecResult {
+    if cancellation.is_cancelled() {
+        return ExecResult::cancelled_before_start();
+    }
+
     let run_as = match resolve_run_as(params.privilege).await {
         Ok(run_as) => run_as,
         Err(e) => return ExecResult::not_launched(e),
@@ -37,7 +49,7 @@ pub async fn execute_script(params: ScriptParams<'_>) -> ExecResult {
         return ExecResult::not_launched(e);
     }
 
-    execute_with_timeout(cmd, params.timeout_secs).await
+    execute_with_timeout(cmd, params.timeout_secs, cancellation).await
 }
 
 fn normalize_line_endings(code: &str) -> String {

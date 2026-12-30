@@ -8,6 +8,7 @@ import java.util.Set;
 
 import static org.springframework.util.StringUtils.hasText;
 
+/** Maps an agent's result to the terminal status and any platform failure reason. */
 @RequiredArgsConstructor
 public class ExecutionOutcomeClassifier {
 
@@ -21,6 +22,9 @@ public class ExecutionOutcomeClassifier {
     private final boolean scriptErrorStatus;
 
     public ExecutionOutcome classify(AgentResultReport report, boolean systemOwned) {
+        if (report.isCancelled()) {
+            return new ExecutionOutcome(ExecutionStatus.CANCELLED, null);
+        }
         ExecutionFailureReason agentFailure = agentFailure(report);
         if (agentFailure != null) {
             return new ExecutionOutcome(ExecutionStatus.FAILED, agentFailure);

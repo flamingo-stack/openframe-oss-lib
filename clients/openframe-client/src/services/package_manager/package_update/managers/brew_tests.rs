@@ -26,6 +26,7 @@ fn exited(retcode: i32, stderr: &str) -> ExecResult {
         stderr: stderr.to_string(),
         retcode,
         timed_out: false,
+        cancelled: false,
         agent_failure: None,
     }
 }
@@ -166,6 +167,7 @@ fn exit_codes_map_to_outcomes() {
     assert_eq!(
         interpret(&ExecResult {
             timed_out: true,
+            cancelled: false,
             ..exited(0, "")
         }),
         UpgradeOutcome::TimedOut

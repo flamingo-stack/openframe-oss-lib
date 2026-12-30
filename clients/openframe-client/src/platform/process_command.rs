@@ -6,15 +6,22 @@ use std::process::Command;
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[cfg(windows)]
+pub(crate) fn windows_creation_flags() -> u32 {
+    // A child of a terminal shares its console and needs no window; only a console-less parent (the service) makes it open one.
+    if unsafe { winapi::um::wincon::GetConsoleWindow() }.is_null() {
+        CREATE_NO_WINDOW
+    } else {
+        0
+    }
+}
+
+#[cfg(windows)]
 #[allow(clippy::disallowed_methods)]
 pub fn std_command(program: impl AsRef<OsStr>) -> Command {
     use std::os::windows::process::CommandExt;
 
     let mut command = Command::new(program);
-    // A child of a terminal shares its console and needs no window; only a console-less parent (the service) makes it open one.
-    if unsafe { winapi::um::wincon::GetConsoleWindow() }.is_null() {
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    command.creation_flags(windows_creation_flags());
     command
 }
 
