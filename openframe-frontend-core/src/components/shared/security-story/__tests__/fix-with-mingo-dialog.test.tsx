@@ -6,12 +6,12 @@ import { AgentIdentityProvider } from '../../../agent-identity';
 import { FixWithMingoDialog } from '../fix-with-mingo-dialog';
 import { STORY } from './fixtures';
 
-function draw() {
+function draw({ withRuntime = true } = {}) {
   const onClose = vi.fn();
   const openExternal = vi.fn();
   const runtime = { endpoints: {}, navigation: { mode: 'host', openExternal } } as unknown as ChatRuntime;
   render(
-    <ChatRuntimeContext.Provider value={runtime}>
+    <ChatRuntimeContext.Provider value={withRuntime ? runtime : null}>
       <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
         <FixWithMingoDialog
           open
@@ -47,6 +47,13 @@ describe('FixWithMingoDialog', () => {
       source: 'site-a',
     });
     // The story stays open behind it.
+    expect(launch).toHaveAttribute('target', '_blank');
+  });
+
+  it('is an ordinary link on a page with no chat runtime', () => {
+    draw({ withRuntime: false });
+    const launch = screen.getByRole('link', { name: 'Launch OpenFrame' });
+    expect(parseAppLink(launch.getAttribute('href'))).toMatchObject({ action: 'ai/playbook' });
     expect(launch).toHaveAttribute('target', '_blank');
   });
 

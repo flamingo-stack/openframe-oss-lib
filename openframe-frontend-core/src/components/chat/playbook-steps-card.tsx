@@ -15,12 +15,10 @@
 import type { ReactNode } from 'react';
 import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
 import { isActiveStep } from '../../chat-protocol/playbook-run';
-import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
 import { platformDisplayNames } from '../../utils/platform-identity';
 import { OpenInAppLink } from '../open-in-app-link';
-import { Button } from '../ui/button/button';
 import { PlaybookStepRow } from './playbook-step-row';
 import { drawnStateOf, isBehind } from './playbook-step-state';
 import type { PlaybookRunLiveness } from './types/message.types';
@@ -92,7 +90,6 @@ export function PlaybookStepsCard({
   className,
 }: PlaybookStepsCardProps) {
   const { title, summary, steps, openUrl } = data;
-  const runtime = useChatRuntime();
   return (
     <section
       aria-label={title}
@@ -123,16 +120,9 @@ export function PlaybookStepsCard({
       </ol>
       {openUrl && (
         <div>
-          {/* Fae's chat mounts no runtime to follow a link with: there it is an ordinary one. */}
-          {runtime ? (
-            <OpenInAppLink href={openUrl} look="button">
-              {openLabelOf(openUrl)}
-            </OpenInAppLink>
-          ) : (
-            <Button variant="outline" size="small" href={openUrl}>
-              {openLabelOf(openUrl)}
-            </Button>
-          )}
+          <OpenInAppLink href={openUrl} look="button">
+            {openLabelOf(openUrl)}
+          </OpenInAppLink>
         </div>
       )}
     </section>

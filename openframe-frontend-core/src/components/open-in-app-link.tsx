@@ -1,8 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
+import { useChatRuntime } from '../contexts/chat-runtime-context';
 import { useNavLinkViaRuntime } from './chat/nav-link-anchor-via-runtime';
+import { newTabAnchorAttrs } from './chat/utils/nav-anchor-props';
 import { MingoLink } from './mingo-link';
 import { Button } from './ui/button/button';
 
@@ -19,8 +21,22 @@ export interface OpenInAppLinkProps {
  * screen: the phone's app takes the link, else the launch page finds the desktop app or the web. It opens in a new tab,
  * which keeps the page it was pressed on, and through the host's own navigation, so inside OpenFrame it opens in place.
  */
-export function OpenInAppLink({ href, look = 'mingo', children }: OpenInAppLinkProps) {
-  const linkProps = useNavLinkViaRuntime({ href, openIn: 'new-tab' });
+export function OpenInAppLink(props: OpenInAppLinkProps) {
+  // A page that mounts no chat runtime (Fae's chat) has no navigation to follow a link with: there it is an ordinary one.
+  const hasRuntime = useChatRuntime() !== null;
+  if (hasRuntime) return <FollowedLink {...props} />;
+  return <LinkLook {...props} linkProps={{ href: props.href, ...newTabAnchorAttrs(true, props.href) }} />;
+}
+
+function FollowedLink(props: OpenInAppLinkProps) {
+  return <LinkLook {...props} linkProps={useNavLinkViaRuntime({ href: props.href, openIn: 'new-tab' })} />;
+}
+
+function LinkLook({
+  look = 'mingo',
+  linkProps,
+  children,
+}: OpenInAppLinkProps & { linkProps: ComponentProps<typeof MingoLink>['linkProps'] }) {
   if (look === 'mingo') return <MingoLink linkProps={linkProps}>{children}</MingoLink>;
   return (
     <Button variant="outline" size="small" linkProps={linkProps}>
