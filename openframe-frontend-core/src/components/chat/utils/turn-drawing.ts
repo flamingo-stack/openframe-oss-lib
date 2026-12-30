@@ -79,6 +79,10 @@ function isPausedOnApproval(part: ChatPart | undefined): boolean {
   return !!part && isToolPart(part) && approvalStatusOf(part) === 'pending';
 }
 
+/** Whether the thread's last message ends on a card that waits for its reader. */
+export const pausedOnReader = (messages: readonly ChatMessage[]): boolean =>
+  isPausedOnApproval(messages[messages.length - 1]?.parts.slice(-1)[0]);
+
 /** A plan nothing has moved yet: it says what will be done, so what the turn is doing now is still the stage's to say. */
 const isUntouchedPlan = (part: ChatPart): boolean =>
   isPlaybookPlan(part) && part.data.steps.every(({ state }) => state === 'todo' || state === 'explained');

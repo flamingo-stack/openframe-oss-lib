@@ -169,7 +169,7 @@ function applyToHolder(messages: ChatMessage[], holder: number, chunk: UiChunk, 
   }
   // A server may repeat an open run's plan on an answer about something else: only a plan that moved says it went on.
   return isPlan && chunk.id !== undefined && applied !== messages
-    ? withRunOfLastQuestion(applied, holder, chunk.id)
+    ? withRunOfLastQuestion(messages, applied, holder, chunk.id)
     : applied;
 }
 

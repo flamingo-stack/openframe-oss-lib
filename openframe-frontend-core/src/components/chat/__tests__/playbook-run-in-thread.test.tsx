@@ -176,10 +176,8 @@ describe('a playbook run in the thread', () => {
     expect(scrolledTo).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
   });
 
-  it('watches the first step from the moment it begins, though the run was at step 1 before', () => {
-    const { rerender } = render(
-      <ChatMessageList dialogId="d" messages={[message('a', [plan('todo', 'todo')])]} isTyping />,
-    );
+  it('watches the first step from the moment the assistant works, though the run was at step 1 before', () => {
+    const { rerender } = render(<ChatMessageList dialogId="d" messages={[message('a', [plan('todo', 'todo')])]} />);
     expect(sight).toBeNull();
     rerender(<ChatMessageList dialogId="d" messages={[message('a', [plan('doing', 'todo')])]} isTyping />);
     act(() => sight?.(false));
