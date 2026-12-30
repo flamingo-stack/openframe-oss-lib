@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.openframe.data.document.audit.AuditAction.FLEET_ACTIVITY_OTHER;
+import static com.openframe.data.document.audit.AuditAction.FLEET_HOST_SECRET_VIEW;
 import static com.openframe.data.document.audit.AuditAction.FLEET_POLICY_UPDATE;
 import static com.openframe.data.document.audit.AuditOriginTool.FLEET;
 import static com.openframe.data.document.audit.AuditOutcome.FAILURE;
@@ -249,6 +251,7 @@ class FleetAuditEventsTest {
             installed_app_store_app | {"status":"failed_install","failure_reason":"No IdP username"} | No IdP username
             installed_certificate   | {"status":"failed_install","detail":"SCEP was rejected"}       | SCEP was rejected
             failed_lock             | {"host_id":1523,"exit_code":5}                                 | Exit code 5
+            failed_lock             | {"host_id":1523,"detail":"MCMDMErrorDomain (12021)"}           | MCMDMErrorDomain (12021)
             failed_unlock           | {"host_id":1523,"exit_code":1}                                 | Exit code 1
             """)
     void eventsOf_failedRow_isFailureWithFleetsReason(String type, String details, String reason) {
@@ -262,6 +265,20 @@ class FleetAuditEventsTest {
         assertThat(events).extracting(ToolAuditEvent::entry)
                 .extracting(AuditEntry::getOutcome, AuditEntry::getReason)
                 .containsExactly(tuple(FAILURE, reason));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"read_host_disk_encryption_key", "read_host_unlock_pin"})
+    void eventsOf_deviceSecretRead_isASecretView(String type) {
+        // setup
+        DeserializedDebeziumMessage message = message(type, rowOfJane("{\"host_id\":1523}"));
+
+        // execution
+        List<ToolAuditEvent> events = fleetAuditEvents.eventsOf(message, WITH_DEVICE);
+
+        // verifications
+        assertThat(events).extracting(ToolAuditEvent::entry).extracting(AuditEntry::getAction)
+                .containsExactly(FLEET_HOST_SECRET_VIEW);
     }
 
     @Test

@@ -112,6 +112,18 @@ public class Machine implements TenantScoped {
         return DeviceStatus.CONNECTED.contains(this.getStatus()) && this.getOsType() == OsType.WINDOWS;
     }
 
+    public boolean isMac() {
+        return this.getOsType() == OsType.MAC_OS;
+    }
+
+    public boolean isManagedMac() {
+        return DeviceStatus.CONNECTED.contains(this.getStatus()) && isMac();
+    }
+
+    public boolean hasMdmRecord() {
+        return mdmEnrollment != null || lock != null || wipe != null;
+    }
+
     public boolean isLockPending() {
         return lock != null && lock.isPending();
     }

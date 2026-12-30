@@ -1,5 +1,6 @@
 package com.openframe.data.document.device;
 
+import com.openframe.data.document.rmm.script.OsType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -27,6 +28,51 @@ class MachineTest {
     @Test
     void deviceName_noNameAtAll_returnsNull() {
         assertThat(machine(null, null, null).deviceName()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(OsType.class)
+    void isMac_onlyForMacOs(OsType osType) {
+        // setup
+        Machine machine = new Machine();
+        machine.setOsType(osType);
+
+        // execution / verifications
+        assertThat(machine.isMac()).isEqualTo(osType == OsType.MAC_OS);
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeviceStatus.class)
+    void isManagedMac_onlyForAConnectedMac(DeviceStatus status) {
+        // setup
+        Machine mac = new Machine();
+        mac.setOsType(OsType.MAC_OS);
+        mac.setStatus(status);
+        Machine windows = new Machine();
+        windows.setOsType(OsType.WINDOWS);
+        windows.setStatus(status);
+
+        // execution / verifications
+        assertThat(mac.isManagedMac()).isEqualTo(DeviceStatus.CONNECTED.contains(status));
+        assertThat(windows.isManagedMac()).isFalse();
+    }
+
+    @Test
+    void hasMdmRecord_anyOfEnrollmentLockAndWipe() {
+        // setup
+        Machine enrolled = new Machine();
+        enrolled.setMdmEnrollment(DeviceMdmEnrollment.builder().build());
+        Machine locked = new Machine();
+        locked.setLock(DeviceLock.builder().build());
+        Machine wiped = new Machine();
+        wiped.setWipe(DeviceWipe.builder().build());
+        Machine unknown = new Machine();
+
+        // execution / verifications
+        assertThat(enrolled.hasMdmRecord()).isTrue();
+        assertThat(locked.hasMdmRecord()).isTrue();
+        assertThat(wiped.hasMdmRecord()).isTrue();
+        assertThat(unknown.hasMdmRecord()).isFalse();
     }
 
     @Test

@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.ObjLongConsumer;
+import java.util.function.Predicate;
 
 @Slf4j
 @Component
@@ -32,8 +33,16 @@ public class FleetDeviceRequests {
     private final FleetMdmClientProvider fleetMdmClientProvider;
 
     public Machine requireManagedWindowsDevice(String machineId, String refusal) {
+        return requireDevice(machineId, Machine::isManagedWindows, refusal);
+    }
+
+    public Machine requireManagedMac(String machineId, String refusal) {
+        return requireDevice(machineId, Machine::isManagedMac, refusal);
+    }
+
+    private Machine requireDevice(String machineId, Predicate<Machine> required, String refusal) {
         Machine machine = deviceService.findByMachineId(machineId).orElseThrow(() -> new DeviceNotFoundException("Device not found: " + machineId));
-        if (!machine.isManagedWindows()) {
+        if (!required.test(machine)) {
             throw new BadRequestException(refusal);
         }
         return machine;

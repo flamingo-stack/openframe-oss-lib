@@ -87,7 +87,8 @@ class EventTypeMapperTest {
             "completed_lock, HOST_LOCKED",
             "failed_lock, HOST_LOCK_FAILED",
             "unlocked_host, HOST_UNLOCKED",
-            "failed_unlock, HOST_UNLOCK_FAILED"
+            "failed_unlock, HOST_UNLOCK_FAILED",
+            "read_host_unlock_pin, HOST_UNLOCK_PIN_READ"
     })
     void mapsFleetLockActivitiesToUnifiedTypes(String activityType, UnifiedEventType expected) {
         assertEquals(expected, EventTypeMapper.mapToUnifiedType(IntegratedToolType.FLEET, activityType));

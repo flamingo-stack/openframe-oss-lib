@@ -4,6 +4,7 @@ import com.openframe.api.dto.device.mdm.DeviceMdmResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.DiskEncryptionResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.LockResponse;
 import com.openframe.api.dto.device.mdm.DeviceMdmResponse.WipeResponse;
+import com.openframe.api.dto.device.mdm.MdmActionUnavailableReason;
 import com.openframe.api.dto.device.mdm.MdmDeviceActionAvailability;
 import com.openframe.api.dto.device.mdm.MdmEnrollmentState;
 import com.openframe.api.dto.device.mdm.MdmPlatform;
@@ -485,5 +486,91 @@ class DeviceMdmServiceTest {
 
     private MdmDeviceActionAvailability notLocked() {
         return new MdmDeviceActionAvailability(UNLOCK, false, null);
+    }
+
+    @Test
+    void hasMdm_windowsAlwaysAndAMacOnlyWithSomethingRecorded() {
+        // setup
+        Machine unknownOs = windows(null);
+        unknownOs.setOsType(null);
+        unknownOs.setLock(DeviceLock.builder().state(DeviceLockState.LOCKED).build());
+        Machine lockedMac = mac(null);
+        lockedMac.setLock(DeviceLock.builder().state(DeviceLockState.LOCK_PENDING).build());
+        Machine wipedMac = mac(null);
+        wipedMac.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+
+        // execution / verifications
+        assertThat(service.hasMdm(windows(null))).isTrue();
+        assertThat(service.hasMdm(mac(null))).isFalse();
+        assertThat(service.hasMdm(mac(enrollment(DeviceMdmEnrollmentState.MANAGED)))).isTrue();
+        assertThat(service.hasMdm(lockedMac)).isTrue();
+        assertThat(service.hasMdm(wipedMac)).isTrue();
+        assertThat(service.hasMdm(unknownOs)).isFalse();
+    }
+
+    @Test
+    void mdmOf_managedMac_offersOnlyLockAndHasNoBitLocker() {
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(mac(enrollment(DeviceMdmEnrollmentState.MANAGED)));
+
+        // verifications
+        assertThat(mdm.getPlatform()).isEqualTo(MdmPlatform.MAC_OS);
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
+        assertThat(mdm.getDiskEncryption()).isNull();
+        assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LOCK_PENDING, LOCK_PENDING, ACTION_PENDING", "LOCKED, LOCKED, LOCKED"})
+    void mdmOf_macWithALockPendingOrInForce_offersItsPin(DeviceLockState lock, DeviceMdmStatus status,
+                                                         MdmActionUnavailableReason lockReason) {
+        // setup
+        Machine machine = mac(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setLock(DeviceLock.builder().state(lock).build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getStatus()).isEqualTo(status);
+        assertThat(mdm.getActions()).containsExactly(
+                new MdmDeviceActionAvailability(LOCK, lockReason),
+                new MdmDeviceActionAvailability(UNLOCK));
+    }
+
+    @Test
+    void mdmOf_macWhoseLockFailed_offersLockAgainAndNoPin() {
+        // setup
+        Machine machine = mac(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setLock(DeviceLock.builder().state(DeviceLockState.LOCK_FAILED).error("Refused").build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getStatus()).isEqualTo(DeviceMdmStatus.ENROLLED);
+        assertThat(mdm.getLock().getError()).isEqualTo("Refused");
+        assertThat(mdm.getActions()).containsExactly(new MdmDeviceActionAvailability(LOCK), notLocked());
+    }
+
+    @Test
+    void mdmOf_wipedMac_offersNothing() {
+        // setup
+        Machine machine = mac(enrollment(DeviceMdmEnrollmentState.MANAGED));
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+
+        // execution
+        DeviceMdmResponse mdm = service.mdmOf(machine);
+
+        // verifications
+        assertThat(mdm.getActions()).containsExactly(
+                new MdmDeviceActionAvailability(LOCK, WIPED),
+                new MdmDeviceActionAvailability(UNLOCK, WIPED));
+    }
+
+    private Machine mac(DeviceMdmEnrollment enrollment) {
+        Machine machine = windows(enrollment);
+        machine.setOsType(OsType.MAC_OS);
+        return machine;
     }
 }

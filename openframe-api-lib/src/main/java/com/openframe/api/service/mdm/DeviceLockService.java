@@ -32,6 +32,17 @@ public class DeviceLockService {
         if (machine.isBitLockerReportedOff()) {
             throw new BadRequestException("The PC can't be locked: BitLocker isn't protecting its system drive");
         }
+        return lock(machine, requestedBy);
+    }
+
+    @Audited(action = DEVICE_LOCK, targetId = "#machineId")
+    public Machine lockMacDevice(@NotBlank String machineId, @NotBlank String requestedBy) {
+        Machine machine = fleetDeviceRequests.requireManagedMac(machineId, "Only a managed Mac can be locked");
+        return lock(machine, requestedBy);
+    }
+
+    private Machine lock(Machine machine, String requestedBy) {
+        String machineId = machine.getMachineId();
         String message = lockScreenMessageService.lockScreenMessageOf(machine);
         DeviceLock lock = pendingLock(requestedBy, message);
         return fleetDeviceRequests.send(machineId, lock, deviceLockRecorder,

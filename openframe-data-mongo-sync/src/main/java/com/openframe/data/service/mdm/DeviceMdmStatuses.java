@@ -11,7 +11,7 @@ import lombok.experimental.UtilityClass;
 public class DeviceMdmStatuses {
 
     public static DeviceMdmStatus of(Machine machine) {
-        if (machine.getOsType() != OsType.WINDOWS) {
+        if (!isMdmPlatform(machine)) {
             return DeviceMdmStatus.NOT_SUPPORTED;
         }
         if (machine.isWiped()) {
@@ -28,13 +28,17 @@ public class DeviceMdmStatuses {
         }
         DeviceMdmEnrollment enrollment = machine.getMdmEnrollment();
         DeviceMdmEnrollmentState state = enrollment == null ? null : enrollment.getState();
+        if (state == null) {
+            return machine.isMac() ? DeviceMdmStatus.NOT_SUPPORTED : DeviceMdmStatus.PENDING;
+        }
         return enrollmentStatusOf(state);
     }
 
+    private static boolean isMdmPlatform(Machine machine) {
+        return machine.getOsType() == OsType.WINDOWS || machine.isMac();
+    }
+
     private static DeviceMdmStatus enrollmentStatusOf(DeviceMdmEnrollmentState state) {
-        if (state == null) {
-            return DeviceMdmStatus.PENDING;
-        }
         return switch (state) {
             case MANAGED -> DeviceMdmStatus.ENROLLED;
             case PENDING, UNENROLLED -> DeviceMdmStatus.PENDING;

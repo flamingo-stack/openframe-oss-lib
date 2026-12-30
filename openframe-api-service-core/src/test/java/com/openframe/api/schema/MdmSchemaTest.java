@@ -216,7 +216,7 @@ class MdmSchemaTest {
     }
 
     @Test
-    void mdmPlatform_windowsOnly() {
+    void mdmPlatform_windowsAndMac() {
         // setup
         GraphQLEnumType platform = schema.getTypeAs("MdmPlatform");
 
@@ -224,7 +224,7 @@ class MdmSchemaTest {
         List<String> values = platform.getValues().stream().map(GraphQLEnumValueDefinition::getName).toList();
 
         // verifications
-        assertThat(values).containsExactly("WINDOWS");
+        assertThat(values).containsExactly("WINDOWS", "MAC_OS");
         assertThat(schema.getObjectType("MdmPlatformStatus").getFieldDefinition("expiresAt")).isNull();
     }
 
@@ -798,5 +798,23 @@ class MdmSchemaTest {
             assertThat(in).as(resource).isNotNull();
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+    }
+
+    @Test
+    void macLock_takesNoMessageAndGivesThePinOnlyByItsOwnMutation() {
+        // setup
+        GraphQLInputObjectType input = schema.getTypeAs("LockMacDeviceInput");
+        GraphQLObjectType mutation = schema.getMutationType();
+
+        // execution
+        String locked = GraphQLTypeUtil.simplePrint(mutation.getFieldDefinition("lockMacDevice").getType());
+        String revealed = GraphQLTypeUtil.simplePrint(mutation.getFieldDefinition("revealUnlockPin").getType());
+
+        // verifications
+        assertThat(input.getField("message")).isNull();
+        assertThat(locked).isEqualTo("Machine!");
+        assertThat(revealed).isEqualTo("UnlockPin!");
+        assertThat(schema.getObjectType("DeviceLock").getFieldDefinition("pin")).isNull();
+        assertThat(schema.getObjectType("DeviceMdm").getFieldDefinition("pin")).isNull();
     }
 }

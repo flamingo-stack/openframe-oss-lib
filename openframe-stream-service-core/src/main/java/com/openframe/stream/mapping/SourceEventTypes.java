@@ -406,6 +406,7 @@ public interface SourceEventTypes {
         String FAILED_LOCK = "failed_lock";
         String UNLOCKED_HOST = "unlocked_host";
         String FAILED_UNLOCK = "failed_unlock";
+        String READ_HOST_UNLOCK_PIN = "read_host_unlock_pin";
         String WIPED_HOST = "wiped_host";
         String COMPLETED_WIPE = "completed_wipe";
         String FAILED_WIPE = "failed_wipe";

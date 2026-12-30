@@ -16,7 +16,7 @@ import java.util.Map;
 
 /**
  * Resolves the effective frontend feature flags by merging DB overrides on top
- * of the yml-configured defaults. Windows profile availability follows its startup switch.
+ * of the yml-configured defaults. Windows profile and Mac MDM availability follow their startup switches.
  * For the other flags:
  * <ol>
  *     <li>If the per-tenant {@link FeFeatureFlags} document contains the key,
@@ -38,6 +38,7 @@ public class FeFeatureFlagService {
     private final FeFeatureFlagsRepository repository;
     private final TenantIdProvider tenantIdProvider;
     private final WindowsMdmProfilesFlag windowsMdmProfiles;
+    private final MacMdmFlag macMdm;
 
     private final Cache<String, Map<String, Boolean>> overridesCache = Caffeine.newBuilder()
             .expireAfterWrite(CACHE_TTL)
@@ -51,12 +52,21 @@ public class FeFeatureFlagService {
     public Map<String, Boolean> getEffectiveFlags() {
         Map<String, Boolean> merged = new LinkedHashMap<>(properties.getFeFeatureFlag());
         merged.putAll(loadOverrides());
-        if (windowsMdmProfiles.isConfigured()) {
-            merged.put(WindowsMdmProfilesFlag.KEY, windowsMdmProfiles.isEnabled());
-        } else {
-            merged.remove(WindowsMdmProfilesFlag.KEY);
-        }
+        boolean profilesConfigured = windowsMdmProfiles.isConfigured();
+        boolean profilesEnabled = windowsMdmProfiles.isEnabled();
+        pinToStartup(merged, WindowsMdmProfilesFlag.KEY, profilesConfigured, profilesEnabled);
+        boolean macConfigured = macMdm.isConfigured();
+        boolean macEnabled = macMdm.isEnabled();
+        pinToStartup(merged, MacMdmFlag.KEY, macConfigured, macEnabled);
         return merged;
+    }
+
+    private static void pinToStartup(Map<String, Boolean> flags, String key, boolean configured, boolean enabled) {
+        if (configured) {
+            flags.put(key, enabled);
+        } else {
+            flags.remove(key);
+        }
     }
 
     private Map<String, Boolean> loadOverrides() {

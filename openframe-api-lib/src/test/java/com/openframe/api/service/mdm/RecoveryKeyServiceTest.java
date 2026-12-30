@@ -11,7 +11,6 @@ import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.mdm.MdmDeviceEventEntry;
 import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -59,7 +58,7 @@ class RecoveryKeyServiceTest {
     @Mock private MdmDeviceEventRecorder mdmDeviceEventRecorder;
 
     @Captor private ArgumentCaptor<MachineUpdate> lastViewed;
-    @Captor private ArgumentCaptor<MdmDeviceEventEntry> viewed;
+    @Captor private ArgumentCaptor<Machine> viewed;
 
     @InjectMocks
     private RecoveryKeyService service;
@@ -97,15 +96,9 @@ class RecoveryKeyServiceTest {
         Instant viewedAt = written.getDiskEncryption().getRecoveryKeyLastViewedAt();
         assertThat(viewedAt).isBetween(before, Instant.now());
         assertThat(written.getDiskEncryption().getRecoveryKeyLastViewedBy()).isEqualTo(USER_ID);
-        verify(mdmDeviceEventRecorder).record(viewed.capture());
-        MdmDeviceEventEntry event = viewed.getValue();
-        assertThat(event.getId()).isNotBlank();
-        assertThat(event.getTenantId()).isEqualTo(TENANT_ID);
-        assertThat(event.getMachineId()).isEqualTo(MACHINE_ID);
-        assertThat(event.getType()).isEqualTo(MdmDeviceEventType.RECOVERY_KEY_VIEWED);
-        assertThat(event.getAt()).isEqualTo(viewedAt);
-        assertThat(event.getByUserId()).isEqualTo(USER_ID);
-        assertThat(event.getDetail()).isNull();
+        verify(mdmDeviceEventRecorder).recordView(viewed.capture(), eq(MdmDeviceEventType.RECOVERY_KEY_VIEWED), eq(USER_ID),
+                eq(viewedAt));
+        assertThat(viewed.getValue().getMachineId()).isEqualTo(MACHINE_ID);
     }
 
     @Test

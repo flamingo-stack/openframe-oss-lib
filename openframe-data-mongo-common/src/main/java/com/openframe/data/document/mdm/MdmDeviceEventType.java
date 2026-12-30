@@ -10,6 +10,7 @@ public enum MdmDeviceEventType {
     LOCKED,
     LOCK_FAILED,
     UNLOCKED,
+    UNLOCK_PIN_VIEWED,
     WIPE_SENT,
     WIPED,
     WIPE_FAILED,

@@ -135,6 +135,7 @@ public final class FleetActivityTypeMapping {
         messages.put("failed_lock", "Host lock failed");
         messages.put("unlocked_host", "Unlocked host");
         messages.put("failed_unlock", "Host unlock failed");
+        messages.put("read_host_unlock_pin", "Read host unlock PIN");
         messages.put("wiped_host", "Requested host wipe");
         messages.put("completed_wipe", "Wiped host");
         messages.put("failed_wipe", "Host wipe failed");

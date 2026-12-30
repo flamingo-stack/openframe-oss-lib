@@ -19,6 +19,7 @@ import com.openframe.data.document.tag.TagAssignment;
 import com.openframe.data.document.tag.TagEntityType;
 import com.openframe.data.repository.cursor.CursorPosition;
 import com.openframe.data.repository.cursor.KeysetCursor;
+import com.openframe.data.repository.device.mdm.MdmStatusCriteria;
 import com.openframe.data.repository.device.mdm.WindowsMdmCriteria;
 import org.bson.Document;
 import org.bson.types.ObjectId;
@@ -897,7 +898,7 @@ public class CustomMachineRepositoryImpl implements CustomMachineRepository {
     private static void addMdmCriteria(List<Criteria> criteriaList, MachineQueryFilter filter) {
         List<DeviceMdmStatus> mdmStatuses = filter.getMdmStatuses();
         if (!isEmpty(mdmStatuses)) {
-            Criteria[] each = mdmStatuses.stream().map(WindowsMdmCriteria::mdmStatusIn).toArray(Criteria[]::new);
+            Criteria[] each = mdmStatuses.stream().map(MdmStatusCriteria::in).toArray(Criteria[]::new);
             criteriaList.add(new Criteria().orOperator(each));
         }
         List<DiskEncryptionState> diskEncryptionStates = filter.getDiskEncryptionStates();

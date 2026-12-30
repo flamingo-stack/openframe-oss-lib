@@ -32,6 +32,8 @@ public class LockScreenMessageService {
 
     static final String DEFAULT_LOCK_SCREEN_MESSAGE =
             "This device was locked by your IT provider. Contact them for the BitLocker recovery key to unlock it.";
+    static final String DEFAULT_MAC_LOCK_SCREEN_MESSAGE =
+            "This device was locked by your IT provider. Contact them for the PIN to unlock it.";
     static final String CHANGED_MEANWHILE =
             "The lock screen message changed while you were saving. Reload it and try again.";
 
@@ -62,14 +64,14 @@ public class LockScreenMessageService {
     }
 
     public String lockScreenMessageOf(@NotNull Machine machine) {
+        String defaultMessage = machine.isMac() ? DEFAULT_MAC_LOCK_SCREEN_MESSAGE : DEFAULT_LOCK_SCREEN_MESSAGE;
         String organizationId = machine.getOrganizationId();
         if (organizationId == null) {
-            return DEFAULT_LOCK_SCREEN_MESSAGE;
+            return defaultMessage;
         }
-        String message = lockScreenMessageRepository.findByOrganizationId(organizationId)
+        return lockScreenMessageRepository.findByOrganizationId(organizationId)
                 .map(LockScreenMessage::getMessage)
-                .orElse(null);
-        return effective(message);
+                .orElse(defaultMessage);
     }
 
     private LockScreenMessage savedOrUnset(String organizationId) {
@@ -91,16 +93,13 @@ public class LockScreenMessageService {
 
     private static OrganizationLockScreenMessage view(LockScreenMessage lockScreenMessage) {
         String message = lockScreenMessage.getMessage();
+        String effectiveMessage = Objects.requireNonNullElse(message, DEFAULT_LOCK_SCREEN_MESSAGE);
         return OrganizationLockScreenMessage.builder()
                 .organizationId(lockScreenMessage.getOrganizationId())
                 .message(message)
-                .effectiveMessage(effective(message))
+                .effectiveMessage(effectiveMessage)
                 .updatedBy(lockScreenMessage.getUpdatedBy())
                 .updatedAt(lockScreenMessage.getUpdatedAt())
                 .build();
-    }
-
-    private static String effective(String message) {
-        return Objects.requireNonNullElse(message, DEFAULT_LOCK_SCREEN_MESSAGE);
     }
 }

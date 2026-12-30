@@ -331,7 +331,7 @@ public class FleetAuditEvents {
         put(actions, FLEET_HOST_LOCK_DISABLE, List.of(Fleet.UNLOCKED_HOST, Fleet.FAILED_UNLOCK));
         put(actions, FLEET_HOST_WIPE_RUN, List.of(Fleet.WIPED_HOST, Fleet.COMPLETED_WIPE, Fleet.FAILED_WIPE));
         put(actions, FLEET_HOST_SECRET_VIEW, List.of(Fleet.READ_HOST_DISK_ENCRYPTION_KEY,
-                Fleet.VIEWED_HOST_RECOVERY_LOCK_PASSWORD, Fleet.READ_MANAGED_LOCAL_ACCOUNT,
+                Fleet.READ_HOST_UNLOCK_PIN, Fleet.VIEWED_HOST_RECOVERY_LOCK_PASSWORD, Fleet.READ_MANAGED_LOCAL_ACCOUNT,
                 Fleet.RETRIEVED_HOST_MY_DEVICE_URL));
         put(actions, FLEET_SCRIPT_RUN, List.of(Fleet.RAN_SCRIPT, Fleet.RAN_SCRIPT_BATCH, Fleet.SCHEDULED_SCRIPT_BATCH));
         put(actions, FLEET_SCRIPT_CANCEL, List.of(Fleet.CANCELED_RUN_SCRIPT, Fleet.CANCELED_SCRIPT_BATCH));

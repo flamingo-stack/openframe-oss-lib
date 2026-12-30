@@ -164,6 +164,7 @@ public enum UnifiedEventType {
     HOST_LOCK_FAILED(Severity.ERROR, "Host lock failed"),
     HOST_UNLOCKED(Severity.INFO, "Host unlocked"),
     HOST_UNLOCK_FAILED(Severity.ERROR, "Host unlock failed"),
+    HOST_UNLOCK_PIN_READ(Severity.WARNING, "Host unlock PIN read"),
     HOST_WIPE_REQUESTED(Severity.CRITICAL, "Host wipe requested"),
     HOST_WIPED(Severity.CRITICAL, "Host wiped"),
     HOST_WIPE_FAILED(Severity.ERROR, "Host wipe failed"),

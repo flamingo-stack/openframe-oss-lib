@@ -8,7 +8,6 @@ import com.openframe.audit.Audited;
 import com.openframe.core.exception.BadRequestException;
 import com.openframe.core.exception.NotFoundException;
 import com.openframe.data.document.device.Machine;
-import com.openframe.data.document.mdm.MdmDeviceEventEntry;
 import com.openframe.data.document.mdm.MdmDeviceEventType;
 import com.openframe.data.document.rmm.script.OsType;
 import com.openframe.data.service.machine.MachineUpdate;
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import static com.openframe.data.document.audit.AuditAction.DEVICE_RECOVERY_KEY_VIEW;
 import static com.openframe.data.service.machine.MachineFields.RECOVERY_KEY_LAST_VIEWED_AT;
@@ -77,15 +75,7 @@ public class RecoveryKeyService {
                 .set(RECOVERY_KEY_LAST_VIEWED_AT, viewedAt)
                 .set(RECOVERY_KEY_LAST_VIEWED_BY, viewedBy);
         machineWriter.update(machineId, lastViewed);
-        MdmDeviceEventEntry viewed = MdmDeviceEventEntry.builder()
-                .id(UUID.randomUUID().toString())
-                .tenantId(machine.getTenantId())
-                .machineId(machineId)
-                .type(MdmDeviceEventType.RECOVERY_KEY_VIEWED)
-                .at(viewedAt)
-                .byUserId(viewedBy)
-                .build();
-        mdmDeviceEventRecorder.record(viewed);
+        mdmDeviceEventRecorder.recordView(machine, MdmDeviceEventType.RECOVERY_KEY_VIEWED, viewedBy, viewedAt);
     }
 
     private HostEncryptionKey readKey(long hostId) {
