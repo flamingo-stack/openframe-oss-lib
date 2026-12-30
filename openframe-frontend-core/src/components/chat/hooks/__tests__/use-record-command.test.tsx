@@ -77,3 +77,20 @@ describe('useRecordCommand on a group', () => {
     await waitFor(() => expect(result.current.open?.command.recordSource).toBe('device'));
   });
 });
+
+describe('useRecordCommand on a command the list has shown', () => {
+  it('opens in the same render, with nothing asked: no gap between the list and the picker', () => {
+    const fetchCommands = vi.fn(() => new Promise<SlashCommandSummary[]>(() => {}));
+    const opensec: SlashCommandSummary = {
+      id: 'opensec',
+      description: 'Fix a security story',
+      actions: [],
+      recordSource: 'security-stories',
+      recordType: 'security story',
+    };
+    const listed = new Map([[opensec.id, opensec]]);
+    const { result } = renderHook(() => useRecordCommand('/opensec ', { fetchCommands }, listed));
+    expect(result.current.open?.command).toBe(opensec);
+    expect(fetchCommands).not.toHaveBeenCalled();
+  });
+});

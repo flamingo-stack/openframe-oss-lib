@@ -29,13 +29,17 @@ const NO_ACTIONS: Pick<SlashCommandSummary, 'actions'> = { actions: [] };
 export function useRecordCommand(
   draft: string,
   slashCommands: SlashCommandsProp | undefined,
+  /** The commands the `/` list has shown: one of them opens its picker at once, as the list closes. */
+  listed?: ReadonlyMap<string, SlashCommandSummary>,
 ): { open: RecordCommand | null; dismiss: () => void; reopen: () => void } {
   const fetchCommands = slashCommands?.fetchCommands;
   const written = useMemo(() => readPlaybookCommand(draft), [draft]);
   // A space after the name is what asks for the record.
   const name = written?.typed == null ? null : written.name;
   const typed = written?.typed?.trim() ?? '';
-  const [command, setCommand] = useState<SlashCommandSummary | null>(null);
+  const [lookedUp, setLookedUp] = useState<SlashCommandSummary | null>(null);
+  const listedCommand = name === null ? undefined : listed?.get(name);
+  const command = listedCommand ?? lookedUp;
   /** Closed for this command: what is typed stays text until another command is written. */
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (name === null && dismissed !== null) setDismissed(null);
@@ -43,7 +47,7 @@ export function useRecordCommand(
   const rowsRef = useRef(new Map<string, SlashCommandSummary>());
 
   useEffect(() => {
-    if (name === null || !fetchCommands) return undefined;
+    if (name === null || listedCommand || !fetchCommands) return undefined;
     const ctrl = new AbortController();
     const read = async () => {
       const known = rowsRef.current;
@@ -52,13 +56,13 @@ export function useRecordCommand(
         const found = rows.find(row => row.id === name);
         if (found) known.set(name, found);
       }
-      if (!ctrl.signal.aborted) setCommand(known.get(name) ?? null);
+      if (!ctrl.signal.aborted) setLookedUp(known.get(name) ?? null);
     };
     read().catch((err: unknown) => {
       if ((err as Error)?.name !== 'AbortError') console.warn('[chat] command lookup failed:', err);
     });
     return () => ctrl.abort();
-  }, [name, fetchCommands]);
+  }, [name, listedCommand, fetchCommands]);
 
   // A playbook written after its group, then a space: what it takes next, looked up once by its name.
   const isGroup = command !== null && command.id === name && command.recordSource === PLAYBOOK_GROUP_SOURCE;

@@ -236,6 +236,39 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
     });
   });
 
+  it('keeps its room for the whole turn, so a tool at work never moves the thread, and closes it after', () => {
+    const [asked, answer] = pending;
+    const tool = (state: 'input-available' | 'output-available'): ChatMessage[] => [
+      asked,
+      {
+        ...answer,
+        parts: [
+          {
+            type: 'dynamic-tool',
+            toolName: 'run_command',
+            toolCallId: 'e1',
+            title: 'Run command',
+            input: { cmd: 'ls' },
+            toolMetadata: { integratedToolType: 'SHELL' },
+            ...(state === 'input-available' ? { state } : { state, output: 'ok' }),
+          },
+        ],
+      },
+    ];
+    const room = () => screen.getByTestId('working-line-room');
+    const { rerender } = render(<ChatMessageList dialogId="d" messages={pending} isTyping />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(room()).toHaveClass('grid-rows-[1fr]');
+    rerender(<ChatMessageList dialogId="d" messages={tool('input-available')} isTyping />);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(room()).toHaveClass('grid-rows-[1fr]');
+    rerender(<ChatMessageList dialogId="d" messages={tool('output-available')} isTyping />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(room()).toHaveClass('grid-rows-[1fr]');
+    rerender(<ChatMessageList dialogId="d" messages={tool('output-available')} />);
+    expect(room()).toHaveClass('grid-rows-[0fr]');
+  });
+
   it('renders the assistant row when it carries a NON-text part (tool call)', () => {
     const withTool: ChatMessage[] = [
       pending[0],
