@@ -41,7 +41,7 @@ class PersonAuthControllerPasswordTest {
     private static final String PERSON_TOKEN = "person-token-value";
     private static final String CURRENT_PASSWORD = "correct horse battery staple";
     private static final String NEW_PASSWORD = "a brand new long passphrase";
-    private static final String PASSWORD_BODY = "{\"currentPassword\":\"correct horse battery staple\","
+    private static final String PASSWORD_BODY = "{\"password\":\"correct horse battery staple\","
             + "\"newPassword\":\"a brand new long passphrase\"}";
     private static final String LOCK_END = "2026-12-23T20:15:00Z";
 
@@ -123,10 +123,10 @@ class PersonAuthControllerPasswordTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "{}",
-            "{\"currentPassword\":\"correct horse battery staple\"}",
-            "{\"currentPassword\":\"correct horse battery staple\",\"newPassword\":\"\"}",
-            "{\"currentPassword\":\"correct horse battery staple\",\"newPassword\":\" \"}",
-            "{\"currentPassword\":\"correct horse battery staple\",\"newPassword\":null}",
+            "{\"password\":\"correct horse battery staple\"}",
+            "{\"password\":\"correct horse battery staple\",\"newPassword\":\"\"}",
+            "{\"password\":\"correct horse battery staple\",\"newPassword\":\" \"}",
+            "{\"password\":\"correct horse battery staple\",\"newPassword\":null}",
             "{\"newPassword\":\"a brand new long passphrase\"}"
     })
     void changePassword_bodyWithoutOneOfThePasswords_passedOnForTheAuthServerToDecide(String body) {

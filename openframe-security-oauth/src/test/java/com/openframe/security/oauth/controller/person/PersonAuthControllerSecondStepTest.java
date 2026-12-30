@@ -173,7 +173,7 @@ class PersonAuthControllerSecondStepTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "null", value = {
-            "{\"currentPassword\":\"correct horse\"} | correct horse | null",
+            "{\"password\":\"correct horse\"} | correct horse | null",
             "{\"code\":\"123456\"}                   | null          | 123456"
     })
     void openChange_passwordOrCode_proofHandedOnAndAttemptSecretAndUriAnswered(String body, String password,
@@ -259,14 +259,14 @@ class PersonAuthControllerSecondStepTest {
             SIGN_IN_CONFIRM + "     | {\"attemptId\":\"a-1\"}",
             SIGN_IN_CONFIRM + "     | {\"code\":\"123456\"}",
             SECOND_STEP + "         | {}",
-            SECOND_STEP + "         | {\"currentPassword\":\"\",\"code\":\" \"}",
-            SECOND_STEP + "         | {\"currentPassword\":\"correct horse\",\"code\":\"123456\"}",
+            SECOND_STEP + "         | {\"password\":\"\",\"code\":\" \"}",
+            SECOND_STEP + "         | {\"password\":\"correct horse\",\"code\":\"123456\"}",
             SECOND_STEP_CONFIRM + " | {\"attemptId\":\"a-1\",\"code\":\"\"}",
             SECOND_STEP_CONFIRM + " | {\"code\":\"123456\"}",
             RECOVERY_CODES + "      | {}",
             RECOVERY_CODES + "      | {\"code\":null}",
             RECOVERY_CODES + "      | not-json",
-            PASSWORD + "            | {\"currentPassword\":\"correct horse\",\"code\":\"123456\",\"newPassword\":\"x\"}"
+            PASSWORD + "            | {\"password\":\"correct horse\",\"code\":\"123456\",\"newPassword\":\"x\"}"
     })
     void anyRoute_bodyWithoutWhatItNeedsOrWithTwoProofs_badRequestAndServiceNotCalled(String route, String body) {
         // setup

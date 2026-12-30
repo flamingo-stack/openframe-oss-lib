@@ -12,12 +12,12 @@ import static org.springframework.util.StringUtils.hasText;
 @NoArgsConstructor
 public class PersonPasswordChangeRequest {
 
-    private String currentPassword;
+    private String password;
     private String code;
     private String newPassword;
 
     @AssertTrue
     public boolean isAtMostOneProof() {
-        return !hasText(currentPassword) || !hasText(code);
+        return !hasText(password) || !hasText(code);
     }
 }

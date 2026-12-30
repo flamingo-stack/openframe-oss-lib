@@ -12,11 +12,11 @@ import static org.springframework.util.StringUtils.hasText;
 @NoArgsConstructor
 public class PersonProofRequest {
 
-    private String currentPassword;
+    private String password;
     private String code;
 
     @AssertTrue
     public boolean isExactlyOneProof() {
-        return hasText(currentPassword) != hasText(code);
+        return hasText(password) != hasText(code);
     }
 }

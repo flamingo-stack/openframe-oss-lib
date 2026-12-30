@@ -80,7 +80,7 @@ public class PersonAuthController {
     public Mono<Void> changePassword(@RequestHeader(name = X_PERSON_TOKEN, defaultValue = "") String personToken,
                                      @Valid @RequestBody PersonPasswordChangeRequest body,
                                      ServerHttpRequest request) {
-        String currentPassword = body.getCurrentPassword();
+        String currentPassword = body.getPassword();
         String code = body.getCode();
         String newPassword = body.getNewPassword();
         PersonPasswordChange change = PersonPasswordChange.builder()
@@ -96,7 +96,7 @@ public class PersonAuthController {
     public Mono<PersonAuthenticatorSetUp> openChange(
             @RequestHeader(name = X_PERSON_TOKEN, defaultValue = "") String personToken,
             @Valid @RequestBody PersonProofRequest body, ServerHttpRequest request) {
-        String currentPassword = body.getCurrentPassword();
+        String currentPassword = body.getPassword();
         String code = body.getCode();
         PersonProof proof = PersonProof.builder()
                 .personToken(personToken)
