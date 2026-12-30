@@ -2,6 +2,7 @@
 export * from './app-link';
 export * from './environments';
 export * from './cases';
+export * from './memory';
 export {
   APP_LINK_ACTIONS,
   APP_LINK_APPS,
