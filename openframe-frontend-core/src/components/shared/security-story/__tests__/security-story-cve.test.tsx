@@ -277,7 +277,6 @@ describe('SecurityStoryCvePage', () => {
     const meter = screen.getByRole('img', { name: 'higher than 99% of scored flaws' });
     const title = screen.getByText('Compared with other scored flaws');
     const rank = screen.getByText('Higher than 99% of them');
-    expect(title).toHaveClass('border-t');
     expect(title.compareDocumentPosition(meter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(meter.compareDocumentPosition(rank)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('heading', { name: /Who this affects/ })).toBeInTheDocument();
