@@ -27,7 +27,7 @@ import {
 } from '../../../types/product-release';
 import { cn } from '../../../utils/cn';
 import { DEV_SECTION_PARAM_KEYS } from '../../../utils/dev-sections/dev-section-param-keys';
-import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, positiveInt } from '../../../utils/search-params';
 import { buildProductReleaseCardProps } from '../../chat/entity-cards/product-release-card-defaults';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { usePageDataSync } from '../../layout/page-data-sync';
@@ -158,8 +158,6 @@ export function ProductReleasesView({
   const hasActiveFilters = search !== '' || status !== 'all';
   const showEmpty = !isLoading && !error && releases.length === 0;
 
-  const goToPage = (page: number) =>
-    router.push(pagedHref(pathname, searchParams, page, pageParamKey), { scroll: false });
   const resetFilters = () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete(searchParamKey);
@@ -225,9 +223,6 @@ export function ProductReleasesView({
                 loading={isLoading}
                 currentPage={currentPage}
                 totalPages={releases.length > 0 ? totalPages : 0}
-                onPageChange={goToPage}
-                // The view is the ONE writer of its page param (`goToPage`); the pager's controls link to it.
-                syncUrl={false}
                 pageParam={pageParamKey}
                 className={PAGER_ROW_CLASS}
                 reserveSpace

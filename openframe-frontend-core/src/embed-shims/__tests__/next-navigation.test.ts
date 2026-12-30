@@ -87,6 +87,19 @@ describe('fallback useRouter (unregistered host)', () => {
     expect(reloadSpy).not.toHaveBeenCalled();
   });
 
+  it('pushQuery() adds a step and tells the readers of the address, whichever host runs it', async () => {
+    const { pushQuery } = await freshModule();
+    const heard = vi.fn();
+    window.addEventListener('popstate', heard);
+    pushQuery('/list?page=2');
+    window.removeEventListener('popstate', heard);
+
+    expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/list?page=2');
+    expect(heard).toHaveBeenCalledTimes(1);
+    // Next leaves a `popstate` with no state alone: it has followed the push already.
+    expect((heard.mock.calls[0]?.[0] as PopStateEvent).state).toBeNull();
+  });
+
   it('falls back to a real navigation for cross-origin targets, honoring replace semantics', async () => {
     const { useRouter } = await freshModule();
     useRouter().replace('https://example.com/evil');

@@ -23,7 +23,7 @@ import {
 import { cn } from '../../../utils/cn';
 import { resolveContentHref } from '../../../utils/content-href';
 import { countOf } from '../../../utils/count-of';
-import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, positiveInt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
   SECURITY_STORY_URGENCY_PARAM,
@@ -118,8 +118,6 @@ export function SecurityStoriesView({
       if (value) params.set(key, value);
       else params.delete(key);
     });
-  const goToPage = (page: number) =>
-    router.push(pagedHref(pathname, searchParams, page, PAGE_PARAM_KEY), { scroll: false });
   const resetFilters = () =>
     writeParams(params => {
       for (const key of [PAGE_PARAM_KEY, SEARCH_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);
@@ -219,9 +217,6 @@ export function SecurityStoriesView({
             loading={isLoading}
             currentPage={currentPage}
             totalPages={stories.length > 0 ? totalPages : 0}
-            onPageChange={goToPage}
-            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager's controls link to it.
-            syncUrl={false}
             pageParam={PAGE_PARAM_KEY}
             reserveSpace
             className="flex w-full justify-center"

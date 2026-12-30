@@ -1,7 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { mockPush, mockReplace, setMockSearchParams } from '../../../../vitest.setup';
-import { asPageTurn } from '../../../utils/search-params';
 import { prefixedParamName, useApiParams } from '../use-api-params';
 
 const schema = {
@@ -56,13 +55,6 @@ describe('useApiParams history', () => {
     act(() => result.current.setParams({ search: 'b' }, { history: 'push' }));
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush.mock.calls[0]?.[0]).toBe('?search=b');
-  });
-
-  it('pushes a page turned with the pager, with nothing said by the list', () => {
-    const { result } = renderHook(() => useApiParams(schema));
-    act(() => asPageTurn(() => result.current.setParam('search', 'a')));
-    expect(mockPush.mock.calls).toEqual([['?search=a', { scroll: false }]]);
-    expect(mockReplace).not.toHaveBeenCalled();
   });
 });
 
