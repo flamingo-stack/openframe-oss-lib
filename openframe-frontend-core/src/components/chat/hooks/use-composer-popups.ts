@@ -7,6 +7,8 @@
  * Only while the focus is in the composer (the editor or one of them): leaving closes them, coming back opens them
  * again. Esc closes one until the draft changes or the focus leaves and comes back, never just until the focus returns
  * from the picker it closed: moving between the editor and a picker is no leave.
+ *
+ * Neither shows over a draft that came whole from the host, as a link's command does: there is nothing left to choose.
  */
 
 import { type FocusEvent, useRef, useState } from 'react';
@@ -19,6 +21,8 @@ import { type RecordCommand, useRecordCommand } from './use-record-command';
 
 export interface ComposerPopupsInput {
   draft: string;
+  /** The draft came whole from the host and nobody edited it since. */
+  finished: boolean;
   slashCommands: SlashCommandsProp | undefined;
   /** What is typed after the slash, or null when no command is being typed (`useSlashSuggestions`). */
   slashPrefix: string | null;
@@ -50,6 +54,7 @@ export interface ComposerPopups {
 
 export function useComposerPopups({
   draft,
+  finished,
   slashCommands,
   slashPrefix,
   slashCount,
@@ -61,7 +66,7 @@ export function useComposerPopups({
     open: recordCommand,
     dismiss: dismissRecordPicker,
     reopen: reopenRecordPicker,
-  } = useRecordCommand(draft, slashCommands, listedCommands);
+  } = useRecordCommand(finished ? '' : draft, slashCommands, listedCommands);
   const [composerFocused, setComposerFocused] = useState(false);
   const composerFocusedRef = useRef(false);
   /** The draft the `/` list was closed on with Esc. */
@@ -81,7 +86,7 @@ export function useComposerPopups({
     composerFocusedRef.current = false;
     setComposerFocused(false);
   };
-  const slashOpen = composerFocused && slashPrefix !== null && slashDismissed !== draft && slashCount > 0;
+  const slashOpen = composerFocused && !finished && slashPrefix !== null && slashDismissed !== draft && slashCount > 0;
   const pickRecord = (record: PickedRecord) => {
     if (!recordCommand) return;
     dismissRecordPicker();

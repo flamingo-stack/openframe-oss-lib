@@ -615,6 +615,8 @@ export interface ChatInputRef {
   focus: () => void;
   blur: () => void;
   clear: () => void;
+  /** Writes the draft. It counts as finished, so the `/` list and the record picker stay closed until it is edited;
+   *  one that ends with a space (`/disk-cleanup `) asks for what comes next, and its picker opens. */
   setValue: (value: string) => void;
   getValue: () => string;
   /** Set the input value AND position the textarea caret at the given

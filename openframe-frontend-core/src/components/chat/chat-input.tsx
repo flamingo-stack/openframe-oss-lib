@@ -214,6 +214,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   } = rest as typeof rest & { rows?: number };
 
   const [value, setValue] = useState('');
+  /** The draft the host wrote whole (`ChatInputRef.setValue`): no list opens over it until it is edited. */
+  const [finishedDraft, setFinishedDraft] = useState<string | null>(null);
   // Whether the editor currently holds at least one committed mention chip —
   // it alone needs the tall line box (see the editor's className). Read from the
   // DOM, NOT by testing the draft for a record link: a link the user typed or
@@ -397,6 +399,8 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       },
       setValue: (next: string) => {
         applyValue(next);
+        // A space at the end asks for what comes next (`/disk-cleanup `).
+        setFinishedDraft(/\s$/.test(next) ? null : next);
         requestAnimationFrame(() => focusEditor());
       },
       setValueAndCursor: (next: string, cursorOffset: number) => {
@@ -466,6 +470,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     closeRecordPicker,
   } = useComposerPopups({
     draft: value,
+    finished: value === finishedDraft,
     slashCommands,
     slashPrefix: slash.prefix,
     slashCount: slashRows.length,

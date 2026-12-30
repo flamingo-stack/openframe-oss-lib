@@ -3,7 +3,7 @@
  * OpenFrame form uses in its form. Both read the same lists: the host's for OpenFrame's records, the hub's for its own.
  */
 
-import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -20,6 +20,7 @@ import { PlaybookInputsCard, type PlaybookInputsCardProps } from '../playbook-in
 import { RecordPickerHostContext } from '../record-picker';
 import type { ChatInputRef, SlashCommandSummary } from '../types/component.types';
 import type { ChatContextPickerConfig, ContextItemsRenderArgs } from '../types/context-item.types';
+import { typeDraft } from './type-draft';
 
 const RELEASES = [
   { value: 'v1.9.0', label: 'Version 1.9' },
@@ -73,13 +74,14 @@ function composer(row: SlashCommandSummary, draft: string, picker?: ChatContextP
   const onSend = vi.fn();
   const ref = createRef<ChatInputRef>();
   const slashCommands = { fetchCommands: () => Promise.resolve([row]) };
-  render(
+  const { container } = render(
     <Hosts picker={picker}>
       <ChatInput ref={ref} onSend={onSend} slashCommands={slashCommands} />
     </Hosts>,
   );
-  act(() => ref.current?.setValue(draft));
-  return { ref, onSend };
+  const editor = within(container).getByLabelText('Enter your Request...');
+  typeDraft(editor, draft);
+  return { ref, onSend, editor };
 }
 
 const search = () => screen.findByPlaceholderText(/search/i);
@@ -149,6 +151,25 @@ describe('the record after a command', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByPlaceholderText(/search/i)).toBeNull());
     expect(ref.current?.getValue()).toBe('/release-email v2 beta');
+  });
+
+  it('stays closed over a command the host wrote whole, until it is edited', async () => {
+    const { ref, editor } = composer(command({ recordType: 'release', recordSource: 'product-releases' }), 'hello');
+    act(() => ref.current?.setValue('/release-email v1.9.0'));
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    // Leaving and coming back is no edit.
+    act(() => editor.blur());
+    act(() => ref.current?.focus());
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(screen.queryByPlaceholderText(/search/i)).toBeNull();
+    typeDraft(editor, '/release-email v1.9');
+    expect(await search()).toHaveValue('v1.9');
+  });
+
+  it('asks for the record after a command the host wrote with a space at its end', async () => {
+    const { ref } = composer(command({ recordType: 'release', recordSource: 'product-releases' }), 'hello');
+    act(() => ref.current?.setValue('/release-email '));
+    expect(await search()).toHaveValue('');
   });
 
   it('opens nothing for a command that takes no record, or whose records this chat cannot list', async () => {

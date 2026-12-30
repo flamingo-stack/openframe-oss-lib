@@ -8,6 +8,7 @@ import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatInput } from '../chat-input';
 import type { ChatInputRef, SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
+import { typeDraft } from './type-draft';
 
 const COMMANDS: SlashCommandSummary[] = [
   {
@@ -37,11 +38,11 @@ describe('ChatInput / list: Enter', () => {
     render(<ChatInput ref={ref} onSend={vi.fn()} slashCommands={slashCommands} />);
     const editor = screen.getByRole('textbox', { name: 'Enter your Request...' });
     act(() => editor.focus());
-    act(() => ref.current?.setValue('/'));
+    typeDraft(editor, '/');
     await waitFor(() => expect(screen.getAllByRole('menuitem')).toHaveLength(2));
     expect(screen.getAllByRole('menuitem')[0]).toHaveTextContent('Devices');
 
-    act(() => ref.current?.setValue('/f'));
+    typeDraft(editor, '/f');
     const highlighted = screen.getAllByRole('menuitem').find(row => row.getAttribute('aria-current') === 'true');
     expect(highlighted).toHaveTextContent('FAQs');
 
