@@ -110,6 +110,10 @@ public class AgentRegistrationService {
                 registration -> registerMachine(machineId, request, credential, registration)));
     }
 
+    public void checkInitialKey(String initialKey, AgentRegistrationRequest request) {
+        validateInitialKey(initialKey, null, request);
+    }
+
     private AgentRegistrationResponse enrolWith(RegistrationCredential credential, String machineIdOfRefusal,
                                                 AgentRegistrationRequest request,
                                                 Supplier<AgentRegistrationResponse> enrolment) {

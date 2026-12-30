@@ -29,3 +29,12 @@ async fn an_empty_initial_key_is_refused_before_any_request() {
     assert!(err.to_string().contains("fresh install command"));
     assert!(server.requests().is_empty());
 }
+
+#[test]
+fn only_a_refused_key_stops_the_install() {
+    let err = stop_if_refused(Ok(false)).unwrap_err();
+    assert!(err.to_string().contains("registration key is not valid"));
+
+    assert!(stop_if_refused(Ok(true)).is_ok());
+    assert!(stop_if_refused(Err(anyhow::anyhow!("no clear answer"))).is_ok());
+}

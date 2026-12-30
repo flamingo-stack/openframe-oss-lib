@@ -255,6 +255,7 @@ public class GatewaySecurityConfig {
                         .pathMatchers(
                                 CLIENTS_PREFIX + "/metrics/**",
                                 CLIENTS_PREFIX + "/api/agents/register",
+                                CLIENTS_PREFIX + "/api/agents/register/check",
                                 CLIENTS_PREFIX + "/api/agents/reinstall",
                                 CLIENTS_PREFIX + "/api/agents/uninstall",
                                 CLIENTS_PREFIX + "/api/installer/ticket",
