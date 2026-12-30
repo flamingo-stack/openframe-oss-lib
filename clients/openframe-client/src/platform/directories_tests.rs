@@ -262,3 +262,32 @@ fn only_the_first_run_after_logging_starts_and_runs_that_create_a_directory_log(
         assert_eq!(logs_this_run(logging_up, &logged, creates), logs, "run {n}");
     }
 }
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn chat_notifiers_are_removed_from_every_home_and_nothing_else() {
+    let root = tempdir().unwrap();
+    let chat_data = |home: &str| {
+        root.path()
+            .join(home)
+            .join("Library/Application Support/com.openframe.chat")
+    };
+    for home in ["alice", "bob"] {
+        let helper = chat_data(home).join("notifier.noindex/Acme Assist.app/Contents/MacOS");
+        fs::create_dir_all(&helper).unwrap();
+        fs::write(helper.join("openframe-chat-notifier"), b"helper").unwrap();
+        fs::write(chat_data(home).join("brand.json"), b"{}").unwrap();
+    }
+    fs::create_dir_all(root.path().join("carol/Library")).unwrap();
+    let homes: Vec<PathBuf> = ["alice", "bob", "carol"]
+        .iter()
+        .map(|home| root.path().join(home))
+        .collect();
+
+    remove_chat_notifiers(&homes).await;
+
+    for home in ["alice", "bob"] {
+        assert!(!chat_data(home).join("notifier.noindex").exists());
+        assert!(chat_data(home).join("brand.json").exists());
+    }
+}

@@ -1,11 +1,15 @@
+#[cfg(target_os = "macos")]
+use crate::models::CHAT_TOOL_AGENT_ID;
 use crate::models::{Installation, InstalledTool};
 #[cfg(target_os = "windows")]
 use crate::platform::file_lock::log_file_lock_info;
 use crate::platform::process_command::tokio_command;
-#[cfg(target_os = "macos")]
-use crate::platform::remove_app_bundle;
 use crate::platform::system_service;
+#[cfg(target_os = "macos")]
+use crate::platform::user_session::user_homes;
 use crate::platform::{orbit_dir, remove_directory_with_retry, DirectoryManager};
+#[cfg(target_os = "macos")]
+use crate::platform::{remove_app_bundle, remove_chat_notifiers};
 use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::tool_connection_service::ToolConnectionService;
 use crate::services::tool_ops::ToolOpGuard;
@@ -460,6 +464,9 @@ impl ToolUninstallService {
         {
             if let Err(e) = remove_app_bundle(executable_path).await {
                 warn!("Failed to remove .app bundle: {:#}", e);
+            }
+            if tool.tool_agent_id == CHAT_TOOL_AGENT_ID {
+                remove_chat_notifiers(&user_homes()).await;
             }
         }
 

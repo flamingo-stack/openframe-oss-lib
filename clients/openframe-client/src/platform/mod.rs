@@ -64,7 +64,7 @@ pub mod windows_restart;
 pub use binary_writer::{set_executable_permissions, write_executable};
 pub use console::configure_console;
 #[cfg(target_os = "macos")]
-pub use directories::{remove_app_bundle, remove_app_bundle_path};
+pub use directories::{remove_app_bundle, remove_app_bundle_path, remove_chat_notifiers};
 pub use directories::{DirectoryError, DirectoryManager};
 pub use dmg_extractor::DmgExtractor;
 #[cfg(target_os = "windows")]
