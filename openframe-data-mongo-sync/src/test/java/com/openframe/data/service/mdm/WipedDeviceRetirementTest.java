@@ -5,24 +5,19 @@ import com.openframe.data.document.device.DeviceWipe;
 import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.repository.device.MachineRepository;
-import com.openframe.data.service.machine.MachineUpdate;
-import com.openframe.data.service.machine.MachineWriter;
+import com.openframe.data.repository.device.mdm.WipedMachineRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.mongodb.core.query.Criteria;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,12 +30,12 @@ class WipedDeviceRetirementTest {
     private static final Instant WIPED_AT = Instant.parse("2026-12-28T20:15:30.123Z");
 
     @Mock private MachineRepository machines;
-    @Mock private MachineWriter machineWriter;
+    @Mock private WipedMachineRepository wipedMachines;
     @Mock private FleetHostDeletionRequests fleetHostDeletionRequests;
     @InjectMocks private WipedDeviceRetirement retirement;
 
     @Test
-    void retire_wipedDevice_queuesItsFleetHostAndWritesOnlyTheStatus() {
+    void retire_wipedDevice_queuesItsFleetHostAndMarksItWiped() {
         // setup
         Machine wiped = givenMachine(DeviceWipeState.WIPED);
 
@@ -49,11 +44,8 @@ class WipedDeviceRetirementTest {
 
         // verifications
         verify(fleetHostDeletionRequests).request(wiped);
-        ArgumentCaptor<MachineUpdate> update = ArgumentCaptor.forClass(MachineUpdate.class);
-        verify(machineWriter).update(eq(MACHINE_ID), any(Criteria.class), update.capture());
-        assertThat(update.getValue().paths()).containsExactly("status");
-        update.getValue().applyTo(wiped);
-        assertThat(wiped.getStatus()).isEqualTo(DeviceStatus.WIPED);
+        verify(wipedMachines).markWiped(TENANT_ID, MACHINE_ID, WIPED_AT,
+                EnumSet.of(DeviceStatus.ARCHIVED, DeviceStatus.DELETED));
     }
 
     @ParameterizedTest
@@ -66,7 +58,7 @@ class WipedDeviceRetirementTest {
         retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT);
 
         // verifications
-        verifyNoInteractions(machineWriter, fleetHostDeletionRequests);
+        verifyNoInteractions(wipedMachines, fleetHostDeletionRequests);
     }
 
     @Test
@@ -78,7 +70,7 @@ class WipedDeviceRetirementTest {
         retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT.minusSeconds(60));
 
         // verifications
-        verifyNoInteractions(machineWriter, fleetHostDeletionRequests);
+        verifyNoInteractions(wipedMachines, fleetHostDeletionRequests);
     }
 
     @Test
@@ -90,7 +82,7 @@ class WipedDeviceRetirementTest {
         retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT);
 
         // verifications
-        verifyNoInteractions(machineWriter, fleetHostDeletionRequests);
+        verifyNoInteractions(wipedMachines, fleetHostDeletionRequests);
     }
 
     private Machine givenMachine(DeviceWipeState state) {

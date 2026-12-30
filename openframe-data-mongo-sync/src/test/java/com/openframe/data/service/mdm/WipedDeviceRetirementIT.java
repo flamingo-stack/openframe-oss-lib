@@ -13,6 +13,7 @@ import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.MachineIntegrationTestApplication;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.mdm.FleetHostDeletionRepository;
+import com.openframe.data.repository.device.mdm.WipedMachineRepository;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +61,7 @@ class WipedDeviceRetirementIT extends BaseMongoIntegrationTest {
         when(connections.findByMachineIdAndToolType(MACHINE_ID, ToolType.FLEET_MDM)).thenReturn(Optional.of(connection));
         FleetHostDeletionRequests requests = new FleetHostDeletionRequests(connections,
                 new FleetHostDeletionRepository(mongoTemplate));
-        retirement = new WipedDeviceRetirement(machines, machineWriter, requests);
+        retirement = new WipedDeviceRetirement(machines, new WipedMachineRepository(machineWriter), requests);
     }
 
     @ParameterizedTest
