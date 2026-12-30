@@ -47,8 +47,15 @@ public class ClientOwnerScope {
     }
 
     public ClientOwnerScope withPerson(String signedInPersonId) {
-        String signedIn = hasText(signedInPersonId) ? signedInPersonId : null;
-        return new ClientOwnerScope(machineId, organizationId, organizationAssignedAt, requesterAccountIds, signedIn);
+        return withPerson(signedInPersonId, Set.of());
+    }
+
+    public ClientOwnerScope withPerson(String signedInPersonId, Set<String> accountIdsOfThePerson) {
+        if (!hasText(signedInPersonId)) {
+            return new ClientOwnerScope(machineId, organizationId, organizationAssignedAt, requesterAccountIds, null);
+        }
+        return new ClientOwnerScope(machineId, organizationId, organizationAssignedAt, accountIdsOfThePerson,
+                signedInPersonId);
     }
 
     public static ClientOwnerScope of(String machineId, Machine machine, Set<String> requesterAccountIds) {

@@ -139,9 +139,11 @@ class TicketRepositoryOwnerPersonQueryTest {
     }
 
     @Test
-    void buildTicketQuery_somebodySignedInOnADeviceWithLinkedAccounts_personDeviceAndEmailBranches() {
+    void buildTicketQuery_somebodySignedInWithOwnAccounts_emailBranchOfTheirAccountsNotTheDevices() {
         // setup
-        ClientOwnerScope scope = new ClientOwnerScope(MACHINE, CUSTOMER, null, LINKED_ACCOUNTS).withPerson(PERSON);
+        Set<String> ownAccounts = Set.of("account-own");
+        ClientOwnerScope scope = new ClientOwnerScope(MACHINE, CUSTOMER, null, LINKED_ACCOUNTS)
+                .withPerson(PERSON, ownAccounts);
 
         // execution
         Document query = repository.buildTicketQuery(null, null, null, scope).getQueryObject();
@@ -150,7 +152,23 @@ class TicketRepositoryOwnerPersonQueryTest {
         assertThat(unionBranches(query)).hasSize(3);
         assertThat(branchEqualTo(query, new Document(OWNER_PERSON_ID, PERSON))).hasSize(1);
         assertThat(branchWith(query, OWNER_MACHINE_ID)).containsEntry(OWNER_PERSON_ID, null);
-        assertThat(branchWith(query, REQUESTER_ACCOUNT_ID)).containsKey("creationSource");
+        assertThat(branchWith(query, REQUESTER_ACCOUNT_ID))
+                .containsKey("creationSource")
+                .containsEntry(REQUESTER_ACCOUNT_ID, new Document("$in", ownAccounts));
+    }
+
+    @Test
+    void buildTicketQuery_somebodySignedInWithoutAccountsOnADeviceWithLinkedAccounts_noEmailBranch() {
+        // setup
+        ClientOwnerScope scope = new ClientOwnerScope(MACHINE, CUSTOMER, null, LINKED_ACCOUNTS).withPerson(PERSON);
+
+        // execution
+        Document query = repository.buildTicketQuery(null, null, null, scope).getQueryObject();
+
+        // verifications
+        assertThat(unionBranches(query)).hasSize(2);
+        assertThat(branchEqualTo(query, new Document(OWNER_PERSON_ID, PERSON))).hasSize(1);
+        assertThat(branchWith(query, OWNER_MACHINE_ID)).containsEntry(OWNER_PERSON_ID, null);
     }
 
     @Test

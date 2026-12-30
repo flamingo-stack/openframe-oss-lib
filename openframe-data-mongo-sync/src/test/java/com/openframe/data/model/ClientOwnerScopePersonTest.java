@@ -33,6 +33,7 @@ class ClientOwnerScopePersonTest {
     private static final String PERSON = "profile-1";
     private static final String OTHER_PERSON = "profile-2";
     private static final String LINKED_ACCOUNT = "account-1";
+    private static final String OWN_ACCOUNT = "account-own";
     private static final Instant ASSIGNED_AT = Instant.parse("2026-10-20T10:00:00Z");
     private static final Instant BEFORE_ASSIGNMENT = ASSIGNED_AT.minusSeconds(3600);
     private static final Instant AFTER_ASSIGNMENT = ASSIGNED_AT.plusSeconds(3600);
@@ -146,17 +147,68 @@ class ClientOwnerScopePersonTest {
     }
 
     @Test
-    void allows_emailTicketOfALinkedAccountWhileSomebodyIsSignedIn_visibleAsToday() {
+    void allows_emailTicketOfAnAccountLinkedToTheDeviceWhileSomebodyIsSignedIn_refused() {
         // setup
         Set<String> linkedAccounts = Set.of(LINKED_ACCOUNT);
-        ClientOwnerScope linked = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, linkedAccounts).withPerson(PERSON);
+        Set<String> ownAccounts = Set.of(OWN_ACCOUNT);
+        ClientOwnerScope signedIn = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, linkedAccounts)
+                .withPerson(PERSON, ownAccounts);
         Ticket ticket = emailTicket(LINKED_ACCOUNT);
 
         // execution
-        boolean allowed = linked.allows(ticket);
+        boolean allowed = signedIn.allows(ticket);
+
+        // verifications
+        assertThat(allowed).isFalse();
+    }
+
+    @Test
+    void allows_emailTicketOfTheSignedInPersonsOwnAccountOnADeviceNotLinkedToIt_allowed() {
+        // setup
+        Set<String> ownAccounts = Set.of(OWN_ACCOUNT);
+        ClientOwnerScope signedIn = new ClientOwnerScope(OTHER_MACHINE, OTHER_CUSTOMER, ASSIGNED_AT)
+                .withPerson(PERSON, ownAccounts);
+        Ticket ticket = emailTicket(OWN_ACCOUNT);
+
+        // execution
+        boolean allowed = signedIn.allows(ticket);
 
         // verifications
         assertThat(allowed).isTrue();
+    }
+
+    @Test
+    void allows_emailTicketOfALinkedAccountWhileSomebodyWithoutAccountsIsSignedIn_refused() {
+        // setup
+        Set<String> linkedAccounts = Set.of(LINKED_ACCOUNT);
+        ClientOwnerScope signedIn = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, linkedAccounts)
+                .withPerson(PERSON);
+        Ticket ticket = emailTicket(LINKED_ACCOUNT);
+
+        // execution
+        boolean allowed = signedIn.allows(ticket);
+
+        // verifications
+        assertThat(allowed).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void allows_emailTicketOfALinkedAccountAndNobodySignedIn_deviceRuleAsToday(String nobody) {
+        // setup
+        Set<String> linkedAccounts = Set.of(LINKED_ACCOUNT);
+        Set<String> accountsOfNobody = Set.of(OWN_ACCOUNT);
+        ClientOwnerScope device = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, linkedAccounts)
+                .withPerson(nobody, accountsOfNobody);
+        Ticket ticket = emailTicket(LINKED_ACCOUNT);
+
+        // execution
+        boolean allowed = device.allows(ticket);
+
+        // verifications
+        assertThat(allowed).isTrue();
+        assertThat(device.getRequesterAccountIds()).isEqualTo(linkedAccounts);
     }
 
     @Test
@@ -266,21 +318,23 @@ class ClientOwnerScopePersonTest {
     }
 
     @Test
-    void withPerson_deviceScope_keepsDeviceCustomerAssignmentAndLinkedAccounts() {
+    void withPerson_deviceScope_keepsDeviceCustomerAndAssignmentAndTakesThePersonsAccounts() {
         // setup
         Set<String> linkedAccounts = Set.of(LINKED_ACCOUNT);
+        Set<String> ownAccounts = Set.of(OWN_ACCOUNT);
         ClientOwnerScope device = new ClientOwnerScope(MACHINE, CUSTOMER, ASSIGNED_AT, linkedAccounts);
 
         // execution
-        ClientOwnerScope signedIn = device.withPerson(PERSON);
+        ClientOwnerScope signedIn = device.withPerson(PERSON, ownAccounts);
 
         // verifications
         assertThat(signedIn)
                 .extracting(ClientOwnerScope::getMachineId, ClientOwnerScope::getOrganizationId,
                         ClientOwnerScope::getOrganizationAssignedAt, ClientOwnerScope::getRequesterAccountIds,
                         ClientOwnerScope::getPersonId)
-                .containsExactly(MACHINE, CUSTOMER, ASSIGNED_AT, linkedAccounts, PERSON);
+                .containsExactly(MACHINE, CUSTOMER, ASSIGNED_AT, ownAccounts, PERSON);
         assertThat(device.getPersonId()).isNull();
+        assertThat(device.getRequesterAccountIds()).isEqualTo(linkedAccounts);
     }
 
     @Test
