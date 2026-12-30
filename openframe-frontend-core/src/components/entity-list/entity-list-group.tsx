@@ -88,7 +88,9 @@ export function EntityListGroup({ group, loadPage, heading, loading: loadingProp
           ))}
         </ul>
       </div>
-      {totalPages > 1 && <Pagination currentPage={page} totalPages={totalPages} onPageChange={show} />}
+      {totalPages > 1 && (
+        <Pagination loading={reading} currentPage={page} totalPages={totalPages} onPageChange={show} />
+      )}
     </section>
   );
 }

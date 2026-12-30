@@ -234,15 +234,6 @@ export interface BlogPostSummary {
   view_count?: number;
 }
 
-export interface BlogPagination {
-  posts: BlogPostSummary[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-  hasFeaturedPost?: boolean;
-}
-
 export interface BlogSearchParams {
   page?: number;
   pageSize?: number;
