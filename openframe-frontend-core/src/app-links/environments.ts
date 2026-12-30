@@ -48,3 +48,15 @@ const ENVIRONMENT_BY_HOST = new Map(
 export function appLinkEnvironmentOf(host: string | null | undefined): AppLinkEnvironment | null {
   return ENVIRONMENT_BY_HOST.get(host?.toLowerCase() ?? '') ?? null;
 }
+
+/** The environment a host of OpenFrame itself belongs to: its sign-in address, or a workspace under it. */
+export function appLinkEnvironmentOfApp(host: string | null | undefined): AppLinkEnvironment | null {
+  const name = host?.toLowerCase() ?? '';
+  const environments = Object.keys(APP_LINK_ENVIRONMENTS) as AppLinkEnvironment[];
+  return (
+    environments.find(environment => {
+      const { sharedHost } = APP_LINK_ENVIRONMENTS[environment];
+      return name === sharedHost || name.endsWith(`.${sharedHost}`);
+    }) ?? null
+  );
+}

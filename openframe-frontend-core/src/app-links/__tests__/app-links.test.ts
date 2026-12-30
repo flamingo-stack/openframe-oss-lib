@@ -6,6 +6,8 @@ import {
   type AppLink,
   appLink,
   appLinkEnvironmentOf,
+  appLinkEnvironmentOfApp,
+  appLinkInBrowserUrl,
   appLinkTransport,
   appLinkUrl,
   openAppLink,
@@ -146,4 +148,24 @@ it('knows the environment a host serves links for', () => {
   expect(appLinkEnvironmentOf('WWW.flamingo.run')).toBe('production');
   expect(appLinkEnvironmentOf('hub.qa.openframe.build')).toBe('qa');
   expect(appLinkEnvironmentOf('acme.openframe.ai')).toBeNull();
+});
+
+describe('a link an app cannot open itself', () => {
+  it('goes to the hub route no app claims, and keeps the whole link', () => {
+    const link = read('https://hub.openframe.ai/open/ticket/view?id=a%2Bb&tenant=acme.openframe.ai');
+    const url = new URL(appLinkInBrowserUrl(link));
+    expect(url.pathname).toBe('/api/open/continue');
+    expect(parseAppLink(url.searchParams.get('link'))).toEqual(link);
+  });
+
+  it.each([
+    ['openframe.ai', 'production'],
+    ['acme.openframe.ai', 'production'],
+    ['acme.openframe.miami', 'stage'],
+    ['acme.qa.openframe.build', 'qa'],
+    ['localhost', null],
+    ['notopenframe.ai', null],
+  ])('%s belongs to %s', (host, environment) => {
+    expect(appLinkEnvironmentOfApp(host)).toBe(environment);
+  });
 });

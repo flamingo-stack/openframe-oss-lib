@@ -235,6 +235,15 @@ export function appLinkTransport(
   return (os && TRANSPORTS[os]?.(link, environment)) ?? null;
 }
 
+/** The hub's route that sends a link on to the web. No app claims it, so a phone with the app stays in the browser. */
+export const APP_LINK_CONTINUE_PATH = '/api/open/continue';
+
+/** The address that opens a link in the browser, whatever is installed: for an app that cannot open it itself. */
+export function appLinkInBrowserUrl(link: AppLink, environment: AppLinkEnvironment = 'production'): string {
+  const { host } = APP_LINK_ENVIRONMENTS[environment];
+  return withQuery(`https://${host}${APP_LINK_CONTINUE_PATH}`, queryString({ link: appLinkUrl(link) }));
+}
+
 /** The environment whose hub answers `url`, for a page that serves links. Production for any other host (a preview). */
 export function appLinkEnvironmentOfUrl(url: string): AppLinkEnvironment {
   return appLinkEnvironmentOf(hostOf(url)) ?? 'production';
