@@ -50,11 +50,9 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.service.machine.MachineWriter;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.audit.DeliveryFailureReason;
 import com.openframe.delivery.track.DeliveryTracker;
 import org.junit.jupiter.api.AfterAll;
@@ -262,7 +260,7 @@ class MachineFieldLevelWritesIT {
                     mock(DeviceOnlineDispatchRepository.class),
                     mock(SoftwareScheduleMachineAssignedRepository.class), mock(SoftwareScheduleRepository.class),
                     mock(SoftwareScheduleOnlineDispatchRepository.class),
-                    mock(DeviceSoftwareRepository.class), mock(SoftwareProjectionTrigger.class), machineWriter,
+                    machineWriter,
                     new ScheduleMutationTransaction(template.getMongoDatabaseFactory()),
                     mock(DeviceOsStateRepository.class),
                     mock(DeviceOsPendingUpdateRepository.class),

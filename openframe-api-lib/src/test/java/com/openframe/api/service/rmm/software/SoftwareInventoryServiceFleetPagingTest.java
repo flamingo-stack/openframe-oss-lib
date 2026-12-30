@@ -81,8 +81,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private IntegratedToolRepository integratedToolRepository;
     @Mock private DeviceHostInventoryLoader deviceHostInventoryLoader;
-    @Mock private DeviceSoftwareReadModelQuery deviceSoftwareReadModelQuery;
-    @Mock private TenantSoftwareReadModelQuery tenantSoftwareReadModelQuery;
+    @Mock private FleetSoftwareInstallationResolver fleetSoftwareInstallationResolver;
     @Mock private SoftwareAutoUpdateService autoUpdateService;
     @Mock private SoftwareCatalogStatus catalogStatus;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
@@ -98,7 +97,7 @@ class SoftwareInventoryServiceFleetPagingTest {
     @BeforeEach
     void setUp() {
         service = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher, hostMachineResolver,
-                tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery, tenantSoftwareReadModelQuery,
+                tenantIdProvider, deviceHostInventoryLoader, fleetSoftwareInstallationResolver, 
                 autoUpdateService, catalogStatus, tagAssignmentRepository, organizationRepository,
                 softwareScheduleRepository, softwareScheduleTargetResolver,
                 softwareAdoptionService, packageManagerAvailability, packageAdoptReach);
@@ -379,16 +378,16 @@ class SoftwareInventoryServiceFleetPagingTest {
     }
 
     @Test
-    void listMachineIdsForSoftware_readModelOff_readsTheReadModelAndNeverFleet() {
+    void listMachineIdsForSoftware_readsTheCopyAndNeverFleet() {
         // setup
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
-        when(tenantSoftwareReadModelQuery.machineIdsForSoftware("t1", "42")).thenReturn(List.of());
+        when(fleetSoftwareInstallationResolver.machineIdsByTitleId("t1", List.of(42L))).thenReturn(Map.of(42L, List.of("m1")));
 
         // execution
         List<String> result = service.listMachineIdsForSoftware("42");
 
         // verifications
-        assertThat(result).isEmpty();
+        assertThat(result).containsExactly("m1");
         verifyNoInteractions(fleet, hostMachineResolver);
     }
 

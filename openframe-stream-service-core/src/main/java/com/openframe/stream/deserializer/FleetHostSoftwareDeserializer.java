@@ -8,7 +8,7 @@ import com.openframe.stream.model.fleet.debezium.DeserializedDebeziumMessage;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-// host_software and host_software_windows_details carry no team_id: DeviceSoftwareHandler resolves the tenant from host_id
+// Fleet software tables carry no team_id: FleetSoftwareSyncHandler copies the rows without a tenant
 @Component
 public class FleetHostSoftwareDeserializer implements KafkaMessageDeserializer {
 

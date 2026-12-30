@@ -10,7 +10,6 @@ import com.openframe.data.document.rmm.schedule.ScheduleScriptMachineAssigned;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
 import com.openframe.data.document.rmm.script.ScriptStatus;
-import com.openframe.data.document.rmm.software.DeviceSoftware;
 import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
 import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.data.repository.rmm.DeviceOnlineDispatchRepository;
@@ -23,13 +22,11 @@ import com.openframe.data.repository.rmm.osupdate.DeviceOsPendingUpdateRepositor
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsUpdateHistoryRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdateOnDeviceRepository;
-import com.openframe.data.repository.rmm.software.DeviceSoftwareRepository;
 import com.openframe.data.retry.RetryOnOptimisticLockingFailure;
 import com.openframe.data.service.machine.MachineUpdate;
 import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.machine.MachineWriteResult;
 import com.openframe.data.service.machine.MachineWriter;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.publishing.transaction.MongoTransactionRunner.Transaction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,8 +35,6 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 import static com.openframe.data.service.machine.MachineFields.DISK_ENCRYPTION;
@@ -49,9 +44,8 @@ import static com.openframe.data.service.machine.MachineFields.MDM_ENROLLMENT;
 import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
-import static java.util.stream.Collectors.toSet;
 
-/** Removes a deleted or wiped device's schedule memberships, software inventory and OS update data, and a deleted
+/** Removes a deleted or wiped device's schedule memberships and OS update data, and a deleted
  * device's MDM data. */
 @Slf4j
 @Component
@@ -64,8 +58,6 @@ public class DeletedMachineCleanup {
     private final SoftwareScheduleMachineAssignedRepository softwareAssignedRepository;
     private final SoftwareScheduleRepository softwareScheduleRepository;
     private final SoftwareScheduleOnlineDispatchRepository softwareOnlineDispatchRepository;
-    private final DeviceSoftwareRepository deviceSoftwareRepository;
-    private final SoftwareProjectionTrigger projectionTrigger;
     private final MachineWriter machineWriter;
     private final ScheduleMutationTransaction scheduleTransaction;
     private final DeviceOsStateRepository deviceOsStateRepository;
@@ -96,7 +88,6 @@ public class DeletedMachineCleanup {
         if (tenantId == null || machineId == null) {
             return;
         }
-        cleanUpSoftwareInventory(tenantId, machineId);
         removeOsUpdates(tenantId, machineId);
     }
 
@@ -237,27 +228,5 @@ public class DeletedMachineCleanup {
     private static boolean listsDevices(SoftwareSchedule schedule) {
         return schedule.getStatus() != ScriptStatus.DELETED
                 && schedule.getSelectionMode() == ScheduleDeviceSelectionMode.SPECIFIC;
-    }
-
-    private void cleanUpSoftwareInventory(String tenantId, String machineId) {
-        if (tenantId == null || machineId == null) {
-            return;
-        }
-        List<DeviceSoftware> rows = deviceSoftwareRepository.findByTenantIdAndMachineId(tenantId, machineId);
-        if (rows.isEmpty()) {
-            return;
-        }
-        Set<Long> affectedTitles = rows.stream().map(DeviceSoftware::getSoftwareTitleId).filter(Objects::nonNull).collect(toSet());
-        Set<String> affectedCves = rows.stream().map(DeviceSoftware::getVulnerabilities).filter(Objects::nonNull)
-                .flatMap(List::stream).collect(toSet());
-
-        long removed = deviceSoftwareRepository.deleteByTenantIdAndMachineId(tenantId, machineId);
-        projectionTrigger.titlesChanged(tenantId, affectedTitles);
-        projectionTrigger.cvesChanged(tenantId, affectedCves);
-
-        int titleCount = affectedTitles.size();
-        int cveCount = affectedCves.size();
-        log.info("Removed {} device_software row(s) for machineId={} tenantId={}; re-projected {} title(s), {} CVE(s)",
-                removed, machineId, tenantId, titleCount, cveCount);
     }
 }

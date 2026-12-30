@@ -35,9 +35,7 @@ import com.openframe.data.repository.device.mdm.FleetHostDeletionRepository;
 import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.service.rmm.DeletedMachineCleanup;
 import com.openframe.data.service.rmm.ScheduleMutationTransaction;
-import com.openframe.data.service.rmm.software.DeviceSoftwareConnectivitySync;
 import com.openframe.data.service.rmm.software.PackageManagerAvailability;
-import com.openframe.data.service.rmm.software.SoftwareProjectionTrigger;
 import com.openframe.delivery.dispatch.DeliveryDispatcher;
 import com.openframe.delivery.dispatch.DeliveryRefresher;
 import com.openframe.delivery.track.DeliveryTracker;
@@ -84,7 +82,6 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
                 ".*\\.SoftwareScheduleRepository",
                 ".*\\.SoftwareScheduleOnlineDispatchRepository",
                 ".*\\.DeviceOnlineDispatchRepository",
-                ".*\\.DeviceSoftwareRepository",
                 ".*\\.MdmDeviceEventRepository",
                 ".*\\.WindowsProfileDeviceStatusRepository",
                 ".*\\.ToolConnectionRepository",
@@ -161,16 +158,6 @@ public class DeviceOsReadTestApplication {
     @Bean
     DeviceStatusProcessor deviceStatusProcessor() {
         return machine -> { /* no-op for tests */ };
-    }
-
-    @Bean
-    SoftwareProjectionTrigger softwareProjectionTrigger() {
-        return Mockito.mock(SoftwareProjectionTrigger.class);
-    }
-
-    @Bean
-    DeviceSoftwareConnectivitySync deviceSoftwareConnectivitySync() {
-        return Mockito.mock(DeviceSoftwareConnectivitySync.class);
     }
 
     @Bean

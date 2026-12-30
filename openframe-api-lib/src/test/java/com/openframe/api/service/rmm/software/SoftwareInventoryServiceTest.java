@@ -115,8 +115,7 @@ class SoftwareInventoryServiceTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private com.openframe.data.repository.tool.IntegratedToolRepository integratedToolRepository;
     @Mock private DeviceHostInventoryLoader deviceHostInventoryLoader;
-    @Mock private DeviceSoftwareReadModelQuery deviceSoftwareReadModelQuery;
-    @Mock private TenantSoftwareReadModelQuery tenantSoftwareReadModelQuery;
+    @Mock private FleetSoftwareInstallationResolver fleetSoftwareInstallationResolver;
     @Mock private SoftwareAutoUpdateService autoUpdateService;
     @Mock private SoftwareCatalogStatus catalogStatus;
     @Mock private TagAssignmentRepository tagAssignmentRepository;
@@ -136,7 +135,7 @@ class SoftwareInventoryServiceTest {
     @BeforeEach
     void setUp() {
         service = new SoftwareInventoryService(integratedToolRepository, deviceCountEnricher, hostMachineResolver,
-                tenantIdProvider, deviceHostInventoryLoader, deviceSoftwareReadModelQuery, tenantSoftwareReadModelQuery,
+                tenantIdProvider, deviceHostInventoryLoader, fleetSoftwareInstallationResolver, 
                 autoUpdateService, catalogStatus, tagAssignmentRepository, organizationRepository,
                 softwareScheduleRepository, softwareScheduleTargetResolver,
                 softwareAdoptionService, packageManagerAvailability, packageAdoptReach);
@@ -146,12 +145,12 @@ class SoftwareInventoryServiceTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void isSoftwareReadModelEnabled_flagOfTheConfig_returnedAsIs(boolean enabled) {
+    void isSoftwareDeviceListingEnabled_flagOfTheConfig_returnedAsIs(boolean enabled) {
         // setup
-        ReflectionTestUtils.setField(service, "softwareReadModel", enabled);
+        ReflectionTestUtils.setField(service, "fleetSoftwareCopy", enabled);
 
         // execution
-        boolean result = service.isSoftwareReadModelEnabled();
+        boolean result = service.isSoftwareDeviceListingEnabled();
 
         // verifications
         assertThat(result).isEqualTo(enabled);
@@ -1672,14 +1671,14 @@ class SoftwareInventoryServiceTest {
     }
 
     @Test
-    void withoutCopiesNotToAdopt_readModel_devicesWhoseCopyIsOnlyInTheUsersFolderLeftOut() {
+    void withoutCopiesNotToAdopt_copyOn_devicesWhoseCopyIsOnlyInTheUsersFolderLeftOut() {
         // setup
-        ReflectionTestUtils.setField(service, "softwareReadModel", true);
+        ReflectionTestUtils.setField(service, "fleetSoftwareCopy", true);
         List<String> machineIds = List.of("m1", "m2", "m3");
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
-        when(deviceSoftwareReadModelQuery.machinesWithUserApplicationsOnlyCopy("t1", 42L, machineIds))
+        when(fleetSoftwareInstallationResolver.machinesWithUserApplicationsOnlyCopy("t1", 42L, machineIds))
                 .thenReturn(Set.of("m2"));
-        when(deviceSoftwareReadModelQuery.caskTokensByMachineId("t1", machineIds)).thenReturn(Map.of());
+        when(fleetSoftwareInstallationResolver.caskTokensByMachineId("t1", machineIds)).thenReturn(Map.of());
 
         // execution
         List<String> result = service.withoutCopiesNotToAdopt("42", HIDDENBAR_CASK, machineIds);
@@ -1689,14 +1688,14 @@ class SoftwareInventoryServiceTest {
     }
 
     @Test
-    void withoutCopiesNotToAdopt_readModel_devicesWhereBrewInstalledThatCaskLeftOut() {
+    void withoutCopiesNotToAdopt_copyOn_devicesWhereBrewInstalledThatCaskLeftOut() {
         // setup
-        ReflectionTestUtils.setField(service, "softwareReadModel", true);
+        ReflectionTestUtils.setField(service, "fleetSoftwareCopy", true);
         List<String> machineIds = List.of("m1", "m2", "m3");
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
-        when(deviceSoftwareReadModelQuery.machinesWithUserApplicationsOnlyCopy("t1", 42L, machineIds))
+        when(fleetSoftwareInstallationResolver.machinesWithUserApplicationsOnlyCopy("t1", 42L, machineIds))
                 .thenReturn(Set.of());
-        when(deviceSoftwareReadModelQuery.caskTokensByMachineId("t1", machineIds))
+        when(fleetSoftwareInstallationResolver.caskTokensByMachineId("t1", machineIds))
                 .thenReturn(Map.of("m1", Set.of("hiddenbar", "zed"), "m2", Set.of("zed")));
 
         // execution
@@ -1709,12 +1708,12 @@ class SoftwareInventoryServiceTest {
     @Test
     void withoutCopiesNotToAdopt_chocoPackage_noCaskLookedUp() {
         // setup
-        ReflectionTestUtils.setField(service, "softwareReadModel", true);
+        ReflectionTestUtils.setField(service, "fleetSoftwareCopy", true);
         List<String> machineIds = List.of("m1");
         SoftwareBundlePackage chocoPackage = SoftwareBundlePackage.builder()
                 .packageManager(PackageManagerType.CHOCO).packageName("7zip").build();
         when(tenantIdProvider.getTenantId()).thenReturn("t1");
-        when(deviceSoftwareReadModelQuery.machinesWithUserApplicationsOnlyCopy("t1", 42L, machineIds))
+        when(fleetSoftwareInstallationResolver.machinesWithUserApplicationsOnlyCopy("t1", 42L, machineIds))
                 .thenReturn(Set.of());
 
         // execution
@@ -1722,13 +1721,13 @@ class SoftwareInventoryServiceTest {
 
         // verifications
         assertThat(result).containsExactly("m1");
-        verify(deviceSoftwareReadModelQuery, never()).caskTokensByMachineId("t1", machineIds);
+        verify(fleetSoftwareInstallationResolver, never()).caskTokensByMachineId("t1", machineIds);
     }
 
     @Test
-    void withoutCopiesNotToAdopt_fleetPath_everyDeviceStays() {
+    void withoutCopiesNotToAdopt_copyOff_everyDeviceStays() {
         // setup
-        ReflectionTestUtils.setField(service, "softwareReadModel", false);
+        ReflectionTestUtils.setField(service, "fleetSoftwareCopy", false);
         List<String> machineIds = List.of("m1", "m2");
 
         // execution
@@ -1736,7 +1735,7 @@ class SoftwareInventoryServiceTest {
 
         // verifications
         assertThat(result).containsExactly("m1", "m2");
-        verifyNoInteractions(deviceSoftwareReadModelQuery);
+        verifyNoInteractions(fleetSoftwareInstallationResolver);
     }
 
     @Test
