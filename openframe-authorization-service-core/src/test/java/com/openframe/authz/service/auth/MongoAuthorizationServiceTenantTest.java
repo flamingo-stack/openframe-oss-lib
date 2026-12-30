@@ -19,8 +19,6 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -62,14 +60,11 @@ class MongoAuthorizationServiceTenantTest {
         MongoOAuth2Authorization stored = new MongoOAuth2Authorization();
         stored.setId(AUTHORIZATION_ID);
         stored.setTenantId("tenant-1");
-        when(repository.findOnPrimaryById(AUTHORIZATION_ID)).thenReturn(Optional.of(stored));
-        when(repository.replaceIfRefreshTokenIs(isNull(), any(MongoOAuth2Authorization.class))).thenReturn(true);
+        when(repository.findById(AUTHORIZATION_ID)).thenReturn(Optional.of(stored));
 
         service.save(authorization());
 
-        ArgumentCaptor<MongoOAuth2Authorization> replacement = ArgumentCaptor.forClass(MongoOAuth2Authorization.class);
-        verify(repository).replaceIfRefreshTokenIs(isNull(), replacement.capture());
-        assertThat(replacement.getValue().getTenantId()).isEqualTo("tenant-1");
+        assertThat(saved().getTenantId()).isEqualTo("tenant-1");
     }
 
     private static OAuth2Authorization authorization() {
