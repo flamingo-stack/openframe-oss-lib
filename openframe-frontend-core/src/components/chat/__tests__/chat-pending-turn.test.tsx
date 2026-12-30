@@ -17,8 +17,8 @@
  * never rendering, and the SYSTEM name-only row still renders.
  */
 
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, ChatPart } from '../../../chat-protocol/chat-message';
 import { createChatStreamReducer } from '../stream/chat-stream-reducer';
 import {
@@ -323,6 +323,51 @@ describe('a thinking turn has exactly ONE pending affordance', () => {
     expect(names()).toEqual(['Michael Assraf', 'Mingo', 'Michael Assraf']);
     rerender(<ChatMessageList dialogId="d" messages={thread({ finishReason: 'interrupted' })} />);
     expect(names()).toEqual(['Michael Assraf', 'Mingo', 'Michael Assraf', 'Mingo']);
+  });
+});
+
+describe('text that stands still while the turn goes on', () => {
+  const standing = 800;
+  const list = (text: string, isTyping = true) => (
+    <ChatMessageList
+      messages={[row('u1', 'user', 'You', 'Check it'), row('a1', 'assistant', 'Mingo', text)]}
+      isTyping={isTyping}
+    />
+  );
+  const footer = () => screen.queryByText('Working on the answer');
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is said by the footer, until the next words come', () => {
+    const { rerender } = render(list('Let me check.'));
+    expect(footer()).toBeNull();
+    wait(standing);
+    expect(footer()).not.toBeNull();
+    rerender(list('Let me check. Found it'));
+    expect(footer()).toBeNull();
+  });
+
+  it('is not said between words that keep coming', () => {
+    const { rerender } = render(list('One'));
+    for (const text of ['One two', 'One two three', 'One two three four']) {
+      wait(standing - 100);
+      rerender(list(text));
+      expect(footer()).toBeNull();
+    }
+  });
+
+  it('is not said once the turn is over', () => {
+    const { rerender } = render(list('Done.'));
+    wait(standing);
+    rerender(list('Done.', false));
+    wait(standing);
+    expect(footer()).toBeNull();
   });
 });
 

@@ -107,12 +107,14 @@ export function workingLineOf(
 /**
  * Whether a turn at work needs the thread to say so. Only while nothing it has drawn does: once a row at work lands (a
  * running tool, thinking, text), that row says what the turn is doing, and a second indicator under it only repeats it. A
- * tool that has ended says nothing of the kind, and neither does the reasoning an end client is not shown.
+ * tool that has ended says nothing of the kind, and neither does the reasoning an end client is not shown, nor text that
+ * has stopped growing (`textStands`).
  */
 export function turnNeedsLoader(
   messages: readonly ChatMessage[],
   writingIndex: number,
   variant: ApprovalBlockVariant | undefined,
+  textStands = false,
 ): boolean {
   const writing: ChatMessage | undefined = messages[writingIndex];
   const last = writing?.parts[writing.parts.length - 1];
@@ -120,5 +122,6 @@ export function turnNeedsLoader(
   if (waitingOnApproval) return false;
   const noVisibleAnswer = writing?.role !== 'assistant' || hasDrawnNothing(writing, variant);
   if (noVisibleAnswer || workingLineOf(writing, variant) !== undefined) return true;
+  if (last?.type === 'text') return textStands;
   return leavesTurnUnsaid(writing.parts) || (variant === 'client' && last?.type === 'reasoning');
 }
