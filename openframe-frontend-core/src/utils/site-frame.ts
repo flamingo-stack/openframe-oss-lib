@@ -7,7 +7,8 @@
  *
  * A page a host embeds in its own layout (`shell={false}`) takes no frame: the host's layout is its width.
  *
- * Whole class strings, because Tailwind's scanner reads them as they stand.
+ * Whole class strings, because Tailwind's scanner reads them as they stand. Exported from `/utils`, never from a
+ * component barrel: those are browser-only, and a server-rendered page would get a reference in place of the string.
  */
 
 /** The column alone, for a box whose side padding is outside it. */
@@ -24,3 +25,12 @@ export const PAGE_SHELL_WIDTH_CLASS = 'max-w-[calc(var(--site-content-width,1200
 
 /** An article's column, sides included: 1200px everywhere. */
 export const ARTICLE_FRAME_WIDTH_CLASS = 'max-w-[1360px]';
+
+/**
+ * For a block whose panels run to the window's edges while what they say stays in the column: the block takes
+ * `SITE_BLEED_CLASS`, the panel on its left edge `SITE_INSET_START_CLASS`, the one on its right edge
+ * `SITE_INSET_END_CLASS`. From `lg` up; below it a panel keeps its own padding.
+ */
+export const SITE_BLEED_CLASS = '[container-type:inline-size]';
+export const SITE_INSET_START_CLASS = 'lg:pl-[max(5rem,calc((100cqw-var(--site-content-width,1200px))/2))]';
+export const SITE_INSET_END_CLASS = 'lg:pr-[max(5rem,calc((100cqw-var(--site-content-width,1200px))/2))]';

@@ -1,8 +1,8 @@
 'use client';
 
 import type React from 'react';
+import { SITE_FRAME_CLASS } from '../utils/site-frame';
 import { accentSentenceMarks, SECTION_HEADING_CLASS } from './layout/page-heading';
-import { SITE_FRAME_CLASS } from './layout/site-frame';
 
 interface WhyItMattersItemProps {
   number: string;

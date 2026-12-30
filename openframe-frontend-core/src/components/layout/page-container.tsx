@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { cn } from '../../utils/cn';
+import { SITE_FRAME_WIDTH_CLASS } from '../../utils/site-frame';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import type { ActionsMenuGroup } from '../ui/actions-menu';
 import { useLoadingScope } from '../ui/loading-scope';
@@ -9,7 +10,6 @@ import { PageActions, type PageActionButton } from '../ui/page-actions';
 import { BackButton } from './back-button';
 import { accentSentenceMarks } from './page-heading';
 import { PageTitle } from './page-picture';
-import { SITE_FRAME_WIDTH_CLASS } from './site-frame';
 
 // Legacy interface for backward compatibility (layout version)
 interface LegacyPageContainerProps {

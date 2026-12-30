@@ -1,6 +1,6 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
-import { ARTICLE_FRAME_WIDTH_CLASS, PAGE_SHELL_WIDTH_CLASS } from './site-frame';
+import { ARTICLE_FRAME_WIDTH_CLASS, PAGE_SHELL_WIDTH_CLASS } from '../../utils/site-frame';
 
 /**
  * Unified page layout components.

@@ -3,9 +3,15 @@ import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import {
+  ARTICLE_FRAME_WIDTH_CLASS,
+  PAGE_SHELL_WIDTH_CLASS,
+  SITE_FRAME_WIDTH_CLASS,
+  SITE_INSET_END_CLASS,
+  SITE_INSET_START_CLASS,
+} from '../../../utils/site-frame';
 import { ArticleDetailLayout, PageShell } from '../article-detail-layout';
 import { PageContainer } from '../page-container';
-import { ARTICLE_FRAME_WIDTH_CLASS, PAGE_SHELL_WIDTH_CLASS, SITE_FRAME_WIDTH_CLASS } from '../site-frame';
 
 const SRC = resolve(__dirname, '../../..');
 
@@ -24,10 +30,17 @@ describe('the page frame', () => {
     expect(screen.getByText('section')).toHaveClass(SITE_FRAME_WIDTH_CLASS, 'mx-auto');
   });
 
+  it('insets a block that runs to the edges by the same column, from lg up', () => {
+    for (const inset of [SITE_INSET_START_CLASS, SITE_INSET_END_CLASS]) {
+      expect(inset).toMatch(/^lg:p[lr]-/);
+      expect(inset).toContain('var(--site-content-width,1200px)');
+    }
+  });
+
   it('is the only page width: no component states one of its own', () => {
     const own = sources.filter(
       path =>
-        !path.endsWith('layout/site-frame.ts') &&
+        !path.endsWith('utils/site-frame.ts') &&
         /max-w-\[(1920|1360|1280|1200)px\]/.test(readFileSync(join(SRC, path), 'utf8')),
     );
     expect(own).toEqual([]);

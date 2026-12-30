@@ -52,11 +52,11 @@ import {
 } from '../../types/trust-center';
 import { cn } from '../../utils/cn';
 import { STICKY_HEADER_OFFSET_PX } from '../../utils/same-page-hash-nav';
+import { PAGE_SHELL_WIDTH_CLASS } from '../../utils/site-frame';
 import { useScrollSpy } from '../docs/use-scroll-spy';
 import { FaqSection, type FaqSectionProps, type FaqSkeletonShape } from '../faq/faq-section';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
-import { PAGE_SHELL_WIDTH_CLASS } from '../layout/site-frame';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { StickySectionNav } from '../navigation/sticky-section-nav';
 import { DataAttribution } from '../ui/data-attribution';
