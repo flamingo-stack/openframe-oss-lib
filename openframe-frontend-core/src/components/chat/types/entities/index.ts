@@ -33,7 +33,6 @@ export type {
   BlogAuthor,
   BlogMediaAsset,
   BlogStatus,
-  BlogPagination,
   BlogSearchParams,
 } from '../../../../types/blog';
 export type { CaseStudy, CaseStudyFilters, CaseStudyListResponse } from '../../../../types/case-study';

@@ -53,15 +53,17 @@ export function UnifiedPagination({
     const currentScrollY = window.scrollY;
 
     // Call the callback to update local state (prevents reload)
+    const before = window.location.href;
     if (onPageChange) {
       onPageChange(page);
     }
 
     // Update the address bar in place (a bookmark, a shared link), unless the
-    // caller owns the URL (`syncUrl={false}`): a second writer here would race
-    // the caller's own param write. The address is the one the page's link
-    // carries (`pageHref`), so a click and a new-tab open land on the same URL.
-    if (syncUrl && pageHref) {
+    // caller owns the URL: it says so (`syncUrl={false}`), or it has just
+    // written it. A second write here starts from the address before the
+    // click, so it would undo the caller's own. The address is the one the
+    // page's link carries, so a click and a new-tab open land on the same URL.
+    if (syncUrl && pageHref && window.location.href === before) {
       window.history.replaceState(null, '', pageHref(page));
     }
 

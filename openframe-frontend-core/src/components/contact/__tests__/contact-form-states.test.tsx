@@ -155,9 +155,8 @@ describe('ContactForm once sent, as its host words it', () => {
       }),
     );
     expect(navigate).not.toHaveBeenCalled();
-    await waitFor(
-      () => expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/events', openIn: 'same-tab' })),
-      { timeout: 3000 },
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ href: '/events', openIn: 'same-tab' })),
     );
     expect(navigate).toHaveBeenCalledTimes(1);
   });

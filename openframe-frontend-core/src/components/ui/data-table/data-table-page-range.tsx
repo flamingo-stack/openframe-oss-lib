@@ -2,7 +2,7 @@
 
 import { cn } from '../../../utils/cn';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
-import { cursorPaginationText } from '../cursor-pagination';
+import { cursorPaginationText } from '../cursor-pagination-text';
 import { useLoadingScope } from '../loading-scope';
 import { useOptionalDataTableContext } from './data-table';
 

@@ -251,7 +251,7 @@ function OGLinkPreviewSkeleton({
               <TextLineSkeleton type="h4" lines={2} className="mb-2 w-full" />
               <TextLineSkeleton type="h4" lines={2} className="mb-2 w-5/6" />
               {/* The source line: the site name and the domain, at the line's own type. */}
-              <div className="flex min-h-[var(--font-line-space-h4-body)] items-center gap-2 text-h6">
+              <div className="flex min-w-0 items-center gap-2 text-h6">
                 <TextLineSkeleton type="inherit" as="span" className="w-24" />
                 <TextLineSkeleton type="inherit" as="span" className="w-20" />
               </div>
