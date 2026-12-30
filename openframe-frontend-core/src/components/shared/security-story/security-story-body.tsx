@@ -37,7 +37,7 @@ import { useSecurityStoryPhoneBar } from './use-security-story-phone-bar';
  * runs of sections, so in one column the card stands between them, right after the steps it acts on.
  */
 const COLUMNS_CLASS =
-  'grid min-w-0 grid-cols-1 gap-[var(--spacing-system-xxl)] content-lg:grid-cols-[minmax(0,800px)_360px] content-lg:grid-rows-[auto_1fr] content-lg:justify-between content-lg:gap-x-[var(--spacing-system-xlf)]';
+  'grid min-w-0 grid-cols-1 gap-[var(--spacing-system-xxl)] content-lg:grid-cols-[minmax(0,1fr)_360px] content-lg:grid-rows-[auto_1fr] content-lg:gap-x-[var(--spacing-system-xlf)]';
 const SECTIONS_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xxl)]';
 /** Under the site's header while the article scrolls, only in a window tall enough to hold the whole card. */
 const STICKY_CARD_CLASS = '[@media(min-height:600px)]:content-lg:sticky [@media(min-height:600px)]:content-lg:top-24';
