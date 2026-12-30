@@ -17,6 +17,7 @@ import com.openframe.api.exception.RoleNotFoundException;
 import com.openframe.api.security.GrantRefusal;
 import com.openframe.api.mapper.GraphQLAccessMapper;
 import com.openframe.api.security.GrantRules;
+import com.openframe.api.service.access.AccessCatalogue;
 import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.RoleService;
 import com.openframe.graphql.relay.RelayAutoConfiguration;
@@ -74,17 +75,34 @@ class AccessDgsTest {
     }
 
     @Test
-    void accessCatalogue_unattendedAccessHasNoView_auditLogHidden() {
+    void accessCatalogue_permissionsListsEveryPermissionInCatalogueOrder() {
+        List<String> permissions = queryExecutor.executeAndExtractJsonPath(
+                "{ accessCatalogue { permissions } }", "data.accessCatalogue.permissions");
+
+        assertThat(permissions).containsExactlyElementsOf(AccessCatalogue.permissions())
+                .startsWith("DEVICES_VIEW", "DEVICES_MANAGE").endsWith("OWNERSHIP_TRANSFER")
+                .contains("UNATTENDED_ACCESS_MANAGE", "AUDIT_LOG_VIEW")
+                .doesNotContain("UNATTENDED_ACCESS_VIEW", "AUDIT_LOG_MANAGE");
+    }
+
+    @Test
+    void accessCatalogue_unattendedAccessHasNoView_auditLogShownWithNoneAndView() {
         Map<String, Object> unattended = queryExecutor.executeAndExtractJsonPath(
                 "{ accessCatalogue { groups { areas { area levels hiddenInEditor } } } }",
                 "data.accessCatalogue.groups[0].areas[2]");
-        List<Boolean> auditLogHidden = queryExecutor.executeAndExtractJsonPath(
-                "{ accessCatalogue { groups { areas { area hiddenInEditor } } } }",
-                "data.accessCatalogue.groups[*].areas[?(@.area == 'AUDIT_LOG')].hiddenInEditor");
+        List<Map<String, Object>> auditLog = queryExecutor.executeAndExtractJsonPath(
+                "{ accessCatalogue { groups { areas { area levels hiddenInEditor } } } }",
+                "data.accessCatalogue.groups[*].areas[?(@.area == 'AUDIT_LOG')]");
+        List<Boolean> hidden = queryExecutor.executeAndExtractJsonPath(
+                "{ accessCatalogue { groups { areas { hiddenInEditor } } } }",
+                "data.accessCatalogue.groups[*].areas[*].hiddenInEditor");
 
         assertThat(unattended).containsEntry("area", "UNATTENDED_ACCESS")
                 .containsEntry("levels", List.of("NONE", "MANAGE"));
-        assertThat(auditLogHidden).containsExactly(true);
+        assertThat(auditLog).singleElement().satisfies(area -> assertThat(area)
+                .containsEntry("levels", List.of("NONE", "VIEW"))
+                .containsEntry("hiddenInEditor", false));
+        assertThat(hidden).isNotEmpty().containsOnly(false);
     }
 
     @Test

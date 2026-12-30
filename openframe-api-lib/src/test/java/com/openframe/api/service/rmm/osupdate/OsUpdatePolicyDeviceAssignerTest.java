@@ -5,6 +5,7 @@ import com.openframe.data.document.rmm.osupdate.DeviceOsState;
 import com.openframe.data.document.rmm.osupdate.OsPlatform;
 import com.openframe.data.document.rmm.osupdate.OsUpdatePolicy;
 import com.openframe.data.document.rmm.osupdate.OsUpdateRestartPrompt;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.rmm.osupdate.DeviceOsStateRepository;
 import com.openframe.data.repository.rmm.osupdate.OsUpdatePolicyRepository;
@@ -49,6 +50,7 @@ class OsUpdatePolicyDeviceAssignerTest {
     @Mock private OsUpdatePolicyValidator osUpdatePolicyValidator;
     @Mock private OsUpdateRestartPromptService osUpdateRestartPromptService;
     @Mock private OsUpdateDeliveryRefresher osUpdateDeliveryRefresher;
+    @Mock private OsUpdatePolicyStateService osUpdatePolicyStateService;
     @InjectMocks private OsUpdatePolicyDeviceAssigner osUpdatePolicyDeviceAssigner;
 
     private OsUpdatePolicy laptopsPolicy;
@@ -128,6 +130,33 @@ class OsUpdatePolicyDeviceAssignerTest {
         // verifications
         verify(osUpdateDeliveryRefresher)
                 .withdrawOfPolicy(List.of("machine-1"), "the device left the policy");
+    }
+
+    @Test
+    void assignDevices_devicesOfNoPolicy_theirPolicyStateSentAfterTheSave() {
+        // setup
+        List<String> machineIds = List.of("machine-3", "machine-4");
+        InOrder saveThenSend = inOrder(deviceOsStateRepository, osUpdatePolicyStateService);
+
+        // execution
+        osUpdatePolicyDeviceAssigner.assignDevices("policy-kiosks", machineIds);
+
+        // verifications
+        saveThenSend.verify(deviceOsStateRepository).saveAll(any());
+        saveThenSend.verify(osUpdatePolicyStateService).sendToDevices(machineIds);
+    }
+
+    @Test
+    void releaseDevices_devicesOfThePolicyAndOfAnother_policyStateSentToTheReleasedOnesAfterTheSave() {
+        // setup
+        InOrder saveThenSend = inOrder(deviceOsStateRepository, osUpdatePolicyStateService);
+
+        // execution
+        osUpdatePolicyDeviceAssigner.releaseDevices("policy-kiosks", List.of("machine-1", "machine-2"));
+
+        // verifications
+        saveThenSend.verify(deviceOsStateRepository).saveAll(any());
+        saveThenSend.verify(osUpdatePolicyStateService).sendToDevices(List.of("machine-1"));
     }
 
     @Test

@@ -85,6 +85,7 @@ import { XmarkIcon } from '../icons-v2-generated/signs-and-symbols/xmark-icon';
 import { UnifiedSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui/button';
 import { DialogPortal, DialogOverlay } from '../ui/dialog';
+import { DialogPanel, DialogRoot } from '../ui/focus-return';
 import { useLoadingScope } from '../ui/loading-scope';
 import { SquareAvatar } from '../ui/square-avatar';
 import { CardHitLayer } from './card-hit-layer';
@@ -1233,10 +1234,10 @@ function WalkthroughVideo({
           </div>
         ))}
 
-      <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
+      <DialogRoot open={open} onOpenChange={handleOpenChange}>
         <DialogPortal>
           <DialogOverlay />
-          <DialogPrimitive.Content
+          <DialogPanel
             onOpenAutoFocus={e => {
               // Prevent Radix's default (first focusable) and move focus to the
               // close button so keyboard/AT users land inside the dialog.
@@ -1305,9 +1306,9 @@ function WalkthroughVideo({
                 <XmarkIcon />
               </Button>
             </DialogPrimitive.Close>
-          </DialogPrimitive.Content>
+          </DialogPanel>
         </DialogPortal>
-      </DialogPrimitive.Root>
+      </DialogRoot>
     </>
   );
 }

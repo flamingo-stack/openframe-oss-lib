@@ -18,7 +18,9 @@ import java.util.Set;
  * and a person limited to some customers only when the audience names one of their customers
  * ({@link Audience#forCustomer}) or ignores customers ({@link Audience#allActiveAdminsWhateverTheirCustomers}), so
  * nobody is told about another customer's ticket, device or incident (design doc #55, section 5). People named
- * explicitly (an assignee, a requester) are kept.
+ * explicitly (an assignee, a requester) are kept, except that an audience about some customers drops a named person
+ * limited to none of them: assigned another customer's ticket, they cannot open it, so its number and title must not
+ * reach them in the bell, a push or an email either.
  */
 @Component
 public class AudienceResolver {
@@ -41,7 +43,7 @@ public class AudienceResolver {
     }
 
     public Recipients resolve(Audience declared) {
-        Set<String> users = new LinkedHashSet<>(declared.userIds);
+        Set<String> users = new LinkedHashSet<>(named(declared));
         if (!declared.activeRoles.isEmpty()) {
             Set<UserRole> granted = UserRole.grantedFor(declared.activeRoles);
             // A List, not the EnumSet: the callers' tests stub the repository with anyList().
@@ -50,7 +52,25 @@ public class AudienceResolver {
             users.addAll(byRole);
         }
         users.removeAll(declared.excludedUserIds);
-        return Recipients.of(users, declared.machineIds);
+        return Recipients.of(users, declared.machineIds, declared.customers);
+    }
+
+    /**
+     * The people the audience names, without those limited to customers none of which the audience is about. An
+     * audience about no customer keeps them all: a ticket without a customer is still its assignee's. An id with no
+     * stored person is kept, as before, since nobody reads what it is sent.
+     */
+    private Set<String> named(Audience declared) {
+        if (!enforced || declared.ignoresCustomerScope || declared.customers.isEmpty() || declared.userIds.isEmpty()) {
+            return declared.userIds;
+        }
+        Set<String> kept = new LinkedHashSet<>(declared.userIds);
+        for (User user : userRepository.findAllById(declared.userIds)) {
+            if (!reaches(user, declared)) {
+                kept.remove(user.getId());
+            }
+        }
+        return kept;
     }
 
     /**

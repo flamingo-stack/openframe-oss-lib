@@ -102,6 +102,21 @@ describe('a playbook run over several messages', () => {
   const callsIn = ({ parts }: ChatMessage) =>
     parts.flatMap(p => (p.type === 'dynamic-tool' ? [[p.toolCallId, p.toolMetadata?.playbookStep?.step]] : []));
 
+  it('files a call made before a step is reported under the step that comes next', () => {
+    const filedWith = (...chunks: UiChunk[]) => callsIn(thread(chunks)[0]);
+    expect(filedWith(steps('todo', 'todo'), call('early'), steps('doing', 'todo'), call('a'))).toEqual([
+      ['early', 0],
+      ['a', 0],
+    ]);
+    expect(filedWith(steps('done', 'todo'), call('between'), steps('done', 'doing'))).toEqual([['between', 1]]);
+    expect(filedWith(steps('explained', 'todo'), call('early'))).toEqual([['early', 1]]);
+  });
+
+  it('files nothing under a step to come while the run waits for the reader, or once it was stopped', () => {
+    expect(callsIn(thread([steps('waiting', 'todo'), call('c')])[0])).toEqual([['c', undefined]]);
+    expect(callsIn(thread([steps('stopped', 'todo'), call('c')])[0])).toEqual([['c', undefined]]);
+  });
+
   it('is no longer stopped once a later question takes it up again', () => {
     const stopped = thread([steps('doing', 'todo')]).map(message => ({ ...message, metadata: { aborted: true } }));
     const resumed = answer([...stopped, question('u2', 'Go on')], steps('done', 'doing'));
@@ -269,6 +284,12 @@ describe('a playbook run over several messages', () => {
       expect(callsIn(withEarlierPage(earlier(), asked, null)[2])).toEqual([['clock', undefined]]);
       const ended = thread([steps('done', 'done')]);
       expect(callsIn(withEarlierPage(ended, later([call('clock')]), null)[1])).toEqual([['clock', undefined]]);
+    });
+
+    it('files calls made before the first report under the first step', () => {
+      const joined = withEarlierPage(thread([steps('todo', 'todo')]), later([call('early')]), null);
+      expect(joined).toHaveLength(1);
+      expect(callsIn(joined[0])).toEqual([['early', 0]]);
     });
 
     it('keeps the answer still being written, though its calls moved', () => {

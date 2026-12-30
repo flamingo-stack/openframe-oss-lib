@@ -2,8 +2,7 @@
 
 /**
  * `<SecurityStoriesView>`: the Latest list of security stories, SELF-CONTAINED like `<ProductReleasesView>`. The host configures the
- * api route (`endpoint`, default `/api/stories`) and, through `runtime.composeContentUrl` / `basePath`, where a story's
- * page is. The view reads its filters and page from the URL and asks the server for that page
+ * api route (`endpoint`, default `/api/stories`); a card opens the address the server answers for its story. The view reads its filters and page from the URL and asks the server for that page
  * (`?search=&urgency=&tags=&page=&pageSize=`: the server filters, counts and pages). It draws its toolbar (how many
  * stories, and the shared `ListSearchBar`, which suggests stories) and the urgency cards (`UrgencyCards`: what each label means and
  * how many stories it holds), both shown once there are two stories to choose between, what was searched instead of
@@ -24,13 +23,12 @@ import {
 import { cn } from '../../../utils/cn';
 import { resolveContentHref } from '../../../utils/content-href';
 import { countOf } from '../../../utils/count-of';
-import { pageCount, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
   SECURITY_STORY_URGENCY_PARAM,
   SECURITY_STORY_URGENCY_URL_VALUES,
   securityStoryUrgencyFromUrl,
-  SECURITY_STORY_BASE_PATH,
 } from '../../../utils/security-story-url';
 import { TAG_FILTER_PARAM, tagSlugsFromUrl, tagSlugsToUrl } from '../../../utils/tag-filter-url';
 import { ListEmptyState } from '../../list-empty-state';
@@ -57,7 +55,7 @@ const FILTER_MIN_STORIES = 2;
 const DEFAULT_ENDPOINT = '/api/stories';
 const URGENCY_PARAM_KEY = SECURITY_STORY_URGENCY_PARAM;
 const SEARCH_PARAM_KEY = 'search';
-const PAGE_PARAM_KEY = 'page';
+const PAGE_PARAM_KEY = PAGE_PARAM;
 
 const NOTE_CLASS = 'min-w-0 text-ods-text-secondary text-h4';
 
@@ -68,8 +66,6 @@ export interface SecurityStoriesViewProps {
   initialData?: SecurityStoryListResponse;
   /** Page size: the fixed slot count and the `pageSize` sent. Default `SECURITY_STORIES_PAGE_SIZE`. */
   itemsPerPage?: number;
-  /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired. Default `/stories`. */
-  basePath?: string;
   className?: string;
 }
 
@@ -77,7 +73,6 @@ export function SecurityStoriesView({
   endpoint = DEFAULT_ENDPOINT,
   initialData,
   itemsPerPage = SECURITY_STORIES_PAGE_SIZE,
-  basePath = SECURITY_STORY_BASE_PATH,
   className,
 }: SecurityStoriesViewProps = {}) {
   const searchParams = useSearchParams();
@@ -123,12 +118,8 @@ export function SecurityStoriesView({
       if (value) params.set(key, value);
       else params.delete(key);
     });
-  // Page 1 is the list's own address (no `page`), as the pager's links spell it.
   const goToPage = (page: number) =>
-    writeParams(params => {
-      if (page <= 1) params.delete(PAGE_PARAM_KEY);
-      else params.set(PAGE_PARAM_KEY, String(page));
-    });
+    router.replace(pagedHref(pathname, searchParams, page, PAGE_PARAM_KEY), { scroll: false });
   const resetFilters = () =>
     writeParams(params => {
       for (const key of [PAGE_PARAM_KEY, SEARCH_PARAM_KEY, URGENCY_PARAM_KEY, TAG_FILTER_PARAM]) params.delete(key);
@@ -175,7 +166,6 @@ export function SecurityStoriesView({
                   ...resolveContentHref(runtime?.composeContentUrl, {
                     type: SECURITY_STORY_DOCUMENT_TYPE,
                     slug,
-                    basePath,
                     url,
                   }),
                 })),
@@ -206,7 +196,6 @@ export function SecurityStoriesView({
                 loading={isLoading}
                 skeletonCount={itemsPerPage}
                 reserveSlots={itemsPerPage}
-                basePath={basePath}
               />
             </LoadingRegion>
             {showEmpty && (
@@ -231,8 +220,9 @@ export function SecurityStoriesView({
             currentPage={currentPage}
             totalPages={stories.length > 0 ? totalPages : 0}
             onPageChange={goToPage}
-            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager writes no URL itself.
+            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager's controls link to it.
             syncUrl={false}
+            pageParam={PAGE_PARAM_KEY}
             reserveSpace
             className="flex w-full justify-center"
           />

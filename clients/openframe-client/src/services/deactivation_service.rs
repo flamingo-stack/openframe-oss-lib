@@ -13,6 +13,7 @@ use crate::platform::DirectoryManager;
 use crate::services::agent_work::WindowsRestart;
 use crate::services::os_updates::update::WindowsInstallsView;
 use crate::services::tool_run_manager::ToolRunManager;
+use crate::utils::fs::atomic_write;
 use crate::utils::in_progress::InProgressView;
 use crate::utils::latch::Latch;
 
@@ -392,7 +393,7 @@ fn load_marker(secured_dir: &Path) -> Option<DateTime<Utc>> {
 }
 
 fn save_marker(secured_dir: &Path, ts: DateTime<Utc>) {
-    if let Err(e) = std::fs::write(marker_path(secured_dir), ts.to_rfc3339()) {
+    if let Err(e) = atomic_write(&marker_path(secured_dir), ts.to_rfc3339()) {
         warn!(target: "deactivation", "Failed to persist tenant-gone marker: {e:#}");
     }
 }

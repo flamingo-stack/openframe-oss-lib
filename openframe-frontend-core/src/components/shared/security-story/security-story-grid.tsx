@@ -24,7 +24,6 @@ export interface SecurityStoryGridProps {
    * invisible card boxes, so a list is one height loading, loaded and filtered, at every width.
    */
   reserveSlots?: number;
-  basePath?: string;
   className?: string;
 }
 
@@ -34,7 +33,6 @@ export function SecurityStoryGrid({
   loading: loadingProp,
   skeletonCount,
   reserveSlots = 0,
-  basePath,
   className,
 }: SecurityStoryGridProps) {
   const loading = useLoadingScope() || !!loadingProp;
@@ -46,7 +44,7 @@ export function SecurityStoryGrid({
     <ul className={cn(STORY_GRID_CLASS, className)}>
       {cells.map((story, i) => (
         <li key={story?.slug ?? `story-${i}`} data-loading-item className="flex min-w-0">
-          <SecurityStoryCard story={story} loading={loading} basePath={basePath} className="h-full w-full" />
+          <SecurityStoryCard story={story} loading={loading} className="h-full w-full" />
         </li>
       ))}
       {/* Room kept for the cards a filtered page does not have: invisible, out of the reading order. */}

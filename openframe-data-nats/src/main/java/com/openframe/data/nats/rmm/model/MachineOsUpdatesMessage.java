@@ -28,6 +28,8 @@ public class MachineOsUpdatesMessage {
     private Manageability manageability;
     // Null = an agent from before it could install OS updates.
     private Boolean osUpdateInstall;
+    // The OsUpdatePolicyStateMessage the agent applied last, false before the first one. Null = an agent from before it.
+    private Boolean autoUpdateByPolicy;
 
     private String patchState;
     private String scanState;

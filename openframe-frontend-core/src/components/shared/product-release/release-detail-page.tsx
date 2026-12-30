@@ -29,10 +29,12 @@ import { PageShell } from '../../layout/article-detail-layout';
 import { PageLayout } from '../../layout/page-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { SharedRecordSuggestions } from '../../related-content/shared-record-suggestions';
 import { Card, CardContent } from '../../ui/card';
 import { FadePreview } from '../../ui/fade-preview';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { RichMarkdownRenderer } from '../../ui/markdown';
+import { MarkdownAddressLink } from '../../ui/markdown/markdown-address-link';
 import { ReleaseChangelogSection } from '../../ui/release-changelog-section';
 import { MediaGalleryStrip } from '../media-gallery-strip';
 
@@ -667,14 +669,9 @@ export function ReleaseDetailPage({
                 {migrationGuideUrl && (
                   <div className="flex items-start gap-1">
                     <BookMarked className="h-6 w-6 shrink-0 text-ods-text-secondary" />
-                    <Link
-                      href={migrationGuideUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-ods-accent text-h4 hover:underline"
-                    >
+                    <MarkdownAddressLink href={migrationGuideUrl} className="text-ods-accent text-h4 hover:underline">
                       📖 Migration Guide
-                    </Link>
+                    </MarkdownAddressLink>
                     <ExternalLink className="h-6 w-6 shrink-0 text-ods-accent" />
                   </div>
                 )}
@@ -683,14 +680,9 @@ export function ReleaseDetailPage({
                 {documentationUrl && (
                   <div className="flex items-start gap-1">
                     <BookMarked className="h-6 w-6 shrink-0 text-ods-text-secondary" />
-                    <Link
-                      href={documentationUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-ods-accent text-h4 hover:underline"
-                    >
+                    <MarkdownAddressLink href={documentationUrl} className="text-ods-accent text-h4 hover:underline">
                       📚 Documentation
-                    </Link>
+                    </MarkdownAddressLink>
                     <ExternalLink className="h-6 w-6 shrink-0 text-ods-accent" />
                   </div>
                 )}
@@ -716,7 +708,9 @@ export function ReleaseDetailPage({
        * future server-built slot would warn with no clue pointing at this line.
        * A keyed Fragment emits no DOM, so output is byte-identical either way.
        */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
+      <Fragment key="related-content">
+        {relatedContent ?? <SharedRecordSuggestions type="product_release" id={String(view.id ?? '')} />}
+      </Fragment>
     </PageLayout>
   );
   // The loading state is the page itself in a scope, announced once unless a host's scope already did.

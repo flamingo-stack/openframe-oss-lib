@@ -2,11 +2,9 @@
 
 import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { SECURITY_STORY_FOR_YOU_LABEL, seeHowAgentFixesLabel } from '../../../utils/security-story-copy';
-import { SECURITY_STORY_BASE_PATH, securityStoryAgentFixHref } from '../../../utils/security-story-url';
+import { SECURITY_STORY_FOR_YOU_LABEL } from '../../../utils/security-story-copy';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
-import { MingoLink } from '../../mingo-link';
 import { Button } from '../../ui/button/button';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
@@ -14,6 +12,7 @@ import { SecurityStoryCardLines, storyLinesClass } from './security-story-card-l
 import { SecurityStoryCardMeta } from './security-story-card-meta';
 import { SecurityStoryCheckers } from './security-story-checkers';
 import { SecurityStoryCover } from './security-story-cover';
+import { SecurityStoryFixLink } from './security-story-fix-link';
 import { SecurityStorySourcesRow } from './security-story-sources-row';
 
 /** Everything a card holds, in its own column; its width decides its form (a phone's card is the narrow one). */
@@ -62,12 +61,13 @@ const ACTIONS_CLASS =
 export function SecurityStoryStageCard({
   story,
   loading: loadingProp,
-  basePath = SECURITY_STORY_BASE_PATH,
+  fixPage,
 }: {
   /** The story, in full (its fix decides where "See how Mingo fixes it" leads). Not needed while `loading`. */
   story?: SecurityStory;
   loading?: boolean;
-  basePath?: string;
+  /** The host serves a "How Mingo fixes it" page under each story, which the link then opens. */
+  fixPage?: boolean;
 }) {
   const loading = useLoadingScope() || !!loadingProp || !story;
   return (
@@ -121,19 +121,17 @@ export function SecurityStoryStageCard({
           <SecurityStoryCheckers
             checkers={story?.checkers}
             loading={loading}
+            standalone
             className="ml-auto shrink-0 @[720px]:ml-0"
           />
         </div>
         <div className={ACTIONS_CLASS}>
+          {/* A story with nothing to fix offers only itself. */}
+          <SecurityStoryFixLink story={story} loading={loading} fixPage={fixPage} className="whitespace-nowrap" />
           {loading ? (
-            <>
-              <MingoLink loading href="">
-                {seeHowAgentFixesLabel}
-              </MingoLink>
-              <InteractiveSkeleton.Button className="w-full @[720px]:w-36" />
-            </>
+            <InteractiveSkeleton.Button className="w-full @[720px]:w-36" />
           ) : (
-            <StageActions story={story} basePath={basePath} />
+            <ReadStoryButton story={story} />
           )}
         </div>
       </div>
@@ -141,20 +139,11 @@ export function SecurityStoryStageCard({
   );
 }
 
-/** The two actions. A story with nothing to fix offers only itself. */
-function StageActions({ story, basePath }: { story: SecurityStory; basePath: string }) {
-  const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, basePath, url: story.url });
-  const fixHref = securityStoryAgentFixHref(story, link.href);
+function ReadStoryButton({ story }: { story: SecurityStory }) {
+  const link = useContentCardLink({ type: SECURITY_STORY_DOCUMENT_TYPE, slug: story.slug, url: story.url });
   return (
-    <>
-      {fixHref && (
-        <MingoLink href={fixHref} className="whitespace-nowrap">
-          {seeHowAgentFixesLabel}
-        </MingoLink>
-      )}
-      <Button variant="accent" linkProps={link} className="w-full @[720px]:w-auto">
-        Read the story
-      </Button>
-    </>
+    <Button variant="accent" linkProps={link} className="w-full @[720px]:w-auto">
+      Read the story
+    </Button>
   );
 }

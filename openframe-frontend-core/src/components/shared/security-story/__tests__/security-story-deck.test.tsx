@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentIdentityProvider } from '../../../agent-identity';
-import { SecurityStoryDeck, type SecurityStoryDeckProps } from '../security-story-deck';
+import { SecurityStoryDeck, securityStoryDeckRoom, type SecurityStoryDeckProps } from '../security-story-deck';
 import { storyCardDate } from '../security-story-figures';
 import { STORY } from './fixtures';
 
@@ -13,9 +13,10 @@ const STORIES = ['One', 'Two', 'Three'].map(name => ({
   url: `https://site-a.test/stories/${name.toLowerCase()}`,
 }));
 
-const deck = (props: SecurityStoryDeckProps) => (
+/** The deck, loading as many cards as it holds stories. */
+const deck = (props: Partial<SecurityStoryDeckProps>) => (
   <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
-    <SecurityStoryDeck {...props} />
+    <SecurityStoryDeck skeletonCount={STORIES.length} {...props} />
   </AgentIdentityProvider>
 );
 /** The short titles on the edges that show: every card's but the front one's. */
@@ -30,7 +31,7 @@ describe('SecurityStoryDeck', () => {
     render(deck({ stories: STORIES.slice(0, 1) }));
     const read = screen.getByRole('link', { name: 'Read the story' }).getAttribute('href');
     expect(read).toContain('/stories/one');
-    expect(screen.getByRole('link', { name: 'See how Mingo fixes it' })).toHaveAttribute('href', `${read}#story-agent`);
+    expect(screen.getByRole('link', { name: 'See how Mingo fixes it' })).toHaveAttribute('href', `${read}#story-steps`);
   });
 
   it('offers only the story when there is nothing to fix', () => {
@@ -46,6 +47,24 @@ describe('SecurityStoryDeck', () => {
     expect(onSelect).toHaveBeenCalledWith(2);
     rerender(deck({ stories: STORIES, index: 2, onSelect }));
     expect(edges()).toEqual(['One in short', 'Two in short']);
+  });
+
+  it('gives every story it is handed a card that shows, each on its own place, loading and loaded', () => {
+    const five = ['one', 'two', 'three', 'four', 'five'].map(slug => ({ ...STORIES[0], slug, shortTitle: slug }));
+    const { container, rerender } = render(deck({ stories: five }));
+    const places = () => [
+      container.querySelector('div')?.style.paddingTop,
+      ...[...container.querySelectorAll<HTMLElement>('[data-depth]')].map(
+        ({ style, className }) => `${style.transform} ${style.zIndex} ${className}`,
+      ),
+    ];
+    const loaded = places();
+    expect(edges()).toEqual(['two', 'three', 'four', 'five']);
+    expect(new Set(loaded).size).toBe(five.length + 1);
+    expect(loaded[0]).toBe(`${securityStoryDeckRoom(five.length)}px`);
+    expect(loaded.join(' ')).not.toContain('invisible');
+    rerender(deck({ loading: true, skeletonCount: five.length }));
+    expect(places()).toEqual(loaded);
   });
 
   it('has every story in the page, so its links are there before it comes up', () => {
@@ -70,6 +89,15 @@ describe('SecurityStoryDeck', () => {
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.queryByRole('button', { hidden: true })).toBeNull();
+  });
+});
+
+describe('securityStoryDeckRoom', () => {
+  it('grows by the same edge for each card behind the front one, and one story or none takes no room', () => {
+    const [none, one, two, five] = [0, 1, 2, 5].map(securityStoryDeckRoom);
+    expect([none, one]).toEqual([0, 0]);
+    expect(two).toBeGreaterThan(0);
+    expect(five).toBe(4 * (two ?? 0));
   });
 });
 

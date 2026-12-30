@@ -10,10 +10,11 @@
  */
 
 import type { QuickActionIconSpec } from '../components/chat/quick-action-chip';
-import { type ChatApprovalRuleScope, MESSAGE_TYPE, SCROLL_ANCHOR } from '../components/chat/types/message.types';
+import { MESSAGE_TYPE } from '../components/chat/types/message-kind.types';
+import { type ChatApprovalRuleScope, SCROLL_ANCHOR } from '../components/chat/types/message.types';
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
-import { appliedRulesOf } from './applied-rules';
+import { appliedRulesOf, appliedSessionNotesOf } from './applied-rules';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -442,6 +443,9 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
             messageId,
             ...(typeof lastChunkStreamSeq === 'number' ? { lastChunkStreamSeq } : {}),
             ...(Array.isArray(raw.appliedMingoRules) ? { rules: appliedRulesOf(raw.appliedMingoRules) } : {}),
+            ...(Array.isArray(raw.appliedMingoSessionNotes)
+              ? { sessionNotes: appliedSessionNotesOf(raw.appliedMingoSessionNotes) }
+              : {}),
           },
         });
         break;
@@ -700,7 +704,7 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 // =============================================================================
 
 /**
- * The message a row of `GET /api/docs/chat/history` draws, or null for a role the chat does not show. A user row the
+ * The message a row of `GET /api/chat/conversations/{id}/messages` draws, or null for a role the chat does not show. A user row the
  * chat never shows (the approval placeholder, the server's auto-continuation directive) is `hidden`, and a row with no
  * id is no message.
  */
@@ -727,11 +731,11 @@ export function messageOfStoredRow(row: unknown): ChatMessage | null {
 }
 
 // =============================================================================
-// `/api/docs/search`
+// `/api/search`
 // =============================================================================
 
 /** A search row's identity, title and address. */
-export function docSearchFieldsOf(row: Record<string, unknown>): {
+export function recordSearchFieldsOf(row: Record<string, unknown>): {
   sourceId: string | null;
   title: string;
   url: string | null;

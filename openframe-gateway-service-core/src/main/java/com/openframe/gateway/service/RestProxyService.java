@@ -39,6 +39,8 @@ public class RestProxyService {
 
     private static final String GENERIC_ERROR_MESSAGE = "An error occurred while processing the proxy request";
 
+    private static final String FLEET_CAPABILITIES = "X-Fleet-Capabilities";
+
     private static final Set<String> FORWARDED_RESPONSE_HEADERS = Set.of(
             "content-type",
             "content-disposition",
@@ -183,6 +185,10 @@ public class RestProxyService {
         String toolAuthorisation = requestHeaders.getFirst("Tool-Authorization");
         if (isNotBlank(toolAuthorisation)) {
             headers.put(AUTHORIZATION, toolAuthorisation);
+        }
+        String fleetCapabilities = requestHeaders.getFirst(FLEET_CAPABILITIES);
+        if (isNotBlank(fleetCapabilities)) {
+            headers.put(FLEET_CAPABILITIES, fleetCapabilities);
         }
         return headers;
     }

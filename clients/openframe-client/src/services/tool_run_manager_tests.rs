@@ -1,6 +1,7 @@
 use super::{launchable_gui_app, shutdown_break, ClientUpdatePendingFlag, ToolRunManager};
 use crate::models::{Installation, InstalledTool, ToolRecordState};
 use crate::platform::DirectoryManager;
+use crate::services::tactical_cleanup_service::TACTICAL_TOOL_AGENT_ID;
 use crate::services::{
     AgentConfigurationService, InitialConfigurationService, InstalledToolsService,
     ToolCommandParamsResolver, ToolKillService, ToolOps,
@@ -317,6 +318,25 @@ async fn a_record_left_installing_with_its_binary_and_assets_is_marked_installed
     assert_eq!(
         state_after_startup_repair(&f).await,
         ToolRecordState::Installed
+    );
+}
+
+#[tokio::test]
+async fn the_decommissioned_tactical_agent_is_never_started() {
+    let f = repair_fixture();
+    f.installed_tools
+        .save(InstalledTool {
+            tool_agent_id: TACTICAL_TOOL_AGENT_ID.to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    f.manager.run().await.unwrap();
+
+    assert!(
+        f.manager.try_mark_running(TACTICAL_TOOL_AGENT_ID).await,
+        "a run loop supervises it"
     );
 }
 

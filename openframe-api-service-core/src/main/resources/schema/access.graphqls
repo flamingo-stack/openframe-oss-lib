@@ -42,15 +42,16 @@ extend type Mutation {
 
     """
     Edits a custom role, or the levels of Technician or Read-only; Owner and Admin are locked. Needs Users and
-    roles Manage, and neither the role nor its new levels above your own. People holding the role get the new
-    levels on their next request.
+    roles Manage, not the role you hold (GRANT_NOT_ALLOWED, reason OWN_ROLE), and neither the role nor its new
+    levels above your own. People holding the role get the new levels on their next request.
     Errors: ROLES_NOT_ENABLED, ROLE_NOT_FOUND, ROLE_LOCKED, ROLE_NAME_TAKEN, LEVEL_DEPENDENCY, VERSION_CONFLICT,
     GRANT_NOT_ALLOWED.
     """
     updateRole(input: UpdateRoleInput!): RolePayload!
 
     """
-    Deletes a custom role that no person, open invitation or API key holds. Needs Users and roles Manage.
+    Deletes a custom role that no person, open invitation or API key holds. Needs Users and roles Manage, and not
+    the role you hold (GRANT_NOT_ALLOWED, reason OWN_ROLE).
     Errors: ROLES_NOT_ENABLED, ROLE_NOT_FOUND, ROLE_LOCKED, ROLE_IN_USE, GRANT_NOT_ALLOWED.
     """
     deleteRole(input: DeleteRoleInput!): DeleteRolePayload!
@@ -106,6 +107,8 @@ enum AccessRefusal {
     NO_PERMISSION
     "Nobody changes their own access."
     SELF
+    "Nobody edits or deletes the role they hold."
+    OWN_ROLE
     "The Owner is never changed or given."
     OWNER
     "Only an active person's access can be changed."
@@ -199,6 +202,50 @@ enum AccessLevel {
     MANAGE
 }
 
+"""
+A permission a check may require: <AREA>_VIEW and <AREA>_MANAGE for each area that has the level, and
+OWNERSHIP_TRANSFER, held by the Owner only. The values of /me permissions and of a refusal's extensions.permission.
+"""
+enum AccessPermission {
+    DEVICES_VIEW
+    DEVICES_MANAGE
+    REMOTE_SESSIONS_VIEW
+    REMOTE_SESSIONS_MANAGE
+    UNATTENDED_ACCESS_MANAGE
+    SOFTWARE_VIEW
+    SOFTWARE_MANAGE
+    INCIDENTS_VIEW
+    INCIDENTS_MANAGE
+    SCRIPT_LIBRARY_VIEW
+    SCRIPT_LIBRARY_MANAGE
+    SCRIPT_RUNS_VIEW
+    SCRIPT_RUNS_MANAGE
+    MONITORING_VIEW
+    MONITORING_MANAGE
+    TICKETS_VIEW
+    TICKETS_MANAGE
+    TIME_ENTRIES_VIEW
+    TIME_ENTRIES_MANAGE
+    KNOWLEDGE_BASE_VIEW
+    KNOWLEDGE_BASE_MANAGE
+    CUSTOMERS_VIEW
+    CUSTOMERS_MANAGE
+    CLOUD_TENANTS_VIEW
+    CLOUD_TENANTS_MANAGE
+    USERS_AND_ROLES_VIEW
+    USERS_AND_ROLES_MANAGE
+    API_KEYS_VIEW
+    API_KEYS_MANAGE
+    SETTINGS_VIEW
+    SETTINGS_MANAGE
+    AUDIT_LOG_VIEW
+    BILLING_VIEW
+    BILLING_MANAGE
+    MINGO_VIEW
+    MINGO_MANAGE
+    OWNERSHIP_TRANSFER
+}
+
 "The sections of the role editor."
 enum AccessAreaGroup {
     DEVICES_AND_REMOTE
@@ -213,6 +260,8 @@ type AccessCatalogue {
     groups: [AccessCatalogueGroup!]!
     "Levels that need another level; a role that breaks one is refused with LEVEL_DEPENDENCY."
     dependencies: [AccessDependency!]!
+    "Every permission a check may require, in catalogue order: the values of /me permissions and of a refusal's permission."
+    permissions: [AccessPermission!]!
 }
 
 type AccessCatalogueGroup {
@@ -225,9 +274,9 @@ type AccessCatalogueArea {
     area: AccessArea!
     "Position across all areas, from 0."
     order: Int!
-    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW."
+    "The levels a role may set on it, lowest first; UNATTENDED_ACCESS has no VIEW, AUDIT_LOG no MANAGE."
     levels: [AccessLevel!]!
-    "Kept in the catalogue but not shown in the editor yet (Audit log, until the audit trail ships)."
+    "Kept in the catalogue but not shown in the editor yet; false for every area today."
     hiddenInEditor: Boolean!
 }
 
@@ -247,7 +296,7 @@ type Role {
     description: String
     "One of the four roles every tenant has."
     builtIn: Boolean!
-    "Owner and Admin: every area at Manage, never edited."
+    "Owner and Admin: every area at its highest level (Manage; View on AUDIT_LOG), never edited."
     locked: Boolean!
     "The built-in role a custom role was copied from."
     template: ID

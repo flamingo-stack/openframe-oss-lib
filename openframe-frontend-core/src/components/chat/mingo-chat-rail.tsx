@@ -318,11 +318,12 @@ function MingoChatRailRow({ dialog, active, status, onSelect, menuItems, ...prop
         }
       />
       {hasMenu && (
-        // Revealed on hover or its own focus, and kept while its menu is open.
+        // Revealed on hover or its own keyboard focus (not the one a dialog gives back after a click, which would keep it
+        // drawn), and kept while its menu is open.
         <span
           className={cn(
             'absolute inset-y-0 right-[var(--spacing-system-xs)] flex items-center transition-opacity',
-            menuOpen ? 'opacity-100' : 'opacity-0 focus-within:opacity-100 group-hover/row:opacity-100',
+            menuOpen ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100 has-[:focus-visible]:opacity-100',
           )}
         >
           <ActionsMenuDropdown

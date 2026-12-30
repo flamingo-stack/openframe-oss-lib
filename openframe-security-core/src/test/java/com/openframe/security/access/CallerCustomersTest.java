@@ -4,12 +4,15 @@ import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CallerCustomersTest {
 
@@ -104,5 +107,26 @@ class CallerCustomersTest {
         assertThat(CallerCustomers.asSystem(() -> CallerCustomers.narrow(List.of("org-b")))).containsExactly("org-b");
         assertThat(CallerCustomers.restriction()).contains(java.util.Set.of("org-a"));
         assertThat(CallerCustomers.hasCaller()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Given a person limited to A, when a tenant-wide setting is changed, then it is refused naming no permission")
+    void requireEveryCustomer_limitedCaller_refused() {
+        signInScopedTo("org-a");
+
+        assertThatThrownBy(CallerCustomers::requireEveryCustomer).isExactlyInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    @DisplayName("Given a caller with every customer, no caller or a system job, when a tenant-wide setting is changed, then it goes on")
+    void requireEveryCustomer_notLimited_allowed() {
+        assertThatCode(CallerCustomers::requireEveryCustomer).doesNotThrowAnyException();
+
+        signIn(Access.staff(BuiltInRole.ADMIN));
+        assertThatCode(CallerCustomers::requireEveryCustomer).doesNotThrowAnyException();
+
+        signInScopedTo("org-a");
+        assertThatCode(() -> CallerCustomers.asSystem(CallerCustomers::requireEveryCustomer))
+                .doesNotThrowAnyException();
     }
 }

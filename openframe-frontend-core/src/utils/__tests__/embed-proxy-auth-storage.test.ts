@@ -17,7 +17,7 @@ describe('embed proxy auth', () => {
       visitorId: 'visitor-42',
     });
 
-    expect(applyProxyAuth('/api/docs/chat')).toEqual({
+    expect(applyProxyAuth('/api/chat')).toEqual({
       headers: {
         Authorization: 'Bearer fpk_openframe_x',
         'Content-Type': 'application/json',
@@ -30,7 +30,7 @@ describe('embed proxy auth', () => {
         'X-Chat-Origin-Url': 'https://acme.openframe.ai',
         'X-Chat-User-Id': 'visitor-42',
       },
-      url: '/api/docs/chat',
+      url: '/api/chat',
     });
   });
 
@@ -38,7 +38,7 @@ describe('embed proxy auth', () => {
     setEmbedProxyAuth({ email: 'jane@example.com', originUrl: '   ', secret: 'fpk_openframe_x' });
 
     expect(getEmbedProxyAuth()?.originUrl).toBeUndefined();
-    expect(applyProxyAuth('/api/docs/chat').headers).toEqual({
+    expect(applyProxyAuth('/api/chat').headers).toEqual({
       Authorization: 'Bearer fpk_openframe_x',
       'Content-Type': 'application/json',
       'X-Chat-Act-As': 'jane@example.com',
@@ -46,6 +46,6 @@ describe('embed proxy auth', () => {
   });
 
   it('attaches nothing without saved credentials', () => {
-    expect(applyProxyAuth('/api/docs/chat').headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(applyProxyAuth('/api/chat').headers).toEqual({ 'Content-Type': 'application/json' });
   });
 });

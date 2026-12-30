@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { STORY } from '../components/shared/security-story/__tests__/fixtures';
 import { SecurityStoryDeck } from '../components/shared/security-story/security-story-deck';
 
-const STORIES = [
-  'GeoServer servers under attack',
-  'Azure API Management under attack',
-  "Microsoft's December update",
-].map((shortTitle, i) => ({ ...STORY, slug: `story-${i}`, title: `${shortTitle}: ${STORY.title}`, shortTitle }));
+/** The sample story, numbered: a deck of as many as the `skeletonCount` control says, loading and loaded. */
+const numberedStories = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    ...STORY,
+    slug: `${STORY.slug}-${i + 1}`,
+    title: `${STORY.title} (${i + 1})`,
+  }));
 
 /**
  * A home page's hottest stories as a deck: press an edge behind to bring its story to the front. It is beside a vertical
@@ -17,10 +19,12 @@ const meta = {
   title: 'Security story/SecurityStoryDeck',
   component: SecurityStoryDeck,
   tags: ['autodocs'],
-  args: { stories: STORIES },
+  args: { skeletonCount: 5 },
   render: function Deck(args) {
     const [index, setIndex] = useState(0);
-    return <SecurityStoryDeck {...args} index={index} onSelect={setIndex} />;
+    return (
+      <SecurityStoryDeck {...args} stories={numberedStories(args.skeletonCount)} index={index} onSelect={setIndex} />
+    );
   },
 } satisfies Meta<typeof SecurityStoryDeck>;
 

@@ -2,6 +2,7 @@ package com.openframe.api.controller;
 
 import com.openframe.api.dto.access.RoleView;
 import com.openframe.api.mapper.GraphQLAccessMapper;
+import com.openframe.api.service.access.AccessCatalogue;
 import com.openframe.api.service.access.CustomerScopeService;
 import com.openframe.api.service.access.MeAccessService;
 import com.openframe.api.service.access.RoleService;
@@ -131,6 +132,20 @@ class MeContractTest {
                 Permissions.USERS_AND_ROLES_VIEW).doesNotContain(Permissions.USERS_AND_ROLES_MANAGE,
                 Permissions.BILLING_VIEW);
         assertThat(me.get("features").get("roles").booleanValue()).isTrue();
+    }
+
+    @Test
+    void everyPermission_isAnAccessPermissionValue_forOwnerAdminTechnicianAndReadOnly() {
+        when(rolesFeature.isEnabled()).thenReturn(true);
+        List<String> catalogue = AccessCatalogue.permissions();
+
+        assertThat(strings(me(modeOff("u1", "OWNER", "ADMIN"), PERSON).get("permissions")))
+                .isNotEmpty().isSubsetOf(catalogue);
+        assertThat(strings(me(modeOff("u1", "ADMIN"), PERSON).get("permissions"))).isNotEmpty().isSubsetOf(catalogue);
+        assertThat(strings(me(enforce("u1", BuiltInRole.TECHNICIAN), PERSON).get("permissions")))
+                .isNotEmpty().isSubsetOf(catalogue);
+        assertThat(strings(me(enforce("u1", BuiltInRole.READ_ONLY), PERSON).get("permissions")))
+                .isNotEmpty().isSubsetOf(catalogue);
     }
 
     @Test

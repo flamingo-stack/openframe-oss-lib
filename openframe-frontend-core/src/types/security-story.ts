@@ -5,15 +5,17 @@
  */
 
 import type { TagAssoc } from './blog';
+import type {
+  DemoConversationData,
+  DemoConversationPerson,
+  DemoConversationResult,
+  DemoConversationStep,
+} from './demo-conversation';
 /** How soon to act. Three levels only (writing rule 5). */
 import type { DisruptionLevel, FixDisruption } from './fix-disruption';
 
 export const SECURITY_STORY_URGENCIES = ['act_today', 'this_week', 'watch'] as const;
 export type SecurityStoryUrgency = (typeof SECURITY_STORY_URGENCIES)[number];
-
-/** New reports this month against last. */
-export const SECURITY_STORY_TRENDS = ['rising', 'steady', 'cooling'] as const;
-export type SecurityStoryTrend = (typeof SECURITY_STORY_TRENDS)[number];
 
 /** What kind of harm the story is about (design doc #107, section 5). */
 export const SECURITY_STORY_KINDS = ['weakness', 'ransomware', 'supplier_breach', 'malicious_update', 'scam'] as const;
@@ -103,8 +105,25 @@ export interface SecurityStoryScript {
   command: string;
   prompt: string;
   asksFor: string;
-  steps: { text: string; waitsForOk: boolean }[];
+  steps: DemoConversationStep[];
   example: string | null;
+}
+
+/**
+ * One example of the assistant fixing a story ("How Mingo fixes it"): a kind of company, what it asked, how it ended and
+ * the conversation itself, written for the story. Example data: it never names a real company, person or computer.
+ */
+export interface SecurityStoryFixExample {
+  id: string;
+  /** The kind of company ("Logistics company") and its size ("40 to 60 computers"); null when not stated. */
+  company: string | null;
+  size: string | null;
+  /** Who asked and who said yes: people of the demo's cast. `approvedBy` is null when nobody was asked. */
+  askedBy: DemoConversationPerson;
+  approvedBy: DemoConversationPerson | null;
+  minutes: number | null;
+  result: DemoConversationResult;
+  conversation: DemoConversationData;
 }
 
 /** A person who worked on a story: their name, picture, author page (null when they have none) and job title. */
@@ -142,7 +161,6 @@ export interface SecurityStorySummary {
   shortTitle?: string | null;
   subtitle: string | null;
   urgency: SecurityStoryUrgency;
-  trend: SecurityStoryTrend | null;
   kind: SecurityStoryKind;
   fixLine: string | null;
   highlights: SecurityStoryHighlight[];
@@ -164,6 +182,11 @@ export interface SecurityStorySummary {
   /** Where it was reported: the evidence's distinct authors and publishers with their pictures, at most five (a card's
    *  sources row). */
   sources: { name: string; avatarUrl: string | null }[];
+  /**
+   * How many publishers and people reported it, each once: one that has a site and an account is one. Left out by a
+   * host that does not count them, whose posts and links are counted instead.
+   */
+  sourceCount?: number;
   postCount: number;
   linkCount: number;
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */

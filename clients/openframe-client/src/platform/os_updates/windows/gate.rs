@@ -151,19 +151,20 @@ fn known<'a, T>(
 
 /// Windows' own provider of MDM update policies, there without an MDM too.
 const WINDOWS_OWN_MDM_PROVIDER: &str = "B04F44A4-B696-4B56-934A-C11667E944E4";
-/// It only allows updates that need no restart: 1 also on a device in an Intune that does not
-/// manage its updates.
-const REBOOTLESS_UPDATES: &str = "AllowRebootlessUpdates";
-/// What else it writes: 0 while no cloud update service manages the device.
-const WINDOWS_OWN_MDM_POLICIES: [&str; 4] = [
-    "DriverUpdateEnrolled",
-    "FeatureUpdateEnrolled",
-    "QualityUpdateEnrolled",
-    "QuickMachineRecoveryEnrolled",
+/// What it writes, and the most each may hold on a device the agent manages. A cloud update service
+/// may choose the drivers and the Windows versions, which the agent does not install, but not the
+/// quality updates. `AllowRebootlessUpdates` only allows updates that need no restart.
+const WINDOWS_OWN_MDM_POLICIES: [(&str, u64); 5] = [
+    ("AllowRebootlessUpdates", 1),
+    ("DriverUpdateEnrolled", 1),
+    ("FeatureUpdateEnrolled", 1),
+    ("QualityUpdateEnrolled", 0),
+    ("QuickMachineRecoveryEnrolled", 0),
 ];
 
 /// The MDM update policies are only those Windows writes itself, none of which says that a service
-/// manages the updates, and what stays of a policy an MDM removed: a value nobody provides.
+/// manages the updates the agent installs, and what stays of a policy an MDM removed: a value
+/// nobody provides.
 fn windows_own_mdm_policies(values: &RegValues) -> bool {
     values.keys().all(|name| {
         let policy = name
@@ -171,11 +172,9 @@ fn windows_own_mdm_policies(values: &RegValues) -> bool {
             .or_else(|| name.strip_suffix("_WinningProvider"))
             .unwrap_or(name);
         let holds = |name: &str, data: u64| matches!(values.get(name), Some(RegValue::Number(number)) if *number == data);
-        let nothing_managed = if policy == REBOOTLESS_UPDATES {
-            holds(policy, 0) || holds(policy, 1)
-        } else {
-            WINDOWS_OWN_MDM_POLICIES.contains(&policy) && holds(policy, 0)
-        };
+        let nothing_managed = WINDOWS_OWN_MDM_POLICIES
+            .iter()
+            .any(|(own, most)| *own == policy && (0..=*most).any(|data| holds(policy, data)));
         let provider_set = format!("{policy}_ProviderSet");
         let winning_provider = format!("{policy}_WinningProvider");
         let removed = !values.contains_key(&provider_set) && !values.contains_key(&winning_provider);

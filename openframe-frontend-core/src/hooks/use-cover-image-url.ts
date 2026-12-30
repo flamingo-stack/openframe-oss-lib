@@ -1,0 +1,32 @@
+'use client';
+
+import { useMemo } from 'react';
+
+import { useChatRuntime } from '../contexts/chat-runtime-context';
+import { buildCoverImageUrl } from '../utils/cover-image';
+
+/** THE hook for a record's generated cover: `buildCoverImageUrl` with the host's own `endpoints`. */
+export interface UseCoverImageUrlArgs {
+  /** The words on the cover. */
+  title: string | undefined | null;
+  /** Whose name stands on it, when it is not the site's own. */
+  siteName?: string;
+  /** `wide` (the default), or `square` for a small square slot. */
+  aspect?: 'wide' | 'square';
+  /** When `false`, returns `null` instead of a URL. */
+  enabled?: boolean;
+}
+
+export function useCoverImageUrl({
+  title,
+  siteName = '',
+  aspect = 'wide',
+  enabled = true,
+}: UseCoverImageUrlArgs): string | null {
+  const endpoints = useChatRuntime()?.endpoints;
+
+  return useMemo(() => {
+    if (!enabled || !title) return null;
+    return buildCoverImageUrl(endpoints, title, { site: siteName || undefined, aspect });
+  }, [endpoints, title, siteName, aspect, enabled]);
+}

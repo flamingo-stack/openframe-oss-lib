@@ -12,7 +12,7 @@
  *     (`mingo-chat-<source>.conversation`);
  *   - the wire carries ONLY the newest user message, under the echoed
  *     conversation id, never a replay of client history;
- *   - mount-time history hydrates from `GET <chatStreamUrl>/history` and
+ *   - mount-time history hydrates from `GET <chatStreamUrl>/conversations/<id>/messages` and
  *     materializes THROUGH THE REDUCER (inline cards hydrate by id from the
  *     record links in the text, no per-row refs);
  *   - stale keys — other proxy-auth identities AND the retired v1
@@ -54,8 +54,8 @@ const readPersistedConversation = (): unknown => {
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -89,7 +89,7 @@ function streamOf(chunks: Array<string | Uint8Array>): ReadableStream<Uint8Array
 
 /**
  * URL-routing fetch mock:
- *   GET  …/history   → the provided history payload (404 when omitted)
+ *   GET  …/messages  → the provided history payload (404 when omitted)
  *   GET  …/commands  → empty registry (adapter degrades silently)
  *   POST chat stream → one streamed wire response per call, in order
  *     (the LAST entry repeats for any further sends).
@@ -101,7 +101,7 @@ function mockRoutedFetch(options: { history?: unknown; streams: Array<Array<stri
   // so the adapter exercises the same async path it does in production.
   const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
     const u = String(url);
-    if (u.includes('/history')) {
+    if (u.includes('/messages')) {
       if (options.history === undefined) {
         return Promise.resolve({ ok: false, status: 404 } as unknown as Response);
       }
@@ -154,7 +154,7 @@ const sendOf = (text: string, conversationId?: string): ChatStreamRequestBody =>
  *  `(url, init)` tuple instead of `any[]` — a mock typed `any` pins nothing. */
 function chatBodies(fetchMock: ReturnType<typeof mockRoutedFetch>): ChatStreamRequestBody[] {
   return fetchMock.mock.calls
-    .filter(([url]) => url.includes('/api/docs/chat') && !url.includes('/history'))
+    .filter(([url]) => url.includes('/api/chat') && !url.includes('/messages'))
     .map(
       ([, init]) =>
         // A non-string body is a genuine failure, not something to paper over —
@@ -425,10 +425,10 @@ describe('server-history hydration (materializes through the reducer)', () => {
     await waitFor(() => expect(result.current.messages).toHaveLength(4));
     expect(result.current.isHydratingHistory).toBe(false);
 
-    // History fetched by stored conversation id.
-    const historyCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/history'));
-    if (!historyCall) throw new Error('no /history request was issued for the stored conversation id');
-    expect(String(historyCall[0])).toContain('conversationId=conv-h1');
+    // The messages of the stored conversation.
+    const messagesCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/messages'));
+    if (!messagesCall) throw new Error('no messages request was issued for the stored conversation id');
+    expect(String(messagesCall[0])).toBe('/api/chat/conversations/conv-h1/messages');
 
     // Full hydrated projection: messages, roles, hidden flags. The record link
     // in the text is the only card channel (hydrate-by-id).

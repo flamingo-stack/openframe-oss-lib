@@ -4,11 +4,13 @@ import { Fragment } from 'react';
 import Link from '../../../embed-shims/next-link';
 import type { SecurityStory, SecurityStoryEditor } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
-import { HOW_WE_CHECK, QUIET_LINK_CLASS } from '../../../utils/security-story-copy';
+import { HOW_WE_CHECK, INLINE_LINK_CLASS } from '../../../utils/security-story-copy';
 import { safeHref } from '../../chat/utils/compact-card-classes';
 import { CheckCircleIcon } from '../../icons-v2-generated/signs-and-symbols/check-circle-icon';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import { NAV_FOCUS_CLASS } from '../../navigation/site-nav-link';
 import { AvatarStack } from '../../ui/avatar-stack';
+import { FloatingTooltip } from '../../ui/floating-tooltip';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { P } from '../../ui/typography';
 import { storyDate } from './security-story-figures';
@@ -44,32 +46,58 @@ const CHECKER_FACES = 3;
 const facesOf = (checkers: readonly SecurityStoryEditor[]) =>
   checkers.map(c => ({ name: c.jobTitle ? `${c.name}, ${c.jobTitle}` : c.name, avatarUrl: c.avatarUrl }));
 
+/** What the mark on a card means, said before the names: in its tooltip and in its accessible name. */
+const checkedByLabel = (checkers: readonly SecurityStoryEditor[]) =>
+  checkers.length > 1 ? 'Checked by OpenSec editors' : 'Checked by an OpenSec editor';
+
 /**
- * A card's mark, at the end of the story's first line (`SecurityStoryMetaRow`): the check, then the people's faces, what
- * they did and their names in its accessible name and each face's tooltip. Nothing when the host names nobody;
- * while loading, the stack's own skeleton.
+ * A card's mark, at the end of the story's foot: the check, then the people's faces, and ONE tooltip over both that says
+ * what they mean and names everyone ("Checked by an OpenSec editor: Ada"), which is also the mark's accessible name.
+ * Nothing when the host names nobody; while loading, the stack's own skeleton.
  */
 export function SecurityStoryCheckers({
   checkers,
   loading: loadingProp,
+  standalone = false,
   className,
 }: {
   checkers?: readonly SecurityStoryEditor[];
   loading?: boolean;
+  /** The card around it is not one link (the home stage's): the mark is then a keyboard stop of its own. */
+  standalone?: boolean;
   className?: string;
 }) {
   const loading = useLoadingScope() || !!loadingProp;
   if (!loading && !checkers?.length) return null;
+  const people = (checkers ?? []).map(({ name, avatarUrl }) => ({ name, avatarUrl }));
+  const label = checkedByLabel(checkers ?? []);
   return (
-    <span className={cn('flex shrink-0 items-center gap-[var(--spacing-system-xxs)]', className)}>
-      <CheckCircleIcon size={16} aria-hidden className="shrink-0 text-ods-success" />
-      <AvatarStack
-        people={facesOf(checkers ?? [])}
-        max={CHECKER_FACES}
-        size="xs"
-        label={facesLabel(checkers ?? [])}
-        loading={loading}
-      />
+    <span className={cn('flex shrink-0', className)}>
+      <FloatingTooltip
+        as="span"
+        side="top"
+        mouseOnly
+        disabled={loading}
+        // The card is one link, so the mark is no stop of its own there: it shows while the card is focused.
+        withFocusAround
+        content={`${label}:\n${people.map(p => p.name).join(', ')}`}
+        triggerClassName="flex"
+      >
+        <span
+          tabIndex={standalone && !loading ? 0 : undefined}
+          className={cn('flex items-center gap-[var(--spacing-system-xxs)] rounded-full', NAV_FOCUS_CLASS)}
+        >
+          <CheckCircleIcon size={16} aria-hidden className="shrink-0 text-ods-success" />
+          <AvatarStack
+            people={people}
+            max={CHECKER_FACES}
+            size="xs"
+            label={label}
+            faceTooltips={false}
+            loading={loading}
+          />
+        </span>
+      </FloatingTooltip>
     </span>
   );
 }
@@ -87,6 +115,12 @@ function Names({ people }: { people: readonly SecurityStoryEditor[] }) {
     </>
   );
 }
+
+/**
+ * The byline wraps on a phone, 12px words on 16px lines, where a link's usual underline (4px down) touches the line
+ * under it: here it sits closer to its words.
+ */
+const BYLINE_TEXT_CLASS = 'min-w-0 [&_a]:underline-offset-2';
 
 /**
  * A story page's byline, under its title: the people's photos, "Edited by" and the editor, "Fact checked by" and the
@@ -121,7 +155,7 @@ export function SecurityStoryByline({
   return (
     <div className="flex min-w-0 items-center gap-[var(--spacing-system-xsf)]">
       <AvatarStack people={facesOf(checkers)} max={CHECKER_FACES} size="sm" label={facesLabel(checkers)} />
-      <P size="h6" tone="secondary" className="min-w-0">
+      <P size="h6" tone="secondary" className={BYLINE_TEXT_CLASS}>
         {bylineGroups(checkers).map(({ label, people }, i) => (
           <Fragment key={label}>
             {i > 0 && ' · '}
@@ -129,11 +163,11 @@ export function SecurityStoryByline({
           </Fragment>
         ))}
         {only?.jobTitle && `, ${only.jobTitle}`}
-        {date && ` · ${date}`}
+        {date && `, on ${date}`}.
         {policy && (
           <>
-            {' · '}
-            <Link className={QUIET_LINK_CLASS} href={policy}>
+            {' '}
+            <Link className={cn(INLINE_LINK_CLASS, 'whitespace-nowrap')} href={policy}>
               {HOW_WE_CHECK}
             </Link>
           </>

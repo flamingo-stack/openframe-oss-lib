@@ -56,9 +56,8 @@ describe('decideNewTab', () => {
   });
 
   it('lets a matching targetPlatform beat the origin compare — same tab, cross-origin', () => {
-    // The trap openframe hit: the RAG tags every row `openframe`, so a hub URL
-    // matched `source` and went same-tab. Pinned because it is surprising, and
-    // because hosts that do NOT host that content must pass `targetPlatform: null`.
+    // Why a record names no platform on a host without a rule of its own (`resolveSourceRowCTA`): a hub address tagged
+    // with the platform the chat runs as would open here, where that page is not.
     expect(
       decideNewTab({
         href: 'https://www.flamingo.run/webinars/x',
@@ -66,10 +65,6 @@ describe('decideNewTab', () => {
         currentSource: 'openframe',
       }),
     ).toBe(false);
-  });
-
-  it('forces a new tab in embed mode regardless of origin', () => {
-    expect(decideNewTab({ href: '/anything', currentSource: 'openframe', runtimeMode: 'embed' })).toBe(true);
   });
 });
 
@@ -134,8 +129,9 @@ describe('executeNavigation', () => {
     // The hub's case: one app, several origins, absolute in-app href routed same-tab.
     executeNavigation({
       event: primaryClick(),
-      runtime: runtimeWith({ navigate: () => false, decideNewTab: () => false }),
+      runtime: runtimeWith({ navigate: () => false }),
       href: `${ORIGIN}/releases/v1?x=1#top`,
+      openIn: 'same-tab',
     });
 
     expect(assign).toHaveBeenCalledWith('/releases/v1?x=1#top');
@@ -145,8 +141,9 @@ describe('executeNavigation', () => {
     // Regression: it used to arrive origin-stripped and 404 locally.
     executeNavigation({
       event: primaryClick(),
-      runtime: runtimeWith({ navigate: () => false, decideNewTab: () => false }),
+      runtime: runtimeWith({ navigate: () => false }),
       href: 'https://www.flamingo.run/webinars/x',
+      openIn: 'same-tab',
     });
 
     expect(assign).toHaveBeenCalledWith('https://www.flamingo.run/webinars/x');
@@ -157,7 +154,7 @@ describe('executeNavigation', () => {
 
     executeNavigation({
       event: primaryClick(),
-      runtime: runtimeWith({ openExternal, decideNewTab: () => true }),
+      runtime: runtimeWith({ openExternal }),
       href: 'https://www.flamingo.run/blog/x',
     });
 

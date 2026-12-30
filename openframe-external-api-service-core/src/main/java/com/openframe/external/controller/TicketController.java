@@ -8,9 +8,11 @@ import com.openframe.api.dto.ticket.TicketCreation;
 import com.openframe.api.dto.ticket.TicketFilterInput;
 import com.openframe.api.dto.ticket.TransitionTicketInput;
 import com.openframe.api.dto.ticket.UpdateTicketInput;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.ticket.*;
 import com.openframe.core.dto.ErrorResponse;
 import com.openframe.core.exception.ValidationException;
+import com.openframe.data.document.audit.AuditAction;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.document.ticket.TicketCreationSource;
 import com.openframe.external.web.ApiCaller;
@@ -43,7 +45,16 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
+import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_ADD;
+import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_DELETE;
+import static com.openframe.data.document.audit.AuditAction.TICKET_NOTE_UPDATE;
+import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_ADD;
+import static com.openframe.data.document.audit.AuditAction.TICKET_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditDetailKey.NOTE_IDS;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditTargetType.TICKET;
 import static org.springframework.http.HttpStatus.*;
 import static org.springframework.util.StringUtils.hasText;
 
@@ -72,6 +83,7 @@ public class TicketController {
     private final TicketMapper ticketMapper;
     private final ApiKeyPrincipalResolver principalResolver;
     private final TicketDedupService ticketDedupService;
+    private final ApiAudit apiAudit;
 
     @Operation(summary = "Get list of tickets",
             description = "Retrieve a cursor-paginated list of tickets with optional filtering, search and sorting. " +
@@ -395,6 +407,7 @@ public class TicketController {
             @ApiResponse(responseCode = "409", description = "Requesters are not turned on",
                     content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
+    @RequiresPermission(Permissions.TICKETS_MANAGE)
     @DeleteMapping("/{id}/requester")
     @ResponseStatus(OK)
     public TicketResponse unlinkRequester(
@@ -440,7 +453,8 @@ public class TicketController {
 
         log.info("Adding tag {} to ticket {} - userId: {}, apiKeyId: {}", tagId, id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        ticketReadService.requireTicket(principal, id);
+        apiAudit.lookUp(TICKET_TAG_ADD, TICKET, id, Map.of(TAG_IDS.getKey(), List.of(tagId)),
+                () -> ticketReadService.requireTicket(principal, id));
         ticketTagService.addTagToTicket(principal, id, tagId);
         return getTicket(id, caller);
     }
@@ -460,7 +474,8 @@ public class TicketController {
 
         log.info("Removing tag {} from ticket {} - userId: {}, apiKeyId: {}", tagId, id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        ticketReadService.requireTicket(principal, id);
+        apiAudit.lookUp(TICKET_TAG_REMOVE, TICKET, id, Map.of(TAG_IDS.getKey(), List.of(tagId)),
+                () -> ticketReadService.requireTicket(principal, id));
         ticketTagService.removeTagFromTicket(principal, id, tagId);
         return getTicket(id, caller);
     }
@@ -482,7 +497,7 @@ public class TicketController {
 
         log.info("Adding note to ticket {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        ticketReadService.requireTicket(principal, id);
+        apiAudit.lookUp(TICKET_NOTE_ADD, TICKET, id, Map.of(), () -> ticketReadService.requireTicket(principal, id));
         return ticketMapper.toNoteResponse(ticketNoteService.addNote(principal, id, request.content()));
     }
 
@@ -504,7 +519,7 @@ public class TicketController {
 
         log.info("Updating note {} on ticket {} - userId: {}, apiKeyId: {}", noteId, id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        ticketReadService.requireNote(id, noteId);
+        lookUpNote(TICKET_NOTE_UPDATE, id, noteId);
         return ticketMapper.toNoteResponse(ticketNoteService.updateNote(principal, noteId, request.content()));
     }
 
@@ -525,8 +540,13 @@ public class TicketController {
 
         log.info("Deleting note {} on ticket {} - userId: {}, apiKeyId: {}", noteId, id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        ticketReadService.requireNote(id, noteId);
+        lookUpNote(TICKET_NOTE_DELETE, id, noteId);
         ticketNoteService.deleteNote(principal, noteId);
+    }
+
+    private void lookUpNote(AuditAction action, String ticketId, String noteId) {
+        apiAudit.lookUp(action, TICKET, ticketId, Map.of(NOTE_IDS.getKey(), List.of(noteId)),
+                () -> ticketNoteService.requireVisible(ticketReadService.requireNote(ticketId, noteId)));
     }
 
     private static TicketFilterInput filter(List<String> statusIds, List<String> customerIds,

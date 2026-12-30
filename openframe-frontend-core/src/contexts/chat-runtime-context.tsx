@@ -30,7 +30,7 @@
  * `<ChatRuntimeContext.Provider value={...}>` (e.g. via React.useMemo).
  * Every change to its reference identity invalidates downstream
  * `useMemo` consumers (the chat input's slash-commands binding,
- * useDocChat's streamFn factory).
+ * useSseChatAdapter's streamFn factory).
  * The hub's `<HubRuntimeProvider>` already memoizes correctly with
  * stable deps. Embedded apps that build the value inline on each render
  * will pay an avoidable re-render cost across the entire chat tree.
@@ -45,7 +45,7 @@ import type { ComposeContentUrl } from '../utils/content-href';
  */
 export interface ChatRuntime {
   endpoints: {
-    /** POST streaming chat. Hub: '/api/docs/chat'. */
+    /** POST streaming chat. Hub: '/api/chat'. */
     chatStreamUrl: string;
     /** Customer-ticket agent endpoints (Help Center). OPTIONAL — when unset,
      *  the ticket hooks fall back to the bare hub paths
@@ -66,45 +66,37 @@ export interface ChatRuntime {
      *  `ticket-read` responses. */
     ticketStreamUrl?: string;
     ticketReadUrl?: string;
-    /** GET slash-command catalog. Hub: '/api/docs/commands'. */
+    /** GET slash-command catalog. Hub: '/api/chat/commands'. */
     commandsUrl: string;
-    /** GET server-side conversation history (`?conversationId=<id>`) — the
-     *  chat panel's mount-time hydration read against the server transcript
-     *  store (localStorage keeps only the server-issued conversation id).
-     *  OPTIONAL — defaults to `<chatStreamUrl>/history`, which is correct for
-     *  same-origin hosts AND for reverse-proxy embedders (the proxied chat
-     *  prefix covers it). Set explicitly only when the history route lives
-     *  elsewhere. */
-    chatHistoryUrl?: string;
     /**
      * Conversation-list surface for the hub's chat (SSE) — the server-side
      * transcript store exposed as a dialog list:
      *   GET  `<url>?status=active|archived&cursor=&limit=&search=` → `{ dialogs, nextCursor }`
      *   PATCH `<url>/<id>` with `{ title }` (rename) or `{ archived }` (archive / restore)
-     * Hub: '/api/docs/chat/conversations'. OPTIONAL and NEVER derived: unset =
+     * Hub: '/api/chat/conversations'. OPTIONAL and NEVER derived: unset =
      * the hub's chat has no dialog list and the panel keeps its single-thread
      * UI. Set it to enable the "Current Chats" rail / archive / rename on the
-     * hub's chat (the same UX OpenFrame gets). Selecting a row hydrates
-     * through `chatHistoryUrl`.
+     * hub's chat (the same UX OpenFrame gets). Selecting a row reads
+     * its messages at `<chatStreamUrl>/conversations/<id>/messages`, as the panel does on mount for the remembered one.
      */
     chatConversationsUrl?: string;
-    /** GET RAG-search endpoint behind `<DocSearchBar>` (the in-source search
+    /** GET search endpoint behind `<RecordSearchBar>` (the in-source search
      *  bar mounted by `<DocViewer>` / `<DocsHubPage>` when `showAIChat` is on).
-     *  Hub: '/api/docs/search'. OPTIONAL — falls back to the hub path so
+     *  Hub: '/api/search'. OPTIONAL — falls back to the hub path so
      *  same-origin Next.js hosts don't need to set it. Cross-origin embedders
      *  set their proxied path so the search bar routes through the same
      *  reverse proxy as everything else. Same pattern as `findTicketUrl`. */
-    docsSearchUrl?: string;
+    searchUrl?: string;
     /** POST internal-link resolver. The in-source markdown renderer (lib or
      *  custom) calls `<DocViewer>`'s `handlers.onResolveLink(href, currentPath)`
      *  for relative hrefs like `./getting-started/intro.md` — that callback
      *  posts to this URL with `{ link, currentPath, source }` and expects a
      *  `ResolveLinkResult` back. Hub: '/api/docs/resolve-link'. OPTIONAL — same
-     *  fall-back chain as `docsSearchUrl`: prop override → runtime → default. */
+     *  fall-back chain as `searchUrl`: prop override → runtime → default. */
     docsResolveLinkUrl?: string;
     /** GET per-platform empty-state config (admin-edited in
      *  `/admin/chat-config`): `{ name, icon, greeting, playbooks, cards }` (a hub without playbooks: `quickActions`).
-     *  Hub: '/api/docs/empty-state' (an embedder: its proxied path). Read by `<EmbeddableChat>`; unset, it keeps its
+     *  Hub: '/api/chat/empty-state' (an embedder: its proxied path). Read by `<EmbeddableChat>`; unset, it keeps its
      *  own words and shows no quick actions. */
     emptyStateUrl?: string;
     /** Build the per-agent display-config URL for an OpenFrame AI agent
@@ -148,23 +140,10 @@ export interface ChatRuntime {
      *  that shows the hub's content lists the same project host. Matches
      *  the `skipDomains` parameter of `getProxiedImageUrl`. */
     imageProxySkipDomains?: string[];
-    /** Optional base URL for the branded og-placeholder image route — the
-     *  DEFAULT cover-image fallback for entity cards with no image. The lib
-     *  appends `?title=…` (+ `w`/`h` for square slots) itself, so this is
-     *  the base, NOT a full URL: relative (`/api/og-placeholder`) for same-
-     *  origin hosts, or the proxied path (`/content/api/og-placeholder`) for
-     *  cross-origin embedders. May carry baked-in query params (preserved when
-     *  the lib layers `title`/dimensions on top) — but per-platform brand
-     *  colors are NO LONGER baked here; the `/api/og-placeholder` route
-     *  resolves them server-side from the platform. Most hosts leave this unset
-     *  and let the lib derive the base from `imageProxyUrlPrefix`.
-     *
-     *  OPTIONAL — when unset the lib derives the base from the sibling
-     *  `imageProxyUrlPrefix` (same API base, route name swapped), then falls
-     *  back to the relative `/api/og-placeholder`. So an embedder that already
-     *  proxies images needs NO og-placeholder wiring. See
-     *  `resolveOgPlaceholderBase` / `buildOgPlaceholderUrl` in `../utils`. */
-    ogPlaceholderUrl?: string;
+    /** Optional folder of the hub's generated images (`cover.png`), where the host reaches it. Unset, it is beside
+     *  `imageProxyUrlPrefix` (`/content/api/image-proxy` is served with `/content/images`), else `/images`: a host that
+     *  already proxies images states nothing. See `buildCoverImageUrl` in `../utils/cover-image`. */
+    imagesUrl?: string;
     /** Base URL prefix for the captions route (`/api/captions` — the native
      *  `<track>` VTT endpoint every video surface uses since captions stopped
      *  being burned into video pixels). Plain path base, no query params.
@@ -210,43 +189,26 @@ export interface ChatRuntime {
      *  (HubRuntimeProvider), the OpenFrame app (OpenframeChatRuntimeProvider) and
      *  the embedding example (its react-router). */
     navigate?: (input: { href: string; path?: string | null; targetPlatform?: string | null }) => boolean | void;
-    /** Optional new-tab rule of the host's own, for a host whose links need one: returns true → a new tab, false →
-     *  same tab via `navigate`. Omitted, the lib's rule decides (a named platform other than `source`, or another
-     *  origin → new tab). The OpenFrame app wires it to ignore `targetPlatform` (its knowledge base tags every row
-     *  with its own platform); the hub omits it. */
-    decideNewTab?: (args: { href: string; targetPlatform?: string | null }) => boolean;
+    /** This host's own route of the page an absolute address names, or null when it has none: read from its
+     *  routes (`ownRouteOf(href, mountedRoutes(…))`). `navLinkTarget` asks it for every link that names neither a
+     *  platform nor a tab, so a page this host has opens here, in this tab, whoever wrote its address (an answer, a
+     *  document, a cited record). Omitted: every address is followed as written. */
+    ownPage?: (href: string) => string | null;
     /** Whether this window can open a new tab at all (a phone app shell cannot; a narrow window should not). False
      *  leaves the "Open in new tab" button out of every record's menu, a card's and a chip's alike
      *  (`recordMenuActions`). Omitted, it opens tabs. */
     opensTabs?: boolean;
   };
-  /** Optional content-URL composer. Returns the platform-aware href +
-   *  target-platform tuple for a content entity. Hub wires this to its
-   *  `buildContentURL(type, slug, extractPrimaryPlatform(platforms))`
-   *  pipeline so the lib catalog/detail views can derive cross-
-   *  platform hrefs without knowing the hub's platform topology
-   *  (openmsp.ai / openframe.app / flamingo.run / tmcg).
-   *
-   *  THE single content-href authority for every embeddable surface — page
-   *  views (onboarding catalog/detail, releases) AND chat cards / chips /
-   *  search results all resolve content links through this one seam, so a
-   *  given type lands in the SAME place regardless of where it's rendered.
-   *  Embedders wire `makeEmbedderComposeContentUrl({ contentOrigin, routes })`;
-   *  omit it and lib views fall back to a same-origin relative path
-   *  (`buildDefaultHref`).
-   *
-   *  Takes a single `ComposeContentUrlInput`: `type` + `identifier` (page
-   *  views pass the slug; chat rows pass the id + `externalUrl`, whose path
-   *  yields the slug for in-app routing) + optional `platforms` /
-   *  `externalUrl` / `targetPlatform`. A document (a doc-table row: markdown,
-   *  data-room) arrives with its tree path as the `slug` and no `externalUrl`:
-   *  the composer decides where that type's viewer is, like any other type. */
+  /** The host's own rule for a record's address, for a host whose readers stay on it for records of other sites: the
+   *  hub, which shows several sites' content. Page views and chat cards, chips and search results all ask it. An
+   *  embedder wires none: a record opens at the address the server answers, or on the embedder's own page for it
+   *  (`navigation.ownPage`). */
   composeContentUrl?: ComposeContentUrl;
   /** Chat source / platform identifier — OPTIONAL. The hub sets it from
    *  `currentPlatform()`; EMBEDDERS leave it unset and stay platform-agnostic.
    *
    *  It is NOT required for chat to work. The wire resolves source server-side
-   *  (`/docs/chat|search|commands` reject any client `source`); the
+   *  (`/chat, /search, /chat/commands` reject any client `source`); the
    *  same-tab-vs-new-tab link decision falls back to an origin comparison when
    *  it's absent (`decideNewTab` → `isCrossOriginUrl`); and the localStorage
    *  history namespace falls back to a stable constant. Set it only where the

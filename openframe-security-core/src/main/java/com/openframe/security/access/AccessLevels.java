@@ -30,7 +30,8 @@ public final class AccessLevels implements Serializable {
     /**
      * Levels from a map, as a stored role holds them.
      *
-     * @throws IllegalArgumentException when a level is one the area does not have (View on Unattended access)
+     * @throws IllegalArgumentException when a level is one the area does not have (View on Unattended access,
+     *                                  Manage on Audit log)
      * @throws NullPointerException     when an area or a level is null, e.g. a stored role with a missing value
      */
     public static AccessLevels of(Map<Area, Level> levels) {
@@ -53,22 +54,29 @@ public final class AccessLevels implements Serializable {
         return NONE;
     }
 
-    /** Every area at {@link Level#MANAGE}: Owner and Admin. */
-    public static AccessLevels allManage() {
+    /** Every area at its {@link Area#highestLevel() highest level}: Owner and Admin (View on Audit log). */
+    public static AccessLevels highest() {
         EnumMap<Area, Level> all = new EnumMap<>(Area.class);
         for (Area area : Area.values()) {
-            all.put(area, Level.MANAGE);
+            all.put(area, area.highestLevel());
         }
         return new AccessLevels(all);
     }
 
     /**
-     * Re-validates on deserialization: a stored session goes through {@link #of(Map)} like any other input, so a
-     * tampered or outdated one cannot carry a level an area does not have, or a null.
+     * Re-validates on deserialization, so a tampered or outdated session cannot carry a null or a level an area
+     * does not have. A level the area no longer has is lowered to the {@link Area#atMost highest one it has below}
+     * instead of failing: a session from before Audit log lost Manage reads as View there, never wider.
      */
     @Serial
     private Object readResolve() {
-        return of(levels);
+        EnumMap<Area, Level> fitted = new EnumMap<>(Area.class);
+        for (Map.Entry<Area, Level> entry : levels.entrySet()) {
+            Area area = Objects.requireNonNull(entry.getKey(), "area");
+            Level level = Objects.requireNonNull(entry.getValue(), () -> "level of " + area);
+            fitted.put(area, area.atMost(level));
+        }
+        return of(fitted);
     }
 
     /** The level set on {@code area}; {@code NONE} when the role does not name it. */

@@ -332,3 +332,17 @@ async fn recover_drops_an_unreadable_entry_and_still_reports_the_others() {
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].0, entry_key("good", Some("a")));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_new_store_file_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let (store, dir) = store();
+
+    assert!(store.db.is_some());
+    let mode = std::fs::metadata(dir.path().join("outbox.redb"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}

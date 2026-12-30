@@ -1,5 +1,5 @@
 /**
- * The ONE decoder: Mingo's table, a stored row of the hub, and a row of `/api/docs/search`.
+ * The ONE decoder: Mingo's table, a stored row of the hub, and a row of `/api/search`.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { NO_CHAT_WIRE, readChatWire } from '../__fixtures__/hub-contracts';
 import { applyChunk, createWireState } from '../apply-chunk';
 import { applyChunkToMessages } from '../apply-chunk-to-messages';
 import { textOfParts, type ChatMessage, type ChatPart } from '../chat-message';
-import { createMingoDecoder, docSearchFieldsOf, messageOfStoredRow } from '../message-decoder';
+import { createMingoDecoder, recordSearchFieldsOf, messageOfStoredRow } from '../message-decoder';
 import type { ChatStreamEntry, UiChunk } from '../ui-chunks';
 
 // The chat wire the hub serves (`chat-wire.json`): the cases that read it are skipped when this run cannot read the hub.
@@ -934,9 +934,9 @@ describe.skipIf(!WIRE)('messageOfStoredRow', () => {
   });
 });
 
-describe('docSearchFieldsOf', () => {
+describe('recordSearchFieldsOf', () => {
   it('reads the new names', () => {
-    expect(docSearchFieldsOf({ sourceId: 'record://a/1', title: 'A', url: 'https://x.test/a' })).toEqual({
+    expect(recordSearchFieldsOf({ sourceId: 'record://a/1', title: 'A', url: 'https://x.test/a' })).toEqual({
       sourceId: 'record://a/1',
       title: 'A',
       url: 'https://x.test/a',
@@ -944,7 +944,7 @@ describe('docSearchFieldsOf', () => {
   });
 
   it('a row that names no record has no source id', () => {
-    expect(docSearchFieldsOf({ title: 'Folder' })).toEqual({ sourceId: null, title: 'Folder', url: null });
+    expect(recordSearchFieldsOf({ title: 'Folder' })).toEqual({ sourceId: null, title: 'Folder', url: null });
   });
 });
 

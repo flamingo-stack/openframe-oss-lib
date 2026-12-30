@@ -58,7 +58,6 @@ const COMPACT_COLUMNS: readonly ScriptsTableColumnLayout[] = [
       'min-w-0 sm:w-[120px] [&_div:has(>[data-part=reason])]:flex-col [&_div:has(>[data-part=reason])]:items-start sm:[&_div:has(>[data-part=reason])]:flex-row sm:[&_div:has(>[data-part=reason])]:items-center',
   },
 ];
-const COMPACT_ROWS = 4;
 
 type TokenKind = 'comment' | 'keyword' | 'string' | 'variable' | 'command' | 'parameter' | 'number' | 'plain';
 
@@ -180,19 +179,14 @@ function ScriptCodePicture({ script }: { script: DemoScript }) {
  * out. The narrow rendering is the run alone: which devices, and how each went.
  */
 export default function ScriptsScreen({ compact = false }: ProductScreenViewProps) {
-  const cast = useProductDemoCast();
+  const cast = useProductDemoCast('scripts');
   const fixture = useMemo(() => buildScriptsFixture(cast), [cast]);
 
   if (compact) {
     return (
-      // Four runs of the card's row height fill the frame; the padding is what is left round them.
+      // Every run: the frame crops them, so a phone's card shows four whole ones and a taller window fills up.
       <div className="h-full overflow-hidden bg-ods-bg p-[var(--spacing-system-xsf)]">
-        <ScriptExecutionsTable
-          rows={fixture.executions.slice(0, COMPACT_ROWS)}
-          columns={COMPACT_COLUMNS}
-          showHeader={false}
-          compact
-        />
+        <ScriptExecutionsTable rows={fixture.executions} columns={COMPACT_COLUMNS} showHeader={false} compact />
       </div>
     );
   }

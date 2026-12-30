@@ -3,6 +3,7 @@ package com.openframe.security.access;
 import com.openframe.core.access.SystemJob;
 import lombok.experimental.UtilityClass;
 import com.openframe.security.authentication.AuthPrincipal;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -41,6 +42,17 @@ public class CallerCustomers {
         }
         Set<String> granted = GRANTED_FOR_THIS_CALL.get();
         return restrictionOf(hasAccess.getAccess()).map(scope -> granted.isEmpty() ? scope : union(scope, granted));
+    }
+
+    /**
+     * Refuses a caller limited to some customers, for a change to a tenant-wide setting every customer shares (a tag
+     * definition, the OS update settings). Call it before any side effect. A plain {@link AccessDeniedException}: the
+     * answer names no permission, so a client tells it from a missing role level.
+     */
+    public static void requireEveryCustomer() {
+        if (restriction().isPresent()) {
+            throw new AccessDeniedException("The tenant-wide setting is for people with every customer");
+        }
     }
 
     /**

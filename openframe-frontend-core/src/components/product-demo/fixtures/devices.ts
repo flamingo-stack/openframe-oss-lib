@@ -1,37 +1,35 @@
 import type { DeviceFilters, DeviceRow } from '../../features/devices';
 import type { DemoCast } from '../cast';
-import { type DEMO_DEVICES, DEMO_FLEET, DEMO_FLEET_SEARCH_OS, demoMinutesAgo } from './shared';
-
-type DemoDevice = (typeof DEMO_DEVICES)[keyof typeof DEMO_DEVICES];
+import { DEMO_FLEET, DEMO_FLEET_SEARCH_OS, type DemoDeviceKey, demoMinutesAgo } from './shared';
 
 /** The viewer's unread notifications per device: the offline reception desktop's recordings failed overnight. */
-const DEMO_UNREAD_NOTIFICATIONS: Partial<Record<DemoDevice['id'], number>> = {
-  'device-reception': 2,
-  'device-leo': 1,
+const DEMO_UNREAD_NOTIFICATIONS: Partial<Record<DemoDeviceKey, number>> = {
+  reception: 2,
+  laptop2: 1,
 };
 
 function device(
   cast: DemoCast,
-  demo: DemoDevice,
+  key: DemoDeviceKey,
   type: 'laptop' | 'desktop' | 'server',
   connectivity: 'ONLINE' | 'OFFLINE',
   lastSeenMinutesAgo: number,
 ): DeviceRow {
-  const organization = cast.organization(demo.organization);
+  const { id, hostname, os, organization } = cast.device(key);
   return {
-    id: demo.id,
-    machineId: demo.id,
-    hostname: demo.hostname,
+    id,
+    machineId: id,
+    hostname,
     nickname: undefined,
     status: 'MANAGED',
     connectivity,
     type,
-    osType: demo.os,
+    osType: os,
     last_seen: demoMinutesAgo(lastSeenMinutesAgo),
     organizationId: organization.id,
     organization: organization.name,
     organizationImageUrl: organization.logoUrl,
-    unreadNotificationCount: DEMO_UNREAD_NOTIFICATIONS[demo.id],
+    unreadNotificationCount: DEMO_UNREAD_NOTIFICATIONS[key],
   };
 }
 
@@ -54,7 +52,7 @@ export interface DevicesFixture {
   totalCount: number;
 }
 
-/** The fleet of the three demo customers on an ordinary morning: a mix of states, one desktop offline since last night. */
+/** The fleet of the screen's customers on an ordinary morning: a mix of states, one desktop offline since last night. */
 export function buildDevicesFixture(cast: DemoCast): DevicesFixture {
   const devices: DeviceRow[] = DEMO_FLEET.map(entry =>
     device(cast, entry.device, entry.type, entry.connectivity, entry.lastSeenMinutesAgo),

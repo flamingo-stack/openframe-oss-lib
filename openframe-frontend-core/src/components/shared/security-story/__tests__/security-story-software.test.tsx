@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
-import { makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
 import { StorySoftware } from '../security-story-software';
 import { STORY } from './fixtures';
 
@@ -19,7 +18,6 @@ describe('StorySoftware', () => {
       endpoints: {},
       source: 'site-a',
       navigation: { mode: 'host', navigate: vi.fn(() => true), openExternal },
-      composeContentUrl: makeEmbedderComposeContentUrl({ contentOrigin: 'https://hub.test', routes: {} }),
     } as unknown as ChatRuntime;
     const url = 'https://directory.test/vendor/keycloak';
     render(

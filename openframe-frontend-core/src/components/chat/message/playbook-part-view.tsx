@@ -1,3 +1,4 @@
+import { withBegunStep } from '../../../chat-protocol/playbook-run';
 import { usePlaybookLiveness } from '../playbook-runs-context';
 import { PlaybookStepsCard } from '../playbook-steps-card';
 import { awaitsApprovalIn, failedCallsOf } from '../utils/activity-layout';
@@ -11,7 +12,7 @@ export function PlaybookPartView({ part, index, view }: PartViewProps<'data-play
   return (
     <PlaybookStepsCard
       id={part.id}
-      data={part.data}
+      data={withBegunStep(part, view.parts).data}
       liveness={liveness}
       renderStep={step => steps?.get(step)?.map(view.renderPart)}
       failedCalls={step => failedCallsOf(view.parts, ranIn(step))}

@@ -264,10 +264,16 @@ export function buildGridLayout<T>(
  *   (about 900px in a 1440px window), and the column stays pinned there.
  * - the content area says whether there is room. Under 720px of content a desktop page lays out as a phone's (the
  *   mobile type scale, the compact page actions), and a pinned column would leave the others almost no width.
- * Outside a content area `content-md` falls back to the window's `md`, which `lg` already implies. The action columns
- * are pinned right at every width.
+ * Outside a content area `content-md` falls back to the window's `md`, which `lg` already implies.
  */
 const GRID_LEFT_PIN_CLASS = 'lg:content-md:sticky lg:content-md:z-[1]';
+
+/**
+ * The action columns are pinned right at every width, but not in a product screen (`ProductScreenFrame`): it is a scaled
+ * picture that never scrolls, and WebKit places a `right` pin inside a scaled box at the scaled width, so in Safari the
+ * column stood over the one before it.
+ */
+const GRID_RIGHT_PIN_CLASS = 'sticky z-[1] [.product-screen-frame_&]:static';
 
 /**
  * On the grid's root: the left gradient starts at the pinned-left block's edge where that block is pinned (the rule
@@ -348,7 +354,7 @@ export function gridCellClass(column: GridColumn, section: 'header' | 'body'): s
       ),
     column.kind === 'select' && 'justify-center border-r',
     column.kind === 'action' && 'justify-center',
-    column.pin === 'right' && 'sticky z-[1]',
+    column.pin === 'right' && GRID_RIGHT_PIN_CLASS,
     column.pin === 'left' && GRID_LEFT_PIN_CLASS,
     // The pinned-right block's inner divider. It overlaps the column before it by its own 1px, so where that column
     // ends in a divider of its own the two read as one line.

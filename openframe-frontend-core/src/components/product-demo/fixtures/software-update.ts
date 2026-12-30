@@ -2,7 +2,7 @@ import type { DeviceRow } from '../../features/devices';
 import type { SelectedPackage, SoftwareActionFormProps, SoftwareScheduleTiming } from '../../features/software';
 import type { DemoCast } from '../cast';
 import { buildDevicesFixture } from './devices';
-import { DEMO_DEVICES, demoDay } from './shared';
+import { type DemoDeviceKey, demoDay } from './shared';
 
 /** The catalog entry the row holds: WinGet's Google Chrome. */
 const chrome: SelectedPackage = {
@@ -39,6 +39,9 @@ const initialValues: SoftwareActionFormProps['initialValues'] = {
   timeReference: 'SERVER',
 };
 
+/** The devices picked for the update. */
+const PICKED: readonly DemoDeviceKey[] = ['reception', 'laptop1', 'frontDesk'];
+
 /**
  * Chrome updated tonight at 11 PM on the Windows devices picked for it (WinGet
  * installs on Windows, so the picker offers the fleet's Windows devices), one
@@ -52,6 +55,6 @@ export function buildSoftwareUpdateFixture(cast: DemoCast) {
     timing: SOFTWARE_DEMO_TIMING,
     initialValues,
     devices,
-    selectedIds: new Set<string>([DEMO_DEVICES.reception.id, DEMO_DEVICES.samT14.id, DEMO_DEVICES.frontDesk.id]),
+    selectedIds: new Set<string>(PICKED.map(key => cast.device(key).id)),
   } as const;
 }

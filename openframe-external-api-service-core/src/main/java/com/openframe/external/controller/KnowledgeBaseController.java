@@ -5,10 +5,13 @@ import com.openframe.api.dto.knowledgebase.FolderChildrenAction;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseAttachmentUpload;
 import com.openframe.api.dto.knowledgebase.KnowledgeBaseFilterCriteria;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
+import com.openframe.api.service.ApiAudit;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseAttachmentService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseService;
 import com.openframe.api.service.knowledgebase.KnowledgeBaseTagService;
 import com.openframe.core.dto.ErrorResponse;
+import com.openframe.data.document.audit.AuditAction;
+import com.openframe.data.document.audit.AuditDetailKey;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseArticleStatus;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItem;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
@@ -36,8 +39,28 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_ARCHIVE;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_CREATE;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_PUBLISH;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNARCHIVE;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UNPUBLISH;
+import static com.openframe.data.document.audit.AuditAction.KB_ARTICLE_UPDATE;
+import static com.openframe.data.document.audit.AuditAction.KB_ATTACHMENT_ADD;
+import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_DELETE;
+import static com.openframe.data.document.audit.AuditAction.KB_FOLDER_RENAME;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_MOVE;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_ADD;
+import static com.openframe.data.document.audit.AuditAction.KB_ITEM_TAG_REMOVE;
+import static com.openframe.data.document.audit.AuditDetailKey.FILE_NAMES;
+import static com.openframe.data.document.audit.AuditDetailKey.NAME;
+import static com.openframe.data.document.audit.AuditDetailKey.PARENT_ID;
+import static com.openframe.data.document.audit.AuditDetailKey.TAG_IDS;
+import static com.openframe.data.document.audit.AuditTargetType.KB_ARTICLE;
+import static com.openframe.data.document.audit.AuditTargetType.KB_FOLDER;
 import static org.springframework.http.HttpStatus.*;
 
 /**
@@ -60,6 +83,7 @@ public class KnowledgeBaseController {
     private final KnowledgeBaseReadService knowledgeBaseReadService;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final ApiKeyPrincipalResolver principalResolver;
+    private final ApiAudit apiAudit;
 
     // ---------------------------------------------------------------- items
 
@@ -136,7 +160,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Moving KB item {} to folder {} - userId: {}, apiKeyId: {}", id, request.parentId(), caller.userId(), caller.apiKeyId());
-        knowledgeBaseReadService.requireItem(id);
+        lookUpItem(KB_ITEM_MOVE, id, asked(PARENT_ID, request.parentId()));
         return knowledgeBaseReadService.toResponse(knowledgeBaseService.moveToFolder(id, request.parentId()));
     }
 
@@ -154,8 +178,9 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Adding tag {} to KB item {} - userId: {}, apiKeyId: {}", tagId, id, caller.userId(), caller.apiKeyId());
-        knowledgeBaseReadService.requireItem(id);
-        knowledgeBaseReadService.requireTag(tagId);
+        Map<String, Object> askedTag = asked(TAG_IDS, List.of(tagId));
+        lookUpItem(KB_ITEM_TAG_ADD, id, askedTag);
+        apiAudit.lookUp(KB_ITEM_TAG_ADD, KB_ARTICLE, id, askedTag, () -> knowledgeBaseReadService.requireTag(tagId));
         knowledgeBaseTagService.addTagToItem(id, tagId);
         return getItem(id, caller);
     }
@@ -174,7 +199,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Removing tag {} from KB item {} - userId: {}, apiKeyId: {}", tagId, id, caller.userId(), caller.apiKeyId());
-        knowledgeBaseReadService.requireItem(id);
+        lookUpItem(KB_ITEM_TAG_REMOVE, id, asked(TAG_IDS, List.of(tagId)));
         knowledgeBaseTagService.removeTagFromItem(id, tagId);
         return getItem(id, caller);
     }
@@ -228,7 +253,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Renaming KB folder {} to '{}' - userId: {}, apiKeyId: {}", id, request.name(), caller.userId(), caller.apiKeyId());
-        requireType(id, KnowledgeBaseItemType.FOLDER);
+        lookUpFolder(KB_FOLDER_RENAME, id, asked(NAME, request.name()));
         return knowledgeBaseReadService.toResponse(knowledgeBaseService.renameFolder(id, request.name()));
     }
 
@@ -258,7 +283,7 @@ public class KnowledgeBaseController {
 
         log.info("Deleting KB folder {} (childrenAction={}, moveTarget={}) - userId: {}, apiKeyId: {}",
                 id, childrenAction, moveTargetFolderId, caller.userId(), caller.apiKeyId());
-        requireType(id, KnowledgeBaseItemType.FOLDER);
+        lookUpFolder(KB_FOLDER_DELETE, id, Map.of());
         knowledgeBaseService.deleteFolder(id, childrenAction, moveTargetFolderId);
     }
 
@@ -311,7 +336,9 @@ public class KnowledgeBaseController {
         log.info("Creating KB article '{}' - userId: {}, apiKeyId: {}", request.name(), caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
         if (request.tagIds() != null) {
-            request.tagIds().forEach(knowledgeBaseReadService::requireTag);
+            Map<String, Object> asked = Map.of(NAME.getKey(), request.name(), TAG_IDS.getKey(), request.tagIds());
+            apiAudit.lookUp(KB_ARTICLE_CREATE, KB_ARTICLE, null, asked,
+                    () -> request.tagIds().forEach(knowledgeBaseReadService::requireTag));
         }
         KnowledgeBaseItem created = knowledgeBaseService.createArticle(
                 principal.getId(), knowledgeBaseMapper.toCreateCommand(request));
@@ -335,7 +362,7 @@ public class KnowledgeBaseController {
 
         log.info("Updating KB article {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        requireType(id, KnowledgeBaseItemType.ARTICLE);
+        lookUpArticle(KB_ARTICLE_UPDATE, id, asked(NAME, request.name()));
         KnowledgeBaseItem updated = knowledgeBaseService.updateArticle(
                 principal.getId(), knowledgeBaseMapper.toUpdateCommand(id, request));
         return knowledgeBaseReadService.toResponse(updated);
@@ -354,7 +381,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Publishing KB article {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
-        requireType(id, KnowledgeBaseItemType.ARTICLE);
+        lookUpArticle(KB_ARTICLE_PUBLISH, id, Map.of());
         return knowledgeBaseReadService.toResponse(knowledgeBaseService.publishArticle(id));
     }
 
@@ -371,7 +398,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Unpublishing KB article {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
-        requireType(id, KnowledgeBaseItemType.ARTICLE);
+        lookUpArticle(KB_ARTICLE_UNPUBLISH, id, Map.of());
         return knowledgeBaseReadService.toResponse(knowledgeBaseService.unpublishArticle(id));
     }
 
@@ -390,7 +417,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Archiving KB article {} - userId: {}, apiKeyId: {}", id, caller.userId(), caller.apiKeyId());
-        requireType(id, KnowledgeBaseItemType.ARTICLE);
+        lookUpArticle(KB_ARTICLE_ARCHIVE, id, Map.of());
         return knowledgeBaseReadService.toResponse(knowledgeBaseService.archiveArticle(id));
     }
 
@@ -411,7 +438,7 @@ public class KnowledgeBaseController {
             @Parameter(hidden = true) ApiCaller caller) {
 
         log.info("Unarchiving KB article {} into folder {} - userId: {}, apiKeyId: {}", id, request.parentId(), caller.userId(), caller.apiKeyId());
-        requireType(id, KnowledgeBaseItemType.ARTICLE);
+        lookUpArticle(KB_ARTICLE_UNARCHIVE, id, asked(PARENT_ID, request.parentId()));
         return knowledgeBaseReadService.toResponse(knowledgeBaseService.unarchiveArticle(id, request.parentId()));
     }
 
@@ -458,7 +485,7 @@ public class KnowledgeBaseController {
 
         log.info("Creating KB attachment '{}' on article {} - userId: {}, apiKeyId: {}", request.fileName(), id, caller.userId(), caller.apiKeyId());
         AuthPrincipal principal = principalResolver.resolve(caller.userId());
-        requireType(id, KnowledgeBaseItemType.ARTICLE);
+        lookUpArticle(KB_ATTACHMENT_ADD, id, asked(FILE_NAMES, List.of(request.fileName())));
         KnowledgeBaseAttachmentUpload upload = knowledgeBaseAttachmentService.createUploadUrl(
                 principal.getId(), id, request.fileName(), request.contentType(), request.fileSize());
         return new KnowledgeBaseAttachmentUploadResponse(
@@ -508,6 +535,24 @@ public class KnowledgeBaseController {
                 .cursor(ExternalCursors.decodeBase64(cursor))
                 .limit(limit)
                 .build();
+    }
+
+    private static Map<String, Object> asked(AuditDetailKey key, Object value) {
+        return Collections.singletonMap(key.getKey(), value);
+    }
+
+    private void lookUpItem(AuditAction action, String id, Map<String, Object> details) {
+        apiAudit.lookUp(action, KB_ARTICLE, id, details, () -> knowledgeBaseReadService.requireItem(id));
+    }
+
+    private void lookUpFolder(AuditAction action, String id, Map<String, Object> details) {
+        apiAudit.lookUp(action, KB_FOLDER, id, details,
+                () -> knowledgeBaseReadService.requireItem(id, KnowledgeBaseItemType.FOLDER));
+    }
+
+    private void lookUpArticle(AuditAction action, String id, Map<String, Object> details) {
+        apiAudit.lookUp(action, KB_ARTICLE, id, details,
+                () -> knowledgeBaseReadService.requireItem(id, KnowledgeBaseItemType.ARTICLE));
     }
 
     private void requireType(String id, KnowledgeBaseItemType type) {

@@ -1,6 +1,7 @@
 package com.openframe.sdk.fleetmdm;
 
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
+import com.openframe.sdk.fleetmdm.model.AddQueryHostsResult;
 import com.openframe.sdk.fleetmdm.model.Query;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,10 @@ import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.Flow;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -155,6 +159,84 @@ public class FleetMdmClientQueryTest {
         assertEquals(2L, added);
         assertTrue(captor.getValue().uri().toString().endsWith("/api/v1/fleet/queries/11/hosts"));
         assertEquals("POST", captor.getValue().method());
+    }
+
+    @Test
+    public void addQueryHosts_sync_doesNotSendSkipUnknown() throws IOException, InterruptedException {
+        ArgumentCaptor<HttpRequest> captor = respondWith(200, "{\"added\":2}");
+
+        client.addQueryHosts(11L, List.of(1L, 2L));
+
+        assertEquals("{\"host_ids\":[1,2]}", bodyOf(captor.getValue()));
+    }
+
+    @Test
+    public void addQueryHostsSkippingUnknown_sendsFlagAndReturnsUnknownHosts() throws IOException, InterruptedException {
+        ArgumentCaptor<HttpRequest> captor = respondWith(200, "{\"added\":2,\"unknown_host_ids\":[99]}");
+
+        AddQueryHostsResult result = client.addQueryHostsSkippingUnknown(11L, List.of(1L, 2L, 99L));
+
+        assertEquals(2L, result.added());
+        assertEquals(List.of(99L), result.unknownHostIds());
+        assertEquals("POST", captor.getValue().method());
+        assertTrue(captor.getValue().uri().toString().endsWith("/api/v1/fleet/queries/11/hosts"));
+        assertEquals("{\"skip_unknown\":true,\"host_ids\":[1,2,99]}", bodyOf(captor.getValue()));
+    }
+
+    @Test
+    public void addQueryHostsSkippingUnknown_returnsNoUnknownHostsWhenFleetOmitsThem() throws IOException, InterruptedException {
+        respondWith(200, "{\"added\":2}");
+
+        AddQueryHostsResult result = client.addQueryHostsSkippingUnknown(11L, List.of(1L, 2L));
+
+        assertEquals(2L, result.added());
+        assertTrue(result.unknownHostIds().isEmpty());
+    }
+
+    @Test
+    public void addQueryHostsSkippingUnknown_throwsApiExceptionOn400() throws IOException, InterruptedException {
+        respondWith(400, "{\"message\":\"Bad request\"}");
+
+        FleetMdmApiException error = assertThrows(FleetMdmApiException.class,
+                () -> client.addQueryHostsSkippingUnknown(11L, List.of(1L, 99L)));
+
+        assertEquals(400, error.getStatusCode());
+    }
+
+    private ArgumentCaptor<HttpRequest> respondWith(int status, String body) throws IOException, InterruptedException {
+        @SuppressWarnings("unchecked")
+        HttpResponse<String> response = (HttpResponse<String>) mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(status);
+        when(response.body()).thenReturn(body);
+        ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
+        when(mockHttpClient.send(captor.capture(), any(HttpResponse.BodyHandler.class))).thenReturn(response);
+        return captor;
+    }
+
+    private static String bodyOf(HttpRequest request) {
+        HttpResponse.BodySubscriber<String> subscriber = HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+        request.bodyPublisher().orElseThrow().subscribe(new Flow.Subscriber<>() {
+            @Override
+            public void onSubscribe(Flow.Subscription subscription) {
+                subscriber.onSubscribe(subscription);
+            }
+
+            @Override
+            public void onNext(ByteBuffer item) {
+                subscriber.onNext(List.of(item));
+            }
+
+            @Override
+            public void onError(Throwable throwable) {
+                subscriber.onError(throwable);
+            }
+
+            @Override
+            public void onComplete() {
+                subscriber.onComplete();
+            }
+        });
+        return subscriber.getBody().toCompletableFuture().join();
     }
 
     @Test

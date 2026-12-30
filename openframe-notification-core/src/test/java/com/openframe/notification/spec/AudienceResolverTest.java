@@ -49,6 +49,14 @@ class AudienceResolverTest {
     }
 
     @Test
+    @DisplayName("The customers an audience is about travel with its recipients, so their rows can name them; none for an audience about no customer")
+    void customers_travel_with_the_recipients() {
+        assertThat(resolver.resolve(Audience.users("u-1").forCustomers(Set.of("org-a", "org-b"))).getCustomers())
+                .containsExactlyInAnyOrder("org-a", "org-b");
+        assertThat(resolver.resolve(Audience.users("u-1")).getCustomers()).isEmpty();
+    }
+
+    @Test
     @DisplayName("The allActiveAdmins marker materializes to the current active admins")
     void marker_resolves_to_active_admins() {
         stubActiveAdmins("admin-1", "admin-2");
@@ -164,6 +172,39 @@ class AudienceResolverTest {
 
         assertThat(resolver.resolve(Audience.allActiveAdminsWhateverTheirCustomers()).getUsers())
                 .containsExactlyInAnyOrder("admin-1", "tech-a");
+    }
+
+    @Test
+    @DisplayName("Enforce: a named person limited to customer A gets nothing about customer B's ticket; A's own and every-customer people do")
+    void namedPerson_aboutAnotherCustomer_isDropped() {
+        User techA = limitedTo("tech-a", "org-a");
+        User admin = user("admin-1");
+        when(userRepository.findAllById(any())).thenReturn(List.of(techA, admin));
+
+        assertThat(resolver.resolve(Audience.users("tech-a", "admin-1").forCustomer("org-b")).getUsers())
+                .containsExactly("admin-1");
+        assertThat(resolver.resolve(Audience.users("tech-a", "admin-1").forCustomer("org-a")).getUsers())
+                .containsExactlyInAnyOrder("tech-a", "admin-1");
+    }
+
+    @Test
+    @DisplayName("Enforce: a named person is kept for an audience about no customer (their own ticket without a customer) and when no person is stored")
+    void namedPerson_noCustomerOrUnknown_isKept() {
+        when(userRepository.findAllById(any())).thenReturn(List.of());
+
+        assertThat(resolver.resolve(Audience.users("tech-a").forCustomer(null)).getUsers()).containsExactly("tech-a");
+        assertThat(resolver.resolve(Audience.users("ghost").forCustomer("org-b")).getUsers()).containsExactly("ghost");
+        verify(userRepository).findAllById(Set.of("ghost"));
+    }
+
+    @Test
+    @DisplayName("Off and shadow: a named person limited to customer A still gets customer B's ticket, as today, without a user lookup")
+    void namedPerson_offAndShadow_unchanged() {
+        for (String mode : List.of("off", "shadow")) {
+            AudienceResolver today = new AudienceResolver(userRepository, mode);
+            assertThat(today.resolve(Audience.users("tech-a").forCustomer("org-b")).getUsers()).containsExactly("tech-a");
+        }
+        verifyNoInteractions(userRepository);
     }
 
     /** A Technician as the roles phase stores them: no legacy roles, a TECHNICIAN assignment with named customers. */

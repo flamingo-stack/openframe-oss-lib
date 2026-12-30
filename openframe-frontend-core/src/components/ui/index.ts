@@ -37,6 +37,7 @@ export * from './match-highlight';
 export * from './key-hints';
 export * from './select';
 export * from './switch';
+export * from './switch-block';
 export * from './tag-select-dropdown';
 export * from './tags-input';
 export * from './tags-manager';
@@ -124,6 +125,9 @@ export * from './device-card';
 export * from './device-card-compact';
 export * from './entity-image';
 export * from './data-attribution';
+export * from './live-data-attribution';
+export * from './live-dot';
+export * from './sources-row';
 // The sources `DataSyncLine` / `DataSyncIcon` take, beside them, so a page draws a source's name and mark from one import.
 export * from '../../types/data-sync';
 export * from './download-button';

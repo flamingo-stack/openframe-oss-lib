@@ -5,7 +5,8 @@ import { recordHref } from '../../../../chat-protocol/record-link';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { currentPageRecord } from '../../../../contexts/page-record';
 import { SECURITY_STORY_DOCUMENT_TYPE } from '../../../../types/security-story';
-import { type ComposeContentUrl, makeEmbedderComposeContentUrl } from '../../../../utils/content-href';
+import type { ComposeContentUrl } from '../../../../utils/content-href';
+import { ownRouteOf } from '../../../../utils/own-routes';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoriesListPage } from '../../../help-center-pages/security-stories-list-page';
 import { LoadingScope } from '../../../ui/loading-scope';
@@ -54,13 +55,12 @@ describe('SecurityStoryCard', () => {
     expect(screen.getByRole('link').classList.contains('bg-ods-card')).toBe(ground);
   });
 
-  it.each(['default', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
-    render(<SecurityStoryCard story={STORY} size={size} />);
-    const checkers = screen.getByRole('group', {
-      name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen',
-    });
-    expect(within(checkers).getByTitle('Ada Lovelace, Security editor')).toBeInTheDocument();
-    expect(within(checkers).getByTitle('Lin Chen')).toBeInTheDocument();
+  it('counts each publisher once where the host says how many there are, else the posts and links', () => {
+    const story = { ...STORY, sources: [{ name: 'The Hacker News', avatarUrl: null }], postCount: 2, linkCount: 1 };
+    const { rerender } = render(<SecurityStoryCard story={{ ...story, sourceCount: 1 }} />);
+    expect(screen.getByText('The Hacker News')).toBeInTheDocument();
+    rerender(<SecurityStoryCard story={story} />);
+    expect(screen.getByText('The Hacker News and 2 more')).toBeInTheDocument();
   });
 
   it('is one height whatever its story says: every run keeps its lines, also one the story does not have', () => {
@@ -109,21 +109,37 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
     expect(screen.getByText(/Install Microsoft's July 2025 SharePoint update/)).toBeInTheDocument();
     const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    expect(headings.slice(0, 7)).toEqual([
+    expect(headings.slice(0, 6)).toEqual([
+      'How to fix it.',
       'Who this affects.',
       'What happened.',
       'What it could cost a company like yours.',
-      'What to do.',
       'What fixing it may disrupt.',
-      'Or let Mingo AI act on it now.',
-      'What people are saying.',
+      'What the sources say.',
     ]);
     // No accordion: nothing on the page is folded.
     expect(screen.queryByRole('button', { name: 'The software with the problem' })).not.toBeInTheDocument();
-    // The action rail: the steps by email and Mingo, equal secondaries.
+    // The fix card: the assistant doing it, or the steps by email. This host has no page for how it does it.
     const rail = within(screen.getByRole('complementary', { name: 'What to do now' }));
     expect(rail.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' })).toBeInTheDocument();
     expect(rail.getByRole('link', { name: 'Email these steps to my IT person' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See how Mingo AI fixes it' })).not.toBeInTheDocument();
+  });
+
+  it('links to "How Mingo fixes it" from the fix card, only on a host that has the page', () => {
+    const view = (story: typeof STORY, fixPage?: boolean) => (
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+        <SecurityStoryDetailPage initialData={story} host={{ ...HOST, fixPage }} />
+      </AgentIdentityProvider>
+    );
+    const links = () => screen.queryAllByRole('link', { name: 'See how Mingo AI fixes it' });
+    const { rerender } = render(view(STORY, true));
+    expect(links()).toHaveLength(1);
+    for (const link of links()) expect(link.getAttribute('href')).toMatch(new RegExp(`/${STORY.slug}/fix$`));
+    rerender(view({ ...STORY, withdrawn: true }, true));
+    expect(links()).toHaveLength(0);
+    rerender(view(STORY));
+    expect(links()).toHaveLength(0);
   });
 
   it('hands the command to a host with its own Mingo, with no window, download or trial', () => {
@@ -189,7 +205,6 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getAllByText('Email these steps')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Fix with Mingo' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^Technical details/ })).toBeInTheDocument();
-    expect(screen.getAllByText(/acts on a threat at once/)).toHaveLength(1);
     expect(screen.queryByText(/my IT person|For your IT person|is OpenFrame's assistant/)).not.toBeInTheDocument();
     rerender(at(HOST));
     expect(screen.getAllByText('Email these steps to my IT person')).toHaveLength(2);
@@ -197,14 +212,14 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByRole('heading', { name: /^For your IT person/ })).toBeInTheDocument();
   });
 
-  /** The story inside a host: its composer says where a record opens, its navigation opens it. */
-  const inHost = (composeContentUrl: ComposeContentUrl) => {
+  /** The story inside a host, which opens its links; one with a rule of its own for an address wires it. */
+  const inHost = (composeContentUrl?: ComposeContentUrl, ownPage?: (href: string) => string | null) => {
     const navigate = vi.fn(() => true);
     const openExternal = vi.fn();
     const runtime = {
       endpoints: {},
       source: 'site-a',
-      navigation: { mode: 'host', navigate, openExternal },
+      navigation: { mode: 'host', navigate, openExternal, ownPage },
       composeContentUrl,
     } as unknown as ChatRuntime;
     render(
@@ -234,11 +249,8 @@ describe('SecurityStoryDetailPage', () => {
   });
 
   it("opens a person's page on its own site, the host's way, from an app that embeds the story", () => {
-    const { links, navigate, openExternal } = inHost(
-      makeEmbedderComposeContentUrl({
-        contentOrigin: 'https://hub.test',
-        routes: { securityStory: slug => `/in-app/stories?slug=${slug}` },
-      }),
+    const { links, navigate, openExternal } = inHost(undefined, href =>
+      ownRouteOf(href, { '/stories/:slug': slug => `/in-app/stories?slug=${slug}` }),
     );
     for (const link of links) {
       expect(link).toHaveAttribute('href', 'https://site-a.test/authors/ada-lovelace');
@@ -274,7 +286,7 @@ describe('SecurityStoryDetailPage', () => {
     );
     const byline = screen.getByText(bylineText);
     expect(byline).toHaveTextContent(
-      'Edited by Ada Lovelace · Fact checked by Lin Chen · Dec 8, 2026 · How we check stories',
+      'Edited by Ada Lovelace · Fact checked by Lin Chen, on Dec 8, 2026. How we fact check',
     );
     // Several reviewers: each title is in their face's tooltip, not the line.
     expect(
@@ -282,9 +294,9 @@ describe('SecurityStoryDetailPage', () => {
     ).toBeInTheDocument();
     expect(within(byline).getAllByRole('link', { name: 'Ada Lovelace' })[0]).toHaveAttribute(
       'href',
-      '/authors/ada-lovelace',
+      'https://site-a.test/authors/ada-lovelace',
     );
-    expect(within(byline).getByRole('link', { name: 'How we check stories' })).toHaveAttribute(
+    expect(within(byline).getByRole('link', { name: 'How we fact check' })).toHaveAttribute(
       'href',
       '/editorial-guidelines',
     );
@@ -293,13 +305,13 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText('edited this story')).toBeInTheDocument();
     expect(screen.getByText('fact checked this story')).toBeInTheDocument();
     // Its page on how stories are checked is also in "How this story was made".
-    expect(screen.getAllByRole('link', { name: 'How we check stories' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'How we fact check' })).toHaveLength(2);
   });
 
   it("names a single person's title after their name", () => {
     const [ada] = STORY.checkers ?? [];
     render(<SecurityStoryDetailPage initialData={{ ...STORY, checkers: [ada] }} host={HOST} />);
-    expect(screen.getByText(bylineText)).toHaveTextContent('Edited by Ada Lovelace, Security editor · Dec 8, 2026');
+    expect(screen.getByText(bylineText)).toHaveTextContent('Edited by Ada Lovelace, Security editor, on Dec 8, 2026.');
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {
@@ -309,18 +321,25 @@ describe('SecurityStoryDetailPage', () => {
     expect(screen.getByText('Not affected')).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.getByText('Take the server off the internet')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /All stories/ })).toHaveAttribute('href', '/stories');
+    expect(screen.getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/stories');
   });
 
-  it('says what the fix may disrupt, every row answered, and repeats it before the Mingo run', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
+  it('says what the fix may disrupt, every row answered, and repeats it in the Fix window', () => {
+    render(
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+      </AgentIdentityProvider>,
+    );
     expect(screen.getByText('Disruption: Medium')).toBeInTheDocument();
     // Once in the cost grid's Cost of fixing it tile, once in the section's table.
     expect(screen.getAllByText('Restarts the computer or server')).toHaveLength(2);
     expect(screen.getByText('About 10 minutes per server')).toBeInTheDocument();
     expect(screen.getByText('Can be undone')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo' }));
     expect(
-      screen.getByText('Before you run: medium disruption, restarts the computer or server, can be undone.'),
+      within(screen.getByRole('dialog')).getByText(
+        'Before you run: medium disruption, restarts the computer or server, can be undone.',
+      ),
     ).toBeInTheDocument();
   });
 

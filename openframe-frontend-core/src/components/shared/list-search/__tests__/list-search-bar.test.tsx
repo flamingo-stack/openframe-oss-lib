@@ -1,12 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { executeNavigationImperative, executeNewTabNavigation } from '../../../chat/utils/execute-navigation';
+import { executeNavigationImperative } from '../../../chat/utils/execute-navigation';
 import { ListSearchBar, type ListSearchBarProps } from '../list-search-bar';
 
 vi.mock('../../../chat/utils/execute-navigation', async importOriginal => ({
   ...(await importOriginal<object>()),
   executeNavigationImperative: vi.fn(),
-  executeNewTabNavigation: vi.fn(),
 }));
 
 interface Answer {
@@ -68,10 +67,14 @@ describe("a list's search bar", () => {
     const options = await screen.findAllByRole('option');
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/items?q=on&limit=5');
     fireEvent.click(options[1]);
-    expect(vi.mocked(executeNavigationImperative).mock.lastCall?.[0].href).toBe('/items/two');
+    expect(vi.mocked(executeNavigationImperative)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ href: '/items/two', clickedForNewTab: false }),
+    );
     type('one');
     fireEvent.click((await screen.findAllByRole('option'))[0], { metaKey: true });
-    expect(vi.mocked(executeNewTabNavigation).mock.lastCall?.[0].href).toBe('/items/one');
+    expect(vi.mocked(executeNavigationImperative)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ href: '/items/one', clickedForNewTab: true }),
+    );
     expect(onSearch).not.toHaveBeenCalled();
   });
 

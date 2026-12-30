@@ -19,9 +19,12 @@ use windows::Win32::System::RemoteDesktop::{
     WTSQueryUserToken, WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW,
 };
 use windows::Win32::System::Threading::{
-    CreateProcessAsUserW, GetExitCodeProcess, ResumeThread, TerminateProcess, WaitForSingleObject,
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION,
-    STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOW,
+    CreateProcessAsUserW, DeleteProcThreadAttributeList, GetExitCodeProcess,
+    InitializeProcThreadAttributeList, ResumeThread, TerminateProcess, UpdateProcThreadAttribute,
+    WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
+    EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION,
+    PROC_THREAD_ATTRIBUTE_JOB_LIST, STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    STARTUPINFOW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
@@ -147,77 +150,27 @@ fn run_as_blocking(
         make_inheritable(err_handle)?;
     }
 
-    let mut env_block = build_env_block(&token, &env_vars);
-
-    let startup = STARTUPINFOW {
-        cb: core::mem::size_of::<STARTUPINFOW>() as u32,
-        dwFlags: STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW,
-        wShowWindow: SW_HIDE.0 as u16,
-        hStdInput: in_handle,
-        hStdOutput: out_handle,
-        hStdError: err_handle,
-        ..Default::default()
-    };
-
-    let mut wide: Vec<u16> = command_line
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
-    let mut process_info = PROCESS_INFORMATION::default();
+    let env_block = build_env_block(&token, &env_vars);
 
     if cancellation.is_cancelled() {
         return Ok(ExecResult::cancelled_before_start());
     }
 
-    let spawn = unsafe {
-        CreateProcessAsUserW(
-            token.0,
-            None,
-            PWSTR(wide.as_mut_ptr()),
-            None,
-            None,
-            TRUE,
-            CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
-            Some(env_block.as_mut_ptr() as *const core::ffi::c_void),
-            None,
-            &startup,
-            &mut process_info,
-        )
-    };
-    spawn.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
-
+    let job = JobHandle::empty()?;
+    let process_info = start_in_job(
+        &token,
+        &job,
+        &command_line,
+        &env_block,
+        [in_handle, out_handle, err_handle],
+        PROC_THREAD_ATTRIBUTE_JOB_LIST,
+        cancellation.is_enabled(),
+    )?;
     let process = process_info.hProcess;
-    let thread = process_info.hThread;
     let _owned_process = unsafe { OwnedHandle::from_raw_handle(process.0 as _) };
-    let _owned_thread = unsafe { OwnedHandle::from_raw_handle(thread.0 as _) };
-    let job = if cancellation.is_enabled() {
-        match JobHandle::attach(process)
-            .context("could not contain the interactive script in a Windows job")
-        {
-            Ok(job) => job,
-            Err(error) => {
-                unsafe {
-                    let _ = TerminateProcess(process, 1);
-                }
-                return Err(error);
-            }
-        }
-    } else {
-        JobHandle::for_handle(process)
-    };
+    let _owned_thread = unsafe { OwnedHandle::from_raw_handle(process_info.hThread.0 as _) };
 
-    let outcome = if cancellation.is_cancelled() {
-        WaitOutcome::Cancelled
-    } else {
-        if unsafe { ResumeThread(thread) } == u32::MAX {
-            let error = std::io::Error::last_os_error();
-            unsafe {
-                let _ = TerminateProcess(process, 1);
-            }
-            return Err(error).context("could not resume the interactive script");
-        }
-        wait_for_execution(process, timeout_secs, &cancellation)
-    };
+    let outcome = wait_for_execution(process, timeout_secs, &cancellation);
     let termination = match &outcome {
         WaitOutcome::Cancelled => terminate_for_cancellation(&job, process),
         WaitOutcome::TimedOut | WaitOutcome::Lost(_) => {
@@ -308,6 +261,109 @@ fn wait_for_execution(
             return WaitOutcome::TimedOut;
         }
     }
+}
+
+/// With `job_attribute` the process is in the job from its creation, so it cannot outlive a client that exits mid-launch.
+/// `must_contain` refuses a process that cannot join the job: a cancellation could not stop its children.
+fn start_in_job(
+    token: &InteractiveToken,
+    job: &JobHandle,
+    command_line: &str,
+    env_block: &[u16],
+    [stdin, stdout, stderr]: [HANDLE; 3],
+    job_attribute: u32,
+    must_contain: bool,
+) -> Result<PROCESS_INFORMATION> {
+    let mut wide: Vec<u16> = command_line
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let jobs = [job.raw()];
+    let mut process_info = PROCESS_INFORMATION::default();
+
+    unsafe {
+        let mut size = 0;
+        let _ = InitializeProcThreadAttributeList(Default::default(), 1, 0, &mut size);
+        let mut buffer = vec![0usize; size.div_ceil(core::mem::size_of::<usize>())];
+        let attributes = LPPROC_THREAD_ATTRIBUTE_LIST(buffer.as_mut_ptr().cast());
+        InitializeProcThreadAttributeList(attributes, 1, 0, &mut size)
+            .map_err(|e| anyhow!("InitializeProcThreadAttributeList failed: {e}"))?;
+
+        let in_job = UpdateProcThreadAttribute(
+            attributes,
+            0,
+            job_attribute as usize,
+            Some(jobs.as_ptr().cast()),
+            core::mem::size_of_val(&jobs),
+            None,
+            None,
+        );
+        // Windows before 10 / Server 2016 refuses the attribute; there the process joins the job after its creation, before it runs.
+        let (startup_size, start_flag) = match &in_job {
+            Ok(()) => (
+                core::mem::size_of::<STARTUPINFOEXW>(),
+                EXTENDED_STARTUPINFO_PRESENT,
+            ),
+            Err(e) => {
+                tracing::debug!(error = %e, "Cannot create the process inside its job, adding it before it runs");
+                (core::mem::size_of::<STARTUPINFOW>(), CREATE_SUSPENDED)
+            }
+        };
+        let startup = STARTUPINFOEXW {
+            StartupInfo: STARTUPINFOW {
+                cb: startup_size as u32,
+                dwFlags: STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW,
+                wShowWindow: SW_HIDE.0 as u16,
+                hStdInput: stdin,
+                hStdOutput: stdout,
+                hStdError: stderr,
+                ..Default::default()
+            },
+            lpAttributeList: attributes,
+        };
+        let started = CreateProcessAsUserW(
+            token.0,
+            None,
+            PWSTR(wide.as_mut_ptr()),
+            None,
+            None,
+            TRUE,
+            start_flag | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+            Some(env_block.as_ptr().cast()),
+            None,
+            core::ptr::from_ref(&startup).cast(),
+            &mut process_info,
+        );
+        DeleteProcThreadAttributeList(attributes);
+        started.map_err(|e| anyhow!("CreateProcessAsUserW failed: {e}"))?;
+        if in_job.is_err() {
+            if let Err(e) = join_and_resume(job, &process_info, must_contain) {
+                let _ = TerminateProcess(process_info.hProcess, 1);
+                close(process_info.hThread);
+                close(process_info.hProcess);
+                return Err(e);
+            }
+        }
+    }
+    Ok(process_info)
+}
+
+fn join_and_resume(
+    job: &JobHandle,
+    process_info: &PROCESS_INFORMATION,
+    must_contain: bool,
+) -> Result<()> {
+    if let Err(e) = job.assign(process_info.hProcess) {
+        if must_contain {
+            return Err(e);
+        }
+        tracing::warn!(error = %format!("{e:#}"), "Process not in its job (tree-kill degraded to single process)");
+    }
+    if unsafe { ResumeThread(process_info.hThread) } == u32::MAX {
+        return Err(std::io::Error::last_os_error())
+            .context("could not resume the interactive script");
+    }
+    Ok(())
 }
 
 unsafe fn make_inheritable(handle: HANDLE) -> Result<()> {

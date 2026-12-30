@@ -27,3 +27,27 @@ export interface DataSync {
   /** ISO instant of the mirror's last successful read, or null when it never ran. */
   syncedAt: string | null;
 }
+
+/** A source as a sources row shows it: its name, and its avatar or its site's icon. */
+export interface PicturedSource {
+  key?: string;
+  name: string;
+  avatarUrl?: string | null;
+}
+
+/** The faces a `SourcesRow` draws before its "+N" circle, loading or loaded. A host reads as many. */
+export const SOURCES_ROW_FACES = 4;
+
+/** What a page's data is pulled from as it is published. */
+export interface DataLiveSources {
+  /** Every source there is. */
+  total: number;
+  /** The first of them, best known first. */
+  sources: PicturedSource[];
+}
+
+/** A way to take the data away ("MCP", "API", "RSS"), and the page that says how. */
+export interface DataChannel {
+  label: string;
+  href: string;
+}

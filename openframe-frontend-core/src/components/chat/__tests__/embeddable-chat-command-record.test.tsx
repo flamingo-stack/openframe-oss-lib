@@ -5,7 +5,7 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // Identity + every other authed fetch: a promise that never settles keeps the
@@ -40,8 +40,8 @@ import type { UnifiedChatState } from '../types/unified-chat-state.types';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -128,6 +128,19 @@ function renderChat(engine: Partial<UnifiedChatState>) {
 }
 
 describe('a record picked for a command', () => {
+  it('is asked for the moment its command is taken from the list, ready to type in', async () => {
+    renderChat({ messages: [MESSAGE] });
+    const editor = screen.getByRole('textbox');
+    act(() => editor.focus());
+    editor.textContent = '/disk';
+    fireEvent.input(editor);
+    await screen.findByRole('menuitem', { name: /Disk cleanup/ });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    // At once: the list gives way to the picker with nothing between them.
+    const search = screen.getByPlaceholderText(/^Search/);
+    await waitFor(() => expect(search).toHaveFocus());
+  });
+
   it("is picked in the host's own list and goes out attached to the message", async () => {
     const sendMessage = vi.fn(() => Promise.resolve());
     renderChat({ messages: [MESSAGE], sendMessage });

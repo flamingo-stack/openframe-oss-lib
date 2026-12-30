@@ -35,6 +35,15 @@ impl JobHandle {
         }
     }
 
+    pub(super) fn empty() -> Result<Self> {
+        let job = Self::create().context("failed to create a job object")?;
+        Ok(JobHandle(Some(job)))
+    }
+
+    pub(super) fn raw(&self) -> HANDLE {
+        self.0.unwrap_or_default()
+    }
+
     pub(super) fn for_pid(pid: u32) -> Self {
         if pid == 0 {
             return JobHandle(None);
@@ -58,16 +67,21 @@ impl JobHandle {
 
     pub(crate) fn for_handle(process: HANDLE) -> Self {
         Self::attach(process).unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "Could not contain process in a job");
+            tracing::warn!(error = %format!("{e:#}"), "Could not contain process in a job");
             Self(None)
         })
     }
 
-    pub(super) fn attach(process: HANDLE) -> windows::core::Result<Self> {
-        let handle = Self::create()?;
-        let job = Self(Some(handle));
-        unsafe { AssignProcessToJobObject(handle, process)? };
+    pub(super) fn attach(process: HANDLE) -> Result<Self> {
+        let job = Self::empty()?;
+        job.assign(process)?;
         Ok(job)
+    }
+
+    pub(super) fn assign(&self, process: HANDLE) -> Result<()> {
+        let job = self.0.context("no process job")?;
+        unsafe { AssignProcessToJobObject(job, process) }
+            .context("could not put the process in its job")
     }
 
     pub(crate) fn terminate(&self) {

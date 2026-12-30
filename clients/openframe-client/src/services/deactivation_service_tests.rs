@@ -117,6 +117,18 @@ async fn a_pause_probes_back_off_up_to_ten_minutes() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn the_tenant_gone_marker_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = Fixture::new();
+
+    fx.feed(StatusCode::GONE, 5).await;
+
+    let mode = std::fs::metadata(&fx.marker).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
 #[tokio::test]
 async fn a_410_during_a_403_pause_starts_the_gone_clock() {
     let fx = Fixture::new();

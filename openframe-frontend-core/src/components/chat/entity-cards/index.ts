@@ -15,7 +15,7 @@ export {
   EMPTY_AUTHOR_PLACEHOLDER,
   type EntityAuthorCardProps,
 } from './entity-author-card';
-export { BlogImagePlaceholder, OgPlaceholderTile } from './blog-image-placeholder';
+export { BlogImagePlaceholder, CoverImageTile } from './blog-image-placeholder';
 export { EntityPortraitCard, type EntityPortraitCardProps, type EntityPortraitPerson } from './entity-portrait-card';
 export { useCoverImageFallback, hideOnError, type CoverImageFallback } from './use-cover-image-fallback';
 export { AdminContentCard } from './admin-content-card';
@@ -113,11 +113,10 @@ export {
   renderChatInlineEntityCard,
   ChatCardLoader,
   chatCardLabel,
-  RecordChip,
-  type RecordChipProps,
   type ChatCardRenderOptions,
   type ChatCardDispatchExtras,
 } from './dispatch';
+export { RecordChip, type RecordChipProps } from './record-chip';
 
 // Program author-ref + video-bites profile adapter — re-exported through the
 // PACKAGE-EXPORTED chat barrel so the hub can value-import them (deep paths

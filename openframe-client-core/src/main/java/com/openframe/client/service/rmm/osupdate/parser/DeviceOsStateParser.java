@@ -42,6 +42,7 @@ public class DeviceOsStateParser {
                         reportedEnumParser.parse(OsUpdateAuthorization.class, message.getOsUpdateAuthorization()))
                 .lastOsInstall(parseLastOsInstall(message.getLastOsInstall()))
                 .osUpdateInstall(message.getOsUpdateInstall())
+                .autoUpdateByPolicy(message.getAutoUpdateByPolicy())
                 .windowsStabilityIndex(parseWindowsStabilityIndex(message.getStability()))
                 .reportedAt(message.getReportedAt())
                 .receivedAt(reportingDevice.getReceivedAt())

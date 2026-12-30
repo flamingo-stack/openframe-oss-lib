@@ -10,8 +10,8 @@ export interface EntityPlatformAssoc {
   platform_id: string;
   is_featured: boolean;
   featured_order?: number | null;
-  /** Platform name — spread from the platform record. Feeds platform-aware
-   *  URL composition (composeContentUrlFromPlatforms) without casts. */
+  /** Platform name — spread from the platform record. A host's own rule for a record's
+   *  address (`composeContentUrl`) reads it. */
   name?: string;
   display_name?: string;
   /** Alias some admin fetches add (e.g. getCaseStudyForAdmin). */

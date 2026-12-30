@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.util.List;
 
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class AuditEventFilterCriteria {
     Instant occurredFrom;
     Instant occurredTo;

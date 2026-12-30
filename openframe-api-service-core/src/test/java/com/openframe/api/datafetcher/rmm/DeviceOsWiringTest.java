@@ -23,6 +23,7 @@ import com.openframe.api.service.rmm.osupdate.DeviceOsUpdateHistoryService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateDeliveryRefresher;
 import com.openframe.api.service.rmm.osupdate.OsUpdateOnDeviceService;
 import com.openframe.api.service.rmm.osupdate.OsUpdateService;
+import com.openframe.data.nats.osupdate.OsUpdatePolicyStateService;
 import com.openframe.data.nats.osupdate.OsUpdateRestartPromptService;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
@@ -74,6 +75,7 @@ class DeviceOsWiringTest {
             .withBean(OsUpdateSettingsRepository.class, () -> mock(OsUpdateSettingsRepository.class))
             .withBean(GraphQLDeviceMapper.class, () -> mock(GraphQLDeviceMapper.class))
             .withBean(OsUpdateRestartPromptService.class, () -> mock(OsUpdateRestartPromptService.class))
+            .withBean(OsUpdatePolicyStateService.class, () -> mock(OsUpdatePolicyStateService.class))
             .withBean(OsUpdateDeliveryRefresher.class, () -> mock(OsUpdateDeliveryRefresher.class))
             .withBean(WindowsProfileTicketRuleValidator.class, () -> mock(WindowsProfileTicketRuleValidator.class))
             .withBean(OrganizationRepository.class, () -> mock(OrganizationRepository.class))

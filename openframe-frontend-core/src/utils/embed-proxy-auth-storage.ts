@@ -9,7 +9,7 @@
  *
  * When set, the surface attaches the creds as
  *   `Authorization: Bearer <platform API key>` + `X-Chat-Act-As: <email>`
- * on every call to `/api/docs/chat`, `/api/chat/*`, and any other route
+ * on every call to `/api/chat`, `/api/chat/*`, and any other route
  * gated by `requireChatAuth` — proving to the server that this session
  * is acting on behalf of <email>. The key is minted in the hub's
  * `/admin/api-keys` and is platform-bound (`fpk_<platform>_…`): a

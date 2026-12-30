@@ -1,5 +1,8 @@
 package com.openframe.api.service;
 
+import com.openframe.api.security.AccessAuthentications;
+import com.openframe.security.access.AccessLevels;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.openframe.api.dto.notification.NotificationFilter;
 import com.openframe.api.dto.shared.CursorPaginationCriteria;
 import com.openframe.api.mapper.GraphQLNotificationMapper;
@@ -78,6 +81,34 @@ class NotificationServiceTest {
                 any(), anyBoolean(), any(Sort.Direction.class), anyInt());
         assertThat(rowFilterCaptor.getValue().getEntityType()).isNull();
         assertThat(rowFilterCaptor.getValue().getEntityId()).isNull();
+    }
+
+    @Test
+    void list_personLimitedToSomeCustomers_rowFilterCarriesTheirCustomers() {
+        SecurityContextHolder.getContext().setAuthentication(AccessAuthentications.enforce(ALICE, "technician",
+                AccessLevels.highest(), AccessAuthentications.customers("org-a")));
+        try {
+            stubEmptyPage();
+
+            service.list(ALICE, USER, NotificationFilter.EMPTY, CursorPaginationCriteria.builder().limit(10).build());
+
+            verify(notificationRepository).findPageForRecipient(eq(ALICE), eq(USER), rowFilterCaptor.capture(),
+                    any(), anyBoolean(), any(Sort.Direction.class), anyInt());
+            assertThat(rowFilterCaptor.getValue().getCustomers()).containsExactly("org-a");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void list_personWithEveryCustomer_rowFilterNamesNoCustomers() {
+        stubEmptyPage();
+
+        service.list(ALICE, USER, NotificationFilter.EMPTY, CursorPaginationCriteria.builder().limit(10).build());
+
+        verify(notificationRepository).findPageForRecipient(eq(ALICE), eq(USER), rowFilterCaptor.capture(),
+                any(), anyBoolean(), any(Sort.Direction.class), anyInt());
+        assertThat(rowFilterCaptor.getValue().getCustomers()).isNull();
     }
 
     private void stubEmptyPage() {

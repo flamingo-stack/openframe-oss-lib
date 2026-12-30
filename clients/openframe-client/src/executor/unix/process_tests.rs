@@ -140,20 +140,26 @@ async fn cancellation_stops_a_child_in_a_separate_process_group() {
     let _ = cancel.send(true);
 
     let result = run.await;
-    let survived = system.refresh_process(pid)
-        && system.process(pid).is_some_and(|process| {
-            if started != Some(process.start_time())
-                || matches!(
-                    process.status(),
-                    sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
-                )
-            {
-                return false;
-            }
-            // Clean up this fixture's child even if the cancellation assertion fails.
-            let _ = process.kill();
-            true
-        });
+    let mut child_is_alive = || {
+        system.refresh_process(pid)
+            && system.process(pid).is_some_and(|process| {
+                started == Some(process.start_time())
+                    && !matches!(
+                        process.status(),
+                        sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+                    )
+            })
+    };
+    // A killed child can still be listed for a moment.
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while child_is_alive() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let survived = child_is_alive();
+    if survived {
+        // Clean up this fixture's child even if the cancellation assertion fails.
+        unsafe { libc::kill(child, libc::SIGKILL) };
+    }
 
     assert_eq!(root_group, root);
     assert_eq!(child_group, child);

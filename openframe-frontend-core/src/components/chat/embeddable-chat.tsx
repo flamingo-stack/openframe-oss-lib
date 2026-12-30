@@ -15,7 +15,7 @@
  *   - `currentPlatform()` → `useRequiredChatRuntime().source`.
  *   - `useNavLinkViaRuntime`/`NavLinkAnchor` → chip-anchor rewrite via
  *     `executeNavigation` + lib's `NavLinkAnchorViaRuntime`.
- *   - `useDocChat(source)` → `useSseChatAdapter()` (reads source from runtime).
+ *   - `useSseChatAdapter(source)` → `useSseChatAdapter()` (reads source from runtime).
  *   - `tableIdForDocumentType` import deleted (dead per audit).
  *   - `renderChatInlineEntityCard` imported from lib's entity-cards barrel.
  *   - `useCloseOnNavigation` signature is `(close, pathname)` — pass `null`
@@ -81,7 +81,7 @@ import type { MingoDialogStatus } from './mingo-chat-list-shared';
 import { ChatDialogModals } from './mingo-chat-modals';
 import { MingoChatRail } from './mingo-chat-rail';
 import { MingoQuickActionWall } from './mingo-quick-action-wall';
-import { type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
+import { DEFAULT_ASSISTANT_NAME, type MingoQuickAction, MingoWelcome, type MingoWelcomeProps } from './mingo-welcome';
 import { NavLinkAnchorViaRuntime } from './nav-link-anchor-via-runtime';
 import { OpenFrameDropOverlay } from './openframe-drop-overlay';
 import {
@@ -1038,21 +1038,24 @@ function EmbeddableChatInner({
   // the send's own event (one batch with the composer's own clear, so it is
   // set by the render the id lands in) and dropped once the send settles either
   // way: a create that failed would otherwise leave it armed for the next real
-  // switch. Every send path goes through here — the composer, a clarification
-  // card, a quick-action chip.
-  const [namingNewChat, setNamingNewChat] = useState(false);
+  // switch. Counted, not flagged: after a Stop a second send can wait for the id
+  // the first one brings, and the first settles before that id is on screen.
+  // Every send path goes through here — the composer, a clarification card, a
+  // quick-action chip.
+  const [namingSends, setNamingSends] = useState(0);
   const onMessageSentRef = useRef(onMessageSent);
   useEffect(() => {
     onMessageSentRef.current = onMessageSent;
   });
   const sendMessage = useCallback(
     async (text: string, options?: UnifiedSendMessageOptions) => {
-      if (activeDialogId == null) setNamingNewChat(true);
+      const isNaming = activeDialogId == null;
+      if (isNaming) setNamingSends(count => count + 1);
       onMessageSentRef.current?.({ dialogId: activeDialogId ?? null });
       try {
         return await sendMessageRaw(text, options);
       } finally {
-        setNamingNewChat(false);
+        if (isNaming) setNamingSends(count => count - 1);
       }
     },
     [activeDialogId, sendMessageRaw],
@@ -1135,7 +1138,7 @@ function EmbeddableChatInner({
   } = useComposerScope({
     dialogId: scopeDialogId,
     isCreatingDialog,
-    isNaming: namingNewChat,
+    isNaming: namingSends > 0,
     hasStaged: contextItems.length > 0 || stagedAttachments.length > 0 || (openframeAttachments?.items.length ?? 0) > 0,
     onDialogCreated,
   });
@@ -1698,7 +1701,8 @@ function EmbeddableChatInner({
   // same feel as the surface flip. Switching dialogs stays "conversation" so
   // streaming messages don't re-trigger the fade.
   const contentViewKey = hasConversation ? 'conversation' : 'new-chat';
-  const sourceLabel = source === 'flamingo' ? 'Knowledge Base' : 'Data Room';
+  // The panel's accessible name: the assistant's own, as its greeting says it.
+  const panelLabel = assistant.name ?? DEFAULT_ASSISTANT_NAME;
 
   // The message a running turn writes, the one its transport names, as the thread reads it.
   const writingIndex = writingMessageIndex(messages, writingMessageId);
@@ -2612,7 +2616,7 @@ function EmbeddableChatInner({
           drawer-shell branch below, so it's accessible regardless of host. */}
       {shell === 'none' && (
         <VisuallyHidden>
-          <DialogPrimitive.Title>{sourceLabel} AI Assistant</DialogPrimitive.Title>
+          <DialogPrimitive.Title>{panelLabel}</DialogPrimitive.Title>
         </VisuallyHidden>
       )}
       {body}
@@ -2636,7 +2640,7 @@ function EmbeddableChatInner({
           className="mingo-chat-content w-screen !bg-ods-bg shadow-2xl focus:outline-none focus-visible:outline-none md:w-auto"
         >
           <VisuallyHidden>
-            <DialogPrimitive.Title>{sourceLabel} AI Assistant</DialogPrimitive.Title>
+            <DialogPrimitive.Title>{panelLabel}</DialogPrimitive.Title>
           </VisuallyHidden>
           {body}
         </DrawerContent>

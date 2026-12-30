@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { useEndpointsRuntime } from '../../contexts/endpoints-runtime-context';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import type { ContentRef } from '../../types/content-ref';
 import { buildSuggestionUrl } from '../../utils/suggestion-url';
@@ -21,11 +22,22 @@ export interface RelatedRefsSource {
   excludeTypes?: string[];
   /** The suggestions the server page already read: the first request is skipped. */
   initialItems?: ContentRef[];
-  /** Prefix of the request, for an app that reaches the hub through its own proxy. */
+  /** Prefix of the request, for an app that reaches the hub through its own proxy. Omitted: the host's own endpoint
+   *  (`EndpointsRuntime.relatedContentUrl`), else this site's. */
   apiBaseUrl?: string;
 }
 
 const NONE: ContentRef[] = [];
+
+/** The hub's path of related content. */
+const RELATED_CONTENT_PATH = '/api/related-content';
+
+/** Where related content is read, and the base a picture the hub answers as a path alone is read through. */
+export function useRelatedContentEndpoint(apiBaseUrl?: string): { url: string; base: string } {
+  const hostUrl = useEndpointsRuntime()?.relatedContentUrl;
+  const url = apiBaseUrl === undefined && hostUrl ? hostUrl : `${apiBaseUrl ?? ''}${RELATED_CONTENT_PATH}`;
+  return { url, base: url.endsWith(RELATED_CONTENT_PATH) ? url.slice(0, -RELATED_CONTENT_PATH.length) : '' };
+}
 
 /** The references of a related-content list: the ones given, or the ones suggested for a record. */
 export function useRelatedRefs({
@@ -39,10 +51,10 @@ export function useRelatedRefs({
   initialItems,
   apiBaseUrl,
 }: RelatedRefsSource): { refs: ContentRef[]; isLoading: boolean } {
+  const endpoint = useRelatedContentEndpoint(apiBaseUrl).url;
   const suggests = !contentRefs && !!entityType && !!entityId && includeTypes?.length !== 0;
   const url = suggests
-    ? buildSuggestionUrl('/api/related-content', {
-        apiBaseUrl,
+    ? buildSuggestionUrl(endpoint, {
         entityType,
         entityId,
         count: minResults,

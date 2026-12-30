@@ -15,7 +15,7 @@
  *
  * Image-fallback chain:
  *   `study.featured_image` → `placeholderUrl` (caller passes
- *   `useOgPlaceholderUrl(...)`) → `bg-ods-bg`.
+ *   `useCoverImageUrl(...)`) → `bg-ods-bg`.
  */
 
 import { useState } from 'react';
@@ -57,7 +57,7 @@ interface CaseStudyCardOptions {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL, used when `study.featured_image` is missing. */
+  /** Generated cover URL, used when `study.featured_image` is missing. */
   placeholderUrl?: string | null;
   /** `menu` is the site menu's card: the story's video plays muted on hover or
    *  focus (the video bites' hover grammar), then who it is about and who tells it. */
@@ -284,7 +284,7 @@ export function CaseStudyCard(props: CaseStudyCardProps) {
 /** The card for a read story (`CaseStudyCard` decides whether it is read). */
 function LoadedCaseStudyCard({
   study,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -297,8 +297,8 @@ function LoadedCaseStudyCard({
   className,
 }: LoadedCaseStudyCardProps) {
   const [hovered, setHovered] = useState(false);
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

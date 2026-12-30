@@ -259,7 +259,7 @@ interface LoadedProgramCardProps<T extends BaseProgramItem> {
   target?: '_blank';
   rel?: 'noopener' | 'noopener noreferrer';
   targetPlatform?: string | null;
-  /** OG placeholder URL used by the compact branch when no cover. */
+  /** Generated cover URL used by the compact branch when no cover. */
   placeholderUrl?: string | null;
   wholeCardClickable?: boolean;
   /** `feature` density: the label above the title ("Latest episode"). */
@@ -519,7 +519,7 @@ function LoadedProgramCard<T extends BaseProgramItem>({
   renderMeta,
   size = 'default',
   showTypeBadge = true,
-  href,
+  href: givenHref,
   target: targetProp,
   rel: relProp,
   targetPlatform,
@@ -530,8 +530,8 @@ function LoadedProgramCard<T extends BaseProgramItem>({
   priority,
   className,
 }: LoadedProgramCardProps<T>) {
-  const { target, rel } = useEntityCardLink({
-    href,
+  const { href, target, rel } = useEntityCardLink({
+    href: givenHref,
     targetPlatform,
     target: targetProp,
     rel: relProp,

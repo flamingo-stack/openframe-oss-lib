@@ -25,6 +25,9 @@ import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.FleetMdmClient.WindowsProfileHostStatus;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -37,6 +40,7 @@ import static com.openframe.data.document.device.mdm.WindowsProfileStatus.PENDIN
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFIED;
 import static com.openframe.data.document.device.mdm.WindowsProfileStatus.VERIFYING;
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.openframe.api.service.ScopedTestCallers.signInScopedTo;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -469,5 +473,28 @@ class WindowsMdmProfileServiceTest {
         when(store.acquire(eq(TENANT), eq(PROFILE_ID), eq(state), anyString(), any(), any()))
                 .thenReturn(Optional.of(profile));
         return profile;
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void updateDefaults_personLimitedToSomeCustomers_refusedAndNothingStored() {
+        signInScopedTo(CUSTOMER);
+        var requested = new MdmProfileIncidentRule(true, MdmProfileSeverity.HIGH, true, "triage", null);
+
+        assertThatThrownBy(() -> service.updateDefaults(requested, true))
+                .isExactlyInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(store);
+    }
+
+    @Test
+    void updateDefaults_callerWithEveryCustomer_storedAsBefore() {
+        var requested = new MdmProfileIncidentRule(false, MdmProfileSeverity.HIGH, false, null, null);
+
+        assertThat(service.updateDefaults(requested, false)).isEqualTo(requested);
+        verify(store).saveTenantFailurePolicy(TENANT, requested);
     }
 }

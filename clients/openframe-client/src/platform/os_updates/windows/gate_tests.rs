@@ -260,7 +260,7 @@ fn a_write_filter_that_is_or_will_be_on_closes_the_gate() {
 #[test]
 fn an_update_policy_value_closes_the_gate_unless_it_manages_nothing() {
     type Case = (&'static [(&'static str, u64)], Vec<NotManageableReason>);
-    let cases: [Case; 21] = [
+    let cases: [Case; 31] = [
         (&[], vec![]),
         (&[("AUOptions", 0)], vec![]),
         (&[("NoAutoUpdate", 0)], vec![]),
@@ -278,7 +278,28 @@ fn an_update_policy_value_closes_the_gate_unless_it_manages_nothing() {
         (&[("NoAutoUpdate", 0), ("AUOptions", 4)], vec![GroupPolicy]),
         (&[("UseWUServer", 0)], vec![GroupPolicy]),
         (&[("DisableOSUpgrade", 1)], vec![GroupPolicy]),
-        (&[("SetDisableUXWUAccess", 1)], vec![GroupPolicy]),
+        (&[("SetDisableUXWUAccess", 1)], vec![]),
+        (&[("setdisableuxwuaccess", 1)], vec![]),
+        (&[("SetDisablePauseUXAccess", 1)], vec![]),
+        (&[("SetUpdateNotificationLevel", 1)], vec![]),
+        (&[("UpdateNotificationLevel", 0)], vec![]),
+        (&[("UpdateNotificationLevel", 1)], vec![]),
+        (
+            &[
+                ("DisableUXWUAccess", 0),
+                ("SetDisableUXWUAccess", 1),
+                ("SetUpdateNotificationLevel", 0),
+                ("UpdateNotificationLevel", 2),
+            ],
+            vec![],
+        ),
+        (
+            &[("SetDisableUXWUAccess", 1), ("TargetReleaseVersion", 1)],
+            vec![GroupPolicy],
+        ),
+        (&[("SetDisableUXWUAccess", 2)], vec![GroupPolicy]),
+        (&[("DisableUXWUAccess", 1)], vec![GroupPolicy]),
+        (&[("UpdateNotificationLevel", 3)], vec![GroupPolicy]),
         (&[("DeferQualityUpdates", 0)], vec![GroupPolicy]),
         (&[("TargetReleaseVersion", 1)], vec![GroupPolicy]),
         (
@@ -823,6 +844,36 @@ fn the_update_policies_windows_sets_itself_are_not_mdm() {
             )),
             vec![Mdm],
             "updates without a restart from a service that manages the updates",
+        ),
+        (
+            with(policies_set_by(
+                WINDOWS,
+                &[
+                    ("AllowRebootlessUpdates", 1),
+                    ("DriverUpdateEnrolled", 1),
+                    ("FeatureUpdateEnrolled", 1),
+                ],
+            )),
+            vec![],
+            "a cloud service chooses the drivers and the Windows versions only",
+        ),
+        (
+            with(policies_set_by(
+                WINDOWS,
+                &[("FeatureUpdateEnrolled", 1), ("QualityUpdateEnrolled", 1)],
+            )),
+            vec![Mdm],
+            "a cloud service chooses the quality updates too",
+        ),
+        (
+            with(policies_set_by(WINDOWS, &[("DriverUpdateEnrolled", 2)])),
+            vec![Mdm],
+            "drivers enrolled to something unknown",
+        ),
+        (
+            with(policies_set_by(AN_MDM, &[("FeatureUpdateEnrolled", 1)])),
+            vec![Mdm],
+            "an enrollment set by an MDM itself",
         ),
         (no_set, vec![Mdm], "one that names no provider set"),
         (unset, vec![Mdm], "one whose provider is not set"),

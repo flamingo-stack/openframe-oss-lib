@@ -15,21 +15,15 @@
  * `decideNewTab` fallback chain anywhere else.
  *
  * Rules:
- *   - `embed` mode → new-tab, EXCEPT for same-origin absolute hrefs. The chat
- *     lives on the embedder origin and most content lives on the hub (→ new
- *     tab), but an embedder may host a few content types in-app (e.g. OpenFrame
- *     serves releases / roadmap / guides under `/help-center`). Those are
- *     emitted as ABSOLUTE same-origin URLs by the embedder's `composeContentUrl`;
- *     keep them same-tab so they soft-nav in-app instead of opening a redundant
- *     new tab on the same origin. Relative hrefs stay new-tab — in embed mode
- *     they're hub-relative (absolutized against `defaultContentOrigin`).
- *   - `host` mode → defer to the runtime's `decideNewTab` callback
- *     (cross-platform → new-tab) or the lib's default.
+ *   - `embed` mode → new-tab, except for an ABSOLUTE address on this page's own origin. A relative href stays
+ *     new-tab: in embed mode it is hub-relative (absolutized against `defaultContentOrigin`).
+ *   - `host` mode → `decideNewTab`: a named platform other than this one, or another origin, opens a new tab.
+ *   - a page the host has itself (`navigation.ownPage`) opens here in both, before either is asked.
  */
 
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { resolveHrefForRuntime } from './chat-nav-resolution';
-import { decideNewTab as libDecideNewTab } from './decide-new-tab';
+import { decideNewTab } from './decide-new-tab';
 import { isRelativeHref, newTabRel, type NewTabRel } from './new-tab-rel';
 
 /** An ABSOLUTE `http(s)` URL on the current page's origin. Relative hrefs return
@@ -54,14 +48,7 @@ export function computeIsNewTab(
 ): boolean {
   if (!href) return false;
   if (runtime.navigation.mode === 'embed') return !isSameOriginAbsoluteHref(href);
-  return (
-    runtime.navigation.decideNewTab?.({ href, targetPlatform }) ??
-    libDecideNewTab({
-      href,
-      targetPlatform,
-      currentSource: runtime.source ?? '',
-    })
-  );
+  return decideNewTab({ href, targetPlatform, currentSource: runtime.source ?? '' });
 }
 
 /** A caller's explicit tab for a link (an admin preview always opens a new tab); absent = the rule decides. */
@@ -71,6 +58,9 @@ export type NavOpenIn = 'new-tab' | 'same-tab';
 export interface NavLinkTarget {
   href: string;
   isNewTab: boolean;
+  /** `href` is a route of the host's own: named so by the caller, or the host's page for the address
+   *  (`navigation.ownPage`). Whoever follows it uses this `href`, never the one it asked with. */
+  hostRoute: boolean;
 }
 
 /**
@@ -86,6 +76,9 @@ export interface NavLinkTarget {
  * tab in any mode (in embed mode a relative href is otherwise taken as hub-relative), unless the caller asks for a new
  * tab itself (`openIn: 'new-tab'`).
  *
+ * A bare address of a page the host has too (`navigation.ownPage`) is that page: the host's own route, in this tab. Only
+ * a link that names neither its platform nor its tab: one that does ("on flamingo.run", "in a new tab") means that site.
+ *
  * `openIn`: the caller names the tab itself (an admin preview always opens a new one). The embed rule still comes
  * first: an embedded guest never navigates its host page to the hub.
  */
@@ -95,14 +88,29 @@ export function navLinkTarget(
   targetPlatform?: string | null,
   { hostRoute = false, openIn }: { hostRoute?: boolean; openIn?: NavOpenIn } = {},
 ): NavLinkTarget {
-  if (!runtime) return { href, isNewTab: libDecideNewTab({ href, openIn, currentSource: '' }) };
-  if (hostRoute && isRelativeHref(href)) return { href, isNewTab: openIn === 'new-tab' };
+  if (!runtime) return { href, isNewTab: decideNewTab({ href, openIn, currentSource: '' }), hostRoute: false };
+  if (hostRoute && isRelativeHref(href)) return { href, isNewTab: openIn === 'new-tab', hostRoute: true };
+  const ownPage = !targetPlatform && !openIn && !isRelativeHref(href) ? runtime.navigation.ownPage?.(href) : null;
+  if (ownPage) return { href: ownPage, isNewTab: false, hostRoute: true };
   const resolved = resolveHrefForRuntime(href, runtime);
   const isNewTab =
     runtime.navigation.mode !== 'embed' && openIn
       ? openIn === 'new-tab'
       : computeIsNewTab(runtime, resolved, targetPlatform ?? null);
-  return { href: resolved, isNewTab };
+  return { href: resolved, isNewTab, hostRoute: false };
+}
+
+/** The address a link holds for a decision: the host's own route when that is where it goes, any other as it was asked with. */
+export function linkAddress(decided: NavLinkTarget, asked: string): string {
+  return decided.hostRoute ? decided.href : asked;
+}
+
+/**
+ * The address a new tab opens for a decision: a route of the host's own on this page's origin (a relative one is
+ * otherwise made absolute on the content site's), any other link as it was asked with.
+ */
+export function newTabAddress(decided: NavLinkTarget, asked: string): string {
+  return decided.hostRoute ? new URL(decided.href, document.baseURI).href : asked;
 }
 
 /**
@@ -140,4 +148,9 @@ export function buildAnchorProps(
   targetPlatform?: string | null,
 ): { href: string; target?: '_blank'; rel?: NewTabRel } | undefined {
   return href ? { href, ...newTabAnchorAttrs(isNewTab, href, targetPlatform) } : undefined;
+}
+
+/** The document `path` a decision carries: it names the address asked with, so a page of the host's own in its place has none. */
+export function docPathFor(decided: NavLinkTarget, asked: string, path: string | null | undefined): string | null {
+  return linkAddress(decided, asked) === asked ? (path ?? null) : null;
 }

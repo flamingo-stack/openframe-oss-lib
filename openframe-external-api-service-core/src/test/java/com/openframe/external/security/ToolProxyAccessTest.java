@@ -1,11 +1,20 @@
 package com.openframe.external.security;
 
+import com.openframe.security.access.Access;
+import com.openframe.security.access.AccessAuthentication;
+import com.openframe.security.access.AccessLevels;
+import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.Permissions;
+import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.AuthPrincipal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
+
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -58,6 +67,23 @@ class ToolProxyAccessTest {
     }
 
     @Test
+    void keyLimitedToSomeCustomersIsRefusedEveryFleetCall() {
+        Authentication key = accessKey(CustomerScope.of(Set.of("customer-a")));
+
+        assertThat(access.canCall(FLEET, "GET", ROOT + "/hosts", key)).isFalse();
+        assertThat(access.canCall(FLEET, "GET", ROOT + "/queries", key)).isFalse();
+        assertThat(access.canCall(FLEET, "POST", ROOT + "/queries/run", key)).isFalse();
+    }
+
+    @Test
+    void keyWithEveryCustomerFollowsItsRole() {
+        Authentication key = accessKey(CustomerScope.allCustomers());
+
+        assertThat(access.canCall(FLEET, "GET", ROOT + "/hosts", key)).isTrue();
+        assertThat(access.canCall(FLEET, "POST", ROOT + "/queries/run", key)).isTrue();
+    }
+
+    @Test
     void noAuthenticationIsRefused() {
         assertThat(access.canCall(FLEET, "GET", ROOT + "/hosts", null)).isFalse();
     }
@@ -66,5 +92,11 @@ class ToolProxyAccessTest {
         TestingAuthenticationToken token = new TestingAuthenticationToken("key", null, authorities);
         token.setAuthenticated(true);
         return token;
+    }
+
+    private static Authentication accessKey(CustomerScope scope) {
+        AuthPrincipal owner = AuthPrincipal.builder().id("key-owner").roles(List.of()).build();
+        Access access = new Access.WithRole(PrincipalType.API_KEY, "custom-role", AccessLevels.highest(), scope);
+        return new AccessAuthentication(owner, null, access);
     }
 }

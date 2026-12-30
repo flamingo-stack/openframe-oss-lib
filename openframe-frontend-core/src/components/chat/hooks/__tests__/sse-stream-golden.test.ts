@@ -56,8 +56,8 @@ const SOURCE = 'goldensrc';
 
 const runtime: ChatRuntime = {
   endpoints: {
-    chatStreamUrl: '/api/docs/chat',
-    commandsUrl: '/api/docs/commands',
+    chatStreamUrl: '/api/chat',
+    commandsUrl: '/api/chat/commands',
     buildListUrl: () => null,
     attachmentUploadUrl: '/api/storage/generate-upload-url',
     attachmentViewUrlPrefix: '/api/storage/view/chat-attachments/',
@@ -197,6 +197,39 @@ describe('an approval a playbook run asks for after a later question', () => {
     { type: 'text-end', id },
   ];
   const FINISH: UiChunk = { type: 'finish', finishReason: 'stop' };
+
+  it('Stop aborts an approval immediately even if the server never named the chat', async () => {
+    const proposal = streamOf(onUiWire([{ type: 'start', messageId: 'a1' }, ...CARD, FINISH]));
+    let signal: AbortSignal | null | undefined;
+    const fetchTurn = vi.fn((_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encodeUiChunk({ type: 'start' }));
+          signal?.addEventListener('abort', () => controller.error(new DOMException('Stopped', 'AbortError')));
+        },
+      });
+      return Promise.resolve(new Response(body));
+    });
+    fetchTurn.mockResolvedValueOnce(new Response(proposal));
+    vi.stubGlobal('fetch', fetchTurn);
+    const { result } = renderAdapter();
+    await act(async () => {
+      await result.current.sendMessage('close it');
+    });
+    let answer: unknown;
+    await act(async () => {
+      answer = result.current.actions.approve?.('c1');
+      await tick();
+    });
+    expect(signal?.aborted).toBe(false);
+    act(() => result.current.stopMessage());
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      await expect(answer).resolves.toBe(false);
+    });
+    expect(result.current.streamingPhase).toBe('idle');
+  });
 
   async function approveContinuedRun() {
     const { result } = renderAdapter();
@@ -386,7 +419,7 @@ describe.skipIf(!WIRE)('the standard wire', () => {
     });
 
     const [first, second] = requests;
-    expect(first.url).toBe('/api/docs/chat');
+    expect(first.url).toBe('/api/chat');
     expect(first.body.id).toEqual(expect.stringMatching(/^chat-/));
     expect(Object.keys(first.body).sort()).toEqual(['id', 'messages']);
     expect(first.body.messages).toEqual([
@@ -454,7 +487,7 @@ describe.skipIf(!WIRE)('the approval round trip', () => {
     });
 
     const [, approval] = requests;
-    expect(approval.url).toBe('/api/docs/chat');
+    expect(approval.url).toBe('/api/chat');
     expect(approval.body).toEqual(APPROVAL_REQUEST_BODY);
 
     expect(result.current.messages).toHaveLength(countBefore);

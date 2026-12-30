@@ -101,6 +101,7 @@ export function FaqDocumentPage({
       className={TITLE_MARK_CLASS}
     >
       <FaqSection
+        wholeList
         initialFaqs={initialFaqs}
         heading={null}
         apiBaseUrl={apiBaseUrl}

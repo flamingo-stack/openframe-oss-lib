@@ -50,6 +50,10 @@ export interface EndpointsRuntime {
    *  block from it, for the page's topic (`usePageTopic`). OPTIONAL: a host whose layout draws every page's FAQ itself
    *  (the hub) leaves it unset, and `FaqSection` then asks the same-origin `/api/faqs`. */
   faqsUrl?: string;
+  /** GET the host's related content (the hub's `/api/related-content`). With `faqsUrl`, a record page of the lib (a
+   *  guide, a release, a security story) draws its related content and FAQ from the two. OPTIONAL: a host that fills
+   *  the page's slot itself (the hub) leaves it unset, and `RelatedContentSection` then asks the same-origin path. */
+  relatedContentUrl?: string;
   /** GET base of the host's icon images (the hub's `/api/icons`): `<base>/<name>?theme=light|dark` answers library icon
    *  `name` as a PNG. Where an icon leaves React (an MCP result, an email) its images are `entityIconImages(icon, <base>)`
    *  (`utils/named-icon`); in React, `EntityIcon` draws the same value. OPTIONAL: nothing in the lib fetches it. */

@@ -41,7 +41,6 @@ public final class Permissions {
     public static final String SETTINGS_VIEW = "SETTINGS_VIEW";
     public static final String SETTINGS_MANAGE = "SETTINGS_MANAGE";
     public static final String AUDIT_LOG_VIEW = "AUDIT_LOG_VIEW";
-    public static final String AUDIT_LOG_MANAGE = "AUDIT_LOG_MANAGE";
     public static final String BILLING_VIEW = "BILLING_VIEW";
     public static final String BILLING_MANAGE = "BILLING_MANAGE";
 
@@ -49,7 +48,7 @@ public final class Permissions {
     public static final String MINGO_MANAGE = "MINGO_MANAGE";
 
     /**
-     * Held by the Owner only: transferring ownership. Admin has every area at Manage but not this. Named apart
+     * Held by the Owner only: transferring ownership. Admin has every area at its highest level but not this. Named apart
      * from the legacy {@code OWNER} role claim, so no token issued today passes it.
      */
     public static final String OWNERSHIP_TRANSFER = "OWNERSHIP_TRANSFER";

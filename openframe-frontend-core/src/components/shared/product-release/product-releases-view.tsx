@@ -5,7 +5,7 @@
  *
  * The host configures only two things: the **api route** (`endpoint`, default
  * `/api/releases`) and the **internal page route** for a release's detail page
- * (via `runtime.composeContentUrl` / `basePath`). Everything else — reading the
+ * (the address the server answers for each release). Everything else — reading the
  * search / status / page URL params the section chrome writes, fetching the
  * page, pagination, empty / error / loading states, card composition + nav —
  * happens INSIDE the lib. Mirrors the `DeliveryLists` internal-fetch pattern
@@ -20,10 +20,14 @@
 
 import { useRouter, useSearchParams, usePathname } from '../../../embed-shims';
 import { useSelfFetch } from '../../../hooks/use-self-fetch';
-import type { ProductRelease, ProductReleaseListResponse } from '../../../types/product-release';
+import {
+  PRODUCT_RELEASES_PAGE_SIZE,
+  type ProductRelease,
+  type ProductReleaseListResponse,
+} from '../../../types/product-release';
 import { cn } from '../../../utils/cn';
 import { DEV_SECTION_PARAM_KEYS } from '../../../utils/dev-sections/dev-section-param-keys';
-import { pageCount, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
 import { buildProductReleaseCardProps } from '../../chat/entity-cards/product-release-card-defaults';
 import { useContentCardLink } from '../../chat/entity-cards/use-content-card-link';
 import { usePageDataSync } from '../../layout/page-data-sync';
@@ -35,8 +39,6 @@ import { UnifiedPagination } from '../../unified-pagination';
 import { type LoadedProductReleaseCardProps, ProductReleaseCard } from './product-release-card';
 
 const DEFAULT_ENDPOINT = '/api/releases';
-/** Releases a page lists when the host states no `itemsPerPage`: the list's own page size. */
-const PRODUCT_RELEASES_PAGE_SIZE = 5;
 
 /** The pager's row inside the list's bottom slot: no margin of its own (the slot spaces it), so the loaded pager is
  *  the height of its skeleton. */
@@ -45,7 +47,7 @@ const PAGER_ROW_CLASS = 'flex w-full justify-center';
 // chrome's written `?key=` and this view's read.
 const DEFAULT_SEARCH_PARAM_KEY = DEV_SECTION_PARAM_KEYS.search;
 const DEFAULT_STATUS_PARAM_KEY = DEV_SECTION_PARAM_KEYS.releaseStatus;
-const DEFAULT_PAGE_PARAM_KEY = 'page';
+const DEFAULT_PAGE_PARAM_KEY = PAGE_PARAM;
 
 /** The `<ProductReleaseCard>` props the caller derives per release — the card's
  *  own data fields minus the ones this view supplies (title/summary/version/
@@ -63,9 +65,6 @@ export interface ProductReleasesViewProps {
   initialData?: ProductReleaseListResponse;
   /** Page size → fixed slot count + offset math. Default `PRODUCT_RELEASES_PAGE_SIZE`. */
   itemsPerPage?: number;
-  /** Fallback detail-href prefix when `runtime.composeContentUrl` is not wired
-   *  (single-platform embedders). Default `/releases`. */
-  basePath?: string;
   /** Derive the per-card prop bundle. Defaults to the lib's RICH lg builder
    *  (`buildProductReleaseCardProps` — full Type/Status/author/changelog metadata)
    *  so embedders get the complete card with zero config; pass your own to customize. */
@@ -87,11 +86,9 @@ export interface ProductReleasesViewProps {
  */
 function ReleaseRow({
   release,
-  basePath,
   buildCardProps,
 }: {
   release: ProductRelease;
-  basePath: string;
   buildCardProps: (release: ProductRelease) => ProductReleaseCardExtras;
 }) {
   // Pass the HYDRATED junction (`product_release_platforms` — the release DAL
@@ -101,7 +98,6 @@ function ReleaseRow({
   const anchorProps = useContentCardLink({
     type: 'product_release',
     slug: release.slug,
-    basePath,
     platforms: release.product_release_platforms,
     url: release.url,
   });
@@ -122,7 +118,6 @@ export function ProductReleasesView({
   endpoint = DEFAULT_ENDPOINT,
   initialData,
   itemsPerPage = PRODUCT_RELEASES_PAGE_SIZE,
-  basePath = '/releases',
   buildCardProps = buildProductReleaseCardProps,
   searchParamKey = DEFAULT_SEARCH_PARAM_KEY,
   statusParamKey = DEFAULT_STATUS_PARAM_KEY,
@@ -163,11 +158,8 @@ export function ProductReleasesView({
   const hasActiveFilters = search !== '' || status !== 'all';
   const showEmpty = !isLoading && !error && releases.length === 0;
 
-  const goToPage = (page: number) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set(pageParamKey, String(page));
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  };
+  const goToPage = (page: number) =>
+    router.replace(pagedHref(pathname, searchParams, page, pageParamKey), { scroll: false });
   const resetFilters = () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete(searchParamKey);
@@ -215,7 +207,7 @@ export function ProductReleasesView({
                       style={{ visibility: isLoading || release ? 'visible' : 'hidden' }}
                     >
                       {!isLoading && release ? (
-                        <ReleaseRow release={release} basePath={basePath} buildCardProps={buildCardProps} />
+                        <ReleaseRow release={release} buildCardProps={buildCardProps} />
                       ) : (
                         // Read, or a hidden slot past the page's last release: the card draws its own skeleton.
                         <ProductReleaseCard loading size="lg" title="" version="" formattedDate="" />
@@ -234,6 +226,9 @@ export function ProductReleasesView({
                 currentPage={currentPage}
                 totalPages={releases.length > 0 ? totalPages : 0}
                 onPageChange={goToPage}
+                // The view is the ONE writer of its page param (`goToPage`); the pager's controls link to it.
+                syncUrl={false}
+                pageParam={pageParamKey}
                 className={PAGER_ROW_CLASS}
                 reserveSpace
               />
