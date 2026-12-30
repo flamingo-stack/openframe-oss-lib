@@ -2,6 +2,7 @@ package com.openframe.audit;
 
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.document.audit.UnsentAuditEvent;
+import com.openframe.data.mapper.AuditEventMessageMapper;
 import com.openframe.data.repository.audit.UnsentAuditEventRepository;
 import com.openframe.data.service.AuditEventProducer;
 import com.openframe.kafka.exception.KafkaSendFailure;

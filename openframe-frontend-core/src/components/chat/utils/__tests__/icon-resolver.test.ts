@@ -102,19 +102,14 @@ describe('unified resolveIcon — design variant (default) resolves every picker
     );
     // A placeholder is an `<svg>` with nothing inside; a loaded glyph has its paths.
     const drawn = /<svg\b[^>]*>(?!\s*<\/svg>)/;
-    await waitFor(
-      () => {
-        for (const opt of ICON_OPTIONS) {
-          expect(screen.getByTestId(testId(opt.key)).outerHTML, `design('${opt.key}') should have loaded`).toMatch(
-            drawn,
-          );
-        }
-      },
-      { timeout: 20_000 },
-    );
+    await waitFor(() => {
+      for (const opt of ICON_OPTIONS) {
+        expect(screen.getByTestId(testId(opt.key)).outerHTML, `design('${opt.key}') should have loaded`).toMatch(drawn);
+      }
+    });
     for (const opt of ICON_OPTIONS) {
       const markup = screen.getByTestId(testId(opt.key)).outerHTML;
       expect(markup, `design('${opt.key}') should not hardcode a colour`).not.toMatch(/(fill|stroke)="#/);
     }
-  }, 30_000);
+  });
 });

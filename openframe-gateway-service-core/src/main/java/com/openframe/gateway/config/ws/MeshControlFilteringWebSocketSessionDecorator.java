@@ -2,11 +2,12 @@ package com.openframe.gateway.config.ws;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.openframe.gateway.audit.GatewayAudit;
 import lombok.extern.slf4j.Slf4j;
 import org.reactivestreams.Publisher;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
-import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.reactive.socket.CloseStatus;
 import org.springframework.web.reactive.socket.HandshakeInfo;
 import org.springframework.web.reactive.socket.WebSocketMessage;
@@ -14,6 +15,7 @@ import org.springframework.web.reactive.socket.WebSocketMessage.Type;
 import org.springframework.web.reactive.socket.WebSocketSession;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.context.ContextView;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,8 +29,8 @@ import java.util.function.Function;
  * <p>
  * A dropped frame is simply not forwarded; MeshCentral never sees it and therefore never answers,
  * which is how it already behaves for a command a user lacks rights for. The buffer of a dropped
- * frame must be released explicitly — nothing downstream will do it once the message leaves the
- * stream.
+ * frame must not be released here: reactor-netty releases every received frame itself, and a second
+ * release ends the session.
  *
  * @see MeshControlCommandProperties
  */
@@ -40,17 +42,25 @@ public class MeshControlFilteringWebSocketSessionDecorator implements WebSocketS
     private final String tenant;
     private final MeshControlCommandProperties props;
     private final ObjectMapper objectMapper;
+    private final ServerHttpRequest request;
+    private final GatewayAudit gatewayAudit;
+    private final ContextView context;
     /** A frame that is not a JSON command is almost always a tunnel this filter should not have been
      *  wrapped around, and a tunnel carries thousands of frames: log it once, not once per frame. */
     private final AtomicBoolean nonJsonLogged = new AtomicBoolean(false);
 
     public MeshControlFilteringWebSocketSessionDecorator(WebSocketSession webSocketSession, String path, String tenant,
-                                                         MeshControlCommandProperties props, ObjectMapper objectMapper) {
+                                                         MeshControlCommandProperties props, ObjectMapper objectMapper,
+                                                         ServerHttpRequest request, GatewayAudit gatewayAudit,
+                                                         ContextView context) {
         this.webSocketSession = webSocketSession;
         this.path = path;
         this.tenant = tenant == null ? "-" : tenant;
         this.props = props;
         this.objectMapper = objectMapper;
+        this.request = request;
+        this.gatewayAudit = gatewayAudit;
+        this.context = context;
     }
 
     @Override
@@ -64,7 +74,7 @@ public class MeshControlFilteringWebSocketSessionDecorator implements WebSocketS
     }
 
     /**
-     * @return true to relay the frame, false to drop it (releasing its payload first).
+     * @return true to relay the frame, false to drop it.
      */
     private boolean relay(WebSocketMessage message) {
         // Re-read the switch per frame rather than trusting the decision made when the session was
@@ -81,38 +91,36 @@ public class MeshControlFilteringWebSocketSessionDecorator implements WebSocketS
         if (message.getType() != Type.TEXT && message.getType() != Type.BINARY) {
             return true;
         }
-        String action;
+        boolean blockingEnabled = props.isEnforce();
+        JsonNode command;
         try {
             // getPayloadAsText() neither advances the reader index nor releases the buffer, so the
             // relayed message stays intact.
-            JsonNode node = objectMapper.readTree(message.getPayloadAsText());
-            JsonNode actionNode = node.get("action");
-            action = (actionNode != null && actionNode.isTextual()) ? actionNode.asText() : null;
+            command = objectMapper.readTree(message.getPayloadAsText());
         } catch (Exception e) {
             // Not JSON, or unparseable. Fail closed when enforcing: everything the frontend sends on
             // this channel is JSON with an action, so anything else is not a command we know how to
             // vet. Worth looking at: it means either a probe or an endpoint that belongs in
             // tunnelSuffixes, and in the second case enforcing would break that feature.
             if (nonJsonLogged.compareAndSet(false, true)) {
+                String outcome = blockingEnabled ? "dropping" : "relaying";
                 log.warn("Mesh control frame is not a JSON command, {} (logged once per session) path={} tenant={} : {}",
-                        props.isEnforce() ? "dropping" : "relaying", path, tenant, e.toString());
+                        outcome, path, tenant, e.toString());
             }
-            return dropOrRelay(message);
+            return !blockingEnabled;
         }
-        if (props.isAllowedAction(action)) {
-            return true;
+        String action = command.path("action").stringValue(null);
+        boolean allowed = props.isAllowedAction(action);
+        boolean relayed = allowed || !blockingEnabled;
+        if (!allowed) {
+            String outcome = relayed ? "relayed (enforce=false)" : "dropped";
+            log.warn("Mesh control command not allowed, {} action={} path={} tenant={}", outcome, action, path, tenant);
         }
-        log.warn("Mesh control command not allowed, {} action={} path={} tenant={}",
-                props.isEnforce() ? "dropped" : "relayed (enforce=false)", action, path, tenant);
-        return dropOrRelay(message);
-    }
-
-    private boolean dropOrRelay(WebSocketMessage message) {
-        if (!props.isEnforce()) {
-            return true;
-        }
-        DataBufferUtils.release(message.getPayload());
-        return false;
+        Mono<Void> recorded = relayed
+                ? gatewayAudit.recordMeshCommand(request, command)
+                : gatewayAudit.recordCommandRefused(request, command);
+        recorded.contextWrite(context).subscribe();
+        return relayed;
     }
 
     @Override

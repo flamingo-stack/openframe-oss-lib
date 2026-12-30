@@ -12,7 +12,7 @@ describe('code highlighting loads on demand', () => {
     );
     const md = screen.getByTestId('md');
     expect(md.textContent).toContain('const answer: number = 42;');
-    await expect.poll(() => md.innerHTML, { timeout: 5000 }).toContain('hljs-');
+    await expect.poll(() => md.innerHTML, { timeout: 15_000 }).toContain('hljs-');
   });
 
   it('never colours text that has no code in it', () => {

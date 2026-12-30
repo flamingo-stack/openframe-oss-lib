@@ -3,7 +3,6 @@ import './types';
 import { DataTableRoot } from './data-table';
 import { DataTableBody } from './data-table-body';
 import { DataTableCell } from './data-table-cell';
-import { DataTableCursorFooter } from './data-table-cursor-footer';
 import { DataTableEmpty } from './data-table-empty';
 import { DataTableFrame } from './data-table-frame';
 import { DataTableHeader } from './data-table-header';
@@ -37,7 +36,6 @@ export const DataTable = Object.assign(DataTableRoot, {
   Empty: DataTableEmpty,
   Frame: DataTableFrame,
   InfiniteFooter: DataTableInfiniteFooter,
-  CursorFooter: DataTableCursorFooter,
   RowCount: DataTableRowCount,
   Meta: DataTableMeta,
   MetaRow: DataTableMetaRow,
@@ -55,7 +53,6 @@ export {
   DataTableEmpty,
   DataTableFrame,
   DataTableInfiniteFooter,
-  DataTableCursorFooter,
   DataTableRowCount,
   DataTableMeta,
   DataTableMetaRow,
@@ -100,7 +97,6 @@ export type { DataTableRowProps } from './data-table-row';
 export type { DataTableCellLeading, DataTableCellProps } from './data-table-cell';
 export type { DataTableEmptyProps } from './data-table-empty';
 export type { DataTableInfiniteFooterProps } from './data-table-infinite-footer';
-export type { DataTableCursorFooterProps } from './data-table-cursor-footer';
 export type { DataTablePageRangeProps } from './data-table-page-range';
 export type { DataTablePaginationProps } from './data-table-pagination';
 export type { DataTableRowCountProps } from './data-table-row-count';

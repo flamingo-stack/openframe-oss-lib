@@ -132,6 +132,16 @@ function softNavigate(href: string, mode: 'push' | 'replace'): void {
   }
 }
 
+/**
+ * Changes this page's own query (a list's page, a filter) as a step of the history Back returns from, with no server
+ * request. Next follows `pushState` by itself; every other host, and this file's fallback, follows the `popstate`
+ * (Next leaves alone one that carries no state of its own).
+ */
+export function pushQuery(href: string): void {
+  window.history.pushState(null, '', href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 // `useFallback*`, not `fallbackUse*`: two of these call hooks, and the
 // linter identifies a custom hook purely by the `use` PREFIX. Under the old
 // names `useLocationSubscription` looked like a hook called from a plain

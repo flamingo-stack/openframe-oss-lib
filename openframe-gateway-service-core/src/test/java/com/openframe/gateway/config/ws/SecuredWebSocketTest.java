@@ -1,5 +1,6 @@
 package com.openframe.gateway.config.ws;
 
+import com.openframe.gateway.audit.GatewayAudit.TunnelAudit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,12 +21,13 @@ class SecuredWebSocketTest {
 
     @Mock private ServerWebExchange exchange;
     @Mock private WebSocketSession session;
+    @Mock private TunnelAudit tunnelAudit;
 
     private SecuredWebSocket socket;
 
     @BeforeEach
     void setUp() {
-        socket = new SecuredWebSocket(exchange, session, PATH, SUBJECT, true);
+        socket = new SecuredWebSocket(exchange, session, PATH, SUBJECT, true, tunnelAudit);
     }
 
     @Test
@@ -50,7 +52,7 @@ class SecuredWebSocketTest {
         // verifications
         assertThat(built)
                 .extracting(SecuredWebSocket::getExchange, SecuredWebSocket::getSession, SecuredWebSocket::getPath,
-                        SecuredWebSocket::getSub, SecuredWebSocket::isDebugPath)
-                .containsExactly(exchange, session, PATH, SUBJECT, true);
+                        SecuredWebSocket::getSub, SecuredWebSocket::isDebugPath, SecuredWebSocket::getTunnelAudit)
+                .containsExactly(exchange, session, PATH, SUBJECT, true, tunnelAudit);
     }
 }

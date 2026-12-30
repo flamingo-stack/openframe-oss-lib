@@ -11,7 +11,6 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
-import java.util.List;
 
 @Data
 @Builder
@@ -29,17 +28,6 @@ public class ApiKey implements TenantScoped {
 
     @Indexed
     private String userId;
-
-    /** Never used for access; replaced by {@link #access}. Kept so keys written before stay readable. */
-    @Deprecated(since = "RBAC")
-    private List<String> scopes;
-
-    /**
-     * Never used for access; replaced by {@link #access}. Kept because the gateway's audit still reads it, and
-     * so keys written before stay readable.
-     */
-    @Deprecated(since = "RBAC")
-    private List<String> roles;
 
     /**
      * The key's own role and customers from RBAC, never wider than its owner's; null keeps today's meaning: the

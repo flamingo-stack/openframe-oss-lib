@@ -1,6 +1,7 @@
 'use client';
 
 import type React from 'react';
+import { SITE_FRAME_CLASS } from '../utils/site-frame';
 import { accentSentenceMarks, SECTION_HEADING_CLASS } from './layout/page-heading';
 
 interface WhyItMattersItemProps {
@@ -50,7 +51,7 @@ const WhyItMatters = () => {
 
   return (
     <section className="bg-ods-bg">
-      <div className="mx-auto w-full max-w-[1920px] px-6 md:px-20">
+      <div className={SITE_FRAME_CLASS}>
         <h2 className={`${SECTION_HEADING_CLASS} mb-6 text-center`}>Why It Matters</h2>
         <div className="w-full overflow-hidden rounded-3xl border border-ods-border bg-ods-card">
           <ol>

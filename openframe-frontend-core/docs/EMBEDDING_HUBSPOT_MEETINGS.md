@@ -137,7 +137,7 @@ Title | Short description | Audience Label
 `<MeetingSchedulerDirectory apiBaseUrl={CONTENT_PREFIX} bookingBasePath="/schedule-a-call" />`
 embeds the whole LISTING experience — row cards (host avatars, title/description,
 For-<audience> chip, next available time), same-shell skeleton rows, and the house
-`PersistentPaginationWrapper` — in one component. Rows navigate to
+the shared pager (`UnifiedPagination`) — in one component. Rows navigate to
 `{bookingBasePath}/{slug}`; serve `<HubSpotMeetingScheduler>` there (resolve the slug
 via `GET /api/meetings?slug=…`). `includeAll` renders the `scope=all` full-portal
 view. Layout is stable by construction (reserved rows area + held pagination slot) —

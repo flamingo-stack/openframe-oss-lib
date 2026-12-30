@@ -56,7 +56,7 @@ describe('SiteHeader', () => {
     expect(screen.getByRole('link', { name: 'Start free trial' })).toHaveAttribute('href', '/signup');
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/sign-in');
     // The feature cards' component loads after the page (NavPanel), so they arrive a moment after the first draw.
-    expect(await screen.findAllByText('Read the story', {}, { timeout: 5000 })).toHaveLength(2);
+    expect(await screen.findAllByText('Read the story')).toHaveLength(2);
   });
 
   it('renders the cta slot for a named CTA, live counters, and nothing extra for an admin bar', () => {
@@ -311,6 +311,30 @@ describe('SiteFooter', () => {
     render(<SiteFooter nav={simpleNav} logo={<span>Logo</span>} />);
     expect(screen.getByText(`© ${new Date().getFullYear()} Miami Cyber Gang`)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+
+  it("names the site's feeds on a line of their own, apart from the social icons", () => {
+    const feeds = [
+      { id: 'feed:stories', label: 'All stories', href: '/stories/rss.xml', iconName: 'rss' },
+      { id: 'feed:news', label: 'Newest only', href: '/news/rss.xml', iconName: 'rss' },
+    ];
+    const nav = { ...siteNav, brand: { ...siteNav.brand, feeds } };
+    const { rerender } = render(<SiteFooter nav={nav} logo={<span>Logo</span>} />);
+    const line = screen.getByRole('list', { name: 'RSS feeds' });
+    expect(
+      within(line)
+        .getAllByRole('link')
+        .map(link => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['All stories', '/stories/rss.xml'],
+      ['Newest only', '/news/rss.xml'],
+    ]);
+    expect(within(line).queryByRole('link', { name: 'GitHub' })).toBeNull();
+
+    // A page with nothing left to sell shows neither.
+    rerender(<SiteFooter nav={nav} logo={<span>Logo</span>} social={false} />);
+    expect(screen.queryByRole('list', { name: 'RSS feeds' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'GitHub' })).toBeNull();
   });
 
   it('folds more than two columns into accordions that keep their links in the DOM', () => {
