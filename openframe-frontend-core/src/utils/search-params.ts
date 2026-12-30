@@ -57,6 +57,15 @@ export function pageCount(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
+/**
+ * How many rows a page of a paged list holds: a full page, fewer on the last one, none past it. A list draws as many
+ * while the page is read, so it loads into the height it has. While the total is not known (null), a full page.
+ */
+export function pageSizeAt(total: number | null | undefined, page: number, pageSize: number): number {
+  if (total === null || total === undefined) return pageSize;
+  return Math.max(0, Math.min(pageSize, total - (page - 1) * pageSize));
+}
+
 /** Clamp a requested page into `1..totalPages`. */
 export function clampPageToTotal(page: number, totalPages: number): number {
   return Math.min(page, Math.max(1, totalPages));

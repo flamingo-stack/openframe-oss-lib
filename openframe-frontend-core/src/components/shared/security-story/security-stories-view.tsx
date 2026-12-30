@@ -19,11 +19,12 @@ import {
   SECURITY_STORIES_PAGE_SIZE,
   SECURITY_STORY_DOCUMENT_TYPE,
   type SecurityStoryListResponse,
+  type SecurityStoryUrgency,
 } from '../../../types/security-story';
 import { cn } from '../../../utils/cn';
 import { resolveContentHref } from '../../../utils/content-href';
 import { countOf } from '../../../utils/count-of';
-import { PAGE_PARAM, pageCount, pagedHref, positiveInt } from '../../../utils/search-params';
+import { PAGE_PARAM, pageCount, pagedHref, positiveInt, pageSizeAt } from '../../../utils/search-params';
 import { urgencyTotal } from '../../../utils/security-story-copy';
 import {
   SECURITY_STORY_URGENCY_PARAM,
@@ -64,9 +65,26 @@ export interface SecurityStoriesViewProps {
   endpoint?: string;
   /** Optional SSR hydrate for the first page: skips the first client fetch. */
   initialData?: SecurityStoryListResponse;
-  /** Page size: the fixed slot count and the `pageSize` sent. Default `SECURITY_STORIES_PAGE_SIZE`. */
+  /** Page size: the `pageSize` sent, and the most cards the list draws. Default `SECURITY_STORIES_PAGE_SIZE`. */
   itemsPerPage?: number;
   className?: string;
+}
+
+/**
+ * How many stories the list being read holds, when the last answer already says so: another page or another urgency of
+ * the same search and tags. Null when only the server knows (new words, the first read).
+ */
+function knownCount(
+  last: SecurityStoryListResponse | null,
+  lastUrl: string | null,
+  asked: URLSearchParams,
+  urgency: SecurityStoryUrgency | null,
+): number | null {
+  if (!last?.urgencyCounts || !lastUrl) return null;
+  const answered = new URLSearchParams(lastUrl.slice(lastUrl.indexOf('?') + 1));
+  const sameList = [SEARCH_PARAM_KEY, TAG_FILTER_PARAM].every(key => answered.get(key) === asked.get(key));
+  if (!sameList) return null;
+  return urgency ? (last.urgencyCounts[urgency] ?? 0) : urgencyTotal(last.urgencyCounts);
 }
 
 export function SecurityStoriesView({
@@ -92,13 +110,16 @@ export function SecurityStoriesView({
   if (urgency) listParams.set(URGENCY_PARAM_KEY, SECURITY_STORY_URGENCY_URL_VALUES[urgency]);
   if (tags.length > 0) listParams.set(TAG_FILTER_PARAM, tagSlugsToUrl(tags));
   // In a loading scope `useSelfFetch` fetches nothing and reports loading itself.
-  const { data, isLoading, error, reload } = useSelfFetch<SecurityStoryListResponse>(
+  const { data, dataUrl, isLoading, error, reload } = useSelfFetch<SecurityStoryListResponse>(
     `${endpoint}?${listParams.toString()}`,
     { initialData },
   );
 
   const stories = data?.data ?? [];
-  const totalPages = pageCount(data?.count ?? 0, itemsPerPage);
+  // The list draws the cards its page will hold, so it loads into the height it has, the pager and the FAQ right under it.
+  const expected = isLoading ? knownCount(data, dataUrl, listParams, urgency) : (data?.count ?? 0);
+  const totalPages = pageCount(expected ?? 0, itemsPerPage);
+  const showPager = isLoading ? expected === null || totalPages > 1 : stories.length > 0 && totalPages > 1;
   const showEmpty = !isLoading && !error && stories.length === 0;
   const totalStories = data?.urgencyCounts ? urgencyTotal(data.urgencyCounts) : (data?.count ?? 0);
   const showFilter = isLoading || urgency !== null || narrowed || totalStories >= FILTER_MIN_STORIES;
@@ -188,44 +209,42 @@ export function SecurityStoriesView({
       ) : (
         <>
           {correction && <p className={cn(NOTE_CLASS, 'content-md:hidden')}>Showing stories {correction}</p>}
-          {/* ALWAYS a full page of room: the list is one height loading, loaded, filtered and empty. */}
-          <div className="relative">
+          {showEmpty ? (
+            <ListEmptyState
+              isFiltered={urgency !== null || narrowed}
+              filtered={{
+                ...(narrowed ? NO_MATCH : NO_URGENCY_MATCH),
+                clearText: 'Show every story',
+              }}
+              onClearFilters={resetFilters}
+              empty={{
+                title: 'No stories yet',
+                description: 'New stories are published here as soon as they are checked.',
+              }}
+            />
+          ) : (
             <LoadingRegion label="Loading the stories" announce={isLoading}>
               <SecurityStoryGrid
                 stories={stories}
                 loading={isLoading}
-                skeletonCount={itemsPerPage}
-                reserveSlots={itemsPerPage}
+                skeletonCount={Math.max(1, pageSizeAt(expected, currentPage, itemsPerPage))}
               />
             </LoadingRegion>
-            {showEmpty && (
-              <div className="absolute inset-x-0 top-0">
-                <ListEmptyState
-                  isFiltered={urgency !== null || narrowed}
-                  filtered={{
-                    ...(narrowed ? NO_MATCH : NO_URGENCY_MATCH),
-                    clearText: 'Show every story',
-                  }}
-                  onClearFilters={resetFilters}
-                  empty={{
-                    title: 'No stories yet',
-                    description: 'New stories are published here as soon as they are checked.',
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          <UnifiedPagination
-            loading={isLoading}
-            currentPage={currentPage}
-            totalPages={stories.length > 0 ? totalPages : 0}
-            onPageChange={goToPage}
-            // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager's controls link to it.
-            syncUrl={false}
-            pageParam={PAGE_PARAM_KEY}
-            reserveSpace
-            className="flex w-full justify-center"
-          />
+          )}
+          {/* One page has no pager and keeps no room for one: what follows the list comes right after it. */}
+          {showPager && (
+            <UnifiedPagination
+              loading={isLoading}
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={goToPage}
+              // The view is the ONE writer of `?page=` (`goToPage`, through the router); the pager's controls link to it.
+              syncUrl={false}
+              pageParam={PAGE_PARAM_KEY}
+              reserveSpace
+              className="flex w-full justify-center"
+            />
+          )}
         </>
       )}
     </div>

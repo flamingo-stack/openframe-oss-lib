@@ -182,6 +182,11 @@ export interface SecurityStorySummary {
   /** Where it was reported: the evidence's distinct authors and publishers with their pictures, at most five (a card's
    *  sources row). */
   sources: { name: string; avatarUrl: string | null }[];
+  /**
+   * How many publishers and people reported it, each once: one that has a site and an account is one. Left out by a
+   * host that does not count them, whose posts and links are counted instead.
+   */
+  sourceCount?: number;
   postCount: number;
   linkCount: number;
   /** Stop: no longer updated (archived) or withdrawn because it was wrong. */

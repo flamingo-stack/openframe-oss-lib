@@ -17,40 +17,27 @@ const STORY_GRID_CLASS =
 export interface SecurityStoryGridProps {
   stories?: SecurityStorySummary[];
   loading?: boolean;
-  /** The cells drawn while loading (the page size, or a section's limit). */
+  /** The cells drawn while loading (the rows the page will hold, or a section's limit). */
   skeletonCount: number;
-  /**
-   * Keep the height of this many cards when fewer are shown (a filtered page): the missing cells are drawn as
-   * invisible card boxes, so a list is one height loading, loaded and filtered, at every width.
-   */
-  reserveSlots?: number;
   className?: string;
 }
 
-/** One height loading and loaded: while loading it draws `skeletonCount` cards' own skeletons. */
+/** The stories there are, and nothing for the ones there are not; while loading, `skeletonCount` cards' own skeletons. */
 export function SecurityStoryGrid({
   stories = [],
   loading: loadingProp,
   skeletonCount,
-  reserveSlots = 0,
   className,
 }: SecurityStoryGridProps) {
   const loading = useLoadingScope() || !!loadingProp;
   const cells: (SecurityStorySummary | undefined)[] = loading
     ? Array.from({ length: skeletonCount }, () => undefined)
     : stories;
-  const fillers = Math.max(0, reserveSlots - cells.length);
   return (
     <ul className={cn(STORY_GRID_CLASS, className)}>
       {cells.map((story, i) => (
         <li key={story?.slug ?? `story-${i}`} data-loading-item className="flex min-w-0">
           <SecurityStoryCard story={story} loading={loading} className="h-full w-full" />
-        </li>
-      ))}
-      {/* Room kept for the cards a filtered page does not have: invisible, out of the reading order. */}
-      {Array.from({ length: fillers }, (_, i) => (
-        <li key={`slot-${i}`} aria-hidden="true" className="invisible flex min-w-0">
-          <SecurityStoryCard loading className="h-full w-full" />
         </li>
       ))}
     </ul>
