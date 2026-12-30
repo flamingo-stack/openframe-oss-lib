@@ -93,6 +93,28 @@ describe('a playbook run in the thread', () => {
     expect(fold).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('shows a step as being worked on from its first call, before the assistant reports it', () => {
+    const early = [message('m1', [plan('todo', 'todo'), call('Tool discovery', 0)])];
+    const { unmount } = show(early, { isTyping: true });
+    const [measure, clean] = steps();
+    expect(within(measure).getByRole('img', { name: 'Working on it' })).toBeInTheDocument();
+    expect(within(measure).getByRole('button', { name: /Measure/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(measure).getByText('Tool discovery')).toBeInTheDocument();
+    expect(screen.getAllByText('Tool discovery')).toHaveLength(1);
+    expect(within(clean).getByRole('img', { name: 'To do' })).toBeInTheDocument();
+    act(() => sight?.(false));
+    expect(screen.getByRole('button', { name: /Step 1 of 2 · Measure/ })).toBeInTheDocument();
+    unmount();
+    show(early);
+    expect(within(steps()[0]).getByText('Not finished')).toBeInTheDocument();
+  });
+
+  it('leaves a step the run passed over as it was reported', () => {
+    show([message('m1', [plan('done', 'todo', 'doing'), call('df', 1)])], { isTyping: true });
+    expect(within(steps()[1]).getByRole('img', { name: 'To do' })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: 'Working on it' })).toHaveLength(1);
+  });
+
   it('keeps a step as the reader left it once the run moves on', () => {
     const parts = (...states: PlaybookStepState[]) => [message('m1', [plan(...states), call('df', 0), call('rm', 1)])];
     const { rerender } = show(parts('doing', 'todo'), { isTyping: true });
