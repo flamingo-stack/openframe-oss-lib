@@ -10,7 +10,9 @@ import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.access.Access;
+import com.openframe.security.access.Area;
 import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.Level;
 import com.openframe.security.access.PrincipalType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -361,6 +363,23 @@ class AccessResolverTest {
 
         // verifications
         assertThat(access).containsExactly(Map.entry("u-1", single));
+    }
+
+    @Test
+    void accessOf_builtInRoleEditedByTheTenant_theEditedLevels() {
+        // setup
+        User technician = assigned("u-1", "TECHNICIAN");
+        Role edited = Role.builder().id("r-2").tenantId(TENANT).overrides("TECHNICIAN")
+                .levels(Map.of("MINGO", "NONE")).build();
+        when(roles.findByTenantIdAndOverrides(TENANT, "TECHNICIAN")).thenReturn(Optional.of(edited));
+
+        // execution
+        Map<String, Access.WithRole> access = resolver.accessOf(PrincipalType.MINGO, List.of(technician));
+
+        // verifications
+        assertThat(BuiltInRole.TECHNICIAN.getTemplateLevels().asMap().get(Area.MINGO)).isNotEqualTo(Level.NONE);
+        assertThat(access.get("u-1").levels())
+                .isEqualTo(BuiltInRole.TECHNICIAN.getTemplateLevels().with(Area.MINGO, Level.NONE));
     }
 
     @Test
