@@ -34,3 +34,17 @@ export const ARTICLE_FRAME_WIDTH_CLASS = 'max-w-[1360px]';
 export const SITE_BLEED_CLASS = '[container-type:inline-size]';
 export const SITE_INSET_START_CLASS = 'lg:pl-[max(5rem,calc((100cqw-var(--site-content-width,1200px))/2))]';
 export const SITE_INSET_END_CLASS = 'lg:pr-[max(5rem,calc((100cqw-var(--site-content-width,1200px))/2))]';
+
+/**
+ * The same column for a bar that is itself as wide as the window (the header, its open menu): the inset of its own two
+ * ends. Beside a cell at the window's edge (the sidebar button, ticket alerts; `--top-nav-cell` wide) the cell counts
+ * toward the inset, and at least 24px stay between the two.
+ */
+export const SITE_BAR_INSET_CLASS = 'px-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]';
+export const SITE_BAR_INSET_START_CLASS = 'lg:pl-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]';
+export const SITE_BAR_INSET_END_CLASS = 'lg:pr-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]';
+export const SITE_BAR_INSET_AFTER_CELL_CLASS =
+  'lg:pl-[max(var(--spacing-system-lf),calc((100%-var(--site-content-width,1200px))/2-var(--top-nav-cell)))]';
+/** On the bar's last group, while the cells after it (`data-side-cells`) hold anything. */
+export const SITE_BAR_INSET_BEFORE_CELLS_CLASS =
+  'lg:[&:has(+[data-side-cells]:not(:empty))]:pr-[max(var(--spacing-system-lf),calc((100%-var(--site-content-width,1200px))/2-var(--top-nav-cell)))]';

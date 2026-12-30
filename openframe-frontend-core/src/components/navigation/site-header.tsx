@@ -7,6 +7,12 @@ import { useActiveSection } from '../../hooks/ui/use-active-section';
 import { useNavMenus } from '../../hooks/ui/use-nav-menus';
 import type { NavMenu, SiteNav } from '../../types/navigation';
 import { cn } from '../../utils/cn';
+import {
+  SITE_BAR_INSET_AFTER_CELL_CLASS,
+  SITE_BAR_INSET_BEFORE_CELLS_CLASS,
+  SITE_BAR_INSET_END_CLASS,
+  SITE_BAR_INSET_START_CLASS,
+} from '../../utils/site-frame';
 import { EntityIcon } from '../icon-display';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { Button } from '../ui/button';
@@ -284,9 +290,7 @@ export function SiteHeader({
         // keeps at least 24px from it. `shrink` lets the logo, never the CTA, give way on the narrowest phones.
         logoClassName={cn(
           'shrink py-0 pl-[var(--spacing-system-mf)] pr-0 md:pl-[var(--spacing-system-mf)]',
-          leading
-            ? 'lg:pl-[max(var(--spacing-system-lf),calc((100%-var(--site-content-width,1200px))/2-var(--top-nav-cell)))]'
-            : 'lg:pl-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]',
+          leading ? SITE_BAR_INSET_AFTER_CELL_CLASS : SITE_BAR_INSET_START_CLASS,
         )}
         center={
           nav.menus.length > 0 ? (
@@ -329,10 +333,10 @@ export function SiteHeader({
           ) : undefined
         }
         ctaClassName={cn(
-          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)] lg:pr-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]',
+          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)]',
+          SITE_BAR_INSET_END_CLASS,
           // A cell after it (ticket alerts, drawn only while there are any) takes its own width out of that inset.
-          sideActions &&
-            'lg:[&:has(+[data-side-cells]:not(:empty))]:pr-[max(var(--spacing-system-lf),calc((100%-var(--site-content-width,1200px))/2-var(--top-nav-cell)))]',
+          sideActions && SITE_BAR_INSET_BEFORE_CELLS_CLASS,
           mobile && 'max-lg:pr-0',
         )}
         sideActions={

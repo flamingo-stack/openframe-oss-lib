@@ -37,11 +37,11 @@ describe('the page frame', () => {
     }
   });
 
-  it('is the only page width: no component states one of its own', () => {
+  it('is the only page width: no component states one of its own, the column or an inset to it', () => {
     const own = sources.filter(
       path =>
         !path.endsWith('utils/site-frame.ts') &&
-        /max-w-\[(1920|1360|1280|1200)px\]/.test(readFileSync(join(SRC, path), 'utf8')),
+        /max-w-\[(1920|1360|1280|1200)px\]|--site-content-width/.test(readFileSync(join(SRC, path), 'utf8')),
     );
     expect(own).toEqual([]);
   });
