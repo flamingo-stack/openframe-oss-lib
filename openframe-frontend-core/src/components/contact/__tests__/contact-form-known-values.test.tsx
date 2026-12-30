@@ -90,6 +90,14 @@ describe('ContactForm knownValues', () => {
     expect(field(/Email/)).toHaveValue(READER.email);
   });
 
+  it('keeps a filled topic when the list reports nothing picked, as it does before it has its options', () => {
+    render(tree({ hideFields: ['companySize', 'referralSource'], knownValues: { helpCategory: TOPIC } }));
+    const [topics, hiddenList] = screen.getAllByRole('combobox', { hidden: true });
+    expect(hiddenList.tagName).toBe('SELECT');
+    fireEvent.change(hiddenList, { target: { value: '' } });
+    expect(topics).toHaveTextContent(TOPIC);
+  });
+
   it('picks a known topic, whose own hint the message box then shows', () => {
     const props = { topicLabel: 'Topic', messageHints: { [TOPIC]: 'Which email should we use instead?' } };
     const { rerender } = render(tree(props));
