@@ -23,8 +23,8 @@ export const SITE_FRAME_CLASS = `mx-auto w-full ${SITE_FRAME_WIDTH_CLASS} px-6 m
 /** `PageShell`'s column: its sides are the host's variables (`styles/ods-page-shell.css`), so its width counts those. */
 export const PAGE_SHELL_WIDTH_CLASS = 'max-w-[calc(var(--site-content-width,1200px)+2*var(--page-shell-px-md,5rem))]';
 
-/** An article's column, sides included: 1200px everywhere. */
-export const ARTICLE_FRAME_WIDTH_CLASS = 'max-w-[1360px]';
+/** An article's column with its 80px sides: 1200px of content everywhere, whatever a host sets. */
+export const ARTICLE_FRAME_WIDTH_CLASS = 'max-w-[calc(1200px+10rem)]';
 
 /**
  * For a block whose panels run to the window's edges while what they say stays in the column: the block takes

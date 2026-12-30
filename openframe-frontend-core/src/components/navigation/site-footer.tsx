@@ -54,7 +54,10 @@ const DESKTOP_COLUMNS: Record<number, string> = {
 
 const HEADING_CLASS = 'text-ods-text-muted text-h5';
 
-/** Each band runs the window's full width, its divider included; what it holds stands in the page's column. */
+/**
+ * Each band runs the window's full width, its divider included; what it holds stands in the page's column. On a
+ * phone and a tablet it keeps the footer's own 24px sides, where a page (`SITE_FRAME_CLASS`) has 80px from `md`.
+ */
 const FOOTER_FRAME_CLASS = `mx-auto w-full ${SITE_FRAME_WIDTH_CLASS} px-[var(--spacing-system-lf)] lg:px-20`;
 
 /** A link of the brand column with a mark before its words: a feed, the system status. */

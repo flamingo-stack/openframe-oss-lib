@@ -39,7 +39,7 @@ import { toStripProfile } from '../features/video-bites-shared';
 import { VideoBitesStrip } from '../features/video-bites-strip';
 // PageShell — the guide detail content must share the SAME
 // container sizing as the related-content/FAQ rail the host page renders
-// below it (which uses the wide shell). ArticleDetailLayout (1280px) made
+// below it (which uses the wide shell). ArticleDetailLayout (always 1200px) made
 // the detail block visibly narrower than the rail.
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
