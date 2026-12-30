@@ -1,5 +1,6 @@
 package com.openframe.gateway.security;
 
+import com.openframe.access.AccessRefusedException;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.AccessAwareJwtConverter;
 import com.openframe.gateway.security.access.MeshCentralSessionAccess;
@@ -26,7 +27,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ReactiveAuthenticationManagerResolver;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -68,7 +68,7 @@ class GatewayAccessModeRouteTest {
                 case "owner" -> Mono.just(Access.staff(BuiltInRole.OWNER));
                 case "technician" -> Mono.just(Access.staff(BuiltInRole.TECHNICIAN));
                 case "agent" -> Mono.just(Access.withoutRole(PrincipalType.DEVICE, CustomerScope.of(Set.of())));
-                case "removed" -> Mono.error(new BadCredentialsException("user is not active"));
+                case "removed" -> Mono.error(new AccessRefusedException("user is not active: user-1"));
                 default -> Mono.error(new AccessUnavailableException("down", new IllegalStateException()));
             };
         }
@@ -128,7 +128,11 @@ class GatewayAccessModeRouteTest {
     void enforce_aRefusalIs401AndAnOutage503(String path) {
         WebFilterChainProxy proxy = proxy(AccessMode.ENFORCE);
 
-        assertThat(call(proxy, path, "removed")).isEqualTo(401);
+        MockServerWebExchange removed = exchange(path, "removed");
+        run(proxy, removed);
+        assertThat(removed.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(removed.getResponse().getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE))
+                .isEqualTo("Bearer error=\"invalid_token\"");
         MockServerWebExchange down = exchange(path, "store-down");
         run(proxy, down);
         assertThat(down.getResponse().getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
