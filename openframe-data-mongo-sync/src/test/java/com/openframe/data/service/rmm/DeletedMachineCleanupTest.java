@@ -5,6 +5,8 @@ import com.openframe.data.service.mdm.FleetHostDeletionRequests;
 import com.openframe.data.repository.device.mdm.WindowsProfileDeviceStatusRepository;
 import com.openframe.data.repository.mdm.MdmDeviceEventRepository;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.rmm.schedule.DeviceOnlineDispatchStatus;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
@@ -34,6 +36,8 @@ import com.openframe.publishing.transaction.MongoTransactionRunner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -111,11 +115,13 @@ class DeletedMachineCleanupTest {
         verifyNoInteractions(fleetHostDeletionRequests);
     }
 
-    @Test
-    void markDeleted_wipedDevice_queuesItsFleetHostForDeletion() {
+    @ParameterizedTest
+    @EnumSource(value = DeviceStatus.class, names = {"WIPED", "ARCHIVED", "MANAGED", "PENDING_DELETION"})
+    void markDeleted_wipedDevice_queuesItsFleetHostForDeletion(DeviceStatus status) {
         // setup
         Machine machine = machineBeingDeleted();
-        machine.setStatus(DeviceStatus.WIPED);
+        machine.setStatus(status);
+        machine.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
 
         // execution
         cleanup.markDeleted(machine);

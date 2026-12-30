@@ -54,6 +54,7 @@ import static com.openframe.data.service.machine.MachineFields.AGENT_VERSION_KEY
 import static com.openframe.data.service.machine.MachineFields.ENROLLED_VIA;
 import static com.openframe.data.service.machine.MachineFields.HOSTNAME;
 import static com.openframe.data.service.machine.MachineFields.LAST_SEEN;
+import static com.openframe.data.service.machine.MachineFields.LOCK;
 import static com.openframe.data.service.machine.MachineFields.MANUFACTURER;
 import static com.openframe.data.service.machine.MachineFields.MODEL;
 import static com.openframe.data.service.machine.MachineFields.ORGANIZATION_ASSIGNED_AT;
@@ -68,6 +69,7 @@ import static com.openframe.data.service.machine.MachineFields.STATUS;
 import static com.openframe.data.service.machine.MachineFields.STUCK_NOTIFIED_AT;
 import static com.openframe.data.service.machine.MachineFields.TIMEZONE;
 import static com.openframe.data.service.machine.MachineFields.USER_ID;
+import static com.openframe.data.service.machine.MachineFields.WIPE;
 import static com.openframe.data.service.machine.MachineUpdate.machineUpdate;
 import static java.lang.String.format;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -301,6 +303,7 @@ public class AgentRegistrationService {
         String organizationId = organizationOf(credential, request);
         registration.organizationResolved(request.getOrganizationId(), organizationId);
         update.set(ORGANIZATION_ID, organizationId);
+        existing.filter(Machine::isWiped).ifPresent(wiped -> update.set(WIPE, null).set(LOCK, null));
         boolean newEnrollment = isNewEnrollment(existing, organizationId);
         if (newEnrollment) {
             update.set(ORGANIZATION_ASSIGNED_AT, Instant.now());
