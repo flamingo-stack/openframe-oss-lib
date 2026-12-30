@@ -91,16 +91,21 @@ public class AccessResolver implements RoleLookup, AccessCache {
         RoleLookup rolesOnce = new RolesReadOnce(this);
         Map<String, Access.WithRole> accessById = new HashMap<>();
         for (User person : people) {
-            try {
-                Access.WithRole access = AccessMapper.forUser(type, person, rolesOnce);
-                accessById.put(person.getId(), access);
-            } catch (AccessRefusedException refused) {
-                log.debug("Person {} has no access: {}", person.getId(), refused.getMessage());
-            } catch (RuntimeException failure) {
-                throw new AccessLookupException("Access lookup failed", failure);
-            }
+            accessUnlessRefused(type, person, rolesOnce)
+                    .ifPresent(access -> accessById.put(person.getId(), access));
         }
         return accessById;
+    }
+
+    private static Optional<Access.WithRole> accessUnlessRefused(PrincipalType type, User person, RoleLookup roles) {
+        try {
+            return Optional.of(AccessMapper.forUser(type, person, roles));
+        } catch (AccessRefusedException refused) {
+            log.debug("Person {} has no access: {}", person.getId(), refused.getMessage());
+            return Optional.empty();
+        } catch (RuntimeException failure) {
+            throw new AccessLookupException("Access lookup failed", failure);
+        }
     }
 
     /** An API key, checked against its owner's current access. */

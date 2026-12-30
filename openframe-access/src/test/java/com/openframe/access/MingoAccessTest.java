@@ -141,6 +141,19 @@ class MingoAccessTest {
     }
 
     @Test
+    void authenticationsFor_modeOff_inactivePerson_absent() {
+        // setup
+        User deleted = stored("deleted", UserRole.ADMIN);
+        deleted.setStatus(UserStatus.DELETED);
+
+        // execution
+        Map<String, AccessAuthentication> people = MingoAccess.onTokenRoles().authenticationsFor(List.of(deleted));
+
+        // verifications
+        assertThat(people).isEmpty();
+    }
+
+    @Test
     void authenticationsFor_enforce_theStoredRole_someoneRefusedIsAbsent() {
         // setup
         List<User> staff = List.of(stored("tech", UserRole.ADMIN), stored("refused", UserRole.ADMIN));
