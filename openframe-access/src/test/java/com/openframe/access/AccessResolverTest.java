@@ -1,5 +1,6 @@
 package com.openframe.access;
 
+import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.user.User;
@@ -35,8 +36,11 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -328,6 +332,135 @@ class AccessResolverTest {
         verify(users, times(1)).findById("u-1");
     }
 
+    @Test
+    void preloadUsers_readsThePeopleAndEachRoleOnce_thenEveryoneIsAnsweredFromTheCache() {
+        // setup
+        User technician = assigned("u-1", "TECHNICIAN");
+        User colleague = assigned("u-2", "TECHNICIAN");
+        User custom = assigned("u-3", "r-1");
+        User admin = user("u-4", TENANT, UserRole.ADMIN);
+        List<String> ids = List.of("u-1", "u-2", "u-3", "u-4");
+        when(users.findByTenantIdAndIdIn(TENANT, ids)).thenReturn(List.of(technician, colleague, custom, admin));
+
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, ids);
+        List<String> roleIds = ids.stream()
+                .map(id -> resolver.resolveUser(PrincipalType.MINGO, TENANT, id).roleId()).toList();
+
+        // verifications
+        assertThat(roleIds).containsExactly("TECHNICIAN", "TECHNICIAN", "r-1", "ADMIN");
+        verify(users, never()).findById(anyString());
+        verify(roles, times(1)).findByTenantIdAndOverrides(TENANT, "TECHNICIAN");
+        verify(roles, times(1)).findByTenantIdAndId(TENANT, "r-1");
+    }
+
+    @Test
+    void preloadUsers_answersAsTheSingleLookupDoes() {
+        // setup
+        User scoped = assigned("u-1", "TECHNICIAN");
+        when(users.findByTenantIdAndIdIn(TENANT, List.of("u-1"))).thenReturn(List.of(scoped));
+        when(users.findById("u-1")).thenReturn(Optional.of(scoped));
+        AccessResolver single = new AccessResolver(users, apiKeys, roles);
+
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, List.of("u-1"));
+        Access.WithRole preloaded = resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1");
+
+        // verifications
+        assertThat(preloaded).isEqualTo(single.resolveUser(PrincipalType.MINGO, TENANT, "u-1"));
+    }
+
+    @Test
+    void preloadUsers_someoneAlreadyCached_onlyTheOthersAreRead() {
+        // setup
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1");
+        when(users.findByTenantIdAndIdIn(TENANT, List.of("u-2")))
+                .thenReturn(List.of(user("u-2", TENANT, UserRole.ADMIN)));
+
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, List.of("u-1", "u-2", "u-2"));
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, List.of("u-1", "u-2"));
+
+        // verifications
+        verify(users, times(1)).findByTenantIdAndIdIn(TENANT, List.of("u-2"));
+        verify(users, times(1)).findById("u-1");
+    }
+
+    @Test
+    void preloadUsers_inactiveOrUnknownPerson_staysRefused() {
+        // setup
+        User disabled = user("u-1", TENANT, UserRole.ADMIN);
+        disabled.setStatus(UserStatus.DELETED);
+        List<String> ids = List.of("u-1", "u-2");
+        when(users.findByTenantIdAndIdIn(TENANT, ids)).thenReturn(List.of(disabled));
+        when(users.findById("u-1")).thenReturn(Optional.of(disabled));
+        when(users.findById("u-2")).thenReturn(Optional.empty());
+
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, ids);
+
+        // verifications
+        assertThatThrownBy(() -> resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1"))
+                .isInstanceOf(AccessRefusedException.class).hasMessageContaining("not active");
+        assertThatThrownBy(() -> resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-2"))
+                .isInstanceOf(UnknownUserException.class);
+    }
+
+    @Test
+    void preloadUsers_anEvictionDuringTheRead_keepsWhatItReadOutOfTheCache() {
+        // setup
+        when(users.findByTenantIdAndIdIn(TENANT, List.of("u-1"))).thenAnswer(read -> {
+            resolver.evictUser(TENANT, "u-1");
+            return List.of(user("u-1", TENANT, UserRole.OWNER));
+        });
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, List.of("u-1"));
+
+        // verifications
+        assertThat(resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1").roleId()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void preloadUsers_aPersonCachedMeanwhile_keepsThatEntry() {
+        // setup
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+        when(users.findByTenantIdAndIdIn(TENANT, List.of("u-1"))).thenAnswer(read -> {
+            resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1");
+            return List.of(user("u-1", TENANT, UserRole.OWNER));
+        });
+
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, List.of("u-1"));
+
+        // verifications
+        assertThat(resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1").roleId()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void preloadUsers_aDatastoreError_isAnOutage() {
+        // setup
+        List<String> ids = List.of("u-1");
+        when(users.findByTenantIdAndIdIn(TENANT, ids)).thenThrow(new DataAccessResourceFailureException("mongo down"));
+
+        // execution & verifications
+        assertThatThrownBy(() -> resolver.preloadUsers(PrincipalType.MINGO, TENANT, ids))
+                .isInstanceOf(AccessLookupException.class)
+                .hasMessageContaining("Access lookup failed")
+                .hasCauseInstanceOf(DataAccessResourceFailureException.class);
+    }
+
+    @Test
+    void preloadUsers_nobody_readsNothing() {
+        // execution
+        resolver.preloadUsers(PrincipalType.MINGO, TENANT, List.of());
+
+        // verifications
+        verifyNoInteractions(users);
+    }
+
     private static void advance(AtomicLong nanos, MutableClock clock, Duration by) {
         nanos.addAndGet(by.toNanos());
         clock.advance(by);
@@ -365,6 +498,12 @@ class AccessResolverTest {
     private static User user(String id, String tenantId, UserRole role) {
         return User.builder().id(id).tenantId(tenantId).status(UserStatus.ACTIVE)
                 .roles(new ArrayList<>(List.of(role))).build();
+    }
+
+    private static User assigned(String id, String roleId) {
+        User user = user(id, TENANT, UserRole.ADMIN);
+        user.setAccess(AccessAssignment.builder().roleId(roleId).build());
+        return user;
     }
 
     private static ApiKey key(String keyId, String tenantId, String userId) {

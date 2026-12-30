@@ -3,6 +3,7 @@ package com.openframe.access;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessAuthentication;
 import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.AccessUnavailableException;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.Permissions;
@@ -22,6 +23,8 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -112,6 +115,44 @@ class MingoAccessTest {
 
         // verifications
         assertThat(access).isEqualTo(mingo(BuiltInRole.ADMIN));
+    }
+
+    @Test
+    void preload_enforce_readsThePeopleAsMingo() {
+        // setup
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+
+        // execution
+        mingoAccess.preload(TENANT, List.of(USER));
+
+        // verifications
+        verify(resolver).preloadUsers(PrincipalType.MINGO, TENANT, List.of(USER));
+    }
+
+    @Test
+    void preload_shadow_readsNothing() {
+        // setup
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.SHADOW, new TokenAccess(resolver, SUPER_TENANT));
+
+        // execution
+        mingoAccess.preload(TENANT, List.of(USER));
+
+        // verifications
+        verifyNoInteractions(resolver);
+    }
+
+    @Test
+    void preload_storeFailure_isUnavailable() {
+        // setup
+        List<String> people = List.of(USER);
+        doThrow(new AccessLookupException("Access lookup failed", new IllegalStateException("down")))
+                .when(resolver).preloadUsers(PrincipalType.MINGO, TENANT, people);
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+
+        // execution & verifications
+        assertThatThrownBy(() -> mingoAccess.preload(TENANT, people))
+                .isInstanceOf(AccessUnavailableException.class)
+                .hasMessageContaining("Access lookup failed");
     }
 
     @Test

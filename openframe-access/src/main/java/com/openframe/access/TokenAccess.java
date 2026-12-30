@@ -6,6 +6,8 @@ import com.openframe.security.access.PrincipalType;
 import com.openframe.security.access.TokenAccessResolver;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.util.Collection;
+
 /**
  * A gateway-verified token's access: a person's from this tenant's store, a device's without a role. Any other
  * token shape is refused (401); a store failure is a 503, never a 401.
@@ -37,6 +39,15 @@ public class TokenAccess implements TokenAccessResolver {
      */
     private Access person(TokenShape token) {
         return person(PrincipalType.STAFF, token);
+    }
+
+    /** Reads these people of the tenant in bulk, so {@link #person} answers for each from the cache. */
+    void preload(PrincipalType type, String tenantId, Collection<String> userIds) {
+        try {
+            resolver.preloadUsers(type, tenantId, userIds);
+        } catch (AccessLookupException failure) {
+            throw new AccessUnavailableException("Access lookup failed", failure);
+        }
     }
 
     /** The same lookup as {@code type}: the person ({@code STAFF}) or Mingo acting for them ({@code MINGO}). */

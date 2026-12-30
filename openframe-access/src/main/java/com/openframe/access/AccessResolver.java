@@ -14,10 +14,15 @@ import com.openframe.security.access.Access;
 import com.openframe.security.access.PrincipalType;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,6 +34,7 @@ import java.util.function.Supplier;
  * Reads a person's or an API key's access from Mongo and caches it per pod for a minute; a cached key never
  * outlives its own {@code expiresAt}.
  */
+@Slf4j
 public class AccessResolver implements RoleLookup, AccessCache {
 
     /** How long a resolved access is reused without a change event. */
@@ -73,6 +79,60 @@ public class AccessResolver implements RoleLookup, AccessCache {
     public Access.WithRole resolveUser(PrincipalType type, String tenantId, String userId) {
         CacheKey key = new CacheKey(type, tenantId, userId);
         return cached(key, () -> userEntry(type, tenantId, userId)).getAccess();
+    }
+
+    /**
+     * Puts the access of these people in the cache with one query for those not in it, and one per role they hold, so
+     * {@link #resolveUser} for each of them reads nothing. It decides nothing itself: a person who is unknown or
+     * refused is left out, and {@link #resolveUser} answers for them as always.
+     *
+     * @throws AccessLookupException when the store fails
+     */
+    public void preloadUsers(PrincipalType type, String tenantId, Collection<String> userIds) {
+        List<String> missing = userIds.stream()
+                .distinct()
+                .filter(userId -> !isCached(new CacheKey(type, tenantId, userId)))
+                .toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+        long startedAt = sequence.get();
+        RoleLookup rolesOnce = new RolesReadOnce(this);
+        try {
+            users.findByTenantIdAndIdIn(tenantId, missing)
+                    .forEach(user -> preload(type, user, rolesOnce, startedAt));
+        } catch (RuntimeException failure) {
+            throw new AccessLookupException("Access lookup failed", failure);
+        }
+    }
+
+    /**
+     * Caches one person read by a bulk load that started at {@code startedAt}. An entry another call cached meanwhile
+     * stays; an eviction since then makes {@link #cached} drop this one, as it does a single load.
+     */
+    private void preload(PrincipalType type, User user, RoleLookup rolesOnce, long startedAt) {
+        String userId = user.getId();
+        try {
+            Access.WithRole access = AccessMapper.forUser(type, user, rolesOnce);
+            CacheKey key = new CacheKey(type, user.getTenantId(), userId);
+            Entry entry = new Entry(access, userId, null, startedAt);
+            cache.asMap().putIfAbsent(key, entry);
+        } catch (AccessRefusedException refused) {
+            log.debug("Person {} is not preloaded: {}", userId, refused.getMessage());
+        }
+    }
+
+    /** Whether the cache answers for the key; an entry an eviction has reached is dropped and does not count. */
+    private boolean isCached(CacheKey key) {
+        Entry entry = cache.getIfPresent(key);
+        if (entry == null) {
+            return false;
+        }
+        if (entry.getLoadedAt() >= evictedAt(key)) {
+            return true;
+        }
+        cache.asMap().remove(key, entry);
+        return false;
     }
 
     /** An API key, checked against its owner's current access. */
@@ -191,6 +251,25 @@ public class AccessResolver implements RoleLookup, AccessCache {
             throw refused;
         } catch (RuntimeException failure) {
             throw new AccessLookupException("Access lookup failed", failure);
+        }
+    }
+
+    /** The roles of one bulk load, each read once however many people hold it. */
+    @RequiredArgsConstructor
+    private static final class RolesReadOnce implements RoleLookup {
+
+        private final RoleLookup roles;
+        private final Map<String, Optional<Role>> byId = new HashMap<>();
+        private final Map<String, Optional<Role>> overrides = new HashMap<>();
+
+        @Override
+        public Optional<Role> byId(String tenantId, String roleId) {
+            return byId.computeIfAbsent(roleId, id -> roles.byId(tenantId, id));
+        }
+
+        @Override
+        public Optional<Role> overrideOf(String tenantId, String builtInRoleId) {
+            return overrides.computeIfAbsent(builtInRoleId, id -> roles.overrideOf(tenantId, id));
         }
     }
 

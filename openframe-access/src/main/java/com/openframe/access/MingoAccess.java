@@ -10,8 +10,10 @@ import com.openframe.security.access.PrincipalType;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
@@ -32,13 +34,17 @@ public class MingoAccess {
     /** A person's access for Mingo: today's token role, or the store's with enforce. */
     private final Function<TokenShape, Access> personAccess;
 
+    /** Reads a tenant's people in bulk before they are asked for one by one; nothing to read on token roles. */
+    private final BiConsumer<String, Collection<String>> preload;
+
     /** Today's token roles, for subclasses that only change how a principal is authenticated (test fixtures). */
     protected MingoAccess() {
-        this(MingoAccess::fromTokenRoles);
+        this(MingoAccess::fromTokenRoles, (tenantId, userIds) -> { });
     }
 
-    private MingoAccess(Function<TokenShape, Access> personAccess) {
+    private MingoAccess(Function<TokenShape, Access> personAccess, BiConsumer<String, Collection<String>> preload) {
         this.personAccess = personAccess;
+        this.preload = preload;
     }
 
     /** With {@code openframe.access.mode} off: the person's role is today's token role; no store is read. */
@@ -55,7 +61,8 @@ public class MingoAccess {
     public static MingoAccess onStore(AccessMode mode, TokenAccess tokenAccess) {
         Objects.requireNonNull(tokenAccess, "tokenAccess");
         if (mode == AccessMode.ENFORCE) {
-            return new MingoAccess(person -> tokenAccess.person(PrincipalType.MINGO, person));
+            return new MingoAccess(person -> tokenAccess.person(PrincipalType.MINGO, person),
+                    (tenantId, userIds) -> tokenAccess.preload(PrincipalType.MINGO, tenantId, userIds));
         }
         return onTokenRoles();
     }
@@ -73,6 +80,16 @@ public class MingoAccess {
         TokenShape shape = TokenShape.of(asker);
         Access access = shape.isPerson() ? personAccess.apply(shape) : TokenShape.deviceAccess();
         return new AccessAuthentication(asker, null, access, LegacyRoles.of(access));
+    }
+
+    /**
+     * Call it before {@link #authenticationFor} for many people of one tenant: with enforce they are read in one query
+     * instead of one each. It changes no answer.
+     *
+     * @throws com.openframe.security.access.AccessUnavailableException when the store fails
+     */
+    public void preload(String tenantId, Collection<String> userIds) {
+        preload.accept(tenantId, userIds);
     }
 
     /** A background run that acts for nobody, across every customer. */
