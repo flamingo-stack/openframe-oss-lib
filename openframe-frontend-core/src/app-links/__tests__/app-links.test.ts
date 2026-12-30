@@ -160,6 +160,12 @@ describe('a link an app cannot open itself', () => {
     expect(parseAppLink(url.searchParams.get('link'))).toEqual(link);
   });
 
+  it('stays on its own environment, the link it carries included', () => {
+    const url = new URL(appLinkInBrowserUrl(read('https://hub.openframe.ai/open/ticket/view?id=1'), 'stage'));
+    expect(url.host).toBe('hub.openframe.miami');
+    expect(new URL(url.searchParams.get('link') ?? '').host).toBe('hub.openframe.miami');
+  });
+
   it.each([
     ['openframe.ai', 'production'],
     ['acme.openframe.ai', 'production'],

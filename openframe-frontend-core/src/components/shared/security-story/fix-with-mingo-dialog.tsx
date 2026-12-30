@@ -28,7 +28,7 @@ import {
   TRY_OPENFRAME_FREE_LABEL,
 } from '../../../utils/security-story-copy';
 import { useAgentIdentityName } from '../../agent-identity';
-import { OpenInAppLink } from '../../open-in-app-link';
+import { OpenInAppLink } from '../../open-in-app-link/open-in-app-link';
 import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../../ui/modal-v2';

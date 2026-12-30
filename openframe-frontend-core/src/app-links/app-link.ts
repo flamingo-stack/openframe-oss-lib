@@ -240,8 +240,8 @@ export const APP_LINK_CONTINUE_PATH = '/api/open/continue';
 
 /** The address that opens a link in the browser, whatever is installed: for an app that cannot open it itself. */
 export function appLinkInBrowserUrl(link: AppLink, environment: AppLinkEnvironment = 'production'): string {
-  const { host } = APP_LINK_ENVIRONMENTS[environment];
-  return withQuery(`https://${host}${APP_LINK_CONTINUE_PATH}`, queryString({ link: appLinkUrl(link) }));
+  const origin = `https://${APP_LINK_ENVIRONMENTS[environment].host}`;
+  return withQuery(`${origin}${APP_LINK_CONTINUE_PATH}`, queryString({ link: appLinkUrl(link, origin) }));
 }
 
 /** The environment whose hub answers `url`, for a page that serves links. Production for any other host (a preview). */

@@ -18,7 +18,7 @@ import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
 import { platformDisplayNames } from '../../utils/platform-identity';
-import { OpenInAppLink } from '../open-in-app-link';
+import { OpenInAppLink } from '../open-in-app-link/open-in-app-link';
 import { PlaybookStepRow } from './playbook-step-row';
 import { drawnStateOf, isBehind } from './playbook-step-state';
 import type { PlaybookRunLiveness } from './types/message.types';

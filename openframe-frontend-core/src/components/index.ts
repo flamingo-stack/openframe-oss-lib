@@ -51,7 +51,7 @@ export * from './pricing-display';
 export * from './agent-identity';
 export * from './agent-mark';
 export * from './mingo-link';
-export * from './open-in-app-link';
+export * from './open-in-app-link/open-in-app-link';
 export * from './page-topic-label';
 export * from './results-count';
 export * from './selection-source-badge';

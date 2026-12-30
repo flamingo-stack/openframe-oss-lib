@@ -1,12 +1,11 @@
 'use client';
 
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-import { useChatRuntime } from '../contexts/chat-runtime-context';
-import { useNavLinkViaRuntime } from './chat/nav-link-anchor-via-runtime';
-import { newTabAnchorAttrs } from './chat/utils/nav-anchor-props';
-import { MingoLink } from './mingo-link';
-import { Button } from './ui/button/button';
+import { useChatRuntime } from '../../contexts/chat-runtime-context';
+import { newTabAnchorAttrs } from '../chat/utils/nav-anchor-props';
+import { FollowedLink } from './followed-link';
+import { LinkLook } from './link-look';
 
 export interface OpenInAppLinkProps {
   /** An open link (`appLink`). Any other address of the web is opened the same way. */
@@ -26,21 +25,4 @@ export function OpenInAppLink(props: OpenInAppLinkProps) {
   const hasRuntime = useChatRuntime() !== null;
   if (hasRuntime) return <FollowedLink {...props} />;
   return <LinkLook {...props} linkProps={{ href: props.href, ...newTabAnchorAttrs(true, props.href) }} />;
-}
-
-function FollowedLink(props: OpenInAppLinkProps) {
-  return <LinkLook {...props} linkProps={useNavLinkViaRuntime({ href: props.href, openIn: 'new-tab' })} />;
-}
-
-function LinkLook({
-  look = 'mingo',
-  linkProps,
-  children,
-}: OpenInAppLinkProps & { linkProps: ComponentProps<typeof MingoLink>['linkProps'] }) {
-  if (look === 'mingo') return <MingoLink linkProps={linkProps}>{children}</MingoLink>;
-  return (
-    <Button variant="outline" size="small" linkProps={linkProps}>
-      {children}
-    </Button>
-  );
 }
