@@ -18,6 +18,7 @@ import com.openframe.data.document.packagesearch.PackageCatalogEntry;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceCriteria;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
+import com.openframe.data.document.rmm.schedule.ScheduleOfflineBehavior;
 import com.openframe.data.document.rmm.schedule.ScheduleTimeReference;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
 import com.openframe.data.document.rmm.schedule.SoftwareScheduleMachineAssigned;
@@ -523,6 +524,49 @@ class SoftwareScheduleServiceTest {
         input.setDeadlineSeconds(deadlineSeconds);
         input.setCountdownSeconds(countdownSeconds);
         return input;
+    }
+
+    @Test
+    @DisplayName("create without offlineBehavior: stored and returned as SKIP")
+    void createWithoutOfflineBehaviorDefaultsToSkip() {
+        ArgumentCaptor<SoftwareSchedule> saved = ArgumentCaptor.forClass(SoftwareSchedule.class);
+
+        SoftwareScheduleResponse response = service.create(createInput, ACTOR);
+
+        verify(scheduleRepository).save(saved.capture());
+        assertThat(saved.getValue().getOfflineBehavior()).isEqualTo(ScheduleOfflineBehavior.SKIP);
+        assertThat(response.getOfflineBehavior()).isEqualTo(ScheduleOfflineBehavior.SKIP);
+    }
+
+    @Test
+    @DisplayName("create with RETRY_ON_RECONNECT: the chosen offlineBehavior and window are kept")
+    void createKeepsChosenOfflineBehavior() {
+        createInput.setOfflineBehavior(ScheduleOfflineBehavior.RETRY_ON_RECONNECT);
+        createInput.setReconnectWindowSeconds(3_600L);
+
+        SoftwareScheduleResponse response = service.create(createInput, ACTOR);
+
+        assertThat(response.getOfflineBehavior()).isEqualTo(ScheduleOfflineBehavior.RETRY_ON_RECONNECT);
+        assertThat(response.getReconnectWindowSeconds()).isEqualTo(3_600L);
+    }
+
+    @Test
+    @DisplayName("update without offlineBehavior: a RETRY_ON_RECONNECT schedule is saved and returned as SKIP")
+    void updateWithoutOfflineBehaviorDefaultsToSkip() {
+        SoftwareSchedule existing = existingActive();
+        existing.setOfflineBehavior(ScheduleOfflineBehavior.RETRY_ON_RECONNECT);
+        when(scheduleRepository.findByTenantIdAndId(TENANT_ID, SCHEDULE_ID)).thenReturn(Optional.of(existing));
+        UpdateSoftwareScheduleInput input = new UpdateSoftwareScheduleInput();
+        input.setId(SCHEDULE_ID);
+        input.setName("Nightly Slack");
+        input.setAction(SoftwareAction.INSTALL);
+        input.setPackages(List.of(pkg(PackageManagerType.BREW, "slack", BrewPackageType.CASK)));
+        input.setStartAt(Instant.parse("2026-09-16T03:30:00Z"));
+
+        SoftwareScheduleResponse response = service.update(input, ACTOR);
+
+        assertThat(existing.getOfflineBehavior()).isEqualTo(ScheduleOfflineBehavior.SKIP);
+        assertThat(response.getOfflineBehavior()).isEqualTo(ScheduleOfflineBehavior.SKIP);
     }
 
     private static SoftwareSchedule existingActive() {
