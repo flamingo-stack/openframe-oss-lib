@@ -11,6 +11,7 @@ fn query(retcode: i32, stdout: &str) -> ExecResult {
         stderr: String::new(),
         retcode,
         timed_out: false,
+        cancelled: false,
         agent_failure: None,
     }
 }
@@ -21,6 +22,7 @@ fn exited(retcode: u32) -> ExecResult {
         stderr: String::new(),
         retcode: retcode as i32,
         timed_out: false,
+        cancelled: false,
         agent_failure: None,
     }
 }
@@ -160,6 +162,7 @@ fn exit_codes_map_to_outcomes() {
 fn a_timeout_fails_whatever_the_exit_code() {
     let result = ExecResult {
         timed_out: true,
+        cancelled: false,
         ..exited(98)
     };
 

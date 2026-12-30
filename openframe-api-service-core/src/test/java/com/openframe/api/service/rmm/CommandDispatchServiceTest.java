@@ -190,6 +190,20 @@ class CommandDispatchServiceTest {
     }
 
     @Test
+    void cancelExecution_doesNotPublishToAnInaccessibleMachine() {
+        runsTheCancel();
+        CancelExecutionInput cancelInput = new CancelExecutionInput();
+        cancelInput.setMachineId(MACHINE_ID);
+        cancelInput.setExecutionId("exec-abc-123");
+        doThrow(new DeviceNotFoundException("Device not found: " + MACHINE_ID))
+                .when(deviceService).verifyExists(MACHINE_ID);
+
+        assertThatThrownBy(() -> commandDispatchService.cancelExecution(cancelInput))
+                .isInstanceOf(DeviceNotFoundException.class);
+        verifyNoInteractions(commandNatsPublisher);
+    }
+
+    @Test
     void cancelExecution_recordsTheCancelAgainstThatMachinesExecutionRow() {
         CancelExecutionInput cancelInput = new CancelExecutionInput();
         cancelInput.setMachineId(MACHINE_ID);
