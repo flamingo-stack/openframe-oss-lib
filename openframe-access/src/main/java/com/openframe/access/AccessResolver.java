@@ -22,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,57 +81,26 @@ public class AccessResolver implements RoleLookup, AccessCache {
     }
 
     /**
-     * Puts the access of these people in the cache with one query for those not in it, and one per role they hold, so
-     * {@link #resolveUser} for each of them reads nothing. It decides nothing itself: a person who is unknown or
-     * refused is left out, and {@link #resolveUser} answers for them as always.
+     * The access of people the caller has just read from the store, by user id. Nobody is read again and each role
+     * they hold is read once; the cache is neither used nor filled, so the answer is as fresh as the given records. A
+     * person who is refused (not active) is absent.
      *
-     * @throws AccessLookupException when the store fails
+     * @throws AccessLookupException when a role cannot be read
      */
-    public void preloadUsers(PrincipalType type, String tenantId, Collection<String> userIds) {
-        List<String> missing = userIds.stream()
-                .distinct()
-                .filter(userId -> !isCached(new CacheKey(type, tenantId, userId)))
-                .toList();
-        if (missing.isEmpty()) {
-            return;
-        }
-        long startedAt = sequence.get();
+    public Map<String, Access.WithRole> accessOf(PrincipalType type, Collection<User> people) {
         RoleLookup rolesOnce = new RolesReadOnce(this);
-        try {
-            users.findByTenantIdAndIdIn(tenantId, missing)
-                    .forEach(user -> preload(type, user, rolesOnce, startedAt));
-        } catch (RuntimeException failure) {
-            throw new AccessLookupException("Access lookup failed", failure);
+        Map<String, Access.WithRole> accessById = new HashMap<>();
+        for (User person : people) {
+            try {
+                Access.WithRole access = AccessMapper.forUser(type, person, rolesOnce);
+                accessById.put(person.getId(), access);
+            } catch (AccessRefusedException refused) {
+                log.debug("Person {} has no access: {}", person.getId(), refused.getMessage());
+            } catch (RuntimeException failure) {
+                throw new AccessLookupException("Access lookup failed", failure);
+            }
         }
-    }
-
-    /**
-     * Caches one person read by a bulk load that started at {@code startedAt}. An entry another call cached meanwhile
-     * stays; an eviction since then makes {@link #cached} drop this one, as it does a single load.
-     */
-    private void preload(PrincipalType type, User user, RoleLookup rolesOnce, long startedAt) {
-        String userId = user.getId();
-        try {
-            Access.WithRole access = AccessMapper.forUser(type, user, rolesOnce);
-            CacheKey key = new CacheKey(type, user.getTenantId(), userId);
-            Entry entry = new Entry(access, userId, null, startedAt);
-            cache.asMap().putIfAbsent(key, entry);
-        } catch (AccessRefusedException refused) {
-            log.debug("Person {} is not preloaded: {}", userId, refused.getMessage());
-        }
-    }
-
-    /** Whether the cache answers for the key; an entry an eviction has reached is dropped and does not count. */
-    private boolean isCached(CacheKey key) {
-        Entry entry = cache.getIfPresent(key);
-        if (entry == null) {
-            return false;
-        }
-        if (entry.getLoadedAt() >= evictedAt(key)) {
-            return true;
-        }
-        cache.asMap().remove(key, entry);
-        return false;
+        return accessById;
     }
 
     /** An API key, checked against its owner's current access. */
@@ -254,23 +222,29 @@ public class AccessResolver implements RoleLookup, AccessCache {
         }
     }
 
-    /** The roles of one bulk load, each read once however many people hold it. */
+    /** The roles of one bulk answer, each read once however many people hold it. */
     @RequiredArgsConstructor
     private static final class RolesReadOnce implements RoleLookup {
 
         private final RoleLookup roles;
-        private final Map<String, Optional<Role>> byId = new HashMap<>();
-        private final Map<String, Optional<Role>> overrides = new HashMap<>();
+        private final Map<RoleKey, Optional<Role>> byId = new HashMap<>();
+        private final Map<RoleKey, Optional<Role>> overrides = new HashMap<>();
 
         @Override
         public Optional<Role> byId(String tenantId, String roleId) {
-            return byId.computeIfAbsent(roleId, id -> roles.byId(tenantId, id));
+            RoleKey key = new RoleKey(tenantId, roleId);
+            return byId.computeIfAbsent(key, k -> roles.byId(tenantId, roleId));
         }
 
         @Override
         public Optional<Role> overrideOf(String tenantId, String builtInRoleId) {
-            return overrides.computeIfAbsent(builtInRoleId, id -> roles.overrideOf(tenantId, id));
+            RoleKey key = new RoleKey(tenantId, builtInRoleId);
+            return overrides.computeIfAbsent(key, k -> roles.overrideOf(tenantId, builtInRoleId));
         }
+    }
+
+    /** One role of one tenant. */
+    private record RoleKey(String tenantId, String roleId) {
     }
 
     /** An API key's resolved access and its owner's user id. */

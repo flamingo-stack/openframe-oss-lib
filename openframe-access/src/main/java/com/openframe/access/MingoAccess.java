@@ -1,5 +1,7 @@
 package com.openframe.access;
 
+import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserRole;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessAuthentication;
 import com.openframe.security.access.AccessMode;
@@ -7,14 +9,18 @@ import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.CustomerScope;
 import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.PrincipalType;
+import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.function.BiConsumer;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * The authentication a Mingo tool runs under (design doc #55, section 4), so the method security on the tool's
@@ -34,17 +40,18 @@ public class MingoAccess {
     /** A person's access for Mingo: today's token role, or the store's with enforce. */
     private final Function<TokenShape, Access> personAccess;
 
-    /** Reads a tenant's people in bulk before they are asked for one by one; nothing to read on token roles. */
-    private final BiConsumer<String, Collection<String>> preload;
+    /** The same for people read from the store, by user id; someone Mingo cannot act for is absent. */
+    private final Function<Collection<User>, Map<String, ? extends Access>> peopleAccess;
 
     /** Today's token roles, for subclasses that only change how a principal is authenticated (test fixtures). */
     protected MingoAccess() {
-        this(MingoAccess::fromTokenRoles, (tenantId, userIds) -> { });
+        this(MingoAccess::fromTokenRoles, MingoAccess::fromLegacyRoles);
     }
 
-    private MingoAccess(Function<TokenShape, Access> personAccess, BiConsumer<String, Collection<String>> preload) {
+    private MingoAccess(Function<TokenShape, Access> personAccess,
+                        Function<Collection<User>, Map<String, ? extends Access>> peopleAccess) {
         this.personAccess = personAccess;
-        this.preload = preload;
+        this.peopleAccess = peopleAccess;
     }
 
     /** With {@code openframe.access.mode} off: the person's role is today's token role; no store is read. */
@@ -62,7 +69,7 @@ public class MingoAccess {
         Objects.requireNonNull(tokenAccess, "tokenAccess");
         if (mode == AccessMode.ENFORCE) {
             return new MingoAccess(person -> tokenAccess.person(PrincipalType.MINGO, person),
-                    (tenantId, userIds) -> tokenAccess.preload(PrincipalType.MINGO, tenantId, userIds));
+                    people -> tokenAccess.people(PrincipalType.MINGO, people));
         }
         return onTokenRoles();
     }
@@ -83,13 +90,38 @@ public class MingoAccess {
     }
 
     /**
-     * Call it before {@link #authenticationFor} for many people of one tenant: with enforce they are read in one query
-     * instead of one each. It changes no answer.
+     * What {@link #authenticationFor} answers for each of these people, by user id, for a caller that has just read
+     * them from the store: with enforce nobody is read again and each role is read once. A person Mingo cannot act for
+     * (no role, not active) is absent.
      *
      * @throws com.openframe.security.access.AccessUnavailableException when the store fails
      */
-    public void preload(String tenantId, Collection<String> userIds) {
-        preload.accept(tenantId, userIds);
+    public Map<String, AccessAuthentication> authenticationsFor(Collection<User> people) {
+        Map<String, ? extends Access> accessById = peopleAccess.apply(people);
+        return people.stream()
+                .filter(person -> accessById.containsKey(person.getId()))
+                .collect(Collectors.toMap(User::getId, person -> asMingo(person, accessById.get(person.getId()))));
+    }
+
+    private static AccessAuthentication asMingo(User person, Access access) {
+        return new AccessAuthentication(principalOf(person), null, access, LegacyRoles.of(access));
+    }
+
+    /**
+     * The person as their token names them: the effective legacy roles the authorization server puts in the
+     * {@code roles} claim (an Owner also carries Admin).
+     */
+    static AuthPrincipal principalOf(User person) {
+        List<String> roles = UserRole.effective(person.getRoles()).stream().map(UserRole::name).toList();
+        return AuthPrincipal.builder()
+                .id(person.getId())
+                .email(person.getEmail())
+                .firstName(person.getFirstName())
+                .lastName(person.getLastName())
+                .roles(roles)
+                .tenantId(person.getTenantId())
+                .actorType(ActorType.ADMIN)
+                .build();
     }
 
     /** A background run that acts for nobody, across every customer. */
@@ -106,13 +138,29 @@ public class MingoAccess {
 
     /** Mingo for the person as today's token says: {@code OWNER} the Owner, {@code ADMIN} an Admin. */
     private static Access fromTokenRoles(TokenShape person) {
-        List<String> roles = person.roles();
+        return legacyRole(person.roles())
+                .map(MingoAccess::mingo)
+                .orElseThrow(() -> new InsufficientAuthenticationException(
+                        "Mingo cannot act for a person without a role"));
+    }
+
+    /** {@link #fromTokenRoles} for stored people, as their tokens would say; one without a role is absent. */
+    private static Map<String, Access> fromLegacyRoles(Collection<User> people) {
+        Map<String, Access> accessById = new HashMap<>();
+        for (User person : people) {
+            List<String> roles = principalOf(person).getRoles();
+            legacyRole(roles).ifPresent(role -> accessById.put(person.getId(), mingo(role)));
+        }
+        return accessById;
+    }
+
+    private static Optional<BuiltInRole> legacyRole(List<String> roles) {
         if (roles.contains(LegacyRoles.OWNER)) {
-            return mingo(BuiltInRole.OWNER);
+            return Optional.of(BuiltInRole.OWNER);
         }
         if (roles.contains(LegacyRoles.ADMIN)) {
-            return mingo(BuiltInRole.ADMIN);
+            return Optional.of(BuiltInRole.ADMIN);
         }
-        throw new InsufficientAuthenticationException("Mingo cannot act for a person without a role");
+        return Optional.empty();
     }
 }

@@ -1,5 +1,6 @@
 package com.openframe.access;
 
+import com.openframe.data.document.user.User;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessUnavailableException;
 import com.openframe.security.access.PrincipalType;
@@ -7,6 +8,7 @@ import com.openframe.security.access.TokenAccessResolver;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Collection;
+import java.util.Map;
 
 /**
  * A gateway-verified token's access: a person's from this tenant's store, a device's without a role. Any other
@@ -41,10 +43,10 @@ public class TokenAccess implements TokenAccessResolver {
         return person(PrincipalType.STAFF, token);
     }
 
-    /** Reads these people of the tenant in bulk, so {@link #person} answers for each from the cache. */
-    void preload(PrincipalType type, String tenantId, Collection<String> userIds) {
+    /** The access of people just read from this tenant's store, by user id ({@link AccessResolver#accessOf}). */
+    Map<String, Access.WithRole> people(PrincipalType type, Collection<User> people) {
         try {
-            resolver.preloadUsers(type, tenantId, userIds);
+            return resolver.accessOf(type, people);
         } catch (AccessLookupException failure) {
             throw new AccessUnavailableException("Access lookup failed", failure);
         }
