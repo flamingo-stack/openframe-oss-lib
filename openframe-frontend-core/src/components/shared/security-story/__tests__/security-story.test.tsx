@@ -57,13 +57,12 @@ describe('SecurityStoryCard', () => {
     expect(screen.getByRole('link').classList.contains('bg-ods-card')).toBe(ground);
   });
 
-  it.each(['default', 'digest'] as const)('names everyone who worked on it, on a %s card', size => {
-    render(<SecurityStoryCard story={STORY} size={size} />);
-    const checkers = screen.getByRole('group', {
-      name: 'Edited and fact checked by: Ada Lovelace, Security editor, Lin Chen',
-    });
-    expect(within(checkers).getByTitle('Ada Lovelace, Security editor')).toBeInTheDocument();
-    expect(within(checkers).getByTitle('Lin Chen')).toBeInTheDocument();
+  it('counts each publisher once where the host says how many there are, else the posts and links', () => {
+    const story = { ...STORY, sources: [{ name: 'The Hacker News', avatarUrl: null }], postCount: 2, linkCount: 1 };
+    const { rerender } = render(<SecurityStoryCard story={{ ...story, sourceCount: 1 }} />);
+    expect(screen.getByText('The Hacker News')).toBeInTheDocument();
+    rerender(<SecurityStoryCard story={story} />);
+    expect(screen.getByText('The Hacker News and 2 more')).toBeInTheDocument();
   });
 
   it('is one height whatever its story says: every run keeps its lines, also one the story does not have', () => {

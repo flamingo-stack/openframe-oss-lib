@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
+import { Span } from '../../ui/typography';
 import { splitFigure } from './security-story-figures';
 import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
 
@@ -28,6 +29,8 @@ export interface SecurityStoryImpactTileProps {
   label?: string;
   /** The meter, when the tile has one; the slot is kept either way, so every tile of a row has the same lines. */
   meter?: SecurityStoryTileMeter | null;
+  /** What the meter shows, when that is not the headline: a line sets the meter apart, and this names it. */
+  meterTitle?: string;
   /** The tile's foot: where the figure is from, or where to read more. */
   foot?: ReactNode;
   loading?: boolean;
@@ -84,11 +87,18 @@ export function SecurityStoryImpactTile({
   headline,
   label,
   meter,
+  meterTitle,
   foot,
   loading: loadingProp,
   className,
 }: SecurityStoryImpactTileProps) {
   const loading = useLoadingScope() || !!loadingProp || headline == null;
+  // Loading and loaded alike, so the tile keeps one height.
+  const titleOverMeter = meterTitle && (
+    <Span tone="secondary" className="block border-t border-ods-border pt-[var(--spacing-system-xsf)]">
+      {meterTitle}
+    </Span>
+  );
   return (
     <Card variant="fact" className={cn('flex flex-col @container', className)}>
       <div className={BODY_CLASS}>
@@ -98,6 +108,7 @@ export function SecurityStoryImpactTile({
             <TextLineSkeleton type="h1" className="w-1/2" />
             <TextLineSkeleton type="h4" lines={2} className="w-full" />
             <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
+              {titleOverMeter}
               <UnifiedSkeleton className="h-3 w-full rounded-sm" />
               <TextLineSkeleton type="h6" className="w-1/2" />
             </div>
@@ -111,6 +122,7 @@ export function SecurityStoryImpactTile({
               className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', !meter && 'invisible')}
               aria-hidden={!meter || undefined}
             >
+              {titleOverMeter}
               <div
                 role={meter ? 'img' : undefined}
                 aria-label={meter?.label}

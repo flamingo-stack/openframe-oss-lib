@@ -33,7 +33,11 @@ import type { ButtonProps } from '../ui/button';
 import { Form } from '../ui/form';
 import { HoneypotField } from '../ui/honeypot-field';
 import { ContactFormActions, type ContactFormLayout } from './contact-form-actions';
-import { ContactFormFields, type ContactFormHideableField } from './contact-form-fields';
+import {
+  ContactFormFields,
+  type ContactFormHideableField,
+  type ContactMessagePlaceholder,
+} from './contact-form-fields';
 import { ContactFormSuccess } from './contact-form-success';
 import { useContactForm } from './use-contact-form';
 
@@ -61,7 +65,9 @@ export interface ContactFormProps {
    *  into react-hook-form's `defaultValues` AFTER the legacy
    *  `prefilledReason` / `prefilledMessage` props (caller-supplied
    *  wins). REQUIRED when hiding `name` / `email` / `helpCategory` —
-   *  those fields are still validated by Zod even when not rendered. */
+   *  those fields are still validated by Zod even when not rendered.
+   *  A value that arrives after the form is drawn (who is signed in) fills
+   *  its field too, unless the visitor has changed it. */
   defaultValues?: Partial<ContactFormData>;
   /** Optional custom submit handler. When provided, the form bypasses
    *  its own (no /api/contact call, no success message in its place, no
@@ -100,8 +106,9 @@ export interface ContactFormProps {
   subtitle?: string;
   /** The line beside the button. Default: how fast we answer and that nothing is sold; `''` for none. */
   footerText?: string;
-  /** The empty message box's hint. Default "Tell us what you need". */
-  messagePlaceholder?: string;
+  /** The empty message box's hint: one line, or one per topic, by the topic's own words, shown while it is picked.
+   *  Default "Tell us what you need". */
+  messagePlaceholder?: ContactMessagePlaceholder;
   /** A line of its own above the button: what to leave out of a message, with its links. Omitted: no line. */
   submitNote?: ReactNode;
   /** Inside another box: no frame of its own, and fields closer together. */
@@ -158,7 +165,7 @@ export function ContactForm({
   title = 'Hit Us Up',
   subtitle,
   footerText = 'We typically respond within 24 hours. We respect your privacy: no spam, ever.',
-  messagePlaceholder = 'Tell us what you need',
+  messagePlaceholder,
   submitNote,
   noBorder = false,
   noPadding = false,
