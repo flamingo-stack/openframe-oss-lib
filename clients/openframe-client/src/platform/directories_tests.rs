@@ -284,10 +284,16 @@ async fn chat_notifiers_are_removed_from_every_home_and_nothing_else() {
         .map(|home| root.path().join(home))
         .collect();
 
-    remove_chat_notifiers(&homes).await;
+    // A full uninstall runs it twice: the chat's own removal, then `remove_agent_directories`.
+    for run in 0..2 {
+        remove_chat_notifiers(&homes).await;
 
-    for home in ["alice", "bob"] {
-        assert!(!chat_data(home).join("notifier.noindex").exists());
-        assert!(chat_data(home).join("brand.json").exists());
+        for home in ["alice", "bob"] {
+            assert!(
+                !chat_data(home).join("notifier.noindex").exists(),
+                "run {run}"
+            );
+            assert!(chat_data(home).join("brand.json").exists(), "run {run}");
+        }
     }
 }

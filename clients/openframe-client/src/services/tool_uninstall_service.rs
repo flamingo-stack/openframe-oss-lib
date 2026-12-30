@@ -116,6 +116,8 @@ pub struct ToolUninstallService {
     tool_kill_service: ToolKillService,
     directory_manager: DirectoryManager,
     tool_connection_service: ToolConnectionService,
+    #[cfg(target_os = "macos")]
+    test_user_homes: Option<Vec<std::path::PathBuf>>,
 }
 
 impl ToolUninstallService {
@@ -132,7 +134,15 @@ impl ToolUninstallService {
             tool_kill_service,
             directory_manager,
             tool_connection_service,
+            #[cfg(target_os = "macos")]
+            test_user_homes: None,
         }
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn with_user_homes_for_tests(mut self, homes: Vec<std::path::PathBuf>) -> Self {
+        self.test_user_homes = Some(homes);
+        self
     }
 
     #[tracing::instrument(skip_all, fields(tool_id = %tool_agent_id))]
@@ -466,7 +476,8 @@ impl ToolUninstallService {
                 warn!("Failed to remove .app bundle: {:#}", e);
             }
             if tool.tool_agent_id == CHAT_TOOL_AGENT_ID {
-                remove_chat_notifiers(&user_homes()).await;
+                let homes = self.test_user_homes.clone().unwrap_or_else(user_homes);
+                remove_chat_notifiers(&homes).await;
             }
         }
 
@@ -525,3 +536,7 @@ pub(crate) async fn remove_fleet_orbit_state(
         );
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "tool_uninstall_service_tests.rs"]
+mod tests;
