@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
@@ -40,6 +41,7 @@ public class MongoAuthorizationService implements OAuth2AuthorizationService {
     private final RegisteredClientRepository registeredClientRepository;
 
     private static final OAuth2TokenType AUTH_CODE = new OAuth2TokenType("code");
+    private static final int MAX_WRITE_ATTEMPTS = 5;
 
     @Value("${openframe.authz.refresh-token-grace-seconds:60}")
     private long refreshTokenGraceSeconds;
@@ -52,17 +54,29 @@ public class MongoAuthorizationService implements OAuth2AuthorizationService {
         if (entity.getSessionId() == null && entity.getAccessTokenValue() == null) {
             entity.setSessionId(loginSessionId());
         }
-        MongoOAuth2Authorization stored = repository.findById(entity.getId()).orElse(null);
-        if (stored == null) {
-            // Also fires when an existing login session mints a code with no new login
-            log.info("New authorization {} principal={} client={} grant={} tenantId={} ip={} ua={}",
-                    authorization.getId(), authorization.getPrincipalName(), authorization.getRegisteredClientId(),
-                    authorization.getAuthorizationGrantType().getValue(), TenantContext.getTenantId(),
-                    ClientIp.current(), userAgent());
+        for (int attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+            MongoOAuth2Authorization stored = repository.findOnPrimaryById(entity.getId()).orElse(null);
+            entity.setTenantId(owningTenantId(stored));
+            entity.setRetiredRefreshTokens(retiredTokensAfterSaving(entity, stored));
+            if (stored == null) {
+                logNew(authorization);
+                repository.save(entity);
+                return;
+            }
+            if (repository.replaceIfRefreshTokenIs(stored.getRefreshTokenValue(), entity)) {
+                return;
+            }
         }
-        entity.setTenantId(owningTenantId(stored));
-        entity.setRetiredRefreshTokens(retiredTokensAfterSaving(entity, stored));
-        repository.save(entity);
+        throw new OptimisticLockingFailureException(
+                "Authorization %s kept changing while it was saved".formatted(entity.getId()));
+    }
+
+    // Also fires when an existing login session mints a code with no new login
+    private static void logNew(OAuth2Authorization authorization) {
+        log.info("New authorization {} principal={} client={} grant={} tenantId={} ip={} ua={}",
+                authorization.getId(), authorization.getPrincipalName(), authorization.getRegisteredClientId(),
+                authorization.getAuthorizationGrantType().getValue(), TenantContext.getTenantId(),
+                ClientIp.current(), userAgent());
     }
 
     /**
