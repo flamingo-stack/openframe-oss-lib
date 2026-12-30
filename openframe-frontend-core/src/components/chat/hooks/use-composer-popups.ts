@@ -12,7 +12,7 @@
 import { type FocusEvent, useRef, useState } from 'react';
 import { PLAYBOOK_GROUP_SOURCE } from '../../../chat-protocol/playbook';
 import { useCanPickRecords } from '../record-picker';
-import type { SlashCommandsProp } from '../types/component.types';
+import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
 import type { PickedRecord } from '../types/context-item.types';
 import { writeCommandArgument } from '../utils/command-argument';
 import { type RecordCommand, useRecordCommand } from './use-record-command';
@@ -24,6 +24,8 @@ export interface ComposerPopupsInput {
   slashPrefix: string | null;
   /** How many rows the `/` list has. */
   slashCount: number;
+  /** The commands that list has shown so far. */
+  listedCommands: ReadonlyMap<string, SlashCommandSummary>;
   /** Writes a new draft into the editor. */
   applyValue: (next: string) => void;
   focusEditor: () => void;
@@ -51,6 +53,7 @@ export function useComposerPopups({
   slashCommands,
   slashPrefix,
   slashCount,
+  listedCommands,
   applyValue,
   focusEditor,
 }: ComposerPopupsInput): ComposerPopups {
@@ -58,7 +61,7 @@ export function useComposerPopups({
     open: recordCommand,
     dismiss: dismissRecordPicker,
     reopen: reopenRecordPicker,
-  } = useRecordCommand(draft, slashCommands);
+  } = useRecordCommand(draft, slashCommands, listedCommands);
   const [composerFocused, setComposerFocused] = useState(false);
   const composerFocusedRef = useRef(false);
   /** The draft the `/` list was closed on with Esc. */

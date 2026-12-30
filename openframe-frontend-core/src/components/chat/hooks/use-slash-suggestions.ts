@@ -23,6 +23,8 @@ export interface SlashSuggestions {
   prefix: string | null;
   /** The rows as drawn. */
   rows: ArrangedSlashCommand<SlashCommandSummary>[];
+  /** Every command listed so far, by its name: one written after it was listed is known without asking again. */
+  listed: ReadonlyMap<string, SlashCommandSummary>;
   highlightedIdx: number;
   setHighlightedIdx: Dispatch<SetStateAction<number>>;
   /** Empties the list (a command was taken). */
@@ -33,6 +35,7 @@ export function useSlashSuggestions(draft: string, slashCommands: SlashCommandsP
   const match = useMemo(() => (slashCommands ? draft.match(SLASH_INPUT_TRIGGER) : null), [draft, slashCommands]);
   const prefix = match ? (match[1] ?? '') : null;
   const [found, setFound] = useState<SlashCommandSummary[]>([]);
+  const [listed, setListed] = useState<SlashSuggestions['listed']>(() => new Map());
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   // No command typed any more: what was found goes, so the next `/` starts from an empty list.
   if (prefix === null && found.length > 0) setFound([]);
@@ -49,6 +52,7 @@ export function useSlashSuggestions(draft: string, slashCommands: SlashCommandsP
         const next = await slashCommands.fetchCommands(prefix, ctrl.signal);
         if (!cancelled) {
           setFound(next);
+          setListed(held => new Map([...held, ...next.map(command => [command.id, command] as const)]));
           setHighlightedIdx(0);
         }
       } catch (err) {
@@ -71,5 +75,5 @@ export function useSlashSuggestions(draft: string, slashCommands: SlashCommandsP
 
   const rows = useMemo(() => (prefix === null ? [] : arrangeSlashCommands(found, prefix)), [found, prefix]);
   const clear = useCallback(() => setFound([]), []);
-  return { prefix, rows, highlightedIdx, setHighlightedIdx, clear };
+  return { prefix, rows, listed, highlightedIdx, setHighlightedIdx, clear };
 }
