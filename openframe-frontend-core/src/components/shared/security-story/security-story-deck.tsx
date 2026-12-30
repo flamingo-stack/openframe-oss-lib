@@ -8,18 +8,18 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
 import { SecurityStoryStageCard } from './security-story-stage-card';
 
-/** How much of a card behind shows above the one before it. */
-const EDGE_PX = 28;
+/** How much of a card behind shows above the one before it: its padding and most of its title, whose foot the next card covers. */
+const EDGE_PX = 24;
 /** How much smaller each card is than the one before it. */
-const SCALE_STEP = 0.055;
+const SCALE_STEP = 0.03;
 const scaleOf = (depth: number) => 1 - depth * SCALE_STEP;
 /** Where a card stands, by how far it is from the front, over the cards behind it. */
 const placeOf = (depth: number, count: number) => ({
   transform: depth === 0 ? 'none' : `translateY(${-depth * EDGE_PX}px) scale(${scaleOf(depth)})`,
   zIndex: count - depth,
 });
-/** The shade of an edge that shows: a wash over the card's own ground, gone 40px down, fainter on each card further back. */
-const edgeShade = (depth: number) => (depth === 0 ? 0 : 0.6 ** (depth - 1));
+/** How far a card behind has sunk into the page: the page's own ground over the card's, more on each one further back. */
+const sunkBy = (depth: number) => 1 - 0.7 ** depth;
 
 /**
  * How the deck moves. ONE spring for everything that moves (`ease-spring`: no bounce), on `transform` and `opacity`
@@ -46,11 +46,11 @@ const FRAME_CLASS = cn(
 );
 /**
  * Where a story that is not in front waits: a hint of its card's place behind, not the place itself. Two stories cross
- * for a tenth of a second, and this close together they read as one changing, where 28px apart they read as two texts.
+ * for a tenth of a second, and this close together they read as one changing, where an edge apart they read as two texts.
  */
 const STORY_BEHIND = 'translateY(-8px) scale(0.985)';
 
-/** One card without its story: its ground, its border and the shade of its edge. */
+/** One card without its story: its ground and its border, sunk into the page by how far back it stands. */
 function DeckFrame({
   depth,
   count,
@@ -61,11 +61,8 @@ function DeckFrame({
     <div {...rest} data-depth={depth} className={FRAME_CLASS} style={placeOf(depth, count)}>
       <div
         aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-ods-menu-hover to-transparent',
-          FADE_CLASS,
-        )}
-        style={{ opacity: edgeShade(depth) }}
+        className={cn('pointer-events-none absolute inset-0 bg-ods-bg', FADE_CLASS)}
+        style={{ opacity: sunkBy(depth) }}
       />
       {children}
     </div>
@@ -140,7 +137,8 @@ export function SecurityStoryDeck({
               tabIndex={-1}
               onClick={() => onSelect?.(i)}
               className={cn(
-                'group/edge absolute inset-x-0 top-0 h-8 py-0',
+                // Laid out as a card is, taller than its edge: the card in front covers the rest.
+                'group/edge absolute inset-x-0 top-0 h-auto items-start px-[var(--spacing-system-lf)] pb-0 pt-[var(--spacing-system-sf)]',
                 FADE_CLASS,
                 depth === 0 && 'pointer-events-none opacity-0',
               )}
@@ -149,7 +147,7 @@ export function SecurityStoryDeck({
               <Span
                 size="h6"
                 tone="secondary"
-                className={cn(MOVE_CLASS, 'min-w-0 origin-left truncate group-hover/edge:text-ods-text-primary')}
+                className={cn(MOVE_CLASS, 'min-w-0 origin-top-left truncate group-hover/edge:text-ods-text-primary')}
                 style={{ transform: `scale(${1 / scale})`, width: `${scale * 100}%` }}
               >
                 {story.shortTitle ?? story.title}
