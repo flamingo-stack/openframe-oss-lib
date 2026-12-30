@@ -1,6 +1,6 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
-import { ARTICLE_FRAME_WIDTH_CLASS, PAGE_SHELL_WIDTH_CLASS } from '../../utils/site-frame';
+import { PAGE_SHELL_WIDTH_CLASS, SITE_FRAME_WIDTH_CLASS } from '../../utils/site-frame';
 
 /**
  * Unified page layout components.
@@ -8,8 +8,8 @@ import { ARTICLE_FRAME_WIDTH_CLASS, PAGE_SHELL_WIDTH_CLASS } from '../../utils/s
  * PageShell: full-width <main> for list pages, dashboards, and other pages: the
  * background, and the site's centred column inside (`site-frame.ts`, the one the
  * header and the footer share).
- * ArticleDetailLayout: the same shell for an article (blog posts, release notes,
- * case studies), 1200px even where a host widens its working screens.
+ * ArticleDetailLayout: the same column for an article (blog posts, release notes,
+ * case studies), with its own fixed padding.
  * Child components render content only; no layout wrappers needed.
  *
  * Outer padding is driven by CSS custom properties (see
@@ -75,8 +75,8 @@ export function PageMain({ children, className }: { children: React.ReactNode; c
 }
 
 /**
- * Layout for article/detail pages: a readable 1200px for blog posts, release
- * notes, case studies, investor updates.
+ * Layout for article/detail pages (blog posts, release notes, case studies,
+ * investor updates), in the site's column.
  * Fixed hub padding (`px-6 content-md:px-20 py-6 content-md:py-10`); pass `contentClassName` to
  * override per instance. (PageShell's `--page-shell-*` var system does NOT apply
  * here — this layout keeps its own fixed spacing.)
@@ -87,7 +87,7 @@ export function ArticleDetailLayout({ children, schemas, contentClassName }: Lay
       schemas={schemas}
       contentClassName={cn(
         'mx-auto px-6 py-6 content-md:px-20 content-md:py-10',
-        ARTICLE_FRAME_WIDTH_CLASS,
+        SITE_FRAME_WIDTH_CLASS,
         contentClassName,
       )}
     >
