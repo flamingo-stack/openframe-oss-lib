@@ -7,7 +7,7 @@ function List({ page = 1, loading = false }: { page?: number; loading?: boolean 
   return (
     <>
       <input aria-label="Search" />
-      <UnifiedPagination currentPage={page} totalPages={9} syncUrl={false} loading={loading} />
+      <UnifiedPagination currentPage={page} totalPages={9} onPageChange={() => {}} loading={loading} />
     </>
   );
 }

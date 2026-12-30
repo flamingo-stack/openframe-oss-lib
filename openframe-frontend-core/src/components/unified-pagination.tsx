@@ -1,27 +1,33 @@
 'use client';
 
-import { useSearchParams, usePathname } from '../embed-shims/next-navigation';
+import { pushQuery, useSearchParams, usePathname } from '../embed-shims/next-navigation';
 import { PAGE_PARAM, pagedHref } from '../utils/search-params';
 import { Pagination } from './pagination';
 import { useLoadingScope } from './ui/loading-scope';
 
-interface UnifiedPaginationProps {
+/**
+ * Where a list keeps the page it is on. A list or a wrapper that hands its pager on takes this too, and spreads it.
+ *
+ * - In the ADDRESS (the default): the list only reads its page from there. The pager writes it, and nothing else does:
+ *   each page is a step of the browser's history, so Back returns to it, and its controls are links to it.
+ * - In MEMORY (`onPageChange`): a list in a drawer or a modal, which must not touch the address of the screen under it.
+ */
+export type PageTurn =
+  | {
+      /** The param the page is under (default `page`). Lists that share a screen each name their own. */
+      pageParam?: string;
+      /** Params that describe the page being left (a row opened in it): they leave the address with it. */
+      resetParams?: readonly string[];
+      /** Opens a page's address through the host's router, for a list whose rows the SERVER reads with the page. */
+      navigate?: (href: string) => void;
+      onPageChange?: never;
+    }
+  | { onPageChange: (page: number) => void; pageParam?: never; resetParams?: never; navigate?: never };
+
+export type UnifiedPaginationProps = PageTurn & {
   currentPage: number;
   totalPages: number;
-  onPageChange?: (page: number) => void;
   className?: string;
-  /**
-   * Write `?page=` into the URL on every change (default true, the historical
-   * behaviour). Set false when the CALLER owns the URL — a surface whose whole
-   * filter state is one schema would otherwise get two writers racing on it.
-   */
-  syncUrl?: boolean;
-  /**
-   * The URL param this list keeps its page in. A caller that owns the URL (`syncUrl={false}`) names it, so its page
-   * controls are real links too (a crawler reaches every page, a person opens one in a new tab) while a plain click
-   * stays the caller's `onPageChange`. Left out there, the page is not in the URL and the controls are buttons.
-   */
-  pageParam?: string;
   /**
    * Keep the row's height when there is only one page, instead of rendering
    * nothing. Stops a one-page result from shifting the content above it.
@@ -29,15 +35,18 @@ interface UnifiedPaginationProps {
   reserveSpace?: boolean;
   /** The list is still being read: the pager draws its own skeleton (also in a page's loading scope). */
   loading?: boolean;
-}
+};
+
+const NOTHING_TO_RESET: readonly string[] = [];
 
 export function UnifiedPagination({
   currentPage,
   totalPages,
   onPageChange,
+  pageParam = PAGE_PARAM,
+  resetParams = NOTHING_TO_RESET,
+  navigate = pushQuery,
   className = 'mt-8 flex justify-center w-full',
-  syncUrl = true,
-  pageParam = syncUrl ? PAGE_PARAM : undefined,
   reserveSpace = false,
   loading: loadingProp = false,
 }: UnifiedPaginationProps) {
@@ -45,27 +54,20 @@ export function UnifiedPagination({
   const pathname = usePathname();
   const loading = useLoadingScope() || loadingProp;
 
-  // The address of a page of this list, or none when its page is not in the URL.
-  const pageHref = pageParam ? (page: number) => pagedHref(pathname, searchParams, page, pageParam) : undefined;
+  // The address of a page of this list: the same for a click, a new tab and a crawler.
+  const pageHref = (page: number) => {
+    const query = new URLSearchParams(searchParams.toString());
+    for (const param of resetParams) query.delete(param);
+    return pagedHref(pathname, query, page, pageParam);
+  };
 
   const handlePageChange = (page: number) => {
     // Preserve current scroll position
     const currentScrollY = window.scrollY;
 
-    // Call the callback to update local state (prevents reload)
-    const before = window.location.href;
-    if (onPageChange) {
-      onPageChange(page);
-    }
-
-    // Update the address bar in place (a bookmark, a shared link), unless the
-    // caller owns the URL: it says so (`syncUrl={false}`), or it has just
-    // written it. A second write here starts from the address before the
-    // click, so it would undo the caller's own. The address is the one the
-    // page's link carries, so a click and a new-tab open land on the same URL.
-    if (syncUrl && pageHref && window.location.href === before) {
-      window.history.replaceState(null, '', pageHref(page));
-    }
+    if (onPageChange) onPageChange(page);
+    // The page already shown is no step.
+    else if (page !== currentPage) navigate(pageHref(page));
 
     // Restore scroll position after a brief delay to allow content to render
     setTimeout(() => {
@@ -109,7 +111,7 @@ export function UnifiedPagination({
         currentPage={currentPage}
         totalPages={totalPages}
         onPageChange={handlePageChange}
-        getPageHref={pageHref}
+        getPageHref={onPageChange ? undefined : pageHref}
       />
     </div>
   );
