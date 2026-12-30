@@ -256,6 +256,17 @@ export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | n
   );
 }
 
+/** Where the answer that a page of history cut in two ends, from message `from`: at the next question or plan, else with
+ *  the thread. */
+function endOfCutAnswer(thread: readonly ChatMessage[], from: number): { to: number; end: number } {
+  for (let to = from; to < thread.length; to += 1) {
+    if (thread[to].role === 'user') return { to, end: 0 };
+    const end = thread[to].parts.findIndex(isPlaybookPlan);
+    if (end !== -1) return { to, end };
+  }
+  return { to: thread.length, end: 0 };
+}
+
 /**
  * Two pages of a history as one thread. The later page was read without the plan, so what a step cut by the page's edge
  * went on to run carries no step: those calls, up to the next plan or question, are filed under the step the earlier page
@@ -265,24 +276,12 @@ export function withEarlierPage(earlier: ChatMessage[], later: ChatMessage[], wr
   const atWork = stepAtWorkOf(earlier);
   if (!atWork) return withOnePlanPerRun([...earlier, ...later], writingId);
 
-  const parts = later.flatMap<ChatPart | 'question'>(({ role, parts: read }) =>
-    role === 'user' ? ['question'] : read,
+  const thread = [...earlier, ...later];
+  const from = earlier.length;
+  const cut = { holder: atWork.index, from, ...endOfCutAnswer(thread, from) };
+  const filed = withEarlyCallsFiled(thread, cut, atWork.playbookStep);
+  const kept = filed.filter(
+    (message, index) => message === thread[index] || message.parts.length > 0 || message.id === writingId,
   );
-  const end = parts.findIndex(part => part === 'question' || isPlaybookPlan(part));
-  const cut = new Map<ChatPart, ChatToolPart>();
-  const { playbookStep } = atWork;
-  const pageStart = end === -1 ? parts : parts.slice(0, end);
-  const unassigned = (part: ChatPart | 'question'): part is ChatToolPart =>
-    part !== 'question' && isToolPart(part) && !part.toolMetadata?.playbookStep;
-  for (const part of pageStart.filter(unassigned)) {
-    cut.set(part, { ...part, toolMetadata: { ...part.toolMetadata, playbookStep } });
-  }
-  const holder = (message: ChatMessage, index: number): ChatMessage =>
-    index === atWork.index ? { ...message, parts: appendCalls(message.parts, cut.values()) } : message;
-  const rest = later.flatMap(message => {
-    const kept = message.parts.filter(part => !cut.has(part));
-    if (kept.length === message.parts.length) return [message];
-    return kept.length > 0 || message.id === writingId ? [{ ...message, parts: kept }] : [];
-  });
-  return withOnePlanPerRun([...(cut.size > 0 ? earlier.map(holder) : earlier), ...rest], writingId);
+  return withOnePlanPerRun(kept, writingId);
 }

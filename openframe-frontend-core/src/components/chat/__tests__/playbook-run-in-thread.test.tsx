@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ChatMessage, ChatPart } from '../../../chat-protocol/chat-message';
+import type { ChatMessage, ChatPart, ChatProgressRow } from '../../../chat-protocol/chat-message';
 import type { PlaybookStepState } from '../../../chat-protocol/playbook';
 import { ChatMessageList } from '../chat-message-list';
 
@@ -107,6 +107,24 @@ describe('a playbook run in the thread', () => {
     unmount();
     show(early);
     expect(within(steps()[0]).getByText('Not finished')).toBeInTheDocument();
+  });
+
+  it.each<[string, PlaybookStepState[], boolean]>([
+    ['before the first report', ['todo', 'todo'], false],
+    ['between two steps', ['done', 'todo'], false],
+    ['on a step that said it waits', ['done', 'waiting'], false],
+    ['after a step that failed, when no step is drawn at work', ['failed', 'todo'], true],
+    ['once every step is done', ['done', 'done'], true],
+  ])('says that the turn works in one place: %s', (_when, states, byTheThread) => {
+    show([message('m1', [plan(...states)])], { isTyping: true });
+    expect(screen.queryAllByRole('img', { name: 'Working on it' })).toHaveLength(byTheThread ? 0 : 1);
+    expect(screen.queryAllByText('Working on the answer')).toHaveLength(byTheThread ? 1 : 0);
+  });
+
+  it('still says the stage a turn is at under a plan nothing has moved yet', () => {
+    const progress: ChatProgressRow[] = [{ id: 'a', stage: 'searching', sources: ['Tickets'], state: 'running' }];
+    show([message('m1', [plan('todo', 'todo')], { progress })], { isTyping: true });
+    expect(screen.getByText(/Tickets/)).toBeInTheDocument();
   });
 
   it('leaves a step the run passed over as it was reported', () => {

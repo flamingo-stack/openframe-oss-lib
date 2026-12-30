@@ -8,7 +8,7 @@ import {
   isSourcePart,
   isToolPart,
 } from '../../../chat-protocol/chat-message';
-import { currentPlanOf, isActiveStep, isPlaybookPlan } from '../../../chat-protocol/playbook-run';
+import { currentPlanOf, isActiveStep, isPlaybookPlan, planAsDrawn } from '../../../chat-protocol/playbook-run';
 import { chatProgressLabel } from '../../../chat-protocol/progress';
 import type { ApprovalBlockVariant } from '../types';
 import { toolPartsWaitingOnAnotherTier } from './tool-part-display';
@@ -55,12 +55,13 @@ export function holdsOnlyCardsOfAnotherTier(
 
 /**
  * The last part of a turn still working, when it does not say so. A single card that was approved and whose tool has not
- * answered: unlike a batch's row it has no icon of its own. A plan with no step under way: the first has not begun, or the
- * last is done. A tool that has answered: its row is done, and what follows it has not come yet.
+ * answered: unlike a batch's row it has no icon of its own. A plan that draws no step at work: the last is done, or one has
+ * failed. A tool that has answered: its row is done, and what follows it has not come yet.
  */
-function leavesTurnUnsaid(part: ChatPart | undefined): boolean {
+function leavesTurnUnsaid(parts: readonly ChatPart[]): boolean {
+  const part = parts[parts.length - 1];
   if (!part) return false;
-  if (isPlaybookPlan(part)) return !part.data.steps.some(isActiveStep);
+  if (isPlaybookPlan(part)) return !planAsDrawn(part, parts, true).data.steps.some(isActiveStep);
   if (!isToolPart(part)) return false;
   const callEnded =
     part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied';
@@ -118,6 +119,6 @@ export function turnNeedsLoader(
   const waitingOnApproval = isPausedOnApproval(last) || holdsAnswerInFlight(messages);
   if (waitingOnApproval) return false;
   const noVisibleAnswer = writing?.role !== 'assistant' || hasDrawnNothing(writing, variant);
-  if (noVisibleAnswer) return true;
-  return leavesTurnUnsaid(last) || (variant === 'client' && last?.type === 'reasoning');
+  if (noVisibleAnswer || workingLineOf(writing, variant) !== undefined) return true;
+  return leavesTurnUnsaid(writing.parts) || (variant === 'client' && last?.type === 'reasoning');
 }

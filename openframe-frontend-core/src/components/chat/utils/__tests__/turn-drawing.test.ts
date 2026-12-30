@@ -33,9 +33,11 @@ describe('whether a turn at work needs the thread to say so', () => {
     expect(turnNeedsLoader(turn([{ type: 'text', text: 'Yes' }], [stage('done')]), 0, undefined)).toBe(false);
   });
 
-  it('does under a plan with no step under way: before its first one, and after its last', () => {
-    expect(turnNeedsLoader(turn([plan('todo', 'todo')]), 0, undefined)).toBe(true);
+  it('does under a plan that draws no step at work: after its last one, and after one that failed', () => {
     expect(turnNeedsLoader(turn([plan('done', 'done')]), 0, undefined)).toBe(true);
+    expect(turnNeedsLoader(turn([plan('failed', 'todo')]), 0, undefined)).toBe(true);
+    expect(turnNeedsLoader(turn([plan('todo', 'todo')]), 0, undefined)).toBe(false);
+    expect(turnNeedsLoader(turn([plan('done', 'todo')]), 0, undefined)).toBe(false);
     expect(turnNeedsLoader(turn([plan('doing', 'todo')]), 0, undefined)).toBe(false);
     expect(turnNeedsLoader(turn([plan('done', 'waiting')]), 0, undefined)).toBe(false);
   });
