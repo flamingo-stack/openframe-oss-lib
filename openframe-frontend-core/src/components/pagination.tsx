@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import Link from '../embed-shims/next-link';
 import { cn } from '../utils/cn';
 import { isModifierClick } from './chat/utils/chat-nav-resolution';
@@ -201,22 +201,82 @@ const PAGINATION_LIST_CLASS = 'flex flex-row items-center gap-[var(--spacing-sys
  */
 const PAGINATION_SKELETON_TOTAL_PAGES = 10;
 
-const Pagination = ({ currentPage, totalPages, onPageChange, className, getPageHref, loading }: PaginationProps) => {
+/**
+ * What a turned page owes someone who does not see it, once it is there: the words "Page 2 of 9", read out by a screen
+ * reader, and the keyboard's place. The pressed control is gone while the page is read (the skeleton stands in its
+ * place), so the focus went back to the top of the document: it returns to the pager, on the page now shown.
+ */
+function useTurnedPage(currentPage: number, totalPages: number, loading: boolean) {
+  const nav = useRef<HTMLElement>(null);
+  const asked = useRef<number | null>(null);
+  const [announced, setAnnounced] = useState('');
+
+  useEffect(() => {
+    if (loading || asked.current !== currentPage) return;
+    asked.current = null;
+    setAnnounced(`Page ${currentPage} of ${totalPages}`);
+    // Only a focus nobody has moved on: a person who went elsewhere meanwhile stays there.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost) nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+  }, [loading, currentPage, totalPages]);
+
+  return { nav, announced, ask: (page: number) => void (asked.current = page) };
+}
+
+const Pagination = ({
+  currentPage,
+  totalPages,
+  onPageChange: turnPage,
+  className,
+  getPageHref,
+  loading: loadingProp = false,
+}: PaginationProps) => {
   // One switch: while the list is read (a prop, or a page's loading scope) the pager is drawn as its skeleton, for
   // the page count when it is already known.
-  if (useLoadingScope() || loading) {
-    const known = totalPages > 1;
-    return (
-      <PaginationSkeleton
-        className={className}
-        totalPages={known ? totalPages : undefined}
-        currentPage={known ? currentPage : undefined}
-      />
-    );
-  }
+  const loading = useLoadingScope() || loadingProp;
+  const known = totalPages > 1;
+  const { nav, announced, ask } = useTurnedPage(currentPage, totalPages, loading);
+  const onPageChange = (page: number) => {
+    ask(page);
+    turnPage(page);
+  };
 
   return (
-    <nav role="navigation" aria-label="pagination" className={cn(PAGINATION_NAV_CLASS, className)}>
+    <>
+      {loading ? (
+        <PaginationSkeleton
+          className={className}
+          totalPages={known ? totalPages : undefined}
+          currentPage={known ? currentPage : undefined}
+        />
+      ) : (
+        <PaginationNav
+          navRef={nav}
+          className={className}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          getPageHref={getPageHref}
+        />
+      )}
+      <span aria-live="polite" className="sr-only">
+        {announced}
+      </span>
+    </>
+  );
+};
+
+/** The pager itself: previous, the page numbers, next. */
+function PaginationNav({
+  navRef,
+  currentPage,
+  totalPages,
+  onPageChange,
+  className,
+  getPageHref,
+}: Omit<PaginationProps, 'loading'> & { navRef: RefObject<HTMLElement | null> }) {
+  return (
+    <nav ref={navRef} role="navigation" aria-label="pagination" className={cn(PAGINATION_NAV_CLASS, className)}>
       <ul className={PAGINATION_LIST_CLASS}>
         <li>
           <PaginationControl
@@ -271,7 +331,7 @@ const Pagination = ({ currentPage, totalPages, onPageChange, className, getPageH
       </ul>
     </nav>
   );
-};
+}
 
 /**
  * The pager while its list is read: the same row and the controls the pager draws for `totalPages` on

@@ -129,6 +129,21 @@ describe('UnifiedPagination', () => {
     replaceState.mockRestore();
   });
 
+  it('leaves the address alone when the list has just written its own page there', () => {
+    registerNavigation({ usePathname: () => '/devices', useSearchParams: () => new URLSearchParams('env=prod') });
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    const before = window.location.href;
+    // The test setup's `location` does not follow `history`: the list's own write is stated here.
+    const goTo = (url: string) => Object.assign(window.location, { href: url });
+    const onPageChange = (page: number) => void goTo(`${before}?env=prod&devicesPage=${page}`);
+    render(<UnifiedPagination currentPage={1} totalPages={5} onPageChange={onPageChange} />);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Page 2' }));
+    expect(replaceState).not.toHaveBeenCalled();
+    goTo(before);
+    replaceState.mockRestore();
+  });
+
   it('keeps buttons for a list whose page is not in the URL', () => {
     render(<UnifiedPagination currentPage={1} totalPages={5} onPageChange={() => {}} syncUrl={false} />);
     expect(screen.queryAllByRole('link')).toHaveLength(0);

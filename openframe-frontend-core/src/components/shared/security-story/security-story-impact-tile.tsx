@@ -3,12 +3,11 @@
 import type { ReactNode } from 'react';
 
 import { cn } from '../../../utils/cn';
-import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
-import { Span } from '../../ui/typography';
 import { splitFigure } from './security-story-figures';
-import { SECURITY_STORY_METER_CLASS, SecurityStoryMeter, type SecurityStoryMeterValue } from './security-story-meter';
+import { SecurityStoryMeter, type SecurityStoryMeterValue } from './security-story-meter';
 
 export interface SecurityStoryImpactTileProps {
   /** The small label over the headline ("Money", "Cost of fixing it"). */
@@ -91,11 +90,7 @@ export function SecurityStoryImpactTile({
           <>
             <TextLineSkeleton type="h1" className="w-1/2" />
             <TextLineSkeleton type="h4" lines={2} className="w-full" />
-            <div className={SECURITY_STORY_METER_CLASS}>
-              {meterTitle && <Span tone="secondary">{meterTitle}</Span>}
-              <UnifiedSkeleton className="h-3 w-full rounded-sm" />
-              <TextLineSkeleton type="h6" className="w-1/2" />
-            </div>
+            <SecurityStoryMeter loading title={meterTitle} />
             <TextLineSkeleton type="h6" className="mt-auto w-2/3 pt-[var(--spacing-system-xxs)]" />
           </>
         ) : (
