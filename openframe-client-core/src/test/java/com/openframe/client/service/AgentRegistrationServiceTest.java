@@ -16,7 +16,10 @@ import com.openframe.client.service.validator.RegistrationCredential;
 import com.openframe.core.exception.ConflictException;
 import com.openframe.core.exception.ErrorCode;
 import com.openframe.data.document.audit.AuditVia;
+import com.openframe.data.document.device.DeviceLock;
 import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.oauth.OAuthClient;
 import com.openframe.data.document.rmm.script.OsType;
@@ -377,6 +380,52 @@ class AgentRegistrationServiceTest {
         Machine savedMachine = writtenOver(existingMachine);
         assertEquals(assignedAt, savedMachine.getOrganizationAssignedAt());
         verify(agentAudit, never()).recordOrganizationChange(any(), any());
+    }
+
+    @Test
+    void reinstall_wipedDevice_forgetsItsWipeAndLock() {
+        // setup
+        OAuthClient existingClient = new OAuthClient();
+        existingClient.setMachineId(MACHINE_ID);
+        Machine wiped = new Machine();
+        wiped.setMachineId(MACHINE_ID);
+        wiped.setStatus(DeviceStatus.WIPED);
+        wiped.setWipe(DeviceWipe.builder().state(DeviceWipeState.WIPED).build());
+        wiped.setLock(new DeviceLock());
+        when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
+        stubWriterOver(wiped);
+        when(organizationIdResolver.resolve("org-1")).thenReturn("same-org");
+        auditRunsTheReinstall();
+
+        // execution
+        agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
+
+        // verifications
+        Machine reinstalled = writtenOver(wiped);
+        assertThat(reinstalled.getStatus()).isEqualTo(DeviceStatus.PENDING);
+        assertThat(reinstalled.getWipe()).isNull();
+        assertThat(reinstalled.getLock()).isNull();
+    }
+
+    @Test
+    void reinstall_failedWipe_keepsItsRecord() {
+        // setup
+        OAuthClient existingClient = new OAuthClient();
+        existingClient.setMachineId(MACHINE_ID);
+        DeviceWipe failed = DeviceWipe.builder().state(DeviceWipeState.FAILED).build();
+        Machine managed = new Machine();
+        managed.setMachineId(MACHINE_ID);
+        managed.setWipe(failed);
+        when(oauthClientRepository.findByMachineId(MACHINE_ID)).thenReturn(Optional.of(existingClient));
+        stubWriterOver(managed);
+        when(organizationIdResolver.resolve("org-1")).thenReturn("same-org");
+        auditRunsTheReinstall();
+
+        // execution
+        agentRegistrationService.reinstall(INITIAL_KEY, MACHINE_ID, CLIENT_SECRET, request);
+
+        // verifications
+        assertThat(writtenOver(managed).getWipe()).isEqualTo(failed);
     }
 
     @Test

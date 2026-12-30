@@ -19,9 +19,13 @@ import static com.openframe.data.document.audit.AuditDetailKey.EXECUTION_IDS;
 import static com.openframe.data.document.audit.AuditDetailKey.EXIT_CODE;
 import static com.openframe.data.document.audit.AuditDetailKey.SCRIPT_IDS;
 
+/**
+ * Builds audit entries for completed or expired script and command executions.
+ */
 @UtilityClass
 public class ExecutionAuditEntries {
 
+    private final String RUN_CANCELLED = "the run was cancelled";
     private final String RUN_ENDED_WITH_ERROR = "the run ended with an error";
 
     private record FinishedRun(String id, String tenantId, ExecutionStatus status,
@@ -59,9 +63,11 @@ public class ExecutionAuditEntries {
     }
 
     private AuditEntry endOf(FinishedRun run) {
-        return run.status() == ExecutionStatus.SUCCESS
-                ? entryOf(EXECUTION_END, run, AuditOutcome.SUCCESS, null)
-                : entryOf(EXECUTION_END, run, AuditOutcome.FAILURE, reasonOf(run.failureReason()));
+        if (run.status() == ExecutionStatus.SUCCESS) {
+            return entryOf(EXECUTION_END, run, AuditOutcome.SUCCESS, null);
+        }
+        String reason = run.status() == ExecutionStatus.CANCELLED ? RUN_CANCELLED : reasonOf(run.failureReason());
+        return entryOf(EXECUTION_END, run, AuditOutcome.FAILURE, reason);
     }
 
     private String reasonOf(ExecutionFailureReason failureReason) {

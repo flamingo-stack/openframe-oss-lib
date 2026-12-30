@@ -367,15 +367,11 @@ impl Service {
         let service = Self::service_manager(&dir_manager, install_path.clone());
 
         // Validate before the old agent is touched
-        let config =
-            if params.is_parameterless() {
-                info!("Parameterless install — configuration deferred to 'openframe-client auth'");
-                None
-            } else {
-                Some(InstallationInitialConfigService::build(params).context(
-                    "Failed to process initial configuration during service installation",
-                )?)
-            };
+        let config = Self::install_configuration(params, reinstall, &dir_manager)?;
+        if let Some(config) = &config {
+            crate::services::agent_registration_service::ensure_key_accepted(config, &dir_manager)
+                .await?;
+        }
 
         #[cfg(target_os = "linux")]
         let replaced = None::<()>;
@@ -480,6 +476,26 @@ impl Service {
 
         info!("OpenFrame service installed successfully");
         Ok(())
+    }
+
+    /// None: the configuration comes later, from `openframe-client auth`.
+    fn install_configuration(
+        params: InstallConfigParams,
+        reinstall: bool,
+        dir_manager: &DirectoryManager,
+    ) -> Result<Option<crate::models::InitialConfiguration>> {
+        if !params.is_parameterless() {
+            return InstallationInitialConfigService::build(params)
+                .map(Some)
+                .context("Failed to process initial configuration during service installation");
+        }
+        // Without a key the new agent could not register, and the device would go offline
+        anyhow::ensure!(
+            !(reinstall && InitialConfigurationService::new(dir_manager.clone())?.is_configured()),
+            "This device already has a connected agent. To reinstall it, run the install command from Add device"
+        );
+        info!("Parameterless install — configuration deferred to 'openframe-client auth'");
+        Ok(None)
     }
 
     /// Antivirus can briefly hold a folder the uninstall just removed.

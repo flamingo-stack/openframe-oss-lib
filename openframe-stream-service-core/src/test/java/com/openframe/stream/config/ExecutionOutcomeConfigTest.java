@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExecutionOutcomeConfigTest {
 
     private static final String FLAG = "openframe.rmm.execution.script-error-status.enabled";
-    private static final AgentResultReport NON_ZERO_EXIT = new AgentResultReport(1, false, null, null);
+    private static final AgentResultReport NON_ZERO_EXIT = new AgentResultReport(1, false, null, null, false);
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(ExecutionOutcomeConfig.class);

@@ -141,7 +141,7 @@ public class DeletedMachineCleanup {
         String machineId = deleted.machine().getMachineId();
         cleanUpInventory(tenantId, machineId);
         removeMdmData(tenantId, machineId);
-        if (expected.getStatus() == DeviceStatus.WIPED) {
+        if (expected.isWiped()) {
             fleetHostDeletionRequests.request(deleted.machine());
         }
         return deleted;

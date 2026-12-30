@@ -16,6 +16,30 @@ fn req(code: &str) -> ExecutionRequest<'_> {
     }
 }
 
+#[test]
+fn cancellation_is_latched_only_for_a_matching_in_flight_execution() {
+    let service = ExecutionService::default();
+    assert!(!service.cancel("first"));
+
+    let first = service.register_cancellable("first").unwrap();
+    let second = service.register_cancellable("second").unwrap();
+    assert!(service.register_cancellable("first").is_none());
+    assert!(!first.cancellation.is_cancelled());
+
+    assert!(service.cancel("first"));
+    assert!(!service.cancel("first"));
+    assert!(first.cancellation.is_cancelled());
+    assert!(!second.cancellation.is_cancelled());
+
+    drop(first);
+    assert!(!service.cancel("first"));
+    assert!(!service
+        .register_cancellable("first")
+        .unwrap()
+        .cancellation
+        .is_cancelled());
+}
+
 #[tokio::test]
 async fn maps_successful_execution() {
     let r = ExecutionService::new(&FeatureFlags::only(&[Feature::ScriptFailureReason]))
@@ -109,6 +133,7 @@ fn each_agent_failure_goes_out_as_its_reason() {
         stderr: String::new(),
         retcode: 85,
         timed_out,
+        cancelled: false,
         agent_failure,
     };
     for (timed_out, agent_failure, expected) in [

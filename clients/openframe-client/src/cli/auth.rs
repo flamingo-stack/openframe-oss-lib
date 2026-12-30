@@ -1,5 +1,6 @@
 use std::process;
 
+use anyhow::Result;
 use tokio::runtime::Runtime;
 use tracing::error;
 
@@ -10,6 +11,7 @@ use crate::installation_initial_config_service::{
 };
 use crate::platform::DirectoryManager;
 use crate::service::Service;
+use crate::services::agent_registration_service::ensure_key_accepted;
 
 pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     crate::banner::print();
@@ -21,26 +23,22 @@ pub(super) fn run(args: InstallArgs, rt: &Runtime) {
     super::heal_if_needed(&mut report, rt);
     report.record();
 
-    save_authentication(params);
+    println!("\nSaving authentication...\n");
+    if let Err(e) = rt.block_on(save_authentication(params, DirectoryManager::new())) {
+        error!("Failed to save authentication: {:#}", e);
+        println!("Authentication failed. Check logs for details.\n{:#}", e);
+        process::exit(1);
+    }
     restart_service(rt);
 }
 
-fn save_authentication(params: InstallConfigParams) {
-    println!("\nSaving authentication...\n");
-
-    let config_service = match InstallationInitialConfigService::new(DirectoryManager::new()) {
-        Ok(service) => service,
-        Err(e) => {
-            error!("Failed to initialize configuration service: {:#}", e);
-            process::exit(1);
-        }
-    };
-
-    if let Err(e) = config_service.build_and_save(params) {
-        error!("Failed to save authentication: {:#}", e);
-        println!("Authentication failed. Check logs for details.");
-        process::exit(1);
-    }
+async fn save_authentication(
+    params: InstallConfigParams,
+    dir_manager: DirectoryManager,
+) -> Result<()> {
+    let config = InstallationInitialConfigService::build(params.clone())?;
+    ensure_key_accepted(&config, &dir_manager).await?;
+    InstallationInitialConfigService::new(dir_manager)?.build_and_save(params)
 }
 
 fn restart_service(rt: &Runtime) -> ! {
@@ -66,3 +64,7 @@ fn restart_service(rt: &Runtime) -> ! {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "auth_tests.rs"]
+mod tests;

@@ -3,6 +3,7 @@ package com.openframe.client.controller;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.openframe.client.exception.AgentRegistrationSecretValidationErrorException;
+import com.openframe.client.exception.AgentRegistrationSecretValidationException;
 import com.openframe.client.exception.DuplicateConnectionException;
 import com.openframe.client.exception.InvalidClientSecretException;
 import com.openframe.core.exception.BaseGlobalExceptionHandler;
@@ -24,6 +25,7 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -116,7 +118,7 @@ class AgentControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registrationRequest)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.code").value("INITIAL_KEY_INVALID"))
                 .andExpect(jsonPath("$.message").value("Invalid initial key"));
     }
 
@@ -184,6 +186,24 @@ class AgentControllerTest {
                         .content(objectMapper.writeValueAsString(invalid)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void checkInitialKey_WithRefusedKey_ReturnsItsCode() throws Exception {
+        doThrow(new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key"))
+                .when(agentRegistrationService).checkInitialKey(eq("wrong-key"), any());
+
+        mockMvc.perform(post("/api/agents/register/check")
+                        .header("X-Initial-Key", "wrong-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registrationRequest)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INITIAL_KEY_INVALID"));
+        mockMvc.perform(post("/api/agents/register/check")
+                        .header("X-Initial-Key", "test-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registrationRequest)))
+                .andExpect(status().isNoContent());
     }
 
     @Test
