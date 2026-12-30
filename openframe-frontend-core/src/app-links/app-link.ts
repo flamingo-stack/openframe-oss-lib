@@ -186,8 +186,11 @@ export function appLink<A extends AppLinkAction>(
   return parseAppLink(url)?.action === action ? url : appLinkUrl(openAppLink(options));
 }
 
-/** The desktop app's own address for a link. A bare one keeps the released `download?id=` form every Console knows. */
-function schemeUrl(link: AppLink): string {
+/**
+ * The desktop app's own address for a link, for a button that opens an app the person has just downloaded; everything
+ * else publishes `appLink`. A bare link keeps the released `download?id=` form every Console knows.
+ */
+export function desktopAppUrl(link: AppLink): string {
   const { route, params } = routeOf(link);
   if (route) return withQuery(`${APP_SCHEMES[link.app]}://${route}`, queryString(params));
   if (link.app === 'fae') return `${APP_SCHEMES.fae}://open`;
@@ -214,15 +217,15 @@ type Transport = (link: AppLink, environment: AppLinkEnvironment) => string | nu
 
 /** How each system hands a link to its installed app. A system with no row has no app: it gets the web. */
 const TRANSPORTS: Partial<Record<VisitorOs, Transport>> = {
-  mac: schemeUrl,
-  windows: schemeUrl,
+  mac: desktopAppUrl,
+  windows: desktopAppUrl,
   ios: (link, environment) => (link.app === 'console' ? iosUrl(link, environment) : null),
   android: (link, environment) => (link.app === 'console' ? androidIntent(link, environment) : null),
 };
 
 /**
- * The address that opens the installed app with this link, or null where there is none. For the launch page, and for a
- * button that opens an app the person has just downloaded; everything else publishes `appLink`.
+ * The address that opens the installed app with this link, or null where there is none. For the launch page only;
+ * everything else publishes `appLink`.
  */
 export function appLinkTransport(
   link: AppLink,
