@@ -127,7 +127,6 @@ export * from './color-analysis';
 export * from './count-of';
 export * from './campaign-url';
 export * from './mailto';
-export * from './openframe-app-link';
 export * from './query-string';
 
 // Announcement dismissal store (cookie SSOT; server-safe name/match helpers)

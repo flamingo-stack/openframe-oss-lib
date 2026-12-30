@@ -1,6 +1,6 @@
 /**
  * The addresses of a security story (design doc #107): urgency in a URL, the list and story paths, and the MCP call
- * that reads a story. Its playbook opens in OpenFrame through `aiPlaybookLink`. The shape is `types/security-story`.
+ * that reads a story. Its playbook opens in OpenFrame through an open link (`app-links`). The shape is `types/security-story`.
  */
 
 import { SECURITY_STORY_URGENCIES, type SecurityStory, type SecurityStoryUrgency } from '../types/security-story';

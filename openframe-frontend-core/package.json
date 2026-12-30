@@ -178,6 +178,12 @@
       "require": "./dist/components/calendar.cjs",
       "default": "./dist/components/calendar.js"
     },
+    "./app-links": {
+      "types": "./dist/app-links/index.d.ts",
+      "import": "./dist/app-links/index.js",
+      "require": "./dist/app-links/index.cjs",
+      "default": "./dist/app-links/index.js"
+    },
     "./platform-domains": {
       "types": "./dist/platform-domains.d.ts",
       "import": "./dist/platform-domains.js",

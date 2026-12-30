@@ -31,6 +31,7 @@ export * from './record-link';
 export * from './record-cards';
 // Playbooks: the command builder, what a request starts, the form card and the run's steps.
 export * from './playbook';
+export * from './playbook-name';
 export * from './playbook-run';
 export * from './slash-command-sections';
 // The `[N]` grammar: what a stream removes from a model's text.

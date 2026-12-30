@@ -97,6 +97,8 @@ export default defineConfig([
       // (proxy.ts) + cors.ts can import `hostOf`/`expandWwwApex`/`isPreviewEnv`
       // without pulling the full utils barrel into the Edge bundle.
       'platform-domains': 'src/platform-domains.ts',
+      // Open links: pure, read by the hub's server routes, the web app and both desktop pages.
+      'app-links/index': 'src/app-links/index.ts',
       // The image-size table: import-free, so a host's config (`next.config.mjs`) derives its image settings from it.
       // Keyed by its source path: the ESM and declaration builds mirror `src/`, so every format lands beside the others.
       'styles/image-sizes': 'src/styles/image-sizes.ts',

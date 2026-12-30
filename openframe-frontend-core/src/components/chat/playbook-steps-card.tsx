@@ -17,21 +17,19 @@ import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protoco
 import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';
 import { cn } from '../../utils/cn';
-import { OPENFRAME_APP_SCHEME } from '../../utils/openframe-app-link';
 import { platformDisplayNames } from '../../utils/platform-identity';
-import { Button } from '../ui/button';
+import { OpenInAppLink } from '../open-in-app-link';
 import { PlaybookStepRow } from './playbook-step-row';
 import { drawnStateOf, isBehind } from './playbook-step-state';
 import type { PlaybookRunLiveness } from './types/message.types';
 
-/** The addresses that open OpenFrame: its site and its product app (the app's own scheme is checked apart). */
+/** The addresses that open OpenFrame: its site and its product app. */
 const OPENFRAME_ADDRESSES: ReadonlySet<string> = new Set(['openframe', 'openframe-dashboard']);
 
-/** The open link's words, from where it goes: OpenFrame (the app's own link, or one of its addresses) by the name the
- *  registry keeps for it; any other address names no product. */
+/** The open link's words, from where it goes: OpenFrame (one of its addresses) by the name the registry keeps for it;
+ *  any other address names no product. */
 function openLabelOf(openUrl: string): string {
-  const opensOpenFrame =
-    openUrl.startsWith(`${OPENFRAME_APP_SCHEME}:`) || OPENFRAME_ADDRESSES.has(platformOfUrl(openUrl) ?? '');
+  const opensOpenFrame = OPENFRAME_ADDRESSES.has(platformOfUrl(openUrl) ?? '');
   return opensOpenFrame ? `Open it in ${platformDisplayNames.openframe}` : 'Open it';
 }
 
@@ -122,9 +120,9 @@ export function PlaybookStepsCard({
       </ol>
       {openUrl && (
         <div>
-          <Button variant="outline" size="small" href={openUrl}>
+          <OpenInAppLink href={openUrl} look="button">
             {openLabelOf(openUrl)}
-          </Button>
+          </OpenInAppLink>
         </div>
       )}
     </section>

@@ -10,8 +10,9 @@
  * app slot: `data-playbook-inputs`, the one form card for what is still missing, and `data-playbook-steps`, the run's
  * progress. Both are stored with the message, so a reload shows the same run. Server-safe: no React, no browser APIs.
  */
-import { OPENFRAME_APP_SCHEME } from '../utils/openframe-app-link';
+import { appLinkUrl, parseAppLink } from '../app-links/app-link';
 import { UNSAFE_URL_CHARS, isSameOriginPath } from '../utils/url-safety';
+import { PLAYBOOK_NAME_PATTERN } from './playbook-name';
 import { isRecord } from './wire-narrow';
 
 /** What a person types for one record after a command: its slug, version or name. */
@@ -30,12 +31,6 @@ export const commandAbout = (command: string, record?: string | null): string =>
 export function playbookCommand(playbook: { name: string | null }, record?: PlaybookCommandRecord | null): string {
   return commandAbout(playbook.name ? `/${playbook.name}` : '', record?.id);
 }
-
-/** The longest a playbook's name may be. */
-export const PLAYBOOK_NAME_MAX = 64;
-
-/** A playbook's name, as a pattern: its `/name` and its MCP prompt name. */
-export const PLAYBOOK_NAME_PATTERN = `[a-z][a-z0-9-]{0,${PLAYBOOK_NAME_MAX - 1}}`;
 
 /** How many chips a new chat tells under its greeting when it has no cards of its own. */
 export const PLAYBOOK_TOLD_CHIPS_LIMIT = 4;
@@ -290,20 +285,18 @@ function stepOf(raw: unknown): ChatPlaybookStep | null {
   };
 }
 
-/** The schemes a run's "open it" link may use: the web, and the OpenFrame desktop app's own (`aiPlaybookLink`). */
-const OPEN_URL_SCHEMES = ['https:', 'http:', `${OPENFRAME_APP_SCHEME}:`];
-
-/** A run's "open it" link, kept only when it goes to the web, to the OpenFrame app or to a path on this site. The part is
- *  model output, and the link becomes an anchor's href, so a `javascript:` or `data:` value is dropped here. */
+/** A run's "open it" link, kept only when it opens OpenFrame, goes to the web or to a path on this site. The part is
+ *  model output, and the link becomes an anchor's href, so a `javascript:` or `data:` value is dropped here. A card
+ *  stored with the desktop app's own address opens anywhere, as its https link. */
 function openUrlOf(raw: unknown): string | undefined {
   const text = textOf(raw)?.trim();
   if (!text || UNSAFE_URL_CHARS.test(text)) return undefined;
   if (text.startsWith('/')) return isSameOriginPath(text) ? text : undefined;
+  const link = parseAppLink(text);
+  if (link) return appLinkUrl(link);
   try {
     const url = new URL(text);
-    if (!OPEN_URL_SCHEMES.includes(url.protocol)) return undefined;
-    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.hostname) return undefined;
-    return text;
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname ? text : undefined;
   } catch {
     return undefined;
   }
