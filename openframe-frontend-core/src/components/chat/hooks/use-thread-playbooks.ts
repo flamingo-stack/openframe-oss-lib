@@ -1,6 +1,6 @@
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
 import type { ChatPlaybookStepsPart } from '../../../chat-protocol/playbook';
-import { type ThreadPlan, plansOf, standingOf } from '../../../chat-protocol/playbook-run';
+import { type ThreadPlan, plansOf, standingOf, withBegunStep } from '../../../chat-protocol/playbook-run';
 import type { PlaybookRunLiveness } from '../types/message.types';
 import { awaitsApprovalIn, callsOfRun } from '../utils/activity-layout';
 import { useStableShallow } from './use-stable-shallow';
@@ -35,6 +35,7 @@ export function useThreadPlaybooks(messages: readonly ChatMessage[], busy: boole
   if (!shown) return { runs, pinned: null };
   const { parts } = messages[shown.index];
   const awaitsApproval = awaitsApprovalIn(parts, callsOfRun(parts, shown.plan.id));
-  const waits = awaitsApproval || shown.plan.data.steps.some(step => step.state === 'waiting');
-  return { runs, pinned: atWork || waits ? { plan: shown.plan, awaitsApproval } : null };
+  const plan = withBegunStep(shown.plan, parts);
+  const waits = awaitsApproval || plan.data.steps.some(step => step.state === 'waiting');
+  return { runs, pinned: atWork || waits ? { plan, awaitsApproval } : null };
 }

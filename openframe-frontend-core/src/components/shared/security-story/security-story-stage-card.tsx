@@ -121,6 +121,7 @@ export function SecurityStoryStageCard({
           <SecurityStoryCheckers
             checkers={story?.checkers}
             loading={loading}
+            standalone
             className="ml-auto shrink-0 @[720px]:ml-0"
           />
         </div>
