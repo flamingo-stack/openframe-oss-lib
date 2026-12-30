@@ -3,10 +3,13 @@ package com.openframe.management.service;
 import com.openframe.data.document.device.DeviceStatus;
 import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.device.mdm.FleetHostDeletion;
+import com.openframe.data.document.tool.ConnectionStatus;
 import com.openframe.data.document.tool.IntegratedTool;
+import com.openframe.data.document.tool.ToolType;
 import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.device.mdm.FleetHostDeletionRepository;
 import com.openframe.data.repository.device.mdm.PendingHostMdmStateRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.service.TenantIdProvider;
 import com.openframe.sdk.fleetmdm.FleetMdmClient;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
@@ -29,8 +32,8 @@ import java.util.Optional;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
- * Deletes the Fleet host of a deleted Windows device once Fleet has not heard from it for the configured delay, so a
- * fleetd that still runs is not enrolled again as a new host.
+ * Deletes the Fleet host of a deleted or wiped Windows device once Fleet has not heard from it for the configured
+ * delay, so a fleetd that still runs is not enrolled again as a new host.
  */
 @Slf4j
 @Service
@@ -44,6 +47,7 @@ public class FleetHostDeletionService {
     private final FleetHostDeletionRepository deletions;
     private final PendingHostMdmStateRepository pendingStates;
     private final MachineRepository machines;
+    private final ToolConnectionRepository toolConnections;
     private final TenantIdProvider tenantIdProvider;
     private final MeterRegistry meterRegistry;
     @Value("${openframe.fleet-mdm.host-deletion.delay}")
@@ -75,9 +79,9 @@ public class FleetHostDeletionService {
     }
 
     private void process(FleetMdmClient fleet, FleetHostDeletion deletion, Instant now) {
-        if (!machineStillDeleted(deletion)) {
-            log.info("Machine {} of tenantId={} is no longer deleted; its Fleet host {} is kept",
-                    deletion.getMachineId(), deletion.getTenantId(), deletion.getFleetHostId());
+        if (shouldKeepHost(deletion)) {
+            log.info("Fleet host {} is kept: machine {} of tenantId={} is no longer deleted or wiped, or another machine "
+                    + "uses the host", deletion.getFleetHostId(), deletion.getMachineId(), deletion.getTenantId());
             deletions.remove(deletion);
             count("kept");
             return;
@@ -85,7 +89,7 @@ public class FleetHostDeletionService {
         try {
             deleteIfSilent(fleet, deletion, now);
         } catch (FleetMdmException failure) {
-            log.warn("Could not delete Fleet host {} of deleted machine {}: {}", deletion.getFleetHostId(),
+            log.warn("Could not delete Fleet host {} of machine {}: {}", deletion.getFleetHostId(),
                     deletion.getMachineId(), failure.getMessage());
             postpone(deletion, now, "failed");
         }
@@ -95,7 +99,7 @@ public class FleetHostDeletionService {
         long hostId = deletion.getFleetHostId();
         Host host = fleet.getHostById(hostId);
         if (host != null && seenSince(host, now.minus(delay))) {
-            log.info("Fleet host {} of deleted machine {} still checks in; deletion waits", hostId,
+            log.info("Fleet host {} of machine {} still checks in; deletion waits", hostId,
                     deletion.getMachineId());
             deletions.waitUntil(deletion, now.plus(retryAfter));
             count("still_seen");
@@ -104,14 +108,14 @@ public class FleetHostDeletionService {
         boolean deleted = host != null && fleet.deleteHost(hostId);
         pendingStates.removeHost(deletion.getTenantId(), hostId);
         deletions.remove(deletion);
-        log.info("Fleet host {} of deleted machine {} tenantId={} {}", hostId, deletion.getMachineId(),
+        log.info("Fleet host {} of machine {} tenantId={} {}", hostId, deletion.getMachineId(),
                 deletion.getTenantId(), deleted ? "deleted" : "was already gone");
         count(deleted ? "deleted" : "gone");
     }
 
     private void postpone(FleetHostDeletion deletion, Instant now, String reason) {
         if (deletion.getAttempts() + 1 >= maxAttempts) {
-            log.error("Gave up deleting Fleet host {} of deleted machine {} tenantId={} after {} attempts ({}); "
+            log.error("Gave up deleting Fleet host {} of machine {} tenantId={} after {} attempts ({}); "
                             + "the host stays in Fleet", deletion.getFleetHostId(), deletion.getMachineId(),
                     deletion.getTenantId(), maxAttempts, reason);
             deletions.remove(deletion);
@@ -122,12 +126,25 @@ public class FleetHostDeletionService {
         count(reason);
     }
 
-    private boolean machineStillDeleted(FleetHostDeletion deletion) {
+    private boolean shouldKeepHost(FleetHostDeletion deletion) {
+        return !isMachineStillGone(deletion) || isUsedByAnotherMachine(deletion);
+    }
+
+    private boolean isMachineStillGone(FleetHostDeletion deletion) {
         Optional<Machine> machine = machines.findByMachineId(deletion.getMachineId());
         return machine.isEmpty() || machine
                 .filter(found -> Objects.equals(found.getTenantId(), deletion.getTenantId()))
-                .filter(found -> found.getStatus() == DeviceStatus.DELETED)
+                .filter(found -> found.getStatus() == DeviceStatus.DELETED || found.isWiped())
                 .filter(found -> Objects.equals(found.getEnrollmentId(), deletion.getEnrollmentId()))
+                .isPresent();
+    }
+
+    private boolean isUsedByAnotherMachine(FleetHostDeletion deletion) {
+        String hostId = String.valueOf(deletion.getFleetHostId());
+        return toolConnections.findFirstOnPrimaryByTenantIdAndToolTypeAndAgentToolIdOrderByConnectedAtDesc(
+                        deletion.getTenantId(), ToolType.FLEET_MDM, hostId)
+                .filter(connection -> connection.getStatus() == ConnectionStatus.CONNECTED)
+                .filter(connection -> !Objects.equals(connection.getMachineId(), deletion.getMachineId()))
                 .isPresent();
     }
 

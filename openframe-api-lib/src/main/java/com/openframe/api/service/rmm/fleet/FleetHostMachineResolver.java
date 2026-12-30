@@ -8,11 +8,10 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.sdk.fleetmdm.model.Host;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,15 +21,10 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static org.apache.commons.lang3.StringUtils.isNotBlank;
-
 @Component
 @ConditionalOnProperty(name = "openframe.rmm.software.enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class FleetHostMachineResolver {
-
-    private static final Comparator<ToolConnection> NEWEST_FIRST =
-            Comparator.comparing(ToolConnection::getConnectedAt, Comparator.nullsLast(Comparator.<Instant>reverseOrder()));
 
     private final MachineRepository machineRepository;
     private final ToolConnectionRepository toolConnectionRepository;
@@ -73,7 +67,8 @@ public class FleetHostMachineResolver {
     private Map<Long, Machine> resolveByConnection(String tenantId, List<Host> hosts) {
         Map<String, Long> hostIdByAgentToolId = hostIdsByAgentToolId(hosts);
         List<String> agentToolIds = List.copyOf(hostIdByAgentToolId.keySet());
-        List<ToolConnection> connections = toolConnectionRepository.findByAgentToolIdInAndToolType(agentToolIds, ToolType.FLEET_MDM);
+        List<ToolConnection> connections = toolConnectionRepository
+                .findByAgentToolIdInAndToolTypeOrderByConnectedAtDesc(agentToolIds, ToolType.FLEET_MDM);
         if (connections.isEmpty()) {
             return Map.of();
         }
@@ -81,9 +76,7 @@ public class FleetHostMachineResolver {
         List<Machine> machines = machineRepository.findByTenantIdAndMachineIdIn(tenantId, machineIds);
         Map<String, Machine> byMachineId = index(machines, Machine::getMachineId);
         Map<Long, Machine> byHostId = new HashMap<>();
-        connections.stream()
-                .sorted(NEWEST_FIRST)
-                .forEach(connection -> claim(byHostId, connection, byMachineId, hostIdByAgentToolId));
+        connections.forEach(connection -> claim(byHostId, connection, byMachineId, hostIdByAgentToolId));
         return byHostId;
     }
 
@@ -105,14 +98,14 @@ public class FleetHostMachineResolver {
     }
 
     private static Set<String> values(List<Host> hosts, Function<Host, String> key) {
-        return hosts.stream().map(key).filter(v -> isNotBlank(v)).collect(Collectors.toSet());
+        return hosts.stream().map(key).filter(StringUtils::isNotBlank).collect(Collectors.toSet());
     }
 
     private static Map<String, Machine> index(List<Machine> machines, Function<Machine, String> key) {
         return machines.stream()
                 .filter(FleetHostMachineResolver::isCountable)
-                .filter(m -> isNotBlank(key.apply(m)))
-                .collect(Collectors.toMap(key, Function.identity(), (a, b) -> a));
+                .filter(m -> StringUtils.isNotBlank(key.apply(m)))
+                .collect(Collectors.toMap(key, Function.identity(), (a, _) -> a));
     }
 
     private static boolean isCountable(Machine machine) {
@@ -121,6 +114,6 @@ public class FleetHostMachineResolver {
     }
 
     private static Machine lookup(Map<String, Machine> byKey, String key) {
-        return isNotBlank(key) ? byKey.get(key) : null;
+        return StringUtils.isNotBlank(key) ? byKey.get(key) : null;
     }
 }

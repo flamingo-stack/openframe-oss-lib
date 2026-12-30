@@ -12,7 +12,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.RequestPath;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.web.reactive.socket.CloseStatus;
 import org.springframework.web.reactive.socket.WebSocketHandler;
 import org.springframework.web.reactive.socket.WebSocketSession;
 import org.springframework.web.reactive.socket.server.WebSocketService;
@@ -24,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -204,7 +204,8 @@ class WebSocketServiceSecurityDecoratorTest {
         WebSocketServiceSecurityDecorator decorator =
                 new WebSocketServiceSecurityDecorator(defaultService, jwtReader, metrics, props,
                         meshProps, new tools.jackson.databind.ObjectMapper(), mock(RelayAccessWatcher.class),
-                        new RemoteSessionCapProperties(), natsSubjectFilter, mock(MeshCentralDeviceScope.class));
+                        new RemoteSessionCapProperties(), natsSubjectFilter, gatewayAudit(),
+                        mock(MeshCentralDeviceScope.class));
 
         ServerWebExchange exchange = exchangeWithPath(requestPath);
         when(exchange.<MeshCentralDeviceGuard>getAttribute(MeshCentralDeviceGuard.ATTRIBUTE)).thenReturn(deviceGuard);
@@ -213,7 +214,7 @@ class WebSocketServiceSecurityDecoratorTest {
 
         WebSocketSession clientSession = mock(WebSocketSession.class);
         when(clientSession.getId()).thenReturn("session-1");
-        when(clientSession.closeStatus()).thenReturn(Mono.<CloseStatus>never());
+        when(clientSession.closeStatus()).thenReturn(Mono.never());
         when(clientSession.close()).thenReturn(Mono.empty());
 
         // Make the default WebSocketService invoke the security handler with our client session,

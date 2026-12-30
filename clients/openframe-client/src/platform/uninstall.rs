@@ -471,6 +471,9 @@ async fn remove_agent_directories(dir_manager: &DirectoryManager) {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    crate::platform::remove_chat_notifiers(&crate::platform::user_session::user_homes()).await;
+
     remove_orbit_dir(&orbit_dir()).await;
 }
 

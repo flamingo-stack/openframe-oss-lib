@@ -8,10 +8,12 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmArgumentException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmApiException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmException;
 import com.openframe.sdk.fleetmdm.exception.FleetMdmNotFoundException;
+import com.openframe.sdk.fleetmdm.model.AddQueryHostsResult;
 import com.openframe.sdk.fleetmdm.model.AffectedSoftware;
 import com.openframe.sdk.fleetmdm.model.FleetSoftware;
 import com.openframe.sdk.fleetmdm.model.Host;
@@ -110,6 +112,7 @@ public class FleetMdmClient {
     private static final String WINDOWS_PROFILE_RESEND_SUFFIX = "/resend";
 
     private static final String HOST_IDS_FIELD = "host_ids";
+    private static final String SKIP_UNKNOWN_FIELD = "skip_unknown";
     private static final String ASSIGNMENT_GENERATION_FIELD = "assignment_generation";
     private static final String PROFILE_UUID_FIELD = "profile_uuid";
     private static final String PROFILE_NAME_FIELD = "name";
@@ -1260,10 +1263,23 @@ public class FleetMdmClient {
 
     /**
      * Assign hosts to a saved query so the query targets them on its scheduled interval.
+     * Fleet rejects the whole list with a 400 when one of the hosts does not exist;
+     * use {@link #addQueryHostsSkippingUnknown} to assign the rest.
      * @return number of hosts added
      */
     public long addQueryHosts(long queryId, List<Long> hostIds) {
         return modifyQueryHosts(queryId, hostIds, HTTP_POST, "added");
+    }
+
+    /**
+     * Assign the hosts that exist to a saved query and report the ones Fleet does not know,
+     * another tenant's hosts included. A Fleet without skip_unknown support ignores the field
+     * and rejects the list as {@link #addQueryHosts} does.
+     */
+    public AddQueryHostsResult addQueryHostsSkippingUnknown(long queryId, List<Long> hostIds) {
+        ObjectNode payload = MAPPER.createObjectNode().put(SKIP_UNKNOWN_FIELD, true);
+        return sendQueryHosts(queryId, hostIds, HTTP_POST, payload,
+                body -> MAPPER.readValue(body, AddQueryHostsResult.class));
     }
 
     /**
@@ -1290,24 +1306,34 @@ public class FleetMdmClient {
     }
 
     private long modifyQueryHosts(long queryId, List<Long> hostIds, String method, String responseField) {
+        return sendQueryHosts(queryId, hostIds, method, MAPPER.createObjectNode(), body -> {
+            JsonNode count = MAPPER.readTree(body).get(responseField);
+            return count != null && count.canConvertToLong() ? count.asLong() : 0L;
+        });
+    }
+
+    private <T> T sendQueryHosts(long queryId, List<Long> hostIds, String method, ObjectNode payload,
+                                 ResponseParser<T> parser) {
         if (hostIds == null || hostIds.isEmpty()) {
             throw new FleetMdmArgumentException("hostIds must not be empty");
         }
         String path = QUERIES_URL + "/" + queryId + "/hosts";
         String action = hostAssignmentAction(method).prefix() + "Fleet query (queryId=" + queryId + ")";
         try {
-            String body = MAPPER.writeValueAsString(MAPPER.createObjectNode()
-                    .set(HOST_IDS_FIELD, MAPPER.valueToTree(hostIds)));
-            HttpResponse<String> response = sendRequest(path, method, body);
+            payload.set(HOST_IDS_FIELD, MAPPER.valueToTree(hostIds));
+            HttpResponse<String> response = sendRequest(path, method, MAPPER.writeValueAsString(payload));
             checkResponse(response, action);
-            JsonNode root = MAPPER.readTree(response.body());
-            JsonNode count = root.get(responseField);
-            return count != null && count.canConvertToLong() ? count.asLong() : 0L;
+            return parser.parse(response.body());
         } catch (FleetMdmApiException e) {
             throw e;
         } catch (Exception e) {
             throw new FleetMdmException("Failed to " + action, e);
         }
+    }
+
+    @FunctionalInterface
+    private interface ResponseParser<T> {
+        T parse(String body) throws Exception;
     }
 
     /**

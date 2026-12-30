@@ -51,6 +51,8 @@ export interface FaqSectionProps {
    * heading, so whoever edits the FAQs can see which topic a page asks for. Default: the host's choice (`PageTopicsProvider showTopic`), else off. The section always carries it as `data-faq-topic` too.
    */
   showTopic?: boolean;
+  /** The site's whole list, in its categories (the `/faqs` page), not the questions written for this page. */
+  wholeList?: boolean;
   /** Maps to /api/faqs `?count=` (the 5-tier fill target). Absent → param
    *  not sent (server default applies). */
   minResults?: number;
@@ -554,6 +556,7 @@ export function FaqSection({
   className,
   id,
   showTopic: showTopicProp,
+  wholeList = false,
   minResults,
   apiBaseUrl,
   aside: asideProp,
@@ -575,7 +578,7 @@ export function FaqSection({
   const runtimeFaqsUrl = useEndpointsRuntime()?.faqsUrl;
   const endpoint =
     apiBaseUrl !== undefined ? `${apiBaseUrl}${DEFAULT_FAQS_PATH}` : (runtimeFaqsUrl ?? DEFAULT_FAQS_PATH);
-  const url = buildFaqsUrl(endpoint, entityType, entityId, minResults, topic);
+  const url = buildFaqsUrl(endpoint, entityType, entityId, minResults, wholeList ? undefined : topic);
   // Memoized — useSelfFetch re-syncs on [initialData]; a fresh per-render
   // wrapper object would setState-loop under re-rendering parents.
   const initialData = useMemo<FaqsResponse | undefined>(

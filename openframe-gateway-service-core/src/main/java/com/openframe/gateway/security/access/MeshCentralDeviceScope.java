@@ -75,7 +75,8 @@ public class MeshCentralDeviceScope {
 
     private Flux<ToolConnection> connectionsOf(String tenantId, String nodeId) {
         if (tenantRoutingEnabled) {
-            return connectionRepository.findByTenantIdAndToolTypeAndAgentToolId(tenantId, ToolType.MESHCENTRAL, nodeId);
+            return connectionRepository.findByTenantIdAndToolTypeAndAgentToolIdInOrderByConnectedAtDesc(tenantId,
+                    ToolType.MESHCENTRAL, List.of(nodeId));
         }
         return connectionRepository.findByToolTypeAndAgentToolId(ToolType.MESHCENTRAL, nodeId);
     }

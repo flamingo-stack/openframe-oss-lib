@@ -2,6 +2,7 @@ package com.openframe.gateway.service;
 
 import com.openframe.data.document.tool.IntegratedTool;
 import com.openframe.data.reactive.repository.tool.ReactiveIntegratedToolRepository;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.prop.FleetMultiTenancyProperties;
 import com.openframe.gateway.upstream.ToolUpstreamResolver;
 import com.openframe.gateway.upstream.ToolUpstreamResolverRegistry;
@@ -52,7 +53,8 @@ class RestProxyServiceResponseRelayTest {
                 toolRepository,
                 registry,
                 mock(ToolApiKeyHeadersResolver.class),
-                new FleetEndpointAllowlist(props)));
+                new FleetEndpointAllowlist(props),
+                mock(GatewayAudit.class)));
     }
 
     private void upstreamResponds(ClientResponse response) {

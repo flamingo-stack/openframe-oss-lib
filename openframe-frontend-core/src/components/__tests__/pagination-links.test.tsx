@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerNavigation } from '../../embed-shims/next-navigation';
 import { Pagination } from '../pagination';
@@ -89,50 +89,60 @@ describe('Pagination with page addresses', () => {
 });
 
 describe('UnifiedPagination', () => {
-  it('links pages while it owns ?page=, and updates the URL without a navigation', () => {
-    // The list is at /blog?tags=guide (the test setup registers the router; this names its URL).
-    registerNavigation({ usePathname: () => '/blog', useSearchParams: () => new URLSearchParams('tags=guide') });
+  const at = (path: string, query: string) =>
+    registerNavigation({ usePathname: () => path, useSearchParams: () => new URLSearchParams(query) });
+  const pushState = vi.fn<History['pushState']>();
+  beforeEach(() => {
+    pushState.mockReset();
+    vi.spyOn(window.history, 'pushState').mockImplementation(pushState);
+  });
+  const hrefOf = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
+  const click = (name: string) => fireEvent.click(screen.getByRole('link', { name }));
+
+  it('puts the page in the address itself: a step Back returns from, and the address its link shows', () => {
+    at('/blog', 'tags=guide');
+    const { rerender } = render(<UnifiedPagination currentPage={1} totalPages={5} />);
+    expect(hrefOf('Page 2')).toBe('/blog?tags=guide&page=2');
+    expect(hrefOf('Page 1')).toBe('/blog?tags=guide');
+
+    expect(click('Page 2')).toBe(false); // the browser does not follow the link
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '/blog?tags=guide&page=2');
+
+    // The page already shown is no step.
+    rerender(<UnifiedPagination currentPage={2} totalPages={5} />);
+    click('Page 2');
+    expect(pushState).toHaveBeenCalledTimes(1);
+
+    // Page 1 is the list's own address.
+    click('Page 1');
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '/blog?tags=guide');
+  });
+
+  it('keeps the page under the param the list names, and drops what described the page it left', () => {
+    at('/revenue', 'env=prod&page=2&month=may&months_page=3');
+    render(<UnifiedPagination currentPage={3} totalPages={5} pageParam="months_page" resetParams={['month']} />);
+    expect(hrefOf('Page 4')).toBe('/revenue?env=prod&page=2&months_page=4');
+    click('Page 1');
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '/revenue?env=prod&page=2');
+  });
+
+  it('opens the same address through the host for a list the server reads', () => {
+    at('/leaderboard', '');
+    const navigate = vi.fn();
+    render(<UnifiedPagination currentPage={1} totalPages={5} navigate={navigate} />);
+    click('Page 2');
+    expect(navigate.mock.calls).toEqual([['/leaderboard?page=2']]);
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it('leaves the address alone for a list that keeps its page in memory', () => {
+    at('/devices', 'page=3');
     const onPageChange = vi.fn();
-    const replaceState = vi.spyOn(window.history, 'replaceState');
     render(<UnifiedPagination currentPage={1} totalPages={5} onPageChange={onPageChange} />);
-
-    expect(screen.getByRole('link', { name: 'Page 2' }).getAttribute('href')).toBe('/blog?tags=guide&page=2');
-    expect(screen.getByRole('link', { name: 'Page 1' }).getAttribute('href')).toBe('/blog?tags=guide');
-
-    expect(fireEvent.click(screen.getByRole('link', { name: 'Page 2' }))).toBe(false);
-    expect(onPageChange).toHaveBeenCalledWith(2);
-    // The address bar is rewritten in place, exactly as before the controls were links.
-    expect(replaceState).toHaveBeenLastCalledWith(null, '', '/blog?tags=guide&page=2');
-
-    // Back to the first page: the address bar gets the SAME address the link shows (no `page`).
-    fireEvent.click(screen.getByRole('link', { name: 'Page 1' }));
-    expect(replaceState).toHaveBeenLastCalledWith(null, '', '/blog?tags=guide');
-    replaceState.mockRestore();
-  });
-
-  it('links pages for a caller that owns the URL and names its page param, and leaves the change to the caller', () => {
-    registerNavigation({
-      usePathname: () => '/stories',
-      useSearchParams: () => new URLSearchParams('urgency=now&p=3'),
-    });
-    const onPageChange = vi.fn();
-    const replaceState = vi.spyOn(window.history, 'replaceState');
-    render(
-      <UnifiedPagination currentPage={3} totalPages={5} onPageChange={onPageChange} syncUrl={false} pageParam="p" />,
-    );
-
-    expect(screen.getByRole('link', { name: 'Page 1' }).getAttribute('href')).toBe('/stories?urgency=now');
-    expect(screen.getByRole('link', { name: 'Go to next page' }).getAttribute('href')).toBe('/stories?urgency=now&p=4');
-    expect(fireEvent.click(screen.getByRole('link', { name: 'Page 4' }))).toBe(false);
-    expect(onPageChange).toHaveBeenCalledWith(4);
-    expect(replaceState).not.toHaveBeenCalled();
-    replaceState.mockRestore();
-  });
-
-  it('keeps buttons for a list whose page is not in the URL', () => {
-    render(<UnifiedPagination currentPage={1} totalPages={5} onPageChange={() => {}} syncUrl={false} />);
     expect(screen.queryAllByRole('link')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Page 2' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+    expect(pushState).not.toHaveBeenCalled();
   });
 
   it('renders nothing for a single page, as before', () => {

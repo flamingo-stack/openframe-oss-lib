@@ -59,12 +59,24 @@ export function currentPlanOf(messages: readonly ChatMessage[]): ThreadPlan | un
   );
 }
 
-/** The step being done in the run at work, as its calls are stamped with it, and the message of its plan. */
+/**
+ * The step a call made now belongs to: the one being done or waiting for the reader, else the next to do, because an
+ * assistant often runs something before it reports the step, or after it said that it waits. -1 when there is none: the
+ * run was stopped or is over.
+ */
+function stepOfNextCall(steps: readonly ChatPlaybookStep[]): number {
+  const firstIn = (wanted: ChatPlaybookStep['state']) => steps.findIndex(({ state }) => state === wanted);
+  const active = [firstIn('doing'), firstIn('waiting')].find(index => index !== -1);
+  if (active !== undefined) return active;
+  return firstIn('stopped') === -1 ? firstIn('todo') : -1;
+}
+
+/** The step at work in the run at work, as its calls are stamped with it, and the message of its plan. */
 export function stepAtWorkOf(
   messages: readonly ChatMessage[],
 ): { index: number; playbookStep: { runId: string; step: number } } | undefined {
   const found = currentPlanOf(messages);
-  const step = found?.plan.data.steps.findIndex(({ state }) => state === 'doing') ?? -1;
+  const step = found ? stepOfNextCall(found.plan.data.steps) : -1;
   if (!found || step === -1) return undefined;
   return { index: found.index, playbookStep: { runId: found.plan.id, step } };
 }
@@ -83,6 +95,21 @@ export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, r
 /** Whether a part is a call that run made: THE rule, for the thread's folding and for its layout. */
 export const isCallOfRun = (part: ChatPart, runId: string): boolean =>
   isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId;
+
+/** A plan as it is drawn: the next step is being done from its first call, before the assistant reports it. The same plan is
+ *  returned when that changes nothing. `parts`: the message that holds the plan and its calls. */
+export function withBegunStep(plan: ChatPlaybookStepsPart, parts: readonly ChatPart[]): ChatPlaybookStepsPart {
+  const { steps } = plan.data;
+  const next = stepOfNextCall(steps);
+  const begun =
+    steps[next]?.state === 'todo' &&
+    parts.some(
+      part => isToolPart(part) && isCallOfRun(part, plan.id) && part.toolMetadata?.playbookStep?.step === next,
+    );
+  if (!begun) return plan;
+  const drawn = steps.map((step, index): ChatPlaybookStep => (index === next ? { ...step, state: 'doing' } : step));
+  return { ...plan, data: { ...plan.data, steps: drawn } };
+}
 
 function appendCalls(parts: ChatPart[], calls: Iterable<ChatToolPart>): ChatPart[] {
   const joined = parts.slice();

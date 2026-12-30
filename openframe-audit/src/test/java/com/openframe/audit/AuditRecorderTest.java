@@ -130,16 +130,11 @@ class AuditRecorderTest {
     void context_apiKeyHeader_isTheKeyActingForItsOwner() {
         MockHttpServletRequest request = currentRequest();
         request.addHeader(X_API_KEY_ID, "key-1");
-        request.addHeader(X_USER_ID, USER_ID);
-        when(apiKeyRepository.findById("key-1")).thenReturn(Optional.of(ApiKey.builder()
-                .keyId("key-1")
-                .name("Billing sync")
-                .roles(List.of("ADMIN"))
-                .tenantId("tenant-3")
-                .build()));
+        request.addHeader(X_USER_ID, "user-of-the-header");
+        ApiKey key = ApiKey.builder().keyId("key-1").name("Billing sync").tenantId("tenant-3").userId(USER_ID).build();
+        when(apiKeyRepository.findById("key-1")).thenReturn(Optional.of(key));
 
-        assertThat(recorder.context().actor())
-                .isEqualTo(AuditActor.fromApiKey("key-1", "Billing sync", List.of("ADMIN"), "tenant-3", USER_ID));
+        assertThat(recorder.context().actor()).isEqualTo(AuditActor.fromApiKey(key));
     }
 
     @Test
@@ -149,7 +144,7 @@ class AuditRecorderTest {
         request.addHeader(X_USER_ID, USER_ID);
         when(apiKeyRepository.findById("key-9")).thenReturn(Optional.empty());
 
-        assertThat(recorder.context().actor()).isEqualTo(AuditActor.fromApiKey("key-9", null, null, null, USER_ID));
+        assertThat(recorder.context().actor()).isEqualTo(AuditActor.unknownApiKey("key-9", USER_ID));
     }
 
     @Test
@@ -176,6 +171,18 @@ class AuditRecorderTest {
         AuditContext context = recorder.runInContext(declaredContext("event-1"), () -> recorder.context(job));
 
         assertThat(context).isEqualTo(new AuditContext(job, REQUEST_INFO, "event-1"));
+    }
+
+    @Test
+    void rootEventId_callInsideAnotherCall_isTheEventOfTheFirstOne() {
+        // setup
+        AuditContext innerCall = declaredContext("event-1").withParent("event-2");
+
+        // execution
+        String rootEventId = recorder.runInContext(innerCall, recorder::rootEventId);
+
+        // verifications
+        assertThat(rootEventId).isEqualTo("event-1");
     }
 
     @Test
@@ -218,6 +225,19 @@ class AuditRecorderTest {
 
         assertThat(recorded).isFalse();
         verifyNoInteractions(writer);
+    }
+
+    @Test
+    void record_givenContext_recordsTheEventInThatContext() {
+        // setup
+        AuditEntry entry = entry();
+        AuditContext given = declaredContext("event-1");
+
+        // execution
+        recorder.record(entry, given);
+
+        // verifications
+        verify(writer).write(List.of(entry), given, true);
     }
 
     @Test
@@ -266,6 +286,21 @@ class AuditRecorderTest {
     }
 
     @Test
+    void wrapInCurrentContext_workWithoutAResultRunsLater_recordsItsEventInTheCallersContext() {
+        // setup
+        AuditEntry entry = entry();
+        AuditContext declared = declaredContext("event-1");
+        Runnable work = () -> recorder.record(entry);
+        Runnable later = recorder.runInContext(declared, () -> recorder.wrapInCurrentContext(work));
+
+        // execution
+        later.run();
+
+        // verifications
+        verify(writer).write(List.of(entry), declared, true);
+    }
+
+    @Test
     void declareParent_scopeClosed_tracksTheChildrenOfItsEventOnlyWhileOpen() {
         recorder.declareParent(declaredContext("event-1")).close();
 
@@ -279,6 +314,15 @@ class AuditRecorderTest {
         recorder.declareParent(declaredContext("event-1")).close();
 
         assertThat(recorder.parentEventId()).isNull();
+    }
+
+    @Test
+    void runAsSystemJob_workRuns_knowsTheKeyOfItsJob() {
+        // execution
+        String key = recorder.runAsSystemJob("pr-12:tenant-12", recorder::systemJobKey);
+
+        // verifications
+        assertThat(key).isEqualTo("pr-12:tenant-12");
     }
 
     @Test
@@ -315,6 +359,7 @@ class AuditRecorderTest {
     @Test
     void recordOnce_sameKeyAfterTheWindow_recordsItAgain() {
         AuditEntry denial = denial();
+        storesEventsOfTheServedTenant(AuditActor.system());
         AuditRecorder timed = recorderAtTheTestsTime();
 
         timed.recordOnce(denial, ENDPOINT);
@@ -327,6 +372,7 @@ class AuditRecorderTest {
     @Test
     void recordOnce_sameKeyJustBeforeTheWindowEnds_recordsOnce() {
         AuditEntry denial = denial();
+        storesEventsOfTheServedTenant(AuditActor.system());
         AuditRecorder timed = recorderAtTheTestsTime();
 
         timed.recordOnce(denial, ENDPOINT);
@@ -524,6 +570,48 @@ class AuditRecorderTest {
     }
 
     @Test
+    void recordAuditedOnce_sameKeyTwice_recordsOnceWithoutReadingTheTargetAgain() {
+        // setup
+        AuditEntry denial = denial();
+        AuditContext context = contextOf(AuditActor.system());
+
+        // execution
+        recorder.recordAuditedOnce(denial, ENDPOINT, context);
+        recorder.recordAuditedOnce(denial, ENDPOINT, context);
+
+        // verifications
+        verify(writer).write(List.of(denial), context, false);
+    }
+
+    @Test
+    void isReadRecorded_justBeforeTheWindowEnds_isTrue() {
+        // setup
+        AuditRecorder timed = recorderAtTheTestsTime();
+        timed.markReadRecorded("read-1");
+        now = START.plus(ONCE_WINDOW).minusMillis(1);
+
+        // execution
+        boolean recorded = timed.isReadRecorded("read-1");
+
+        // verifications
+        assertThat(recorded).isTrue();
+    }
+
+    @Test
+    void isReadRecorded_afterTheWindow_isFalse() {
+        // setup
+        AuditRecorder timed = recorderAtTheTestsTime();
+        timed.markReadRecorded("read-1");
+        now = START.plus(ONCE_WINDOW);
+
+        // execution
+        boolean recorded = timed.isReadRecorded("read-1");
+
+        // verifications
+        assertThat(recorded).isFalse();
+    }
+
+    @Test
     void recordFailure_eventStored_marksTheFailureRecorded() {
         IllegalStateException failure = new IllegalStateException("Ticket is archived");
         when(outcomeResolver.ofFailure(failure))
@@ -556,6 +644,17 @@ class AuditRecorderTest {
         recorder.recordUnresolvedFailure(failure, "invoice-1");
 
         verify(writer).write(eq(List.of(failure)), any(), eq(true));
+    }
+
+    @Test
+    void storeUnresolvedFailureOnce_sameFailureTwice_saysOnlyTheFirstIsStored() {
+        // execution
+        boolean first = storeFailureOfTheJob();
+        boolean second = storeFailureOfTheJob();
+
+        // verifications
+        assertThat(first).isTrue();
+        assertThat(second).isFalse();
     }
 
     @Test
@@ -687,7 +786,6 @@ class AuditRecorderTest {
 
     private AuditRecorder recorderAtTheTestsTime() {
         when(auditClock.now()).thenAnswer(_ -> now);
-        storesEventsOfTheServedTenant(AuditActor.system());
         return new AuditRecorder(apiKeyRepository, tenantResolver, outcomeResolver, writer, auditClock, true);
     }
 
@@ -709,6 +807,11 @@ class AuditRecorderTest {
 
     private static AuditEntry failure() {
         return AuditEntry.builder().action(AuditAction.TICKET_ARCHIVE).outcome(AuditOutcome.FAILURE).build();
+    }
+
+    private boolean storeFailureOfTheJob() {
+        return recorder.storeUnresolvedFailureOnce(AuditAction.TICKET_ARCHIVE, AuditOutcome.FAILURE, "invoice-1",
+                () -> true);
     }
 
     private static MockHttpServletRequest currentRequest() {

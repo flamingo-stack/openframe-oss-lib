@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 import tools.jackson.databind.ObjectMapper;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.ws.nats.session.NatsSubjectFilter;
 import com.openframe.gateway.metrics.GatewayTrafficMetrics;
 import com.openframe.gateway.security.access.MeshCentralDeviceScope;
@@ -91,6 +92,7 @@ public class WebSocketGatewayConfig {
             RelayAccessWatcher relayAccessWatcher,
             RemoteSessionCapProperties remoteSessionCapProperties,
             NatsSubjectFilter natsSubjectFilter,
+            GatewayAudit gatewayAudit,
             MeshCentralDeviceScope meshCentralDeviceScope
     ) {
         log.info("MeshCentral control command allowlist: enabled={} enforce={} actions={}",
@@ -98,7 +100,8 @@ public class WebSocketGatewayConfig {
                 meshControlCommandProperties.getAllowedActions());
         return new WebSocketServiceSecurityDecorator(defaultWebSocketService, requestJwtClaimsReader,
                 gatewayTrafficMetrics, webSocketLoggingProperties, meshControlCommandProperties, objectMapper,
-                relayAccessWatcher, remoteSessionCapProperties, natsSubjectFilter, meshCentralDeviceScope);
+                relayAccessWatcher, remoteSessionCapProperties, natsSubjectFilter, gatewayAudit,
+                meshCentralDeviceScope);
     }
 
 

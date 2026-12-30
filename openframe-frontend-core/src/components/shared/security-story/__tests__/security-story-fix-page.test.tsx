@@ -34,6 +34,15 @@ describe('SecurityStoryFixPage', () => {
     expect(screen.getByRole('link', { name: 'Back to the story' })).toHaveAttribute('href', '/stories/a');
   });
 
+  it('leads on with the accent button, after the outlined way back', () => {
+    draw();
+    const back = screen.getByRole('link', { name: 'Back to the story' });
+    const on = screen.getByRole('button', { name: 'Try Mingo in OpenFrame' });
+    expect(on).toHaveClass('bg-ods-accent');
+    expect(back).not.toHaveClass('bg-ods-accent');
+    expect(back.compareDocumentPosition(on)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('opens the Fix window from "Try Mingo in OpenFrame"', () => {
     draw();
     fireEvent.click(screen.getByRole('button', { name: 'Try Mingo in OpenFrame' }));

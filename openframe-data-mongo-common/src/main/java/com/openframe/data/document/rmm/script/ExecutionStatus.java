@@ -5,10 +5,11 @@ public enum ExecutionStatus {
     RUNNING,
     SUCCESS,
     SCRIPT_ERROR,
-    FAILED;
+    FAILED,
+    CANCELLED;
 
     public boolean isTerminal() {
-        return this == SUCCESS || this == SCRIPT_ERROR || this == FAILED;
+        return this == SUCCESS || this == SCRIPT_ERROR || this == FAILED || this == CANCELLED;
     }
 
     public boolean isFinal(ExecutionFailureReason failureReason) {

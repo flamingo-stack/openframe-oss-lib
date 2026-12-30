@@ -3,21 +3,11 @@
 import type { ReactNode } from 'react';
 
 import { cn } from '../../../utils/cn';
-import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
+import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { Card } from '../../ui/card';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { splitFigure } from './security-story-figures';
-import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
-
-/** A tile's meter: a row of blocks, the filled ones in the accent, with one line under it. */
-export interface SecurityStoryTileMeter {
-  cells: number;
-  filled: number;
-  /** What the meter says, for a screen reader. */
-  label: string;
-  /** The line under the meter. */
-  caption: string;
-}
+import { SecurityStoryMeter, type SecurityStoryMeterValue } from './security-story-meter';
 
 export interface SecurityStoryImpactTileProps {
   /** The small label over the headline ("Money", "Cost of fixing it"). */
@@ -27,7 +17,9 @@ export interface SecurityStoryImpactTileProps {
   /** What the headline counts. */
   label?: string;
   /** The meter, when the tile has one; the slot is kept either way, so every tile of a row has the same lines. */
-  meter?: SecurityStoryTileMeter | null;
+  meter?: SecurityStoryMeterValue | null;
+  /** What the meter shows, when that is not the headline. */
+  meterTitle?: string;
   /** The tile's foot: where the figure is from, or where to read more. */
   foot?: ReactNode;
   loading?: boolean;
@@ -84,6 +76,7 @@ export function SecurityStoryImpactTile({
   headline,
   label,
   meter,
+  meterTitle,
   foot,
   loading: loadingProp,
   className,
@@ -97,31 +90,14 @@ export function SecurityStoryImpactTile({
           <>
             <TextLineSkeleton type="h1" className="w-1/2" />
             <TextLineSkeleton type="h4" lines={2} className="w-full" />
-            <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-              <UnifiedSkeleton className="h-3 w-full rounded-sm" />
-              <TextLineSkeleton type="h6" className="w-1/2" />
-            </div>
+            <SecurityStoryMeter loading title={meterTitle} />
             <TextLineSkeleton type="h6" className="mt-auto w-2/3 pt-[var(--spacing-system-xxs)]" />
           </>
         ) : (
           <>
             <SecurityStoryFigureValue value={headline} />
             <span className={LABEL_CLASS}>{label}</span>
-            <div
-              className={cn('flex flex-col gap-[var(--spacing-system-xxs)]', !meter && 'invisible')}
-              aria-hidden={!meter || undefined}
-            >
-              <div
-                role={meter ? 'img' : undefined}
-                aria-label={meter?.label}
-                className="flex gap-[var(--spacing-system-xxs)]"
-              >
-                <SecurityStoryMeterBlocks cells={meter?.cells ?? 1} filled={meter?.filled ?? 0} />
-              </div>
-              <span aria-hidden className={cn(WRAP_CLASS, 'text-ods-text-secondary text-h6')}>
-                {meter?.caption ?? ' '}
-              </span>
-            </div>
+            <SecurityStoryMeter meter={meter} title={meterTitle} />
             <span className={cn(WRAP_CLASS, 'mt-auto pt-[var(--spacing-system-xxs)] text-h6')}>{foot}</span>
           </>
         )}

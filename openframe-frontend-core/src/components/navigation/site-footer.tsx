@@ -4,7 +4,9 @@ import type React from 'react';
 import { useState } from 'react';
 import type { NavGroup, SiteNav } from '../../types/navigation';
 import { cn } from '../../utils/cn';
+import { SITE_FRAME_WIDTH_CLASS } from '../../utils/site-frame';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
+import { RssIcon } from '../icons-v2-generated/devices/rss-icon';
 import { SocialIconRow, siteNavSocialLinks } from '../social-icon-row';
 import { Button } from '../ui/button';
 import { P, Span } from '../ui/typography';
@@ -27,7 +29,7 @@ export interface SiteFooterProps {
    */
   secondaryCta?: React.ReactNode;
   /** Replaces the default social row built from `nav.brand.social` (each
-   *  link's `iconName` is its social platform key). */
+   *  link's `iconName` is its social platform key). `false` leaves out the row and the site's feeds under it. */
   social?: React.ReactNode;
   /** Rendered in the brand column, under the tagline and the social links. */
   brandExtra?: React.ReactNode;
@@ -51,6 +53,18 @@ const DESKTOP_COLUMNS: Record<number, string> = {
 };
 
 const HEADING_CLASS = 'text-ods-text-muted text-h5';
+
+/**
+ * Each band runs the window's full width, its divider included; what it holds stands in the page's column. On a
+ * phone and a tablet it keeps the footer's own 24px sides, where a page (`SITE_FRAME_CLASS`) has 80px from `md`.
+ */
+const FOOTER_FRAME_CLASS = `mx-auto w-full ${SITE_FRAME_WIDTH_CLASS} px-[var(--spacing-system-lf)] lg:px-20`;
+
+/** A link of the brand column with a mark before its words: a feed, the system status. */
+const BRAND_LINK_CLASS = cn(
+  'inline-flex items-center gap-[var(--spacing-system-xsf)] text-ods-text-secondary transition-colors text-h6 hover:text-ods-text-primary',
+  NAV_FOCUS_CLASS,
+);
 
 function FooterColumn({
   group,
@@ -157,15 +171,16 @@ export function SiteFooter({
 
   const columns = nav.footerColumns;
   const accordion = columns.length > ACCORDION_OVER;
-  // The site's feeds close the footer's row: the header draws `brand.social` alone.
-  const footerSocial = [...nav.brand.social, ...(nav.brand.feeds ?? [])];
   const socialRow =
-    social ?? (footerSocial.length > 0 ? <SocialIconRow compact links={siteNavSocialLinks(footerSocial)} /> : null);
+    social ??
+    (nav.brand.social.length > 0 ? <SocialIconRow compact links={siteNavSocialLinks(nav.brand.social)} /> : null);
+  // Two feeds share one icon, so each says its name, apart from the social icons.
+  const feeds = social === false ? [] : (nav.brand.feeds ?? []);
 
   return (
     <footer
       className={cn(
-        'relative z-[44] w-full border-t border-ods-border px-[var(--spacing-system-lf)] text-ods-text-primary',
+        'relative z-[44] w-full border-t border-ods-border text-ods-text-primary',
         backgroundClassName ?? 'bg-ods-bg',
       )}
     >
@@ -173,27 +188,39 @@ export function SiteFooter({
         <div
           // The host's stylesheet hides a part marked for signed-out visitors before the page is painted.
           data-session-only={band.signedOutOnly ? 'out' : undefined}
-          className="flex flex-col gap-[var(--spacing-system-lf)] border-b border-ods-border py-[var(--spacing-system-xlf)] md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-xlf)] md:py-14"
+          className="border-b border-ods-border"
         >
-          <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
-            <h2 className="text-h2">{band.heading}</h2>
-            <P size="h4" tone="secondary">
-              {band.subheading}
-            </P>
-          </div>
-          <div className="flex shrink-0 flex-col gap-[var(--spacing-system-sf)] md:flex-row">
-            {bandPrimary}
-            {band.secondary &&
-              (secondaryCta ?? (
-                <Button variant="outline" href={band.secondary.href} openInNewTab={band.secondary.external}>
-                  {navLinkLabel(band.secondary)}
-                </Button>
-              ))}
+          <div
+            className={cn(
+              FOOTER_FRAME_CLASS,
+              'flex flex-col gap-[var(--spacing-system-lf)] py-[var(--spacing-system-xlf)] md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-xlf)] md:py-14',
+            )}
+          >
+            <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
+              <h2 className="text-h2">{band.heading}</h2>
+              <P size="h4" tone="secondary">
+                {band.subheading}
+              </P>
+            </div>
+            <div className="flex shrink-0 flex-col gap-[var(--spacing-system-sf)] md:flex-row">
+              {bandPrimary}
+              {band.secondary &&
+                (secondaryCta ?? (
+                  <Button variant="outline" href={band.secondary.href} openInNewTab={band.secondary.external}>
+                    {navLinkLabel(band.secondary)}
+                  </Button>
+                ))}
+            </div>
           </div>
         </div>
       )}
 
-      <div className="flex flex-col gap-8 py-[var(--spacing-system-xlf)] lg:flex-row lg:gap-16 lg:py-14">
+      <div
+        className={cn(
+          FOOTER_FRAME_CLASS,
+          'flex flex-col gap-8 py-[var(--spacing-system-xlf)] lg:flex-row lg:gap-16 lg:py-14',
+        )}
+      >
         <div className="flex w-full shrink-0 flex-col items-start gap-[var(--spacing-system-mf)] lg:w-60">
           <span className="flex items-center gap-[var(--spacing-system-xsf)]">
             {logo}
@@ -207,13 +234,32 @@ export function SiteFooter({
           </span>
           <P tone="secondary">{nav.brand.tagline}</P>
           {socialRow}
+          {feeds.length > 0 && (
+            <ul
+              aria-label="RSS feeds"
+              // 8px in: each mark stands under the social icons', which their buttons inset by as much.
+              className="flex flex-wrap items-center gap-x-[var(--spacing-system-mf)] gap-y-[var(--spacing-system-xsf)] pl-[var(--spacing-system-xsf)]"
+            >
+              {feeds.map(feed => (
+                <li key={feed.id} className="flex">
+                  {renderLink({
+                    link: feed,
+                    className: BRAND_LINK_CLASS,
+                    children: (
+                      <>
+                        <RssIcon aria-hidden="true" color="currentColor" className="size-5 shrink-0" />
+                        {navLinkLabel(feed)}
+                      </>
+                    ),
+                  })}
+                </li>
+              ))}
+            </ul>
+          )}
           {nav.brand.statusUrl &&
             renderLink({
               link: { href: nav.brand.statusUrl, external: true },
-              className: cn(
-                'inline-flex items-center gap-[var(--spacing-system-xsf)] text-ods-text-secondary transition-colors text-h6 hover:text-ods-text-primary',
-                NAV_FOCUS_CLASS,
-              ),
+              className: BRAND_LINK_CLASS,
               children: (
                 <>
                   <span aria-hidden="true" className="h-2 w-2 rounded-full bg-ods-success" />
@@ -243,26 +289,29 @@ export function SiteFooter({
       {/* The legal line is text, not navigation: the secondary text colour (the muted
           one is 3.4:1 on the footer at this size), with its links in the accent so
           they still read as links (prototype `.nf-legal`). */}
-      <div
-        className={cn(
-          'flex flex-col gap-[var(--spacing-system-xxs)] border-t border-ods-border pb-[var(--spacing-system-xlf)] pt-[var(--spacing-system-lf)] text-ods-text-secondary text-h6 md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-lf)]',
-        )}
-      >
-        <span>
-          © {year} {nav.legal.company}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-[var(--spacing-system-mf)] gap-y-[var(--spacing-system-xxs)]">
-          {nav.legal.notes.length > 0 && <span>{nav.legal.notes.join(' · ')}</span>}
-          {nav.legal.links.map(link => (
-            <NavItemRow
-              key={link.id}
-              link={link}
-              variant="label"
-              renderLink={renderLink}
-              className="text-ods-accent hover:text-ods-accent hover:underline"
-            />
-          ))}
-        </span>
+      <div className="border-t border-ods-border">
+        <div
+          className={cn(
+            FOOTER_FRAME_CLASS,
+            'flex flex-col gap-[var(--spacing-system-xxs)] pb-[var(--spacing-system-xlf)] pt-[var(--spacing-system-lf)] text-ods-text-secondary text-h6 md:flex-row md:items-center md:justify-between md:gap-[var(--spacing-system-lf)]',
+          )}
+        >
+          <span>
+            © {year} {nav.legal.company}
+          </span>
+          <span className="flex flex-wrap items-center gap-x-[var(--spacing-system-mf)] gap-y-[var(--spacing-system-xxs)]">
+            {nav.legal.notes.length > 0 && <span>{nav.legal.notes.join(' · ')}</span>}
+            {nav.legal.links.map(link => (
+              <NavItemRow
+                key={link.id}
+                link={link}
+                variant="label"
+                renderLink={renderLink}
+                className="text-ods-accent hover:text-ods-accent hover:underline"
+              />
+            ))}
+          </span>
+        </div>
       </div>
     </footer>
   );

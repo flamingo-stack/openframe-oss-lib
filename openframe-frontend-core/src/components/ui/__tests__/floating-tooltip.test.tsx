@@ -135,4 +135,42 @@ describe('FloatingTooltip', () => {
     );
     expect(screen.getByRole('button', { name: 'Target' })).toHaveAccessibleDescription('Named');
   });
+
+  describe('withFocusAround', () => {
+    const card = (on: boolean) => (
+      <a href="/story">
+        <FloatingTooltip as="span" content="Checked by Ada" withFocusAround={on}>
+          <span>Mark</span>
+        </FloatingTooltip>
+      </a>
+    );
+    /** Focus the link; jsdom does not tell a keyboard's focus from a click's, so the test says which it is. */
+    const focusLink = (keyboard: boolean) => {
+      const link = screen.getByRole('link');
+      vi.spyOn(link, 'matches').mockReturnValue(keyboard);
+      fireEvent.focus(link);
+      return link;
+    };
+
+    it('opens while the link around it has the keyboard, and closes on blur and on Escape', () => {
+      render(card(true));
+      const link = focusLink(true);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Checked by Ada');
+      fireEvent.blur(link);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      fireEvent.focus(link);
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('stays shut on a click’s focus, and without the prop', () => {
+      const { unmount } = render(card(true));
+      focusLink(false);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      unmount();
+      render(card(false));
+      focusLink(true);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+  });
 });

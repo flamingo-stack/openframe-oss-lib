@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -62,6 +63,8 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
     private static final Duration PAST_EXPIRY = Duration.ofHours(2);
     private static final Duration SESSION_CAP = Duration.ofHours(3);
     private static final Duration JUST_BEFORE_SESSION_CAP = SESSION_CAP.minusSeconds(1);
+    private static final CloseStatus AT_SESSION_CAP = CloseStatus.NORMAL.withReason("remote session cap");
+    private static final CloseStatus AT_TOKEN_EXPIRY = CloseStatus.NORMAL.withReason("JWT expiry");
 
     @Mock private WebSocketService defaultWebSocketService;
     @Mock private RequestJwtClaimsReader requestJwtReader;
@@ -91,8 +94,8 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         sessionCap.setMaxDurationSeconds(SESSION_CAP.getSeconds());
         decorator = new WebSocketServiceSecurityDecorator(defaultWebSocketService, requestJwtReader,
                 gatewayTrafficMetrics, new WebSocketLoggingProperties(), new MeshControlCommandProperties(),
-                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter,
-                mock(MeshCentralDeviceScope.class));
+                new ObjectMapper(), relayAccessWatcher, sessionCap, natsSubjectFilter, gatewayAudit(),
+                        mock(MeshCentralDeviceScope.class));
     }
 
     @AfterEach
@@ -115,7 +118,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         virtualTime.advanceTimeBy(PAST_EXPIRY);
 
         // verifications
-        verify(clientSession, never()).close();
+        verify(clientSession, never()).close(any());
         verifyNoInteractions(relayAccessWatcher);
     }
 
@@ -130,7 +133,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         virtualTime.advanceTimeBy(PAST_EXPIRY);
 
         // verifications
-        verify(clientSession, never()).close();
+        verify(clientSession, never()).close(any());
     }
 
     @Test
@@ -172,14 +175,14 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         // setup
         stubOpenSession(BROWSER_RELAY_PATH, Mono.never());
         when(requestJwtReader.getMachineId(exchange)).thenReturn(Optional.empty());
-        when(clientSession.close()).thenReturn(Mono.empty());
+        when(clientSession.close(AT_SESSION_CAP)).thenReturn(Mono.empty());
 
         // execution
         decorator.handleRequest(exchange, proxyHandler).block();
         virtualTime.advanceTimeBy(SESSION_CAP);
 
         // verifications
-        verify(clientSession).close();
+        verify(clientSession).close(AT_SESSION_CAP);
     }
 
     @Test
@@ -187,14 +190,14 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         // setup
         stubOpenSession(AGENT_RELAY_PATH, Mono.never());
         stubAgentRelayWatch();
-        when(clientSession.close()).thenReturn(Mono.empty());
+        when(clientSession.close(AT_SESSION_CAP)).thenReturn(Mono.empty());
 
         // execution
         decorator.handleRequest(exchange, proxyHandler).block();
         virtualTime.advanceTimeBy(SESSION_CAP);
 
         // verifications
-        verify(clientSession).close();
+        verify(clientSession).close(AT_SESSION_CAP);
     }
 
     @ParameterizedTest
@@ -209,7 +212,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         virtualTime.advanceTimeBy(JUST_BEFORE_SESSION_CAP);
 
         // verifications
-        verify(clientSession, never()).close();
+        verify(clientSession, never()).close(any());
     }
 
     @Test
@@ -236,7 +239,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         virtualTime.advanceTimeBy(SESSION_CAP);
 
         // verifications
-        verify(clientSession, never()).close();
+        verify(clientSession, never()).close(any());
     }
 
     @ParameterizedTest
@@ -249,14 +252,14 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
     void handleRequest_nonRelayPastTokenExpiry_sessionClosed(String path) {
         // setup
         stubOpenSession(path, Mono.never());
-        when(clientSession.close()).thenReturn(Mono.empty());
+        when(clientSession.close(AT_TOKEN_EXPIRY)).thenReturn(Mono.empty());
 
         // execution
         decorator.handleRequest(exchange, proxyHandler).block();
         virtualTime.advanceTimeBy(PAST_EXPIRY);
 
         // verifications
-        verify(clientSession).close();
+        verify(clientSession).close(AT_TOKEN_EXPIRY);
     }
 
     @ParameterizedTest
@@ -273,7 +276,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         virtualTime.advanceTimeBy(TOKEN_LIFETIME);
 
         // verifications
-        verify(clientSession, never()).close();
+        verify(clientSession, never()).close(any());
         verifyNoInteractions(relayAccessWatcher);
     }
 
@@ -318,7 +321,7 @@ class WebSocketServiceSecurityDecoratorExpiryTest {
         virtualTime.advanceTimeBy(PAST_EXPIRY);
 
         // verifications
-        verify(clientSession, never()).close();
+        verify(clientSession, never()).close(any());
     }
 
     @Test

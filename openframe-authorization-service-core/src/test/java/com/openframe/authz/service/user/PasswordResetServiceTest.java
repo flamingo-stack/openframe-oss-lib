@@ -554,7 +554,7 @@ class PasswordResetServiceTest {
         service.createResetToken("ada@acme.com");
 
         verify(authAudit).recordFailedByUnprovenEmail(AUTH_PASSWORD_RESET_REQUEST,
-                activeUser("u1", "t1", "ada@acme.com"), "ada@acme.com", notSent);
+                activeUser("u1", "t1", "ada@acme.com"), "ada@acme.com");
     }
 
     @Test

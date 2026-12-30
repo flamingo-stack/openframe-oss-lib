@@ -30,8 +30,11 @@ import com.openframe.data.document.knowledgebase.KnowledgeBaseItemAttachment;
 import com.openframe.data.document.knowledgebase.KnowledgeBaseItemType;
 import com.openframe.data.document.tag.Tag;
 import com.openframe.data.document.tag.TagEntityType;
+import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.knowledgebase.KnowledgeBaseItemAttachmentRepository;
 import com.openframe.data.repository.tag.TagRepository;
+import com.openframe.data.repository.tool.IntegratedToolRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.external.dto.knowledgebase.KnowledgeBaseAttachmentResponse;
 import com.openframe.external.dto.knowledgebase.KnowledgeBaseItemResponse;
 import com.openframe.external.dto.knowledgebase.KnowledgeBaseTagResponse;
@@ -117,7 +120,9 @@ class KnowledgeBaseControllerTest {
 
     private final RecordedAudit audit = RecordedAudit.withoutRecords(GlobalExceptionHandler.class,
             BaseGlobalExceptionHandler.class);
-    private final ApiAudit apiAudit = new ApiAudit(audit.runner(), audit.recorder());
+    private final ApiAudit apiAudit = new ApiAudit(audit.runner(), audit.recorder(),
+            mock(IntegratedToolRepository.class), mock(ToolConnectionRepository.class),
+            mock(MachineRepository.class));
 
     private MockMvc mockMvc;
 

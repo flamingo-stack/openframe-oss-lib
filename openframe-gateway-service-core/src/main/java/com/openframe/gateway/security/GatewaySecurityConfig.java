@@ -240,6 +240,7 @@ public class GatewaySecurityConfig {
             ReactiveAuthenticationManagerResolver<ServerWebExchange> issuerResolver,
             AddAuthorizationHeaderFilter addAuthorizationHeaderFilter,
             WsAwareAuthenticationEntryPoint wsAwareAuthenticationEntryPoint,
+            AuditedAccessDeniedHandler auditedAccessDeniedHandler,
             MeshCentralSessionAccess meshCentralSessionAccess,
             MeshCentralToolAccess meshCentralToolAccess,
             StaffRouteAccess staffRouteAccess
@@ -253,6 +254,7 @@ public class GatewaySecurityConfig {
                         .authenticationManagerResolver(issuerResolver)
                         // default entry point rejects silently; this one logs/counts WS upgrade rejects
                         .authenticationEntryPoint(wsAwareAuthenticationEntryPoint)
+                        .accessDeniedHandler(auditedAccessDeniedHandler)
                 )
                 .addFilterBefore(addAuthorizationHeaderFilter, SecurityWebFiltersOrder.AUTHENTICATION)
                 .authorizeExchange(exchanges -> exchanges
@@ -260,6 +262,7 @@ public class GatewaySecurityConfig {
                         .pathMatchers(
                                 CLIENTS_PREFIX + "/metrics/**",
                                 CLIENTS_PREFIX + "/api/agents/register",
+                                CLIENTS_PREFIX + "/api/agents/register/check",
                                 CLIENTS_PREFIX + "/api/agents/reinstall",
                                 CLIENTS_PREFIX + "/api/agents/uninstall",
                                 CLIENTS_PREFIX + "/api/installer/ticket",

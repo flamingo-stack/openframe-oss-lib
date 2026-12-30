@@ -219,6 +219,19 @@ class AgentRegistrationServiceTicketTest {
     }
 
     @Test
+    void checkInitialKey_leavesTheTicketUnusedAndRecordsARefusal() {
+        when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);
+        when(agentRegistrationSecretValidator.validate("wrong")).thenThrow(
+                new AgentRegistrationSecretValidationException(ErrorCode.INITIAL_KEY_INVALID, "Invalid initial key"));
+
+        service.checkInitialKey(TICKET_VALUE, request);
+        assertThrows(AgentRegistrationSecretValidationException.class, () -> service.checkInitialKey("wrong", request));
+
+        verify(agentAudit).recordRegistrationRefused(DEVICE_REGISTER_FAIL, null, "Invalid initial key", request);
+        verifyNoInteractions(registrationTicketService, machineRepository, oauthClientRepository);
+    }
+
+    @Test
     void register_ticketTakenByAnotherDevice_throwsInitialKeyInvalidAndSavesNothing() {
         // setup
         when(agentRegistrationSecretValidator.validate(TICKET_VALUE)).thenReturn(TICKET);

@@ -37,15 +37,6 @@ export interface TMCGMemberResponse {
 }
 
 /**
- * TMCG Member Card Props
- */
-export interface TMCGMemberCardProps {
-  member: TMCGMember;
-  className?: string;
-  compact?: boolean;
-}
-
-/**
  * TMCG Members Grid Props
  */
 export interface TMCGMembersGridProps {

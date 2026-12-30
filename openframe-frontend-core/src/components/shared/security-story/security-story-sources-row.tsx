@@ -8,13 +8,13 @@ export function SecurityStorySourcesRow({
   story,
   loading,
 }: {
-  story?: Pick<SecurityStorySummary, 'sources' | 'postCount' | 'linkCount'>;
+  story?: Pick<SecurityStorySummary, 'sources' | 'sourceCount' | 'postCount' | 'linkCount'>;
   loading?: boolean;
 }) {
   return (
     <SourcesRow
       sources={story?.sources ?? []}
-      total={story ? story.postCount + story.linkCount : 0}
+      total={story ? (story.sourceCount ?? story.postCount + story.linkCount) : 0}
       loading={loading}
     />
   );

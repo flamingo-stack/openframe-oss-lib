@@ -1,11 +1,15 @@
+#[cfg(target_os = "macos")]
+use crate::models::CHAT_TOOL_AGENT_ID;
 use crate::models::{Installation, InstalledTool};
 #[cfg(target_os = "windows")]
 use crate::platform::file_lock::log_file_lock_info;
 use crate::platform::process_command::tokio_command;
-#[cfg(target_os = "macos")]
-use crate::platform::remove_app_bundle;
 use crate::platform::system_service;
+#[cfg(target_os = "macos")]
+use crate::platform::user_session::user_homes;
 use crate::platform::{orbit_dir, remove_directory_with_retry, DirectoryManager};
+#[cfg(target_os = "macos")]
+use crate::platform::{remove_app_bundle, remove_chat_notifiers};
 use crate::services::installed_agent_message_publisher::InstalledAgentMessagePublisher;
 use crate::services::tool_connection_service::ToolConnectionService;
 use crate::services::tool_ops::ToolOpGuard;
@@ -112,6 +116,8 @@ pub struct ToolUninstallService {
     tool_kill_service: ToolKillService,
     directory_manager: DirectoryManager,
     tool_connection_service: ToolConnectionService,
+    #[cfg(target_os = "macos")]
+    test_user_homes: Option<Vec<std::path::PathBuf>>,
 }
 
 impl ToolUninstallService {
@@ -128,7 +134,15 @@ impl ToolUninstallService {
             tool_kill_service,
             directory_manager,
             tool_connection_service,
+            #[cfg(target_os = "macos")]
+            test_user_homes: None,
         }
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn with_user_homes_for_tests(mut self, homes: Vec<std::path::PathBuf>) -> Self {
+        self.test_user_homes = Some(homes);
+        self
     }
 
     #[tracing::instrument(skip_all, fields(tool_id = %tool_agent_id))]
@@ -461,6 +475,10 @@ impl ToolUninstallService {
             if let Err(e) = remove_app_bundle(executable_path).await {
                 warn!("Failed to remove .app bundle: {:#}", e);
             }
+            if tool.tool_agent_id == CHAT_TOOL_AGENT_ID {
+                let homes = self.test_user_homes.clone().unwrap_or_else(user_homes);
+                remove_chat_notifiers(&homes).await;
+            }
         }
 
         #[cfg(not(target_os = "macos"))]
@@ -518,3 +536,7 @@ pub(crate) async fn remove_fleet_orbit_state(
         );
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "tool_uninstall_service_tests.rs"]
+mod tests;

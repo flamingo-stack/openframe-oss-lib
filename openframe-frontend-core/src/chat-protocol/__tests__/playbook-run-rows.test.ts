@@ -102,6 +102,36 @@ describe('a playbook run over several messages', () => {
   const callsIn = ({ parts }: ChatMessage) =>
     parts.flatMap(p => (p.type === 'dynamic-tool' ? [[p.toolCallId, p.toolMetadata?.playbookStep?.step]] : []));
 
+  it('files a call made before a step is reported under the step that comes next', () => {
+    const filedWith = (...chunks: UiChunk[]) => callsIn(thread(chunks)[0]);
+    expect(filedWith(steps('todo', 'todo'), call('early'), steps('doing', 'todo'), call('a'))).toEqual([
+      ['early', 0],
+      ['a', 0],
+    ]);
+    expect(filedWith(steps('done', 'todo'), call('between'), steps('done', 'doing'))).toEqual([['between', 1]]);
+    expect(filedWith(steps('explained', 'todo'), call('early'))).toEqual([['early', 1]]);
+  });
+
+  it('files a call made after a step said it waits for the reader under that step', () => {
+    const [message] = thread([steps('doing', 'todo'), call('a'), steps('waiting', 'todo'), call('late')]);
+    expect(callsIn(message)).toEqual([
+      ['a', 0],
+      ['late', 0],
+    ]);
+    expect(callsIn(thread([steps('waiting', 'doing'), call('b')])[0])).toEqual([['b', 1]]);
+  });
+
+  it("leaves a call for the reader's next question out of a run that still waits", () => {
+    const asked = [...thread([steps('waiting', 'todo')]), question('u2', 'What time is it?')];
+    const messages = answer(asked, call('clock'));
+    expect(callsIn(messages[0])).toEqual([]);
+    expect(callsIn(messages[2])).toEqual([['clock', undefined]]);
+  });
+
+  it('files nothing under a step to come once the run was stopped', () => {
+    expect(callsIn(thread([steps('stopped', 'todo'), call('c')])[0])).toEqual([['c', undefined]]);
+  });
+
   it('is no longer stopped once a later question takes it up again', () => {
     const stopped = thread([steps('doing', 'todo')]).map(message => ({ ...message, metadata: { aborted: true } }));
     const resumed = answer([...stopped, question('u2', 'Go on')], steps('done', 'doing'));
@@ -269,6 +299,12 @@ describe('a playbook run over several messages', () => {
       expect(callsIn(withEarlierPage(earlier(), asked, null)[2])).toEqual([['clock', undefined]]);
       const ended = thread([steps('done', 'done')]);
       expect(callsIn(withEarlierPage(ended, later([call('clock')]), null)[1])).toEqual([['clock', undefined]]);
+    });
+
+    it('files calls made before the first report under the first step', () => {
+      const joined = withEarlierPage(thread([steps('todo', 'todo')]), later([call('early')]), null);
+      expect(joined).toHaveLength(1);
+      expect(callsIn(joined[0])).toEqual([['early', 0]]);
     });
 
     it('keeps the answer still being written, though its calls moved', () => {

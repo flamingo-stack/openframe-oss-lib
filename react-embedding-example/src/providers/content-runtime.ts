@@ -127,6 +127,7 @@ export function buildEndpointsRuntime(): EndpointsRuntime {
     contactUrl: EP.contact,
     storageViewBaseUrl: EP.storageView,
     faqsUrl: EP.faqs,
+    relatedContentUrl: EP.relatedContent,
     iconsUrl: EP.icons,
     // The YouTube player draws the sharpest poster each video has (else hqdefault).
     youtubePosterBaseUrl: EP.youtubePoster,

@@ -178,12 +178,11 @@ class SsoIdentityServiceTest {
 
     @Test
     void link_writeFails_reportsTheFailure() {
-        IllegalStateException failure = new IllegalStateException("mongo down");
-        whenLinkUpserted().thenThrow(failure);
+        whenLinkUpserted().thenThrow(new IllegalStateException("mongo down"));
 
         service.link("google", Map.of("sub", "g-1"), user);
 
-        verify(authAudit).recordLinkFailed(user, "google", failure);
+        verify(authAudit).recordLinkFailed(user, "google");
     }
 
     private OngoingStubbing<UpdateResult> whenLinkUpserted() {

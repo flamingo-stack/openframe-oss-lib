@@ -862,6 +862,27 @@ pub async fn remove_app_bundle(executable_path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Deletes the notification helpers the chat built in each home: a click on a notification one of them posted
+/// would otherwise open a link no app handles.
+#[cfg(target_os = "macos")]
+pub async fn remove_chat_notifiers(homes: &[PathBuf]) {
+    for home in homes {
+        let folder = home.join("Library/Application Support/com.openframe.chat/notifier.noindex");
+        match tokio::fs::remove_dir_all(&folder).await {
+            Ok(()) => info!(
+                "Removed the chat's notification helpers: {}",
+                folder.display()
+            ),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => warn!(
+                "Failed to remove the chat's notification helpers {}: {}",
+                folder.display(),
+                e
+            ),
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub async fn remove_app_bundle_path(executable_path: &Path) -> Result<()> {
     let Some(app_bundle) = DirectoryManager::find_app_bundle_path(executable_path) else {

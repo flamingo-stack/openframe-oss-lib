@@ -8,7 +8,7 @@ import { useLoadingScope } from '../../ui/loading-scope';
 import { Span } from '../../ui/typography';
 import { figureShare } from './security-story-figures';
 import { SecurityStoryFigureValue, SecurityStoryImpactTile } from './security-story-impact-tile';
-import { SecurityStoryMeterBlocks } from './security-story-meter-blocks';
+import { SecurityStoryMeter, type SecurityStoryMeterValue } from './security-story-meter';
 import { SecurityStoryStudyLink } from './security-story-study-link';
 
 export interface SecurityStoryFigureTileProps {
@@ -24,23 +24,12 @@ export interface SecurityStoryFigureTileProps {
 }
 
 /**
- * A figure's share as a row of blocks (the year's 12 months, or 10 tenths): the filled ones in the accent, the rest in
- * the border tone, its words beside it for a screen reader and as a caption. Drawn only for a true share
- * (`figureShare`): a sum of money has no whole to show and stays a headline number.
+ * A figure's share as the story's meter. Drawn only for a true share (`figureShare`): a sum of money has no whole to
+ * show and stays a headline number.
  */
-function FigureShare({ value }: { value: string }) {
-  const share = figureShare(value);
-  if (!share) return null;
-  return (
-    <div className="flex flex-col gap-[var(--spacing-system-xxs)]">
-      <div role="img" aria-label={share.words} className="flex gap-[var(--spacing-system-xxs)]">
-        <SecurityStoryMeterBlocks cells={share.cells} filled={share.filled} />
-      </div>
-      <Span aria-hidden tone="secondary">
-        {share.words}
-      </Span>
-    </div>
-  );
+function shareMeter(value: string | undefined): SecurityStoryMeterValue | null {
+  const share = value ? figureShare(value) : null;
+  return share && { cells: share.cells, filled: share.filled, label: share.words, caption: share.words };
 }
 
 /**
@@ -57,14 +46,14 @@ export function SecurityStoryFigureTile({
   className,
 }: SecurityStoryFigureTileProps) {
   const loading = useLoadingScope() || !!loadingProp;
+  const meter = shareMeter(figure?.value);
   if (size === 'tile') {
-    const share = figure ? figureShare(figure.value) : null;
     return (
       <SecurityStoryImpactTile
         caption={caption ?? ''}
         headline={loading || !figure ? undefined : compactMoneyValue(figure.value)}
         label={figure?.label}
-        meter={share ? { cells: share.cells, filled: share.filled, label: share.words, caption: share.words } : null}
+        meter={meter}
         foot={figure ? <SecurityStoryStudyLink figure={figure} /> : null}
         loading={loading}
         className={className}
@@ -90,7 +79,7 @@ export function SecurityStoryFigureTile({
           <Span size="h4" tone="secondary">
             {figure.label}
           </Span>
-          <FigureShare value={figure.value} />
+          {meter && <SecurityStoryMeter meter={meter} />}
           <SecurityStoryStudyLink figure={figure} />
         </>
       )}

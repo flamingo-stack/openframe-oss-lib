@@ -30,6 +30,7 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -57,11 +58,13 @@ class GatewayRouteAuthorizationTest {
     void setUp() {
         CookieService cookieService = new CookieService();
         ReflectionTestUtils.setField(cookieService, "cookieSameSite", "Lax");
-        ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = exchange -> Mono.just(tokenManager);
+        ReactiveAuthenticationManagerResolver<ServerWebExchange> resolver = _ -> Mono.just(tokenManager);
         proxy = new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(
                 ServerHttpSecurity.http(), resolver, new AddAuthorizationHeaderFilter(cookieService),
-                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class)),
-                new MeshCentralSessionAccess(AccessMode.OFF), new MeshCentralToolAccess(AccessMode.OFF), new StaffRouteAccess(AccessMode.OFF, true)));
+                new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class), gatewayAudit()),
+                new AuditedAccessDeniedHandler(gatewayAudit()),
+                new MeshCentralSessionAccess(AccessMode.OFF), new MeshCentralToolAccess(AccessMode.OFF),
+                new StaffRouteAccess(AccessMode.OFF, true)));
     }
 
     private int status(MockServerHttpRequest.BaseBuilder<?> request) {
@@ -104,7 +107,7 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
+    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/register/check", "/clients/api/agents/reinstall", "/clients/api/agents/uninstall",
             "/clients/api/release-version", "/clients/oauth/token", "/clients/metrics/x", "/public/x",
             "/clients/api/installer/ticket", "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
@@ -139,7 +142,7 @@ class GatewayRouteAuthorizationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/clients/api/agents/register", "/clients/api/installer/ticket",
+    @CsvSource({"/clients/api/agents/register", "/clients/api/agents/register/check", "/clients/api/installer/ticket",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu",
             "/api/installer/file/Xq7KpL2mN9vR4tYw8ZcB1dFg6HjS3aEu/info"})
     void shouldNotInjectCookieTokenOnPublicClientPaths(String path) {

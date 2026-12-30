@@ -3,6 +3,7 @@ package com.openframe.gateway.filter;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import com.openframe.data.document.apikey.ApiKey;
+import com.openframe.gateway.audit.GatewayAudit;
 import com.openframe.gateway.config.prop.RateLimitProperties;
 import com.openframe.gateway.model.RateLimitStatus;
 import com.openframe.gateway.service.ApiKeyValidationService;
@@ -19,10 +20,12 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
+import reactor.test.publisher.PublisherProbe;
+import reactor.util.context.ContextView;
 
-import java.lang.reflect.Constructor;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -39,6 +42,7 @@ class ApiKeyAuthenticationFilterTest {
     private final ApiKeyValidationService validation = mock(ApiKeyValidationService.class);
     private final RateLimitService rateLimit = mock(RateLimitService.class);
     private final RateLimitProperties properties = new RateLimitProperties();
+    private final GatewayAudit gatewayAudit = gatewayAudit();
     private ApiKeyAuthenticationFilter filter;
     private final AtomicReference<ServerHttpRequest> forwarded = new AtomicReference<>();
     private final GatewayFilterChain chain = exchange -> {
@@ -46,21 +50,16 @@ class ApiKeyAuthenticationFilterTest {
         return Mono.empty();
     };
 
+    private ApiKey passedOnKey;
+
     private final ApiKey apiKey = ApiKey.builder().keyId("ak_12345678abc").userId("user-1").build();
     private final RateLimitStatus status = new RateLimitStatus("ak_12345678abc", 3, 60, 3, 1000, 3, 10000, false, false, false);
 
     @BeforeEach
     void setUp() {
         properties.setIncludeHeaders(true);
-        filter = new ApiKeyAuthenticationFilter(validation, rateLimit, properties, new JsonMapper());
+        filter = new ApiKeyAuthenticationFilter(validation, rateLimit, properties, new JsonMapper(), gatewayAudit);
         when(rateLimit.getRateLimitStatus(anyString(), any())).thenReturn(Mono.just(status));
-    }
-
-    private static ApiKeyValidationResult valid(ApiKey key) throws Exception {
-        Constructor<ApiKeyValidationResult> ctor = ApiKeyValidationResult.class
-                .getDeclaredConstructor(boolean.class, String.class, ApiKey.class);
-        ctor.setAccessible(true);
-        return ctor.newInstance(true, null, key);
     }
 
     private MockServerWebExchange run(MockServerHttpRequest.BaseBuilder<?> request) {
@@ -100,8 +99,8 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
-    void shouldForwardWithKeyContextAndWithoutTheSecret() throws Exception {
-        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(valid(apiKey)));
+    void shouldForwardWithKeyContextAndWithoutTheSecret() {
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
         when(rateLimit.isAllowed("ak_12345678abc", null)).thenReturn(Mono.just(true));
 
         MockServerWebExchange exchange = run(MockServerHttpRequest.get("/external-api/v1/devices")
@@ -118,8 +117,8 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
-    void shouldAnswerTooManyRequestsWhenLimitIsReached() throws Exception {
-        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(valid(apiKey)));
+    void shouldAnswerTooManyRequestsWhenLimitIsReached() {
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
         when(rateLimit.isAllowed("ak_12345678abc", null)).thenReturn(Mono.just(false));
 
         MockServerWebExchange exchange = run(MockServerHttpRequest.get("/external-api/v1/devices").header("X-API-Key", FULL_KEY));
@@ -132,9 +131,9 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
-    void shouldScopeValidationAndLimitsToCallingTenantInMultiTenantMode() throws Exception {
+    void shouldScopeValidationAndLimitsToCallingTenantInMultiTenantMode() {
         ReflectionTestUtils.setField(filter, "tenantRoutingEnabled", true);
-        when(validation.validateApiKey(FULL_KEY, "tenant-a")).thenReturn(Mono.just(valid(apiKey)));
+        when(validation.validateApiKey(FULL_KEY, "tenant-a")).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
         when(rateLimit.isAllowed("ak_12345678abc", "tenant-a")).thenReturn(Mono.just(true));
 
         run(MockServerHttpRequest.get("/external-api/v1/devices").header("X-API-Key", FULL_KEY).header("X-Tenant-Id", "tenant-a"));
@@ -154,7 +153,65 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
+    void filter_keyRefused_isRecorded() {
+        // setup
+        ApiKeyValidationResult refused = ApiKeyValidationResult.invalid("Invalid API key secret", apiKey);
+        MockServerWebExchange exchange = exchangeWithKey();
+        PublisherProbe<Void> recorded = PublisherProbe.empty();
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(refused));
+        when(gatewayAudit.recordApiKeyRefused(exchange.getRequest(), refused)).thenReturn(recorded.mono());
+
+        // execution
+        filter.filter(exchange, chain).block();
+
+        // verifications
+        assertThat(recorded.wasSubscribed()).isTrue();
+    }
+
+    @Test
+    void filter_limitReached_isRecordedForTheKey() {
+        // setup
+        keyIsValid(false);
+        MockServerWebExchange exchange = exchangeWithKey();
+        PublisherProbe<Void> recorded = PublisherProbe.empty();
+        when(gatewayAudit.recordRateLimitExceeded(exchange.getRequest(), apiKey, status)).thenReturn(recorded.mono());
+
+        // execution
+        filter.filter(exchange, chain).block();
+
+        // verifications
+        assertThat(recorded.wasSubscribed()).isTrue();
+    }
+
+    @Test
+    void filter_keyAccepted_isPassedOnForTheAuditEvents() {
+        // setup
+        keyIsValid(true);
+
+        // execution
+        filter.filter(exchangeWithKey(), _ -> Mono.deferContextual(this::keepKey)).block();
+
+        // verifications
+        assertThat(passedOnKey).isEqualTo(apiKey);
+    }
+
+    @Test
     void shouldRunBeforeOtherGlobalFilters() {
         assertThat(filter.getOrder()).isEqualTo(-100);
+    }
+
+    private void keyIsValid(boolean withinTheLimit) {
+        when(validation.validateApiKey(FULL_KEY, null)).thenReturn(Mono.just(ApiKeyValidationResult.valid(apiKey)));
+        when(rateLimit.isAllowed("ak_12345678abc", null)).thenReturn(Mono.just(withinTheLimit));
+    }
+
+    private Mono<Void> keepKey(ContextView context) {
+        passedOnKey = context.get(ApiKey.class);
+        return Mono.empty();
+    }
+
+    private static MockServerWebExchange exchangeWithKey() {
+        return MockServerWebExchange.from(
+                MockServerHttpRequest.get("/external-api/v1/devices").header("X-API-Key", FULL_KEY));
     }
 }

@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom';
+import { configure } from '@testing-library/react';
 import { beforeEach, vi } from 'vitest';
 import { registerNavigation, type NavigationImpl } from './src/embed-shims/next-navigation';
+
+// How long `findBy…` and `waitFor` wait: 1 s by default, too short on a busy computer. What appears sooner ends the wait.
+configure({ asyncUtilTimeout: 30_000 });
 
 /**
  * The router surface the shim hands to consumers. Derived from the shim's own

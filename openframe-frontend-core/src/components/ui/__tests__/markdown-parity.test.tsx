@@ -762,7 +762,7 @@ async function renderStable(ui: React.ReactElement): Promise<HTMLElement> {
   // exits early (a busy `vitest related` run hit it every other time). Wait
   // the diagram's skeleton out by time, then settle what its render queued.
   if (container.querySelector(MERMAID_LOADING)) {
-    await waitFor(() => expect(container.querySelector(MERMAID_LOADING)).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(container.querySelector(MERMAID_LOADING)).toBeNull());
     await settle(container);
   }
   return container;
@@ -812,9 +812,8 @@ describe('SimpleMarkdownRenderer golden parity', () => {
   // after it is drawn with the highlighter in place (the tests of one file run in order).
   it('colours a code block once the highlighter has loaded', async () => {
     const { container } = render(<SimpleMarkdownRenderer content={'```js\nconst x = 1;\n```'} />);
-    await waitFor(() => expect(container.querySelector('.hljs-keyword')).not.toBeNull(), { timeout: 10_000 });
-    // The test's own limit above the wait's, so a slow load fails on the wait's message, not the runner's timeout.
-  }, 15_000);
+    await waitFor(() => expect(container.querySelector('.hljs-keyword')).not.toBeNull());
+  });
 
   for (const [name, md] of Object.entries(SHARED_FIXTURES)) {
     it(`renders fixture: ${name}`, async () => {

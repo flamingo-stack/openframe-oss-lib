@@ -469,6 +469,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     slashCommands,
     slashPrefix: slash.prefix,
     slashCount: slashRows.length,
+    listedCommands: slash.listed,
     applyValue,
     focusEditor,
   });

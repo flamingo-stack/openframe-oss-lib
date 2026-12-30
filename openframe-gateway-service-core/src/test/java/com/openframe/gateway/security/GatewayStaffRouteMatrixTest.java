@@ -50,6 +50,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.NATS_API_WS_ENDPOINT_PATH;
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.NATS_WS_ENDPOINT_PATH;
 import static com.openframe.gateway.security.PathConstants.API_PREFIX;
@@ -240,7 +241,8 @@ class GatewayStaffRouteMatrixTest {
 
     private static WebFilterChainProxy chain(AccessMode mode, boolean natsFilterEnforcing) {
         return new WebFilterChainProxy(new GatewaySecurityConfig().springSecurityFilterChain(ServerHttpSecurity.http(),
-                resolver(mode), addAuthorizationHeaderFilter(), entryPoint(), new MeshCentralSessionAccess(mode, null, true),
+                resolver(mode), addAuthorizationHeaderFilter(), entryPoint(),
+                new AuditedAccessDeniedHandler(gatewayAudit()), new MeshCentralSessionAccess(mode, null, true),
                 new MeshCentralToolAccess(mode),
                 new StaffRouteAccess(mode, natsFilterEnforcing)));
     }
@@ -261,6 +263,7 @@ class GatewayStaffRouteMatrixTest {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(CLIENTS_PREFIX + "/metrics/**", CLIENTS_PREFIX + "/api/agents/register",
+                                CLIENTS_PREFIX + "/api/agents/register/check",
                                 CLIENTS_PREFIX + "/api/agents/reinstall", CLIENTS_PREFIX + "/api/agents/uninstall",
                                 CLIENTS_PREFIX + "/api/installer/ticket", CLIENTS_PREFIX + "/api/release-version",
                                 CLIENTS_PREFIX + "/oauth/token").permitAll()
@@ -298,7 +301,7 @@ class GatewayStaffRouteMatrixTest {
     }
 
     private static WsAwareAuthenticationEntryPoint entryPoint() {
-        return new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class));
+        return new WsAwareAuthenticationEntryPoint(mock(GatewayTrafficMetrics.class), gatewayAudit());
     }
 
     /**

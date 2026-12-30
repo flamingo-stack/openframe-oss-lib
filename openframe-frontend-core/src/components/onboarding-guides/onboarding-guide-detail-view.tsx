@@ -37,14 +37,14 @@ import { useCaptions } from '../features/use-captions';
 import { useVideoWarmup } from '../features/use-video-warmup';
 import { toStripProfile } from '../features/video-bites-shared';
 import { VideoBitesStrip } from '../features/video-bites-strip';
-// PageShell (max-w-[1920px]) — the guide detail content must share the SAME
-// container sizing as the related-content/FAQ rail the host page renders
-// below it (which uses the wide shell). ArticleDetailLayout (1280px) made
-// the detail block visibly narrower than the rail.
+// PageShell — the guide detail content must share the SAME
+// container sizing and padding variables as the related-content/FAQ rail the
+// host page renders below it.
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import { SharedRecordSuggestions } from '../related-content/shared-record-suggestions';
 import { ArticleAuthorByline } from '../shared/article-author-byline';
 import { LoadError } from '../ui/error-state';
 import { useLoadingScope } from '../ui/loading-scope';
@@ -59,6 +59,7 @@ export interface OnboardingGuideDetailViewProps {
   /** Self-fetch: builds the GET url for a single guide (the api route).
    *  e.g. `(s) => \`/content/api/onboarding-guides/${s}\``. */
   guideEndpoint?: (slug: string) => string;
+  /** The guides beside this one, from a host that read them itself. Without it they are the ones the guide answers. */
   related?: OnboardingGuide[];
   /** Link target for the author name in the metadata grid — the host
    *  computes it (public author page; absent ⇒ plain text). */
@@ -187,7 +188,7 @@ export function OnboardingGuideDetailView({
   initialData,
   slug,
   guideEndpoint,
-  related = [],
+  related,
   MarkdownRenderer = RichMarkdownRenderer,
   renderRelatedCard,
   backHref,
@@ -331,7 +332,7 @@ export function OnboardingGuideDetailView({
       />
 
       {/* Related — same-section, ordered by step. */}
-      <RelatedGuides section={view.section} related={related} renderCard={renderRelatedCardFn} />
+      <RelatedGuides section={view.section} related={related ?? view.related ?? []} renderCard={renderRelatedCardFn} />
 
       {/*
        * Host slot — cross-type related-content / FAQ rail.
@@ -352,7 +353,9 @@ export function OnboardingGuideDetailView({
        * auto-key every consumer's children and change reconciliation identity for
        * all of them, and that file carries an explicit FROZEN contract.
        */}
-      <Fragment key="related-content">{relatedContent}</Fragment>
+      <Fragment key="related-content">
+        {relatedContent ?? <SharedRecordSuggestions type="onboarding_guide" id={view.id} />}
+      </Fragment>
     </PageLayout>
   );
   // The loading state is the page itself in a scope, announced once unless a host's scope already did.

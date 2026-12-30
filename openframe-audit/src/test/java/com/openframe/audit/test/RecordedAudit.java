@@ -1,7 +1,6 @@
 package com.openframe.audit.test;
 
 import com.openframe.audit.AuditAspect;
-import com.openframe.audit.AuditDocumentConverter;
 import com.openframe.audit.AuditEventWriter;
 import com.openframe.audit.AuditExpressions;
 import com.openframe.audit.AuditOutcomeResolver;
@@ -14,9 +13,9 @@ import com.openframe.audit.targets.AuditTargetProvider;
 import com.openframe.data.document.audit.AuditEvent;
 import com.openframe.data.mapper.AuditEventMapperImpl;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
-import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditDocumentConverter;
 import com.openframe.data.service.AuditTenantResolver;
 import com.openframe.graphql.relay.RelayIdCodec;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
@@ -52,16 +51,17 @@ public final class RecordedAudit {
                          Class<?>... exceptionHandlers) {
         AuditTargetRegistry registry = new AuditTargetRegistry(targets);
         AuditTenantResolver tenantResolver = new AuditTenantResolver(() -> tenantId, "", true);
-        AuditTargetRepository targetRepository = new AuditTargetRepository(mongoTemplate, registry, tenantResolver);
+        AuditDocumentConverter documentConverter = new AuditDocumentConverter(mongoTemplate.getConverter());
+        AuditTargetRepository targetRepository =
+                new AuditTargetRepository(mongoTemplate, registry, tenantResolver, documentConverter);
         AuditOutcomeResolver outcomeResolver = new AuditOutcomeResolver(List.of(), statusesOf(exceptionHandlers),
                 JsonMapper.builder().build());
         AuditClock clock = new AuditClock();
         AuditEventWriter writer = new AuditEventWriter(events::add, mock(UserRepository.class),
-                mock(MachineRepository.class), targetRepository, tenantResolver, registry, new AuditEventMapperImpl(),
-                clock);
+                targetRepository, tenantResolver, registry, new AuditEventMapperImpl(), clock);
         recorder = new AuditRecorder(mock(ApiKeyRepository.class), tenantResolver, outcomeResolver, writer, clock, true);
         runner = new AuditedMethodRunner(registry, targetRepository, outcomeResolver, recorder, writer,
-                new AuditDocumentConverter(mongoTemplate.getConverter()), true);
+                documentConverter, true);
     }
 
     /** The audit of a test without a database: no target is found, so an event has only what its call gives. */

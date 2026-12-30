@@ -28,6 +28,8 @@ import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.organization.OrganizationRepository;
 import com.openframe.data.repository.ticket.TicketRepository;
 import com.openframe.data.repository.ticket.TicketRepositoryOperationsImpl;
+import com.openframe.data.repository.tool.IntegratedToolRepository;
+import com.openframe.data.repository.tool.ToolConnectionRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.authentication.ActorType;
 import com.openframe.security.authentication.AuthPrincipal;
@@ -167,7 +169,9 @@ class TicketDedupAuditIT {
         return new TicketService(ticketRepository, numbers, mock(TicketTagService.class), mock(TicketIdsForFilter.class),
                 mock(TicketQueryFilterMapper.class), mock(MachineRepository.class), mock(OrganizationRepository.class),
                 mock(UserRepository.class), mock(AssignmentService.class), lifecycle, mock(TicketResolverStamp.class),
-                mock(ClientOwnerScopeResolver.class), List.of(), new ApiAudit(audit.runner(), audit.recorder()),
+                mock(ClientOwnerScopeResolver.class), List.of(), new ApiAudit(audit.runner(), audit.recorder(),
+                        mock(IntegratedToolRepository.class), mock(ToolConnectionRepository.class),
+                        mock(MachineRepository.class)),
                 mock(TicketRequesters.class));
     }
 }

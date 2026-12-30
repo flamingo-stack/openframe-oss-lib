@@ -17,7 +17,7 @@
 
 /**
  * The widths a responsive picture is offered at (a `srcset`): every responsive picture, of every kind, picks from
- * this ladder. Covers a phone (828, and 1200 at 3x), a desktop column (1200) and a retina desktop (1920).
+ * this ladder. Covers a phone (828, and 1200 at 3x), a desktop column (1440) and a retina desktop (1920).
  */
 export const IMAGE_WIDTHS = [640, 828, 1200, 1920] as const;
 
@@ -40,8 +40,8 @@ export const IMAGE_MAX_WIDTH = IMAGE_WIDTHS[IMAGE_WIDTHS.length - 1];
 export const IMAGE_SLOT = {
   /** The whole window (a background, a lightbox). */
   full: '100vw',
-  /** An article's or a page's main picture, up to its 1200 px column. */
-  hero: '(max-width: 1200px) 100vw, 1200px',
+  /** An article's or a page's main picture, up to its 1440 px column. */
+  hero: '(max-width: 1440px) 100vw, 1440px',
   /** Half the page from a laptop up, the whole width below (a split hero, a program cover). */
   half: '(min-width: 1024px) 50vw, 100vw',
   /** A card in a two- or three-column grid. */

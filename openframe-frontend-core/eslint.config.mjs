@@ -292,6 +292,15 @@ export default defineConfig([
       // A story cover's square places: the contract is one box (its size classes) loading, with a picture, without one
       // and with a failed one, on a decorative, aria-hidden box no `screen` query reaches.
       'src/components/shared/security-story/__tests__/security-story-cover.test.tsx',
+      // The room the list of stories takes: the contract is how many cells its grid draws, read and being read, and a
+      // card being read is aria-hidden, so `screen` cannot count them.
+      'src/components/shared/security-story/__tests__/security-stories-view-room.test.tsx',
+      // A card's check mark: its tooltip listens on the role-less wrapper around the mark, and what is under test beside
+      // it is that the mark adds no keyboard stop inside the card's link, which no `screen` query counts.
+      'src/components/shared/security-story/__tests__/security-story-checkers.test.tsx',
+      // The pager's row loading and loaded: the contract is each cell's classes (the widths it is shown at) on the same
+      // cells, and the loading row is aria-hidden and inert.
+      'src/components/__tests__/pagination-row.test.tsx',
       // A deck's cards behind: the contract is where each stands (its transform, its order), the same loading and
       // loaded, on role-less frames no `screen` query reaches.
       'src/components/shared/security-story/__tests__/security-story-deck.test.tsx',

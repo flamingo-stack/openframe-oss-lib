@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.reactive.socket.server.WebSocketService;
 import tools.jackson.databind.ObjectMapper;
 
+import static com.openframe.gateway.audit.GatewayAuditMocks.gatewayAudit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -41,7 +42,8 @@ class WebSocketGatewayConfigTest {
         // execution
         WebSocketService service = config.webSocketServiceDecorator(requestJwtClaimsReader, defaultWebSocketService,
                 gatewayTrafficMetrics, loggingProperties, meshControlProperties, objectMapper, relayAccessWatcher,
-                sessionCap, natsSubjectFilter, mock(MeshCentralDeviceScope.class));
+                sessionCap, natsSubjectFilter, gatewayAudit(),
+                        mock(MeshCentralDeviceScope.class));
 
         // verifications
         assertThat(service).isInstanceOf(WebSocketServiceSecurityDecorator.class);

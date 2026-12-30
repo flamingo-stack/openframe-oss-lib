@@ -148,6 +148,6 @@ class ExecutionOutcomeClassifierTest {
     }
 
     private static AgentResultReport report(Integer exitCode, Boolean timedOut, String error, String failureReason) {
-        return new AgentResultReport(exitCode, timedOut, error, failureReason);
+        return new AgentResultReport(exitCode, timedOut, error, failureReason, false);
     }
 }

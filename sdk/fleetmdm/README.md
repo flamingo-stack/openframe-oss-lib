@@ -72,7 +72,7 @@ unfenced and why: `openframe/docs/mysql-multitenancy-feature.md` in the fork ("D
 | `createScheduledQuery` | `POST /api/v1/fleet/queries` | fenced | `NewQuery` re-homes the query to the pinned team; `LabelIDsByName` | A `team_id` in the payload is overwritten by the pin. |
 | `updateScheduledQuery` | `PATCH /api/v1/fleet/queries/{id}` | fenced | `Query`; `SaveQuery` verifies the row on the primary | |
 | `deleteScheduledQuery` | `DELETE /api/v1/fleet/queries/id/{id}` | fenced | `Query`; `DeleteQuery` under the query's own team | |
-| `addQueryHosts`, `removeQueryHosts` | `POST` / `DELETE /api/v1/fleet/queries/{id}/hosts` | fenced | `Query`; `AddQueryHosts` / `RemoveQueryHosts` drop foreign host ids | Fork endpoints (host assignments). Foreign ids are dropped silently, not rejected. |
+| `addQueryHosts`, `addQueryHostsSkippingUnknown`, `removeQueryHosts` | `POST` / `DELETE /api/v1/fleet/queries/{id}/hosts` | fenced | `Query`; `ListHostsLiteByIDs` (add); `AddQueryHosts` / `RemoveQueryHosts` drop foreign host ids | Fork endpoints (host assignments). On add a foreign id reads as nonexistent: `addQueryHosts` gets a 400 for the whole list, `addQueryHostsSkippingUnknown` (`skip_unknown`) assigns the rest and returns it in `unknownHostIds`. On remove foreign ids are dropped silently. |
 | `runLiveQueryAsync` | `POST /api/v1/fleet/queries/run` | fenced | `Query` / `NewQuery`; `HostIDsInTargets`, `CountHostsInTargets`; campaign rows carry the tenant through the re-homed query | |
 
 ### Policies

@@ -33,6 +33,7 @@ public final class ScriptResultDeserializer extends RmmResultDeserializer {
     private static final String FIELD_SCRIPT_ID = "scriptId";
     private static final String FALLBACK_MESSAGE = "Script executed";
     private static final String FALLBACK_FAILED_MESSAGE = "Script failed";
+    private static final String SCRIPT_CANCELLED_MESSAGE = "Script cancelled";
 
     private static final String DETAILS_INPUT = "input";
     private static final List<String> SCRIPT_FIELDS_LEFT_OUT = List.of("id", "tenantId", "contentHash");
@@ -70,7 +71,7 @@ public final class ScriptResultDeserializer extends RmmResultDeserializer {
 
     private boolean isFailed(JsonNode after) {
         AgentResultReport report = agentReport(after);
-        return !outcomeClassifier.classify(report, false).succeeded();
+        return !report.isCancelled() && !outcomeClassifier.classify(report, false).succeeded();
     }
 
     @Override
@@ -89,6 +90,9 @@ public final class ScriptResultDeserializer extends RmmResultDeserializer {
 
     @Override
     protected Optional<String> getMessage(JsonNode after) {
+        if (isCancelled(after)) {
+            return Optional.of(SCRIPT_CANCELLED_MESSAGE);
+        }
         boolean failed = isFailed(after);
         String fallback = failed ? FALLBACK_FAILED_MESSAGE : FALLBACK_MESSAGE;
         try {

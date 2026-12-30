@@ -18,6 +18,8 @@ export {
 // the barrel keep working without changing imports.
 export { formatDate, formatNumber, formatPrice, formatBytes, formatUrlForDisplay, lowerFirst } from './format';
 export * from './ai-providers';
+// The page's one column. Class names only, so a server-rendered page reads them here (a component barrel is browser-only).
+export * from './site-frame';
 export * from './model-token-rates';
 export { TRIAL_TERMS, trialLabels, trialLengthLabel } from './trial';
 export {
@@ -388,6 +390,12 @@ export {
 } from './content-ref-groups';
 export { extractItems, extractItemId, extractCardItems } from './extract-items';
 export { FullscreenSwitchController, type FullscreenSwitchOptions } from './fullscreen-switch';
+export {
+  RECORD_FAQ_COUNT,
+  RECORD_RELATED_TYPES,
+  RELATED_OTHER_TYPES_COUNT,
+  RELATED_SAME_TYPE_COUNT,
+} from './record-suggestions';
 export { buildSuggestionUrl, type SuggestionUrlOptions } from './suggestion-url';
 
 // The shape of a host's own rule for a record's address (`runtime.composeContentUrl`: the hub's).

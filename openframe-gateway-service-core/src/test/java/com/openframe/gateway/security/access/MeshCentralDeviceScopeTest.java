@@ -14,6 +14,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -99,7 +100,8 @@ class MeshCentralDeviceScopeTest {
 
     @Test
     void withTenantRouting_theLookupIsTheTenantsOwn() {
-        when(connections.findByTenantIdAndToolTypeAndAgentToolId(TENANT, ToolType.MESHCENTRAL, "node/t1/abc123XYZ"))
+        when(connections.findByTenantIdAndToolTypeAndAgentToolIdInOrderByConnectedAtDesc(TENANT, ToolType.MESHCENTRAL,
+                List.of("node/t1/abc123XYZ")))
                 .thenReturn(Flux.just(connection("m-1")));
         when(machines.findByTenantIdAndMachineId(TENANT, "m-1")).thenReturn(Mono.just(machine("org-a")));
 
