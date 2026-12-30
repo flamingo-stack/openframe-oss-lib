@@ -65,16 +65,16 @@ export function SecurityStoryFixPage({ story, storyHref, examples, host, related
         <SecurityStoryFixSteps agentName={agentName} subject={subject} />
         <SecurityStoryFixExamples examples={examples} />
         <div className="flex flex-col gap-[var(--spacing-system-mf)] content-md:flex-row content-md:flex-wrap content-md:items-center">
-          <Button href={storyHref} leftIcon={<Arrow01LeftIcon size={20} />} className={PHONE_FULL_WIDTH_CLASS}>
+          {/* The way on is the accent button (`FixWithMingoButton`'s default); the way back is outlined. */}
+          <Button
+            variant="outline"
+            href={storyHref}
+            leftIcon={<Arrow01LeftIcon size={20} />}
+            className={PHONE_FULL_WIDTH_CLASS}
+          >
             {BACK_TO_STORY_LABEL}
           </Button>
-          <FixWithMingoButton
-            story={story}
-            {...host}
-            variant="outline"
-            label={tryAgentLabel}
-            className={PHONE_FULL_WIDTH_CLASS}
-          />
+          <FixWithMingoButton story={story} {...host} label={tryAgentLabel} className={PHONE_FULL_WIDTH_CLASS} />
           {host.disclosure && (
             <P tone="secondary" data-loading-optional>
               {host.disclosure}

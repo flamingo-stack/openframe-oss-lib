@@ -19,7 +19,7 @@ export const CONTENT_CARD_FRAME_CLASS = cn(
   'hover:border-ods-accent hover:shadow-lg hover:shadow-ods-accent/[0.08]',
 );
 
-/** The same frame for a card's loading skeleton: no hover, nothing to point at. */
+/** The same frame with no hover: a card's loading skeleton, or a card that opens nothing. */
 export const CONTENT_CARD_SKELETON_FRAME_CLASS = 'overflow-hidden rounded-2xl border border-ods-border bg-transparent';
 
 export interface ContentCardFrameProps extends React.HTMLAttributes<HTMLElement> {
@@ -31,11 +31,20 @@ export interface ContentCardFrameProps extends React.HTMLAttributes<HTMLElement>
   href?: string;
   target?: React.HTMLAttributeAnchorTarget;
   rel?: string;
+  /** Default true: the frame lights up under the pointer. False for a card a click does nothing on. */
+  interactive?: boolean;
 }
 
-export function ContentCardFrame({ as: Tag = 'article', className, children, ...rest }: ContentCardFrameProps) {
+export function ContentCardFrame({
+  as: Tag = 'article',
+  interactive = true,
+  className,
+  children,
+  ...rest
+}: ContentCardFrameProps) {
+  const frame = interactive ? CONTENT_CARD_FRAME_CLASS : CONTENT_CARD_SKELETON_FRAME_CLASS;
   return (
-    <Tag className={cn(CONTENT_CARD_FRAME_CLASS, Tag === 'a' && 'no-underline', className)} {...rest}>
+    <Tag className={cn(frame, Tag === 'a' && 'no-underline', className)} {...rest}>
       {children}
     </Tag>
   );
