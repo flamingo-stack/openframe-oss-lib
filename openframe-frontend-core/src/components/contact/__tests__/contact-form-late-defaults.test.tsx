@@ -1,8 +1,8 @@
 /**
- * What the host knows of the visitor (`knownValues`): it fills the fields the visitor has not changed, wins over a draft
- * of an earlier visit, and is never itself saved as an unfinished form.
+ * `defaultValues` that arrive after the form is drawn (who is signed in): they fill the fields the visitor has not
+ * changed, win over a draft of an earlier visit, and are never themselves saved as an unfinished form.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
@@ -46,11 +46,11 @@ const waitForSave = () => act(() => void vi.advanceTimersByTime(FORM_RESCUE_DEBO
 const saved = () =>
   fetchMock.mock.calls.map(([, init]) => (JSON.parse(String(init?.body)) as { values: Record<string, string> }).values);
 
-describe('ContactForm knownValues', () => {
+describe('ContactForm defaultValues that arrive late', () => {
   it('fills the fields once the host knows them, and saves no draft for a reader who only looked', () => {
     const { rerender } = render(tree({}));
     expect(field(/Your name/)).toHaveValue('');
-    rerender(tree({ knownValues: READER }));
+    rerender(tree({ defaultValues: READER }));
     expect(field(/Your name/)).toHaveValue(READER.name);
     expect(field(/Email/)).toHaveValue(READER.email);
     waitForSave();
@@ -59,7 +59,7 @@ describe('ContactForm knownValues', () => {
   });
 
   it('saves the draft, with who they are, once the reader writes', () => {
-    render(tree({ knownValues: READER }));
+    render(tree({ defaultValues: READER }));
     type(/Your message/, 'A story has a mistake in it.');
     waitForSave();
     expect(saved()).toEqual([expect.objectContaining(READER)]);
@@ -70,7 +70,7 @@ describe('ContactForm knownValues', () => {
     type(/Your name/, 'Grace');
     type(/Email/, 'g');
     type(/Email/, '');
-    rerender(tree({ knownValues: READER }));
+    rerender(tree({ defaultValues: READER }));
     expect(field(/Your name/)).toHaveValue('Grace');
     expect(field(/Email/)).toHaveValue('');
   });
@@ -86,7 +86,7 @@ describe('ContactForm knownValues', () => {
     );
     const { rerender } = render(tree({}));
     expect(field(/Email/)).toHaveValue('else@example.test');
-    rerender(tree({ knownValues: READER }));
+    rerender(tree({ defaultValues: READER }));
     expect(field(/Your name/)).toHaveValue(READER.name);
     expect(field(/Email/)).toHaveValue(READER.email);
   });
@@ -96,13 +96,28 @@ describe('ContactForm knownValues', () => {
     container.innerHTML = renderToString(tree({}));
     (field(/Your name/) as HTMLInputElement).value = 'Grace';
     const { rerender } = render(tree({}), { container, hydrate: true });
-    rerender(tree({ knownValues: READER }));
+    rerender(tree({ defaultValues: READER }));
     expect(field(/Your name/)).toHaveValue('Grace');
     expect(field(/Email/)).toHaveValue(READER.email);
   });
 
+  it('comes back to them once a message is sent', async () => {
+    vi.useRealTimers();
+    const send = vi.fn(() => Promise.resolve());
+    const props = { onCustomSubmit: send, defaultValues: { helpCategory: TOPIC } };
+    const { rerender } = render(tree(props));
+    rerender(tree({ ...props, defaultValues: { ...props.defaultValues, ...READER } }));
+    type(/Your name/, 'Ada A.');
+    type(/Your message/, 'A story has a mistake in it.');
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    await waitFor(() => expect(field(/Your message/)).toHaveValue(''));
+    expect(field(/Your name/)).toHaveValue(READER.name);
+    expect(field(/Email/)).toHaveValue(READER.email);
+  });
+
   it('keeps a filled topic when the list reports nothing picked, as it does before it has its options', () => {
-    render(tree({ hideFields: ['companySize', 'referralSource'], knownValues: { helpCategory: TOPIC } }));
+    render(tree({ hideFields: ['companySize', 'referralSource'], defaultValues: { helpCategory: TOPIC } }));
     const [topics, hiddenList] = screen.getAllByRole('combobox', { hidden: true });
     expect(hiddenList.tagName).toBe('SELECT');
     fireEvent.change(hiddenList, { target: { value: '' } });
@@ -110,11 +125,11 @@ describe('ContactForm knownValues', () => {
   });
 
   it('picks a known topic, whose own hint the message box then shows', () => {
-    const props = { messageHints: { [TOPIC]: 'Which email should we use instead?' } };
+    const props = { messagePlaceholder: { [TOPIC]: 'Which email should we use instead?' } };
     const { rerender } = render(tree(props));
     expect(screen.getByRole('combobox', { name: /Choose your main interest/ })).toBeInTheDocument();
     expect(field(/Your message/)).toHaveAttribute('placeholder', 'Tell us what you need');
-    rerender(tree({ ...props, knownValues: { helpCategory: TOPIC } }));
+    rerender(tree({ ...props, defaultValues: { helpCategory: TOPIC } }));
     expect(screen.getByRole('combobox', { name: /Choose your main interest/ })).toHaveTextContent(TOPIC);
     expect(field(/Your message/)).toHaveAttribute('placeholder', 'Which email should we use instead?');
   });

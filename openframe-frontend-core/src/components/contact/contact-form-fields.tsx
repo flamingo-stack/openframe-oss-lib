@@ -16,12 +16,21 @@ export type ContactFormHideableField = 'name' | 'email' | 'companySize' | 'refer
 /** The rows of the message box: what most messages need, before it is dragged larger. */
 const MESSAGE_ROWS = 4;
 
+/** The empty message box's hint: one line for every topic, or a line per topic, by the topic's own words. */
+export type ContactMessagePlaceholder = string | Readonly<Record<string, string>>;
+
+const MESSAGE_PLACEHOLDER = 'Tell us what you need';
+
+function messageHint(hint: ContactMessagePlaceholder | undefined, topic: string | undefined): string {
+  if (typeof hint === 'string') return hint;
+  return (topic && hint?.[topic]) || MESSAGE_PLACEHOLDER;
+}
+
 export interface ContactFormFieldsProps {
   form: UseFormReturn<ContactFormData>;
   hideFields: readonly ContactFormHideableField[];
   helpCategoryOptions: readonly string[];
-  messagePlaceholder: string;
-  messageHints?: Readonly<Record<string, string>>;
+  messagePlaceholder?: ContactMessagePlaceholder;
   /** The classes of a row of two fields: one column on a narrow form. */
   pairClass: string;
 }
@@ -32,7 +41,6 @@ export function ContactFormFields({
   hideFields,
   helpCategoryOptions,
   messagePlaceholder,
-  messageHints,
   pairClass,
 }: ContactFormFieldsProps) {
   const {
@@ -110,7 +118,7 @@ export function ContactFormFields({
               {...register('message')}
               invalid={control['aria-invalid']}
               rows={MESSAGE_ROWS}
-              placeholder={(topic && messageHints?.[topic]) || messagePlaceholder}
+              placeholder={messageHint(messagePlaceholder, topic)}
               className="flex-grow"
             />
           )}
