@@ -28,6 +28,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class LokiLogEventRepositoryIT {
 
     private static final GenericContainer<?> LOKI = new GenericContainer<>(DockerImageName.parse("grafana/loki:3.7.3"))
+            .withCommand("-config.file=/etc/loki/local-config.yaml", "-querier.cache-results=true")
             .withExposedPorts(3100)
             .waitingFor(Wait.forHttp("/ready").forPort(3100).forStatusCode(200)
                     .withStartupTimeout(Duration.ofMinutes(2)));
@@ -37,15 +38,17 @@ class LokiLogEventRepositoryIT {
     private static final LokiLogEvent SAVED_FOR_EXACT_LOOKUPS =
             event("tenant-exact", "evt-1", MOMENT, "{\"ip\":\"10.0.0.1\"}");
 
+    private static RestClient restClient;
     private static LokiClient lokiClient;
     private static LokiLogEventRepository repository;
 
     @BeforeAll
     static void startLokiAndSaveTheEventForExactLookups() {
         LOKI.start();
-        lokiClient = new LokiClient(RestClient.builder()
+        restClient = RestClient.builder()
                 .baseUrl("http://" + LOKI.getHost() + ":" + LOKI.getMappedPort(3100))
-                .build());
+                .build();
+        lokiClient = new LokiClient(restClient);
         repository = new LokiLogEventRepository(lokiClient);
         repository.save(SAVED_FOR_EXACT_LOOKUPS);
         awaitFound(SAVED_FOR_EXACT_LOOKUPS);
@@ -229,6 +232,18 @@ class LokiLogEventRepositoryIT {
                 .hasMessageContaining("entry too far behind");
 
         awaitFound(held);
+    }
+
+    @Test
+    void find_eventAskedForBeforeLokiCouldReadIt_isFoundOnceItCan() {
+        LokiLogEvent late = event("tenant-late", "evt-1", MOMENT.minus(Duration.ofHours(5)), "{\"ip\":\"10.0.0.1\"}");
+        repository.save(late);
+        Optional<LokiLogEvent> foundTooEarly = repository.find("tenant-late", "RMM", MOMENT.minus(Duration.ofHours(5)), "evt-1");
+
+        restClient.post().uri("/flush").retrieve().toBodilessEntity();
+
+        assertThat(foundTooEarly).isEmpty();
+        awaitFound(late);
     }
 
     private static Stream<Arguments> lookupsDifferingFromTheSavedEventInOnePart() {
