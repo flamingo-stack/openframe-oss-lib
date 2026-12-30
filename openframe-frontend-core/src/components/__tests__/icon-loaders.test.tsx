@@ -48,7 +48,7 @@ describe('the icon loader table', () => {
       .sort();
     expect(Object.keys(ICON_LOADERS).sort()).toEqual(exported);
     // The whole set is imported here (about 1,800 modules): slow when the suite runs in parallel.
-  }, 30_000);
+  });
 
   it('loads the icon the set exports under that name', async () => {
     const set: Record<string, unknown> = await import('../icons-v2-generated');

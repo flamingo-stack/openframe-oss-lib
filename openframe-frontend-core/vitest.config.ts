@@ -6,6 +6,9 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // The limits only end a test that hangs. Vitest's 5 s and 10 s failed correct tests on a busy computer.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     // Skip the lib's own yalc snapshot folder (`.yalc/...` exists when
     // a downstream consumer's worktree symlink is bind-mounted in
     // during dev; the snapshot ships compiled-but-not-test-runnable
