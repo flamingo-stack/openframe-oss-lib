@@ -36,6 +36,7 @@ import { ContactFormActions, type ContactFormLayout } from './contact-form-actio
 import { ContactFormFields, type ContactFormHideableField } from './contact-form-fields';
 import { ContactFormSuccess } from './contact-form-success';
 import { useContactForm } from './use-contact-form';
+import type { ContactKnownValues } from './use-known-values';
 
 export interface ContactFormProps {
   /** Host-side user id the message is attributed to. The hub wrapper passes `useAuth().user?.id`; the lib's Help
@@ -63,6 +64,9 @@ export interface ContactFormProps {
    *  wins). REQUIRED when hiding `name` / `email` / `helpCategory` —
    *  those fields are still validated by Zod even when not rendered. */
   defaultValues?: Partial<ContactFormData>;
+  /** What the host learns after the form is drawn (who is signed in, a topic the address names): each field takes its
+   *  value unless the visitor has changed it. Pass the same object until a value changes. */
+  knownValues?: ContactKnownValues;
   /** Optional custom submit handler. When provided, the form bypasses
    *  its own (no /api/contact call, no success message in its place, no
    *  line on why it failed) — the caller owns the entire side-effect chain. Reset + `onSubmitSuccess` still fire
@@ -102,6 +106,10 @@ export interface ContactFormProps {
   footerText?: string;
   /** The empty message box's hint. Default "Tell us what you need". */
   messagePlaceholder?: string;
+  /** That hint for one topic, by the topic's own words, in place of `messagePlaceholder` while it is picked. */
+  messageHints?: Readonly<Record<string, string>>;
+  /** What the list of topics is called. Default "Choose your main interest". */
+  topicLabel?: string;
   /** A line of its own above the button: what to leave out of a message, with its links. Omitted: no line. */
   submitNote?: ReactNode;
   /** Inside another box: no frame of its own, and fields closer together. */
@@ -151,6 +159,7 @@ export function ContactForm({
   prefilledMessage,
   hideFields = NO_HIDDEN_FIELDS,
   defaultValues,
+  knownValues,
   onCustomSubmit,
   extraTopField,
   attachmentsEnabled = false,
@@ -159,6 +168,8 @@ export function ContactForm({
   subtitle,
   footerText = 'We typically respond within 24 hours. We respect your privacy: no spam, ever.',
   messagePlaceholder = 'Tell us what you need',
+  messageHints,
+  topicLabel = 'Choose your main interest',
   submitNote,
   noBorder = false,
   noPadding = false,
@@ -182,6 +193,7 @@ export function ContactForm({
       ...(prefilledMessage && { message: prefilledMessage }),
       ...defaultValues,
     },
+    knownValues,
     hideFields,
     onCustomSubmit,
     attachmentsEnabled,
@@ -217,6 +229,8 @@ export function ContactForm({
             hideFields={hideFields}
             helpCategoryOptions={helpCategoryOptions}
             messagePlaceholder={messagePlaceholder}
+            messageHints={messageHints}
+            topicLabel={topicLabel}
             pairClass={cn('grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)]', rows)}
           />
           <ContactFormActions

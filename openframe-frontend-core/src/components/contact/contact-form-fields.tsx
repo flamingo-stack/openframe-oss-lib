@@ -1,6 +1,6 @@
 'use client';
 
-import type { UseFormReturn } from 'react-hook-form';
+import { type UseFormReturn, useWatch } from 'react-hook-form';
 import { type ContactFormData, companySizeOptions, referralSourceOptions } from '../../schemas/contact-schema';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
@@ -21,6 +21,8 @@ export interface ContactFormFieldsProps {
   hideFields: readonly ContactFormHideableField[];
   helpCategoryOptions: readonly string[];
   messagePlaceholder: string;
+  messageHints?: Readonly<Record<string, string>>;
+  topicLabel: string;
   /** The classes of a row of two fields: one column on a narrow form. */
   pairClass: string;
 }
@@ -31,12 +33,16 @@ export function ContactFormFields({
   hideFields,
   helpCategoryOptions,
   messagePlaceholder,
+  messageHints,
+  topicLabel,
   pairClass,
 }: ContactFormFieldsProps) {
   const {
     register,
     formState: { errors },
   } = form;
+  // Nothing is picked until the visitor picks, whatever the field's type says.
+  const topic: string | undefined = useWatch({ control: form.control, name: 'helpCategory' });
   const shows = (field: ContactFormHideableField) => !hideFields.includes(field);
   return (
     <>
@@ -92,8 +98,8 @@ export function ContactFormFields({
         <ContactSelectField
           form={form}
           name="helpCategory"
-          label="Choose your main interest"
-          placeholder="Choose your main interest"
+          label={topicLabel}
+          placeholder={topicLabel}
           options={helpCategoryOptions}
           required
         />
@@ -106,7 +112,7 @@ export function ContactFormFields({
               {...register('message')}
               invalid={control['aria-invalid']}
               rows={MESSAGE_ROWS}
-              placeholder={messagePlaceholder}
+              placeholder={(topic && messageHints?.[topic]) || messagePlaceholder}
               className="flex-grow"
             />
           )}

@@ -13,6 +13,7 @@ import { type ContactFormData, ContactSchema } from '../../schemas/contact-schem
 import type { FormRescueDefinition } from '../../utils/form-rescue';
 import { useChatAttachments } from '../chat/hooks/use-chat-attachments';
 import type { ContactFormHideableField } from './contact-form-fields';
+import { type ContactKnownValues, useKnownValues } from './use-known-values';
 
 const FIELDS = ['name', 'email', 'companySize', 'referralSource', 'helpCategory', 'message'] as const;
 
@@ -21,6 +22,7 @@ export interface UseContactFormOptions {
   rdtCid?: string;
   onSubmitSuccess?: () => void;
   defaultValues: Partial<ContactFormData>;
+  knownValues?: ContactKnownValues;
   hideFields: readonly ContactFormHideableField[];
   onCustomSubmit?: (data: ContactFormData, attachments: ChatAttachment[]) => Promise<void>;
   attachmentsEnabled: boolean;
@@ -39,6 +41,7 @@ export function useContactForm({
   rdtCid,
   onSubmitSuccess,
   defaultValues,
+  knownValues,
   hideFields,
   onCustomSubmit,
   attachmentsEnabled,
@@ -56,13 +59,14 @@ export function useContactForm({
   const form = useForm<ContactFormData>({ resolver: zodResolver(ContactSchema), defaultValues });
   // A hidden field is part of the form all the same: its default value is checked and sent.
   for (const field of hideFields) form.register(field);
+  const visitorForm = useKnownValues(form, knownValues);
   const { toast } = useToast();
   useRedirectOnceSent(sent, successRedirectUrl);
 
   // Form rescue: only the fields the visitor can see are tracked, so a hidden
   // prefilled value (a signed-in email, a fixed category) is never sent.
   const visibleFields = useMemo(() => FIELDS.filter(field => !hideFields.includes(field)), [hideFields]);
-  const rescue = useRescuedForm(form, { rescue: rescueForm, fields: visibleFields, getSignals });
+  const rescue = useRescuedForm(visitorForm, { rescue: rescueForm, fields: visibleFields, getSignals });
 
   const waiting = attachmentsEnabled && attachments.hasInflightUploads;
 
