@@ -2,18 +2,13 @@ package com.openframe.data.repository.oauth;
 
 import com.openframe.data.document.oauth.MongoOAuth2Authorization;
 import org.springframework.data.mongodb.repository.MongoRepository;
-import org.springframework.data.mongodb.repository.ReadPreference;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface MongoOAuth2AuthorizationRepository
-        extends MongoRepository<MongoOAuth2Authorization, String>, CustomMongoOAuth2AuthorizationRepository {
-    @ReadPreference("primary")
-    Optional<MongoOAuth2Authorization> findOnPrimaryById(String id);
-
+public interface MongoOAuth2AuthorizationRepository extends MongoRepository<MongoOAuth2Authorization, String> {
     Optional<MongoOAuth2Authorization> findByState(String state);
 
     Optional<MongoOAuth2Authorization> findByAuthorizationCodeValue(String code);
