@@ -52,6 +52,11 @@ export interface AvatarStackProps {
    *  Default "Assignees". */
   label?: string;
   className?: string;
+  /**
+   * Each face and the "+N" circle name their people in a tooltip (default). `false` where the host explains the whole
+   * group in a tooltip of its own, so pointing at a face never opens a second one.
+   */
+  faceTooltips?: boolean;
   /** The people are still being read: the stack draws its skeleton, `slots ?? max` faces of its size. A loading scope
    *  does the same. */
   loading?: boolean;
@@ -120,6 +125,7 @@ export function AvatarStack({
   ringClassName = 'ring-ods-card',
   label = 'Assignees',
   className,
+  faceTooltips = true,
   loading: loadingProp,
 }: AvatarStackProps) {
   const loading = useLoadingScope() || !!loadingProp;
@@ -150,7 +156,7 @@ export function AvatarStack({
           src={person.avatarUrl ?? undefined}
           alt={person.name}
           fallback={person.name}
-          title={person.name}
+          title={faceTooltips ? person.name : undefined}
           className={cn('relative ring-2', ringClassName, i > 0 && overlapClass(size))}
           // Leftmost (primary assignee) on TOP — later avatars tuck
           // BEHIND, so the first face is always fully visible.
@@ -159,7 +165,13 @@ export function AvatarStack({
       ))}
       {overflowCount > 0 && (
         <span
-          title={overflow.length > 0 ? overflow.map(p => p.name).join(', ') : `${overflowCount} more`}
+          title={
+            !faceTooltips
+              ? undefined
+              : overflow.length > 0
+                ? overflow.map(p => p.name).join(', ')
+                : `${overflowCount} more`
+          }
           className={cn(
             'relative z-0 flex shrink-0 items-center justify-center rounded-full bg-ods-bg text-ods-text-secondary ring-2',
             ringClassName,
