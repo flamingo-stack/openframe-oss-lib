@@ -13,6 +13,9 @@ class ResizeObserverStub {
   disconnect() {}
 }
 
+let reducedMotion = false;
+vi.mock('../../../../hooks/ui/use-prefers-reduced-motion', () => ({ usePrefersReducedMotion: () => reducedMotion }));
+
 const size = { spacer: 0, box: 0 };
 const animate = vi.fn();
 
@@ -47,6 +50,8 @@ describe('a short thread that grows', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
     animate.mockClear();
+    reducedMotion = false;
+    resized = () => {};
     Object.assign(size, { spacer: 400, box: 600 });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -74,6 +79,14 @@ describe('a short thread that grows', () => {
     resize({});
     rerender(<Thread threadKey="b" />);
     resize({ spacer: 100 });
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('is never moved for a reader who asked for no motion', () => {
+    reducedMotion = true;
+    render(<Thread threadKey="a" />);
+    resize({});
+    resize({ spacer: 210 });
     expect(animate).not.toHaveBeenCalled();
   });
 });

@@ -13,7 +13,7 @@ import {
 import { useStickToBottom } from 'use-stick-to-bottom';
 import { writingMessageIndex } from '../../chat-protocol/chat-message';
 import { cn } from '../../utils/cn';
-import { DotsLoaderIcon, Arrow02DownIcon } from '../icons-v2-generated';
+import { Arrow02DownIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { edgeFadeMask } from '../ui/edge-fade-mask';
 import { useLoadingScope } from '../ui/loading-scope';
@@ -40,6 +40,7 @@ import {
   turnNeedsLoader,
   workingLineOf,
 } from './utils/turn-drawing';
+import { WorkingLine } from './working-line';
 
 /** Distance from the bottom (px) still counted as "at the bottom".
  *  Mirrors `use-stick-to-bottom`'s internal `STICK_TO_BOTTOM_OFFSET_PX`
@@ -1139,45 +1140,13 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
                 />
               )}
 
-              {/* The working line, under the scroller so it stays put while the answer grows. Its room is kept for the whole
-                turn, whether or not it speaks: a tool at work says so itself, and taking the line away for each one dropped
-                the thread and pushed it back up. The room closes once the turn has ended. */}
-              <div
-                data-testid="working-line-room"
-                className={cn(
-                  'grid shrink-0',
-                  isTyping
-                    ? 'grid-rows-[1fr]'
-                    : 'grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none',
-                )}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <div
-                    className={cn(
-                      'flex w-full py-[var(--spacing-system-xs)]',
-                      !fullWidth && 'mx-auto max-w-ods-content-narrow',
-                      contentClassName ?? 'px-[var(--spacing-system-m)]',
-                    )}
-                  >
-                    <div className="flex h-6 min-w-0 items-center">
-                      {showStreamingLoader && (
-                        <div
-                          className="flex min-w-0 items-center gap-[var(--spacing-system-xxs)] text-ods-text-muted"
-                          role="status"
-                          aria-live="polite"
-                        >
-                          <DotsLoaderIcon className="h-6 w-6 shrink-0" />
-                          {/* What the turn is doing, when the host or the turn's own stages say. Until then the dots
-                            alone: a word that says nothing is only read out. One line, updated in place. */}
-                          <span className={workingLine ? 'min-w-0 truncate text-h6' : 'sr-only'} aria-atomic="true">
-                            {workingLine ?? 'Working on the answer'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <WorkingLine
+                isTyping={isTyping}
+                shown={showStreamingLoader}
+                text={workingLine}
+                fullWidth={fullWidth}
+                contentClassName={contentClassName}
+              />
             </div>
           </PlaybookRunsProvider>
         </OverlayOpenRegistryProvider>
