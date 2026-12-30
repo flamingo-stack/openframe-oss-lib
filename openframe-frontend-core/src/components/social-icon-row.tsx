@@ -15,7 +15,7 @@ interface SocialIconRowProps {
    *  icon buttons (size="icon-sm", 16px glyphs), gap-2, w-fit container,
    *  variant defaulting to "transparent" (an explicit `variant` still wins).
    *  Default false: 44/48px buttons stretching across the container —
-   *  the original card-width behavior (TMCG member cards, footers). */
+   *  the original width-filling behavior (footers). */
   compact?: boolean;
   /** Bordered 40px buttons with 20px glyphs, 12px apart, as wide as they are: a person's links under their name.
    *  Wins over `compact`. */

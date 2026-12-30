@@ -34,7 +34,7 @@ export interface QuickActionMarqueeProps {
   onSelect?: (item: QuickActionMarqueeItem) => void;
   /** Repeat-pad the track to at least this many chips so one copy overflows
    *  the widest container this strip can get (the loop only engages on
-   *  overflow). Default 12 ≈ 2600px+, enough for a full-bleed max-w-[1920px]
+   *  overflow). Default 12 ≈ 2600px+, enough for a full-bleed 1920px
    *  section. */
   minChips?: number;
   /** Pair with a sibling marquee under ONE position driver (the resolve

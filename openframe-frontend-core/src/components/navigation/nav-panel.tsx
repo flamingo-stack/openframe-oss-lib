@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useSyncExternalStore, type HTMLAttributes } from
 import type { NavGroup, NavMenu } from '../../types/navigation';
 import { afterPageLoad } from '../../utils/after-page-load';
 import { cn } from '../../utils/cn';
+import { SITE_BAR_INSET_CLASS } from '../../utils/site-frame';
 import type { CaseStudyCard as CaseStudyCardComponent } from '../chat/entity-cards/case-study-card';
 import { NavItemRow } from './nav-item-row';
 import { defaultRenderSiteNavLink, type SiteNavLinkRenderer } from './site-nav-link';
@@ -204,7 +205,10 @@ export const NavPanel = forwardRef<HTMLDivElement, NavPanelProps>(function NavPa
         // card's cover loading) never resizes the panel under the pointer.
         <div
           data-motion={open ? motion : undefined}
-          className="nav-panel-content flex h-[400px] max-h-[calc(100svh-var(--top-nav-height,72px))] flex-col gap-[var(--spacing-system-mf)] overflow-y-auto px-[var(--spacing-system-lf)] pb-[var(--spacing-system-xlf)] pt-8"
+          className={cn(
+            'nav-panel-content flex h-[400px] max-h-[calc(100svh-var(--top-nav-height,72px))] flex-col gap-[var(--spacing-system-mf)] overflow-y-auto pb-[var(--spacing-system-xlf)] pt-8',
+            SITE_BAR_INSET_CLASS,
+          )}
         >
           <div className="flex min-h-0 flex-1 gap-[var(--spacing-system-xlf)]">
             {columns.map(group => (
