@@ -6,7 +6,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
-    // Room for a busy machine, where the default 5 s failed tests that pass alone. A hung test still fails.
+    // The limits only end a test that hangs. Vitest's 5 s and 10 s failed correct tests on a busy computer.
     testTimeout: 60_000,
     hookTimeout: 60_000,
     // Skip the lib's own yalc snapshot folder (`.yalc/...` exists when

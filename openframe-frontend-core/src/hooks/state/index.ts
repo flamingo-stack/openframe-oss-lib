@@ -43,10 +43,6 @@ export type { VariableDefinition } from './graphql-parser';
 export type { JSType } from '../../utils/search-params';
 export type { FlattenedParam } from './flatten-schema';
 
-// Cursor pagination state management
-export { useCursorPaginationState } from './use-cursor-pagination-state';
-export type { UseCursorPaginationStateOptions, CursorPaginationStateReturn } from './use-cursor-pagination-state';
-
 // Utilities (for advanced use cases)
 export { extractVariablesFromQuery, isScalarType, isInputObjectType } from './graphql-parser';
 

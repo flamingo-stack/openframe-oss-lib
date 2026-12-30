@@ -25,6 +25,7 @@ import reactor.core.publisher.Mono;
 import java.net.URI;
 import java.util.Map;
 
+import static com.openframe.gateway.config.ws.ToolWebSocketProxyUrlFilter.TOOL_ATTR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -126,6 +127,20 @@ class ToolApiWebSocketProxyUrlFilterTest {
         assertThat(exchange.getAttributes())
                 .containsEntry(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR, RESOLVED_CONTROL_URI);
         verify(meshControlUpstreamAuth, never()).headerValue();
+    }
+
+    @Test
+    void filter_toolFound_isPassedOnForTheAuditEvent() {
+        // setup
+        MockServerWebExchange exchange = exchange(RELAY_PATH);
+        stubRouting(exchange, RESOLVED_RELAY_URI);
+
+        // execution
+        filter.filter(exchange, chain).block();
+
+        // verifications
+        verify(chain).filter(exchangeCaptor.capture());
+        assertThat(exchangeCaptor.getValue().getAttributes()).containsEntry(TOOL_ATTR, tool);
     }
 
     @Test

@@ -7,6 +7,12 @@ import { useActiveSection } from '../../hooks/ui/use-active-section';
 import { useNavMenus } from '../../hooks/ui/use-nav-menus';
 import type { NavMenu, SiteNav } from '../../types/navigation';
 import { cn } from '../../utils/cn';
+import {
+  SITE_BAR_INSET_AFTER_CELL_CLASS,
+  SITE_BAR_INSET_BEFORE_CELLS_CLASS,
+  SITE_BAR_INSET_END_CLASS,
+  SITE_BAR_INSET_START_CLASS,
+} from '../../utils/site-frame';
 import { EntityIcon } from '../icon-display';
 import { Chevron02DownIcon } from '../icons-v2-generated/arrows/chevron-02-down-icon';
 import { Button } from '../ui/button';
@@ -279,11 +285,12 @@ export function SiteHeader({
             logo
           )
         }
-        // The bar's side insets: 16px, 40px from `lg`; beside a leading cell the logo keeps 24px from it. `shrink` lets
-        // the logo, never the CTA, give way on the narrowest phones.
+        // The bar's side insets: 16px, from `lg` the page's column (`site-frame.ts`), so the logo and the last button
+        // stand on the content's edges; the cells at either end stay at the window's. Beside a leading cell the logo
+        // keeps at least 24px from it. `shrink` lets the logo, never the CTA, give way on the narrowest phones.
         logoClassName={cn(
           'shrink py-0 pl-[var(--spacing-system-mf)] pr-0 md:pl-[var(--spacing-system-mf)]',
-          leading ? 'lg:pl-[var(--spacing-system-lf)]' : 'lg:pl-[var(--spacing-system-xlf)]',
+          leading ? SITE_BAR_INSET_AFTER_CELL_CLASS : SITE_BAR_INSET_START_CLASS,
         )}
         center={
           nav.menus.length > 0 ? (
@@ -326,10 +333,19 @@ export function SiteHeader({
           ) : undefined
         }
         ctaClassName={cn(
-          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)] lg:pr-[var(--spacing-system-xlf)]',
+          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)]',
+          SITE_BAR_INSET_END_CLASS,
+          // A cell after it (ticket alerts, drawn only while there are any) takes its own width out of that inset.
+          sideActions && SITE_BAR_INSET_BEFORE_CELLS_CLASS,
           mobile && 'max-lg:pr-0',
         )}
-        sideActions={sideActions}
+        sideActions={
+          sideActions && (
+            <div data-side-cells="" className="contents">
+              {sideActions}
+            </div>
+          )
+        }
       >
         {mobile && (
           <div className="flex shrink-0 pl-[var(--spacing-system-xsf)] pr-[var(--spacing-system-mf)] lg:hidden">

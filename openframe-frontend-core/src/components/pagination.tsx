@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
-import { type ButtonHTMLAttributes, type HTMLAttributes, type MouseEvent, type ReactNode, forwardRef } from 'react';
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import Link from '../embed-shims/next-link';
 import { cn } from '../utils/cn';
 import { isModifierClick } from './chat/utils/chat-nav-resolution';
@@ -199,24 +199,84 @@ const PAGINATION_LIST_CLASS = 'flex flex-row items-center gap-[var(--spacing-sys
  * The page count the skeleton draws the pager for when the count is read with the list: a list of many pages, on
  * its first page (prev, pages 1-4, the ellipsis, the last page, next), the pager's widest first-page shape.
  */
-export const PAGINATION_SKELETON_TOTAL_PAGES = 10;
+const PAGINATION_SKELETON_TOTAL_PAGES = 10;
 
-const Pagination = ({ currentPage, totalPages, onPageChange, className, getPageHref, loading }: PaginationProps) => {
+/**
+ * What a turned page owes someone who does not see it, once it is there: the words "Page 2 of 9", read out by a screen
+ * reader, and the keyboard's place. The pressed control is gone while the page is read (the skeleton stands in its
+ * place), so the focus went back to the top of the document: it returns to the pager, on the page now shown.
+ */
+function useTurnedPage(currentPage: number, totalPages: number, loading: boolean) {
+  const nav = useRef<HTMLElement>(null);
+  const asked = useRef<number | null>(null);
+  const [announced, setAnnounced] = useState('');
+
+  useEffect(() => {
+    if (loading || asked.current !== currentPage) return;
+    asked.current = null;
+    setAnnounced(`Page ${currentPage} of ${totalPages}`);
+    // Only a focus nobody has moved on: a person who went elsewhere meanwhile stays there.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost) nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+  }, [loading, currentPage, totalPages]);
+
+  return { nav, announced, ask: (page: number) => void (asked.current = page) };
+}
+
+const Pagination = ({
+  currentPage,
+  totalPages,
+  onPageChange: turnPage,
+  className,
+  getPageHref,
+  loading: loadingProp = false,
+}: PaginationProps) => {
   // One switch: while the list is read (a prop, or a page's loading scope) the pager is drawn as its skeleton, for
   // the page count when it is already known.
-  if (useLoadingScope() || loading) {
-    const known = totalPages > 1;
-    return (
-      <PaginationSkeleton
-        className={className}
-        totalPages={known ? totalPages : undefined}
-        currentPage={known ? currentPage : undefined}
-      />
-    );
-  }
+  const loading = useLoadingScope() || loadingProp;
+  const known = totalPages > 1;
+  const { nav, announced, ask } = useTurnedPage(currentPage, totalPages, loading);
+  const onPageChange = (page: number) => {
+    ask(page);
+    turnPage(page);
+  };
 
   return (
-    <nav role="navigation" aria-label="pagination" className={cn(PAGINATION_NAV_CLASS, className)}>
+    <>
+      {loading ? (
+        <PaginationSkeleton
+          className={className}
+          totalPages={known ? totalPages : undefined}
+          currentPage={known ? currentPage : undefined}
+        />
+      ) : (
+        <PaginationNav
+          navRef={nav}
+          className={className}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          getPageHref={getPageHref}
+        />
+      )}
+      <span aria-live="polite" className="sr-only">
+        {announced}
+      </span>
+    </>
+  );
+};
+
+/** The pager itself: previous, the page numbers, next. */
+function PaginationNav({
+  navRef,
+  currentPage,
+  totalPages,
+  onPageChange,
+  className,
+  getPageHref,
+}: Omit<PaginationProps, 'loading'> & { navRef: RefObject<HTMLElement | null> }) {
+  return (
+    <nav ref={navRef} role="navigation" aria-label="pagination" className={cn(PAGINATION_NAV_CLASS, className)}>
       <ul className={PAGINATION_LIST_CLASS}>
         <li>
           <PaginationControl
@@ -271,7 +331,7 @@ const Pagination = ({ currentPage, totalPages, onPageChange, className, getPageH
       </ul>
     </nav>
   );
-};
+}
 
 /**
  * The pager while its list is read: the same row and the controls the pager draws for `totalPages` on
@@ -305,72 +365,4 @@ function PaginationSkeleton({
   );
 }
 
-const PaginationContent = forwardRef<HTMLUListElement, HTMLAttributes<HTMLUListElement>>(
-  ({ className, ...props }, ref) => {
-    return <ul ref={ref} className={cn('flex items-center justify-center', className)} {...props} />;
-  },
-);
-PaginationContent.displayName = 'PaginationContent';
-
-const PaginationItem = forwardRef<HTMLLIElement, HTMLAttributes<HTMLLIElement>>(({ className, ...props }, ref) => {
-  return <li ref={ref} className={cn('', className)} {...props} />;
-});
-PaginationItem.displayName = 'PaginationItem';
-
-const PaginationLink = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
-  ({ className, ...props }, ref) => {
-    return <Button variant="outline" size="icon" ref={ref} className={className} {...props} />;
-  },
-);
-PaginationLink.displayName = 'PaginationLink';
-
-const PaginationEllipsis = forwardRef<HTMLSpanElement, HTMLAttributes<HTMLSpanElement>>(
-  ({ className, ...props }, ref) => {
-    return (
-      <span
-        ref={ref}
-        className={cn('flex h-10 w-10 items-center justify-center text-muted-foreground', className)}
-        {...props}
-      >
-        <MoreHorizontal className="h-4 w-4" />
-        <span className="sr-only">More pages</span>
-      </span>
-    );
-  },
-);
-PaginationEllipsis.displayName = 'PaginationEllipsis';
-
-const PaginationPrevious = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
-  ({ className, ...props }, ref) => {
-    return (
-      <Button ref={ref} variant="outline" size="icon" className={cn('h-10 w-10', className)} {...props}>
-        <ChevronLeft className="h-4 w-4" />
-        <span className="sr-only">Previous page</span>
-      </Button>
-    );
-  },
-);
-PaginationPrevious.displayName = 'PaginationPrevious';
-
-const PaginationNext = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
-  ({ className, ...props }, ref) => {
-    return (
-      <Button ref={ref} variant="outline" size="icon" className={cn('h-10 w-10', className)} {...props}>
-        <ChevronRight className="h-4 w-4" />
-        <span className="sr-only">Next page</span>
-      </Button>
-    );
-  },
-);
-PaginationNext.displayName = 'PaginationNext';
-
-export {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-  PaginationSkeleton,
-};
+export { Pagination };

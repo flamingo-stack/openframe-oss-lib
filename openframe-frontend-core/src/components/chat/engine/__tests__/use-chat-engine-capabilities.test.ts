@@ -244,7 +244,7 @@ describe('useChatEngine: a dialog this chat creates', () => {
     await act(async () => {
       await result.current.startNewDialog({ intent: 'CREATE_SCRIPT' });
     });
-    await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(texts(result.current.messages)).toEqual([['assistant', 'What should this script do?']]));
     expect(result.current.activeDialogId).toBe('intent2');
   });
@@ -258,7 +258,7 @@ describe('useChatEngine: a dialog this chat creates', () => {
     await act(async () => {
       await result.current.startNewDialog({ intent: 'CREATE_POLICY' });
     });
-    await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(result.current.isMessagesLoading).toBe(false));
     expect(result.current.activeDialogId).toBe('intent3');
   });
@@ -467,7 +467,7 @@ describe('useChatEngine: a send while the first page is read', () => {
       sent = result.current.sendMessage('disk above 90%');
     });
     expect(texts(result.current.messages)).toContainEqual(['user', 'disk above 90%']);
-    await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await waitFor(() => expect(fetchDialogMessages).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(tail.current?.fromSeq).toBeNull());
     expect(publish).not.toHaveBeenCalled();
     act(() => tail.current?.onSubscribed?.());

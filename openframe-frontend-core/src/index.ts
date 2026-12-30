@@ -27,7 +27,6 @@ export type {
   BlogAuthor,
   BlogCategory,
   BlogMediaAsset,
-  BlogPagination,
   BlogPost,
   BlogPostCategory,
   BlogPostPlatform,

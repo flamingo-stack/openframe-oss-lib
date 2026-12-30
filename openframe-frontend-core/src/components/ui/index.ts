@@ -198,8 +198,7 @@ export type {
 } from './query-report-table';
 
 // Pagination components
-export { CursorPagination, CursorPaginationSimple, cursorPaginationText } from './cursor-pagination';
-export type { CursorPaginationProps } from './cursor-pagination';
+export { cursorPaginationText } from './cursor-pagination-text';
 export {
   DEFAULT_PAGE_SIZE_OPTIONS,
   isFirstPagerPage,

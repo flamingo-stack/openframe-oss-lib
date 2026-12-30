@@ -60,14 +60,15 @@ export function currentPlanOf(messages: readonly ChatMessage[]): ThreadPlan | un
 }
 
 /**
- * The step a call made now belongs to: the one being done, else the next to do, because an assistant often runs something
- * before it reports the step. -1 when there is none: the run waits for the reader, was stopped or is over.
+ * The step a call made now belongs to: the one being done or waiting for the reader, else the next to do, because an
+ * assistant often runs something before it reports the step, or after it said that it waits. -1 when there is none: the
+ * run was stopped or is over.
  */
 function stepOfNextCall(steps: readonly ChatPlaybookStep[]): number {
-  const doing = steps.findIndex(({ state }) => state === 'doing');
-  if (doing !== -1) return doing;
-  const paused = steps.some(({ state }) => state === 'waiting' || state === 'stopped');
-  return paused ? -1 : steps.findIndex(({ state }) => state === 'todo');
+  const firstIn = (wanted: ChatPlaybookStep['state']) => steps.findIndex(({ state }) => state === wanted);
+  const active = [firstIn('doing'), firstIn('waiting')].find(index => index !== -1);
+  if (active !== undefined) return active;
+  return firstIn('stopped') === -1 ? firstIn('todo') : -1;
 }
 
 /** The step at work in the run at work, as its calls are stamped with it, and the message of its plan. */

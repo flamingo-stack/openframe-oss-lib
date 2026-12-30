@@ -20,18 +20,6 @@ public interface AuditEventMapper {
 
     int MAX_TEXT_LENGTH = 1024;
 
-    default AuditEvent toEvent(AuditEntry entry, AuditActor actor, AuditRequestInfo requestInfo, String tenantId,
-                               String parentEventId, String rootEventId, Instant occurredAt) {
-        AuditEventMappingContext context = AuditEventMappingContext.builder()
-                .requestInfo(requestInfo)
-                .tenantId(tenantId)
-                .parentEventId(parentEventId)
-                .rootEventId(rootEventId)
-                .occurredAt(occurredAt)
-                .build();
-        return toEvent(entry, actor, context);
-    }
-
     @Mapping(target = "id", expression = "java(idOf(entry))")
     @Mapping(target = "parentEventId", source = "context.parentEventId")
     @Mapping(target = "rootEventId", source = "context.rootEventId")
@@ -43,6 +31,7 @@ public interface AuditEventMapper {
     @Mapping(target = "tenantId", source = "context.tenantId")
     @Mapping(target = "actorType", source = "actor.type")
     @Mapping(target = "actorId", source = "actor.id")
+    @Mapping(target = "actorName", source = "actor.name")
     @Mapping(target = "actorEmail", source = "actor.email")
     @Mapping(target = "actorRoles", source = "actor.roles")
     @Mapping(target = "sourceIp", source = "context.requestInfo.ip")
@@ -50,13 +39,12 @@ public interface AuditEventMapper {
     @Mapping(target = "reason", source = "entry.reason", qualifiedByName = "cut")
     @Mapping(target = "correlationId", source = "context.requestInfo.requestId")
     @Mapping(target = "sessionId", source = "context.requestInfo.sessionId")
-    @Mapping(target = "approverId", source = "actor.approver.id")
     AuditEvent toEvent(AuditEntry entry, AuditActor actor, AuditEventMappingContext context);
 
     /** Carries request metadata and resolved display names for the event. */
     @Builder
     record AuditEventMappingContext(AuditRequestInfo requestInfo, String tenantId, String parentEventId,
-                                    String rootEventId, Instant occurredAt, String actorName, String onBehalfOfName,
+                                    String rootEventId, Instant occurredAt, String onBehalfOfName,
                                     String approverName, String organizationName, String deviceName) {
     }
 

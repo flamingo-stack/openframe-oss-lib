@@ -35,7 +35,6 @@ import {
   type SecurityStoryHostFacts,
 } from './security-story-host-facts';
 import { SecurityStoryLoadError } from './security-story-load-error';
-import { SECURITY_STORY_WIDTH_CLASS } from './security-story-page-frame';
 
 const DEFAULT_ENDPOINT = '/api/stories';
 
@@ -66,11 +65,7 @@ export function SecurityStoryDetailPage({
   relatedContent,
 }: SecurityStoryDetailPageProps) {
   const renderShell = (node: ReactNode) =>
-    shell ? (
-      <ArticleDetailLayout contentClassName={SECURITY_STORY_WIDTH_CLASS}>{node}</ArticleDetailLayout>
-    ) : (
-      <div className="page-shell-content">{node}</div>
-    );
+    shell ? <ArticleDetailLayout>{node}</ArticleDetailLayout> : <div className="page-shell-content">{node}</div>;
   const seed = initialData == null ? undefined : initialData;
   const {
     data: story,

@@ -47,7 +47,6 @@ export * from './msp-display';
 export * from './open-source-features';
 export * from './pagination';
 export * from './persistent-filter-controls';
-export * from './persistent-pagination';
 export * from './pricing-display';
 export * from './agent-identity';
 export * from './agent-mark';

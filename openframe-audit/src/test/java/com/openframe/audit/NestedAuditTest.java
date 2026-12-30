@@ -10,9 +10,9 @@ import com.openframe.data.document.audit.AuditTargetType;
 import com.openframe.data.document.ticket.Ticket;
 import com.openframe.data.mapper.AuditEventMapperImpl;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
-import com.openframe.data.repository.device.MachineRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.data.service.AuditClock;
+import com.openframe.data.service.AuditDocumentConverter;
 import com.openframe.data.service.AuditEventProducer;
 import com.openframe.data.service.AuditTenantResolver;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +53,6 @@ class NestedAuditTest {
 
     @Mock private AuditEventProducer producer;
     @Mock private UserRepository userRepository;
-    @Mock private MachineRepository machineRepository;
     @Mock private ApiKeyRepository apiKeyRepository;
     @Mock private AuditTargetRepository targetRepository;
     @Mock private AuditTenantResolver tenantResolver;
@@ -67,8 +66,8 @@ class NestedAuditTest {
     @BeforeEach
     void setUp() {
         AuditTargetRegistry targets = new AuditTargetRegistry(List.of(() -> TICKET_TARGETS));
-        AuditEventWriter writer = new AuditEventWriter(producer, userRepository, machineRepository,
-                targetRepository, tenantResolver, targets, new AuditEventMapperImpl(), auditClock);
+        AuditEventWriter writer = new AuditEventWriter(producer, userRepository, targetRepository, tenantResolver,
+                targets, new AuditEventMapperImpl(), auditClock);
         recorder = new AuditRecorder(apiKeyRepository, tenantResolver, outcomeResolver, writer, auditClock, true);
         runner = new AuditedMethodRunner(targets, targetRepository, outcomeResolver, recorder, writer,
                 new AuditDocumentConverter(mongoConverter()), true);

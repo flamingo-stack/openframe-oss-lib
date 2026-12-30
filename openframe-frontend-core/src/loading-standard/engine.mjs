@@ -250,7 +250,6 @@ export const DATA_CONTAINERS = [
   'AdminContentCardGrid',
   'DashboardInfoCard',
   'UnifiedPagination',
-  'CursorPagination',
   'TablePagination',
   'QueryReportTable',
   'LogsList',

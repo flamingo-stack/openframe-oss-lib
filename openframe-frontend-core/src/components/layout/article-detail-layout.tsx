@@ -1,13 +1,15 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
+import { ARTICLE_FRAME_WIDTH_CLASS, PAGE_SHELL_WIDTH_CLASS } from '../../utils/site-frame';
 
 /**
  * Unified page layout components.
  *
- * PageShell: full-width <main> for list pages, dashboards, and other wide
- * layouts (max-w-[1920px]) — bg + min-height + centered, max-width content box.
- * ArticleDetailLayout: the same shell constrained to a readable article width
- * (max-w-[1280px]) — blog posts, release notes, case studies, etc.
+ * PageShell: full-width <main> for list pages, dashboards, and other pages: the
+ * background, and the site's centred column inside (`site-frame.ts`, the one the
+ * header and the footer share).
+ * ArticleDetailLayout: the same shell for an article (blog posts, release notes,
+ * case studies), 1200px even where a host widens its working screens.
  * Child components render content only; no layout wrappers needed.
  *
  * Outer padding is driven by CSS custom properties (see
@@ -28,8 +30,7 @@ interface LayoutProps {
 }
 
 /**
- * Full-width page shell for list pages, dashboards, and other wide layouts.
- * Max width: 1920px.
+ * Page shell for list pages, dashboards, and other pages, in the site's column.
  *
  * No `min-h-screen` here on purpose: the root layout already wraps page
  * content in a `flex min-h-screen flex-col` → `flex-1` chain (app/layout.tsx),
@@ -42,7 +43,10 @@ interface LayoutProps {
  */
 export function PageShell({ children, schemas, contentClassName }: LayoutProps) {
   return (
-    <MainFrame schemas={schemas} contentClassName={cn('page-shell-content mx-auto max-w-[1920px]', contentClassName)}>
+    <MainFrame
+      schemas={schemas}
+      contentClassName={cn('page-shell-content mx-auto', PAGE_SHELL_WIDTH_CLASS, contentClassName)}
+    >
       {children}
     </MainFrame>
   );
@@ -71,8 +75,8 @@ export function PageMain({ children, className }: { children: React.ReactNode; c
 }
 
 /**
- * Constrained layout for article/detail pages (max-w-[1280px]) — readable
- * content width for blog posts, release notes, case studies, investor updates.
+ * Layout for article/detail pages: a readable 1200px for blog posts, release
+ * notes, case studies, investor updates.
  * Fixed hub padding (`px-6 content-md:px-20 py-6 content-md:py-10`); pass `contentClassName` to
  * override per instance. (PageShell's `--page-shell-*` var system does NOT apply
  * here — this layout keeps its own fixed spacing.)
@@ -81,7 +85,11 @@ export function ArticleDetailLayout({ children, schemas, contentClassName }: Lay
   return (
     <MainFrame
       schemas={schemas}
-      contentClassName={cn('mx-auto max-w-[1280px] px-6 py-6 content-md:px-20 content-md:py-10', contentClassName)}
+      contentClassName={cn(
+        'mx-auto px-6 py-6 content-md:px-20 content-md:py-10',
+        ARTICLE_FRAME_WIDTH_CLASS,
+        contentClassName,
+      )}
     >
       {children}
     </MainFrame>

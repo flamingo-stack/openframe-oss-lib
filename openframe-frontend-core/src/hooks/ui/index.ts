@@ -23,7 +23,6 @@ export * from './use-onboarding-state';
 export * from './use-reset-on-page-hidden';
 export * from './use-search';
 export * from './use-suppress-clone-focus';
-export * from './use-table-pagination';
 export * from './use-throttle';
 export * from './use-window-size';
 

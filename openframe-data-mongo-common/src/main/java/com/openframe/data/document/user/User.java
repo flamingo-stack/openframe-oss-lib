@@ -61,8 +61,7 @@ public class User implements TenantScoped {
     private Boolean crmSynced;
     /**
      * Access tokens issued before this instant are rejected by the gateways, so a token that leaked
-     * stops working before it expires. Set when the password changes. Whole seconds, because a
-     * token's {@code iat} has no finer precision.
+     * stops working before it expires. Whole seconds, because a token's {@code iat} has no finer precision.
      */
     private Instant tokensRevokedAt;
     @CreatedDate
@@ -86,5 +85,11 @@ public class User implements TenantScoped {
     public String nameOrEmail() {
         String name = fullName();
         return name == null ? email : name;
+    }
+
+    public List<String> effectiveRoles() {
+        return access == null
+                ? UserRole.effective(roles).stream().map(UserRole::name).toList()
+                : List.of(access.getRoleId());
     }
 }
