@@ -20,15 +20,17 @@ export function hasVisibleText(parts: readonly ChatPart[]): boolean {
   return parts.some(part => part.type === 'text' && part.text.length > 0);
 }
 
-/** A turn that has drawn nothing of its own yet: only sources (which the body does not draw), text with nothing to show
- *  and, in the end client's chat, the assistant's reasoning. Its stages are the thread's working line, never a row. */
+/** A part the body never draws: a source, and text with nothing to show. */
+const isUndrawn = (part: ChatPart): boolean => isSourcePart(part) || (part.type === 'text' && part.text.trim() === '');
+
+/** The last part of a turn that is on the page: what the reader sees it doing. */
+export const lastDrawnPart = (parts: readonly ChatPart[]): ChatPart | undefined =>
+  parts.filter(part => !isUndrawn(part)).slice(-1)[0];
+
+/** A turn that has drawn nothing of its own yet: only parts that are never drawn and, in the end client's chat, the
+ *  assistant's reasoning. Its stages are the thread's working line, never a row. */
 export function hasDrawnNothing(message: ChatMessage, variant: ApprovalBlockVariant | undefined): boolean {
-  return message.parts.every(
-    part =>
-      isSourcePart(part) ||
-      (part.type === 'text' && part.text.trim() === '') ||
-      (part.type === 'reasoning' && variant === 'client'),
-  );
+  return message.parts.every(part => isUndrawn(part) || (part.type === 'reasoning' && variant === 'client'));
 }
 
 /** An answer that went on with a playbook run and wrote nothing of its own: its work is drawn under the plan, in an
@@ -56,11 +58,13 @@ export function holdsOnlyCardsOfAnotherTier(
 /**
  * The last part of a turn still working, when it does not say so. A single card that was approved and whose tool has not
  * answered: unlike a batch's row it has no icon of its own. A plan that draws no step at work: the last is done, or one has
- * failed. A tool that has answered: its row is done, and what follows it has not come yet.
+ * failed. A tool that has answered: its row is done, and what follows it has not come yet. Record cards: they are finished
+ * the moment they are drawn.
  */
 function leavesTurnUnsaid(parts: readonly ChatPart[]): boolean {
-  const part = parts[parts.length - 1];
+  const part = lastDrawnPart(parts);
   if (!part) return false;
+  if (part.type === 'data-record-cards') return true;
   if (isPlaybookPlan(part)) return !planAsDrawn(part, parts, true).data.steps.some(isActiveStep);
   if (!isToolPart(part)) return false;
   const callEnded =
@@ -117,7 +121,7 @@ export function turnNeedsLoader(
   textStands = false,
 ): boolean {
   const writing: ChatMessage | undefined = messages[writingIndex];
-  const last = writing?.parts[writing.parts.length - 1];
+  const last = lastDrawnPart(writing?.parts ?? []);
   const waitingOnApproval = isPausedOnApproval(last) || holdsAnswerInFlight(messages);
   if (waitingOnApproval) return false;
   const noVisibleAnswer = writing?.role !== 'assistant' || hasDrawnNothing(writing, variant);

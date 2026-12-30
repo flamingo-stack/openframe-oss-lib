@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
+import { lastDrawnPart } from '../utils/turn-drawing';
 
 /** How long text may stand still before the thread says the turn is still at work: words arrive several times a second. */
 const STANDING_MS = 800;
 
 /** The text a turn ends on, as it is now: it changes with every word. Null when the turn ends on anything else. */
 function writtenSoFar(message: ChatMessage | undefined): string | null {
-  const last = message?.parts[message.parts.length - 1];
-  return message && last?.type === 'text' && last.text
-    ? `${message.id}:${message.parts.length}:${last.text.length}`
-    : null;
+  const last = message && lastDrawnPart(message.parts);
+  return last?.type === 'text' ? `${message?.id}:${message?.parts.indexOf(last)}:${last.text.length}` : null;
 }
 
 /**

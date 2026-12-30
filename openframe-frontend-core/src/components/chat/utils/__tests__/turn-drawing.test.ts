@@ -42,6 +42,26 @@ describe('whether a turn at work needs the thread to say so', () => {
     expect(turnNeedsLoader(turn([plan('done', 'waiting')]), 0, undefined)).toBe(false);
   });
 
+  it('does under record cards: they are finished the moment they are drawn', () => {
+    const cards: ChatPart = { type: 'data-record-cards', data: { records: ['record://onboarding_guide/1'] } };
+    expect(turnNeedsLoader(turn([plan('done', 'done'), cards]), 0, undefined)).toBe(true);
+    expect(turnNeedsLoader(turn([cards, { type: 'text', text: 'Here' }]), 0, undefined)).toBe(false);
+  });
+
+  it('goes by the last part on the page, never by a source or empty text behind it', () => {
+    const source: ChatPart = {
+      type: 'source-document',
+      sourceId: 'record://faq/1',
+      mediaType: 'text/plain',
+      title: 'FAQ',
+    };
+    const blank: ChatPart = { type: 'text', text: ' ' };
+    for (const undrawn of [source, blank]) {
+      expect(turnNeedsLoader(turn([plan('done', 'done'), undrawn]), 0, undefined)).toBe(true);
+      expect(turnNeedsLoader(turn([plan('doing', 'todo'), undrawn]), 0, undefined)).toBe(false);
+    }
+  });
+
   it('does where the only row is reasoning the end client is not shown', () => {
     expect(turnNeedsLoader(turn([{ type: 'reasoning', text: 'Hm' }]), 0, 'client')).toBe(true);
   });
