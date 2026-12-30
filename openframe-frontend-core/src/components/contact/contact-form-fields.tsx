@@ -22,7 +22,6 @@ export interface ContactFormFieldsProps {
   helpCategoryOptions: readonly string[];
   messagePlaceholder: string;
   messageHints?: Readonly<Record<string, string>>;
-  topicLabel: string;
   /** The classes of a row of two fields: one column on a narrow form. */
   pairClass: string;
 }
@@ -34,7 +33,6 @@ export function ContactFormFields({
   helpCategoryOptions,
   messagePlaceholder,
   messageHints,
-  topicLabel,
   pairClass,
 }: ContactFormFieldsProps) {
   const {
@@ -98,8 +96,8 @@ export function ContactFormFields({
         <ContactSelectField
           form={form}
           name="helpCategory"
-          label={topicLabel}
-          placeholder={topicLabel}
+          label="Choose your main interest"
+          placeholder="Choose your main interest"
           options={helpCategoryOptions}
           required
         />

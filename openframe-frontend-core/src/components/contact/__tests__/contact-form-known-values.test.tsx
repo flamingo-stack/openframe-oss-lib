@@ -110,12 +110,12 @@ describe('ContactForm knownValues', () => {
   });
 
   it('picks a known topic, whose own hint the message box then shows', () => {
-    const props = { topicLabel: 'Topic', messageHints: { [TOPIC]: 'Which email should we use instead?' } };
+    const props = { messageHints: { [TOPIC]: 'Which email should we use instead?' } };
     const { rerender } = render(tree(props));
-    expect(screen.getByRole('combobox', { name: /^Topic/ })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /Choose your main interest/ })).toBeInTheDocument();
     expect(field(/Your message/)).toHaveAttribute('placeholder', 'Tell us what you need');
     rerender(tree({ ...props, knownValues: { helpCategory: TOPIC } }));
-    expect(screen.getByRole('combobox', { name: /^Topic/ })).toHaveTextContent(TOPIC);
+    expect(screen.getByRole('combobox', { name: /Choose your main interest/ })).toHaveTextContent(TOPIC);
     expect(field(/Your message/)).toHaveAttribute('placeholder', 'Which email should we use instead?');
   });
 });

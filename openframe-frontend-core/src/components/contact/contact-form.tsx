@@ -108,8 +108,6 @@ export interface ContactFormProps {
   messagePlaceholder?: string;
   /** That hint for one topic, by the topic's own words, in place of `messagePlaceholder` while it is picked. */
   messageHints?: Readonly<Record<string, string>>;
-  /** What the list of topics is called. Default "Choose your main interest". */
-  topicLabel?: string;
   /** A line of its own above the button: what to leave out of a message, with its links. Omitted: no line. */
   submitNote?: ReactNode;
   /** Inside another box: no frame of its own, and fields closer together. */
@@ -169,7 +167,6 @@ export function ContactForm({
   footerText = 'We typically respond within 24 hours. We respect your privacy: no spam, ever.',
   messagePlaceholder = 'Tell us what you need',
   messageHints,
-  topicLabel = 'Choose your main interest',
   submitNote,
   noBorder = false,
   noPadding = false,
@@ -230,7 +227,6 @@ export function ContactForm({
             helpCategoryOptions={helpCategoryOptions}
             messagePlaceholder={messagePlaceholder}
             messageHints={messageHints}
-            topicLabel={topicLabel}
             pairClass={cn('grid grid-cols-1 content-md:grid-cols-2 content-md:gap-x-[var(--spacing-system-mf)]', rows)}
           />
           <ContactFormActions
