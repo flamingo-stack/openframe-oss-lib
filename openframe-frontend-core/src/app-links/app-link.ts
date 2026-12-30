@@ -10,7 +10,7 @@
  * app. Pure and server-safe.
  */
 
-import { getPlatformCanonicalUrl, hostOf } from '../platform-domains';
+import { hostOf } from '../platform-domains';
 import { queryString } from '../utils/query-string';
 import { withQuery } from '../utils/search-params';
 import type { VisitorOs } from '../utils/visitor-os';
@@ -136,7 +136,7 @@ export function parseAppLink(url: string | null | undefined): AppLink | null {
 }
 
 /** Where links are published: the hub's production address, whatever environment writes one. */
-const PUBLISHED_ORIGIN = getPlatformCanonicalUrl('openframe');
+const PUBLISHED_ORIGIN = `https://${APP_LINK_ENVIRONMENTS.production.host}`;
 
 /** A link's route and its query, as every form of it carries them. `app` is left out where the scheme says it. */
 function routeOf(link: AppLink): { route: string; params: Record<string, string | undefined> } {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   APP_LINK_ACTIONS,
   APP_LINK_CASES,
+  APP_LINK_ENVIRONMENTS,
   type AppLink,
   appLink,
   appLinkEnvironmentOf,
@@ -13,6 +14,7 @@ import {
   openAppLink,
   parseAppLink,
 } from '..';
+import { getPlatformCanonicalUrl } from '../../platform-domains';
 
 const PLAYBOOK = 'https://hub.openframe.ai/open/ai/playbook?name=%2Fopensec%20a-b';
 const DOWNLOAD_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -168,4 +170,9 @@ describe('a link an app cannot open itself', () => {
   ])('%s belongs to %s', (host, environment) => {
     expect(appLinkEnvironmentOfApp(host)).toBe(environment);
   });
+});
+
+it('publishes on the hub the platform registry knows', () => {
+  expect(`https://${APP_LINK_ENVIRONMENTS.production.host}`).toBe(getPlatformCanonicalUrl('openframe'));
+  expect(`https://${APP_LINK_ENVIRONMENTS.production.secondHost}`).toBe(getPlatformCanonicalUrl('flamingo'));
 });
