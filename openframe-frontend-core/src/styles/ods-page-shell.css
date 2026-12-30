@@ -1,3 +1,9 @@
+/* The width of every page: the one column a site's header, content and footer share (`utils/site-frame.ts` reads it).
+ * Stated here and nowhere else. */
+:root {
+  --site-content-width: 1440px;
+}
+
 /* PageShell outer padding.
  *
  * Driven by CSS custom properties so an embedder can match its host grid by
