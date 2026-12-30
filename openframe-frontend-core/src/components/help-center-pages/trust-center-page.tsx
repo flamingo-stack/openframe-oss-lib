@@ -50,11 +50,13 @@ import {
   type TrustCenterPublic,
   type TrustCenterSectionId,
 } from '../../types/trust-center';
+import { cn } from '../../utils/cn';
 import { STICKY_HEADER_OFFSET_PX } from '../../utils/same-page-hash-nav';
 import { useScrollSpy } from '../docs/use-scroll-spy';
 import { FaqSection, type FaqSectionProps, type FaqSkeletonShape } from '../faq/faq-section';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
+import { PAGE_SHELL_WIDTH_CLASS } from '../layout/site-frame';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { StickySectionNav } from '../navigation/sticky-section-nav';
 import { DataAttribution } from '../ui/data-attribution';
@@ -392,7 +394,7 @@ export function TrustCenterPage({
           // same space the FAQ block takes at the foot of every other page.
           inLoadingScope(
             <div className={shell ? 'bg-ods-bg' : undefined}>
-              <div className={shell ? 'page-shell-content mx-auto max-w-[1920px]' : 'page-shell-content'}>
+              <div className={cn('page-shell-content', shell && `mx-auto ${PAGE_SHELL_WIDTH_CLASS}`)}>
                 <TrustSection id={faqSection.id} title={faqSection.label} lead={views.faq.lead}>
                   {views.faq.render(view)}
                 </TrustSection>

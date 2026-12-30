@@ -279,11 +279,14 @@ export function SiteHeader({
             logo
           )
         }
-        // The bar's side insets: 16px, 40px from `lg`; beside a leading cell the logo keeps 24px from it. `shrink` lets
-        // the logo, never the CTA, give way on the narrowest phones.
+        // The bar's side insets: 16px, from `lg` the page's column (`site-frame.ts`), so the logo and the last button
+        // stand on the content's edges; the cells at either end stay at the window's. Beside a leading cell the logo
+        // keeps at least 24px from it. `shrink` lets the logo, never the CTA, give way on the narrowest phones.
         logoClassName={cn(
           'shrink py-0 pl-[var(--spacing-system-mf)] pr-0 md:pl-[var(--spacing-system-mf)]',
-          leading ? 'lg:pl-[var(--spacing-system-lf)]' : 'lg:pl-[var(--spacing-system-xlf)]',
+          leading
+            ? 'lg:pl-[max(var(--spacing-system-lf),calc((100%-var(--site-content-width,1200px))/2-var(--top-nav-cell)))]'
+            : 'lg:pl-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]',
         )}
         center={
           nav.menus.length > 0 ? (
@@ -326,10 +329,19 @@ export function SiteHeader({
           ) : undefined
         }
         ctaClassName={cn(
-          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)] lg:pr-[var(--spacing-system-xlf)]',
+          'gap-[var(--spacing-system-xsf)] px-[var(--spacing-system-mf)] lg:pr-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))]',
+          // A cell after it (ticket alerts, drawn only while there are any) takes its own width out of that inset.
+          sideActions &&
+            'lg:[&:has(+[data-side-cells]:not(:empty))]:pr-[max(var(--spacing-system-lf),calc((100%-var(--site-content-width,1200px))/2-var(--top-nav-cell)))]',
           mobile && 'max-lg:pr-0',
         )}
-        sideActions={sideActions}
+        sideActions={
+          sideActions && (
+            <div data-side-cells="" className="contents">
+              {sideActions}
+            </div>
+          )
+        }
       >
         {mobile && (
           <div className="flex shrink-0 pl-[var(--spacing-system-xsf)] pr-[var(--spacing-system-mf)] lg:hidden">

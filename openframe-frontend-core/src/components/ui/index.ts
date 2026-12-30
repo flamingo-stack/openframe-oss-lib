@@ -100,6 +100,7 @@ export * from '../layout/page-title-header';
 export * from '../layout/page-section';
 export * from '../layout/page-layout';
 export * from '../layout/article-detail-layout';
+export * from '../layout/site-frame';
 export { ToggleGroup, ToggleGroupItem } from '../toggle-group';
 export * from './action-requirement';
 export * from './actions-menu';

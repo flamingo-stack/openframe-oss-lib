@@ -3,6 +3,7 @@
 import { Terminal, DollarSign, Network, Users } from 'lucide-react';
 import type React from 'react';
 import { SECTION_HEADING_CLASS } from './layout/page-heading';
+import { SITE_FRAME_CLASS } from './layout/site-frame';
 
 interface FeatureCardProps {
   icon: React.ReactNode;
@@ -54,7 +55,7 @@ const OpenSourceFeatures: React.FC = () => {
 
   return (
     <section className="w-full bg-ods-bg py-12 md:py-16 lg:py-20">
-      <div className="mx-auto w-full max-w-[1920px] px-6 md:px-20">
+      <div className={SITE_FRAME_CLASS}>
         {/* Section Title */}
         <div className="flex flex-col items-center gap-10">
           <h2 className={`${SECTION_HEADING_CLASS} w-full text-center`}>

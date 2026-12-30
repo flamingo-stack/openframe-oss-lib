@@ -9,6 +9,7 @@ import { PageActions, type PageActionButton } from '../ui/page-actions';
 import { BackButton } from './back-button';
 import { accentSentenceMarks } from './page-heading';
 import { PageTitle } from './page-picture';
+import { SITE_FRAME_WIDTH_CLASS } from './site-frame';
 
 // Legacy interface for backward compatibility (layout version)
 interface LegacyPageContainerProps {
@@ -22,7 +23,7 @@ interface LegacyPageContainerProps {
   backgroundStyle?: React.CSSProperties;
   /** Custom padding for the content container (overrides default responsive padding) */
   contentPadding?: string;
-  /** Custom max-width for the content container (default: max-w-[1920px]) */
+  /** Custom max-width for the content container (default: the site's column, `SITE_FRAME_WIDTH_CLASS`) */
   maxWidth?: string;
   /** HTML element type for the container */
   as?: 'section' | 'div' | 'main' | 'article';
@@ -154,7 +155,7 @@ function renderLegacyPageContainer({
   backgroundClassName = 'bg-ods-bg',
   backgroundStyle,
   contentPadding,
-  maxWidth = 'max-w-[1920px]',
+  maxWidth = SITE_FRAME_WIDTH_CLASS,
   as: Component = 'section',
   id,
 }: LegacyPageContainerProps) {

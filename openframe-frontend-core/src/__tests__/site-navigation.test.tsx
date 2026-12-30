@@ -313,6 +313,30 @@ describe('SiteFooter', () => {
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 
+  it("names the site's feeds on a line of their own, apart from the social icons", () => {
+    const feeds = [
+      { id: 'feed:stories', label: 'All stories', href: '/stories/rss.xml', iconName: 'rss' },
+      { id: 'feed:news', label: 'Newest only', href: '/news/rss.xml', iconName: 'rss' },
+    ];
+    const nav = { ...siteNav, brand: { ...siteNav.brand, feeds } };
+    const { rerender } = render(<SiteFooter nav={nav} logo={<span>Logo</span>} />);
+    const line = screen.getByRole('list', { name: 'RSS feeds' });
+    expect(
+      within(line)
+        .getAllByRole('link')
+        .map(link => [link.textContent, link.getAttribute('href')]),
+    ).toEqual([
+      ['All stories', '/stories/rss.xml'],
+      ['Newest only', '/news/rss.xml'],
+    ]);
+    expect(within(line).queryByRole('link', { name: 'GitHub' })).toBeNull();
+
+    // A page with nothing left to sell shows neither.
+    rerender(<SiteFooter nav={nav} logo={<span>Logo</span>} social={false} />);
+    expect(screen.queryByRole('list', { name: 'RSS feeds' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'GitHub' })).toBeNull();
+  });
+
   it('folds more than two columns into accordions that keep their links in the DOM', () => {
     render(<SiteFooter nav={siteNav} logo={<span>Logo</span>} />);
     const toggle = screen.getByRole('button', { name: 'Resources', hidden: true });

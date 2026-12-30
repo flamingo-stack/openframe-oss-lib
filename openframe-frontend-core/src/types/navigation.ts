@@ -106,7 +106,7 @@ export interface SiteNav {
     name: string;
     tagline: string;
     social: NavLink[];
-    /** The site's own RSS feeds (`iconName: 'rss'`). Drawn at the end of the FOOTER's social row only, never in the header. */
+    /** The site's own RSS feeds, each by its name, on a line of their own under the FOOTER's social row; never in the header. */
     feeds?: NavLink[];
     statusUrl?: string;
   };

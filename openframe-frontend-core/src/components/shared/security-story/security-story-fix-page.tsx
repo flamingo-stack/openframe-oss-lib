@@ -30,7 +30,7 @@ import { FixWithMingoButton } from './fix-with-mingo-button';
 import { SecurityStoryFixExamples, FIX_EXAMPLES_SKELETON_COUNT } from './security-story-fix-examples';
 import { SecurityStoryFixSteps } from './security-story-fix-steps';
 import type { SecurityStoryFixHost, SecurityStoryHostFacts } from './security-story-host-facts';
-import { SECURITY_STORY_WIDTH_CLASS, storyParents } from './security-story-page-frame';
+import { storyParents } from './security-story-page-frame';
 
 export interface SecurityStoryFixPageProps {
   story: SecurityStory;
@@ -51,7 +51,7 @@ export function SecurityStoryFixPage({ story, storyHref, examples, host, related
   const subject = securityStorySubject(story);
   const count = loading ? FIX_EXAMPLES_SKELETON_COUNT : examples.length;
   return (
-    <ArticleDetailLayout contentClassName={SECURITY_STORY_WIDTH_CLASS}>
+    <ArticleDetailLayout>
       <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xl)]">
         <PageTitleHeader
           parents={[...storyParents(), { label: securityStoryCrumb(story), href: storyHref, loading }]}

@@ -204,7 +204,7 @@ export const NavPanel = forwardRef<HTMLDivElement, NavPanelProps>(function NavPa
         // card's cover loading) never resizes the panel under the pointer.
         <div
           data-motion={open ? motion : undefined}
-          className="nav-panel-content flex h-[400px] max-h-[calc(100svh-var(--top-nav-height,72px))] flex-col gap-[var(--spacing-system-mf)] overflow-y-auto px-[var(--spacing-system-lf)] pb-[var(--spacing-system-xlf)] pt-8"
+          className="nav-panel-content flex h-[400px] max-h-[calc(100svh-var(--top-nav-height,72px))] flex-col gap-[var(--spacing-system-mf)] overflow-y-auto px-[max(5rem,calc((100%-var(--site-content-width,1200px))/2))] pb-[var(--spacing-system-xlf)] pt-8"
         >
           <div className="flex min-h-0 flex-1 gap-[var(--spacing-system-xlf)]">
             {columns.map(group => (

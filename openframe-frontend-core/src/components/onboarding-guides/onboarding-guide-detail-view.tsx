@@ -37,7 +37,7 @@ import { useCaptions } from '../features/use-captions';
 import { useVideoWarmup } from '../features/use-video-warmup';
 import { toStripProfile } from '../features/video-bites-shared';
 import { VideoBitesStrip } from '../features/video-bites-strip';
-// PageShell (max-w-[1920px]) — the guide detail content must share the SAME
+// PageShell — the guide detail content must share the SAME
 // container sizing as the related-content/FAQ rail the host page renders
 // below it (which uses the wide shell). ArticleDetailLayout (1280px) made
 // the detail block visibly narrower than the rail.
