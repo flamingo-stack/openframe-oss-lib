@@ -17,6 +17,7 @@ import com.openframe.data.document.device.Machine;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceCriteria;
 import com.openframe.data.document.rmm.schedule.ScheduleDeviceSelectionMode;
+import com.openframe.data.document.rmm.schedule.ScheduleOfflineBehavior;
 import com.openframe.data.document.rmm.schedule.ScheduleScriptTrigger;
 import com.openframe.data.document.rmm.schedule.ScheduleTimeReference;
 import com.openframe.data.document.rmm.schedule.SoftwareSchedule;
@@ -96,7 +97,7 @@ public class SoftwareScheduleService {
                 .autoUpdate(PackageUpdateSettingsMapper.autoUpdate(input.getAction(), input.getAutoUpdate()))
                 .trigger(ScheduleScriptTrigger.DATE_TIME)
                 .timeReference(timeReference)
-                .offlineBehavior(input.getOfflineBehavior())
+                .offlineBehavior(defaultOfflineBehavior(input.getOfflineBehavior()))
                 .reconnectWindowSeconds(input.getReconnectWindowSeconds())
                 .startAt(input.getStartAt())
                 .repeat(input.getRepeat())
@@ -143,7 +144,7 @@ public class SoftwareScheduleService {
         entity.setUpdateSettings(PackageUpdateSettingsMapper.updateSettings(input.getAction(), input.getUpdateSettings()));
         entity.setAutoUpdate(PackageUpdateSettingsMapper.autoUpdate(input.getAction(), input.getAutoUpdate()));
         entity.setTimeReference(timeReference);
-        entity.setOfflineBehavior(input.getOfflineBehavior());
+        entity.setOfflineBehavior(defaultOfflineBehavior(input.getOfflineBehavior()));
         entity.setReconnectWindowSeconds(input.getReconnectWindowSeconds());
         entity.setStartAt(input.getStartAt());
         entity.setRepeat(input.getRepeat());
@@ -403,6 +404,10 @@ public class SoftwareScheduleService {
 
     private static ScheduleTimeReference defaultTimeReference(ScheduleTimeReference timeReference) {
         return timeReference != null ? timeReference : ScheduleTimeReference.SERVER;
+    }
+
+    private static ScheduleOfflineBehavior defaultOfflineBehavior(ScheduleOfflineBehavior offlineBehavior) {
+        return offlineBehavior != null ? offlineBehavior : ScheduleOfflineBehavior.SKIP;
     }
 
     // DEVICE_LOCAL is timezone-driven → no seeded nextRunAt; SERVER runs off startAt.
