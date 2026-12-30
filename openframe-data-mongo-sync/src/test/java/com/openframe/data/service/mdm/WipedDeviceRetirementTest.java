@@ -1,0 +1,97 @@
+package com.openframe.data.service.mdm;
+
+import com.openframe.data.document.device.DeviceStatus;
+import com.openframe.data.document.device.DeviceWipe;
+import com.openframe.data.document.device.DeviceWipeState;
+import com.openframe.data.document.device.Machine;
+import com.openframe.data.repository.device.MachineRepository;
+import com.openframe.data.repository.device.mdm.WipedMachineRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Optional;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class WipedDeviceRetirementTest {
+
+    private static final String TENANT_ID = "tenant-1";
+    private static final String MACHINE_ID = "machine-1";
+    private static final Instant WIPED_AT = Instant.parse("2026-12-28T20:15:30.123Z");
+
+    @Mock private MachineRepository machines;
+    @Mock private WipedMachineRepository wipedMachines;
+    @Mock private FleetHostDeletionRequests fleetHostDeletionRequests;
+    @InjectMocks private WipedDeviceRetirement retirement;
+
+    @Test
+    void retire_wipedDevice_queuesItsFleetHostAndMarksItWiped() {
+        // setup
+        Machine wiped = givenMachine(DeviceWipeState.WIPED);
+
+        // execution
+        retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT);
+
+        // verifications
+        verify(fleetHostDeletionRequests).request(wiped);
+        verify(wipedMachines).markWiped(TENANT_ID, MACHINE_ID, WIPED_AT,
+                EnumSet.of(DeviceStatus.ARCHIVED, DeviceStatus.DELETED));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeviceWipeState.class, mode = EnumSource.Mode.EXCLUDE, names = "WIPED")
+    void retire_wipeNotFinished_changesNothing(DeviceWipeState state) {
+        // setup
+        givenMachine(state);
+
+        // execution
+        retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT);
+
+        // verifications
+        verifyNoInteractions(wipedMachines, fleetHostDeletionRequests);
+    }
+
+    @Test
+    void retire_resultOfAnEarlierWipe_changesNothing() {
+        // setup
+        givenMachine(DeviceWipeState.WIPED);
+
+        // execution
+        retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT.minusSeconds(60));
+
+        // verifications
+        verifyNoInteractions(wipedMachines, fleetHostDeletionRequests);
+    }
+
+    @Test
+    void retire_unknownDevice_changesNothing() {
+        // setup
+        when(machines.findOnPrimaryByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.empty());
+
+        // execution
+        retirement.retire(TENANT_ID, MACHINE_ID, WIPED_AT);
+
+        // verifications
+        verifyNoInteractions(wipedMachines, fleetHostDeletionRequests);
+    }
+
+    private Machine givenMachine(DeviceWipeState state) {
+        Machine machine = new Machine();
+        machine.setTenantId(TENANT_ID);
+        machine.setMachineId(MACHINE_ID);
+        machine.setStatus(DeviceStatus.MANAGED);
+        machine.setWipe(DeviceWipe.builder().state(state).wipedAt(WIPED_AT).build());
+        when(machines.findOnPrimaryByTenantIdAndMachineId(TENANT_ID, MACHINE_ID)).thenReturn(Optional.of(machine));
+        return machine;
+    }
+}

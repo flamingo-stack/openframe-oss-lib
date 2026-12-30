@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.Optional;
 
-/** Queues the Fleet host of a deleted Windows device for deletion. */
+/** Queues the Fleet host of a deleted or wiped Windows device for deletion. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -32,7 +32,7 @@ public class FleetHostDeletionRequests {
     private void queue(Machine machine, long hostId) {
         deletions.request(machine.getTenantId(), machine.getMachineId(), machine.getEnrollmentId(), hostId,
                 Instant.now());
-        log.info("Fleet host {} of deleted machineId={} tenantId={} is queued for deletion", hostId,
+        log.info("Fleet host {} of machineId={} tenantId={} is queued for deletion", hostId,
                 machine.getMachineId(), machine.getTenantId());
     }
 

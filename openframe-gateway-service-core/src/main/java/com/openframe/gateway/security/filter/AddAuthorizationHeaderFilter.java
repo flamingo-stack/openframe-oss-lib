@@ -70,6 +70,7 @@ public class AddAuthorizationHeaderFilter implements WebFilter {
                 && !(
                 path.startsWith(CLIENTS_PREFIX + "/metrics/")
                         || path.equals(CLIENTS_PREFIX + "/api/agents/register")
+                        || path.equals(CLIENTS_PREFIX + "/api/agents/register/check")
                         || path.equals(CLIENTS_PREFIX + "/api/agents/reinstall")
                         || path.equals(CLIENTS_PREFIX + "/api/agents/uninstall")
                         || path.equals(CLIENTS_PREFIX + "/api/installer/ticket")

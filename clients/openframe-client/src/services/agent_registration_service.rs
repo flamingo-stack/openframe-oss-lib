@@ -3,10 +3,11 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use tracing::{error, info, warn};
 
-use crate::clients::{RegistrationClient, RegistrationError};
-use crate::models::{AgentRegistrationRequest, AgentRegistrationResponse};
+use crate::clients::{build_agent_http_client, RegistrationClient, RegistrationError};
+use crate::models::{AgentRegistrationRequest, AgentRegistrationResponse, InitialConfiguration};
 use crate::platform::machine_info_persistence::{self, PersistedMachineInfo};
 use crate::platform::os_version;
+use crate::platform::DirectoryManager;
 use crate::services::agent_configuration_service::AgentConfigurationService;
 use crate::services::device_data_fetcher::DeviceDataFetcher;
 use crate::services::InitialConfigurationService;
@@ -18,6 +19,51 @@ const READ_RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(3),
     Duration::from_secs(5),
 ];
+
+const KEY_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// For an install, before it touches the old agent. Fails only when the server refuses the key.
+pub(crate) async fn ensure_key_accepted(
+    config: &InitialConfiguration,
+    dir_manager: &DirectoryManager,
+) -> Result<()> {
+    let accepted = async {
+        let machine_id = MachineIdService::new(dir_manager).get_or_create()?;
+        let local_mode = cfg!(feature = "local-mode") && config.local_mode;
+        let http_client = build_agent_http_client(&machine_id, KEY_CHECK_TIMEOUT, local_mode)?;
+        let device = DeviceDataFetcher::new();
+        let os = os_version::current();
+        let request = AgentRegistrationRequest {
+            hostname: device.get_hostname().unwrap_or_default(),
+            agent_version: device.get_agent_version().unwrap_or_default(),
+            organization_id: config.org_id.clone(),
+            user_id: config.user_id.clone(),
+            os_type: device.get_os_type(),
+            os_version: os.version.clone(),
+            os_build: os.build.clone(),
+            tags: Vec::new(),
+        };
+        RegistrationClient::new(format!("https://{}", config.server_host), http_client)?
+            .accepts_key(&config.initial_key, &request)
+            .await
+    }
+    .await;
+    stop_if_refused(accepted)
+}
+
+fn stop_if_refused(accepted: Result<bool>) -> Result<()> {
+    match accepted {
+        Ok(accepted) => anyhow::ensure!(
+            accepted,
+            "The registration key is not valid. Copy the install command from Add device again"
+        ),
+        Err(e) => warn!(
+            "Could not check the registration key, installing anyway: {:#}",
+            e
+        ),
+    }
+    Ok(())
+}
 
 #[derive(Clone)]
 pub struct AgentRegistrationService {
