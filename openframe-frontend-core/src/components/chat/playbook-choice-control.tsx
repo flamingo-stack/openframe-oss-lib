@@ -5,6 +5,7 @@ import { type ChatPlaybookOption, PLAYBOOK_WIRE_LIMITS } from '../../chat-protoc
 import { FilterPill } from '../ui/filter-pill';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { OWN_ANSWER_PLACEHOLDER } from './own-answer-row';
 import { type PlaybookFieldProps, playbookQuestionOf } from './playbook-field-props';
 
 /** A question answered by picking one of its values, or several when it takes many, and in the person's own words unless
@@ -46,7 +47,7 @@ export function PlaybookChoiceControl({ field, value, disabled, onChange }: Play
       {!field.listedOnly && (
         <Input
           aria-label={`${field.question} Your own answer`}
-          placeholder="Something else"
+          placeholder={OWN_ANSWER_PLACEHOLDER}
           value={words}
           maxLength={PLAYBOOK_WIRE_LIMITS.answer}
           disabled={disabled}

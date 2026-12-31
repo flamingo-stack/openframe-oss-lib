@@ -35,9 +35,11 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   userValue?: boolean;
   /**
    * `cell`: the field for a table cell, 32px tall with the body's smaller type and no fill until hovered, so it sits
-   * inside a 48px row (a form's field is 48px, the whole row). Default `field`. `SelectTrigger` takes the same.
+   * inside a 48px row (a form's field is 48px, the whole row). `SelectTrigger` takes the same.
+   * `row`: the field IS a row of a bordered block (the last answer of a question in a chat): a field's height, square,
+   * with no border of its own and 20px adornments. Default `field`.
    */
-  density?: 'field' | 'cell';
+  density?: 'field' | 'cell' | 'row';
 }
 
 const invalidBorderClasses = {
@@ -63,6 +65,8 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
     ...props
   } = allProps;
   const cell = density === 'cell';
+  const row = density === 'row';
+  const adornmentSize = row ? '[&_svg]:size-5' : '[&_svg]:size-4 md:[&_svg]:size-6';
   const pending = pendingProp || deprecatedLoading;
   // Wired for a message even while `error` is undefined — see `FieldWrapper.errorSlot`.
   const errorSlot = 'error' in allProps;
@@ -120,9 +124,9 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
       data-invalid={isInvalid || undefined}
       className={cn(
         // Layout & spacing
-        'flex w-full cursor-text items-center gap-2 border',
+        'flex w-full cursor-text items-center gap-2',
         cell ? 'h-8 px-2 md:h-8' : cn('px-3', INPUT_HEIGHT_CLASS),
-        INPUT_RADIUS_CLASS,
+        !row && cn('border', INPUT_RADIUS_CLASS),
         // Focus-within states
         'has-[:focus-visible]:outline-none',
         'group',
@@ -150,7 +154,12 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
       )}
     >
       {startAdornment && (
-        <span className="flex-shrink-0 text-ods-text-secondary transition-colors duration-200 text-h6 group-has-[:focus]:text-ods-accent group-data-[invalid]:text-ods-error [&_svg]:size-4 md:[&_svg]:size-6">
+        <span
+          className={cn(
+            'flex-shrink-0 text-ods-text-secondary transition-colors duration-200 text-h6 group-has-[:focus]:text-ods-accent group-data-[invalid]:text-ods-error',
+            adornmentSize,
+          )}
+        >
           {startAdornment}
         </span>
       )}
@@ -179,7 +188,12 @@ const Input = forwardRef<HTMLInputElement, InputProps>((allProps, ref) => {
       />
       {pending && <Loader2 className="size-4 flex-shrink-0 animate-spin text-ods-text-secondary md:size-6" />}
       {!pending && endAdornment && (
-        <span className="flex-shrink-0 text-ods-text-secondary transition-colors duration-200 text-h6 group-has-[:focus]:text-ods-accent group-data-[invalid]:text-ods-error [&_svg]:size-4 md:[&_svg]:size-6">
+        <span
+          className={cn(
+            'flex-shrink-0 text-ods-text-secondary transition-colors duration-200 text-h6 group-has-[:focus]:text-ods-accent group-data-[invalid]:text-ods-error',
+            adornmentSize,
+          )}
+        >
           {endAdornment}
         </span>
       )}

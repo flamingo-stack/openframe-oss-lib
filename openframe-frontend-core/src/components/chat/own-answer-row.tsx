@@ -1,50 +1,52 @@
 'use client';
 
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { PLAYBOOK_WIRE_LIMITS } from '../../chat-protocol/playbook';
-import { Send01Icon } from '../icons-v2-generated';
+import { FaceSmile01Icon, Send01Icon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
 import { Form } from '../ui/form';
 import { Input } from '../ui/input';
 
-const PLACEHOLDER = 'Something else';
+/** What a field for the person's own answer says while it is empty: here and in a playbook's form. */
+export const OWN_ANSWER_PLACEHOLDER = 'Custom Answer';
 
 /**
  * The last row of a question's answers: the person's own words. The card adds it, never the assistant, so an answer
  * called "Other" is never one of the listed ones. It keeps its place once the question is answered, so the card stands still.
  */
-export function OwnAnswerRow({ number, onSend }: { number: number; onSend?: (text: string) => void }) {
+export function OwnAnswerRow({ onSend }: { onSend?: (text: string) => void }) {
   const [text, setText] = useState('');
-  const inputId = useId();
-  const answer = text.trim();
+  const inputRef = useRef<HTMLInputElement>(null);
   const send = (event: FormEvent) => {
     event.preventDefault();
+    const answer = text.trim();
     if (answer) onSend?.(answer);
+    else inputRef.current?.focus();
   };
   return (
-    <Form
-      onSubmit={send}
-      className="flex items-center gap-[var(--spacing-system-s)] border-t border-ods-border p-[var(--spacing-system-s)]"
-    >
-      <span className="shrink-0 text-ods-text-secondary text-h4">{number}.</span>
-      <div className="min-w-0 flex-1">
-        <Input
-          id={inputId}
-          aria-label="Your own answer"
-          placeholder={PLACEHOLDER}
-          value={text}
-          maxLength={PLAYBOOK_WIRE_LIMITS.answer}
-          disabled={!onSend}
-          onChange={event => setText(event.target.value)}
-        />
-      </div>
-      <Button
-        type="submit"
-        variant="transparent"
-        size="icon"
-        aria-label="Send your answer"
-        disabled={!onSend || !answer}
-        leftIcon={<Send01Icon />}
+    <Form onSubmit={send} className="border-t border-ods-border">
+      <Input
+        ref={inputRef}
+        density="row"
+        aria-label="Your own answer"
+        placeholder={OWN_ANSWER_PLACEHOLDER}
+        value={text}
+        maxLength={PLAYBOOK_WIRE_LIMITS.answer}
+        disabled={!onSend}
+        onChange={event => setText(event.target.value)}
+        startAdornment={<FaceSmile01Icon />}
+        endAdornment={
+          // The target is 40px around a 20px glyph; the margin takes its empty side back, so the glyph sits on the padding.
+          <Button
+            type="submit"
+            variant="bare"
+            size="icon-md"
+            className="-mr-2.5"
+            aria-label="Send your answer"
+            disabled={!onSend}
+            leftIcon={<Send01Icon />}
+          />
+        }
       />
     </Form>
   );

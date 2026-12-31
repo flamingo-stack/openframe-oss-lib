@@ -53,8 +53,10 @@ describe('AskDisplay', () => {
     const own = screen.getByLabelText('Your own answer');
     const send = screen.getByRole('button', { name: 'Send your answer' });
 
-    expect(screen.getByText('3.')).toBeInTheDocument();
-    expect(send).toBeDisabled();
+    expect(screen.queryByText('3.')).toBeNull();
+    expect(own).toHaveAttribute('placeholder', 'Custom Answer');
+    fireEvent.click(send);
+    expect(own).toHaveFocus();
     fireEvent.change(own, { target: { value: '  the front desk PC ' } });
     fireEvent.click(send);
 

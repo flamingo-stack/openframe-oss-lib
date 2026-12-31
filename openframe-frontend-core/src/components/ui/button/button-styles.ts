@@ -248,7 +248,9 @@ export const BUTTON_KIND_CLASS = {
   //  - `card`: a card with its border, no hover over it; idle rows keep a transparent border (a capability list);
   //  - `inline`: a line of a thread, with no box, padding or surface; the text brightens under the cursor (a chat's
   //    command row);
-  //  - `framed`: every row a bordered card, the selected one with the accent border (the mobile menu's entries).
+  //  - `framed`: every row a bordered card, the selected one with the accent border (the mobile menu's entries);
+  //  - `list`: a row of one bordered block, square, on the card surface, a line above each but the first (the answers of
+  //    a question in a chat).
   row: [
     'flex w-full items-center gap-[var(--spacing-system-s)] rounded-md px-[var(--spacing-system-m)] py-[var(--spacing-system-s)] text-left',
     'bg-transparent text-ods-text-primary text-h4 transition-colors duration-150',
@@ -259,6 +261,7 @@ export const BUTTON_KIND_CLASS = {
     'data-[tone=inline]:items-start data-[tone=inline]:gap-[var(--spacing-system-xs)] data-[tone=inline]:px-0 data-[tone=inline]:py-[var(--spacing-system-xxs)] data-[tone=inline]:text-h6 data-[tone=inline]:text-ods-text-secondary data-[tone=inline]:hover:bg-transparent data-[tone=inline]:active:bg-transparent data-[tone=inline]:enabled:hover:text-ods-text-primary data-[tone=inline]:aria-expanded:text-ods-text-primary',
     'data-[tone=surface]:data-[state=active]:bg-ods-bg-surface data-[tone=surface]:data-[state=active]:hover:bg-ods-bg-hover',
     'data-[tone=muted]:data-[state=active]:bg-ods-border',
+    'data-[tone=list]:rounded-none data-[tone=list]:border-t data-[tone=list]:border-ods-border data-[tone=list]:bg-ods-card data-[tone=list]:px-[var(--spacing-system-s)] data-[tone=list]:first:border-t-0 data-[tone=list]:enabled:hover:bg-ods-bg-hover data-[tone=list]:enabled:active:bg-ods-bg-active',
     'data-[tone=card]:border data-[tone=card]:border-transparent data-[tone=card]:data-[state=active]:border-ods-border data-[tone=card]:data-[state=active]:bg-ods-card',
     'data-[tone=framed]:border data-[tone=framed]:border-ods-border data-[tone=framed]:bg-ods-card data-[tone=framed]:data-[state=active]:border-ods-accent data-[tone=framed]:data-[state=active]:bg-ods-card data-[tone=framed]:data-[state=active]:hover:bg-ods-bg-hover',
     'disabled:cursor-not-allowed disabled:text-ods-text-disabled disabled:hover:bg-transparent',

@@ -16,7 +16,7 @@ const LOCKED_HINT = 'This question was already answered';
 /**
  * `data-ask` part — the assistant asking WHICH reading of an ambiguous question it
  * should answer, as a card of numbered options instead of prose bullets
- * (Figma 1:13775).
+ * (Figma 687:153561).
  *
  * The one card for it in every chat: the hub's and OpenFrame's. Picking a row
  * sends its `label` verbatim as the user's next message, so the row text IS the
@@ -70,7 +70,9 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
       <div className="flex items-center gap-[var(--spacing-system-m)]">
         <p className="min-w-0 flex-1 break-words text-ods-text-primary text-h4">{active.question}</p>
         {showPager && (
-          <div className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
+          // 32px targets around 16px glyphs: the margins take their empty sides back, so the glyphs stand 4px from the
+          // count and flush with the answers, and the question's line keeps its height.
+          <div className="-my-1.5 -mr-2 flex shrink-0 items-center">
             <Button
               variant="bare"
               size="icon-sm"
@@ -80,7 +82,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
             >
               <Chevron02LeftIcon size={16} />
             </Button>
-            <span className="whitespace-nowrap text-ods-text-secondary text-h6">
+            <span className="-mx-1 whitespace-nowrap text-ods-text-secondary text-h6">
               {index + 1} of {cards.length}
             </span>
             <Button
@@ -106,11 +108,10 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
             reading, not answering. */}
       <div className="relative">
         <div className="flex flex-col overflow-hidden rounded-md border border-ods-border">
-          {/* Rows carry the divider on their TOP edge except the first, so the
-                list never ends on a hanging border. */}
           {active.options.map((option, optionIndex) => (
             <Button
               variant="row"
+              data-tone="list"
               key={`${option.label}-${optionIndex}`}
               type="button"
               disabled={!isInteractive}
@@ -125,9 +126,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
               </span>
             </Button>
           ))}
-          {!active.listedOnly && (
-            <OwnAnswerRow key={active.question} number={active.options.length + 1} onSend={onSelect} />
-          )}
+          {!active.listedOnly && <OwnAnswerRow key={active.question} onSend={onSelect} />}
         </div>
         {!isInteractive && (
           <>
