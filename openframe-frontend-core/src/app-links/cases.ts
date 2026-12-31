@@ -43,6 +43,12 @@ const accepted: AcceptedAppLinkCase[] = [
   { url: https('ai/playbook?name=%2Fslow-laptop&app=fae'), action: 'ai/playbook', params: { name: '/slow-laptop' } },
   { url: https('ticket/view?id=6710f2'), action: 'ticket/view', params: { id: '6710f2' } },
   { url: https('device/view?id=TWFjaGluZTox%3D%3D'), action: 'device/view', params: { id: 'TWFjaGluZTox==' } },
+  ...both('page/view?path=%2Fincidents%2Fdetails%3Fid%3DSW5zaWdodDox%253D%26tab%3Dfixes').map(url => ({
+    url,
+    action: 'page/view',
+    params: { path: '/incidents/details?id=SW5zaWdodDox%3D&tab=fixes' },
+  })),
+  { url: https('page/view?path=%2Fcustomers'), action: 'page/view', params: { path: '/customers' } },
 ];
 
 /** Ours, so the app opens, and refused, so nothing in them is used. */
@@ -76,6 +82,20 @@ const openOnly: string[] = [
     'ticket/view?id=',
     'ticket/view?id=..%2F..%2Fsettings%3Fa',
     'device/view?id=a%20b',
+    // A page named by something that is not an address inside the app.
+    'page/view',
+    'page/view?path=',
+    'page/view?path=incidents',
+    'page/view?path=%2F',
+    'page/view?path=%2F%2Fevil.example%2Fa',
+    'page/view?path=%2F%5Cevil.example',
+    'page/view?path=https%3A%2F%2Fevil.example%2Fa',
+    'page/view?path=javascript%3Aalert(1)',
+    'page/view?path=%2Fincidents%2F..%2Fauth',
+    'page/view?path=%2Fincidents%2F%252e%252e%2Fauth',
+    'page/view?path=%2Fincidents%23a',
+    'page/view?path=%2Fincidents%3Fid%3D1%0A2',
+    `page/view?path=%2Fincidents%3Fid%3D${'a'.repeat(1100)}`,
     // A workspace that cannot be read: the action would run in another one.
     'ticket/view?id=1&tenant=javascript%3Aalert(1)',
   ].flatMap(both),
