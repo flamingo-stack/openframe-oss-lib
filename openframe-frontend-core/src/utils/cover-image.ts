@@ -1,9 +1,10 @@
 /**
- * THE generated cover of a record that has no picture of its own: the hub draws its title on the site's card. Every card and
- * page builds that address here; none writes one.
+ * THE generated cover of a record that has no picture of its own: the hub draws whose it is (the site's logo and
+ * name, or the outlet's), never its title: a cover always stands beside the title. Every card and page builds that address here;
+ * none writes one.
  *
  *     <images>/cover.png?title=…          1200 x 630
- *     <images>/cover-square.png?title=…   1024 x 1024, for a small square slot that would cut a wide one's title off
+ *     <images>/cover-square.png?title=…   1024 x 1024, for a small square slot: the site's logo alone
  *
  * `<images>` is the hub's folder of generated images, where the host reaches it:
  *   1. `endpoints.imagesUrl`, when the host states it;

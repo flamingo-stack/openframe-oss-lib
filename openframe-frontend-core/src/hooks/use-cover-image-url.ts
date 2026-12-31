@@ -7,7 +7,7 @@ import { buildCoverImageUrl } from '../utils/cover-image';
 
 /** THE hook for a record's generated cover: `buildCoverImageUrl` with the host's own `endpoints`. */
 export interface UseCoverImageUrlArgs {
-  /** The words on the cover. */
+  /** The record's title: what the cover is of. The cover itself shows whose it is, not the title. */
   title: string | undefined | null;
   /** Whose name stands on it, when it is not the site's own. */
   siteName?: string;
