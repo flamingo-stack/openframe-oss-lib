@@ -12,7 +12,7 @@ export interface UseCoverImageUrlArgs {
   /** Whose name stands on it, when it is not the site's own. */
   siteName?: string;
   /** The host of that name's website, for its logo and colour. */
-  domain?: string;
+  domain?: string | null;
   /** `wide` (the default), or `square` for a small square slot. */
   aspect?: 'wide' | 'square';
   /** When `false`, returns `null` instead of a URL. */

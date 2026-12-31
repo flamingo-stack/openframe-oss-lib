@@ -56,6 +56,8 @@ interface CoverImageTileProps {
   title: string;
   /** The name drawn on the tile (an outlet, a category); the site's own when empty. */
   siteName?: string;
+  /** The host of that name's website, for its logo and colour. */
+  domain?: string | null;
   /** Replaces the default `rounded-lg` (e.g. `rounded-none` for a full-bleed cover). */
   className?: string;
 }
@@ -63,8 +65,8 @@ interface CoverImageTileProps {
 /**
  * THE branded tile for a record with no cover of its own: the generated cover, drawn through `BlogImagePlaceholder`. Every admin card and picker draws this one.
  */
-export function CoverImageTile({ title, siteName = '', className }: CoverImageTileProps) {
-  const imageUrl = useCoverImageUrl({ title, siteName });
+export function CoverImageTile({ title, siteName, domain, className }: CoverImageTileProps) {
+  const imageUrl = useCoverImageUrl({ title, siteName, domain });
   return (
     <BlogImagePlaceholder imageUrl={imageUrl} title={title} className={cn('h-full w-full rounded-lg', className)} />
   );

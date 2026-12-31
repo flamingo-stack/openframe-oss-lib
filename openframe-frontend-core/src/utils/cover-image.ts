@@ -28,7 +28,7 @@ export interface BuildCoverImageOptions {
   /** Whose name stands on the cover, when it is not the site's own. Skipped when empty. */
   site?: string;
   /** The host of that name's website (`news.example.com`): the cover takes its logo and colour. Skipped when empty. */
-  domain?: string;
+  domain?: string | null;
   /** `wide` (the default), or `square` for a small square slot. */
   aspect?: 'wide' | 'square';
 }
