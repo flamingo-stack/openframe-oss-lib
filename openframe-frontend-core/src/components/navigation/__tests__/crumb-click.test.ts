@@ -91,6 +91,16 @@ describe('stepsBackToCrumb', () => {
     expect(stepsBackToCrumb('/', at('/?q=av', '/vendor/a'), 1, BASE)).toBe(1);
   });
 
+  it('climbs past the records beside this one, whose list is at another address', () => {
+    const list = '/roadmap-and-releases?tab=product-releases';
+    const releases = at(`${list}&page=2`, '/releases/a', '/releases/b', '/releases/c');
+    expect(stepsBackToCrumb(list, releases, 3, BASE)).toBe(3);
+    const throughPost = at(`${list}&page=2`, '/releases/a', '/blog/a', '/releases/b');
+    expect(stepsBackToCrumb(list, throughPost, 3, BASE)).toBeNull();
+    // Two top pages are no records of one kind.
+    expect(stepsBackToCrumb('/blog', at('/blog?page=2', '/pricing', '/about'), 2, BASE)).toBeNull();
+  });
+
   it('opens a level on another page that shows it, past the records in between', () => {
     const shownAt = (page: URL) => page.pathname === '/devices/details/' && page.searchParams.get('tab') === 'activity';
     const entries = at('/devices/details/?id=1&tab=activity&page=2', '/logs/event/?id=a', '/logs/event/?id=b');

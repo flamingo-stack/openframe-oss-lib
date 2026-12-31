@@ -47,12 +47,20 @@ function shows(entry: URL, crumb: URL, recordParam: string): boolean {
   return true;
 }
 
-/** The entry is a page under the crumb's: a path below its path, or a record opened on that path. Everything is under Home. */
+/** The entry is a page under the crumb's: a path below its path, or a record opened on that path. */
 function isUnder(entry: URL, crumb: URL, recordParam: string): boolean {
   const path = pathOf(crumb);
-  if (path === '/') return false;
   if (pathOf(entry) === path) return entry.searchParams.has(recordParam) && !crumb.searchParams.has(recordParam);
   return pathOf(entry).startsWith(`${path}/`);
+}
+
+/**
+ * The two pages are of one folder: records of one kind, whose list may live at another address (`/releases/<name>`,
+ * listed on `/roadmap-and-releases`). Every page is in the root one, so that folder says nothing.
+ */
+function isBeside(entry: URL, page: URL): boolean {
+  const folderOf = (url: URL) => pathOf(url).replace(/\/[^/]*$/, '');
+  return folderOf(entry) !== '' && folderOf(entry) === folderOf(page);
 }
 
 type CrumbPage = Pick<CrumbClickOptions, 'recordParam' | 'shownAt'>;
@@ -60,7 +68,7 @@ type CrumbPage = Pick<CrumbClickOptions, 'recordParam' | 'shownAt'>;
 /**
  * The history entry showing the crumb's page, when this page was opened over it: the nearest entry showing
  * another page, the entries this page added for itself (a paged table's pages) skipped, and the pages under the same
- * crumb this one was opened from (one record's link to the next). A crumb click adds an entry, so the page behind can
+ * crumb, or beside this one, that it was opened from (one record's link to the next). A crumb click adds an entry, so the page behind can
  * be one this page led to (customer, device, customer again): the walk then goes on from this page's earlier visit.
  * `null` when no visit was opened over the crumb's page (the user came from elsewhere), or when there is nothing
  * behind; the crumb then opens its link.
@@ -72,13 +80,16 @@ function entryOfCrumb(
   { recordParam = DEFAULT_RECORD_PARAM, shownAt }: CrumbPage,
 ): { url: URL; steps: number } | null {
   const crumb = entryUrl(href, base);
-  if (!crumb) return null;
+  const [here] = entriesFromHere(history, base);
+  if (!crumb || !here) return null;
+  // Every page is under Home, so nothing says which visit of it a chain of them was opened from.
+  const isHome = pathOf(crumb) === '/';
   // Whether the entry after this one leads to this page, so this one is what that visit was opened over.
   let openedHere = true;
   for (const { url, steps, isHere } of entriesBehind(history, base, recordParam)) {
     if (url.origin !== crumb.origin) return null;
     if (!isHere && openedHere && (shows(url, crumb, recordParam) || shownAt?.(url))) return { url, steps };
-    openedHere = isHere || (openedHere && isUnder(url, crumb, recordParam));
+    openedHere = isHere || (openedHere && !isHome && (isUnder(url, crumb, recordParam) || isBeside(url, here.url)));
   }
   return null;
 }
