@@ -102,6 +102,7 @@ describe.skipIf(!WIRE)('storablePartsOf', () => {
       { type: 'source-url', sourceId: 'record://a/1', url: 'https://x.test' },
       { type: 'file', mediaType: 'image/png', url: 'https://x.test/a.png' },
       { type: 'text', text: 'text' },
+      { type: 'data-ask', data: { question: 'q', options: [] } },
       { type: 'data-record-cards', data: { records: ['record://a/1'] } },
     ]);
   });

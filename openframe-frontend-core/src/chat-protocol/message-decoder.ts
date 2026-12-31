@@ -15,6 +15,7 @@ import { type ChatApprovalRuleScope, SCROLL_ANCHOR } from '../components/chat/ty
 import { AUTO_CONTINUATION_DIRECTIVE_PREFIX } from '../components/chat/utils/auto-continuation-directive';
 import type { NamedIconTheme } from '../utils/named-icon';
 import { appliedRulesOf, appliedSessionNotesOf } from './applied-rules';
+import { parseAsk } from './ask';
 import {
   parseMessageMetadata,
   parseStoredParts,
@@ -93,18 +94,6 @@ function errorDetails(details: unknown): string | undefined {
   }
   if (!isRecord(parsed) || !isRecord(parsed.error)) return undefined;
   return str(parsed.error.message);
-}
-
-function askOptionsOf(raw: unknown): Array<{ label: string; description?: string }> {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(isRecord)
-    .map(item => ({
-      label: typeof item.label === 'string' ? item.label.trim() : '',
-      description: str(item.description),
-    }))
-    .filter(option => option.label.length > 0)
-    .map(({ label, description }) => ({ label, ...(description !== undefined ? { description } : {}) }));
 }
 
 /** A source row as a source part, or null for a row that names no record. GraphQL answers an unset field with null. */
@@ -453,12 +442,11 @@ export function createMingoDecoder(options: { now?: () => string } = {}): MingoD
 
       // An ask card is only one with something to pick; its intro sentence is ordinary answer text in front of it.
       case MESSAGE_TYPE.ASK: {
-        const question = typeof raw.question === 'string' ? raw.question.trim() : '';
-        const askOptions = askOptionsOf(raw.options);
-        if (!question || askOptions.length === 0) break;
+        const ask = parseAsk(raw);
+        if (!ask) break;
         if (typeof raw.text === 'string' && raw.text !== '') writeText(raw.text, out);
         closeOpen(out);
-        out.push({ type: 'data-ask', data: { question, options: askOptions } });
+        out.push({ type: 'data-ask', data: ask });
         break;
       }
 

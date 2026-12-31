@@ -17,9 +17,9 @@ const LOCKED_HINT = 'This question was already answered';
  * should answer, as a card of numbered options instead of prose bullets
  * (Figma 1:13775).
  *
- * Picking a row sends its `label` verbatim as the user's next message: the
- * backend's guide classifier resolves that reply against the labels it offered,
- * so the row text IS the protocol.
+ * The one card for it in every chat: the hub's and OpenFrame's. Picking a row
+ * sends its `label` verbatim as the user's next message, so the row text IS the
+ * protocol.
  *
  * Without `onSelect` the card renders LOCKED — dimmed under a veil, rows
  * `disabled`, not-allowed cursor. That is the normal end state: `ChatMessageList`
