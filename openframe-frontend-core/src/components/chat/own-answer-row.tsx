@@ -24,7 +24,7 @@ export function OwnAnswerRow({ onSend }: { onSend?: (text: string) => void }) {
     else inputRef.current?.focus();
   };
   return (
-    <Form onSubmit={send} className="border-t border-ods-border">
+    <Form onSubmit={send}>
       <Input
         ref={inputRef}
         density="row"

@@ -107,7 +107,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
             list, not just on a row. The pager stays live above it: paging is
             reading, not answering. */}
       <div className="relative">
-        <div className="flex flex-col overflow-hidden rounded-md border border-ods-border">
+        <div className="flex flex-col divide-y divide-ods-border overflow-hidden rounded-md border border-ods-border bg-ods-card">
           {active.options.map((option, optionIndex) => (
             <Button
               variant="row"
