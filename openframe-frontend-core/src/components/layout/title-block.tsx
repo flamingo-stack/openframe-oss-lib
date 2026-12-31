@@ -319,7 +319,7 @@ export function TitleBlock({
           size="page"
           parents={breadcrumbs}
           current={title}
-          currentLoading={titleLoading}
+          loading={titleLoading}
           className="basis-full"
         />
       )}

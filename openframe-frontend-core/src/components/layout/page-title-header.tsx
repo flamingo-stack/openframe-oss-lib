@@ -48,12 +48,7 @@ export function PageTitleHeader({
   const loading = useLoadingScope() || !!loadingProp;
   return (
     <header className={className}>
-      <PageTrail
-        parents={parents}
-        current={current}
-        currentLoading={loading}
-        className="mb-[var(--spacing-system-m)]"
-      />
+      <PageTrail parents={parents} current={current} loading={loading} className="mb-[var(--spacing-system-m)]" />
       <SectionHeading
         level="title"
         title={title}

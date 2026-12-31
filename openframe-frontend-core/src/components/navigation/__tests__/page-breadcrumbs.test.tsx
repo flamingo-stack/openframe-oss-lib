@@ -198,7 +198,7 @@ describe('PageBreadcrumbs', () => {
 
   it('draws the page as a bar while its name is read', () => {
     row(1000);
-    render(<PageBreadcrumbs parents={[KB]} current="" currentLoading measureText={measure} />);
+    render(<PageBreadcrumbs parents={[KB]} current="" loading measureText={measure} />);
     expect(screen.queryByRole('link', { current: 'page' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeInTheDocument();
   });

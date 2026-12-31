@@ -64,7 +64,7 @@ export interface PageBreadcrumbsProps {
    */
   current?: string;
   /** The current page's name is still being read: a bar in its place. Ignored without `current`. */
-  currentLoading?: boolean;
+  loading?: boolean;
   /** See `PageBreadcrumbsSize`. Default `shell`. */
   size?: PageBreadcrumbsSize;
   /** Runs before a level is opened; `false` (or a promise of it) stays on the page. */
@@ -218,7 +218,7 @@ function hostClick(onClick: NonNullable<PageBreadcrumbParent['onClick']>) {
 export function PageBreadcrumbs({
   parents: levels,
   current,
-  currentLoading,
+  loading,
   size = 'shell',
   onLeave,
   recordParam,
@@ -247,7 +247,7 @@ export function PageBreadcrumbs({
   const scoped = useLoadingScope();
   const parents = scoped ? levels.map(level => (level.label === '' ? { ...level, loading: true } : level)) : levels;
   const trailOnly = current === undefined;
-  const pageLoading = !trailOnly && (!!currentLoading || (scoped && current === ''));
+  const pageLoading = !trailOnly && (!!loading || (scoped && current === ''));
 
   useIsomorphicLayoutEffect(() => {
     const nav = navRef.current;

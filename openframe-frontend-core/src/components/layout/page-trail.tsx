@@ -11,7 +11,7 @@ import { useHandPageTrail } from './page-trail-slot';
 
 export interface PageTrailProps extends Pick<
   PageBreadcrumbsProps,
-  'current' | 'currentLoading' | 'onLeave' | 'recordParam' | 'className'
+  'current' | 'loading' | 'onLeave' | 'recordParam' | 'className'
 > {
   /** The levels above the page, outermost first. In an app shell, those between its section and the page. */
   parents: readonly PageBreadcrumbParent[];
@@ -22,9 +22,9 @@ export interface PageTrailProps extends Pick<
  * the breadcrumbs (`PageTrailSlot`) the levels and the page's name go there and nothing is drawn here. `PageLayout` and
  * `TitleBlock` do the same with their `breadcrumbs`.
  */
-export function PageTrail({ parents, current, currentLoading, onLeave, recordParam, className }: PageTrailProps) {
+export function PageTrail({ parents, current, loading: loadingProp, onLeave, recordParam, className }: PageTrailProps) {
   const scoped = useLoadingScope();
-  const loading = !!currentLoading || (scoped && current === '');
+  const loading = !!loadingProp || (scoped && current === '');
   const inHeader = useHandPageTrail(parents, { title: current, loading, onLeave });
   if (inHeader || !isBelowTopLevel(parents)) return null;
   return (
@@ -32,7 +32,7 @@ export function PageTrail({ parents, current, currentLoading, onLeave, recordPar
       size="page"
       parents={parents}
       current={current}
-      currentLoading={loading}
+      loading={loading}
       onLeave={onLeave}
       recordParam={recordParam}
       className={className}
