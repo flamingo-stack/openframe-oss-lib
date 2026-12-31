@@ -69,4 +69,17 @@ describe('OGLinkPreview', () => {
     expect(screen.getAllByText('Example News').length).toBeGreaterThan(0);
     expect(screen.queryByText('example.com')).toBeNull();
   });
+
+  it('names an outlet it knows only by its address once, not twice', async () => {
+    const scraped = { title: 'A story', siteName: '', image: '', favicon: '/icon.png' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(scraped)))),
+    );
+    render(<OGLinkPreview url="https://news.example.com/story" />);
+    const cover = (await screen.findByRole('img', { name: 'A story' })).getAttribute('src') ?? '';
+    expect(new URL(cover, 'https://hub.example').searchParams.get('site')).toBe('news.example.com');
+    expect(screen.getAllByText('news.example.com')).toHaveLength(1);
+    expect(screen.queryByText('•')).toBeNull();
+  });
 });
