@@ -142,6 +142,9 @@ export const PLAYBOOK_GROUP_NOUN = 'playbook';
 /** The name the form card gives the command's own record. Not an input name a playbook can have. */
 export const PLAYBOOK_RECORD_FIELD = '$record';
 
+/** Several picks of one question, as the one line a message and a request carry. */
+export const PLAYBOOK_PICKS_SEPARATOR = ', ';
+
 /** Where a known answer came from: what was asked with, or what the playbook uses when nothing is given. */
 export const PLAYBOOK_ANSWER_ORIGINS = ['command', 'default'] as const;
 export type PlaybookAnswerOrigin = (typeof PLAYBOOK_ANSWER_ORIGINS)[number];
@@ -160,6 +163,8 @@ export interface ChatPlaybookField {
   /** The content type a record field picks from; the host searches it as the person types. */
   source?: string;
   many?: boolean;
+  /** Only its choices are taken. Absent: the person may also answer in their own words. */
+  listedOnly?: boolean;
   required: boolean;
   /** Already known, with where it came from ("from the command"). It can still be changed. */
   value?: ChatPlaybookOption;
@@ -215,6 +220,8 @@ export interface ChatPlaybookStepsPart {
     /** The playbook and the version this run started with. */
     playbookId: string;
     version: number;
+    /** What the assistant asks during the run takes only the answers it lists. Absent: the person's own words too. */
+    listedOnly?: boolean;
     steps: ChatPlaybookStep[];
     /** Opens the same command in OpenFrame, where its tools are. Present when this chat only explains its steps. */
     openUrl?: string;
@@ -266,6 +273,7 @@ function fieldOf(raw: unknown): ChatPlaybookField | null {
     ...(options.length > 0 ? { options } : {}),
     ...(source ? { source } : {}),
     ...(raw.many === true ? { many: true } : {}),
+    ...(raw.listedOnly === true ? { listedOnly: true } : {}),
     ...(value ? { value } : {}),
     ...(from ? { from } : {}),
   };
@@ -325,6 +333,7 @@ export function parsePlaybookSteps(raw: unknown): ChatPlaybookStepsPart['data'] 
     ...(runId ? { runId } : {}),
     playbookId: textOf(raw.playbookId) ?? '',
     version: typeof raw.version === 'number' ? raw.version : 1,
+    ...(raw.listedOnly === true ? { listedOnly: true } : {}),
     steps,
     ...(openUrl ? { openUrl } : {}),
   };

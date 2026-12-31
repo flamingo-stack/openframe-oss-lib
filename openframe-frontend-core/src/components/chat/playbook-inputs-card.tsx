@@ -16,6 +16,7 @@ import {
   type ChatPlaybookInputsPart,
   type ChatPlaybookOption,
   commandAbout,
+  PLAYBOOK_PICKS_SEPARATOR,
   PLAYBOOK_RECORD_FIELD,
   type PlaybookRequest,
 } from '../../chat-protocol/playbook';
@@ -26,9 +27,6 @@ import { Form } from '../ui/form';
 import { CHAT_BLOCK_CLASS } from './chat-block-frame';
 import { PlaybookField } from './playbook-field';
 import { commandWithoutRecord } from './utils/command-record';
-
-/** Several picks of one field, as the one line a message and a request carry. */
-const PICKS_SEPARATOR = ', ';
 
 type Answers = Readonly<Record<string, readonly ChatPlaybookOption[]>>;
 
@@ -54,12 +52,12 @@ export function playbookStartOf(
     picked
       // One that came filled in and was cleared is said to be empty: left out, its default would be used again.
       .filter(({ field, chosen }) => field.name !== PLAYBOOK_RECORD_FIELD && (chosen.length > 0 || field.value))
-      .map(({ field, chosen }) => [field.name, chosen.map(option => option.value).join(PICKS_SEPARATOR)]),
+      .map(({ field, chosen }) => [field.name, chosen.map(option => option.value).join(PLAYBOOK_PICKS_SEPARATOR)]),
   );
   return {
     text: [
       data.title,
-      ...answered.map(({ field, chosen }) => `${field.question} ${chosen.map(inWords).join(PICKS_SEPARATOR)}`),
+      ...answered.map(({ field, chosen }) => `${field.question} ${chosen.map(inWords).join(PLAYBOOK_PICKS_SEPARATOR)}`),
     ].join('\n'),
     request: {
       ref: commandAbout(data.ref, record),

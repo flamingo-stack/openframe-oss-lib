@@ -268,7 +268,8 @@ export interface ChatMessageActions {
    * only until the person says anything after it.
    */
   continuePlaybook?: (text: string, playbook?: PlaybookRequest) => void;
-  /** Send an ask card's option, by its label verbatim: the backend resolves the reply against the labels it offered. */
+  /** Answer an ask card: an option's label verbatim (the backend resolves the reply against the labels it offered), or the
+   *  person's own words. */
   selectAsk?: (label: string) => void;
 }
 

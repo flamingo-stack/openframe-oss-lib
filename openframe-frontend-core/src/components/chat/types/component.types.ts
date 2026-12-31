@@ -710,6 +710,8 @@ export interface AskDisplayProps extends Omit<HTMLAttributes<HTMLDivElement>, 'o
    *  against the labels it offered, so it must not be reworded. Omit to render
    *  the card read-only (replayed history, observer surfaces). */
   onSelect?: (label: string) => void;
+  /** Only the listed answers are taken: no row for the person's own words. */
+  listedOnly?: boolean;
 }
 
 // ========== Model Display Props ==========
