@@ -659,7 +659,9 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
                 {description}
               </p>
             )}
-            <div className="mt-1 truncate text-ods-text-secondary text-h6">{effectiveData.siteName || ogDomain}</div>
+            <div className="mt-1 truncate text-ods-text-secondary text-h6">
+              {publicationName || effectiveData.siteName || ogDomain}
+            </div>
           </div>
         </MarkdownAddressLink>
       </div>
@@ -737,7 +739,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
               </TruncateText>
               <div className="flex min-w-0 items-center gap-2 text-ods-text-secondary text-h6">
                 <TruncateText as="span" variant="h6" className="text-current">
-                  {effectiveData.siteName}
+                  {publicationName || effectiveData.siteName}
                 </TruncateText>
                 <span>•</span>
                 <TruncateText as="span" variant="h6" className="text-current">
