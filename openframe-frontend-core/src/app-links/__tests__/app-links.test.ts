@@ -139,6 +139,16 @@ describe('handing a link to an installed app', () => {
     expect(intent?.split(';package=')).toHaveLength(2);
   });
 
+  /** The address an app is opened with: Chrome turns the Android form back into the https one. */
+  const received = (address: string) => address.replace(/^intent:(.*)#Intent;.*$/, 'https:$1');
+
+  it.each(APP_LINK_CASES.accepted)('says the same thing on every system: $url', ({ url }) => {
+    const asked = read(url);
+    const systems =
+      asked.app === 'fae' ? (['mac', 'windows'] as const) : (['mac', 'windows', 'ios', 'android'] as const);
+    for (const system of systems) expect(read(received(appLinkTransport(asked, system) ?? '')), system).toEqual(asked);
+  });
+
   it('has none on Linux or a system it does not know', () => {
     expect(appLinkTransport(link, 'linux')).toBeNull();
     expect(appLinkTransport(link, null)).toBeNull();
