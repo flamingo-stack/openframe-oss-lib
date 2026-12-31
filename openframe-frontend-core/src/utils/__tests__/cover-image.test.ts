@@ -24,5 +24,8 @@ describe("a record's generated cover", () => {
     expect(buildCoverImageUrl(null, 'A & B', { aspect: 'square', site: 'github.com' })).toBe(
       '/images/cover-square.png?title=A+%26+B&site=github.com',
     );
+    expect(buildCoverImageUrl(null, 'T', { site: 'GitHub', domain: 'github.com' })).toBe(
+      '/images/cover.png?title=T&site=GitHub&domain=github.com',
+    );
   });
 });

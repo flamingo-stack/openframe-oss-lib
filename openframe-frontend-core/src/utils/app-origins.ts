@@ -94,9 +94,11 @@ const URL_FETCHER_PATH_RE =
   /(?:^|\/)(?:api\/image-proxy|api\/(?:blog\/)?og-scraper|api\/og-placeholder|api\/video-poster|_next\/image)(?:\/|$)/i;
 
 /**
- * The hub's generated images (`/images/<name>.png`), which fetch only what `src` names. A host may keep plain pictures in
- * a folder of that name too, so one with no `src` is a picture like any other.
+ * The hub's generated images (`/images/<name>.png`), which reach out only for what these name: `src` an address, `domain`
+ * a host whose icon is looked up (the host itself can carry data). A host may keep plain pictures in a folder of that
+ * name too, so one with neither is a picture like any other.
  */
+const GENERATED_IMAGE_FETCH_PARAMS = ['src', 'domain'];
 const GENERATED_IMAGE_PATH_RE = /(?:^|\/)images\/[\w-]+\.png(?:\/|$)/i;
 
 /**
@@ -112,7 +114,10 @@ function isUrlFetcher({ pathname, searchParams }: URL): boolean {
     return true;
   }
   const path = decoded.replace(/[\\/]+/g, '/');
-  return URL_FETCHER_PATH_RE.test(path) || (searchParams.has('src') && GENERATED_IMAGE_PATH_RE.test(path));
+  return (
+    URL_FETCHER_PATH_RE.test(path) ||
+    (GENERATED_IMAGE_FETCH_PARAMS.some(name => searchParams.has(name)) && GENERATED_IMAGE_PATH_RE.test(path))
+  );
 }
 
 /** The folder of a storage origin anyone can read: its files, and nothing that runs or answers for someone. */
@@ -143,7 +148,7 @@ export function isAppMediaUrl(url: string, origins: AppOrigins = readAppOrigins(
 
 /**
  * The URL a notice names for blocked media, as `absoluteHttpUrl` gives it. For one of the app's URL fetchers it is the
- * URL the fetcher was given (`url=`, `src=`, through a fetcher in front of another), so the notice names the site the
+ * URL the fetcher was given (`url=`, `src=`, the host `domain=`, through a fetcher in front of another), so the notice names the site the
  * request ends up at rather than the app.
  */
 export function blockedMediaUrl(url: string, origins: AppOrigins = readAppOrigins()): string | null {
@@ -151,7 +156,8 @@ export function blockedMediaUrl(url: string, origins: AppOrigins = readAppOrigin
   for (let hop = 0; hop < 3; hop++) {
     const target = resolveAppOriginUrl(current, origins);
     if (!target || !isUrlFetcher(target)) break;
-    const inner = target.searchParams.get('url') ?? target.searchParams.get('src');
+    const domain = target.searchParams.get('domain');
+    const inner = target.searchParams.get('url') ?? target.searchParams.get('src') ?? (domain && `https://${domain}`);
     if (!inner) break;
     current = inner.trim();
   }
