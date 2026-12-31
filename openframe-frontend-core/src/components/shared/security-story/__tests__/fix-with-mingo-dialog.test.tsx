@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { parseAppLink } from '../../../../app-links/app-link';
+import { commandOf } from '../../../../app-links/command';
+import { type AppLink, parseAppLink } from '../../../../app-links/link';
 import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { FixWithMingoDialog } from '../fix-with-mingo-dialog';
@@ -41,11 +42,9 @@ describe('FixWithMingoDialog', () => {
   it('opens OpenFrame with one link on every device, the story’s command in it', () => {
     draw();
     const launch = screen.getByRole('link', { name: 'Launch OpenFrame' });
-    expect(parseAppLink(launch.getAttribute('href'))).toMatchObject({
-      action: 'ai/playbook',
-      params: { name: STORY.script?.command },
-      source: 'site-a',
-    });
+    const link = parseAppLink(launch.getAttribute('href')) as AppLink;
+    expect(link.source).toBe('site-a');
+    expect(commandOf(link)).toBe(STORY.script?.command);
     // The story stays open behind it.
     expect(launch).toHaveAttribute('target', '_blank');
   });
@@ -53,7 +52,7 @@ describe('FixWithMingoDialog', () => {
   it('is an ordinary link on a page with no chat runtime', () => {
     draw({ withRuntime: false });
     const launch = screen.getByRole('link', { name: 'Launch OpenFrame' });
-    expect(parseAppLink(launch.getAttribute('href'))).toMatchObject({ action: 'ai/playbook' });
+    expect(parseAppLink(launch.getAttribute('href'))?.address).toMatch(/^\/ai\/playbook\?/);
     expect(launch).toHaveAttribute('target', '_blank');
   });
 

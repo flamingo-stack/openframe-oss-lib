@@ -4,8 +4,8 @@ import Link from '../../embed-shims/next-link';
 import { TEXT_LINES_MIN } from '../../styles/component-sizes';
 import type { EntityListItem } from '../../types/entity-list';
 import { cn } from '../../utils/cn';
+import { safeHref } from '../../utils/url-safety';
 import { useContentCardLink } from '../chat/entity-cards/use-content-card-link';
-import { safeHref } from '../chat/utils/compact-card-classes';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
 import { useLoadingScope } from '../ui/loading-scope';
 

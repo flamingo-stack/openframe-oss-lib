@@ -13,7 +13,7 @@
 
 import type { ReactNode } from 'react';
 
-import { appLink } from '../../../app-links/app-link';
+import { commandLink } from '../../../app-links/command';
 import Link from '../../../embed-shims/next-link';
 import type { SecurityStory } from '../../../types/security-story';
 import { beforeYouRunSummary } from '../../../utils/fix-disruption-copy';
@@ -110,7 +110,7 @@ export function FixWithMingoDialog({
             <div className="flex min-w-0 flex-col gap-[var(--spacing-system-xsf)]">
               {/* The quiet link, as tall as the button beside it, so the two help lines start together. */}
               <span className="flex h-11 items-center justify-center md:h-12">
-                <OpenInAppLink href={appLink('ai/playbook', { name: script.command }, { source: sourceTag })}>
+                <OpenInAppLink href={commandLink(script.command, { source: sourceTag })}>
                   {LAUNCH_OPENFRAME_LABEL}
                 </OpenInAppLink>
               </span>

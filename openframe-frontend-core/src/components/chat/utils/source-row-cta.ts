@@ -23,8 +23,8 @@ import type React from 'react';
 import type { ComposeContentUrl } from '../../../utils/content-href';
 import { canonicalContentRefType } from '../../../utils/list-url';
 import { getSourceIconName } from '../../../utils/source-icons';
+import { safeHref } from '../../../utils/url-safety';
 import type { ChatRef } from '../chat-ref.types';
-import { safeHref } from './compact-card-classes';
 import { resolveIcon } from './icon-library';
 
 export interface SourceRowInput {

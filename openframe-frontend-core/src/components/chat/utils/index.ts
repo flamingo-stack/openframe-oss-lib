@@ -141,8 +141,8 @@ export {
   COMPACT_CARD_SUMMARY,
   COMPACT_CARD_META_ROW,
   COMPACT_CARD_ROW_FILLER,
-  safeHref,
 } from './compact-card-classes';
+export { safeHref } from '../../../utils/url-safety';
 
 // Icons: what a name draws is decided ONLY in `icon-refs` (`iconRefFor`); `icon-library` and `icon-registry` draw it.
 export { getIconComponent, getDynamicIcon, type DynamicIconSize } from './icon-registry';

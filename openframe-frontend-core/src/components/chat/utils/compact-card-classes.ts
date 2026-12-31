@@ -1,5 +1,4 @@
 import { MEDIA_ASPECT, TILE_SIZE } from '../../../styles/component-sizes';
-import { UNSAFE_URL_CHARS, isSameOriginPath } from '../../../utils/url-safety';
 
 /**
  * Compact-card class constants — single source of truth for the chat-inline
@@ -77,30 +76,3 @@ export const COMPACT_CARD_META_ROW = 'flex items-center gap-1.5 min-w-0 text-h6 
 
 /** Non-breaking space — used as a fallback child so the row's height stays 16px. */
 export const COMPACT_CARD_ROW_FILLER = ' ';
-
-/** Schemes allowed in the outer `<a href>` of a compact card. */
-const SAFE_URL_SCHEMES = ['http:', 'https:', 'mailto:'];
-
-/** Return the input url ONLY if it's safe to drop into an `<a href>`:
- *  the scheme must be http / https / mailto, or the URL must be a
- *  same-origin path (`/blog/foo`). Otherwise returns `null`. */
-export function safeHref(url: string | null | undefined): string | null {
-  if (!url) return null;
-  // Defense in depth: control chars + zero-width / line-separator chars.
-  if (UNSAFE_URL_CHARS.test(url)) return null;
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-  // Pure same-origin path — RESOLVED, not prefix-tested. See `isSameOriginPath`.
-  if (trimmed.startsWith('/')) return isSameOriginPath(trimmed) ? trimmed : null;
-  if (trimmed.startsWith('#')) return trimmed;
-  // Reject bare scheme-only inputs.
-  if (/^[a-z][a-z0-9+.-]*:$/i.test(trimmed)) return null;
-  try {
-    const parsed = new URL(trimmed, 'https://_safehref_base.invalid');
-    if (!SAFE_URL_SCHEMES.includes(parsed.protocol)) return null;
-    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.hostname) return null;
-    return trimmed;
-  } catch {
-    return null;
-  }
-}

@@ -13,7 +13,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { parseAppLink } from '../../app-links';
+import { parseAppLink } from '../../app-links/link';
 import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
 import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';

@@ -15,9 +15,9 @@ import { parseRecordHref } from '../../../chat-protocol/record-link';
 import type { ChatRuntime } from '../../../contexts/chat-runtime-context';
 import { platformOfUrl } from '../../../platform-domains';
 import { defaultTableIdForDocumentType } from '../../../utils/source-icons';
+import { safeHref } from '../../../utils/url-safety';
 import type { ChatRef } from '../../chat/chat-ref.types';
 import { resolveRecordDestination } from '../../chat/utils/card-destination';
-import { safeHref } from '../../chat/utils/compact-card-classes';
 import { navLinkTarget } from '../../chat/utils/nav-anchor-props';
 import type { SearchResult } from '../../ui/search-input';
 
