@@ -128,7 +128,10 @@ export const DetailPageWithActions: Story = {
     variant: 'detail',
     title: 'Script Details',
     subtitle: 'Last run: 2 hours ago',
-    breadcrumbs: [{ label: 'Home', href: '/' }],
+    breadcrumbs: [
+      { label: 'Home', href: '/' },
+      { label: 'Scripts', href: '/scripts' },
+    ],
     actions: [
       { label: 'Delete', onClick: () => {}, icon: <Trash2 className="h-5 w-5" />, variant: 'outline' },
       { label: 'Run Script', onClick: () => {}, variant: 'accent' },

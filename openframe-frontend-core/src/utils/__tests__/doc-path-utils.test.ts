@@ -16,6 +16,10 @@ describe('docFolderLevels', () => {
     expect(docFolderLevels('docs/cli/cli.md', '/kb')).toEqual(parent);
   });
 
+  it('knows a folder page by the index file its host names', () => {
+    expect(docFolderLevels('docs/cli/index.md', '/kb', 'index.md')).toEqual([{ label: 'Docs', href: '/kb/docs' }]);
+  });
+
   it('has none for the landing and for a document at the root', () => {
     expect(docFolderLevels('README.md', '/kb')).toEqual([]);
     expect(docFolderLevels('setup.md', '/kb')).toEqual([]);

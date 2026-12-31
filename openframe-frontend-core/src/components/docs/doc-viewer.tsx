@@ -263,9 +263,13 @@ function DocViewerContent({
   const levels = useMemo(
     () =>
       breadcrumbs && shownPath
-        ? [...breadcrumbs, { label: title ?? 'Documents', href: baseRoute }, ...docFolderLevels(shownPath, baseRoute)]
+        ? [
+            ...breadcrumbs,
+            { label: title ?? 'Documents', href: baseRoute },
+            ...docFolderLevels(shownPath, baseRoute, folderIndexFile),
+          ]
         : breadcrumbs,
-    [breadcrumbs, shownPath, title, baseRoute],
+    [breadcrumbs, shownPath, title, baseRoute, folderIndexFile],
   );
 
   // A page's own document whose leading `# heading` heads the page is rendered without it, so the title is not said

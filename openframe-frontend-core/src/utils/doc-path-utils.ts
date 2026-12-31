@@ -92,8 +92,12 @@ export function docFolderName(segment: string): string {
  * document in its breadcrumbs. A folder's own page (its README, or a document named as its folder, `cli/cli.md`) IS
  * that folder, so it is not a level above itself.
  */
-export function docFolderLevels(path: string, baseRoute: string): { label: string; href: string }[] {
-  const folders = stripFolderIndexFromPath(path).split('/').filter(Boolean);
+export function docFolderLevels(
+  path: string,
+  baseRoute: string,
+  folderIndexFile = DEFAULT_FOLDER_INDEX_FILE,
+): { label: string; href: string }[] {
+  const folders = stripFolderIndexFromPath(path, folderIndexFile).split('/').filter(Boolean);
   const own = folders.pop();
   if (own !== undefined && own === `${folders[folders.length - 1]}.md`) folders.pop();
   return folders.map((folder, i) => ({

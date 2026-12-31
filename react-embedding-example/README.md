@@ -238,14 +238,14 @@ reads them off it.
 
 The roadmap / delivery / releases pages share `DevSectionPage`. Its hero **title**
 and **subtitle** default to the section's (OpenFrame) copy but are per-page overridable —
-nothing is hard-shared. `breadcrumbs` names the levels above the page (none by default):
+nothing is hard-shared. `breadcrumbs` names the levels above the page (none by default; a page right under Home draws none):
 
 ```tsx
 <DevSectionPage
   sectionKey="roadmap"
   title="Our Roadmap"                          // override the default hero title
   subtitle="What we're shipping next."         // override the default subtitle
-  breadcrumbs={[{ label: 'Home', href: '/' }]}  // the levels above this page
+  breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Product', href: '/product' }]}  // the levels above it
 >
   <RoadmapView … />
 </DevSectionPage>

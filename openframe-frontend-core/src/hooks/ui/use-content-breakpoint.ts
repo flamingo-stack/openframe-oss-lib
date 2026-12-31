@@ -35,7 +35,7 @@ export const ContentAreaWidthContext = createContext<number | null>(null);
  * For window chrome opened from a content area (a modal, a drawer): its subtree
  * is back on the viewport's steps. Context crosses a portal, so without this
  * the hooks below would still answer with the content area's width. A page title in
- * it keeps its own Back too, instead of handing it to the column's header
+ * it keeps its own breadcrumbs too, instead of handing them to the column's header
  * (`PageTrailSlot`). And it lies over the composer dock rather than above it, so
  * its poppers do not reserve the dock's height (`useViewportCollisionPadding`).
  */
