@@ -30,6 +30,7 @@ export function TextPartView({ part, index, view }: PartViewProps<'text'>) {
         content={isUser ? part.text : textWithCitationChips(part, view.citationNumbers)}
         textSize="compact"
         componentOverrides={markdown}
+        additionalRemarkPlugins={view.linkRepeatedNames}
         // The engine's streaming path (atomic-block memoization, fence tail-completion, aria-live) is for the part being
         // written alone: the last one of a message still typing. Once it ends, the whole document is parsed once.
         streaming={view.isTyping && index === parts.length - 1}

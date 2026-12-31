@@ -81,31 +81,30 @@ export function stepAtWorkOf(
   return { index: found.index, playbookStep: { runId: found.plan.id, step } };
 }
 
-/** The thread after its last answer moved the run whose plan is in message `holder`: a question asked since the plan is
- *  marked as the one that run went on with. */
-export function withRunOfLastQuestion(messages: ChatMessage[], holder: number, runId: string): ChatMessage[] {
-  const asked = lastQuestionIndex(messages);
-  const alreadyCurrent = asked <= holder || messages[asked].metadata?.playbookRun === runId;
-  if (alreadyCurrent) return messages;
-  return messages.map((message, index) =>
-    index === asked ? { ...message, metadata: { ...message.metadata, playbookRun: runId } } : message,
-  );
-}
-
 /** Whether a part is a call that run made: THE rule, for the thread's folding and for its layout. */
 export const isCallOfRun = (part: ChatPart, runId: string): boolean =>
   isToolPart(part) && part.toolMetadata?.playbookStep?.runId === runId;
 
-/** A plan as it is drawn: the next step is being done from its first call, before the assistant reports it. The same plan is
- *  returned when that changes nothing. `parts`: the message that holds the plan and its calls. */
-export function withBegunStep(plan: ChatPlaybookStepsPart, parts: readonly ChatPart[]): ChatPlaybookStepsPart {
+/**
+ * A plan as it is drawn. The step the next call belongs to is being done from its first call, before the assistant reports
+ * it, and for as long as the assistant works on the run (`atWork`): a step it has said waits is not waiting until it stops,
+ * and between two steps the next one has begun. After a step that failed it may only be saying so, so the next one waits
+ * for its first call. The same plan is returned when that changes nothing. `parts`: the message of the plan and its calls.
+ */
+export function planAsDrawn(
+  plan: ChatPlaybookStepsPart,
+  parts: readonly ChatPart[],
+  atWork: boolean,
+): ChatPlaybookStepsPart {
   const { steps } = plan.data;
   const next = stepOfNextCall(steps);
-  const begun =
-    steps[next]?.state === 'todo' &&
-    parts.some(
-      part => isToolPart(part) && isCallOfRun(part, plan.id) && part.toolMetadata?.playbookStep?.step === next,
-    );
+  const state = steps[next]?.state;
+  if (state !== 'todo' && state !== 'waiting') return plan;
+  const ran = parts.some(
+    part => isToolPart(part) && isCallOfRun(part, plan.id) && part.toolMetadata?.playbookStep?.step === next,
+  );
+  const worksOnIt = atWork && steps[next - 1]?.state !== 'failed';
+  const begun = state === 'todo' ? ran || worksOnIt : atWork;
   if (!begun) return plan;
   const drawn = steps.map((step, index): ChatPlaybookStep => (index === next ? { ...step, state: 'doing' } : step));
   return { ...plan, data: { ...plan.data, steps: drawn } };
@@ -130,6 +129,64 @@ function appendCalls(parts: ChatPart[], calls: Iterable<ChatToolPart>): ChatPart
 
   for (const call of calls) appendOrMergeCall(call);
   return joined;
+}
+
+/** The thread with the calls of messages `from` to `to` (there up to part `end`) that are in no step filed under a step of
+ *  the run whose plan is in message `holder`: an assistant often looks something up before it reports that it goes on. */
+function withEarlyCallsFiled(
+  thread: readonly ChatMessage[],
+  { holder, from, to, end }: { holder: number; from: number; to: number; end: number },
+  playbookStep: { runId: string; step: number },
+): ChatMessage[] {
+  const early: ChatToolPart[] = [];
+  const isEarly = (part: ChatPart, index: number, place: number): part is ChatToolPart =>
+    isToolPart(part) && !part.toolMetadata?.playbookStep && (index < to || place < end);
+  const rest = thread.map((message, index) => {
+    if (index < from || index > to) return message;
+    const kept: ChatPart[] = [];
+    message.parts.forEach((part, place) => {
+      if (isEarly(part, index, place)) early.push({ ...part, toolMetadata: { ...part.toolMetadata, playbookStep } });
+      else kept.push(part);
+    });
+    return kept.length < message.parts.length ? { ...message, parts: kept } : message;
+  });
+  if (early.length === 0) return rest;
+  return rest.map((message, index) =>
+    index === holder ? { ...message, parts: appendCalls(message.parts, early) } : message,
+  );
+}
+
+/** The step that calls made before the run moved from `before` to `after` belong to, or undefined. */
+function stepOfEarlyCalls(before: ChatPlaybookStepsPart, after: ChatPlaybookStepsPart) {
+  const step = [before, after].map(({ data }) => stepOfNextCall(data.steps)).find(index => index !== -1);
+  return step === undefined ? undefined : { runId: after.id, step };
+}
+
+const planIn = ({ parts }: ChatMessage, runId: string): ChatPlaybookStepsPart | undefined =>
+  parts.find((part): part is ChatPlaybookStepsPart => isPlaybookPlan(part) && part.id === runId);
+
+/**
+ * The thread after an answer moved the run whose plan is in message `holder`: the question it answers is marked as one that
+ * run went on with, and what it ran before it said so is filed with the run. A page of history can begin after that
+ * question: then the plan's own message says it moved. `before`: the thread the move was applied to.
+ */
+export function withRunOfLastQuestion(
+  before: readonly ChatMessage[],
+  messages: ChatMessage[],
+  holder: number,
+  runId: string,
+): ChatMessage[] {
+  const asked = lastQuestionIndex(messages);
+  const marked = asked === -1 ? holder : asked;
+  if (messages[marked].metadata?.playbookRun === runId) return messages;
+  const thread = messages.map((message, index) =>
+    index === marked ? { ...message, metadata: { ...message.metadata, playbookRun: runId } } : message,
+  );
+  const [stood, stands] = [planIn(before[holder], runId), planIn(messages[holder], runId)];
+  const step = stood && stands && asked > holder ? stepOfEarlyCalls(stood, stands) : undefined;
+  if (!step) return thread;
+  const to = thread.length - 1;
+  return withEarlyCallsFiled(thread, { holder, from: asked + 1, to, end: thread[to].parts.length }, step);
 }
 
 function withoutStep(call: ChatToolPart): ChatToolPart {
@@ -158,7 +215,7 @@ function splitPlanUpdate(source: ChatPart[], plan: ChatPlaybookStepsPart, contin
  * The same thread is returned when no run is there twice.
  */
 export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | null = null): ChatMessage[] {
-  const thread = messages.slice();
+  let thread = messages.slice();
   const holders = new Map<string, number>();
   let asked = -1;
   function mergePlanUpdate(holder: number, from: number, news: ChatPlaybookStepsPart): void {
@@ -170,13 +227,18 @@ export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | n
     const changed = !sameValue(held.data.steps, news.data.steps);
     const question = thread[asked];
     const resumed = asked <= holder || question.metadata?.playbookRun === news.id;
-    const continuesRun = changed || resumed;
+    const continuesRun = changed || resumed || thread[from].metadata?.playbookRun === news.id;
+    const early = continuesRun && !resumed ? stepOfEarlyCalls(held, news) : undefined;
+    if (early) {
+      const end = thread[from].parts.indexOf(news);
+      thread = withEarlyCallsFiled(thread, { holder, from: asked + 1, to: from, end }, early);
+    }
     const { calls, parts } = splitPlanUpdate(thread[from].parts, news, continuesRun);
     thread[from] = { ...thread[from], parts };
     if (!continuesRun) return;
     if (!resumed) thread[asked] = { ...question, metadata: { ...question.metadata, playbookRun: news.id } };
-    const updated = original.parts.map(part => (part === held ? { ...held, data: news.data } : part));
-    thread[holder] = { ...original, parts: appendCalls(updated, calls) };
+    const updated = thread[holder].parts.map(part => (part === held ? { ...held, data: news.data } : part));
+    thread[holder] = { ...thread[holder], parts: appendCalls(updated, calls) };
   }
 
   function registerPlan(plan: ChatPlaybookStepsPart, index: number): void {
@@ -194,6 +256,17 @@ export function withOnePlanPerRun(messages: ChatMessage[], writingId: string | n
   );
 }
 
+/** Where the answer that a page of history cut in two ends, from message `from`: at the next question or plan, else with
+ *  the thread. */
+function endOfCutAnswer(thread: readonly ChatMessage[], from: number): { to: number; end: number } {
+  for (let to = from; to < thread.length; to += 1) {
+    if (thread[to].role === 'user') return { to, end: 0 };
+    const end = thread[to].parts.findIndex(isPlaybookPlan);
+    if (end !== -1) return { to, end };
+  }
+  return { to: thread.length, end: 0 };
+}
+
 /**
  * Two pages of a history as one thread. The later page was read without the plan, so what a step cut by the page's edge
  * went on to run carries no step: those calls, up to the next plan or question, are filed under the step the earlier page
@@ -203,24 +276,12 @@ export function withEarlierPage(earlier: ChatMessage[], later: ChatMessage[], wr
   const atWork = stepAtWorkOf(earlier);
   if (!atWork) return withOnePlanPerRun([...earlier, ...later], writingId);
 
-  const parts = later.flatMap<ChatPart | 'question'>(({ role, parts: read }) =>
-    role === 'user' ? ['question'] : read,
+  const thread = [...earlier, ...later];
+  const from = earlier.length;
+  const cut = { holder: atWork.index, from, ...endOfCutAnswer(thread, from) };
+  const filed = withEarlyCallsFiled(thread, cut, atWork.playbookStep);
+  const kept = filed.filter(
+    (message, index) => message === thread[index] || message.parts.length > 0 || message.id === writingId,
   );
-  const end = parts.findIndex(part => part === 'question' || isPlaybookPlan(part));
-  const cut = new Map<ChatPart, ChatToolPart>();
-  const { playbookStep } = atWork;
-  const pageStart = end === -1 ? parts : parts.slice(0, end);
-  const unassigned = (part: ChatPart | 'question'): part is ChatToolPart =>
-    part !== 'question' && isToolPart(part) && !part.toolMetadata?.playbookStep;
-  for (const part of pageStart.filter(unassigned)) {
-    cut.set(part, { ...part, toolMetadata: { ...part.toolMetadata, playbookStep } });
-  }
-  const holder = (message: ChatMessage, index: number): ChatMessage =>
-    index === atWork.index ? { ...message, parts: appendCalls(message.parts, cut.values()) } : message;
-  const rest = later.flatMap(message => {
-    const kept = message.parts.filter(part => !cut.has(part));
-    if (kept.length === message.parts.length) return [message];
-    return kept.length > 0 || message.id === writingId ? [{ ...message, parts: kept }] : [];
-  });
-  return withOnePlanPerRun([...(cut.size > 0 ? earlier.map(holder) : earlier), ...rest], writingId);
+  return withOnePlanPerRun(kept, writingId);
 }

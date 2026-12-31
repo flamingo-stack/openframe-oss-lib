@@ -76,7 +76,7 @@ export function ActivityRow({
     </>
   );
   return (
-    <div className={cn('w-full min-w-0', className)}>
+    <div data-testid="activity-row" data-activity-state={state} className={cn('w-full min-w-0', className)}>
       <ActivityDisclosure line={line} expanded={expanded} onToggle={() => setExpanded(open => !open)}>
         {children}
       </ActivityDisclosure>

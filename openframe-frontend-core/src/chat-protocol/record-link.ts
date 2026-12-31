@@ -153,35 +153,50 @@ function textOf(node: Nodes): string {
  * a link leaves out, the cited sources), and a streamed answer renders on every chunk: each frame parses its text once.
  */
 const PARSED_TEXTS_KEPT = 32;
-const parsedTexts = new Map<string, readonly RecordLinkMatch[]>();
+const parsedTexts = new Map<string, readonly DrawnLink[]>();
+
+/** A link a text draws, as its markdown holds it. */
+interface DrawnLink {
+  url: string;
+  label: string;
+  start: number;
+  end: number;
+  labelSource: string;
+}
+
+/** Every link a text draws, in document order. */
+function linksIn(text: string): readonly DrawnLink[] {
+  let found = parsedTexts.get(text);
+  if (!found) {
+    found = parseLinks(text);
+    if (parsedTexts.size >= PARSED_TEXTS_KEPT) parsedTexts.delete(parsedTexts.keys().next().value as string);
+    parsedTexts.set(text, found);
+  }
+  return found;
+}
 
 /** Every record link a text draws, in document order: what the parsed markdown holds as a link to a record. */
 export function extractRecordLinks(text: string): RecordLinkMatch[] {
   if (!text || !text.includes(RECORD_LINK_SCHEME)) return [];
-  let found = parsedTexts.get(text);
-  if (!found) {
-    found = parseRecordLinks(text);
-    if (parsedTexts.size >= PARSED_TEXTS_KEPT) parsedTexts.delete(parsedTexts.keys().next().value as string);
-    parsedTexts.set(text, found);
-  }
-  // Copies: what a caller does with its answer never reaches the next caller's.
-  return found.map(match => ({ ...match }));
+  return linksIn(text).flatMap(({ url, label, start, end, labelSource }) => {
+    const record = parseRecordHref(url);
+    return record ? [{ ...record, label: label || record.id, start, end, labelSource }] : [];
+  });
 }
 
-function parseRecordLinks(text: string): RecordLinkMatch[] {
+function parseLinks(text: string): DrawnLink[] {
   parser ??= createParser();
   const tree = parser.runSync(parser.parse(text), text) as Root;
-  const found: RecordLinkMatch[] = [];
+  const found: DrawnLink[] = [];
   const visit = (node: Nodes) => {
     if (node.type === 'link') {
-      const record = parseRecordHref(node.url);
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
-      if (record && start !== undefined && end !== undefined) {
+      if (start !== undefined && end !== undefined) {
         const first = node.children[0]?.position?.start.offset;
         const last = node.children[node.children.length - 1]?.position?.end.offset;
         const labelSource = first !== undefined && last !== undefined ? text.slice(first, last) : '';
-        found.push({ ...record, label: textOf(node) || record.id, start, end, labelSource });
+        found.push({ url: node.url, label: textOf(node), start, end, labelSource });
       }
       return;
     }
@@ -245,6 +260,39 @@ export function openRecordLinkTailStart(text: string, maxTail: number = RECORD_L
   if (bracket < 0 || text.length - bracket > maxTail) return text.length;
   const rest = text.slice(bracket);
   return rest.includes('\n') || WHOLE_LINK.test(rest) || NOT_A_LINK.test(rest) ? text.length : bracket;
+}
+
+/** Words that name a thing: not a phrase in small letters ("this chat"), which any sentence may hold. */
+const isName = (label: string) => label.length > 1 && /[\p{Lu}\p{Lo}\p{N}]/u.test(label);
+/** A page's name is two words or more ("Add Device"): one alone ("Open") is as often an ordinary word. */
+const isPageName = (label: string) => isName(label) && /^\p{Lu}.*\s/u.test(label);
+
+/** Every link a text draws to a record or to a page of the app: its words and where it leads. */
+function namedLinksIn(text: string): Array<{ name: string; href: string }> {
+  if (!text.includes('](')) return [];
+  return linksIn(text).flatMap(({ url, label }) => {
+    const name = label.trim();
+    const record = parseRecordHref(url);
+    if (record) return isName(name) ? [{ name, href: recordHref(record.type, record.id) }] : [];
+    const isPage = url.startsWith('/') && !url.startsWith('//');
+    return isPage && isPageName(name) ? [{ name, href: url }] : [];
+  });
+}
+
+/**
+ * The names a message links, each with the one place it leads: what makes every other mention of them a link
+ * (`remarkLinkRepeatedNames`). A name that leads to two places is left out: its plain mentions could mean either.
+ */
+export function linkedNamesInParts(parts: readonly ChatPart[]): Array<{ name: string; href: string }> {
+  const places = new Map<string, Set<string>>();
+  for (const part of parts) {
+    if (part.type !== 'text' || !part.text) continue;
+    for (const { name, href } of namedLinksIn(part.text)) {
+      const hrefs = places.get(name) ?? new Set<string>();
+      places.set(name, hrefs.add(href));
+    }
+  }
+  return [...places].flatMap(([name, hrefs]) => (hrefs.size === 1 ? [{ name, href: [...hrefs][0] }] : []));
 }
 
 /** Every record a message's text parts link, once each, in the order they first link it, with the name given it. */
