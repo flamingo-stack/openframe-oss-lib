@@ -58,7 +58,7 @@ import {
 import { cn } from '../../utils/cn';
 import { FORM_RESCUE_ATTEMPT_FIELD, type FormRescueDefinition } from '../../utils/form-rescue';
 import { formatDurationCompact, formatDateWithTimezone, VIEWER_TIMEZONE } from '../../utils/format';
-import { BackButton } from '../layout/back-button';
+import { StepBackButton } from '../layout/step-back-button';
 import { LoadingRegion } from '../loading/loading-region';
 import { Alert, AlertDescription, Button, ModalV2, ModalV2Content, ModalV2Header, ModalV2Title } from '../ui';
 import { LOADING_NOOP, LoadingWhen, useLoadingScope } from '../ui/loading-scope';
@@ -862,7 +862,7 @@ export function HubSpotMeetingScheduler({
               calendar at every width; on the calendar it is the host's exit,
               drawn on a phone only - the window has an X everywhere else. */}
           {modalBack && (
-            <BackButton
+            <StepBackButton
               onClick={modalBack}
               className={cn(
                 'px-[var(--spacing-system-m)] pt-[var(--spacing-system-m)]',

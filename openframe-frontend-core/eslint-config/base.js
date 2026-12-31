@@ -12,6 +12,7 @@ import { ignores } from './ignores.js';
 import { imageSizesPlugin } from './image-sizes.js';
 import { layoutVariantsPlugin } from './layout-variants.js';
 import { navigationPlugin } from './navigation.js';
+import { pageBackPlugin } from './page-back.js';
 import { popupPortalPlugin } from './popup-portal.js';
 import { reExportsPlugin } from './re-exports.js';
 import { webviewPerformancePlugin } from './webview-performance.js';
@@ -26,6 +27,7 @@ export const flamingoPlugin = {
     ...navigationPlugin.rules,
     ...imageSizesPlugin.rules,
     ...boxedPrimitivesPlugin.rules,
+    ...pageBackPlugin.rules,
     ...popupPortalPlugin.rules,
     ...reExportsPlugin.rules,
     ...clipboardPlugin.rules,
@@ -337,6 +339,16 @@ export const base = [
     ignores: ['**/*.{test,spec}.{js,mjs,jsx,ts,mts,tsx}', '**/__tests__/**'],
     plugins: { flamingo: flamingoPlugin },
     rules: { 'flamingo/no-mixed-layout-variants': 'error' },
+  },
+
+  // A page has breadcrumbs, never a back button — see ./page-back.js. A file that holds a real step inside a window
+  // turns it off in a named block of its repository's config.
+  {
+    name: 'flamingo/base/page-back',
+    files: ['**/*.{jsx,tsx}'],
+    ignores: ['**/*.{test,spec}.{jsx,tsx}', '**/__tests__/**'],
+    plugins: { flamingo: flamingoPlugin },
+    rules: { 'flamingo/no-page-back': 'error' },
   },
 
   // A class that styles nothing (no Tailwind utility, no stylesheet) — see ./dead-classes.js. An app that

@@ -2,7 +2,7 @@
 
 /**
  * `<SecurityStoriesListPage>`: the full Latest page of security stories, the page chrome (`PageShell` + `PageLayout`)
- * around the common back control (`BackButton`), the page's heading (`SectionHeading`, whose intro wraps on every width) and the
+ * around the levels above the page (`PageTrail`), the page's heading (`SectionHeading`, whose intro wraps on every width) and the
  * self-contained `<SecurityStoriesView>`. Hosts configure the api route and an optional SSR
  * first page; a card opens the address the server answers for its story. A host with its own page chrome
  * composes `<SecurityStoriesView>` directly.
@@ -12,9 +12,10 @@ import type { ReactNode } from 'react';
 import type { SecurityStoryListResponse } from '../../types/security-story';
 import { SharedPageFaq } from '../faq/faq-section';
 import { PageShell } from '../layout/article-detail-layout';
-import { BackButton } from '../layout/back-button';
 import { SectionHeading } from '../layout/page-heading';
 import { PageLayout } from '../layout/page-layout';
+import { PageTrail } from '../layout/page-trail';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { SecurityStoriesView } from '../shared/security-story';
 
 export const SECURITY_STORIES_LIST_TITLE = 'Latest in software security';
@@ -26,8 +27,8 @@ export interface SecurityStoriesListPageProps {
   storiesEndpoint?: string;
   /** Optional SSR hydrate for the first page. */
   initialData?: SecurityStoryListResponse;
-  /** Back-button config. Default: none (the list is a top-level page). */
-  backButton?: { label?: string; href?: string };
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   title?: string;
   subtitle?: string;
   /** Optional slot rendered below the list, inside the page chrome. */
@@ -39,7 +40,7 @@ export interface SecurityStoriesListPageProps {
 export function SecurityStoriesListPage({
   storiesEndpoint,
   initialData,
-  backButton,
+  breadcrumbs,
   title = SECURITY_STORIES_LIST_TITLE,
   subtitle = SECURITY_STORIES_LIST_SUBTITLE,
   belowContent,
@@ -48,8 +49,7 @@ export function SecurityStoriesListPage({
   const page = (
     <PageLayout>
       <div className="flex flex-col gap-[var(--spacing-system-l)]">
-        {/* The same back control a story page has (`BackButton`, a link that returns the way the browser's does). */}
-        {backButton && <BackButton label={backButton.label ?? 'Back'} href={backButton.href ?? '/'} historyBack />}
+        {breadcrumbs && <PageTrail parents={breadcrumbs} current={title} />}
         <SectionHeading level="page" title={title} intro={subtitle} />
         <SecurityStoriesView endpoint={storiesEndpoint} initialData={initialData} />
         {belowContent}

@@ -20,10 +20,10 @@
 import type { ComponentType } from 'react';
 import { useHelpCenterTitleSize } from '../../../contexts/help-center-title-size-context';
 import Link from '../../../embed-shims/next-link';
-import { useRouter } from '../../../embed-shims/next-navigation';
 import { mailtoHref } from '../../../utils/mailto';
 import { SharedPageFaq } from '../../faq/faq-section';
 import { LoadingRegion } from '../../loading/loading-region';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { PageShell, PageLayout } from '../../ui';
 import { DataSyncLine } from '../../ui/data-attribution';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -65,9 +65,8 @@ export interface LegalDocumentPageProps {
   apiEndpoint?: string;
   /** Override the default markdown renderer. */
   MarkdownRenderer?: ComponentType<LegalDocumentMarkdownRendererProps>;
-  /** Back-button config — same pattern as `DevSectionPage`. Pass `false`
-   *  to hide. Default `{ label: 'Back to home', href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /**
    * The hub's list of legal documents (`GET /api/legal`). Given it, the page
    * takes the document's title from the list, so a host passes
@@ -127,25 +126,13 @@ export function LegalDocumentPage({
   apiEndpoint,
   MarkdownRenderer = RichMarkdownRenderer,
   documentsEndpoint,
-  backButton,
+  breadcrumbs,
   shell = true,
 }: LegalDocumentPageProps) {
   const titleSize = useHelpCenterTitleSize();
-  const router = useRouter();
   const { data, isLoading: fetching, error } = useLegalDocs(docType, { initialData, apiEndpoint });
   // In a page's loading state the document is read: the page draws its skeleton (and fetches nothing).
   const isLoading = useLoadingScope() || fetching;
-
-  // Back-button config — mirrors DevSectionPage's `{ label: 'Back to home',
-  // onClick: () => router.push('/') }`. Hide entirely when caller passes
-  // `false` (e.g. embed-mode where the host owns navigation chrome).
-  const backCfg =
-    backButton === false
-      ? undefined
-      : {
-          label: backButton?.label ?? 'Back to home',
-          onClick: () => router.push(backButton?.href ?? '/'),
-        };
 
   const { documents } = useLegalDocuments({ apiEndpoint: documentsEndpoint, enabled: Boolean(documentsEndpoint) });
   const listed = documents.find(doc => doc.docType === docType);
@@ -170,7 +157,7 @@ export function LegalDocumentPage({
       title={title}
       subtitle={subtitle}
       subtitleRow={isLoading ? 'always' : undefined}
-      backButton={backCfg}
+      breadcrumbs={breadcrumbs}
       titleSize={titleSize}
       titleWrap
       loading={headingLoading}

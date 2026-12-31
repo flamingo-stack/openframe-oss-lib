@@ -1,4 +1,5 @@
 import { HelpCenterList } from '@flamingo-stack/openframe-frontend-core/components/tickets'
+import { HOME } from '../config/breadcrumbs'
 
 /**
  * HelpCenterList composes the lib's DevSectionPage chrome + create form + ticket
@@ -14,5 +15,5 @@ import { HelpCenterList } from '@flamingo-stack/openframe-frontend-core/componen
  * the destination surface.
  */
 export function TicketsPage() {
-  return <HelpCenterList />
+  return <HelpCenterList breadcrumbs={[HOME]} />
 }

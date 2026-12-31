@@ -22,8 +22,8 @@
  */
 
 import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
-import { useRouter } from '../../embed-shims/next-navigation';
 import type { Faq } from '../../types/faq';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { PageShell, PageLayout } from '../ui';
 import { FaqSection, type FaqSectionProps } from './faq-section';
 import { FAQ_TITLE } from './json-ld';
@@ -33,9 +33,8 @@ export interface FaqDocumentPageProps {
   title?: string;
   /** Subtitle under the title. */
   subtitle?: string;
-  /** Back-button config — same pattern as `DevSectionPage` / `LegalDocumentPage`.
-   *  Pass `false` to hide. Default `{ label: 'Back to home', href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Render the standalone `<PageShell>` (own `<main>` + bg + max-width). Default
    *  true. Pass false when the host layout already provides the page container
    *  (e.g. openframe-frontend's `AppLayout` `<main>`) — only the padding box
@@ -66,7 +65,7 @@ const TITLE_MARK_CLASS = "[&>:first-child_h1]:after:text-ods-accent [&>:first-ch
 export function FaqDocumentPage({
   title = FAQ_TITLE,
   subtitle,
-  backButton,
+  breadcrumbs,
   initialFaqs,
   apiBaseUrl,
   entityType,
@@ -78,24 +77,12 @@ export function FaqDocumentPage({
   shell = true,
 }: FaqDocumentPageProps) {
   const titleSize = useHelpCenterTitleSize();
-  const router = useRouter();
-
-  // Back-button config — mirrors LegalDocumentPage / DevSectionPage. Hide
-  // entirely when the caller passes `false` (embed-mode where the host owns
-  // nav chrome).
-  const backCfg =
-    backButton === false
-      ? undefined
-      : {
-          label: backButton?.label ?? 'Back to home',
-          onClick: () => router.push(backButton?.href ?? '/'),
-        };
 
   const inner = (
     <PageLayout
       title={title}
       subtitle={subtitle}
-      backButton={backCfg}
+      breadcrumbs={breadcrumbs}
       titleSize={titleSize}
       titleWrap
       className={TITLE_MARK_CLASS}

@@ -3,7 +3,7 @@
 /* ============================================================================
  * ⛔️ FROZEN — DO NOT MODIFY (AI agents & contributors, read this first)
  * ----------------------------------------------------------------------------
- * `TitleBlock` is the FINALIZED title/subtitle/back-button/actions chrome used
+ * `TitleBlock` is the FINALIZED title/subtitle/breadcrumbs/actions chrome used
  * by `PageLayout`. It is a locked, complete component — treat it as read-only.
  *
  * Do NOT: change the markup/CSS, alter the title typography (`text-h2`) or
@@ -86,18 +86,13 @@
  * real `h1`/`p`. A given title or subtitle is the page's own words, drawn as
  * is. Outside a scope every caller is byte-identical.
  *
- * SANCTIONED EXCEPTION (2026-11, explicit human sign-off — ClickUp CU-17tkuw670yr):
- * column Back. Inside an enabled `ColumnBackSlot` (a work-area page column whose
- * header draws the page's Back) the `backButton` is handed to the slot and not
- * drawn above the title, so a narrow column (where `content-md:` hid it) still has
- * a Back and a wide one never shows two. Outside a slot every caller is
- * byte-identical.
- *
- * SANCTIONED EXCEPTION (2026-12, explicit human sign-off — ClickUp CU-17tkuw6dnq7):
- * header breadcrumbs. Inside an enabled `ColumnBackSlot` the title and whether it
- * is loading are handed to the slot along with the `backButton`, so the column
- * header draws the page's breadcrumbs (module / levels / this title) in place of a
- * Back. Nothing drawn here changes. Outside a slot every caller is byte-identical.
+ * SANCTIONED EXCEPTION (2026-12, explicit human sign-off — ClickUp CU-17tkuw6hyv9):
+ * breadcrumbs instead of a Back. The `backButton` prop is gone. `breadcrumbs` (the
+ * levels above the page) draws the page's trail as a row of its own above the title,
+ * at every width; inside an enabled `PageTrailSlot` (a work-area column whose header
+ * draws the breadcrumbs) the levels, the title and whether it is loading are handed
+ * to that header and nothing is drawn here. The title, its size and the actions are
+ * untouched.
  * ========================================================================== */
 
 import type React from 'react';
@@ -108,14 +103,14 @@ import {
   TextLinesByBreakpointSkeleton,
   UnifiedSkeleton,
 } from '../loading/unified-skeleton';
+import { type PageBreadcrumbParent, PageBreadcrumbs } from '../navigation/page-breadcrumbs';
 import type { ActionsMenuGroup } from '../ui/actions-menu';
 import { EntityImage } from '../ui/entity-image';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { useLoadingScope } from '../ui/loading-scope';
 import { PageActions, type PageActionButton } from '../ui/page-actions';
-import { BackButton } from './back-button';
-import { useHandColumnBack } from './column-back-slot';
 import { PageTitle } from './page-picture';
+import { useHandPageTrail } from './page-trail-slot';
 
 /**
  * Minimum height of the title block's content column, matched to the action
@@ -132,7 +127,8 @@ export interface TitleBlockProps {
   title?: string;
   subtitle?: string;
   image?: { src: string; alt?: string };
-  backButton?: { label?: string; onClick: () => void };
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   actions?: PageActionButton[];
   actionsVariant?: 'icon-buttons' | 'primary-buttons' | 'menu-primary';
   menuActions?: ActionsMenuGroup[];
@@ -221,7 +217,7 @@ export function TitleBlock({
   title,
   subtitle,
   image,
-  backButton,
+  breadcrumbs,
   actions,
   actionsVariant = 'icon-buttons',
   menuActions,
@@ -239,8 +235,10 @@ export function TitleBlock({
   // In a loading scope a read title / subtitle ('' there) is drawn as `loading` draws it.
   const scoped = useLoadingScope();
   const titleLoading = !!loading || (scoped && title === '');
-  // In a column whose header draws the page's Back, the header has it, with the title for its breadcrumbs.
-  const backInColumnHeader = useHandColumnBack(backButton, { title, loading: titleLoading });
+  // In a column whose header draws the breadcrumbs, the header has the levels, with the title as the page's own crumb.
+  const trailInHeader = useHandPageTrail(breadcrumbs, { title, loading: titleLoading });
+  // With no level above it and no header to draw one, there is no trail to draw.
+  const drawsTrail = !!breadcrumbs?.length && !trailInHeader;
   const subtitleLoading = !!loading || (scoped && subtitle === '');
   const hasSubtitleRow =
     !!subtitle ||
@@ -301,6 +299,8 @@ export function TitleBlock({
         // md+: one wrapping row — actions stay inline with a short title and
         // wrap to a second row only when the title overflows (ClickUp 86ahd6uy5).
         'content-md:flex-wrap content-md:content-end',
+        // The trail is a row of its own: the title and the actions stay beside each other under it on a phone too.
+        drawsTrail && 'flex-wrap',
         'pt-[var(--spacing-system-l)]',
         variant === 'card'
           ? cn(
@@ -314,6 +314,16 @@ export function TitleBlock({
         className,
       )}
     >
+      {drawsTrail && (
+        // The whole row, not the title's column: that one is sized by its content, which the trail measures itself by.
+        <PageBreadcrumbs
+          size="page"
+          parents={breadcrumbs}
+          current={title}
+          currentLoading={titleLoading}
+          className="basis-full"
+        />
+      )}
       {/* md+: `flex-none` sizes the column to its content so a long title (capped
           at `max-w-full`, still truncating) pushes the actions onto the next
           wrap line; a short title leaves them inline. Base (mobile) keeps flex-1. */}
@@ -326,9 +336,6 @@ export function TitleBlock({
           titleLoading && titleWrap && titleSkeletonLines && 'content-md:w-full',
         )}
       >
-        {backButton && !backInColumnHeader && (
-          <BackButton onClick={backButton.onClick} label={backButton.label} className="hidden content-md:inline-flex" />
-        )}
         {image || hasSubtitleRow || titleLoading ? (
           <div className="flex w-full min-w-0 items-center gap-[var(--spacing-system-m)]">
             {image && <EntityImage src={image.src} alt={image.alt} fallbackText={image.alt || title} />}

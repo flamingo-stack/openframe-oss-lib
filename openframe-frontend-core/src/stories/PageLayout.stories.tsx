@@ -59,7 +59,7 @@ const meta = {
     docs: {
       description: {
         component: `
-Standard page layout container with title block, optional back button, optional subtitle, optional thumbnail image, and right-aligned actions.
+Standard page layout container with title block, optional breadcrumbs, optional subtitle, optional thumbnail image, and right-aligned actions.
 
 The \`subtitle\` and \`image\` props are optional — when set, the title block renders the image (square thumbnail with border) on the left and stacks the title + subtitle on the right.
         `,
@@ -88,7 +88,7 @@ export const TitleOnly: Story = {
 };
 
 /**
- * Organization detail page with subtitle, thumbnail image, back button, and header actions —
+ * Organization detail page with subtitle, thumbnail image, breadcrumbs, and header actions —
  * matches the Figma "Organization Details" design.
  *
  * Uses `icon-buttons` so the Archive/Edit actions render as labeled outline buttons on
@@ -100,7 +100,7 @@ export const WithSubtitleAndImage: Story = {
     title: 'TechFlow Solutions',
     subtitle: 'techflow.com • Software Development',
     image: { src: ORG_LOGO_DATA_URI, alt: 'TechFlow Solutions logo' },
-    backButton: { label: 'Back to Organizations', onClick: fn() },
+    breadcrumbs: [{ label: 'Organizations', href: '/organizations' }],
     actionsVariant: 'icon-buttons',
     actions: [
       {
@@ -158,7 +158,7 @@ export const WithImageOnly: Story = {
   args: {
     title: 'TechFlow Solutions',
     image: { src: ORG_LOGO_DATA_URI, alt: 'TechFlow Solutions logo' },
-    backButton: { label: 'Back to Organizations', onClick: fn() },
+    breadcrumbs: [{ label: 'Organizations', href: '/organizations' }],
     children: sampleContent,
   },
 };

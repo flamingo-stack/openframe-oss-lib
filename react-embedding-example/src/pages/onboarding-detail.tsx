@@ -1,6 +1,7 @@
 import { useParams } from 'react-router-dom'
 import { OnboardingGuideDetailView } from '@flamingo-stack/openframe-frontend-core/components/onboarding-guides'
 import { EP } from '../config/endpoints'
+import { HOME } from '../config/breadcrumbs'
 
 /**
  * Onboarding guide detail — config-only. The lib `<OnboardingGuideDetailView>`
@@ -15,7 +16,7 @@ export function OnboardingDetailPage() {
     <OnboardingGuideDetailView
       slug={slug}
       guideEndpoint={EP.onboardingBySlug}
-      basePath="/onboarding-guides"
+      breadcrumbs={[HOME, { label: 'Getting Started', href: '/onboarding-guides' }]}
     />
   )
 }

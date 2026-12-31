@@ -94,23 +94,18 @@ export type {
   AppColumnHeaderProps,
 } from './app-column-header';
 export {
-  ColumnBackSlot,
-  ColumnBackSlotReset,
-  useColumnBack,
+  PageTrailSlot,
+  PageTrailSlotReset,
   useColumnCrumbs,
   useColumnParents,
-  useHandColumnBack,
-} from '../layout/column-back-slot';
-export type {
-  ColumnBack,
-  ColumnCrumbs,
-  ColumnPageTitle,
-  ColumnParent,
-  ColumnSection,
-} from '../layout/column-back-slot';
-// The page header's breadcrumbs and their shrinking ladder (CU-17tkuw6dnq7).
+  useHandPageTrail,
+} from '../layout/page-trail-slot';
+export type { ColumnCrumbs, ColumnParent, ColumnSection, HandedPage } from '../layout/page-trail-slot';
+// The breadcrumbs, their shrinking ladder (CU-17tkuw6dnq7) and what a click on a level does (CU-17tkuw6hyv9).
 export { PAGE_BREADCRUMB_SEPARATOR, PageBreadcrumbs } from './page-breadcrumbs';
 export type { PageBreadcrumbParent, PageBreadcrumbsProps } from './page-breadcrumbs';
+export { crumbClick, stepsBackToCrumb } from './crumb-click';
+export type { CrumbClickOptions, LeavePage } from './crumb-click';
 export { CRUMB_ELLIPSIS, CRUMB_LADDER, CRUMB_LAST_STEP_SUFFIX, fitBreadcrumbs } from './fit-breadcrumbs';
 export type { BreadcrumbFit, CrumbFit, FitBreadcrumbsInput, TextMeasurer } from './fit-breadcrumbs';
 

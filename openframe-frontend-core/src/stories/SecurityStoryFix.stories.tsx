@@ -83,7 +83,18 @@ export const StoryPageLoading: Story = {
   ),
 };
 export const FixPage: Story = {
-  render: () => <SecurityStoryFixPage story={STORY} storyHref="/stories/a" examples={FIX_EXAMPLES} host={HOST} />,
+  render: () => (
+    <SecurityStoryFixPage
+      story={STORY}
+      breadcrumbs={[
+        { label: 'Home', href: '/' },
+        { label: 'Stories', href: '/stories' },
+      ]}
+      storyHref="/stories/a"
+      examples={FIX_EXAMPLES}
+      host={HOST}
+    />
+  ),
 };
 export const FixPagePhone: Story = { ...FixPage, ...phone };
 export const FixPageLoading: Story = { render: () => <LoadingScope>{FixPage.render?.({}, {} as never)}</LoadingScope> };

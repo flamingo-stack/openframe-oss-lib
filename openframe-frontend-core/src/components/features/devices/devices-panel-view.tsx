@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from 'react';
 import { useStickyToolbar } from '../../../hooks/ui/use-sticky-toolbar';
 import { cn } from '../../../utils/cn';
 import { AlertTriangleIcon } from '../../icons-v2-generated';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import {
   Alert,
   type ColumnDef,
@@ -59,8 +60,8 @@ export interface DevicesPanelViewProps<T extends DeviceRow = DeviceRow> {
   title?: string;
   /** The line under the title (e.g. what the Trash holds). */
   subtitle?: string;
-  /** Back button rendered above the title (e.g. on the Trash page). */
-  backButton?: { label?: string; onClick: () => void };
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** The PageLayout wrapper's className, already resolved by the caller. */
   className?: string;
   /**
@@ -237,7 +238,7 @@ function DevicesTilesBody<T extends DeviceRow>({
 export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
   title = 'Devices',
   subtitle,
-  backButton,
+  breadcrumbs,
   className = '',
   headerSlot,
   viewMode,
@@ -358,7 +359,7 @@ export function DevicesPanelView<T extends DeviceRow = DeviceRow>({
     <PageLayout
       title={title}
       subtitle={subtitle}
-      backButton={backButton}
+      breadcrumbs={breadcrumbs}
       showHeader={!headerSlot}
       actionsVariant="icon-buttons"
       className={className}

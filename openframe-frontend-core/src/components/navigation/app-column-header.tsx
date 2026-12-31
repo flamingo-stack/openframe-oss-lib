@@ -2,17 +2,10 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '../../utils/cn';
-import { Chevron02LeftIcon, Collapse02Icon, Expand01Icon, XmarkIcon } from '../icons-v2-generated';
-import type { ColumnBack } from '../layout/column-back-slot';
+import { Collapse02Icon, Expand01Icon, XmarkIcon } from '../icons-v2-generated';
 import { HeaderButton } from './header-button';
 import { type PageBreadcrumbParent, PageBreadcrumbs } from './page-breadcrumbs';
-import {
-  COLUMN_HEADER_BACK_CELL,
-  COLUMN_HEADER_CELL,
-  SQUEEZED_HIDDEN,
-  SQUEEZED_KEPT_CELL,
-  SQUEEZED_STICKY_HEADER,
-} from './work-area-squeeze';
+import { COLUMN_HEADER_CELL, SQUEEZED_HIDDEN, SQUEEZED_KEPT_CELL, SQUEEZED_STICKY_HEADER } from './work-area-squeeze';
 
 /**
  * What the layout button of a column header does:
@@ -49,23 +42,14 @@ export interface AppColumnHeaderProps {
   /** The column's title (a chat's name, a page's name). Truncated to one line. Ignored with `crumbs`. */
   title?: ReactNode;
   /**
-   * The page's breadcrumbs in place of the title and the Back (CU-17tkuw6dnq7): the levels above the page as
+   * The page's breadcrumbs in place of the title (CU-17tkuw6dnq7): the levels above the page as
    * links, the page itself last. The first crumb starts where the title does (24px, 16px on a phone) and never
    * moves; the crumbs shrink by the ladder when the row is short. Give a page without levels its name alone
    * (`parents: []`), so its title sits where its child pages' trail starts.
    */
   crumbs?: AppColumnHeaderCrumbs;
   /**
-   * The page's Back (`useColumnBack()`): the header's first cell, as big as the close cell and
-   * flush with the column's start edge, the divider after it. Its label (default "Back") is
-   * its accessible name and tooltip. Kept while the column is squeezed: a page's Back is its
-   * way out, not an extra. Not drawn with `crumbs`.
-   *
-   * @deprecated A page column's header draws `crumbs` (CU-17tkuw6dnq7); kept for hosts that still pass it.
-   */
-  back?: ColumnBack | null;
-  /**
-   * Before the title (after `back` when both are given): content of the host's own. Kept
+   * Before the title: content of the host's own. Kept
    * while the column is squeezed.
    */
   leading?: ReactNode;
@@ -89,7 +73,7 @@ const LAYOUT_LABEL: Record<AppColumnHeaderLayoutAction, string> = {
  * the title on the left, then a row of square cells divided by the border — the
  * host's actions, the layout button, the close button.
  */
-export function AppColumnHeader({ title, crumbs, back, leading, actions, buttons, className }: AppColumnHeaderProps) {
+export function AppColumnHeader({ title, crumbs, leading, actions, buttons, className }: AppColumnHeaderProps) {
   // Squeezed (the work area's divider folded the column): the title truncates, the layout and close cells
   // keep their 56px until there is no room left. The cells are the chat column header's (`COLUMN_HEADER_CELL`).
   const cellClass = cn(COLUMN_HEADER_CELL, SQUEEZED_KEPT_CELL, buttons?.className);
@@ -108,19 +92,8 @@ export function AppColumnHeader({ title, crumbs, back, leading, actions, buttons
       )}
       data-column-header=""
     >
-      {back && !crumbs && (
-        <HeaderButton
-          className={cn(COLUMN_HEADER_BACK_CELL, SQUEEZED_KEPT_CELL)}
-          icon={<Chevron02LeftIcon className="h-5 w-5" />}
-          onClick={back.onClick}
-          aria-label={back.label ?? 'Back'}
-          title={back.label ?? 'Back'}
-          data-column-back=""
-        />
-      )}
       {leading && (
-        // Kept while squeezed and shrinking with the layout and close cells, so the three share the floor
-        // instead of the Back keeping its width and folding the other two to slivers.
+        // Kept while squeezed and shrinking with the layout and close cells, so the three share the floor.
         <div
           className={cn(
             'flex shrink-0 items-center pl-[var(--spacing-system-sf)] [&>*]:min-w-0 [&>*]:shrink',

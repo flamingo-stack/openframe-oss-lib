@@ -1,5 +1,6 @@
 import { DownloadAppsPage } from '@flamingo-stack/openframe-frontend-core/components/help-center-pages'
 import { EP } from '../config/endpoints'
+import { HOME } from '../config/breadcrumbs'
 
 /**
  * Download: config-only. `<DownloadAppsPage>` owns the chrome, self-fetches the
@@ -9,5 +10,5 @@ import { EP } from '../config/endpoints'
  * supplies only the **api route**.
  */
 export function DownloadPage() {
-  return <DownloadAppsPage endpoint={EP.downloads} />
+  return <DownloadAppsPage endpoint={EP.downloads} breadcrumbs={[HOME]} />
 }

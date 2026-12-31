@@ -10,6 +10,7 @@
 
 import type { ReactNode } from 'react';
 import type { ProductRelease, ProductReleaseListResponse } from '../../types/product-release';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { DevSectionPage } from '../shared/dev-section';
 import { ProductReleasesView, type ProductReleaseCardExtras } from '../shared/product-release';
 
@@ -20,8 +21,8 @@ export interface ProductReleasesListPageProps {
   buildCardProps?: (release: ProductRelease) => ProductReleaseCardExtras;
   /** Optional SSR hydrate for the first page (hub server-fetch). */
   initialData?: ProductReleaseListResponse;
-  /** Back-button config. Pass `false` to hide. Default `{ href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   title?: string;
   subtitle?: string;
   /** Optional slot rendered below the list, inside the page chrome. */
@@ -35,14 +36,14 @@ export function ProductReleasesListPage({
   releasesEndpoint,
   buildCardProps,
   initialData,
-  backButton,
+  breadcrumbs,
   title,
   subtitle,
   belowContent,
   shell,
 }: ProductReleasesListPageProps) {
   return (
-    <DevSectionPage sectionKey="releases" backButton={backButton} title={title} subtitle={subtitle} shell={shell}>
+    <DevSectionPage sectionKey="releases" breadcrumbs={breadcrumbs} title={title} subtitle={subtitle} shell={shell}>
       <ProductReleasesView endpoint={releasesEndpoint} buildCardProps={buildCardProps} initialData={initialData} />
       {belowContent}
     </DevSectionPage>

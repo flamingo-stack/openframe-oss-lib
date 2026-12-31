@@ -5,18 +5,16 @@ import { AppColumnHeader } from '../app-column-header';
 /** The cell the breadcrumbs (or the title) sit in: its start padding is where the first crumb starts. */
 const titleCell = () => screen.getByTestId('column-header-title-cell');
 
-/** A page column's header draws the page's breadcrumbs in place of a Back (CU-17tkuw6dnq7). */
+/** A page column's header draws the page's breadcrumbs (CU-17tkuw6dnq7). */
 describe('AppColumnHeader crumbs', () => {
-  it('draws the breadcrumbs in place of the title and the Back', () => {
+  it('draws the breadcrumbs in place of the title', () => {
     render(
       <AppColumnHeader
         title="ignored"
-        back={{ onClick: vi.fn() }}
         crumbs={{ parents: [{ label: 'Devices', href: '/devices' }], current: 'Printer' }}
         buttons={{ close: { onClick: vi.fn() } }}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect(screen.queryByText('ignored')).toBeNull();
     expect(screen.getByRole('link', { name: 'Devices' })).toBeInTheDocument();
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Printer');
@@ -48,10 +46,9 @@ describe('AppColumnHeader crumbs', () => {
     expect(screen.getByRole('button', { name: 'Close' }).className).toContain('max-[911px]:hidden');
   });
 
-  it('changes nothing without crumbs: the title at 24px, the Back first', () => {
-    render(<AppColumnHeader title="Chat" back={{ onClick: vi.fn() }} />);
+  it('changes nothing without crumbs: the title at 24px', () => {
+    render(<AppColumnHeader title="Chat" />);
     expect(screen.queryByRole('navigation')).toBeNull();
-    expect(screen.getAllByRole('button')[0]).toBe(screen.getByRole('button', { name: 'Back' }));
     expect(titleCell()).toHaveTextContent('Chat');
     expect(titleCell().className).toContain('pl-[var(--spacing-system-lf)]');
     expect(titleCell().className).not.toContain('max-md:');

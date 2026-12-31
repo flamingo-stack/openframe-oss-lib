@@ -2,6 +2,7 @@
 
 import { type MouseEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from '../../embed-shims/next-link';
+import { useRouter } from '../../embed-shims/next-navigation';
 import { HOVER_MEDIA_QUERY } from '../../hooks/ui/use-clipped-label-tooltip';
 import { useIsomorphicLayoutEffect } from '../../hooks/ui/use-isomorphic-layout-effect';
 import { useMediaQuery } from '../../hooks/ui/use-media-query';
@@ -19,6 +20,7 @@ import {
 import { Button } from '../ui/button';
 import { FloatingTooltip } from '../ui/floating-tooltip';
 import { useLoadingScope } from '../ui/loading-scope';
+import { crumbClick, type LeavePage } from './crumb-click';
 import { type BreadcrumbFit, CRUMB_FOLDED, type CrumbFit, fitBreadcrumbs, type TextMeasurer } from './fit-breadcrumbs';
 
 /** A level above the current page: a link back to it. */
@@ -28,9 +30,9 @@ export interface PageBreadcrumbParent {
   /** Its name is still being read: a bar in its place. */
   loading?: boolean;
   /**
-   * A plain click on it (the main button, no modifier key). The host decides where it goes: call
-   * `event.preventDefault()` to keep the link from navigating. A click with a modifier key (a new tab) is the
-   * browser's and does not call it.
+   * A plain click on it (the main button, no modifier key), in place of the common one (`crumbClick`: the level as the
+   * user left it). The host decides where it goes: call `event.preventDefault()` to keep the link from navigating. A
+   * click with a modifier key (a new tab) is the browser's and does not call it.
    */
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
@@ -53,6 +55,10 @@ export interface PageBreadcrumbsProps {
   currentLoading?: boolean;
   /** See `PageBreadcrumbsSize`. Default `shell`. */
   size?: PageBreadcrumbsSize;
+  /** Runs before a level is opened; `false` (or a promise of it) stays on the page. */
+  onLeave?: LeavePage;
+  /** The query param that names this page's record, when it opens on its list's own path. Default `id`. */
+  recordParam?: string;
   className?: string;
   /** Measures a label in the trail's font. Default: a canvas in the trail's computed font. */
   measureText?: TextMeasurer;
@@ -176,8 +182,7 @@ const isPlainClick = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 /** A level's link click: the host's for a plain click, the browser's for a modifier one (a new tab). Drawn or folded alike. */
-function hostClick(onClick: PageBreadcrumbParent['onClick']) {
-  if (!onClick) return undefined;
+function hostClick(onClick: NonNullable<PageBreadcrumbParent['onClick']>) {
   return (event: MouseEvent<HTMLAnchorElement>) => {
     if (!event.defaultPrevented && isPlainClick(event)) onClick(event);
   };
@@ -199,13 +204,20 @@ function hostClick(onClick: PageBreadcrumbParent['onClick']) {
  * truncates, so hydration matches.
  */
 export function PageBreadcrumbs({
-  parents,
+  parents: levels,
   current,
   currentLoading,
   size = 'shell',
+  onLeave,
+  recordParam,
   className,
   measureText,
 }: PageBreadcrumbsProps) {
+  const router = useRouter();
+  const clickOf = (level: PageBreadcrumbParent) =>
+    hostClick(
+      crumbClick(level.href, { push: href => router.push(href), onLeave, onClick: level.onClick, recordParam }),
+    );
   const trailClass = TRAIL_CLASS[size];
   const navRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -213,10 +225,11 @@ export function PageBreadcrumbs({
   // In an object: a function in state would be taken for an updater.
   const [canvas, setCanvas] = useState<{ measure: TextMeasurer } | null>(null);
   const canHover = useMediaQuery(HOVER_MEDIA_QUERY) === true;
-  // In a loading scope every crumb is a bar (`BreadcrumbLink` draws its own).
+  // In a loading scope a name still being read is '' and is a bar; a given one is the page's own word, drawn as is.
   const scoped = useLoadingScope();
+  const parents = scoped ? levels.map(level => (level.label === '' ? { ...level, loading: true } : level)) : levels;
   const trailOnly = current === undefined;
-  const pageLoading = !trailOnly && (scoped || !!currentLoading);
+  const pageLoading = !trailOnly && (!!currentLoading || (scoped && current === ''));
 
   useIsomorphicLayoutEffect(() => {
     const nav = navRef.current;
@@ -256,10 +269,10 @@ export function PageBreadcrumbs({
   const fitRow = (row: TrailRow | null): TrailFit | null => {
     if (!measure || !row || row.available <= 0) return null;
     // A loading parent is a bar of its own width, outside the ladder.
-    const ready = parents.filter(parent => !scoped && !parent.loading);
+    const ready = parents.filter(parent => !parent.loading);
     // Without a current page its place on the ladder is the last level's, when that one is drawn.
     const last = parents[parents.length - 1];
-    const anchor = trailOnly && last && !scoped && !last.loading ? last : undefined;
+    const anchor = trailOnly && last && !last.loading ? last : undefined;
     const laddered = anchor ? ready.slice(0, -1) : ready;
     const reserved =
       (parents.length - ready.length) * (LOADING_PARENT_PX + measure(PAGE_BREADCRUMB_SEPARATOR) + 2 * row.gap) +
@@ -276,7 +289,7 @@ export function PageBreadcrumbs({
     let next = 0;
     // One fit per parent, in order; a loading one has none.
     const perParent = parents.map(parent =>
-      scoped || parent.loading
+      parent.loading
         ? undefined
         : parent === anchor
           ? // The last level is a link: rather than leave it out, it joins the "…" menu.
@@ -315,6 +328,7 @@ export function PageBreadcrumbs({
               <FoldedCrumb
                 key={`folded:${i}`}
                 parents={parents.slice(i, end).filter(level => !level.loading)}
+                clickOf={clickOf}
                 last={end === parents.length && (trailOnly || currentHidden)}
               />
             );
@@ -324,6 +338,7 @@ export function PageBreadcrumbs({
             <ParentCrumb
               key={`${i}:${parent.href}`}
               parent={parent}
+              onLinkClick={clickOf(parent)}
               text={text}
               cut={cut}
               maxWidth={maxWidth}
@@ -381,12 +396,20 @@ function foldedRuns(fits: readonly (CrumbFit | undefined)[]): Map<number, number
  * Step 6's "…": the folded parents behind one button, a menu of links to them (pointer, touch and keyboard alike).
  * `last`: nothing is drawn after it (the page's name too narrow, or a trail without one), so no separator.
  */
-function FoldedCrumb({ parents, last = false }: { parents: readonly PageBreadcrumbParent[]; last?: boolean }) {
+function FoldedCrumb({
+  parents,
+  clickOf,
+  last = false,
+}: {
+  parents: readonly PageBreadcrumbParent[];
+  clickOf: (level: PageBreadcrumbParent) => (event: MouseEvent<HTMLAnchorElement>) => void;
+  last?: boolean;
+}) {
   const items = parents.map((parent, i) => ({
     id: `${i}:${parent.href}`,
     label: parent.label,
     href: parent.href,
-    onLinkClick: hostClick(parent.onClick),
+    onLinkClick: clickOf(parent),
   }));
   return (
     <>
@@ -416,6 +439,7 @@ function FoldedCrumb({ parents, last = false }: { parents: readonly PageBreadcru
 
 function ParentCrumb({
   parent,
+  onLinkClick,
   text,
   cut,
   maxWidth,
@@ -424,6 +448,7 @@ function ParentCrumb({
   last = false,
 }: {
   parent: PageBreadcrumbParent;
+  onLinkClick: (event: MouseEvent<HTMLAnchorElement>) => void;
   text: string;
   cut: boolean;
   maxWidth: number | undefined;
@@ -433,7 +458,7 @@ function ParentCrumb({
   /** The trail's end (no current page): no separator after it, and it truncates as the page's name would. */
   last?: boolean;
 }) {
-  const { label, href, loading, onClick } = parent;
+  const { label, href, loading } = parent;
   return (
     <>
       <BreadcrumbItem className={last ? 'min-w-0' : 'shrink-0'}>
@@ -441,13 +466,13 @@ function ParentCrumb({
           <BreadcrumbLink loading className={barClassName} />
         ) : (
           <FloatingTooltip as="span" content={label} disabled={!cut || !canHover} triggerClassName="flex min-w-0">
-            <BreadcrumbLink asChild>
+            <BreadcrumbLink asChild loading={false}>
               <Link
                 href={href}
                 className="block truncate"
                 style={maxWidth === undefined ? undefined : { maxWidth }}
                 aria-label={cut ? label : undefined}
-                onClick={hostClick(onClick)}
+                onClick={onLinkClick}
               >
                 {text}
               </Link>

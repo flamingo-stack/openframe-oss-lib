@@ -4,12 +4,13 @@ import type React from 'react';
 import { cn } from '../../utils/cn';
 import { SITE_FRAME_WIDTH_CLASS } from '../../utils/site-frame';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import type { ActionsMenuGroup } from '../ui/actions-menu';
 import { useLoadingScope } from '../ui/loading-scope';
 import { PageActions, type PageActionButton } from '../ui/page-actions';
-import { BackButton } from './back-button';
 import { accentSentenceMarks } from './page-heading';
 import { PageTitle } from './page-picture';
+import { PageTrail } from './page-trail';
 
 // Legacy interface for backward compatibility (layout version)
 interface LegacyPageContainerProps {
@@ -49,13 +50,8 @@ interface AdvancedPageContainerProps {
    * Subtitle or description (supports both string and ReactNode)
    */
   subtitle?: string | React.ReactNode;
-  /**
-   * Back button configuration
-   */
-  backButton?: {
-    label?: string;
-    onClick: () => void;
-  };
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /**
    * Header actions (buttons, controls, etc.)
    * Can be used together with or instead of `actions` prop
@@ -111,7 +107,7 @@ function isAdvancedProps(props: PageContainerProps): props is AdvancedPageContai
     'variant' in props ||
     'title' in props ||
     'subtitle' in props ||
-    'backButton' in props ||
+    'breadcrumbs' in props ||
     'headerActions' in props ||
     'headerContent' in props ||
     'showHeader' in props ||
@@ -134,7 +130,7 @@ function isAdvancedProps(props: PageContainerProps): props is AdvancedPageContai
  * </PageContainer>
  *
  * ADVANCED USAGE (new features):
- * <PageContainer variant="detail" title="Page Title" backButton={{onClick: () => {}}}>
+ * <PageContainer variant="detail" title="Page Title" breadcrumbs={[{ label: 'Devices', href: '/devices' }]}>
  *   <div>Your Content</div>
  * </PageContainer>
  */
@@ -200,7 +196,7 @@ function renderAdvancedPageContainer(
     variant = 'content',
     title,
     subtitle,
-    backButton,
+    breadcrumbs,
     headerActions,
     headerContent,
     actions,
@@ -269,14 +265,7 @@ function renderAdvancedPageContainer(
       return (
         <div className="flex items-end justify-between gap-4 content-md:flex-col content-md:items-start content-md:justify-start content-lg:flex-row content-lg:items-end content-lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            {/* Back Button */}
-            {backButton && (
-              <BackButton
-                onClick={backButton.onClick}
-                label={backButton.label}
-                className="hidden content-md:inline-flex"
-              />
-            )}
+            {breadcrumbs && <PageTrail parents={breadcrumbs} current={title} />}
 
             {/* Title */}
             {titleNode}
@@ -300,14 +289,7 @@ function renderAdvancedPageContainer(
       return (
         <div className="flex items-center justify-between gap-4 content-md:flex-col content-md:items-start content-md:justify-start content-lg:flex-row content-lg:items-center content-lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            {/* Back Button */}
-            {backButton && (
-              <BackButton
-                onClick={backButton.onClick}
-                label={backButton.label}
-                className="hidden content-md:inline-flex"
-              />
-            )}
+            {breadcrumbs && <PageTrail parents={breadcrumbs} current={title} />}
 
             {titleNode}
             {subtitleNode}
@@ -328,14 +310,7 @@ function renderAdvancedPageContainer(
       return (
         <div className="flex items-end justify-between gap-4 content-md:flex-col content-md:items-start content-md:justify-start content-lg:flex-row content-lg:items-end content-lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            {/* Back Button */}
-            {backButton && (
-              <BackButton
-                onClick={backButton.onClick}
-                label={backButton.label}
-                className="hidden content-md:inline-flex"
-              />
-            )}
+            {breadcrumbs && <PageTrail parents={breadcrumbs} current={title} />}
 
             {titleNode}
           </div>

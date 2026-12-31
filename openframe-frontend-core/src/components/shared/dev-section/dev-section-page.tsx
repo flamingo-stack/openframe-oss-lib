@@ -5,11 +5,10 @@
  * (`/roadmap`, `/bug-fixes-and-enhancements`, `/releases`).
  *
  * Mounts the lib's canonical `PageLayout` directly (no in-app wrapper)
- * so the back-button affordance stays in lockstep with whatever the
- * design system ships — any future lib change to BackButton / TitleBlock
- * propagates automatically.
+ * so its breadcrumbs stay in lockstep with whatever the design system
+ * ships.
  *
- * Composition: `PageShell` → `PageLayout` (back-to-home wired) →
+ * Composition: `PageShell` → `PageLayout` (title and breadcrumbs) →
  * `DevSectionView` (icon hero + search + filter pills) → list body.
  *
  * Adding a new section is one entry in `OPENFRAME_DEV_SECTIONS` plus a
@@ -18,12 +17,12 @@
 
 import type { ReactNode } from 'react';
 import { useHelpCenterTitleSize } from '../../../contexts/help-center-title-size-context';
-import { useRouter } from '../../../embed-shims/next-navigation';
 import {
   OPENFRAME_DEV_SECTIONS,
   type OpenframeDevSectionKey,
 } from '../../../utils/dev-sections/openframe-dev-sections';
 import { SharedPageFaq } from '../../faq/faq-section';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { PageShell, PageLayout } from '../../ui';
 import { DevSectionView } from './dev-section-view';
 
@@ -36,11 +35,8 @@ export interface DevSectionPageProps {
    *  action (e.g. Help Center's "Open a new ticket" form) above the
    *  controls instead of below them. */
   preControls?: ReactNode;
-  /** Back-button config — same shape as `LegalDocumentPage` /
-   *  `ReleaseDetailPage`. Pass `false` to hide entirely. Default
-   *  `{ label: 'Back to home', href: '/' }` — embedders whose "home" isn't `/`
-   *  should override `href`, or pass `false` if the embed has no home page. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Override the hero title. Defaults to the (OpenFrame-specific) copy in
    *  `OPENFRAME_DEV_SECTIONS[sectionKey].hero.title`. Set this to brand the
    *  section for a non-OpenFrame embed. */
@@ -60,26 +56,13 @@ export function DevSectionPage({
   sectionKey,
   children,
   preControls,
-  backButton,
+  breadcrumbs,
   title,
   subtitle,
   shell = true,
 }: DevSectionPageProps) {
   const titleSize = useHelpCenterTitleSize();
-  const router = useRouter();
   const section = OPENFRAME_DEV_SECTIONS[sectionKey];
-
-  // Back-button config — mirrors LegalDocumentPage / ReleaseDetailPage.
-  // Default: { label: 'Back to home', href: '/' }. Pass `false` to hide.
-  // After `backButton &&` narrowing, inner type is `{ label?, href? } |
-  // undefined`; don't re-compare to `false` (TS2367).
-  const backCfg =
-    backButton === false
-      ? undefined
-      : {
-          label: (backButton ? backButton.label : undefined) ?? 'Back to home',
-          onClick: () => router.push((backButton ? backButton.href : undefined) ?? '/'),
-        };
 
   const inner = (
     // Unified header: title/description route through the canonical (frozen)
@@ -94,7 +77,7 @@ export function DevSectionPage({
       subtitle={subtitle ?? section.hero.description}
       titleSize={titleSize}
       titleWrap
-      backButton={backCfg}
+      breadcrumbs={breadcrumbs}
     >
       <DevSectionView sectionKey={sectionKey} showHeading={false} preControls={preControls}>
         {children}

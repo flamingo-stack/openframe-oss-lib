@@ -499,6 +499,18 @@ export default defineConfig([
   },
 
   {
+    // A step inside one window, with no address of its own: the booking widget's form to its calendar, and the chat's
+    // attachment picker from a kind of record to its first list.
+    name: 'openframe-frontend-core/window-steps',
+    files: [
+      'src/components/chat/chat-context-picker.tsx',
+      'src/components/meeting-scheduler/index.tsx',
+      'src/components/meeting-scheduler/context-panel.tsx',
+    ],
+    rules: { 'flamingo/no-page-back': 'off' },
+  },
+
+  {
     name: 'openframe-frontend-core/form-primitive',
     files: ['src/components/ui/form.tsx'],
     rules: { 'flamingo/no-raw-form': 'off' },

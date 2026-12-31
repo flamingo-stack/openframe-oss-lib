@@ -108,14 +108,14 @@ export const ListPageMultipleActions: Story = {
 // === Advanced: Detail Variant ===
 
 /**
- * Detail page with back button.
+ * Detail page with breadcrumbs.
  */
 export const DetailPage: Story = {
   args: {
     variant: 'detail',
     title: 'Device Details',
     subtitle: 'MacBook Pro — Online',
-    backButton: { label: 'Back to Devices', onClick: () => {} },
+    breadcrumbs: [{ label: 'Devices', href: '/devices' }],
     children: <PlaceholderContent />,
   },
 };
@@ -128,7 +128,7 @@ export const DetailPageWithActions: Story = {
     variant: 'detail',
     title: 'Script Details',
     subtitle: 'Last run: 2 hours ago',
-    backButton: { onClick: () => {} },
+    breadcrumbs: [{ label: 'Home', href: '/' }],
     actions: [
       { label: 'Delete', onClick: () => {}, icon: <Trash2 className="h-5 w-5" />, variant: 'outline' },
       { label: 'Run Script', onClick: () => {}, variant: 'accent' },
@@ -140,13 +140,13 @@ export const DetailPageWithActions: Story = {
 // === Advanced: Form Variant ===
 
 /**
- * Form page with back button and save action.
+ * Form page with breadcrumbs and save action.
  */
 export const FormPage: Story = {
   args: {
     variant: 'form',
     title: 'Create New Script',
-    backButton: { label: 'Cancel', onClick: () => {} },
+    breadcrumbs: [{ label: 'Devices', href: '/devices' }],
     actions: [
       { label: 'Save Draft', onClick: () => {}, variant: 'outline' },
       { label: 'Publish', onClick: () => {}, variant: 'accent' },

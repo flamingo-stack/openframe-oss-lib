@@ -1,5 +1,6 @@
 import { DevSectionPage, RoadmapView } from '@flamingo-stack/openframe-frontend-core/components'
 import { EP } from '../config/endpoints'
+import { HOME } from '../config/breadcrumbs'
 
 /**
  * Roadmap — config-only. `<DevSectionPage sectionKey="roadmap">` supplies the
@@ -9,7 +10,7 @@ import { EP } from '../config/endpoints'
  */
 export function RoadmapPage() {
   return (
-    <DevSectionPage sectionKey="roadmap">
+    <DevSectionPage sectionKey="roadmap" breadcrumbs={[HOME]}>
       <RoadmapView
         endpoint={EP.roadmap}
         buildRefreshUrl={EP.roadmapById}

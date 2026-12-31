@@ -34,7 +34,6 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
-import { useRouter } from '../../embed-shims/next-navigation';
 import { useCopyToClipboard } from '../../hooks/use-copy-to-clipboard';
 import { useDownloads } from '../../hooks/use-downloads';
 import { TILE_SIZE } from '../../styles/component-sizes';
@@ -65,6 +64,7 @@ import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingRegion } from '../loading/loading-region';
 import { TextLineSkeleton, UnifiedSkeleton } from '../loading/unified-skeleton';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { Button } from '../ui/button/button';
 import { LoadError } from '../ui/error-state';
 import { TextHold } from '../ui/layout-hold';
@@ -80,8 +80,8 @@ export interface DownloadAppsPageProps {
   /** Render the standalone `<PageShell>`. Default true. Pass false when the host
    *  layout already provides the page container (e.g. openframe-frontend). */
   shell?: boolean;
-  /** Back-button config. Default: none. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Page title. Default by what is offered (`DOWNLOADS_TITLE` / `DOWNLOADS_MOBILE_TITLE`). */
   title?: string;
   /** Page subtitle. Default by what is offered. */
@@ -399,7 +399,7 @@ export function DownloadAppsPage({
   endpoint = DOWNLOADS_API_PATH,
   initialData,
   shell = true,
-  backButton = false,
+  breadcrumbs,
   title,
   subtitle,
   showDesktop = true,
@@ -485,7 +485,7 @@ export function DownloadAppsPage({
   return (
     <DownloadAppsChrome
       shell={shell}
-      backButton={backButton}
+      breadcrumbs={breadcrumbs}
       title={title ?? (offersDesktop ? DOWNLOADS_TITLE : DOWNLOADS_MOBILE_TITLE)}
       subtitle={subtitle ?? (offersDesktop ? DOWNLOADS_TAGLINE : DOWNLOADS_MOBILE_TAGLINE)}
     >
@@ -503,17 +503,13 @@ function DownloadAppsChrome({
   shell,
   title,
   subtitle,
-  backButton,
+  breadcrumbs,
   children,
-}: Required<Pick<DownloadAppsPageProps, 'shell' | 'title' | 'subtitle' | 'backButton'>> & { children: ReactNode }) {
+}: Required<Pick<DownloadAppsPageProps, 'shell' | 'title' | 'subtitle'>> &
+  Pick<DownloadAppsPageProps, 'breadcrumbs'> & { children: ReactNode }) {
   const titleSize = useHelpCenterTitleSize();
-  const router = useRouter();
-  const backCfg =
-    backButton === false
-      ? undefined
-      : { label: backButton.label ?? 'Back to home', onClick: () => router.push(backButton.href ?? '/') };
   const inner = (
-    <PageLayout title={title} subtitle={subtitle} backButton={backCfg} titleSize={titleSize} titleWrap>
+    <PageLayout title={title} subtitle={subtitle} breadcrumbs={breadcrumbs} titleSize={titleSize} titleWrap>
       {children}
     </PageLayout>
   );

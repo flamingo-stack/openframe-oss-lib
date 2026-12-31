@@ -3,7 +3,6 @@
 import { AlertTriangle, ExternalLink, BookMarked, Sparkles, TrendingUp, Wrench } from 'lucide-react';
 import { useState, useEffect, Fragment, type ComponentType, type ReactNode } from 'react';
 import Link from '../../../embed-shims/next-link';
-import { useRouter } from '../../../embed-shims/next-navigation';
 // PageShell (wide) — match the related-content/FAQ rail container the hub
 // renders below this view (was ArticleDetailLayout, 1280px — narrower than
 // the rail, see hub detail-container alignment decision 2026-06-10).
@@ -29,6 +28,7 @@ import { PageShell } from '../../layout/article-detail-layout';
 import { PageLayout } from '../../layout/page-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { SharedRecordSuggestions } from '../../related-content/shared-record-suggestions';
 import { Card, CardContent } from '../../ui/card';
 import { FadePreview } from '../../ui/fade-preview';
@@ -121,10 +121,8 @@ export interface ReleaseDetailPageProps {
   // API endpoints for fetching linked tasks
   roadmapApiEndpoint?: string;
   deliveryApiEndpoint?: string;
-  /** Back-button config — same pattern as `DevSectionPage` /
-   *  `LegalDocumentPage`. Pass `false` to hide. Default
-   *  `{ label: 'Back to home', href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Link target for the author name in the metadata grid — the host
    *  computes it (public author page; absent ⇒ plain text). */
   authorHref?: string;
@@ -231,12 +229,11 @@ export function ReleaseDetailPage({
   VideoDisplaySection,
   roadmapApiEndpoint = '/api/roadmap',
   deliveryApiEndpoint = '/api/delivery',
-  backButton,
+  breadcrumbs,
   relatedContent,
   shell = true,
 }: ReleaseDetailPageProps) {
   const titleSize = useHelpCenterTitleSize();
-  const router = useRouter();
   const captions = useCaptions();
   // `shell` true → standalone `<PageShell>`; false → padding-only box (no nested
   // <main>) for hosts whose layout already provides the container.
@@ -259,12 +256,6 @@ export function ReleaseDetailPage({
   // Back-button config — mirrors DevSectionPage / LegalDocumentPage.
   // Default: { label: 'Back to home', href: '/' }. Pass `false` to hide
   // (e.g. embed-mode where the host owns navigation chrome).
-  // Narrowing note: `backButton &&` already eliminates the `false` branch,
-  // so the inner expressions are typed as `{ label?, href? } | undefined`.
-  // Don't re-compare to `false` here — tsc TS2367s on the dead branch.
-  const showBackButton = backButton !== false;
-  const backLabel = (backButton ? backButton.label : undefined) ?? 'Back to home';
-  const backHref = (backButton ? backButton.href : undefined) ?? '/';
 
   // Fetch roadmap and delivery tasks if linked to this release
   const [roadmapTasks, setRoadmapTasks] = useState<RoadmapItem[]>([]);
@@ -398,7 +389,7 @@ export function ReleaseDetailPage({
       titleSize={titleSize}
       titleWrap
       titleSkeletonLines={RELEASE_TITLE_SKELETON_LINES}
-      backButton={showBackButton ? { label: backLabel, onClick: () => router.push(backHref) } : undefined}
+      breadcrumbs={breadcrumbs}
     >
       <div className={CONTENT_STACK_CLASS}>
         {/* Tags — flat product_release_tags[] from entity_tags */}

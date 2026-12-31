@@ -66,7 +66,7 @@ describe("a story page's tags", () => {
       <SecurityStoryDetailPage
         initialData={{ ...STORY, tags: [EMAIL] }}
         host={HOST}
-        backButton={{ label: 'All stories', href: '/help-center/stories' }}
+        breadcrumbs={[{ label: 'Security stories', href: '/help-center/stories' }]}
       />,
     );
     expect(screen.getByRole('link', { name: 'EMAIL SECURITY' })).toHaveAttribute(

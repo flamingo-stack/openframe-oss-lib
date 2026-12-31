@@ -103,7 +103,6 @@ export function howAgentFixesLine(agentName: string, examples: number): string {
 }
 /** Said under the examples, always: they are written, not records of customers. */
 export const FIX_EXAMPLES_DISCLAIMER = 'These are examples, not real customers.';
-export const BACK_TO_STORY_LABEL = 'Back to the story';
 /** The button of that page that opens the Fix window. */
 export function tryAgentLabel(agentName: string): string {
   return `Try ${agentName} in OpenFrame`;

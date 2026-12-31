@@ -315,7 +315,13 @@ describe('SecurityStoryDetailPage', () => {
   });
 
   it('says who is and is not affected up front, and never folds the steps', () => {
-    render(<SecurityStoryDetailPage initialData={STORY} host={HOST} />);
+    render(
+      <SecurityStoryDetailPage
+        initialData={STORY}
+        host={HOST}
+        breadcrumbs={[{ label: 'Stories', href: '/stories' }]}
+      />,
+    );
     expect(screen.getByText('Affected')).toBeInTheDocument();
     expect(screen.getByText(STORY.whoAffected as string)).toBeInTheDocument();
     expect(screen.getByText('Not affected')).toBeInTheDocument();

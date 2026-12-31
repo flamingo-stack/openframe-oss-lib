@@ -95,6 +95,15 @@ class wins at any content width, and nothing says so. A class that stacks them
 (`md:content-max-md:`) is the deliberate form and is allowed. The rule reads one string at a time:
 classes split across `cn()` arguments are not compared.
 
+## A page has breadcrumbs, never a back button
+
+`base` carries `flamingo/no-page-back` from `./page-back.js`: a page names the levels above it with `breadcrumbs`
+(`PageLayout`, `PageTrail`). The rule fails on a `backButton` prop, on `StepBackButton` and on a hand-made back button (a
+link or button that points left and says "Back"). A step inside a window (a booking's form to its calendar, a record in
+a drawer to its list) has no address and keeps `StepBackButton`: its file turns the rule off in a named block of the
+repository's own config, with the reason. A repository that does not load `base` takes the plugin from
+`.../eslint-config/page-back`.
+
 ## Dead classes
 
 `base` carries `flamingo/no-dead-class` from `./dead-classes.js`: a class in a class string must be one

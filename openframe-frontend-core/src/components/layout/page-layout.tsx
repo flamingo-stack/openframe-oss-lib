@@ -42,11 +42,16 @@
  * subtitle row renders only when there is text for it). Pages whose subtitle is
  * optional record data use it to choose how the row behaves while loading.
  * Additive + default-preserving.
+ *
+ * SANCTIONED EXCEPTION (2026-12, explicit human sign-off — ClickUp CU-17tkuw6hyv9):
+ * `breadcrumbs` replaces `backButton`, forwarded to `TitleBlock`: the page says where
+ * it sits with a row of links above its title. Nothing else changes.
  * ========================================================================== */
 
 import type React from 'react';
 import { cn } from '../../utils/cn';
 import type { TextLinesByBreakpoint } from '../loading/unified-skeleton';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import type { ActionsMenuGroup } from '../ui/actions-menu';
 import type { PageActionButton } from '../ui/page-actions';
 import { TitleBlock } from './title-block';
@@ -56,7 +61,8 @@ export interface PageLayoutProps {
   title?: string;
   subtitle?: string;
   image?: { src: string; alt?: string };
-  backButton?: { label?: string; onClick: () => void };
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   actions?: PageActionButton[];
   actionsVariant?: 'icon-buttons' | 'primary-buttons' | 'menu-primary';
   menuActions?: ActionsMenuGroup[];
@@ -99,7 +105,7 @@ export function PageLayout({
   title,
   subtitle,
   image,
-  backButton,
+  breadcrumbs,
   actions,
   actionsVariant = 'icon-buttons',
   menuActions,
@@ -118,7 +124,7 @@ export function PageLayout({
 }: PageLayoutProps) {
   const hasActions = actions && actions.length > 0;
   const needsBottomPadding = hasActions && actionsVariant === 'primary-buttons';
-  const hasHeader = showHeader && (title || subtitle || image || backButton || hasActions || selector || loading);
+  const hasHeader = showHeader && (title || subtitle || image || breadcrumbs || hasActions || selector || loading);
 
   return (
     <div className={cn('flex w-full flex-col', className)}>
@@ -127,7 +133,7 @@ export function PageLayout({
           title={title}
           subtitle={subtitle}
           image={image}
-          backButton={backButton}
+          breadcrumbs={breadcrumbs}
           actions={actions}
           actionsVariant={actionsVariant}
           menuActions={menuActions}

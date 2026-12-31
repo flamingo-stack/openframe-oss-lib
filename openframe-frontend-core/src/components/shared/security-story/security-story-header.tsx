@@ -5,9 +5,9 @@ import type { RefObject } from 'react';
 import type { SecurityStory } from '../../../types/security-story';
 import { SECURITY_STORY_FOR_YOU_LABEL, securityStoryCrumb } from '../../../utils/security-story-copy';
 import { EntityTagBadges } from '../../features/entity-tag-badges';
-import { BackButton } from '../../layout/back-button';
+import { PageTrail } from '../../layout/page-trail';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
-import { PageBreadcrumbs } from '../../navigation/page-breadcrumbs';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { Alert, AlertDescription, AlertTitle } from '../../ui/alert';
 import { DownloadButton } from '../../ui/download-button';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -16,14 +16,9 @@ import { UrgencyBadge } from '../urgency/urgency-badge';
 import { SecurityStoryByline } from './security-story-checkers';
 import { SecurityStoryCover } from './security-story-cover';
 import { securityStoryFacts, storyDate } from './security-story-figures';
-import {
-  securityStoryBackHref,
-  securityStoryBackLabel,
-  type SecurityStoryBackButton,
-} from './security-story-host-facts';
+import { securityStoryWayOut } from './security-story-host-facts';
 import { SecurityStoryKindTile } from './security-story-kind-tile';
 import { META_ROW_CLASS } from './security-story-meta-row';
-import { storyParents } from './security-story-page-frame';
 import { StoryParagraph } from './security-story-paragraph';
 
 /**
@@ -95,38 +90,30 @@ function StoryNotice({ story }: { story: SecurityStory }) {
 }
 
 /**
- * The top of a story page: where it stands on its site (a trail of links; in a host with a frame of its own, OpenFrame,
- * the way back to its list), a withdrawn or archived story's notice, one row of facts (its kind, the urgency, the dates
+ * The top of a story page: where it stands (`PageTrail`), a withdrawn or archived story's notice, one row of facts (its kind, the urgency, the dates
  * and the sources, the quiet PDF download; `metaRef`: where the phone's bottom bar starts), then the title, its lead, who
  * it is for, the byline and the tags beside the story's picture. Each part draws its own loading form.
  */
 export function SecurityStoryHeader({
   story,
-  backButton,
   breadcrumbs,
   pdfUrl,
   factCheckPolicyHref,
   metaRef,
 }: {
   story: SecurityStory;
-  backButton?: SecurityStoryBackButton;
-  /** The page is a site's own: it says where it stands with a trail, not a back control. */
-  breadcrumbs: boolean;
+  /** The levels above the story. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   pdfUrl?: string;
   /** The host's page on how stories are fact checked, linked from the byline. */
   factCheckPolicyHref?: string;
   metaRef: RefObject<HTMLDivElement | null>;
 }) {
   const loading = useLoadingScope();
-  const listHref = securityStoryBackHref(backButton);
+  const listHref = securityStoryWayOut(breadcrumbs).href;
   return (
     <header className="flex min-w-0 flex-col gap-[var(--spacing-system-mf)]">
-      {backButton !== false &&
-        (breadcrumbs ? (
-          <PageBreadcrumbs size="page" parents={storyParents(listHref)} current={securityStoryCrumb(story)} />
-        ) : (
-          <BackButton label={securityStoryBackLabel(backButton)} href={listHref} historyBack />
-        ))}
+      {breadcrumbs && <PageTrail parents={breadcrumbs} current={securityStoryCrumb(story)} />}
       <StoryNotice story={story} />
       {/* The urgency, the dates and the sources lead, as on every card: the most decision-relevant fact first. */}
       <div ref={metaRef} className="flex flex-wrap items-center justify-between gap-[var(--spacing-system-sf)]">

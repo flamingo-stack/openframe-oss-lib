@@ -9,9 +9,6 @@ export interface EmptyStateProps {
   type: 'vendors' | 'posts' | 'search' | 'generic';
   title?: string;
   description?: string;
-  showBackButton?: boolean;
-  onGoBack?: () => void;
-  backButtonText?: string;
   // New CTA properties
   showCTA?: boolean;
   ctaText?: string;
@@ -30,9 +27,6 @@ export function EmptyState({
   type,
   title,
   description,
-  showBackButton = false,
-  onGoBack,
-  backButtonText = 'Go Back',
   showCTA = true,
   ctaText,
   onCtaClick,
@@ -195,19 +189,6 @@ export function EmptyState({
         <div className="mb-3 w-full max-w-xs">
           <Button onClick={smartCTA.action} variant={ctaButtonVariant} className="w-full">
             {smartCTA.text}
-          </Button>
-        </div>
-      )}
-
-      {/* Optional Back Button */}
-      {showBackButton && onGoBack && (
-        <div className="w-full max-w-xs">
-          <Button
-            onClick={onGoBack}
-            variant="outline"
-            className="w-full font-body font-medium transition-all duration-150"
-          >
-            {backButtonText}
           </Button>
         </div>
       )}

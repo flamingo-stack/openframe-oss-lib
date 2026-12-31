@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Profiler } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockPush } from '../../../../vitest.setup';
 import { HOVER_MEDIA_QUERY } from '../../../hooks/ui/use-clipped-label-tooltip';
 import { PageBreadcrumbs } from '../page-breadcrumbs';
 
@@ -113,6 +114,24 @@ describe('PageBreadcrumbs', () => {
     fireEvent.click(link, { ctrlKey: true });
     fireEvent.click(link, { shiftKey: true });
     expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('opens a level as the user left it when the host gives no click of its own, once the page lets go', () => {
+    row(1000);
+    vi.stubGlobal('navigation', {
+      currentEntry: { index: 1 },
+      entries: () =>
+        [`${KB.href}?q=vpn&page=2`, '/here'].map(path => ({ url: new URL(path, window.location.href).href })),
+    });
+    const { rerender } = render(
+      <PageBreadcrumbs parents={[KB]} current={CURRENT} measureText={measure} onLeave={() => false} />,
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Knowledge Base' }));
+    expect(mockPush).not.toHaveBeenCalled();
+    rerender(<PageBreadcrumbs parents={[KB]} current={CURRENT} measureText={measure} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Knowledge Base' }));
+    expect(mockPush).toHaveBeenCalledExactlyOnceWith(`${KB.href}?q=vpn&page=2`);
+    vi.unstubAllGlobals();
   });
 
   it('shrinks by the ladder: at the last step the parents are 2 letters + ".."', () => {

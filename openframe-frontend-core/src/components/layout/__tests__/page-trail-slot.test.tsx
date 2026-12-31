@@ -2,72 +2,85 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { type MouseEvent, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ViewportBreakpoints } from '../../../hooks/ui/use-content-breakpoint';
-import {
-  type ColumnParent,
-  ColumnBackSlot,
-  useColumnBack,
-  useColumnCrumbs,
-  useColumnParents,
-} from '../column-back-slot';
+import type { LeavePage } from '../../navigation/crumb-click';
+import { PageTrail } from '../page-trail';
+import { type ColumnParent, PageTrailSlot, useColumnCrumbs, useColumnParents } from '../page-trail-slot';
 import { TitleBlock } from '../title-block';
 
-/**
- * A work-area page column whose header draws the page's Back (CU-17tkuw670yr): the
- * page's `TitleBlock` hands its `backButton` to the header, so the page has one Back
- * at every width; outside a slot nothing changes.
- */
-function HeaderBack() {
-  const back = useColumnBack();
-  return back ? (
-    <button type="button" onClick={back.onClick}>
-      header {back.label ?? 'Back'}
-    </button>
-  ) : (
-    <span>no header back</span>
-  );
-}
+const DEVICES = [{ label: 'Devices', href: '/devices' }];
+const trail = () => screen.queryByRole('navigation', { name: 'breadcrumb' });
 
-describe('ColumnBackSlot', () => {
-  it('outside a slot, the title block draws its own Back', () => {
-    render(<TitleBlock title="Recording" backButton={{ label: 'Back', onClick: vi.fn() }} />);
-    expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
+/**
+ * A work-area page column whose header draws the breadcrumbs: the page's title block hands its levels to the header, so
+ * the page has one trail at every width; outside a slot it draws the row itself, above its title (CU-17tkuw6hyv9).
+ */
+describe('PageTrailSlot', () => {
+  it('outside a slot, the title block draws its trail: the levels, then the title, at every width', () => {
+    render(<TitleBlock title="Recording" breadcrumbs={DEVICES} />);
+    expect(trail()).toHaveTextContent('Devices/Recording');
+    expect(trail()).not.toHaveClass('hidden');
+    expect(screen.getByRole('link', { name: 'Devices' })).toHaveAttribute('href', '/devices');
   });
 
-  it('inside a slot, the Back is handed to the header and not drawn in the page', () => {
-    const onClick = vi.fn();
+  it('draws no trail for a page that names no levels', () => {
+    render(<TitleBlock title="Devices" />);
+    expect(trail()).toBeNull();
+  });
+
+  it('inside a slot, the levels go to the header and nothing is drawn in the page', () => {
     render(
-      <ColumnBackSlot>
-        <HeaderBack />
-        <TitleBlock title="Recording" backButton={{ label: 'Back to device', onClick }} />
-      </ColumnBackSlot>,
+      <PageTrailSlot>
+        <HeaderCrumbs />
+        <TitleBlock title="Recording" breadcrumbs={DEVICES} />
+      </PageTrailSlot>,
     );
-    expect(screen.getAllByRole('button')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'header Back to device' }));
-    expect(onClick).toHaveBeenCalledOnce();
+    expect(trail()).toBeNull();
+    expect(screen.getByText('Devices / Recording')).toBeInTheDocument();
+  });
+
+  it('a page that draws its own title hands its trail the same way (PageTrail)', () => {
+    const page = <PageTrail parents={DEVICES} current="CVE-2026-1" />;
+    const { rerender } = render(
+      <PageTrailSlot>
+        <HeaderCrumbs />
+        {page}
+      </PageTrailSlot>,
+    );
+    expect(trail()).toBeNull();
+    expect(screen.getByText('Devices / CVE-2026-1')).toBeInTheDocument();
+    rerender(page);
+    expect(trail()).toHaveTextContent('Devices/CVE-2026-1');
   });
 
   it('a disabled slot changes nothing', () => {
     render(
-      <ColumnBackSlot enabled={false}>
-        <HeaderBack />
-        <TitleBlock title="Recording" backButton={{ label: 'Back', onClick: vi.fn() }} />
-      </ColumnBackSlot>,
+      <PageTrailSlot enabled={false}>
+        <HeaderCrumbs />
+        <TitleBlock title="Recording" breadcrumbs={DEVICES} />
+      </PageTrailSlot>,
     );
-    expect(screen.getByText('no header back')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
+    expect(screen.getByText('no crumbs')).toBeInTheDocument();
+    expect(trail()).toHaveTextContent('Devices/Recording');
   });
 
-  it('a page without a Back leaves the header without one', () => {
-    render(
-      <ColumnBackSlot>
-        <HeaderBack />
+  it('a page without levels of its own is told apart from a main page: an empty list is a trail', () => {
+    const { rerender } = render(
+      <PageTrailSlot>
+        <HeaderCrumbs />
         <TitleBlock title="Devices" />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
-    expect(screen.getByText('no header back')).toBeInTheDocument();
+    expect(screen.getByText('no crumbs')).toBeInTheDocument();
+    rerender(
+      <PageTrailSlot>
+        <HeaderCrumbs />
+        <TitleBlock title="Printer" breadcrumbs={[]} />
+      </PageTrailSlot>,
+    );
+    expect(screen.getByText('Printer', { selector: 'span' })).toBeInTheDocument();
   });
 
-  it('the Back goes when its page goes', () => {
+  it('the trail goes when its page goes', () => {
     function Page() {
       const [shown, setShown] = useState(true);
       return (
@@ -75,78 +88,69 @@ describe('ColumnBackSlot', () => {
           <button type="button" onClick={() => setShown(false)}>
             leave
           </button>
-          {shown && <TitleBlock title="Recording" backButton={{ onClick: vi.fn() }} />}
+          {shown && <TitleBlock title="Recording" breadcrumbs={DEVICES} />}
         </>
       );
     }
     render(
-      <ColumnBackSlot>
-        <HeaderBack />
+      <PageTrailSlot>
+        <HeaderCrumbs />
         <Page />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
-    expect(screen.getByRole('button', { name: 'header Back' })).toBeInTheDocument();
+    expect(screen.getByText('Devices / Recording')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'leave' }));
-    expect(screen.getByText('no header back')).toBeInTheDocument();
+    expect(screen.getByText('no crumbs')).toBeInTheDocument();
   });
 
-  it('runs the latest handler without registering again on every render', () => {
-    const calls: string[] = [];
-    function Page() {
-      const [n, setN] = useState(0);
-      return (
-        <>
-          <button type="button" onClick={() => setN(v => v + 1)}>
-            rerender
-          </button>
-          {/* A new function each render, as most pages pass it. */}
-          <TitleBlock title="Recording" backButton={{ onClick: () => calls.push(`render ${n}`) }} />
-        </>
-      );
-    }
+  it('window chrome opened from the column keeps its own trail', () => {
     render(
-      <ColumnBackSlot>
-        <HeaderBack />
-        <Page />
-      </ColumnBackSlot>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'rerender' }));
-    fireEvent.click(screen.getByRole('button', { name: 'rerender' }));
-    fireEvent.click(screen.getByRole('button', { name: 'header Back' }));
-    expect(calls).toEqual(['render 2']);
-  });
-
-  it('window chrome opened from the column keeps its own Back', () => {
-    render(
-      <ColumnBackSlot>
-        <HeaderBack />
+      <PageTrailSlot>
+        <HeaderCrumbs />
         <ViewportBreakpoints>
-          <TitleBlock title="In a modal" backButton={{ label: 'Back', onClick: vi.fn() }} />
+          <TitleBlock title="In a modal" breadcrumbs={DEVICES} />
         </ViewportBreakpoints>
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
-    expect(screen.getByText('no header back')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
+    expect(screen.getByText('no crumbs')).toBeInTheDocument();
+    expect(trail()).toHaveTextContent('Devices/In a modal');
   });
 
-  it('turning the slot off gives the page its own Back again', () => {
+  it('turning the slot off gives the page its own trail again', () => {
     function Host() {
       const [enabled, setEnabled] = useState(true);
       return (
-        <ColumnBackSlot enabled={enabled}>
+        <PageTrailSlot enabled={enabled}>
           <button type="button" onClick={() => setEnabled(false)}>
             one column
           </button>
-          <HeaderBack />
-          <TitleBlock title="Recording" backButton={{ label: 'Back', onClick: vi.fn() }} />
-        </ColumnBackSlot>
+          <HeaderCrumbs />
+          <TitleBlock title="Recording" breadcrumbs={DEVICES} />
+        </PageTrailSlot>
       );
     }
     render(<Host />);
-    expect(screen.getByRole('button', { name: 'header Back' })).toBeInTheDocument();
+    expect(trail()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'one column' }));
-    expect(screen.getByText('no header back')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Back$/ })).toBeInTheDocument();
+    expect(screen.getByText('no crumbs')).toBeInTheDocument();
+    expect(trail()).toHaveTextContent('Devices/Recording');
+  });
+
+  it('says so when a page names its levels twice, and draws the ones of its title block', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    function Page() {
+      useColumnParents([{ label: 'Printer', href: '/devices/details?id=1' }]);
+      return <TitleBlock title="Recording" breadcrumbs={DEVICES} />;
+    }
+    render(
+      <PageTrailSlot>
+        <HeaderCrumbs />
+        <Page />
+      </PageTrailSlot>,
+    );
+    expect(screen.getByText('Devices / Recording')).toBeInTheDocument();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('names its levels twice'));
+    error.mockRestore();
   });
 });
 
@@ -161,7 +165,7 @@ function HeaderCrumbs() {
   return (
     <>
       <span>{[...levels, title].join(' / ')}</span>
-      <button type="button" onClick={crumbs.onLeave}>
+      <button type="button" onClick={() => void crumbs.onLeave?.()}>
         leave by a crumb
       </button>
     </>
@@ -177,31 +181,31 @@ function PageWithLevels({
   parents: ColumnParent[];
   title?: string;
   loading?: boolean;
-  onLeave?: () => void;
+  onLeave?: LeavePage;
 }) {
   useColumnParents(parents, { onLeave });
-  return <TitleBlock title={title} loading={loading} backButton={{ onClick: vi.fn() }} />;
+  return <TitleBlock title={title} loading={loading} breadcrumbs={[]} />;
 }
 
 const DEVICE: ColumnParent = { label: 'Printer', href: '/devices/details/1' };
 
-describe('ColumnBackSlot crumbs', () => {
-  it("hands the page's title along with its Back", () => {
+describe('PageTrailSlot crumbs', () => {
+  it("hands the page's title along with its levels", () => {
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
-        <TitleBlock title="Recording" backButton={{ onClick: vi.fn() }} />
-      </ColumnBackSlot>,
+        <TitleBlock title="Recording" breadcrumbs={[]} />
+      </PageTrailSlot>,
     );
     expect(screen.getByText('Recording', { selector: 'span' })).toBeInTheDocument();
   });
 
   it('adds the levels the page passes, before its title', () => {
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <PageWithLevels parents={[DEVICE]} />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('Printer / Remote shell')).toBeInTheDocument();
   });
@@ -219,10 +223,10 @@ describe('ColumnBackSlot crumbs', () => {
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <Page />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('[bar] / Remote shell')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'loaded' }));
@@ -231,20 +235,20 @@ describe('ColumnBackSlot crumbs', () => {
 
   it('draws no levels beside a page without a title', () => {
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <PageWithLevels parents={[DEVICE]} title="" />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('(none)')).toBeInTheDocument();
   });
 
   it('keeps the levels while the title is read', () => {
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <PageWithLevels parents={[DEVICE]} title="" loading />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('Printer / [bar]')).toBeInTheDocument();
   });
@@ -263,10 +267,10 @@ describe('ColumnBackSlot crumbs', () => {
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <Page />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'rerender' }));
     fireEvent.click(screen.getByRole('button', { name: 'leave by a crumb' }));
@@ -281,16 +285,16 @@ describe('ColumnBackSlot crumbs', () => {
           <button type="button" onClick={() => setEarlier('Leaving, renamed')}>
             rename
           </button>
-          <TitleBlock title={earlier} backButton={{ label: 'Back 1', onClick: vi.fn() }} />
-          <TitleBlock title="On screen" backButton={{ label: 'Back 2', onClick: vi.fn() }} />
+          <TitleBlock title={earlier} breadcrumbs={[]} />
+          <TitleBlock title="On screen" breadcrumbs={[]} />
         </>
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <Pages />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('On screen', { selector: 'span' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'rename' }));
@@ -300,13 +304,13 @@ describe('ColumnBackSlot crumbs', () => {
   it('lets a page name its own crumb where its title would repeat its level (an edit page)', () => {
     function EditPage() {
       useColumnParents([{ label: 'Disk check', href: '/monitoring/policy?id=1' }], { current: 'Edit' });
-      return <TitleBlock title="Disk check" loading backButton={{ onClick: vi.fn() }} />;
+      return <TitleBlock title="Disk check" loading breadcrumbs={[]} />;
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <EditPage />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('Disk check / Edit')).toBeInTheDocument();
   });
@@ -321,15 +325,15 @@ describe('ColumnBackSlot crumbs', () => {
             next
           </button>
           <PageWithLevels parents={[DEVICE]} onLeave={leave} />
-          {next && <TitleBlock title="Devices list" backButton={{ onClick: vi.fn() }} />}
+          {next && <TitleBlock title="Devices list" breadcrumbs={[]} />}
         </>
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <Pages />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('Printer / Remote shell')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'next' }));
@@ -353,10 +357,10 @@ describe('ColumnBackSlot crumbs', () => {
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <Pages />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'next' }));
     expect(screen.getByText('Clear temp files / Run Script')).toBeInTheDocument();
@@ -371,15 +375,15 @@ describe('ColumnBackSlot crumbs', () => {
           <button type="button" onClick={() => setMount(n => n + 1)}>
             remount the title
           </button>
-          <TitleBlock key={mount} title="Remote shell" backButton={{ onClick: vi.fn() }} />
+          <TitleBlock key={mount} title="Remote shell" breadcrumbs={[]} />
         </>
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <HeaderCrumbs />
         <Page />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'remount the title' }));
     expect(screen.getByText('Printer / Remote shell')).toBeInTheDocument();
@@ -387,10 +391,10 @@ describe('ColumnBackSlot crumbs', () => {
 
   it('a disabled slot hands nothing', () => {
     render(
-      <ColumnBackSlot enabled={false}>
+      <PageTrailSlot enabled={false}>
         <HeaderCrumbs />
         <PageWithLevels parents={[DEVICE]} />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('no crumbs')).toBeInTheDocument();
   });
@@ -403,13 +407,13 @@ describe('ColumnBackSlot crumbs', () => {
       useColumnParents([{ label: 'Acme', href: '/customers/details?id=7' }], {
         section: { label: 'Customers', href: '/customers' },
       });
-      return <TitleBlock title="Trash" backButton={{ onClick: vi.fn() }} />;
+      return <TitleBlock title="Trash" breadcrumbs={[]} />;
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <SectionReader />
         <TrashPage />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     expect(screen.getByText('Customers → /customers')).toBeInTheDocument();
   });
@@ -440,10 +444,10 @@ describe('ColumnBackSlot crumbs', () => {
       );
     }
     render(
-      <ColumnBackSlot>
+      <PageTrailSlot>
         <ClickReader />
         <Page />
-      </ColumnBackSlot>,
+      </PageTrailSlot>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'later' }));
     fireEvent.click(screen.getByRole('button', { name: 'clicks its own way' }));

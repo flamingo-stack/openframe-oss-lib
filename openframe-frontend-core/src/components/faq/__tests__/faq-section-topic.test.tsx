@@ -118,13 +118,13 @@ describe("a page's own FAQ block", () => {
 
 describe('a shared page of the lib', () => {
   it("shows the FAQ block of the page's topic when its host names its FAQ endpoint", async () => {
-    render(withHost(onPage('/pricing', <DeliveryPage shell={false} backButton={false} />)));
+    render(withHost(onPage('/pricing', <DeliveryPage shell={false} />)));
     expect(await screen.findByText('Do I pay per technician?')).toBeInTheDocument();
     expect(requestedFaqs()[0].searchParams.get('topic')).toBe('/pricing');
   });
 
   it('shows no FAQ block, and asks for none, when the host names no FAQ endpoint', async () => {
-    render(<DeliveryPage shell={false} backButton={false} />);
+    render(<DeliveryPage shell={false} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(requestedFaqs()).toHaveLength(0);
     expect(markup()).not.toContain(FAQ_SECTION);

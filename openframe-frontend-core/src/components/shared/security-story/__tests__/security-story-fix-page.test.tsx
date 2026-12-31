@@ -13,6 +13,10 @@ const draw = (examples: readonly SecurityStoryFixExample[] = FIX_EXAMPLES) =>
     <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
       <SecurityStoryFixPage
         story={STORY}
+        breadcrumbs={[
+          { label: 'Home', href: '/' },
+          { label: 'Stories', href: '/stories' },
+        ]}
         storyHref="/stories/a"
         examples={examples}
         host={{ downloadUrl: 'https://f.test/download', sourceTag: 'site-a', disclosure: 'Works without it.' }}
@@ -31,16 +35,14 @@ describe('SecurityStoryFixPage', () => {
     expect(screen.getByRole('link', { name: product })).toHaveAttribute('href', '/stories/a');
     expect(screen.getByText('These are examples, not real customers.')).toBeInTheDocument();
     expect(screen.getByText(/^Three examples of what you can ask/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to the story' })).toHaveAttribute('href', '/stories/a');
+    const trail = within(screen.getByRole('navigation', { name: 'breadcrumb' })).getAllByRole('link');
+    expect(trail.map(link => link.getAttribute('href')).slice(0, 3)).toEqual(['/', '/stories', '/stories/a']);
   });
 
-  it('leads on with the accent button, after the outlined way back', () => {
+  it('leads on with the accent button, and offers no way back beside it: the breadcrumbs are it', () => {
     draw();
-    const back = screen.getByRole('link', { name: 'Back to the story' });
-    const on = screen.getByRole('button', { name: 'Try Mingo in OpenFrame' });
-    expect(on).toHaveClass('bg-ods-accent');
-    expect(back).not.toHaveClass('bg-ods-accent');
-    expect(back.compareDocumentPosition(on)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByRole('button', { name: 'Try Mingo in OpenFrame' })).toHaveClass('bg-ods-accent');
+    expect(screen.queryByRole('link', { name: /back/i })).toBeNull();
   });
 
   it('opens the Fix window from "Try Mingo in OpenFrame"', () => {

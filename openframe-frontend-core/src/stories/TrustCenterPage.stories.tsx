@@ -74,7 +74,7 @@ const meta = {
       },
     },
   },
-  args: { initialData: BASE, backButton: false },
+  args: { initialData: BASE },
 } satisfies Meta<typeof TrustCenterPage>;
 
 export default meta;
@@ -103,7 +103,7 @@ export const NotConnected: Story = {
  * listens to that container, not the window.
  */
 export const InAppShell: Story = {
-  args: { shell: false, backButton: { label: 'Back to Help Center', href: '/help-center' } },
+  args: { shell: false, breadcrumbs: [{ label: 'Help Center', href: '/help-center' }] },
   render: args => (
     <AppLayout
       sidebarConfig={{

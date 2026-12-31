@@ -9,6 +9,7 @@ import {
 import { EntityVideoSection } from '@flamingo-stack/openframe-frontend-core/components/features'
 import type { RoadmapItem } from '@flamingo-stack/openframe-frontend-core/components/chat'
 import { EP } from '../config/endpoints'
+import { HOME } from '../config/breadcrumbs'
 
 // Injected roadmap section — wraps RoadmapGrid so linked roadmap items vote/refresh via /content.
 function RoadmapSection({
@@ -67,7 +68,7 @@ export function ReleaseDetailRoute() {
       VideoDisplaySection={VideoDisplaySection}
       roadmapApiEndpoint={EP.roadmap}
       deliveryApiEndpoint={EP.delivery}
-      backButton={{ label: 'Back to releases', href: '/releases' }}
+      breadcrumbs={[HOME, { label: 'Releases', href: '/releases' }]}
     />
   )
 }

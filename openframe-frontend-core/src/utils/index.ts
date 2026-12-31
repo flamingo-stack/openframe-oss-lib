@@ -420,6 +420,7 @@ export { mountedRoutes, type OwnRoutes, ownRouteOf } from './own-routes';
 // embed-URL conversion) — single home for all doc-viewer pure helpers across
 // hub + lib consumers (knowledge-base, data-room, and future sources).
 export * from './doc-path-utils';
+export * from './history-entries';
 export * from './doc-page-title';
 export * from './doc-tree-nav';
 export * from './tree-builder';
