@@ -11,6 +11,8 @@ export interface UseCoverImageUrlArgs {
   title: string | undefined | null;
   /** Whose name stands on it, when it is not the site's own. */
   siteName?: string;
+  /** The host of that name's website, for its logo and colour. */
+  outlet?: string;
   /** `wide` (the default), or `square` for a small square slot. */
   aspect?: 'wide' | 'square';
   /** When `false`, returns `null` instead of a URL. */
@@ -20,6 +22,7 @@ export interface UseCoverImageUrlArgs {
 export function useCoverImageUrl({
   title,
   siteName = '',
+  outlet,
   aspect = 'wide',
   enabled = true,
 }: UseCoverImageUrlArgs): string | null {
@@ -27,6 +30,6 @@ export function useCoverImageUrl({
 
   return useMemo(() => {
     if (!enabled || !title) return null;
-    return buildCoverImageUrl(endpoints, title, { site: siteName || undefined, aspect });
-  }, [endpoints, title, siteName, aspect, enabled]);
+    return buildCoverImageUrl(endpoints, title, { site: siteName || undefined, outlet, aspect });
+  }, [endpoints, title, siteName, outlet, aspect, enabled]);
 }

@@ -459,6 +459,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
   const placeholderImageUrl = useCoverImageUrl({
     title: effectiveData && (curatedTitle || effectiveData.title),
     siteName: publicationName || effectiveData?.siteName || domain,
+    outlet: domain,
     enabled: enablePlaceholder && !isTile,
   });
 

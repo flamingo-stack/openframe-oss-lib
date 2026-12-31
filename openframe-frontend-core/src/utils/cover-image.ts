@@ -27,6 +27,8 @@ export interface CoverImageEndpoints {
 export interface BuildCoverImageOptions {
   /** Whose name stands on the cover, when it is not the site's own. Skipped when empty. */
   site?: string;
+  /** The host of that name's website (`news.example.com`): the cover takes its logo and colour. Skipped when empty. */
+  outlet?: string;
   /** `wide` (the default), or `square` for a small square slot. */
   aspect?: 'wide' | 'square';
 }
@@ -51,9 +53,10 @@ function imagesFolder(endpoints?: CoverImageEndpoints | null): string {
 export function buildCoverImageUrl(
   endpoints: CoverImageEndpoints | null | undefined,
   title: string,
-  { site, aspect = 'wide' }: BuildCoverImageOptions = {},
+  { site, outlet, aspect = 'wide' }: BuildCoverImageOptions = {},
 ): string {
   const params = new URLSearchParams({ title });
   if (site) params.set('site', site);
+  if (outlet) params.set('outlet', outlet);
   return `${imagesFolder(endpoints)}/${COVER_FILE[aspect]}?${params.toString()}`;
 }

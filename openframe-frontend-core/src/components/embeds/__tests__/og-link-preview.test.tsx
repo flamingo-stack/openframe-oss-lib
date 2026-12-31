@@ -64,5 +64,6 @@ describe('OGLinkPreview', () => {
     const words = new URL(cover, 'https://hub.example').searchParams;
     expect(words.get('title')).toBe('The headline');
     expect(words.get('site')).toBe('Example News');
+    expect(words.get('outlet')).toBe('news.example.com');
   });
 });
