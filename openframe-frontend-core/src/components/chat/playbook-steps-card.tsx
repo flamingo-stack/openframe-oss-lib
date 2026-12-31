@@ -13,6 +13,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { parseAppLink } from '../../app-links';
 import type { ChatPlaybookStep, ChatPlaybookStepsPart } from '../../chat-protocol/playbook';
 import { isActiveStep } from '../../chat-protocol/playbook-run';
 import { platformOfUrl } from '../../platform-domains';
@@ -23,13 +24,13 @@ import { PlaybookStepRow } from './playbook-step-row';
 import { drawnStateOf, isBehind } from './playbook-step-state';
 import type { PlaybookRunLiveness } from './types/message.types';
 
-/** The addresses that open OpenFrame: its site and its product app. */
+/** OpenFrame's own addresses: its site and its product app. */
 const OPENFRAME_ADDRESSES: ReadonlySet<string> = new Set(['openframe', 'openframe-dashboard']);
 
-/** The open link's words, from where it goes: OpenFrame (one of its addresses) by the name the registry keeps for it;
- *  any other address names no product. */
+/** The open link's words, from where it goes: OpenFrame (an open link, or one of its addresses) by the name the registry
+ *  keeps for it; any other address names no product. */
 function openLabelOf(openUrl: string): string {
-  const opensOpenFrame = OPENFRAME_ADDRESSES.has(platformOfUrl(openUrl) ?? '');
+  const opensOpenFrame = parseAppLink(openUrl) !== null || OPENFRAME_ADDRESSES.has(platformOfUrl(openUrl) ?? '');
   return opensOpenFrame ? `Open it in ${platformDisplayNames.openframe}` : 'Open it';
 }
 

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
-import { newTabAnchorAttrs } from '../chat/utils/nav-anchor-props';
+import { navLinkTarget, newTabAnchorAttrs } from '../chat/utils/nav-anchor-props';
 import { FollowedLink } from './followed-link';
 import { LinkLook } from './link-look';
 
@@ -21,8 +21,10 @@ export interface OpenInAppLinkProps {
  * which keeps the page it was pressed on, and through the host's own navigation, so inside OpenFrame it opens in place.
  */
 export function OpenInAppLink(props: OpenInAppLinkProps) {
-  // A page that mounts no chat runtime (Fae's chat) has no navigation to follow a link with: there it is an ordinary one.
+  // A page that mounts no chat runtime (Fae's chat) has no navigation to follow a link with: there it is an ordinary one,
+  // whose tab the one navigation decision still names.
   const hasRuntime = useChatRuntime() !== null;
   if (hasRuntime) return <FollowedLink {...props} />;
-  return <LinkLook {...props} linkProps={{ href: props.href, ...newTabAnchorAttrs(true, props.href) }} />;
+  const { href, isNewTab } = navLinkTarget(null, props.href, null, { openIn: 'new-tab' });
+  return <LinkLook {...props} linkProps={{ href, ...newTabAnchorAttrs(isNewTab, href) }} />;
 }

@@ -222,10 +222,21 @@ describe('PlaybookStepsCard', () => {
     expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', 'https://example.com/run/1');
   });
 
+  it.each(['hub.openframe.miami', 'hub.qa.openframe.build', 'www.flamingo.run'])(
+    'names OpenFrame for an open link on %s',
+    host => {
+      const link = `https://${host}/open/ticket/view?id=7`;
+      render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], link)} />);
+      expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toHaveAttribute('href', link);
+    },
+  );
+
   it('offers the link where the chat has no runtime to follow it with (Fae)', () => {
     const link = 'https://hub.openframe.ai/open/ticket/view?id=7';
     render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], link)} />);
-    expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toHaveAttribute('href', link);
+    const opened = screen.getByRole('link', { name: 'Open it in OpenFrame' });
+    expect(opened).toHaveAttribute('href', link);
+    expect(opened).toHaveAttribute('target', '_blank');
   });
 
   it('names OpenFrame for its own site', () => {
