@@ -1,9 +1,10 @@
 /**
- * THE generated cover of a record that has no picture of its own: the hub draws its title on the site's card. Every card and
- * page builds that address here; none writes one.
+ * THE generated cover of a record that has no picture of its own: the hub draws whose it is (the site's logo and
+ * name, or those of the website it names), never its title: a cover always stands beside the title. Every card and page builds that address here;
+ * none writes one.
  *
  *     <images>/cover.png?title=…          1200 x 630
- *     <images>/cover-square.png?title=…   1024 x 1024, for a small square slot that would cut a wide one's title off
+ *     <images>/cover-square.png?title=…   1024 x 1024, for a small square slot: the site's logo alone
  *
  * `<images>` is the hub's folder of generated images, where the host reaches it:
  *   1. `endpoints.imagesUrl`, when the host states it;
@@ -26,6 +27,8 @@ export interface CoverImageEndpoints {
 export interface BuildCoverImageOptions {
   /** Whose name stands on the cover, when it is not the site's own. Skipped when empty. */
   site?: string;
+  /** The host of that name's website (`news.example.com`): the cover takes its logo and colour. Skipped when empty. */
+  domain?: string | null;
   /** `wide` (the default), or `square` for a small square slot. */
   aspect?: 'wide' | 'square';
 }
@@ -50,9 +53,10 @@ function imagesFolder(endpoints?: CoverImageEndpoints | null): string {
 export function buildCoverImageUrl(
   endpoints: CoverImageEndpoints | null | undefined,
   title: string,
-  { site, aspect = 'wide' }: BuildCoverImageOptions = {},
+  { site, domain, aspect = 'wide' }: BuildCoverImageOptions = {},
 ): string {
   const params = new URLSearchParams({ title });
   if (site) params.set('site', site);
+  if (domain) params.set('domain', domain);
   return `${imagesFolder(endpoints)}/${COVER_FILE[aspect]}?${params.toString()}`;
 }

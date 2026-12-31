@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OGLinkPreview } from '../og-link-preview';
@@ -44,5 +44,42 @@ describe('OGLinkPreview', () => {
     expect(curated).not.toMatch(SURFACE);
     const bare = renderToString(<OGLinkPreview url="https://news.example.com/story" enablePlaceholder={false} />);
     expect(bare).toMatch(SURFACE);
+  });
+
+  it('puts our own title and outlet on the generated cover, never the bare domain a refused scrape answers with', async () => {
+    const scraped = { title: 'example.com', siteName: 'example.com', image: '', favicon: '/icon.png' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(scraped)))),
+    );
+    render(
+      <OGLinkPreview url="https://news.example.com/story" curatedTitle="The headline" publicationName="Example News" />,
+    );
+    // The scrape has landed once its favicon stands beside the title.
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Example News' }).getAttribute('src')).toContain('icon.png'),
+    );
+    const cover = screen.getByRole('img', { name: 'The headline' }).getAttribute('src') ?? '';
+    expect(cover).toContain('/images/cover.png');
+    const words = new URL(cover, 'https://hub.example').searchParams;
+    expect(words.get('title')).toBe('The headline');
+    expect(words.get('site')).toBe('Example News');
+    expect(words.get('domain')).toBe('news.example.com');
+    // The line under the title names the outlet too.
+    expect(screen.getAllByText('Example News').length).toBeGreaterThan(0);
+    expect(screen.queryByText('example.com')).toBeNull();
+  });
+
+  it('names an outlet it knows only by its address once, not twice', async () => {
+    const scraped = { title: 'A story', siteName: '', image: '', favicon: '/icon.png' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(scraped)))),
+    );
+    render(<OGLinkPreview url="https://news.example.com/story" />);
+    const cover = (await screen.findByRole('img', { name: 'A story' })).getAttribute('src') ?? '';
+    expect(new URL(cover, 'https://hub.example').searchParams.get('site')).toBe('news.example.com');
+    expect(screen.getAllByText('news.example.com')).toHaveLength(1);
+    expect(screen.queryByText('•')).toBeNull();
   });
 });
