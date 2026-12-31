@@ -471,6 +471,6 @@ describe('PageTrailSlot crumbs', () => {
         />
       </PageTrailSlot>,
     );
-    expect(shown.at(-1)).toBe(true);
+    expect(shown[shown.length - 1]).toBe(true);
   });
 });
