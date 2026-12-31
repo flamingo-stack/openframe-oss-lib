@@ -444,20 +444,26 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
     ogData ??
     (error || (loading && curatedTitle)
       ? {
-          title: curatedTitle || domainToTitle(domain),
+          title: domainToTitle(domain),
           description: curatedDescription || domain,
           image: '',
           url,
-          siteName: publicationName || domain,
+          siteName: domain,
           type: 'website',
           favicon: `https://www.google.com/s2/favicons?domain=${domain}&sz=32`,
         }
       : null);
 
+  // The card's title and outlet, for its lines and its cover alike: curated over scraped (a page that refuses the scrape
+  // answers with its bare domain for both).
+  const title = curatedTitle || effectiveData?.title || '';
+  const siteName = publicationName || effectiveData?.siteName || domain;
+
   // The runtime's branded placeholder, last in the image chain below.
   const placeholderImageUrl = useCoverImageUrl({
-    title: effectiveData?.title,
-    siteName: effectiveData?.siteName || domain,
+    title: effectiveData && title,
+    siteName,
+    domain,
     enabled: enablePlaceholder && !isTile,
   });
 
@@ -549,7 +555,6 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
   // A skeleton only when there is no props-built card to paint (see `effectiveData`).
   if (!effectiveData) return renderSkeleton();
 
-  const title = curatedTitle || effectiveData.title;
   // Empty string when the scrape returned nothing — descriptions render
   // conditionally below. Avoids the legacy `'No description available'` filler
   // that signaled "broken card" to users.
@@ -657,7 +662,7 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
                 {description}
               </p>
             )}
-            <div className="mt-1 truncate text-ods-text-secondary text-h6">{effectiveData.siteName || ogDomain}</div>
+            <div className="mt-1 truncate text-ods-text-secondary text-h6">{siteName}</div>
           </div>
         </MarkdownAddressLink>
       </div>
@@ -734,10 +739,14 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
                 {description}
               </TruncateText>
               <div className="flex min-w-0 items-center gap-2 text-ods-text-secondary text-h6">
-                <TruncateText as="span" variant="h6" className="text-current">
-                  {effectiveData.siteName}
-                </TruncateText>
-                <span>•</span>
+                {siteName !== ogDomain && (
+                  <>
+                    <TruncateText as="span" variant="h6" className="text-current">
+                      {siteName}
+                    </TruncateText>
+                    <span>•</span>
+                  </>
+                )}
                 <TruncateText as="span" variant="h6" className="text-current">
                   {ogDomain}
                 </TruncateText>
