@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, createElement, type ReactNode, useContext } from 'react';
-import { PageTrailSlotReset } from '../../components/layout/page-trail-slot';
+import { PageTrailSlotReset } from '../../components/layout/page-trail-slot-reset';
 import { ComposerDockHeightContext } from '../../components/navigation/app-layout-context';
 import { LAYOUT_STEPS } from '../../styles/layout-steps';
 import { breakpoints, useLgUp, useMdUp, useMediaQuery } from './use-media-query';

@@ -93,13 +93,8 @@ export type {
   AppColumnHeaderLayoutAction,
   AppColumnHeaderProps,
 } from './app-column-header';
-export {
-  PageTrailSlot,
-  PageTrailSlotReset,
-  useColumnCrumbs,
-  useColumnParents,
-  useHandPageTrail,
-} from '../layout/page-trail-slot';
+export { PageTrailSlot, useColumnCrumbs, useColumnParents, useHandPageTrail } from '../layout/page-trail-slot';
+export { PageTrailSlotReset } from '../layout/page-trail-slot-reset';
 export type { ColumnCrumbs, ColumnSection, HandedPage } from '../layout/page-trail-slot';
 // The breadcrumbs, their shrinking ladder (CU-17tkuw6dnq7) and what a click on a level does (CU-17tkuw6hyv9).
 export { isBelowTopLevel, PAGE_BREADCRUMB_SEPARATOR, PageBreadcrumbs } from './page-breadcrumbs';

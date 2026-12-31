@@ -456,6 +456,21 @@ describe('PageTrailSlot crumbs', () => {
     expect(second).toHaveBeenCalledOnce();
   });
 
+  it("hands the header the param that names the page's record", () => {
+    const params: (string | undefined)[] = [];
+    function Reader() {
+      params.push(useColumnCrumbs()?.recordParam);
+      return null;
+    }
+    render(
+      <PageTrailSlot>
+        <Reader />
+        <PageTrail parents={DEVICES} current="The story" recordParam="story" />
+      </PageTrailSlot>,
+    );
+    expect(params[params.length - 1]).toBe('story');
+  });
+
   it('hands the header where else a level is shown', () => {
     const shown: (boolean | undefined)[] = [];
     function Reader() {

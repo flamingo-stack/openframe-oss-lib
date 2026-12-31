@@ -25,7 +25,7 @@ export interface PageTrailProps extends Pick<
 export function PageTrail({ parents, current, loading: loadingProp, onLeave, recordParam, className }: PageTrailProps) {
   const scoped = useLoadingScope();
   const loading = !!loadingProp || (scoped && current === '');
-  const inHeader = useHandPageTrail(parents, { title: current, loading, onLeave });
+  const inHeader = useHandPageTrail(parents, { title: current, loading, onLeave, recordParam });
   if (inHeader || !isBelowTopLevel(parents)) return null;
   return (
     <PageBreadcrumbs

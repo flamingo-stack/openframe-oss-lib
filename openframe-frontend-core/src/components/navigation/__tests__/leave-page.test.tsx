@@ -51,6 +51,7 @@ describe('leavePage', () => {
     ['only this page is behind', ['/scripts/edit?id=1', '/scripts/edit?id=1&page=2']],
     ['nothing is behind', ['/scripts/edit?id=1']],
     ['the browser does not list its history', []],
+    ["another site's page is behind", ['https://elsewhere.example/', '/scripts/edit?id=1']],
   ])('takes its place with the page given when %s', (_name, paths) => {
     if (paths.length > 0) historyOf(...paths);
     leave('/scripts/details?id=1');

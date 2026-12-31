@@ -25,6 +25,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { historyEntries } from '../../utils/history-entries';
 import type { ParamSchema } from '../../utils/search-params';
 import { prefixedParamName, useApiParams } from './use-api-params';
 
@@ -135,14 +136,7 @@ export function isStaleCursorPage({
 
 // ── Navigation API (Chrome 102+, Safari 26+): read defensively, it is not in every TS `lib.dom` ─────────────────────
 
-interface NavigationEntryLike {
-  url: string | null;
-  index: number;
-}
-
 interface NavigationLike {
-  currentEntry?: NavigationEntryLike | null;
-  entries?: () => NavigationEntryLike[];
   addEventListener?: (type: string, listener: () => void) => void;
   removeEventListener?: (type: string, listener: () => void) => void;
 }
@@ -154,10 +148,8 @@ function readNavigation(): NavigationLike | undefined {
 
 /** The URL of the history entry behind the current one, or `null` (none, another document, or no Navigation API). */
 export function previousHistoryEntryUrl(): string | null {
-  const navigation = readNavigation();
-  const current = navigation?.currentEntry;
-  if (!current || typeof navigation.entries !== 'function' || current.index <= 0) return null;
-  return navigation.entries()[current.index - 1]?.url ?? null;
+  const history = historyEntries();
+  return history?.entries[history.index - 1]?.url ?? null;
 }
 
 function subscribeNavigation(onChange: () => void): () => void {

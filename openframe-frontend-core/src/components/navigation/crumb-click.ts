@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import {
   DEFAULT_RECORD_PARAM,
+  entriesBehind,
   entryUrl,
   type HistoryEntryLike,
   historyEntries,
@@ -67,18 +68,13 @@ export function stepsBackToCrumb(
   base: string,
   { recordParam = DEFAULT_RECORD_PARAM, shownAt }: Pick<CrumbClickOptions, 'recordParam' | 'shownAt'> = {},
 ): number | null {
-  const here = entryUrl(entries[currentIndex]?.url, base);
   const crumb = entryUrl(href, base);
-  if (!here || !crumb) return null;
+  if (!crumb || crumb.origin !== entryUrl(entries[currentIndex]?.url, base)?.origin) return null;
   // Whether the entry after this one leads to this page, so this one is what that visit was opened over.
   let openedHere = true;
-  for (let index = currentIndex - 1; index >= 0; index--) {
-    const entry = entryUrl(entries[index]?.url, base);
-    // An entry the API cannot read (another origin): nothing to compare.
-    if (!entry || entry.origin !== crumb.origin) return null;
-    const isHere = pageOf(entry, recordParam) === pageOf(here, recordParam);
-    if (!isHere && openedHere && (shows(entry, crumb, recordParam) || shownAt?.(entry))) return currentIndex - index;
-    openedHere = isHere || (openedHere && isUnder(entry, crumb, recordParam));
+  for (const { url, steps, isHere } of entriesBehind({ entries, index: currentIndex }, base, recordParam)) {
+    if (!isHere && openedHere && (shows(url, crumb, recordParam) || shownAt?.(url))) return steps;
+    openedHere = isHere || (openedHere && isUnder(url, crumb, recordParam));
   }
   return null;
 }

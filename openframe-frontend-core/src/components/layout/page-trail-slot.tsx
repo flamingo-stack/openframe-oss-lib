@@ -41,6 +41,8 @@ export interface ColumnCrumbs {
   section?: ColumnSection;
   /** Runs before a crumb takes the user off the page (a session to end, unsaved changes to ask about). */
   onLeave?: LeavePage;
+  /** The query param that names the page's record (`PageBreadcrumbs`' own). Default `id`. */
+  recordParam?: string;
 }
 
 interface PageValue {
@@ -49,6 +51,7 @@ interface PageValue {
   /** The levels the page's own `breadcrumbs` name. */
   parents: readonly PageBreadcrumbParent[];
   onLeave?: LeavePage;
+  recordParam?: string;
 }
 
 interface ParentsValue {
@@ -74,7 +77,8 @@ interface SlotValue {
   initialEnabled: boolean;
 }
 
-const SlotContext = createContext<SlotValue | null>(null);
+/** The enclosing slot; `null` outside one, and in window chrome (`PageTrailSlotReset`). */
+export const PageTrailSlotContext = createContext<SlotValue | null>(null);
 const CurrentContext = createContext<ColumnCrumbs | null>(null);
 
 function lastOf<K extends Entry['kind']>(entries: readonly Entry[], kind: K) {
@@ -152,6 +156,7 @@ export function PageTrailSlot({ enabled = true, children }: { enabled?: boolean;
       parents: hasTitle ? (page.parents.length > 0 ? page.parents : (levels?.parents ?? [])) : [],
       section: hasTitle ? levels?.section : undefined,
       onLeave: levels?.onLeave ?? page.onLeave,
+      recordParam: page.recordParam,
     };
   }, [page, levels]);
   const namedTwice = !!page?.parents.length && !!levels?.parents.length;
@@ -160,23 +165,15 @@ export function PageTrailSlot({ enabled = true, children }: { enabled?: boolean;
     console.error('A page names its levels twice: pass them as `breadcrumbs` or through `useColumnParents`, not both.');
   }, [namedTwice]);
   return (
-    <SlotContext.Provider value={slot}>
+    <PageTrailSlotContext.Provider value={slot}>
       <CurrentContext.Provider value={current}>{children}</CurrentContext.Provider>
-    </SlotContext.Provider>
+    </PageTrailSlotContext.Provider>
   );
 }
 
 /** The page's title and levels handed to the enclosing `PageTrailSlot`, or `null` (a page with no trail, or no slot). */
 export function useColumnCrumbs(): ColumnCrumbs | null {
   return useContext(CurrentContext);
-}
-
-/**
- * For window chrome opened from inside a column (a modal, a drawer): a page title in it
- * keeps its own trail. Context crosses a portal.
- */
-export function PageTrailSlotReset({ children }: { children: ReactNode }) {
-  return <SlotContext.Provider value={null}>{children}</SlotContext.Provider>;
 }
 
 const noSubscription = () => () => undefined;
@@ -186,6 +183,7 @@ export interface HandedPage {
   title?: string;
   loading?: boolean;
   onLeave?: LeavePage;
+  recordParam?: string;
 }
 
 /** The levels as one value: a new array with the same levels each render is the same value. */
@@ -236,7 +234,7 @@ const NO_LEVELS: readonly PageBreadcrumbParent[] = [];
  * value right after.
  */
 export function useHandPageTrail(levels: readonly PageBreadcrumbParent[] | undefined, page?: HandedPage): boolean {
-  const slot = useContext(SlotContext);
+  const slot = useContext(PageTrailSlotContext);
   const enabled = useSyncExternalStore(
     noSubscription,
     () => slot?.enabled ?? false,
@@ -248,9 +246,10 @@ export function useHandPageTrail(levels: readonly PageBreadcrumbParent[] | undef
   const onLeave = useStableLeave(page?.onLeave);
   const title = page?.title || undefined;
   const titleLoading = !!page?.loading;
+  const recordParam = page?.recordParam;
   const value = useMemo<PageValue>(
-    () => ({ title, titleLoading, parents, onLeave }),
-    [title, titleLoading, parents, onLeave],
+    () => ({ title, titleLoading, parents, onLeave, recordParam }),
+    [title, titleLoading, parents, onLeave, recordParam],
   );
   // Read when registering: the latest value without registering again when it changes (an update does that).
   const valueRef = useRef(value);
@@ -292,7 +291,7 @@ export function useColumnParents(
   parents: readonly PageBreadcrumbParent[],
   options?: { onLeave?: LeavePage; current?: string; section?: ColumnSection },
 ): void {
-  const slot = useContext(SlotContext);
+  const slot = useContext(PageTrailSlotContext);
   const registerParents = slot?.registerParents;
   const enabled = !!slot?.enabled;
   const levels = useStableLevels(parents);

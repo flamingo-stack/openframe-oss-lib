@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 import { useRouter } from '../../embed-shims/next-navigation';
-import { DEFAULT_RECORD_PARAM, entryUrl, historyEntries, pageOf } from '../../utils/history-entries';
+import { DEFAULT_RECORD_PARAM, entriesBehind, entryUrl, historyEntries, pageOf } from '../../utils/history-entries';
 
 export interface LeavePageOptions {
   /** `to` is the only page to go back to: the control names it ("Back to device details"). Another page behind is not it. */
@@ -14,17 +14,9 @@ export interface LeavePageOptions {
 /** The nearest history entry behind that shows another page: the ones this page added for itself are skipped. */
 function previousPage(recordParam: string): { steps: number; page: string } | null {
   const history = historyEntries();
-  const pageAt = (index: number) => {
-    const url = entryUrl(history?.entries[index]?.url);
-    return url && pageOf(url, recordParam);
-  };
   if (!history) return null;
-  const here = pageAt(history.index);
-  for (let index = history.index - 1; index >= 0; index--) {
-    const page = pageAt(index);
-    // An entry the API cannot read is not a page to land on.
-    if (page === null) return null;
-    if (page !== here) return { steps: history.index - index, page };
+  for (const { url, steps, isHere } of entriesBehind(history, window.location.href, recordParam)) {
+    if (!isHere) return { steps, page: pageOf(url, recordParam) };
   }
   return null;
 }

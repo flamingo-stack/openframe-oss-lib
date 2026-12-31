@@ -23,6 +23,8 @@ export interface AppColumnHeaderCrumbs {
   /** Omitted: the levels alone, the last one still a link (a page without a title, CU-17tkuw6e71m). */
   current?: string;
   loading?: boolean;
+  /** The query param that names the page's record (`useColumnCrumbs`). Default `id`. */
+  recordParam?: string;
 }
 
 /**
@@ -115,7 +117,12 @@ export function AppColumnHeader({ title, crumbs, leading, actions, buttons, clas
         )}
       >
         {crumbs ? (
-          <PageBreadcrumbs parents={crumbs.parents} current={crumbs.current} loading={crumbs.loading} />
+          <PageBreadcrumbs
+            parents={crumbs.parents}
+            current={crumbs.current}
+            loading={crumbs.loading}
+            recordParam={crumbs.recordParam}
+          />
         ) : (
           <span className="min-w-0 truncate text-ods-text-primary text-shell-body">{title}</span>
         )}
