@@ -2,6 +2,7 @@ package com.openframe.data.integration.repository.rmm;
 
 import com.openframe.data.document.rmm.script.ExecutionStatus;
 import com.openframe.data.document.rmm.schedule.ScheduleScriptExecution;
+import com.openframe.data.document.rmm.script.ScriptExecution;
 import com.openframe.data.document.rmm.filter.ScheduleRunQueryFilter;
 import com.openframe.data.integration.BaseMongoIntegrationTest;
 import com.openframe.data.integration.support.RmmIntegrationTestApplication;
@@ -19,6 +20,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,6 +51,7 @@ class ScheduleScriptExecutionRepositoryIT extends BaseMongoIntegrationTest {
     @BeforeEach
     void resetCollection() {
         mongoTemplate.remove(new Query(), ScheduleScriptExecution.class);
+        mongoTemplate.remove(new Query(), ScriptExecution.class);
     }
 
     @Test
@@ -153,6 +156,44 @@ class ScheduleScriptExecutionRepositoryIT extends BaseMongoIntegrationTest {
                 .extracting(ScheduleScriptExecution::getStatus).isEqualTo(ExecutionStatus.FAILED);
     }
 
+    @Test
+    @DisplayName("countRespondedDevices: a device counts only once its script finished, not while QUEUED or RUNNING")
+    void countRespondedDevices_countsADeviceOnlyOnceItsScriptFinished() {
+        ScriptExecution leaf = saveLeaf(TENANT_A, "run-1", "machine-1", "script-1", ExecutionStatus.QUEUED);
+        Map<String, Long> queued = repository.countRespondedDevicesByExecutionIds(TENANT_A, List.of("run-1"));
+
+        leaf.setStatus(ExecutionStatus.RUNNING);
+        mongoTemplate.save(leaf);
+        Map<String, Long> running = repository.countRespondedDevicesByExecutionIds(TENANT_A, List.of("run-1"));
+
+        leaf.setStatus(ExecutionStatus.SUCCESS);
+        mongoTemplate.save(leaf);
+        Map<String, Long> finished = repository.countRespondedDevicesByExecutionIds(TENANT_A, List.of("run-1"));
+
+        assertThat(queued).isEmpty();
+        assertThat(running).isEmpty();
+        assertThat(finished).containsExactly(Map.entry("run-1", 1L));
+    }
+
+    @Test
+    @DisplayName("countRespondedDevices: one count per device with a finished script, per fire, within the tenant")
+    void countRespondedDevices_onePerFinishedDevicePerFireWithinTenant() {
+        saveLeaf(TENANT_A, "run-1", "machine-1", "script-1", ExecutionStatus.SUCCESS);
+        saveLeaf(TENANT_A, "run-1", "machine-1", "script-2", ExecutionStatus.QUEUED);
+        saveLeaf(TENANT_A, "run-1", "machine-2", "script-1", ExecutionStatus.FAILED);
+        saveLeaf(TENANT_A, "run-1", "machine-2", "script-2", ExecutionStatus.SCRIPT_ERROR);
+        saveLeaf(TENANT_A, "run-1", "machine-3", "script-1", ExecutionStatus.CANCELLED);
+        saveLeaf(TENANT_A, "run-1", "machine-4", "script-1", ExecutionStatus.QUEUED);
+        saveLeaf(TENANT_A, "run-1", "machine-5", "script-1", ExecutionStatus.RUNNING);
+        saveLeaf(TENANT_A, "run-2", "machine-1", "script-1", ExecutionStatus.SUCCESS);
+        saveLeaf(TENANT_A, "run-3", "machine-1", "script-1", ExecutionStatus.QUEUED);
+        saveLeaf(TENANT_B, "run-1", "machine-6", "script-1", ExecutionStatus.SUCCESS);
+
+        Map<String, Long> responded = repository.countRespondedDevicesByExecutionIds(TENANT_A, List.of("run-1", "run-2", "run-3"));
+
+        assertThat(responded).containsOnly(Map.entry("run-1", 3L), Map.entry("run-2", 1L));
+    }
+
     private static ScheduleRunQueryFilter filter(ExecutionStatus... statuses) {
         return ScheduleRunQueryFilter.builder().statuses(List.of(statuses)).build();
     }
@@ -181,6 +222,17 @@ class ScheduleScriptExecutionRepositoryIT extends BaseMongoIntegrationTest {
                 .status(status)
                 .totalMachineCount(1)
                 .dispatchedAt(dispatchedAt)
+                .build());
+    }
+
+    private ScriptExecution saveLeaf(String tenantId, String executionId, String machineId, String scriptId,
+                                     ExecutionStatus status) {
+        return mongoTemplate.save(ScriptExecution.builder()
+                .tenantId(tenantId)
+                .executionId(executionId)
+                .machineId(machineId)
+                .scriptId(scriptId)
+                .status(status)
                 .build());
     }
 }

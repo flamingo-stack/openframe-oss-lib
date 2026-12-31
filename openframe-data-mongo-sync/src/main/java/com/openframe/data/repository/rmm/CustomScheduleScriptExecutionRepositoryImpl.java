@@ -18,6 +18,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -56,6 +57,9 @@ public class CustomScheduleScriptExecutionRepositoryImpl implements CustomSchedu
     private static final String CURSOR_SEPARATOR = "|";
 
     private static final Set<String> SORTABLE_FIELDS = Set.of(FIELD_ID, FIELD_DISPATCHED_AT);
+    private static final List<ExecutionStatus> RESPONDED_STATUSES = Arrays.stream(ExecutionStatus.values())
+            .filter(ExecutionStatus::isTerminal)
+            .toList();
 
     private final MongoTemplate mongoTemplate;
 
@@ -127,13 +131,13 @@ public class CustomScheduleScriptExecutionRepositoryImpl implements CustomSchedu
             return Map.of();
         }
 
-        // 1. Match terminal (non-RUNNING) leaves for the requested fires within the tenant.
+        // 1. Match terminal leaves for the requested fires within the tenant.
         // 2. Group by (executionId, machineId) — collapses N per-script leaves per device into one row.
         // 3. Group by executionId — counts DISTINCT machineIds that responded.
         Aggregation agg = Aggregation.newAggregation(
                 Aggregation.match(Criteria.where(FIELD_TENANT_ID).is(tenantId)
                         .and(FIELD_EXECUTION_ID).in(executionIds)
-                        .and(FIELD_STATUS).ne(ExecutionStatus.RUNNING)),
+                        .and(FIELD_STATUS).in(RESPONDED_STATUSES)),
                 Aggregation.group(FIELD_EXECUTION_ID, FIELD_MACHINE_ID),
                 Aggregation.group("_id." + FIELD_EXECUTION_ID).count().as(FIELD_COUNT));
 
