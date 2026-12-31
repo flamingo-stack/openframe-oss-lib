@@ -1517,24 +1517,6 @@ function EmbeddableChatInner({
     [sendMessage],
   );
 
-  // What the thread's cards do. An ask card is gated on `chatLoading` for the same reason the composer is: no second
-  // send while a turn is in flight. Passive demo hosts (previewMode) stay read-only. A suggestion chip goes out the
-  // way the panel sends a prompt, not the adapter's: that send knows a blocked chat.
-  const messageActions = useMemo(
-    () => ({
-      ...chatActions,
-      selectAsk: chatLoading || previewMode ? undefined : handleAskSelect,
-      pickSuggestion: chatPanelHandle.sendPrompt,
-      // A playbook's form and its waiting step: like an ask card, not while a turn is in flight, and into its own chat.
-      continuePlaybook:
-        chatLoading || previewMode
-          ? undefined
-          : (text: string, playbook?: PlaybookRequest) =>
-              sendPromptRef.current(text, { ...(playbook ? { playbook } : {}), inOpenDialog: true }),
-    }),
-    [chatActions, chatLoading, previewMode, handleAskSelect, chatPanelHandle],
-  );
-
   // The quick actions, one set wherever the chat draws them (the new chat, the row over a lone composer): the page's own
   // buttons, then the host's set when it has one, else the assistant's for this page.
   const actionAccent =
@@ -1597,6 +1579,24 @@ function EmbeddableChatInner({
     fetchArchivedDialogs: mingoCaps.fetchArchivedDialogs,
     unarchiveDialog: mingoCaps.unarchiveDialog,
   });
+
+  // What the thread's cards do. An ask card is gated on `chatLoading` for the same reason the composer is: no second
+  // send while a turn is in flight. Passive demo hosts (previewMode) and an archived chat stay read-only. A suggestion
+  // chip goes out the way the panel sends a prompt, not the adapter's: that send knows a blocked chat.
+  const takesAnswers = !chatLoading && !previewMode && !isViewingArchived;
+  const messageActions = useMemo(
+    () => ({
+      ...chatActions,
+      selectAsk: takesAnswers ? handleAskSelect : undefined,
+      pickSuggestion: chatPanelHandle.sendPrompt,
+      // A playbook's form and its waiting step: like an ask card, not while a turn is in flight, and into its own chat.
+      continuePlaybook: takesAnswers
+        ? (text: string, playbook?: PlaybookRequest) =>
+            sendPromptRef.current(text, { ...(playbook ? { playbook } : {}), inOpenDialog: true })
+        : undefined,
+    }),
+    [chatActions, takesAnswers, handleAskSelect, chatPanelHandle],
+  );
 
   const handleOpen = useCallback(() => setIsOpen(true), [setIsOpen]);
 
