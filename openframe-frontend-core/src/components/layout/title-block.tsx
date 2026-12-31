@@ -103,7 +103,7 @@ import {
   TextLinesByBreakpointSkeleton,
   UnifiedSkeleton,
 } from '../loading/unified-skeleton';
-import { type PageBreadcrumbParent, PageBreadcrumbs } from '../navigation/page-breadcrumbs';
+import { isBelowTopLevel, type PageBreadcrumbParent, PageBreadcrumbs } from '../navigation/page-breadcrumbs';
 import type { ActionsMenuGroup } from '../ui/actions-menu';
 import { EntityImage } from '../ui/entity-image';
 import { FloatingTooltip } from '../ui/floating-tooltip';
@@ -237,8 +237,7 @@ export function TitleBlock({
   const titleLoading = !!loading || (scoped && title === '');
   // In a column whose header draws the breadcrumbs, the header has the levels, with the title as the page's own crumb.
   const trailInHeader = useHandPageTrail(breadcrumbs, { title, loading: titleLoading });
-  // With no level above it and no header to draw one, there is no trail to draw.
-  const drawsTrail = !!breadcrumbs?.length && !trailInHeader;
+  const drawsTrail = !!breadcrumbs && isBelowTopLevel(breadcrumbs) && !trailInHeader;
   const subtitleLoading = !!loading || (scoped && subtitle === '');
   const hasSubtitleRow =
     !!subtitle ||

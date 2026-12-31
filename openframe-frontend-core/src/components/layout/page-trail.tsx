@@ -1,6 +1,11 @@
 'use client';
 
-import { type PageBreadcrumbParent, PageBreadcrumbs, type PageBreadcrumbsProps } from '../navigation/page-breadcrumbs';
+import {
+  isBelowTopLevel,
+  type PageBreadcrumbParent,
+  PageBreadcrumbs,
+  type PageBreadcrumbsProps,
+} from '../navigation/page-breadcrumbs';
 import { useLoadingScope } from '../ui/loading-scope';
 import { useHandPageTrail } from './page-trail-slot';
 
@@ -21,8 +26,7 @@ export function PageTrail({ parents, current, currentLoading, onLeave, recordPar
   const scoped = useLoadingScope();
   const loading = !!currentLoading || (scoped && current === '');
   const inHeader = useHandPageTrail(parents, { title: current, loading, onLeave });
-  // With no level above it and no header to draw one, there is no trail to draw.
-  if (inHeader || parents.length === 0) return null;
+  if (inHeader || !isBelowTopLevel(parents)) return null;
   return (
     <PageBreadcrumbs
       size="page"

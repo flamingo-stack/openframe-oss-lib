@@ -34,7 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function trailOf(docPath: string, title: string) {
+async function trailOf(docPath: string, title: string, breadcrumbs = HOME) {
   render(
     <DocViewer
       sourceId="openframe-docs"
@@ -42,7 +42,7 @@ async function trailOf(docPath: string, title: string) {
       title="Knowledge Base"
       baseRoute="/kb"
       docPath={docPath}
-      breadcrumbs={HOME}
+      breadcrumbs={breadcrumbs}
       structureEndpoint="/structure"
       contentEndpoint="/content"
       renderContent={(content: DocContent) => <div>{content.content}</div>}
@@ -50,8 +50,13 @@ async function trailOf(docPath: string, title: string) {
     />,
   );
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title));
-  const trail = within(screen.getByRole('navigation', { name: 'breadcrumb' }));
-  return trail.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')]);
+  const trail = screen.queryByRole('navigation', { name: 'breadcrumb' });
+  return (
+    trail &&
+    within(trail)
+      .getAllByRole('link')
+      .map(link => [link.textContent, link.getAttribute('href')])
+  );
 }
 
 describe('DocViewer: its breadcrumbs', () => {
@@ -65,9 +70,13 @@ describe('DocViewer: its breadcrumbs', () => {
   });
 
   it('the landing is under the host alone, not under itself for the document it shows', async () => {
-    expect(await trailOf('', 'Knowledge Base')).toEqual([
-      ['Home', '/'],
+    expect(await trailOf('', 'Knowledge Base', [{ label: 'Help Center', href: '/help-center' }])).toEqual([
+      ['Help Center', '/help-center'],
       ['Knowledge Base', null],
     ]);
+  });
+
+  it('a landing right under the home page draws no trail', async () => {
+    expect(await trailOf('', 'Knowledge Base')).toBeNull();
   });
 });

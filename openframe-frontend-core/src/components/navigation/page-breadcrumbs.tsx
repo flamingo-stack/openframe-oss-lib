@@ -43,6 +43,13 @@ export interface PageBreadcrumbParent {
 }
 
 /**
+ * A page shows where it sits from the second level down: a page right under the home page has only Home above it, which
+ * the site's logo and menu already say. The host still states every level, for its structured data.
+ */
+export const isBelowTopLevel = (parents: readonly PageBreadcrumbParent[]): boolean =>
+  parents.some(parent => parent.href !== '/');
+
+/**
  * How the trail reads: `shell` in an app's header row, where it IS the page's name (the shell's body text, the page in
  * the primary colour); `page` above a page's own title, which says the name itself (caption text, one quiet colour).
  */

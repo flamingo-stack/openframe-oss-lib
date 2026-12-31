@@ -36,6 +36,21 @@ describe('where a page sits', () => {
     expect(trail()).toBeNull();
   });
 
+  it('a page right under the home page draws no trail, a page one level down draws Home too', () => {
+    const { unmount } = render(
+      <>
+        <PageLayout title="Pricing" breadcrumbs={[HOME]}>
+          page
+        </PageLayout>
+        <PageTrail parents={[HOME]} current="Contact" />
+      </>,
+    );
+    expect(trail()).toBeNull();
+    unmount();
+    render(<PageTrail parents={[HOME, BLOG]} current="Patch day" />);
+    expect(trail()).toHaveTextContent('Home/Blog/Patch day');
+  });
+
   it('while the page loads, the levels it knows are words and links; only the name still read is a bar', () => {
     render(
       <LoadingScope>
