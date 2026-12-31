@@ -454,10 +454,11 @@ export const OGLinkPreview: React.FC<OGLinkPreviewProps> = ({
         }
       : null);
 
-  // The runtime's branded placeholder, last in the image chain below.
+  // The runtime's branded placeholder, last in the image chain below. Its words follow the same rule as the card's:
+  // curated over scraped (a page that refuses the scrape answers with its bare domain for a title).
   const placeholderImageUrl = useCoverImageUrl({
-    title: effectiveData?.title,
-    siteName: effectiveData?.siteName || domain,
+    title: effectiveData && (curatedTitle || effectiveData.title),
+    siteName: publicationName || effectiveData?.siteName || domain,
     enabled: enablePlaceholder && !isTile,
   });
 

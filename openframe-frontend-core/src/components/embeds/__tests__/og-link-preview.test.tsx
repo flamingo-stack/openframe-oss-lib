@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OGLinkPreview } from '../og-link-preview';
@@ -44,5 +44,25 @@ describe('OGLinkPreview', () => {
     expect(curated).not.toMatch(SURFACE);
     const bare = renderToString(<OGLinkPreview url="https://news.example.com/story" enablePlaceholder={false} />);
     expect(bare).toMatch(SURFACE);
+  });
+
+  it('puts our own title and outlet on the generated cover, never the bare domain a refused scrape answers with', async () => {
+    const scraped = { title: 'example.com', siteName: 'example.com', image: '', favicon: '/icon.png' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(scraped)))),
+    );
+    render(
+      <OGLinkPreview url="https://news.example.com/story" curatedTitle="The headline" publicationName="Example News" />,
+    );
+    // The scrape has landed once its favicon stands beside the title.
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'Example News' }).getAttribute('src')).toContain('icon.png'),
+    );
+    const cover = screen.getByRole('img', { name: 'The headline' }).getAttribute('src') ?? '';
+    expect(cover).toContain('/images/cover.png');
+    const words = new URL(cover, 'https://hub.example').searchParams;
+    expect(words.get('title')).toBe('The headline');
+    expect(words.get('site')).toBe('Example News');
   });
 });
