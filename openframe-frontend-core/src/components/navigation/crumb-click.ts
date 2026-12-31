@@ -2,10 +2,12 @@ import type { MouseEvent } from 'react';
 import {
   DEFAULT_RECORD_PARAM,
   entriesBehind,
+  entriesFromHere,
   entryUrl,
   type HistoryEntryLike,
   historyEntries,
   hrefOf,
+  type ListedHistory,
   pageOf,
   pathOf,
 } from '../../utils/history-entries';
@@ -53,46 +55,53 @@ function isUnder(entry: URL, crumb: URL, recordParam: string): boolean {
   return pathOf(entry).startsWith(`${path}/`);
 }
 
+type CrumbPage = Pick<CrumbClickOptions, 'recordParam' | 'shownAt'>;
+
 /**
- * How many history entries back the crumb's page is, when this page was opened over it: the nearest entry showing
+ * The history entry showing the crumb's page, when this page was opened over it: the nearest entry showing
  * another page, the entries this page added for itself (a paged table's pages) skipped, and the pages under the same
  * crumb this one was opened from (one record's link to the next). A crumb click adds an entry, so the page behind can
  * be one this page led to (customer, device, customer again): the walk then goes on from this page's earlier visit.
  * `null` when no visit was opened over the crumb's page (the user came from elsewhere), or when there is nothing
  * behind; the crumb then opens its link.
  */
-export function stepsBackToCrumb(
+function entryOfCrumb(
   href: string,
-  entries: readonly HistoryEntryLike[],
-  currentIndex: number,
+  history: ListedHistory,
   base: string,
-  { recordParam = DEFAULT_RECORD_PARAM, shownAt }: Pick<CrumbClickOptions, 'recordParam' | 'shownAt'> = {},
-): number | null {
+  { recordParam = DEFAULT_RECORD_PARAM, shownAt }: CrumbPage,
+): { url: URL; steps: number } | null {
   const crumb = entryUrl(href, base);
-  if (!crumb || crumb.origin !== entryUrl(entries[currentIndex]?.url, base)?.origin) return null;
+  if (!crumb) return null;
   // Whether the entry after this one leads to this page, so this one is what that visit was opened over.
   let openedHere = true;
-  for (const { url, steps, isHere } of entriesBehind({ entries, index: currentIndex }, base, recordParam)) {
-    if (!isHere && openedHere && (shows(url, crumb, recordParam) || shownAt?.(url))) return steps;
+  for (const { url, steps, isHere } of entriesBehind(history, base, recordParam)) {
+    if (url.origin !== crumb.origin) return null;
+    if (!isHere && openedHere && (shows(url, crumb, recordParam) || shownAt?.(url))) return { url, steps };
     openedHere = isHere || (openedHere && isUnder(url, crumb, recordParam));
   }
   return null;
 }
 
-/** Opens the crumb's page as the user left it; `null` when this page was not opened over it. */
-function openAsLeft(
+/** How many history entries back the crumb's page is (`entryOfCrumb`); `null` when this page was not opened over it. */
+export function stepsBackToCrumb(
   href: string,
-  { push, recordParam, shownAt, leavesByHistory }: CrumbClickOptions,
+  entries: readonly HistoryEntryLike[],
+  currentIndex: number,
   base: string,
-): (() => void) | null {
+  options: CrumbPage = {},
+): number | null {
+  return entryOfCrumb(href, { entries, index: currentIndex }, base, options)?.steps ?? null;
+}
+
+/** Opens the crumb's page as the user left it; `null` when this page was not opened over it. */
+function openAsLeft(href: string, options: CrumbClickOptions, base: string): (() => void) | null {
   const history = historyEntries();
-  const steps = history ? stepsBackToCrumb(href, history.entries, history.index, base, { recordParam, shownAt }) : null;
-  if (!history || steps === null) return null;
-  const target = entryUrl(history.entries[history.index - steps]?.url, base);
-  if (!target) return null;
-  const here = entryUrl(history.entries[history.index]?.url, base);
-  if (here && leavesByHistory?.(pathOf(here))) return () => window.history.go(-steps);
-  return () => push(hrefOf(target));
+  const opened = history && entryOfCrumb(href, history, base, options);
+  if (!opened) return null;
+  const [here] = entriesFromHere(history, base);
+  if (here && options.leavesByHistory?.(pathOf(here.url))) return () => window.history.go(-opened.steps);
+  return () => options.push(hrefOf(opened.url));
 }
 
 /**

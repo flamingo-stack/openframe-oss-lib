@@ -1,3 +1,8 @@
+/**
+ * THE one place that reads the browser's history: which page an entry shows, the walk back through them, and when they
+ * change. Nothing else opens the Navigation API or walks its entries.
+ */
+
 /** A history entry as the Navigation API lists it. */
 export interface HistoryEntryLike {
   url: string | null;
@@ -36,39 +41,70 @@ export interface ListedHistory {
 }
 
 /**
- * THE walk back through the history, nearest entry first: each entry's URL, how many steps back it is, and whether it
- * shows the page the user is on (that page's own state: a paged table, a filter). It ends at an entry that cannot be
- * read or is another site's: nothing past it is a page to go back to.
+ * The history from the page on screen back, nearest entry first: each entry's URL and how many steps back it is (the
+ * current one is 0). It ends at an entry that cannot be read or is another site's: nothing past it is a page to go to.
  */
-export function* entriesBehind(
+export function* entriesFromHere(
   { entries, index }: ListedHistory,
   base: string,
-  recordParam: string = DEFAULT_RECORD_PARAM,
-): Generator<{ url: URL; steps: number; isHere: boolean }> {
-  const here = entryUrl(entries[index]?.url, base);
-  if (!here) return;
-  const page = pageOf(here, recordParam);
-  for (let at = index - 1; at >= 0; at--) {
+): Generator<{ url: URL; steps: number }> {
+  const origin = entryUrl(entries[index]?.url, base)?.origin;
+  for (let at = index; at >= 0; at--) {
     const url = entryUrl(entries[at]?.url, base);
-    if (!url || url.origin !== here.origin) return;
-    yield { url, steps: index - at, isHere: pageOf(url, recordParam) === page };
+    if (!url || url.origin !== origin) return;
+    yield { url, steps: index - at };
   }
 }
 
 /**
- * The Navigation API's entries and the current one's index (Chrome and Edge 102+, Safari and iOS 26.2+, Firefox 147+).
- * The API is not in every TS `lib.dom` this is built against, and augmenting the global collides with the built-in
- * `Navigation` interface where it ships, so it is read through an `unknown` cast. `null` on the server and where the
- * API is missing.
+ * The entries behind the page on screen, and whether each shows that same page (its own state: a paged table, a filter).
  */
+export function* entriesBehind(
+  history: ListedHistory,
+  base: string,
+  recordParam: string = DEFAULT_RECORD_PARAM,
+): Generator<{ url: URL; steps: number; isHere: boolean }> {
+  let page = '';
+  for (const { url, steps } of entriesFromHere(history, base)) {
+    if (steps === 0) page = pageOf(url, recordParam);
+    else yield { url, steps, isHere: pageOf(url, recordParam) === page };
+  }
+}
+
+interface NavigationLike {
+  currentEntry?: { index: number } | null;
+  entries?: () => HistoryEntryLike[];
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
+}
+
+/**
+ * The browser's Navigation API (Chrome and Edge 102+, Safari and iOS 26.2+, Firefox 147+), read here and nowhere else.
+ * It is not in every TS `lib.dom` this is built against, and augmenting the global collides with the built-in
+ * `Navigation` interface where it ships, so it is read through an `unknown` cast. `undefined` on the server and where
+ * the API is missing.
+ */
+function navigationApi(): NavigationLike | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { navigation?: NavigationLike }).navigation;
+}
+
+/** The history's entries and the current one's index; `null` on the server and where the browser does not list them. */
 export function historyEntries(): ListedHistory | null {
-  if (typeof window === 'undefined') return null;
-  const navigation = (
-    window as unknown as {
-      navigation?: { currentEntry?: { index: number } | null; entries?: () => HistoryEntryLike[] };
-    }
-  ).navigation;
+  const navigation = navigationApi();
   const current = navigation?.currentEntry;
   if (!current || typeof navigation.entries !== 'function') return null;
   return { entries: navigation.entries(), index: current.index };
+}
+
+/** Runs `onChange` when the current entry changes (Back and Forward alone where the API is missing). Answers the undo. */
+export function subscribeToHistory(onChange: () => void): () => void {
+  const navigation = navigationApi();
+  if (navigation?.addEventListener) {
+    navigation.addEventListener('currententrychange', onChange);
+    return () => navigation.removeEventListener?.('currententrychange', onChange);
+  }
+  if (typeof window === 'undefined') return () => undefined;
+  window.addEventListener('popstate', onChange);
+  return () => window.removeEventListener('popstate', onChange);
 }
