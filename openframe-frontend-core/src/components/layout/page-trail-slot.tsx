@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  type MouseEvent,
   type ReactNode,
   useCallback,
   useContext,
@@ -13,23 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { LeavePage } from '../navigation/crumb-click';
-
-/**
- * A level between the column's module and the page (CU-17tkuw6dnq7): the device a remote shell belongs to, the
- * script a run belongs to. A level whose name failed to load is left out by the page, not passed.
- */
-export interface ColumnParent {
-  label: string;
-  href: string;
-  /** Its name is still being read: the header draws a bar in its place. */
-  loading?: boolean;
-  /**
-   * A plain click on it, in place of the host's own (CU-17tkuw6e71m): where the level goes is the page's rule (the
-   * audit event's "Audit log" goes back to whichever audit list is behind). Call `event.preventDefault()` to keep
-   * the link from navigating. The latest one is called; a new function each render registers nothing again.
-   */
-  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
-}
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 
 /** The page's own first crumb, in place of its column's module (`useColumnParents` `section`). */
 export interface ColumnSection {
@@ -50,7 +33,7 @@ export interface ColumnCrumbs {
   /** The title is still being read. */
   titleLoading: boolean;
   /** The levels between the module and the page, outermost first. Empty unless the page has a title. */
-  parents: readonly ColumnParent[];
+  parents: readonly PageBreadcrumbParent[];
   /**
    * The first crumb, in place of the column's module (CU-17tkuw6e71m): a device Trash opened for a customer starts
    * at "Customers". Undefined: the host's module. Like `parents`, only with a title.
@@ -64,12 +47,12 @@ interface PageValue {
   title?: string;
   titleLoading: boolean;
   /** The levels the page's own `breadcrumbs` name. */
-  parents: readonly ColumnParent[];
+  parents: readonly PageBreadcrumbParent[];
   onLeave?: LeavePage;
 }
 
 interface ParentsValue {
-  parents: readonly ColumnParent[];
+  parents: readonly PageBreadcrumbParent[];
   onLeave?: LeavePage;
   current?: string;
   section?: ColumnSection;
@@ -206,21 +189,26 @@ export interface HandedPage {
 }
 
 /** The levels as one value: a new array with the same levels each render is the same value. */
-function useStableLevels(levels: readonly ColumnParent[]): readonly ColumnParent[] {
+function useStableLevels(levels: readonly PageBreadcrumbParent[]): readonly PageBreadcrumbParent[] {
   const latest = useRef(levels);
   useEffect(() => {
     latest.current = levels;
   });
-  // The levels by what they draw (and whether they click their own way).
-  const key = JSON.stringify(levels.map(level => [level.label, level.href, !!level.loading, !!level.onClick]));
+  // The levels by what they draw (and whether they have a rule of their own).
+  const key = JSON.stringify(
+    levels.map(level => [level.label, level.href, !!level.loading, !!level.onClick, !!level.shownAt]),
+  );
   return useMemo(
     () =>
-      (JSON.parse(key) as [string, string, boolean, boolean][]).map(([label, href, loading, clicks], i) => {
-        const level: ColumnParent = loading ? { label, href, loading } : { label, href };
-        // The latest click of the level at this place: a new function each render registers nothing again.
-        if (clicks) level.onClick = event => latest.current[i]?.onClick?.(event);
-        return level;
-      }),
+      (JSON.parse(key) as [string, string, boolean, boolean, boolean][]).map(
+        ([label, href, loading, clicks, shown], i) => {
+          const level: PageBreadcrumbParent = loading ? { label, href, loading } : { label, href };
+          // The latest functions of the level at this place: a new one each render registers nothing again.
+          if (clicks) level.onClick = event => latest.current[i]?.onClick?.(event);
+          if (shown) level.shownAt = page => latest.current[i]?.shownAt?.(page) ?? false;
+          return level;
+        },
+      ),
     [key],
   );
 }
@@ -235,7 +223,7 @@ function useStableLeave(onLeave: LeavePage | undefined): LeavePage | undefined {
   return useMemo(() => (given ? (href: string) => latest.current?.(href) : undefined), [given]);
 }
 
-const NO_LEVELS: readonly ColumnParent[] = [];
+const NO_LEVELS: readonly PageBreadcrumbParent[] = [];
 
 /**
  * The page's side: inside an enabled slot, registers its levels and title there and answers `true` (the caller draws no
@@ -247,7 +235,7 @@ const NO_LEVELS: readonly ColumnParent[] = [];
  * read), and markup that differs from the server's would throw the boundary away. React renders again with the current
  * value right after.
  */
-export function useHandPageTrail(levels: readonly ColumnParent[] | undefined, page?: HandedPage): boolean {
+export function useHandPageTrail(levels: readonly PageBreadcrumbParent[] | undefined, page?: HandedPage): boolean {
   const slot = useContext(SlotContext);
   const enabled = useSyncExternalStore(
     noSubscription,
@@ -301,7 +289,7 @@ export function useHandPageTrail(levels: readonly ColumnParent[] | undefined, pa
  * place; a new array with the same levels each render changes nothing.
  */
 export function useColumnParents(
-  parents: readonly ColumnParent[],
+  parents: readonly PageBreadcrumbParent[],
   options?: { onLeave?: LeavePage; current?: string; section?: ColumnSection },
 ): void {
   const slot = useContext(SlotContext);

@@ -30,6 +30,11 @@ export interface PageBreadcrumbParent {
   /** Its name is still being read: a bar in its place. */
   loading?: boolean;
   /**
+   * Another page that shows this level too, told by its URL (a list that is also a tab of a record's page): opened over
+   * one of them, the page's level opens it as the user left it. Its `href` is where it opens from elsewhere.
+   */
+  shownAt?: (page: URL) => boolean;
+  /**
    * A plain click on it (the main button, no modifier key), in place of the common one (`crumbClick`: the level as the
    * user left it). The host decides where it goes: call `event.preventDefault()` to keep the link from navigating. A
    * click with a modifier key (a new tab) is the browser's and does not call it.
@@ -216,7 +221,13 @@ export function PageBreadcrumbs({
   const router = useRouter();
   const clickOf = (level: PageBreadcrumbParent) =>
     hostClick(
-      crumbClick(level.href, { push: href => router.push(href), onLeave, onClick: level.onClick, recordParam }),
+      crumbClick(level.href, {
+        push: href => router.push(href),
+        onLeave,
+        onClick: level.onClick,
+        recordParam,
+        shownAt: level.shownAt,
+      }),
     );
   const trailClass = TRAIL_CLASS[size];
   const navRef = useRef<HTMLElement>(null);

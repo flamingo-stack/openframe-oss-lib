@@ -70,12 +70,34 @@ describe('stepsBackToCrumb', () => {
 
   it("tells a record from its list where they share a path, by the page's own record param", () => {
     const entries = at('/desk?q=mail&page=2', '/desk?q=mail&page=2&story=a', '/desk?q=mail&page=2&story=a&part=faq');
-    expect(stepsBackToCrumb('/desk', entries, 2, BASE, 'story')).toBe(2);
-    // Another record opened over this one is not the list.
+    expect(stepsBackToCrumb('/desk', entries, 2, BASE, { recordParam: 'story' })).toBe(2);
+    // A record opened from another one: the list is behind both.
     const chained = at('/desk?q=mail', '/desk?story=a', '/desk?story=b');
-    expect(stepsBackToCrumb('/desk', chained, 2, BASE, 'story')).toBeNull();
+    expect(stepsBackToCrumb('/desk', chained, 2, BASE, { recordParam: 'story' })).toBe(2);
     // Without it the whole path is one page.
     expect(stepsBackToCrumb('/desk', entries, 2, BASE)).toBeNull();
+  });
+
+  it('climbs past the pages under the same crumb: one record opened from the next', () => {
+    const stories = at('/stories?page=2', '/stories/a', '/stories/b', '/stories/b/fix', '/stories/c');
+    expect(stepsBackToCrumb('/stories', stories, 4, BASE)).toBe(4);
+    // Anything else between them, and the list is not what this page was opened from.
+    const throughTicket = at('/stories?page=2', '/stories/a', '/tickets/7', '/stories/b');
+    expect(stepsBackToCrumb('/stories', throughTicket, 3, BASE)).toBeNull();
+    // A name that only starts the same is another section.
+    expect(stepsBackToCrumb('/stories', at('/stories?page=2', '/stories-old/a', '/stories/b'), 2, BASE)).toBeNull();
+    // Every page is under Home: only the one opened straight from it goes back to it as it was.
+    expect(stepsBackToCrumb('/', at('/?q=av', '/vendor/a', '/vendor/b'), 2, BASE)).toBeNull();
+    expect(stepsBackToCrumb('/', at('/?q=av', '/vendor/a'), 1, BASE)).toBe(1);
+  });
+
+  it('opens a level on another page that shows it, past the records in between', () => {
+    const shownAt = (page: URL) => page.pathname === '/devices/details/' && page.searchParams.get('tab') === 'activity';
+    const entries = at('/devices/details/?id=1&tab=activity&page=2', '/logs/event/?id=a', '/logs/event/?id=b');
+    expect(stepsBackToCrumb('/logs?tab=audit', entries, 2, BASE, { shownAt })).toBe(2);
+    expect(stepsBackToCrumb('/logs?tab=audit', entries, 2, BASE)).toBeNull();
+    const otherTab = at('/devices/details/?id=1&tab=logs', '/logs/event/?id=a');
+    expect(stepsBackToCrumb('/logs?tab=audit', otherTab, 1, BASE, { shownAt })).toBeNull();
   });
 
   it('opens the link with nothing behind, or an entry it cannot read', () => {
@@ -129,6 +151,14 @@ describe('crumbClick', () => {
     expect(click('/devices/details?id=1', { leavesByHistory }).prevented).toBe(true);
     expect(go).toHaveBeenCalledExactlyOnceWith(-1);
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('opens the other page a level is shown at, as the user left it', () => {
+    historyOf('/devices/details/?id=1&tab=activity&q=vpn', '/logs/event/?id=a');
+    expect(click('/logs?tab=audit', { shownAt: page => page.searchParams.get('tab') === 'activity' }).prevented).toBe(
+      true,
+    );
+    expect(push).toHaveBeenCalledExactlyOnceWith('/devices/details/?id=1&tab=activity&q=vpn');
   });
 
   it("runs the page's onLeave before it navigates", () => {

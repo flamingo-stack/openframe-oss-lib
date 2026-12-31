@@ -3,8 +3,9 @@ import { type MouseEvent, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ViewportBreakpoints } from '../../../hooks/ui/use-content-breakpoint';
 import type { LeavePage } from '../../navigation/crumb-click';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { PageTrail } from '../page-trail';
-import { type ColumnParent, PageTrailSlot, useColumnCrumbs, useColumnParents } from '../page-trail-slot';
+import { PageTrailSlot, useColumnCrumbs, useColumnParents } from '../page-trail-slot';
 import { TitleBlock } from '../title-block';
 
 const DEVICES = [{ label: 'Devices', href: '/devices' }];
@@ -178,7 +179,7 @@ function PageWithLevels({
   loading,
   onLeave,
 }: {
-  parents: ColumnParent[];
+  parents: PageBreadcrumbParent[];
   title?: string;
   loading?: boolean;
   onLeave?: LeavePage;
@@ -187,7 +188,7 @@ function PageWithLevels({
   return <TitleBlock title={title} loading={loading} breadcrumbs={[]} />;
 }
 
-const DEVICE: ColumnParent = { label: 'Printer', href: '/devices/details/1' };
+const DEVICE: PageBreadcrumbParent = { label: 'Printer', href: '/devices/details/1' };
 
 describe('PageTrailSlot crumbs', () => {
   it("hands the page's title along with its levels", () => {
@@ -343,7 +344,7 @@ describe('PageTrailSlot crumbs', () => {
   });
 
   it('shows the page on screen its own levels while an earlier one leaves', () => {
-    const SCRIPT: ColumnParent = { label: 'Clear temp files', href: '/scripts/details?id=7' };
+    const SCRIPT: PageBreadcrumbParent = { label: 'Clear temp files', href: '/scripts/details?id=7' };
     function Pages() {
       const [next, setNext] = useState(false);
       return (
@@ -453,5 +454,23 @@ describe('PageTrailSlot crumbs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'clicks its own way' }));
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('hands the header where else a level is shown', () => {
+    const shown: (boolean | undefined)[] = [];
+    function Reader() {
+      const level = useColumnCrumbs()?.parents[0];
+      shown.push(level?.shownAt?.(new URL('https://tenant.example/devices/details?tab=activity')));
+      return null;
+    }
+    render(
+      <PageTrailSlot>
+        <Reader />
+        <PageWithLevels
+          parents={[{ label: 'Audit log', href: '/logs-page', shownAt: page => page.searchParams.has('tab') }]}
+        />
+      </PageTrailSlot>,
+    );
+    expect(shown.at(-1)).toBe(true);
   });
 });

@@ -26,6 +26,8 @@ export interface CrumbClickOptions {
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   /** The query param that names the page's record, for a record opened on its list's own path. Default `id`. */
   recordParam?: string;
+  /** Another page that shows the level too (`PageBreadcrumbParent.shownAt`). */
+  shownAt?: (page: URL) => boolean;
   /**
    * The page being left (its path) goes back in history instead of adding an entry: a page that connects to something
    * as it opens would otherwise connect again when the browser's Back returns to it.
@@ -42,32 +44,41 @@ function shows(entry: URL, crumb: URL, recordParam: string): boolean {
   return true;
 }
 
+/** The entry is a page under the crumb's: a path below its path, or a record opened on that path. Everything is under Home. */
+function isUnder(entry: URL, crumb: URL, recordParam: string): boolean {
+  const path = pathOf(crumb);
+  if (path === '/') return false;
+  if (pathOf(entry) === path) return entry.searchParams.has(recordParam) && !crumb.searchParams.has(recordParam);
+  return pathOf(entry).startsWith(`${path}/`);
+}
+
 /**
  * How many history entries back the crumb's page is, when this page was opened over it: the nearest entry showing
- * another page, the entries this page added for itself (a paged table's pages) skipped. A crumb click adds an entry,
- * so the page behind can be one this page led to (customer, device, customer again): the walk then goes on from this
- * page's earlier visit. `null` when no visit was opened over the crumb's page (the user came from elsewhere), or when
- * there is nothing behind; the crumb then opens its link.
+ * another page, the entries this page added for itself (a paged table's pages) skipped, and the pages under the same
+ * crumb this one was opened from (one record's link to the next). A crumb click adds an entry, so the page behind can
+ * be one this page led to (customer, device, customer again): the walk then goes on from this page's earlier visit.
+ * `null` when no visit was opened over the crumb's page (the user came from elsewhere), or when there is nothing
+ * behind; the crumb then opens its link.
  */
 export function stepsBackToCrumb(
   href: string,
   entries: readonly HistoryEntryLike[],
   currentIndex: number,
   base: string,
-  recordParam: string = DEFAULT_RECORD_PARAM,
+  { recordParam = DEFAULT_RECORD_PARAM, shownAt }: Pick<CrumbClickOptions, 'recordParam' | 'shownAt'> = {},
 ): number | null {
   const here = entryUrl(entries[currentIndex]?.url, base);
   const crumb = entryUrl(href, base);
   if (!here || !crumb) return null;
-  // Whether the entry after this one shows this page, so this one is what that visit was opened over.
+  // Whether the entry after this one leads to this page, so this one is what that visit was opened over.
   let openedHere = true;
   for (let index = currentIndex - 1; index >= 0; index--) {
     const entry = entryUrl(entries[index]?.url, base);
     // An entry the API cannot read (another origin): nothing to compare.
     if (!entry || entry.origin !== crumb.origin) return null;
     const isHere = pageOf(entry, recordParam) === pageOf(here, recordParam);
-    if (!isHere && openedHere && shows(entry, crumb, recordParam)) return currentIndex - index;
-    openedHere = isHere;
+    if (!isHere && openedHere && (shows(entry, crumb, recordParam) || shownAt?.(entry))) return currentIndex - index;
+    openedHere = isHere || (openedHere && isUnder(entry, crumb, recordParam));
   }
   return null;
 }
@@ -75,11 +86,11 @@ export function stepsBackToCrumb(
 /** Opens the crumb's page as the user left it; `null` when this page was not opened over it. */
 function openAsLeft(
   href: string,
-  { push, recordParam, leavesByHistory }: CrumbClickOptions,
+  { push, recordParam, shownAt, leavesByHistory }: CrumbClickOptions,
   base: string,
 ): (() => void) | null {
   const history = historyEntries();
-  const steps = history ? stepsBackToCrumb(href, history.entries, history.index, base, recordParam) : null;
+  const steps = history ? stepsBackToCrumb(href, history.entries, history.index, base, { recordParam, shownAt }) : null;
   if (!history || steps === null) return null;
   const target = entryUrl(history.entries[history.index - steps]?.url, base);
   if (!target) return null;
