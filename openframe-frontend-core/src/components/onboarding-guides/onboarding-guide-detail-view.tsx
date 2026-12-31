@@ -17,7 +17,7 @@
  * LOADING: the view is its own loading state. While the guide is read (or in a host's loading scope) it renders the
  * SAME page over an empty guide (`EMPTY_ONBOARDING_GUIDE`, or the host's empty placeholder) inside a `LoadingScope`:
  * the title block, the tags, the metadata grid, the body, the byline and the related guides each draw their own
- * skeleton; the back button and the static labels are real. Parts a guide may not have (its video, its bites) are left
+ * skeleton; the breadcrumbs and the static labels are real. Parts a guide may not have (its video, its bites) are left
  * out while loading and carry `data-loading-optional` once loaded.
  */
 

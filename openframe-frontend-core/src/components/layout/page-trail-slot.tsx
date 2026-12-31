@@ -232,7 +232,7 @@ function useStableLeave(onLeave: LeavePage | undefined): LeavePage | undefined {
     latest.current = onLeave;
   });
   const given = onLeave !== undefined;
-  return useMemo(() => (given ? () => latest.current?.() : undefined), [given]);
+  return useMemo(() => (given ? (href: string) => latest.current?.(href) : undefined), [given]);
 }
 
 const NO_LEVELS: readonly ColumnParent[] = [];

@@ -6,7 +6,8 @@
  */
 
 const LEFT_ICON = /^(?:Chevron|Arrow)(?:\d+)?(?:Left|Back)(?:Icon)?$/;
-const BACK_WORDS = /^\s*(?:back|go back)(?:\s+to\b.*)?\s*$/i;
+/** What such a control says: "Back", "Back to list", or the list it returns to ("All roles"). */
+const BACK_WORDS = /^\s*(?:(?:back|go back)(?:\s+to\b.*)?|all\s+\S.*)\s*$/i;
 
 const nameOf = opening => (opening.name.type === 'JSXIdentifier' ? opening.name.name : null);
 

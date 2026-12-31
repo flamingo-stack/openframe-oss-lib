@@ -165,7 +165,7 @@ function HeaderCrumbs() {
   return (
     <>
       <span>{[...levels, title].join(' / ')}</span>
-      <button type="button" onClick={() => void crumbs.onLeave?.()}>
+      <button type="button" onClick={() => void crumbs.onLeave?.('/')}>
         leave by a crumb
       </button>
     </>

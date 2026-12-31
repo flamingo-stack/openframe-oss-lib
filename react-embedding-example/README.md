@@ -236,16 +236,16 @@ reads them off it.
 
 ### 3. Shared-page chrome — `DevSectionPage` props
 
-The roadmap / delivery / releases pages share `DevSectionPage`. Its hero **title**,
-**subtitle**, and **back button** default to the section's (OpenFrame) copy but are
-per-page overridable — nothing is hard-shared:
+The roadmap / delivery / releases pages share `DevSectionPage`. Its hero **title**
+and **subtitle** default to the section's (OpenFrame) copy but are per-page overridable —
+nothing is hard-shared. `breadcrumbs` names the levels above the page (none by default):
 
 ```tsx
 <DevSectionPage
   sectionKey="roadmap"
   title="Our Roadmap"                          // override the default hero title
   subtitle="What we're shipping next."         // override the default subtitle
-  backButton={{ label: 'Back', href: '/' }}    // customize, or `false` to hide
+  breadcrumbs={[{ label: 'Home', href: '/' }]}  // the levels above this page
 >
   <RoadmapView … />
 </DevSectionPage>

@@ -6,7 +6,7 @@
  * it inside their own `<PageShell>` to get the same UX).
  *
  * Mounts `<DevSectionPage sectionKey="tickets">` so the page chrome
- * (hero + search + status filter + back button) is identical to
+ * (hero + search + status filter + breadcrumbs) is identical to
  * `/roadmap`, `/bug-fixes-and-enhancements`, `/releases`. The
  * "Open a new ticket" form lives in the new `preControls` slot above
  * the search/filter row.

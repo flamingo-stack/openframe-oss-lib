@@ -11,6 +11,8 @@ new RuleTester({ languageOptions: { parserOptions: { ecmaFeatures: { jsx: true }
       // Pointing left without going back: a calendar's earlier month, a pager.
       '<Button leftIcon={<ChevronLeft />}>Previous</Button>',
       '<button><ChevronLeftIcon /></button>',
+      // Words alone, with nothing pointing left: a filter.
+      '<Button onClick={clear}>All roles</Button>',
       // A way on from a page that ended, not a control over one.
       '<Button href="/blog">Back to Blog</Button>',
     ],
@@ -26,6 +28,10 @@ new RuleTester({ languageOptions: { parserOptions: { ecmaFeatures: { jsx: true }
       },
       {
         code: '<Link href="/list"><Chevron02LeftIcon /><span>Back to list</span></Link>',
+        errors: [{ messageId: 'handmade' }],
+      },
+      {
+        code: '<Button leftIcon={<Chevron02LeftIcon />} onClick={showList}>All roles</Button>',
         errors: [{ messageId: 'handmade' }],
       },
       { code: "<button><ArrowLeftIcon /> {'Go back'}</button>", errors: [{ messageId: 'handmade' }] },

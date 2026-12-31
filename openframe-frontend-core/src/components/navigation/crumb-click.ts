@@ -11,9 +11,9 @@ import {
 
 /**
  * Runs before a crumb takes the user off the page: a session to end, unsaved changes to ask about. `false`, or a
- * promise of it, keeps the user on the page.
+ * promise of it, keeps the user on the page. It is told where the crumb leads: another view of the same page asks nothing.
  */
-export type LeavePage = (() => void) | (() => boolean | Promise<boolean>);
+export type LeavePage = ((href: string) => void) | ((href: string) => boolean | Promise<boolean>);
 
 export interface CrumbClickOptions {
   /** Opens a page as a new history entry (the router's `push`). */
@@ -96,7 +96,7 @@ function openAsLeft(
  */
 export function crumbClick(href: string, options: CrumbClickOptions) {
   return (event: MouseEvent<HTMLAnchorElement>) => {
-    const answer = options.onLeave?.();
+    const answer = options.onLeave?.(href);
     if (answer === false) {
       event.preventDefault();
       return;

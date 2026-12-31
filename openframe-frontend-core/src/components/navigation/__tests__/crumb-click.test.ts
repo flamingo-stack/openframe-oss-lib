@@ -135,7 +135,8 @@ describe('crumbClick', () => {
     historyOf('/devices/', '/devices/details/?id=1');
     const onLeave = vi.fn(() => expect(push).not.toHaveBeenCalled());
     click('/devices', { onLeave });
-    expect(onLeave).toHaveBeenCalledOnce();
+    // Told where the crumb leads: another view of the same page asks nothing.
+    expect(onLeave).toHaveBeenCalledExactlyOnceWith('/devices');
     expect(push).toHaveBeenCalledOnce();
   });
 
