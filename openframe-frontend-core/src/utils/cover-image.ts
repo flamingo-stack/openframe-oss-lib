@@ -1,6 +1,6 @@
 /**
  * THE generated cover of a record that has no picture of its own: the hub draws whose it is (the site's logo and
- * name, or the outlet's), never its title: a cover always stands beside the title. Every card and page builds that address here;
+ * name, or those of the website it names), never its title: a cover always stands beside the title. Every card and page builds that address here;
  * none writes one.
  *
  *     <images>/cover.png?title=…          1200 x 630
@@ -28,7 +28,7 @@ export interface BuildCoverImageOptions {
   /** Whose name stands on the cover, when it is not the site's own. Skipped when empty. */
   site?: string;
   /** The host of that name's website (`news.example.com`): the cover takes its logo and colour. Skipped when empty. */
-  outlet?: string;
+  domain?: string;
   /** `wide` (the default), or `square` for a small square slot. */
   aspect?: 'wide' | 'square';
 }
@@ -53,10 +53,10 @@ function imagesFolder(endpoints?: CoverImageEndpoints | null): string {
 export function buildCoverImageUrl(
   endpoints: CoverImageEndpoints | null | undefined,
   title: string,
-  { site, outlet, aspect = 'wide' }: BuildCoverImageOptions = {},
+  { site, domain, aspect = 'wide' }: BuildCoverImageOptions = {},
 ): string {
   const params = new URLSearchParams({ title });
   if (site) params.set('site', site);
-  if (outlet) params.set('outlet', outlet);
+  if (domain) params.set('domain', domain);
   return `${imagesFolder(endpoints)}/${COVER_FILE[aspect]}?${params.toString()}`;
 }

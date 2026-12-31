@@ -64,7 +64,7 @@ describe('OGLinkPreview', () => {
     const words = new URL(cover, 'https://hub.example').searchParams;
     expect(words.get('title')).toBe('The headline');
     expect(words.get('site')).toBe('Example News');
-    expect(words.get('outlet')).toBe('news.example.com');
+    expect(words.get('domain')).toBe('news.example.com');
     // The line under the title names the outlet too.
     expect(screen.getAllByText('Example News').length).toBeGreaterThan(0);
     expect(screen.queryByText('example.com')).toBeNull();

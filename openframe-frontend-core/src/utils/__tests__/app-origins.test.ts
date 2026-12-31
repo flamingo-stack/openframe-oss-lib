@@ -132,7 +132,7 @@ describe('isAppMediaUrl and the app\u2019s URL fetchers', () => {
     ]) {
       expect(isAppMediaUrl(`${path}?title=T&src=${LEAK}`)).toBe(false);
       expect(isAppMediaUrl(`${path}?%73rc=${LEAK}`)).toBe(false);
-      expect(isAppMediaUrl(`${path}?title=T&outlet=secret.attacker.example`)).toBe(false);
+      expect(isAppMediaUrl(`${path}?title=T&domain=secret.attacker.example`)).toBe(false);
     }
   });
 
@@ -209,7 +209,7 @@ describe('isAppMediaUrl and the host\u2019s own storage', () => {
 
 describe('blockedMediaUrl (what a notice names)', () => {
   it('names a third-party URL as it is', () => {
-    expect(blockedMediaUrl('/images/cover.png?title=T&outlet=news.example.com')).toBe('https://news.example.com/');
+    expect(blockedMediaUrl('/images/cover.png?title=T&domain=news.example.com')).toBe('https://news.example.com/');
     expect(blockedMediaUrl('https://attacker.example/x.png')).toBe('https://attacker.example/x.png');
     expect(blockedMediaUrl('//attacker.example/x.png')).toBe('http://attacker.example/x.png');
   });
