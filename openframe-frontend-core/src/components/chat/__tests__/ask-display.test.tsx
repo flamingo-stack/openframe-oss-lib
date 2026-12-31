@@ -62,7 +62,7 @@ describe('AskDisplay', () => {
   });
 
   it('has no row for own words where only the listed answers are taken', () => {
-    render(<AskDisplay cards={[card('Which one?')]} onSelect={vi.fn()} listedOnly />);
+    render(<AskDisplay cards={[{ ...card('Which one?'), listedOnly: true }]} onSelect={vi.fn()} />);
 
     expect(screen.queryByLabelText('Your own answer')).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(2);

@@ -33,71 +33,70 @@ const LOCKED_HINT = 'This question was already answered';
  * turn that asks twice reads as a single block. With one card the pager is
  * absent entirely — there is nothing to page through.
  *
- * Its last row takes the person's own words, unless `listedOnly`: a playbook that takes only what its questions list.
+ * Its last row takes the person's own words, unless the question is `listedOnly`: its playbook takes only what it lists.
  */
-const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(
-  ({ className, cards, onSelect, listedOnly = false, ...props }, ref) => {
-    const [index, setIndex] = useState(0);
-    const lockedHintId = useId();
+const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, cards, onSelect, ...props }, ref) => {
+  const [index, setIndex] = useState(0);
+  const lockedHintId = useId();
 
-    // A shrinking run (parts replaced mid-stream) must not strand the pager
-    // past the end — clamp instead of rendering an undefined card.
-    useEffect(() => {
-      setIndex(current => (current < cards.length ? current : Math.max(0, cards.length - 1)));
-    }, [cards.length]);
+  // A shrinking run (parts replaced mid-stream) must not strand the pager
+  // past the end — clamp instead of rendering an undefined card.
+  useEffect(() => {
+    setIndex(current => (current < cards.length ? current : Math.max(0, cards.length - 1)));
+  }, [cards.length]);
 
-    const active = cards[Math.min(index, cards.length - 1)];
-    if (!active) return null;
+  const active = cards[Math.min(index, cards.length - 1)];
+  if (!active) return null;
 
-    const showPager = cards.length > 1;
-    const isInteractive = !!onSelect;
+  const showPager = cards.length > 1;
+  const isInteractive = !!onSelect;
 
-    return (
-      <div
-        ref={ref}
-        role="group"
-        aria-label={active.question}
-        // A disabled control must say WHY. The veil's `title` is a mouse-only
-        // affordance, so the same sentence is also carried as group description
-        // text — that is what a screen-reader user hears on entering the card,
-        // instead of two silently "dimmed" buttons.
-        aria-describedby={isInteractive ? undefined : lockedHintId}
-        className={cn(
-          'flex flex-col gap-[var(--spacing-system-s)] rounded-md border border-ods-border bg-ods-bg p-[var(--spacing-system-s)]',
-          className,
+  return (
+    <div
+      ref={ref}
+      role="group"
+      aria-label={active.question}
+      // A disabled control must say WHY. The veil's `title` is a mouse-only
+      // affordance, so the same sentence is also carried as group description
+      // text — that is what a screen-reader user hears on entering the card,
+      // instead of two silently "dimmed" buttons.
+      aria-describedby={isInteractive ? undefined : lockedHintId}
+      className={cn(
+        'flex flex-col gap-[var(--spacing-system-s)] rounded-md border border-ods-border bg-ods-bg p-[var(--spacing-system-s)]',
+        className,
+      )}
+      {...props}
+    >
+      <div className="flex items-center gap-[var(--spacing-system-m)]">
+        <p className="min-w-0 flex-1 break-words text-ods-text-primary text-h4">{active.question}</p>
+        {showPager && (
+          <div className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
+            <Button
+              variant="bare"
+              size="icon-sm"
+              type="button"
+              aria-label="Previous question"
+              onClick={() => setIndex(current => (current > 0 ? current - 1 : cards.length - 1))}
+            >
+              <Chevron02LeftIcon size={16} />
+            </Button>
+            <span className="whitespace-nowrap text-ods-text-secondary text-h6">
+              {index + 1} of {cards.length}
+            </span>
+            <Button
+              variant="bare"
+              size="icon-sm"
+              type="button"
+              aria-label="Next question"
+              onClick={() => setIndex(current => (current < cards.length - 1 ? current + 1 : 0))}
+            >
+              <Chevron02RightIcon size={16} />
+            </Button>
+          </div>
         )}
-        {...props}
-      >
-        <div className="flex items-center gap-[var(--spacing-system-m)]">
-          <p className="min-w-0 flex-1 break-words text-ods-text-primary text-h4">{active.question}</p>
-          {showPager && (
-            <div className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
-              <Button
-                variant="bare"
-                size="icon-sm"
-                type="button"
-                aria-label="Previous question"
-                onClick={() => setIndex(current => (current > 0 ? current - 1 : cards.length - 1))}
-              >
-                <Chevron02LeftIcon size={16} />
-              </Button>
-              <span className="whitespace-nowrap text-ods-text-secondary text-h6">
-                {index + 1} of {cards.length}
-              </span>
-              <Button
-                variant="bare"
-                size="icon-sm"
-                type="button"
-                aria-label="Next question"
-                onClick={() => setIndex(current => (current < cards.length - 1 ? current + 1 : 0))}
-              >
-                <Chevron02RightIcon size={16} />
-              </Button>
-            </div>
-          )}
-        </div>
+      </div>
 
-        {/* Locked state = the rows' own `disabled` (assistive tech hears
+      {/* Locked state = the rows' own `disabled` (assistive tech hears
             "dimmed button", focus skips them, clicks can't fire) PLUS a veil
             over the whole block. The veil is what makes it READ as locked: it
             greys the answers down to caption weight without touching their
@@ -105,46 +104,47 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(
             not-allowed cursor and the "why" tooltip show anywhere over the
             list, not just on a row. The pager stays live above it: paging is
             reading, not answering. */}
-        <div className="relative">
-          <div className="flex flex-col overflow-hidden rounded-md border border-ods-border">
-            {/* Rows carry the divider on their TOP edge except the first, so the
+      <div className="relative">
+        <div className="flex flex-col overflow-hidden rounded-md border border-ods-border">
+          {/* Rows carry the divider on their TOP edge except the first, so the
                 list never ends on a hanging border. */}
-            {active.options.map((option, optionIndex) => (
-              <Button
-                variant="row"
-                key={`${option.label}-${optionIndex}`}
-                type="button"
-                disabled={!isInteractive}
-                onClick={() => onSelect?.(option.label)}
-              >
-                <span className="shrink-0 text-ods-text-secondary text-h4">{optionIndex + 1}.</span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="break-words text-ods-text-primary text-h4">{option.label}</span>
-                  {option.description && (
-                    <span className="break-words text-ods-text-secondary text-h6">{option.description}</span>
-                  )}
-                </span>
-              </Button>
-            ))}
-            {!listedOnly && <OwnAnswerRow key={active.question} number={active.options.length + 1} onSend={onSelect} />}
-          </div>
-          {!isInteractive && (
-            <>
-              <span id={lockedHintId} className="sr-only">
-                {LOCKED_HINT}
+          {active.options.map((option, optionIndex) => (
+            <Button
+              variant="row"
+              key={`${option.label}-${optionIndex}`}
+              type="button"
+              disabled={!isInteractive}
+              onClick={() => onSelect?.(option.label)}
+            >
+              <span className="shrink-0 text-ods-text-secondary text-h4">{optionIndex + 1}.</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="break-words text-ods-text-primary text-h4">{option.label}</span>
+                {option.description && (
+                  <span className="break-words text-ods-text-secondary text-h6">{option.description}</span>
+                )}
               </span>
-              <div
-                aria-hidden="true"
-                title={LOCKED_HINT}
-                className="absolute inset-0 cursor-not-allowed rounded-md bg-ods-bg/40"
-              />
-            </>
+            </Button>
+          ))}
+          {!active.listedOnly && (
+            <OwnAnswerRow key={active.question} number={active.options.length + 1} onSend={onSelect} />
           )}
         </div>
+        {!isInteractive && (
+          <>
+            <span id={lockedHintId} className="sr-only">
+              {LOCKED_HINT}
+            </span>
+            <div
+              aria-hidden="true"
+              title={LOCKED_HINT}
+              className="absolute inset-0 cursor-not-allowed rounded-md bg-ods-bg/40"
+            />
+          </>
+        )}
       </div>
-    );
-  },
-);
+    </div>
+  );
+});
 
 AskDisplay.displayName = 'AskDisplay';
 

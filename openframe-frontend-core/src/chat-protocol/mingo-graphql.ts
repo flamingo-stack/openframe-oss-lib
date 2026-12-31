@@ -93,6 +93,8 @@ export interface MingoMessagesQueryOptions {
    * playbooks; it answers operators alone, so an end user's app never asks.
    */
   playbookCommand?: boolean;
+  /** Whether a question takes only its options (`AskData.listedOnly`). Only for a backend that says so. */
+  askListedOnly?: boolean;
 }
 
 /** The document, with the optional selections in their places (empty strings without them). */
@@ -105,6 +107,7 @@ const messagesQuery = (
   approvalRuleScopes: string,
   approvalResultRuleScope: string,
   playbookCommand: string,
+  askListedOnly: string,
 ) => `
   query GetDialogMessages($dialogId: ID!, $chatType: ChatType, $cursor: String, $limit: Int, $sortField: String, $sortDirection: SortDirection) {
     messages(
@@ -164,7 +167,7 @@ const messagesQuery = (
               options {
                 label
                 description
-              }
+              }${askListedOnly}
             }
             ... on RecordData {
               sources {
@@ -292,6 +295,7 @@ export function mingoMessagesQuery({
   appliedSessionNotes = false,
   approvalRuleScopes = false,
   playbookCommand = false,
+  askListedOnly = false,
 }: MingoMessagesQueryOptions = {}): string {
   const ruleSelection = appliedRules ? MINGO_APPLIED_RULES_SELECTION : '';
   const sessionNoteSelection = appliedSessionNotes ? MINGO_APPLIED_SESSION_NOTES_SELECTION : '';
@@ -304,6 +308,7 @@ export function mingoMessagesQuery({
     approvalRuleScopes ? '\n                allowedApprovalRuleScopes' : '',
     approvalRuleScopes ? '\n              ruleScope' : '',
     playbookCommand ? '\n              playbookCommand' : '',
+    askListedOnly ? '\n              listedOnly' : '',
   );
 }
 

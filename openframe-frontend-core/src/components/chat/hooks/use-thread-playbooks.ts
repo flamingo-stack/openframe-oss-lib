@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../../../chat-protocol/chat-message';
-import { type ChatPlaybookStepsPart, PLAYBOOK_SETTLED_STATES } from '../../../chat-protocol/playbook';
+import type { ChatPlaybookStepsPart } from '../../../chat-protocol/playbook';
 import { type ThreadPlan, isActiveStep, planAsDrawn, plansOf, standingOf } from '../../../chat-protocol/playbook-run';
 import type { PlaybookRunLiveness } from '../types/message.types';
 import { awaitsApprovalIn, callsOfRun } from '../utils/activity-layout';
@@ -13,8 +13,6 @@ export interface ThreadPlaybooks {
   runs: PlaybookRuns;
   /** The run to say under the thread: the one at work, else the newest when it waits for the reader. */
   pinned: { plan: ChatPlaybookStepsPart; awaitsApproval: boolean } | null;
-  /** The newest run takes only the answers its questions list, and has steps left to ask in. */
-  listedOnly: boolean;
 }
 
 const waitsForReader = ({ plan }: ThreadPlan): boolean =>
@@ -50,15 +48,12 @@ export function useThreadPlaybooks(messages: readonly ChatMessage[], busy: boole
         .reverse(),
     ),
   );
-  const newest = plans[0]?.plan.data;
-  const listedOnly =
-    newest?.listedOnly === true && newest.steps.some(({ state }) => !PLAYBOOK_SETTLED_STATES.includes(state));
   const atWork = plans.find(({ plan }) => runs[plan.id] === 'running');
   const shown = atWork ?? plans[0];
-  if (!shown) return { runs, pinned: null, listedOnly };
+  if (!shown) return { runs, pinned: null };
   const { parts } = messages[shown.index];
   const awaitsApproval = awaitsApprovalIn(parts, callsOfRun(parts, shown.plan.id));
   const plan = planAsDrawn(shown.plan, parts, atWork !== undefined);
   const waits = awaitsApproval || plan.data.steps.some(step => step.state === 'waiting');
-  return { runs, pinned: atWork || waits ? { plan, awaitsApproval } : null, listedOnly };
+  return { runs, pinned: atWork || waits ? { plan, awaitsApproval } : null };
 }

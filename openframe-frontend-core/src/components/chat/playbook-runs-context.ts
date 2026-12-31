@@ -8,12 +8,5 @@ const PlaybookRunsContext = createContext<PlaybookRuns>({});
 
 export const PlaybookRunsProvider = PlaybookRunsContext.Provider;
 
-/** Whether the thread's playbook takes only the answers its questions list (`ThreadPlaybooks.listedOnly`). */
-const PlaybookListedOnlyContext = createContext(false);
-
-export const PlaybookListedOnlyProvider = PlaybookListedOnlyContext.Provider;
-
-export const usePlaybookTakesListedOnly = (): boolean => useContext(PlaybookListedOnlyContext);
-
 export const usePlaybookLiveness = (planId: string): PlaybookRunLiveness | undefined =>
   useContext(PlaybookRunsContext)[planId];

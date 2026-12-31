@@ -86,6 +86,8 @@ export interface MingoGraphqlHistoryOptions {
    * message's time. Only for an operator's chat on a backend with playbooks. A function is asked on every page.
    */
   playbookCommand?: boolean | (() => boolean);
+  /** Whether each question takes only its options (`AskData.listedOnly`). Only for a backend that says so. */
+  askListedOnly?: boolean | (() => boolean);
 }
 
 const asked = (option: boolean | (() => boolean)): boolean => (typeof option === 'function' ? option() : option);
@@ -100,6 +102,7 @@ export function createMingoGraphqlHistory(
     appliedSessionNotes = false,
     approvalRuleScopes = false,
     playbookCommand = false,
+    askListedOnly = false,
   }: MingoGraphqlHistoryOptions = {},
 ): (params: FetchDialogMessagesParams) => Promise<FetchDialogMessagesResult> {
   return async ({ dialogId, cursor, limit = 50 }) => {
@@ -111,6 +114,7 @@ export function createMingoGraphqlHistory(
         appliedSessionNotes: asked(appliedSessionNotes),
         approvalRuleScopes: asked(approvalRuleScopes),
         playbookCommand: asked(playbookCommand),
+        askListedOnly: asked(askListedOnly),
       }),
       mingoMessagesVariables({ dialogId, chatType, cursor, limit }),
     );

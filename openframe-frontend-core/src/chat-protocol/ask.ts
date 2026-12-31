@@ -38,5 +38,6 @@ export function parseAsk(raw: unknown): ChatAskPart['data'] | null {
     const description = typeof option.description === 'string' ? option.description.trim() : '';
     return label ? [{ label, ...(description ? { description } : {}) }] : [];
   });
-  return question && options.length > 0 ? { question, options } : null;
+  if (!question || options.length === 0) return null;
+  return { question, options, ...(raw.listedOnly === true ? { listedOnly: true } : {}) };
 }

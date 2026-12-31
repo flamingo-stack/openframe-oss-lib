@@ -131,7 +131,8 @@ export type ChatApprovalToolCallInput =
 export interface ChatAskPart {
   type: 'data-ask';
   id?: string;
-  data: { question: string; options: AskOptionData[] };
+  /** `listedOnly`: the playbook it is asked in takes only its options, never the person's own words. */
+  data: { question: string; options: AskOptionData[]; listedOnly?: boolean };
 }
 
 export interface ChatEscalationOfferData {
