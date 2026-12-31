@@ -487,24 +487,22 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     !hideBorder && disabled && '!cursor-not-allowed bg-ods-bg',
     hideBorder && 'bg-transparent',
   ];
-  const renderBox = (row: ReactNode): ReactNode => {
-    if (!attachments) return row;
-    const tray = (
-      <OpenFrameAttachmentTray
-        items={attachments.items}
-        profile={attachments.profile}
-        onRemove={attachments.onRemove}
-      />
-    );
-    const above = attachments.profile.trayPlacement === 'above';
-    return (
-      <div data-openframe-attachments={attachments.profile.product} className={cn('flex w-full flex-col', boxChrome)}>
-        {above && tray}
-        {row}
-        {!above && tray}
-      </div>
-    );
-  };
+  const tray = attachments && (
+    <OpenFrameAttachmentTray items={attachments.items} profile={attachments.profile} onRemove={attachments.onRemove} />
+  );
+  const trayAbove = attachments?.profile.trayPlacement === 'above';
+  // The box is there without attachments too, as no box at all (`contents`). They switch on with a feature flag that can
+  // answer after the editor is drawn: a box that came with them would mount the editor anew, and drop its draft.
+  const renderBox = (row: ReactNode): ReactNode => (
+    <div
+      data-openframe-attachments={attachments?.profile.product}
+      className={cn(attachments ? ['flex w-full flex-col', boxChrome] : 'contents')}
+    >
+      {trayAbove && tray}
+      {row}
+      {!trayAbove && tray}
+    </div>
+  );
 
   return (
     <div

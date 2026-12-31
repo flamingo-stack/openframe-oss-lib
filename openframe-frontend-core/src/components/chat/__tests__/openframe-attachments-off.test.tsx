@@ -1,7 +1,8 @@
 /**
  * The OpenFrame attachments switch on ONLY through `openframeAttachments`. Without it, ChatInput and ChatComposer
  * (the hub's Guide mode, every host today) draw the DOM they drew before the feature, and a paste keeps its text-only
- * behaviour. The snapshots were taken on the code before the feature landed: a diff here is a change Guide would see.
+ * behaviour. The snapshots were taken on the code before the feature landed: a diff here is a change Guide would see. The
+ * one addition is the box around the row, `contents` until attachments switch on, so that the editor outlives the switch.
  */
 
 import { fireEvent, render, screen } from '@testing-library/react';
