@@ -1,5 +1,3 @@
-/* oxlint-disable react/static-components -- The icon is looked up by name in a module-level registry, not declared
- * here: it is stable for a name, and another name should remount. */
 'use client';
 
 /**
@@ -73,6 +71,8 @@ export const OSTypeBadge: React.FC<OSTypeBadgeProps> = ({
   const IconComponent = getOSIcon(osType);
 
   if (iconOnly && IconComponent) {
+    /* oxlint-disable-next-line react/static-components -- The icon is looked up by name in a module-level
+     * registry, not declared here: it is stable for a name, and another name should remount. */
     return <IconComponent className={cn(iconSize, 'text-ods-text-secondary', className)} />;
   }
 
@@ -82,6 +82,8 @@ export const OSTypeBadge: React.FC<OSTypeBadgeProps> = ({
 
   return (
     <div className={cn('flex items-center gap-1 text-ods-text-primary text-h4', className)}>
+      {/* oxlint-disable-next-line react/static-components -- The icon is looked up by name in a module-level
+       * registry, not declared here: it is stable for a name, and another name should remount. */}
       {IconComponent && <IconComponent className={iconSize} color={iconColor} />}
       {label}
       {rightIcon && rightIcon}

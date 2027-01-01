@@ -9,7 +9,7 @@
  * layout-effect version passes A, C and D and fails B with `expected 42 to be
  * 60`, because by then the ref has been nulled and only the stale stored
  * handoff is left. If B ever starts failing, the seed has drifted out of
- * render; see the lint exception at the top of `inline-walkthrough-video.tsx`.
+ * render; see the lint exception in `walkthrough-video.tsx`.
  */
 import { render, act, waitFor, screen } from '@testing-library/react';
 import type { Ref } from 'react';

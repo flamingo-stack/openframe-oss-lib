@@ -1,7 +1,3 @@
-/* oxlint-disable react/purity -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up on
- * (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
-/* oxlint-disable flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the Tailwind preset or a
- * stylesheet when you work on this component. */
 'use client';
 
 import * as Popover from '@radix-ui/react-popover';
@@ -197,6 +193,9 @@ export function DatePickerCalendar({
   month: monthProp,
   onMonthChange,
 }: DatePickerCalendarProps) {
+  /* oxlint-disable-next-line react/purity -- Older than the rule: Oxlint's React Compiler reads components
+   * ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on
+   * this component. */
   const today = new Date();
 
   const isMdUp = useMdUp() ?? true;
@@ -559,6 +558,8 @@ export function DatePickerCalendar({
       className={cn('overflow-hidden rounded-md border border-ods-border bg-ods-card', isFluid && 'w-full')}
       onMouseLeave={() => setHoveredDate(undefined)}
     >
+      {/* oxlint-disable-next-line flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the
+       * Tailwind preset or a stylesheet when you work on this component. */}
       <style>{rangeStyles}</style>
       <div className="flex">
         {/* First month */}

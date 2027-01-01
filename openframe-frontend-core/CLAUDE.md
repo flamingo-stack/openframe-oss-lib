@@ -49,7 +49,7 @@ surfaces, a release page that blanked on any API error, and a module-level cache
 
 ### An exception to a lint rule says why, in the file it is about
 
-Fix what lint finds. A rule that is wrong about this code is switched off by a comment at the top of the file, or on the line, that names the rule and says why: `oxlint-disable <rule> -- <why>`. For example
+Fix what lint finds. A rule that is wrong about this code is switched off by a comment on the line (`oxlint-disable-next-line`), or at the top of a file it is wrong about as a whole, that names the rule and says why: `oxlint-disable <rule> -- <why>`. For example
 `/* oxlint-disable react/refs -- the handler that reads the ref runs on click, never while rendering */`.
 
 - `flamingo/disable-says-why` refuses one without a rule or a reason, and lint refuses one that nothing needs any more.

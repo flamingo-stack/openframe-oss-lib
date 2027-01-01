@@ -1,5 +1,3 @@
-/* oxlint-disable react/purity -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up on
- * (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
 'use client';
 
 import { formatRelativeTimeFrom } from '../../../utils/date-utils';
@@ -58,7 +56,10 @@ export function PolicySummaryCards({ summary, isLoading = false, hasData = true,
             title="Updated"
             value={
               hasData && summary.lastUpdatedAt
-                ? formatRelativeTimeFrom(summary.lastUpdatedAt, now ?? new Date())
+                ? /* oxlint-disable-next-line react/purity -- Older than the rule: Oxlint's React Compiler reads
+                   * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so
+                   * do it when you work on this component. */
+                  formatRelativeTimeFrom(summary.lastUpdatedAt, now ?? new Date())
                 : EMPTY_VALUE
             }
             valueClassName="!text-h3"

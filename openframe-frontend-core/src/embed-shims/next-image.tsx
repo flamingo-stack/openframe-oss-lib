@@ -1,5 +1,3 @@
-/* oxlint-disable nextjs/no-img-element -- This is the shim's own fallback: drawing it through `next/image` would be
- * drawing it through itself. */
 /**
  * `next/image` shim — environment-aware Image component.
  *
@@ -198,6 +196,8 @@ const Image = forwardRef<HTMLImageElement, ImageProps>(function NextImageShim({ 
       }
     : style;
   return (
+    /* oxlint-disable-next-line nextjs/no-img-element -- This is the shim's own fallback: drawing it through
+     * `next/image` would be drawing it through itself. */
     <img
       key={key}
       ref={ref}

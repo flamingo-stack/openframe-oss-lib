@@ -13,6 +13,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { flamingoPlugin } from './plugin.js';
+
 const require = createRequire(import.meta.url);
 
 /** Every layer is importable from the package: an app that cannot reach one gets an error about `exports`, not about lint. */
@@ -65,6 +67,34 @@ export const used = [b, everything, missing, never, old];
       'typescript(no-explicit-any)',
     ],
   ],
+  'src/own-rules.tsx': [
+    `import * as Popover from '@radix-ui/react-popover';
+import { executeNavigation, Image, usePanelStore } from './d';
+import { c } from './c';
+export function Panel({ go }: { go: (href: string) => void }) {
+  const panel = usePanelStore();
+  executeNavigation('/x', { fallbackNavigate: go });
+  return (
+    <form className="md:p-4 content-md:p-6">
+      <a href="https://example.com">{panel.name}</a>
+      <Image src="/x.png" alt="" sizes="100vw" />
+      <Popover.Portal />
+    </form>
+  );
+}
+export { c };
+`,
+    [
+      'flamingo(no-ad-hoc-image-size)',
+      'flamingo(no-mixed-layout-variants)',
+      'flamingo(no-navigation-fallback)',
+      'flamingo(no-raw-anchor)',
+      'flamingo(no-raw-form)',
+      'flamingo(no-re-export)',
+      'flamingo(no-whole-store-subscription)',
+      'flamingo(popup-portal-container)',
+    ],
+  ],
   'src/plain.ts': [
     `/* eslint-disable */
 import unused from './b';
@@ -109,6 +139,14 @@ it('reads the markup', () => { const { container } = render(<p />); expect(conta
   'src/Row.stories.tsx': [`export const Row = {};\n`, ['storybook(default-exports)']],
 };
 
+const OWN_RULES = Object.keys(flamingoPlugin.rules);
+const expected = new Set(Object.values(PLANTED).flatMap(([, rules]) => rules));
+const unplanted = OWN_RULES.filter(rule => !expected.has(`flamingo(${rule})`));
+if (unplanted.length) {
+  console.error(`lint config: no mistake is planted for ${unplanted.map(rule => `flamingo/${rule}`).join(', ')}`);
+  process.exitCode = 1;
+}
+
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 
 // Outside the package: a lint of the package that runs beside this one would read the planted files. Oxlint finds its type
@@ -124,6 +162,10 @@ try {
   write('src/b.ts', 'const b = 1;\nexport default b;\n');
   write('src/total-min.ts', 'export const total = 1;\n');
   write('src/c.ts', 'export const c = 1;\n');
+  write(
+    'src/d.ts',
+    'export declare const executeNavigation: any;\nexport declare const Image: any;\nexport declare const usePanelStore: any;\n',
+  );
   write('app/y/page.tsx', 'export default function Page() {\n  return null;\n}\n');
   write('package.json', '{ "name": "planted", "type": "module" }\n');
   write(
@@ -141,7 +183,9 @@ import relay from ${layer('relay')};
 import storybook from ${layer('storybook')};
 import tests, { testSettings } from ${layer('tests')};
 import typeChecked from ${layer('type-checked')};
-export default defineLint({ blocks: [...next, ...relay, ...storybook, ...tests, ...typeChecked], settings: testSettings, typeAware: true });
+// Some of this package's own rules are turned on by the repository that wants them, not by a layer.
+const own = { files: ['src/**/*.{ts,tsx}'], rules: ${JSON.stringify(Object.fromEntries(OWN_RULES.map(rule => [`flamingo/${rule}`, 'error'])))} };
+export default defineLint({ blocks: [own, ...next, ...relay, ...storybook, ...tests, ...typeChecked], settings: testSettings, typeAware: true });
 `,
   );
 

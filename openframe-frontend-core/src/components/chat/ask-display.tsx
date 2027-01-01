@@ -1,5 +1,3 @@
-/* oxlint-disable react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads components ESLint's
- * gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
 'use client';
 
 import { forwardRef, useEffect, useId, useState } from 'react';
@@ -41,6 +39,9 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
   // A shrinking run (parts replaced mid-stream) must not strand the pager
   // past the end — clamp instead of rendering an undefined card.
   useEffect(() => {
+    /* oxlint-disable-next-line react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads
+     * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when
+     * you work on this component. */
     setIndex(current => (current < cards.length ? current : Math.max(0, cards.length - 1)));
   }, [cards.length]);
 

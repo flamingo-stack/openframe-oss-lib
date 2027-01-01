@@ -1,5 +1,3 @@
-/* oxlint-disable jsx-a11y/role-has-required-aria-props -- `ContextMenuRow` draws `aria-selected` from its `selected`;
- * the rule reads the role at the call. */
 'use client';
 
 /**
@@ -193,6 +191,8 @@ export function ContextItemRows({
         return (
           <ContextMenuRow
             key={itemKey(item)}
+            /* oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- `ContextMenuRow` draws
+             * `aria-selected` from its `selected`; the rule reads the role at the call. */
             role="option"
             selected={selected}
             disabled={!selected && atLimit}

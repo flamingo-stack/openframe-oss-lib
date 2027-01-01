@@ -1,5 +1,3 @@
-/* oxlint-disable flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the Tailwind preset or a
- * stylesheet when you work on this component. */
 'use client';
 
 /**
@@ -509,6 +507,8 @@ const MermaidDiagramView: React.FC<MermaidDiagramProps & { untrusted: boolean }>
       {/* Scoped to `.mermaid-svg-container`, so it only needs to exist when a
           diagram is actually mounted. The engine used to emit this once per
           instance — i.e. once per chat segment, almost never with a diagram. */}
+      {/* oxlint-disable-next-line flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the
+       * Tailwind preset or a stylesheet when you work on this component. */}
       <style dangerouslySetInnerHTML={{ __html: mermaidStyles }} />
       {zoomable && (
         <div

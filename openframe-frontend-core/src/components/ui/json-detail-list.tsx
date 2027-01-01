@@ -1,5 +1,3 @@
-/* oxlint-disable react/immutability -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up
- * on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
 'use client';
 
 import { cn } from '../../utils/cn';
@@ -83,6 +81,9 @@ export function JsonDetailList({ data, depth = 0 }: JsonDetailListProps) {
           try {
             return JSON.parse(data) as unknown;
           } catch {
+            /* oxlint-disable-next-line react/immutability -- Older than the rule: Oxlint's React Compiler reads
+             * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do
+             * it when you work on this component. */
             parseFailed = true;
             return null;
           }

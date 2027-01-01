@@ -38,9 +38,12 @@ function glob(pattern) {
   return known;
 }
 
-/** The paths of `blocks` that name one file, where a pattern for a kind of file belongs. */
+/** The paths of `blocks` that name one file, where a pattern for a kind of file belongs. What a tsconfig names is its own. */
 const singleFiles = blocks =>
-  blocks.flatMap(({ files, ignores = [] }) => [...files, ...ignores]).filter(path => !/[*{]|@\(/.test(path));
+  blocks
+    .filter(block => !block.fromTsconfig)
+    .flatMap(({ files, ignores = [] }) => [...files, ...ignores])
+    .filter(path => !/[*{]|@\(/.test(path));
 
 /**
  * An Oxlint config from an ordered list of blocks, each `{ name, files, ignores, rules }`: a later block wins over an

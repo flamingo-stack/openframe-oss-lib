@@ -1,5 +1,3 @@
-/* oxlint-disable no-control-regex -- Control characters are what is being rejected: `java\x00script:` slips past a
- * plain scheme check. */
 /**
  * URL-safety primitives for the wire DECODER and the render-time guard.
  *
@@ -20,6 +18,8 @@
 /** Control, zero-width and line-separator characters. Never legitimate in a URL
  *  we are about to render, and the classic way a payload smuggles one href past
  *  a reader's eye. */
+/* oxlint-disable-next-line no-control-regex -- Control characters are what is being rejected: `java\x00script:`
+ * slips past a plain scheme check. */
 export const UNSAFE_URL_CHARS = /[\u0000-\u001f\u007f\u200b-\u200d\u2028\u2029\ufeff]/;
 
 /** Opaque base used only to ask the parser which origin a path lands on. */

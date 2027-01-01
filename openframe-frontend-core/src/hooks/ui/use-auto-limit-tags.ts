@@ -1,5 +1,3 @@
-/* oxlint-disable react/exhaustive-deps -- `placeholder` is rendered into an off-screen node whose width the callback
- * reads, so a changed text has to measure again. No dependency array can say that. */
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -132,6 +130,8 @@ export function useAutoLimitTags({
     }
 
     setMeasuredCount(Math.max(0, fitCount));
+    /* oxlint-disable-next-line react/exhaustive-deps -- `placeholder` is rendered into an off-screen node whose
+     * width the callback reads, so a changed text has to measure again. No dependency array can say that. */
   }, [count, placeholder, reserveInputWidth]);
 
   // ONE effect, not two. `ResizeObserver` delivers an initial notification as

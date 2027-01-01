@@ -1,5 +1,3 @@
-/* oxlint-disable react/purity -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up on
- * (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
 'use client';
 
 /**
@@ -672,6 +670,9 @@ export function HubSpotMeetingScheduler({
   // before the calendar filled itself in.
   const selectedDay = useMemo(() => {
     if (step !== 'slot' || !timezone) return pickedDay;
+    /* oxlint-disable-next-line react/purity -- Older than the rule: Oxlint's React Compiler reads components
+     * ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on
+     * this component. */
     const now = new Date();
     const visible = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
     const monthPrefix = `${visible.getFullYear()}-${String(visible.getMonth() + 1).padStart(2, '0')}`;

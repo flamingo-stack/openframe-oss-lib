@@ -1,5 +1,3 @@
-/* oxlint-disable flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the Tailwind preset or a
- * stylesheet when you work on this component. */
 'use client';
 
 import {
@@ -52,6 +50,8 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   }
 
   return (
+    /* oxlint-disable-next-line flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the
+     * Tailwind preset or a stylesheet when you work on this component. */
     <style
       dangerouslySetInnerHTML={{
         __html: Object.entries(THEMES)

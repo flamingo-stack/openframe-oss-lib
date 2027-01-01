@@ -1,5 +1,3 @@
-/* oxlint-disable react/static-components -- The icon is looked up by name in a module-level registry, not declared
- * here: it is stable for a name, and another name should remount. */
 'use client';
 
 /**
@@ -70,5 +68,7 @@ export interface TaskTypeIconProps {
 
 export function TaskTypeIcon({ customItemId, className = 'h-5 w-5' }: TaskTypeIconProps) {
   const Icon = iconFor(customItemId);
+  /* oxlint-disable-next-line react/static-components -- The icon is one of the imported ones, picked by the task's
+   * type, not declared here: it is stable for a type, and another type should remount. */
   return <Icon className={className} aria-hidden="true" />;
 }

@@ -30,13 +30,14 @@ describe('typeCheckedIn', () => {
     writeFileSync(
       tsconfig,
       JSON.stringify({
-        include: ['src/**/*', 'app', '**/*.ts', 'lib/**', '**', 'types/*'],
-        exclude: ['node_modules', 'src/stories/**'],
+        include: ['src/**/*', 'app', '**/*.ts', 'lib/**', '**', 'types/*', '.storybook', 'next-env.d.ts'],
+        exclude: ['node_modules', 'src/stories/**', '.next', '../outside', 'build.config.ts'],
       }),
     );
     const blocks = typeCheckedIn(tsconfig);
     expect(blocks).toHaveLength(typeChecked.length);
     expect(blocks.length).toBeGreaterThan(0);
+    expect(() => defineLint({ blocks })).not.toThrow();
     for (const block of blocks) {
       expect(block.files).toEqual([
         'src/**/*.{ts,tsx,mts,cts}',
@@ -45,8 +46,16 @@ describe('typeCheckedIn', () => {
         'lib/**/*.{ts,tsx,mts,cts}',
         '**/*.{ts,tsx,mts,cts}',
         'types/*.{ts,tsx,mts,cts}',
+        '.storybook/**/*.{ts,tsx,mts,cts}',
+        'next-env.d.ts',
       ]);
-      expect(block.ignores).toEqual(['node_modules/**', 'src/stories/**']);
+      expect(block.ignores).toEqual([
+        'node_modules/**',
+        'src/stories/**',
+        '.next/**',
+        '../outside/**',
+        'build.config.ts',
+      ]);
     }
   });
 });

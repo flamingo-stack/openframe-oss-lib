@@ -1,5 +1,3 @@
-/* oxlint-disable no-control-regex -- Control characters are what is being stripped from the markdown before it is
- * rendered. */
 /**
  * Sanitization SSOT for the unified markdown engine.
  *
@@ -533,7 +531,11 @@ const EVENT_HANDLER_ATTR_RE = /^on[a-z]+$/i;
  */
 const POSITIONING_DECL_RE =
   /(?:^|[\s;])(?:position|z-index|inset(?:-block|-inline)?(?:-start|-end)?|top|right|bottom|left)\s*:/i;
+/* oxlint-disable-next-line no-control-regex -- Control characters are what is being stripped from the markdown
+ * before it is rendered. */
 const JAVASCRIPT_URL_RE = /^[\s\x00-\x1f]*javascript:/i;
+/* oxlint-disable-next-line no-control-regex -- Control characters are what is being stripped from the markdown
+ * before it is rendered. */
 const DATA_URL_RE = /^[\s\x00-\x1f]*data:/i;
 const URL_ATTRS = new Set([
   'href',

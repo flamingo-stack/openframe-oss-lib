@@ -1,5 +1,3 @@
-/* oxlint-disable flamingo/no-whole-store-subscription -- `useDataTableLoadMoreStore` reads a store object from React
- * context. It is no zustand subscription, so there is no selector to pass. */
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -118,6 +116,8 @@ export function DataTableInfiniteFooter({
   const pageSize =
     skeletonRowsProp ?? (table ? dataTablePageSize(table) : undefined) ?? DATA_TABLE_NEXT_PAGE_SKELETON_ROWS;
 
+  /* oxlint-disable-next-line flamingo/no-whole-store-subscription -- `useDataTableLoadMoreStore` reads a store
+   * object from React context. It is no zustand subscription, so there is no selector to pass. */
   const loadMore = useDataTableLoadMoreStore();
   const bodyDrawsRows = useSyncExternalStore(loadMore.subscribe, loadMore.getHasRowsBody, getNoBody);
   const requestedRows = isFetchingNextPage ? pageSize : 0;

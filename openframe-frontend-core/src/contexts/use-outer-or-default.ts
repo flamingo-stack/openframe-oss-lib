@@ -1,6 +1,3 @@
-/* oxlint-disable react/use-memo -- The hook forwards its caller's `deps` to `useMemo`. The rule wants an array
- * literal, which no hook that forwards can give. */
-/* oxlint-disable react/exhaustive-deps -- The hook forwards its caller's `deps`, which the rule cannot verify. */
 'use client';
 
 /**
@@ -39,6 +36,9 @@ export function useOuterOrDefault<T>(
 ): T {
   const outer = useContext(context);
   // factory identity is intentionally ignored (caller controls re-creation via deps).
+  /* oxlint-disable-next-line react/use-memo, react/exhaustive-deps -- The hook forwards its caller's `deps` to
+   * `useMemo`. The rule wants an array literal, which no hook that forwards can give. The hook forwards its
+   * caller's `deps`, which the rule cannot verify. */
   const fallback = useMemo(factory, deps);
   return outer ?? fallback;
 }

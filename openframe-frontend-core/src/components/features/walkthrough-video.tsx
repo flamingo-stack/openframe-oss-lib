@@ -1,6 +1,3 @@
-/* oxlint-disable react/refs -- One read, of `resumeHandleRef`, and it has to be here: the mini player's cleanup
- * empties the ref in this render's own commit, before any layout effect runs (measured: render sees 200, a layout
- * effect sees null). */
 'use client';
 
 /**
@@ -649,6 +646,9 @@ function WalkthroughVideo({
         // player had been running since the close. Mirrors openTheater's seed.
         // `userMuted` (state), not `userMutedRef`: the two are kept in lockstep
         // and a ref must not be read during render.
+        /* oxlint-disable-next-line react/refs -- One read, of `resumeHandleRef`, and it has to be here: the mini
+         * player's cleanup empties the ref in this render's own commit, before any layout effect runs (measured:
+         * render sees 200, a layout effect sees null). */
         setTheaterStart(theaterSeedFromLive(resumeHandleRef.current, handoff?.time ?? 0, userMuted));
         setHovered(false);
         setSuspended(false);

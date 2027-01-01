@@ -1,5 +1,3 @@
-/* oxlint-disable react/static-components -- The icon is looked up by name in a module-level registry, not declared
- * here: it is stable for a name, and another name should remount. */
 'use client';
 
 import type { ReactElement } from 'react';
@@ -87,6 +85,8 @@ export function EntityIcon({
   // An agent's glyph is one colour wherever it sits; any other icon takes its slot's.
   const agentColor = identity ? { color: AGENT_GLYPH_COLOR } : {};
   return (
+    /* oxlint-disable-next-line react/static-components -- The icon is looked up by name in a module-level
+     * registry, not declared here: it is stable for a name, and another name should remount. */
     <Glyph size={size} className={className} {...agentColor} {...(identity?.props ?? {})} {...(icon?.props ?? {})} />
   );
 }

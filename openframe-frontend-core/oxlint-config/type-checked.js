@@ -68,13 +68,13 @@ const TYPESCRIPT = '{ts,tsx,mts,cts}';
  */
 export function typeCheckedIn(tsconfig) {
   const { include = ['**/*'], exclude = [] } = JSON.parse(readFileSync(tsconfig, 'utf8'));
+  // `.next` is a folder and `next-env.d.ts` a file: what follows a leading dot is a name, not an extension.
+  const isFile = path => /[^/]\.\w+$/.test(path);
   const files = include
     .map(path => path.replace(/(^|\/)\*\*$/, '$1**/*')) // `src/**` is every file under it, as `src/**/*` is
-    .map(path =>
-      /\.\w+$/.test(path) ? path : path.endsWith('*') ? `${path}.${TYPESCRIPT}` : `${path}/**/*.${TYPESCRIPT}`,
-    );
-  const ignores = exclude.map(path => (/[*.]/.test(path) ? path : `${path}/**`));
-  return typeChecked.map(block => ({ ...block, files, ignores }));
+    .map(path => (isFile(path) ? path : path.endsWith('*') ? `${path}.${TYPESCRIPT}` : `${path}/**/*.${TYPESCRIPT}`));
+  const ignores = exclude.map(path => (path.includes('*') || isFile(path) ? path : `${path}/**`));
+  return typeChecked.map(block => ({ ...block, files, ignores, fromTsconfig: true }));
 }
 
 export default typeChecked;

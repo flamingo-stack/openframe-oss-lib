@@ -1,5 +1,3 @@
-/* oxlint-disable flamingo/no-whole-store-subscription -- `useDataTableLoadMoreStore` reads a store object from React
- * context. It is no zustand subscription, so there is no selector to pass. */
 'use client';
 
 import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
@@ -168,6 +166,8 @@ function DataTableCardsBody<T = unknown>({
   // classes by construction — see `data-table-load-more.ts`. Only a body that
   // has rows to continue takes them over; an empty or loading one leaves the
   // footer drawing its own, as before.
+  /* oxlint-disable-next-line flamingo/no-whole-store-subscription -- `useDataTableLoadMoreStore` reads a store
+   * object from React context. It is no zustand subscription, so there is no selector to pass. */
   const loadMore = useDataTableLoadMoreStore();
   // The next page the footer is reading: its page size, drawn as that many loading rows.
   const loadMorePageSize = useSyncExternalStore(loadMore.subscribe, loadMore.getSkeletonRows, getNoRows);
