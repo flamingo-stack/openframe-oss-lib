@@ -119,7 +119,7 @@ npm ci
 npm run test:run
 ```
 
-The Flamingo review runs these tests, together with `npm run lint`, `npm run lint:types` (type-aware ESLint), `npm run type-check` and `npm run format`. The build in `.github/workflows/build.yml` runs none of them.
+The Flamingo review runs these tests, together with `npm run lint` (Oxlint, the type-aware rules included), `npm run type-check` and `npm run format`. The build in `.github/workflows/build.yml` runs none of them.
 
 The tests that read the hub's contracts (the chat wire and the record links) need `FLAMINGO_HUB_BASE_URL` and `FLAMINGO_HUB_SECRET`; without both they are skipped with a warning.
 

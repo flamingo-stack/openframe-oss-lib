@@ -19,7 +19,7 @@ import { Textarea } from '../textarea';
  * These pin both halves: the flag, and each control's wiring of it.
  *
  * The wrapper is a role-less <div> and whether it exists IS the contract, so
- * the tests walk up from the control (this file is listed in oxlint.config.ts).
+ * the tests walk up from the control (the exception at the top of this file).
  */
 
 const BOX = 'relative';
