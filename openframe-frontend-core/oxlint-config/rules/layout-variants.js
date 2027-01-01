@@ -21,7 +21,7 @@ function layoutVariantsIn(classes) {
   return found;
 }
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const noMixedLayoutVariants = {
   meta: {
     type: 'problem',

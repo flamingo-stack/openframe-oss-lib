@@ -1,5 +1,5 @@
-import { RuleTester } from 'eslint';
-import { deadClassesPlugin } from '../../eslint-config/dead-classes.js';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { deadClassesPlugin } from '../../oxlint-config/rules/dead-classes.js';
 
 const dead = (...tokens: string[]) => tokens.map(token => ({ messageId: 'dead', data: { token } }));
 

@@ -5,16 +5,16 @@ import unusedImports from 'eslint-plugin-unused-imports';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-import { boxedPrimitivesPlugin } from './boxed-primitives.js';
-import { clipboardPlugin } from './clipboard.js';
-import { deadClassesPlugin } from './dead-classes.js';
-import { ignores } from './ignores.js';
-import { imageSizesPlugin } from './image-sizes.js';
-import { layoutVariantsPlugin } from './layout-variants.js';
-import { navigationPlugin } from './navigation.js';
-import { popupPortalPlugin } from './popup-portal.js';
-import { reExportsPlugin } from './re-exports.js';
-import { webviewPerformancePlugin } from './webview-performance.js';
+import { ignores } from '../oxlint-config/ignores.js';
+import { boxedPrimitivesPlugin } from '../oxlint-config/rules/boxed-primitives.js';
+import { clipboardPlugin } from '../oxlint-config/rules/clipboard.js';
+import { deadClassesPlugin } from '../oxlint-config/rules/dead-classes.js';
+import { imageSizesPlugin } from '../oxlint-config/rules/image-sizes.js';
+import { layoutVariantsPlugin } from '../oxlint-config/rules/layout-variants.js';
+import { navigationPlugin } from '../oxlint-config/rules/navigation.js';
+import { popupPortalPlugin } from '../oxlint-config/rules/popup-portal.js';
+import { reExportsPlugin } from '../oxlint-config/rules/re-exports.js';
+import { webviewPerformancePlugin } from '../oxlint-config/rules/webview-performance.js';
 
 /** The rules this config ships itself, under one `flamingo/` namespace. */
 export const flamingoPlugin = {

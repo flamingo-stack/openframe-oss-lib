@@ -36,7 +36,7 @@ describe('PolicyConfigurationPanel', () => {
     open();
     const [level] = screen.getAllByText('Ask User');
     expect(level?.className).toContain('text-h4');
-    expect((level?.previousElementSibling as HTMLElement).className).toContain('text-ods-warning');
+    expect(level?.previousElementSibling?.className).toContain('text-ods-warning');
     expect(screen.queryByText('(?i)^(Invoke-WebRequest|wget|curl).*')).toBeNull();
     expect(screen.queryByTitle('(?i)^(Invoke-WebRequest|wget|curl).*')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();

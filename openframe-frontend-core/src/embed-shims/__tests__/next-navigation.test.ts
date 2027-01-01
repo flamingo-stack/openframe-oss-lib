@@ -97,7 +97,7 @@ describe('fallback useRouter (unregistered host)', () => {
     expect(pushStateSpy).toHaveBeenCalledWith(null, '', '/list?page=2');
     expect(heard).toHaveBeenCalledTimes(1);
     // Next leaves a `popstate` with no state alone: it has followed the push already.
-    expect((heard.mock.calls[0]?.[0] as PopStateEvent).state).toBeNull();
+    expect((heard.mock.calls[0]?.[0] as PopStateEvent | undefined)?.state).toBeNull();
   });
 
   it('falls back to a real navigation for cross-origin targets, honoring replace semantics', async () => {

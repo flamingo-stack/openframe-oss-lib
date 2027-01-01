@@ -1,0 +1,29 @@
+import { boxedPrimitivesPlugin } from './rules/boxed-primitives.js';
+import { clipboardPlugin } from './rules/clipboard.js';
+import { deadClassesPlugin } from './rules/dead-classes.js';
+import { imageSizesPlugin } from './rules/image-sizes.js';
+import { inlineDisablesPlugin } from './rules/inline-disables.js';
+import { layoutVariantsPlugin } from './rules/layout-variants.js';
+import { navigationPlugin } from './rules/navigation.js';
+import { popupPortalPlugin } from './rules/popup-portal.js';
+import { reExportsPlugin } from './rules/re-exports.js';
+import { webviewPerformancePlugin } from './rules/webview-performance.js';
+
+/** The rules this config ships itself, under one `flamingo/` namespace. */
+export const flamingoPlugin = {
+  meta: { name: 'flamingo' },
+  rules: {
+    ...webviewPerformancePlugin.rules,
+    ...layoutVariantsPlugin.rules,
+    ...deadClassesPlugin.rules,
+    ...navigationPlugin.rules,
+    ...imageSizesPlugin.rules,
+    ...boxedPrimitivesPlugin.rules,
+    ...popupPortalPlugin.rules,
+    ...reExportsPlugin.rules,
+    ...clipboardPlugin.rules,
+    ...inlineDisablesPlugin.rules,
+  },
+};
+
+export default flamingoPlugin;

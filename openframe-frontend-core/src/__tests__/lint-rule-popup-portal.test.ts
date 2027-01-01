@@ -1,5 +1,5 @@
-import { RuleTester } from 'eslint';
-import { popupPortalPlugin } from '../../eslint-config/popup-portal.js';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { popupPortalPlugin } from '../../oxlint-config/rules/popup-portal.js';
 
 const ruleTester = new RuleTester({ languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } });
 

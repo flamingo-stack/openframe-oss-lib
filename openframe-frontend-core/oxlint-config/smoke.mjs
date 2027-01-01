@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+/**
+ * Plants mistakes and checks that the shared lint config reports every one of them.
+ *
+ * A lint config fails silently: a rule that no longer runs looks exactly like clean code. Oxlint calls its support for
+ * JavaScript plugins alpha and keeps it out of its version promises, and this package's own rules are such plugins, so an
+ * upgrade has to show that each plugin still reports. Run it after any change here or to an `oxlint*` version.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+
+/** One file per case: its code, and the rules that have to report it. */
+const PLANTED = {
+  'src/page.tsx': [
+    `import b from './b';
+import { useEffect, useRef, useState } from 'react';
+import * as everything from './c';
+import { missing } from 'a-package-nobody-declared';
+let never = 1;
+var old = eval('1');
+export function Page({ name, rows }: { name: string; rows: any }) {
+  const ref = useRef(0);
+  const [value, setValue] = useState(0);
+  useEffect(() => { setValue(rows.length); }, []);
+  ref.current = value;
+  if (name == 'x') return <a href="/y">{rows.map((r: string) => <i>{r}</i>)}</a>;
+  return <div role="checkbox"><style>{name}</style><img src={name} /><form className="bg-not-a-class" /></div>;
+}
+export const used = [b, everything, missing, never, old];
+`,
+    [
+      'eslint(eqeqeq)',
+      'eslint(no-eval)',
+      'eslint(no-var)',
+      'eslint(prefer-const)',
+      'flamingo(no-dead-class)',
+      'flamingo(no-inline-style-element)',
+      'import(no-namespace)',
+      'import-js(no-extraneous-dependencies)',
+      'jsx-a11y(role-has-required-aria-props)',
+      'next(no-html-link-for-pages)',
+      'next(no-img-element)',
+      'perfectionist(sort-imports)',
+      'react(jsx-key)',
+      'react(refs)',
+      'react(set-state-in-effect)',
+      'react-hooks(exhaustive-deps)',
+      'typescript(no-explicit-any)',
+    ],
+  ],
+  'src/plain.ts': [
+    `/* eslint-disable */
+import unused from './b';
+export function both(flag: boolean) {
+  if (flag) return 1;
+}
+export const go = () => { window.location.assign('about'); };
+export const copy = (text: string) => navigator.clipboard.writeText(text);
+export const read = (row: { name: string }) => row['name'];
+`,
+    [
+      'eslint(no-unused-vars)',
+      'eslint-js(consistent-return)',
+      'flamingo(no-direct-clipboard-write)',
+      'flamingo(no-inline-disable)',
+      'next-js(no-location-assign-relative-destination)',
+      'typescript(dot-notation)',
+    ],
+  ],
+  'src/typed.ts': [
+    `declare const loose: any;
+export async function late() { start(); }
+export function start() { late(); return loose.a.b; }
+`,
+    ['typescript(no-floating-promises)', 'typescript(no-unsafe-member-access)', 'typescript(require-await)'],
+  ],
+  'src/relay.tsx': [
+    "import { graphql, useFragment } from 'react-relay';\nexport function Row({ row }: { row: never }) {\n" +
+      '  useFragment(graphql`fragment relay_row on Row { name }`, row);\n  return null;\n}\n',
+    ['relay(unused-fields)'],
+  ],
+  'src/page.test.tsx': [
+    `import { render } from '@testing-library/react';
+import { expect, it } from 'vitest';
+it('says nothing', () => { render(<p />); });
+it('reads the markup', () => { const { container } = render(<p />); expect(container.querySelector('p')).toBeTruthy(); });
+`,
+    ['testing-library(no-container)', 'testing-library(no-node-access)', 'vitest(expect-expect)'],
+  ],
+  'src/Row.stories.tsx': [`export const Row = {};\n`, ['storybook(default-exports)']],
+};
+
+// Inside the package, for Oxlint finds its type checker from the folder it runs in; outside node_modules, which it skips.
+const dir = mkdtempSync(fileURLToPath(new URL('../.planted-lint-', import.meta.url)));
+try {
+  const write = (file, text) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  for (const [file, [code]] of Object.entries(PLANTED)) write(file, code);
+  write('src/b.ts', 'const b = 1;\nexport default b;\n');
+  write('src/c.ts', 'export const c = 1;\n');
+  write('app/y/page.tsx', 'export default function Page() {\n  return null;\n}\n');
+  write('package.json', '{ "name": "planted", "type": "module" }\n');
+  write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: { strict: true, jsx: 'react-jsx', module: 'esnext', moduleResolution: 'bundler' },
+    }),
+  );
+  const layer = name => JSON.stringify(new URL(`./${name}.js`, import.meta.url).href);
+  write(
+    'oxlint.config.mjs',
+    `import { defineLint } from ${layer('define')};
+import next from ${layer('next')};
+import relay from ${layer('relay')};
+import storybook from ${layer('storybook')};
+import tests, { testSettings } from ${layer('tests')};
+import typeChecked from ${layer('type-checked')};
+export default defineLint({ blocks: [...next, ...relay, ...storybook, ...tests, ...typeChecked], settings: testSettings, typeAware: true });
+`,
+  );
+
+  const oxlint = join(dirname(require.resolve('oxlint/package.json')), 'bin', 'oxlint');
+  let output;
+  try {
+    output = execFileSync(process.execPath, [oxlint, '-c', 'oxlint.config.mjs', '-f', 'json', 'src'], { cwd: dir });
+  } catch (error) {
+    output = error.stdout; // Findings end the run with 1, which is what is expected here.
+  }
+  let diagnostics;
+  try {
+    ({ diagnostics } = JSON.parse(output.toString()));
+  } catch {
+    throw new Error(`oxlint did not run:\n${output}`);
+  }
+  const silent = Object.entries(PLANTED).flatMap(([file, [, rules]]) => {
+    const reported = new Set(diagnostics.filter(d => d.filename === file).map(d => d.code));
+    return rules.filter(rule => !reported.has(rule)).map(rule => `${file}: ${rule}`);
+  });
+  if (silent.length) {
+    console.error(`lint config: ${silent.length} planted mistakes were not reported:\n  ${silent.join('\n  ')}`);
+    process.exitCode = 1;
+  } else {
+    const count = Object.values(PLANTED).reduce((sum, [, rules]) => sum + rules.length, 0);
+    console.log(`lint config: all ${count} planted mistakes were reported`);
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}

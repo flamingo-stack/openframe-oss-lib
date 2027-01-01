@@ -1,3 +1,6 @@
+> **Replaced by `../oxlint-config` (2026-12-31).** Kept for the apps whose pinned release still runs ESLint; it goes once
+> the hub and the OpenFrame app are on the release that holds `oxlint-config`. Change rules there, not here.
+
 # Shared ESLint + Prettier config
 
 The lint half of `@flamingo-stack/openframe-frontend-core`. One base rule set for every Flamingo

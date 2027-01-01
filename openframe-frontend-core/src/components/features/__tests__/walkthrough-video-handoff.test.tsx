@@ -9,7 +9,7 @@
  * layout-effect version passes A, C and D and fails B with `expected 42 to be
  * 60`, because by then the ref has been nulled and only the stale stored
  * handoff is left. If B ever starts failing, the seed has drifted out of
- * render; see the `render-phase-media-handoff` block in eslint.config.mjs.
+ * render; see the `render-phase-media-handoff` block in oxlint.config.ts.
  */
 import { render, act, waitFor, screen } from '@testing-library/react';
 import type { Ref } from 'react';

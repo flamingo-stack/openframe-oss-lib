@@ -44,6 +44,8 @@ function filesUnder(dir) {
 export function sourceStamp(root = PACKAGE_ROOT) {
   const files = [
     ...filesUnder(join(root, 'src')),
+    // Shipped as written, and what a consumer lints with.
+    ...filesUnder(join(root, 'oxlint-config')),
     ...BUILD_INPUTS.map(name => join(root, name)).filter(path => existsSync(path)),
   ]
     .map(path => relative(root, path).split(sep).join('/'))

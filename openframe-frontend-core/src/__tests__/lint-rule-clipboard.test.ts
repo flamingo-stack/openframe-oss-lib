@@ -1,5 +1,5 @@
-import { RuleTester } from 'eslint';
-import { clipboardPlugin } from '../../eslint-config/clipboard.js';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { clipboardPlugin } from '../../oxlint-config/rules/clipboard.js';
 
 new RuleTester().run('no-direct-clipboard-write', clipboardPlugin.rules['no-direct-clipboard-write'], {
   valid: [
