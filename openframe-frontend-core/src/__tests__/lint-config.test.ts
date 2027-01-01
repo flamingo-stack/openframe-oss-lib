@@ -1,10 +1,11 @@
 /** No list of paths in the lint config may go stale in silence: a block's dead path is refused, the typed files are tsconfig's. */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { defineLint } from '../../oxlint-config/define.js';
 import { typeCheckedIn } from '../../oxlint-config/type-checked.js';
+import { exports } from '../../package.json';
 
 const root = mkdtempSync(join(tmpdir(), 'lint-config-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -39,4 +40,10 @@ describe('typeCheckedIn', () => {
       expect(block.ignores).toEqual(['node_modules/**', 'src/stories/**']);
     }
   });
+});
+
+it('exports only config files that are there', () => {
+  const targets = Object.entries(exports).filter(([name]) => /^\.\/(oxlint|eslint|prettier)-config/.test(name));
+  expect(targets.length).toBeGreaterThan(10);
+  expect(targets.filter(([, file]) => !existsSync(String(file)))).toEqual([]);
 });

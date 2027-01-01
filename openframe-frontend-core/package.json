@@ -451,7 +451,7 @@
     "./eslint-config/relay": "./eslint-config/relay.js",
     "./eslint-config/storybook": "./eslint-config/storybook.js",
     "./eslint-config/type-checked": "./eslint-config/type-checked.js",
-    "./eslint-config/ignores": "./oxlint-config/ignores.js",
+    "./eslint-config/ignores": "./eslint-config/ignores.js",
     "./eslint-config/prettier": "./prettier-config/index.js",
     "./eslint-config/prettier-compat": "./eslint-config/prettier-compat.js",
     "./eslint-config/cycles": "./eslint-config/cycles.js",
