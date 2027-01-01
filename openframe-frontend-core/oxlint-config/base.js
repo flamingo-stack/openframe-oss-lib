@@ -121,8 +121,7 @@ export const base = [
       //
       // Note the fixer is JS-oriented and bails whenever the namespace is used
       // in a type position, which is nearly always in TS — 3 of 165 findings
-      // here are autofixable. The rest need a TS-aware codemod, so they sit in
-      // the baseline until then.
+      // here are autofixable.
       'import/no-namespace': ['error', { ignore: ['@radix-ui/*', 'node:*'] }],
 
       // Type-only specifiers are marked as such, inline, so one import

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { defineLint } from '../../oxlint-config/define.js';
-import { typeCheckedIn } from '../../oxlint-config/type-checked.js';
+import typeChecked, { typeCheckedIn } from '../../oxlint-config/type-checked.js';
 import { exports } from '../../package.json';
 
 const root = mkdtempSync(join(tmpdir(), 'lint-config-'));
@@ -34,7 +34,10 @@ describe('typeCheckedIn', () => {
         exclude: ['node_modules', 'src/stories/**'],
       }),
     );
-    for (const block of typeCheckedIn(tsconfig)) {
+    const blocks = typeCheckedIn(tsconfig);
+    expect(blocks).toHaveLength(typeChecked.length);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
       expect(block.files).toEqual([
         'src/**/*.{ts,tsx,mts,cts}',
         'app/**/*.{ts,tsx,mts,cts}',

@@ -1,5 +1,5 @@
-/* oxlint-disable react/static-components -- The icon is looked up by name in a module-level registry, not declared
- * here: it is stable for a name, and another name should remount. */
+/* oxlint-disable react/static-components -- The icon is one of lucide's own components, picked by the file's
+ * extension, not declared here: it is stable for an extension, and another one should remount. */
 'use client';
 
 import { Folder, File, FileText, Image, FileVideo, FileAudio, FileCode, FileArchive } from 'lucide-react';

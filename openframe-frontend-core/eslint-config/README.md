@@ -144,9 +144,3 @@ When adding a rule to a layer that spreads a third-party preset, remember the or
 documented on `flamingo/next/severities` in `next.js`: `eslint-config-next/typescript` re-declares the
 `typescript-eslint/recommended` rules, so whatever this package sets differently has to be
 re-applied in a correction block *after* the preset.
-
-Run the entry-point check after editing:
-
-```bash
-npm run lint:config-smoke
-```
