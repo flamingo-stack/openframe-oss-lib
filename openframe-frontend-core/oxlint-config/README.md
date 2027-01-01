@@ -52,6 +52,8 @@ export default defineConfig(
 | `presets` | the recommended sets as plain rule lists | a repo that holds fewer rules (the hub) |
 | `ignores` | the shared ignore list | `ignores: [...ignores, 'mine/**']` |
 
+The Prettier preset is `@flamingo-stack/openframe-frontend-core/prettier-config`.
+
 Oxlint has no presets, so `./presets.js` writes them out, every rule an `error`.
 
 ## What to know before changing it

@@ -7,12 +7,24 @@
  * upgrade has to show that each plugin still reports. Run it after any change here or to an `oxlint*` version.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+
+/** Every layer is importable from the package: an app that cannot reach one gets an error about `exports`, not about lint. */
+const { exports } = require('../package.json');
+const INTERNAL = ['as-errors.js', 'define.js'];
+const unexported = readdirSync(new URL('.', import.meta.url))
+  .filter(file => file.endsWith('.js') && !INTERNAL.includes(file))
+  .filter(file => exports[`./oxlint-config/${file.slice(0, -3)}`] !== `./oxlint-config/${file}`);
+if (unexported.length) {
+  console.error(`lint config: package.json exports no entry for ${unexported.join(', ')}`);
+  process.exitCode = 1;
+}
 
 /** One file per case: its code, and the rules that have to report it. */
 const PLANTED = {
@@ -95,8 +107,12 @@ it('reads the markup', () => { const { container } = render(<p />); expect(conta
   'src/Row.stories.tsx': [`export const Row = {};\n`, ['storybook(default-exports)']],
 };
 
-// Inside the package, for Oxlint finds its type checker from the folder it runs in; outside node_modules, which it skips.
-const dir = mkdtempSync(fileURLToPath(new URL('../.planted-lint-', import.meta.url)));
+const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+
+// Outside the package: a lint of the package that runs beside this one would read the planted files. Oxlint finds its type
+// checker through the linked node_modules.
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'planted-lint-')));
+symlinkSync(join(packageRoot, 'node_modules'), join(dir, 'node_modules'));
 try {
   const write = (file, text) => {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
