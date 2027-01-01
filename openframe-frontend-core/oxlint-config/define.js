@@ -1,7 +1,7 @@
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { ignores as sharedIgnores } from './ignores.js';
 
 const require = createRequire(import.meta.url);
 
@@ -40,24 +40,37 @@ function glob(pattern) {
   return known;
 }
 
+/** The paths of `blocks` that name one file which is not there: moved, renamed or deleted since the block was written. */
+function deadPaths(blocks, root) {
+  const named = blocks
+    .flatMap(({ files, ignores = [] }) => [...files, ...ignores])
+    .filter(path => !/[*{]|@\(/.test(path));
+  return [...new Set(named)].filter(path => !existsSync(join(root, path)));
+}
+
 /**
  * An Oxlint config from an ordered list of blocks, each `{ name, files, ignores, rules }`: a later block wins over an
  * earlier one for the files both match, whoever wrote it. Oxlint applies `overrides` in exactly that order and its
  * top-level `rules` before all of them, so every block becomes an override and nothing is top level.
  *
  *   blocks         the layers of this package (`...next`, `...tests`) and the app's own blocks, in order.
- *   ignores        paths no rule reads, `./ignores` unless stated: an app that adds its own spreads those, and one with
- *                  source in a folder they name (`build/`, `public/`) states its own list.
+ *   root           the config's own folder (`import.meta.dirname`). A block that names a file which is not there is refused.
+ *   ignores        committed files no rule reads, such as generated ones. What git ignores is never read, so a build
+ *                  folder is named in `.gitignore` and nowhere else.
  *   settings       plugin settings. Oxlint has them once for the whole run, never per block.
  *   jsPlugins      the app's own rules, `{ <name>: <file> }`.
  *   typeAware      turns on the rules that need types (`./type-checked`).
  *   maxWarnings    how many warnings still pass. Shared rules are never warnings.
  *   inlineDisables whether `eslint-disable` comments count. Off: a finding is fixed, or carried by a named block that
  *                  states its reason.
+ *
+ * @param {{ blocks: any[], root?: string, ignores?: string[], settings?: object, jsPlugins?: Record<string, string>,
+ *   typeAware?: boolean, maxWarnings?: number, inlineDisables?: boolean }} config
  */
 export function defineLint({
   blocks,
-  ignores = sharedIgnores,
+  root,
+  ignores = [],
   settings = {},
   jsPlugins = {},
   typeAware = false,
@@ -68,6 +81,9 @@ export function defineLint({
   const known = new Set([null, ...BUILT_IN_PLUGINS, ...Object.keys(JS_PLUGINS), ...Object.keys(jsPlugins)]);
   const unknown = [...used].filter(name => !known.has(name));
   if (unknown.length) throw new Error(`lint config: no plugin for ${unknown.map(name => `${name}/*`).join(', ')}`);
+  const dead = root ? deadPaths(blocks, root) : [];
+  if (dead.length)
+    throw new Error(`lint config: these files are gone, take them off or name the new path: ${dead.join(', ')}`);
   return {
     plugins: BUILT_IN_PLUGINS,
     jsPlugins: [

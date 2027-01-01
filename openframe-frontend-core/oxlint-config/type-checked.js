@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 /**
  * Type-aware rules. **Required**, not optional — lint-spec §2.4.
  *
@@ -57,5 +59,20 @@ export const typeChecked = [
     },
   },
 ];
+
+const TYPESCRIPT = '{ts,tsx,mts,cts}';
+
+/**
+ * These rules for the files of the TypeScript project `tsconfig` (its path, plain JSON) describes, and no others: a file
+ * outside the project has no types to ask about. tsconfig.json is the one place that says which files those are.
+ */
+export function typeCheckedIn(tsconfig) {
+  const { include = ['**/*'], exclude = [] } = JSON.parse(readFileSync(tsconfig, 'utf8'));
+  const files = include.map(path =>
+    /\.\w+$/.test(path) ? path : path.endsWith('*') ? `${path}.${TYPESCRIPT}` : `${path}/**/*.${TYPESCRIPT}`,
+  );
+  const ignores = exclude.map(path => (/[*.]/.test(path) ? path : `${path}/**`));
+  return typeChecked.map(block => ({ ...block, files, ignores }));
+}
 
 export default typeChecked;

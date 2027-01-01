@@ -432,7 +432,6 @@
     },
     "./oxlint-config": "./oxlint-config/define.js",
     "./oxlint-config/base": "./oxlint-config/base.js",
-    "./oxlint-config/ignores": "./oxlint-config/ignores.js",
     "./oxlint-config/next": "./oxlint-config/next.js",
     "./oxlint-config/presets": "./oxlint-config/presets.js",
     "./oxlint-config/react": "./oxlint-config/react.js",

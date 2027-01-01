@@ -19,4 +19,4 @@
  *   @flamingo-stack/openframe-frontend-core/eslint-config/prettier
  */
 export { base, base as default } from './base.js';
-export { ignores } from '../oxlint-config/ignores.js';
+export { ignores } from './ignores.js';

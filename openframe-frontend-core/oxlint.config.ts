@@ -1,23 +1,10 @@
 import { defineConfig } from 'oxlint';
 
 import { defineLint } from './oxlint-config/define.js';
-import { ignores } from './oxlint-config/ignores.js';
 import next from './oxlint-config/next.js';
 import storybook from './oxlint-config/storybook.js';
 import tests, { testSettings } from './oxlint-config/tests.js';
-import typeChecked from './oxlint-config/type-checked.js';
-
-/**
- * Files outside the TypeScript project (tsconfig.json includes only the src tree and leaves the stories out). Every rule
- * that needs no types still reads them.
- */
-const OUTSIDE_THE_TYPESCRIPT_PROJECT = [
-  'src/stories/**',
-  '*.config.{ts,mts}',
-  'vitest.setup.ts',
-  '.storybook/**',
-  'scripts/**',
-];
+import { typeCheckedIn } from './oxlint-config/type-checked.js';
 
 /*
  * The one lint config: the editor, `npm run lint` and the review read it, the rules that need types included.
@@ -38,7 +25,7 @@ const blocks = [
   ...next,
   ...storybook,
   ...tests,
-  ...typeChecked.map(block => ({ ...block, ignores: OUTSIDE_THE_TYPESCRIPT_PROJECT })),
+  ...typeCheckedIn(new URL('./tsconfig.json', import.meta.url)),
 
   {
     // A module exports what it declares; only an index barrel re-exports (see ./oxlint-config/rules/re-exports.js).
@@ -117,31 +104,7 @@ const blocks = [
   },
 
   {
-    // `ColumnMeta<TData, TValue>` is a declaration MERGE into
-    // @tanstack/react-table. TypeScript requires every declaration of an
-    // interface to carry identical type parameters — names included (TS2428) —
-    // so the two cannot be renamed to `_TData` / `_TValue`, and none of the
-    // members this repo adds happens to reference them. Verified by trying it:
-    // the rename fails to compile. There is no source-level fix.
-    name: 'openframe-frontend-core/declaration-merge-type-params',
-    files: ['src/components/ui/data-table/types.ts'],
-    rules: { 'no-unused-vars': 'off' },
-  },
-
-  {
-    // The ONE namespace import left in src. `import * as IconsV2` is not a
-    // shorthand here — the module IS the registry: `resolveFromLibrary` builds
-    // candidate names from a runtime string ("ai-agent" -> `AIAgentIcon`) and
-    // looks them up, so the whole export map has to be addressable by name.
-    // Named imports cannot express that, and every icon ends up in the bundle
-    // either way because any of them may be requested at runtime.
-    name: 'openframe-frontend-core/icon-registry-is-a-namespace',
-    files: ['src/components/chat/utils/icon-library.tsx'],
-    rules: { 'import/no-namespace': 'off' },
-  },
-
-  {
-    // zod is the other namespace import. Its named `z` export is the whole
+    // The one namespace import. zod's named `z` export is the whole
     // library as one object, so a bundler has to keep all of it, every locale
     // included (about 400 KB of script in a consumer's first load, measured
     // 2026-10-12). `import * as z from 'zod'` is zod's own tree-shakable form:
@@ -220,8 +183,6 @@ const blocks = [
       'src/__tests__/data-table-loading-items.test.tsx',
       // The same marker on the chat's conversation rows (loaded and loading), counted per list.
       'src/components/chat/__tests__/chat-history-loading.test.tsx',
-      // The same marker on the source strip's skeleton chips under an answer being written, counted per host setting.
-      'src/components/chat/__tests__/embeddable-chat-source-skeleton.test.tsx',
       // Static controls drawn real and inert while loading: the `inert` ancestor and the skeleton surfaces are
       // role-less and aria-hidden, so `screen` cannot see what is under test.
       'src/components/ui/__tests__/static-controls-loading.test.tsx',
@@ -339,21 +300,19 @@ const blocks = [
 
   {
     // `no-control-regex` assumes a control character in a pattern is a typo
-    // (`\x1b` where `\e` was meant). These three modules are the exceptions
+    // (`\x1b` where `\e` was meant). These two modules are the exceptions
     // where matching them IS the job:
-    //   - encode.ts frames SSE on \0 / \x1E / \x1F and must strip those bytes
-    //     out of model text before they reach the wire;
     //   - sanitize.ts strips them from markdown before it is rendered;
     //   - url-safety.ts rejects `\x00-\x1f` inside a URL, because that is how
     //     `java\x00script:` slips past a naive scheme check. It is the ONE
     //     owner of that class for both the wire decoder (`source-metadata.ts`)
     //     and the render-time guard (`compact-card-classes.ts`), which import
     //     it rather than carrying their own copies.
-    // Rewriting the ranges to dodge the rule would make three security-relevant
+    // Rewriting the ranges to dodge the rule would make two security-relevant
     // regexes harder to read, so the exception is declared here where it can be
     // reviewed.
     name: 'openframe-frontend-core/control-chars-are-the-payload',
-    files: ['src/chat-protocol/encode.ts', 'src/utils/url-safety.ts', 'src/components/ui/markdown/sanitize.ts'],
+    files: ['src/utils/url-safety.ts', 'src/components/ui/markdown/sanitize.ts'],
     rules: { 'no-control-regex': 'off' },
   },
 
@@ -427,23 +386,12 @@ const blocks = [
 
   {
     // The rule's own message endorses "update external systems with the latest
-    // state from React" — these three effects do exactly that, and the setState
-    // is bookkeeping around the external call, not derivable during render:
-    //   - video.tsx drives the HTMLMediaElement; the mute fallbacks are written
-    //     in response to what play() actually permits, unknowable at render time.
-    //   - figma-prototype-viewer postMessages the iframe to navigate.
-    //   - use-nats-chat-adapter kicks off loadDialogHistory.
-    // Verified by probe that the rule flags any TRANSITIVE setState from an effect
-    // body regardless of `await`, so the only way to clear these is to duplicate
-    // each controller inside its effect — which would break the uncontrolled
-    // mouse-handler path in video.tsx and, in the adapter, restructure the chat
-    // pipeline for zero lint benefit.
+    // state from React", and this effect does exactly that: it postMessages the
+    // iframe to navigate, and the setState is bookkeeping around that call, not
+    // derivable during render. The rule flags any TRANSITIVE setState from an
+    // effect body (verified by probe).
     name: 'openframe-frontend-core/imperative-external-systems',
-    files: [
-      'src/components/features/video-file-player.tsx',
-      'src/components/features/figma-prototype-viewer.tsx',
-      'src/components/chat/hooks/use-nats-chat-adapter.ts',
-    ],
+    files: ['src/components/features/figma-prototype-viewer.tsx'],
     rules: { 'react/set-state-in-effect': 'off' },
   },
 
@@ -457,8 +405,6 @@ const blocks = [
     files: [
       'src/components/chart.tsx',
       'src/components/date-time-picker.tsx',
-      'src/components/icons-block.tsx',
-      'src/components/loading/openmsp-heartbeat.tsx',
       'src/components/ui/date-picker.tsx',
       'src/components/ui/markdown/mermaid-diagram.tsx',
       'src/components/ui/toaster.tsx',
@@ -565,8 +511,9 @@ const blocks = [
 export default defineConfig(
   defineLint({
     blocks,
-    // SVGR output — regenerated by `npm run generate:icons`, never hand-edited.
-    ignores: [...ignores, 'src/components/icons-v2-generated/**'],
+    root: import.meta.dirname,
+    // Committed output of a generator (the SVGR icons), never hand-edited.
+    ignores: ['**/*-generated/**'],
     settings: testSettings,
     typeAware: true,
     maxWarnings: 0,

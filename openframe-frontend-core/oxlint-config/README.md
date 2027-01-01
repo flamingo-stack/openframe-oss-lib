@@ -32,6 +32,7 @@ export default defineConfig(
       ...tests,
       { name: 'my-app/local', files: ['**/*.{ts,tsx}'], rules: { /* only what is this repo's */ } },
     ],
+    root: import.meta.dirname,
     settings: testSettings,
     maxWarnings: 0,
   }),
@@ -48,9 +49,8 @@ export default defineConfig(
 | `next` | `base` + Next, React, hooks, accessibility and import rules | Next apps, and this library |
 | `react` | `base` + the hooks rules | React without Next (Vite, Tauri) |
 | `relay`, `storybook`, `tests` | additive | repos with those |
-| `type-checked` | floating promises, the unsafe-`any` family, misused await | with `typeAware: true` |
+| `type-checked` | floating promises, the unsafe-`any` family, misused await | with `typeAware: true`, as `...typeCheckedIn(new URL('./tsconfig.json', import.meta.url))` |
 | `presets` | the recommended sets as plain rule lists | a repo that holds fewer rules (the hub) |
-| `ignores` | the shared ignore list | `ignores: [...ignores, 'mine/**']` |
 
 The Prettier preset is `@flamingo-stack/openframe-frontend-core/prettier-config`.
 
@@ -63,6 +63,8 @@ Oxlint has no presets, so `./presets.js` writes them out, every rule an `error`.
   plugins. Move a version with `npm run lint:config-smoke`, which plants a mistake per plugin.
 - **A rule that does not run is silent.** Oxlint matches nothing for a file pattern it does not know (`@(a|b)`) and skips
   what git ignores. `defineLint` translates or refuses such a pattern, and refuses a rule whose plugin it does not know.
+- **No list of paths to keep up.** Lint reads what git does not ignore, and the typed rules what `tsconfig.json` includes:
+  a new build folder goes into `.gitignore` and nowhere else. A block that names a file which is gone stops the lint.
 - **No comment switches a rule off** unless a repo sets `inlineDisables`.
 - **ESLint is still installed, and never run**: Testing Library's and the import plugin load it as a library.
 - Known difference: `typescript/no-unnecessary-type-assertion` finds about half of what ESLint's did.
