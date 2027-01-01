@@ -1,3 +1,5 @@
+/* oxlint-disable nextjs/no-img-element -- This is the shim's own fallback: drawing it through `next/image` would be
+ * drawing it through itself. */
 /**
  * `next/image` shim — environment-aware Image component.
  *

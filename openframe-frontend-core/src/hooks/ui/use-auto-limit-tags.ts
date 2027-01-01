@@ -1,3 +1,5 @@
+/* oxlint-disable react/exhaustive-deps -- `placeholder` is rendered into an off-screen node whose width the callback
+ * reads, so a changed text has to measure again. No dependency array can say that. */
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';

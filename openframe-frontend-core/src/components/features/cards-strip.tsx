@@ -1,3 +1,5 @@
+/* oxlint-disable react/refs -- `renderItem` is a render prop that is handed a callback ref, which is how a ref goes
+ * through one. The compiler flags any ref passed to a call it cannot see into. */
 'use client';
 
 /**

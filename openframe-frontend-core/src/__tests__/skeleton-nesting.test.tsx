@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A loading state is aria-hidden skeleton shapes: what is under test
+ * is that the shapes are there (the skeleton surface) and that one surface never pulses inside another, which
+ * `screen` cannot reach. */
 /**
  * A loading form never draws a skeleton surface inside another one (the standard: shapes are composed side by side,
  * never stacked). The surface also quiets any surface inside it as a safety net (`skeleton-surface.ts`); this test

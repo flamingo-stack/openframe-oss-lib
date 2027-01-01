@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-node-access -- The pager's row loading and loaded: the contract is each cell's
+ * classes (the widths it is shown at) on the same cells, and the loading row is aria-hidden and inert. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Pagination, narrowPaginationSlots, paginationSlots } from '../pagination';

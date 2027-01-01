@@ -1,3 +1,5 @@
+/* oxlint-disable nextjs/no-img-element -- The source is a `blob:` address of a file not uploaded yet. It exists in
+ * this tab only, so no optimizer can fetch it. */
 'use client';
 // compact-size support added for the ticket-drawer reply composer.
 

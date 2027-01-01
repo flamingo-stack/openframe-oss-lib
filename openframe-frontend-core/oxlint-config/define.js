@@ -1,6 +1,4 @@
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -40,36 +38,31 @@ function glob(pattern) {
   return known;
 }
 
-/** The paths of `blocks` that name one file which is not there: moved, renamed or deleted since the block was written. */
-function deadPaths(blocks, root) {
-  const named = blocks
-    .flatMap(({ files, ignores = [] }) => [...files, ...ignores])
-    .filter(path => !/[*{]|@\(/.test(path));
-  return [...new Set(named)].filter(path => !existsSync(join(root, path)));
-}
+/** The paths of `blocks` that name one file, where a pattern for a kind of file belongs. */
+const singleFiles = blocks =>
+  blocks.flatMap(({ files, ignores = [] }) => [...files, ...ignores]).filter(path => !/[*{]|@\(/.test(path));
 
 /**
  * An Oxlint config from an ordered list of blocks, each `{ name, files, ignores, rules }`: a later block wins over an
  * earlier one for the files both match, whoever wrote it. Oxlint applies `overrides` in exactly that order and its
  * top-level `rules` before all of them, so every block becomes an override and nothing is top level.
  *
- *   blocks         the layers of this package (`...next`, `...tests`) and the app's own blocks, in order.
- *   root           the config's own folder (`import.meta.dirname`). A block that names a file which is not there is refused.
+ *   blocks         the layers of this package (`...next`, `...tests`) and the app's own blocks, in order. One names kinds
+ *                  of files, by pattern: a path to one file goes stale when the file moves, and is refused.
  *   ignores        committed files no rule reads, such as generated ones. What git ignores is never read, so a build
  *                  folder is named in `.gitignore` and nowhere else.
  *   settings       plugin settings. Oxlint has them once for the whole run, never per block.
  *   jsPlugins      the app's own rules, `{ <name>: <file> }`.
  *   typeAware      turns on the rules that need types (`./type-checked`).
  *   maxWarnings    how many warnings still pass. Shared rules are never warnings.
- *   inlineDisables whether `eslint-disable` comments count. Off: a finding is fixed, or carried by a named block that
- *                  states its reason.
+ *   inlineDisables whether `eslint-disable` comments count. Off: an exception is an `oxlint-disable` comment that says why
+ *                  (`flamingo/disable-says-why`). Either way one that nothing needs is reported.
  *
- * @param {{ blocks: any[], root?: string, ignores?: string[], settings?: object, jsPlugins?: Record<string, string>,
+ * @param {{ blocks: any[], ignores?: string[], settings?: object, jsPlugins?: Record<string, string>,
  *   typeAware?: boolean, maxWarnings?: number, inlineDisables?: boolean }} config
  */
 export function defineLint({
   blocks,
-  root,
   ignores = [],
   settings = {},
   jsPlugins = {},
@@ -81,9 +74,12 @@ export function defineLint({
   const known = new Set([null, ...BUILT_IN_PLUGINS, ...Object.keys(JS_PLUGINS), ...Object.keys(jsPlugins)]);
   const unknown = [...used].filter(name => !known.has(name));
   if (unknown.length) throw new Error(`lint config: no plugin for ${unknown.map(name => `${name}/*`).join(', ')}`);
-  const dead = root ? deadPaths(blocks, root) : [];
-  if (dead.length)
-    throw new Error(`lint config: these files are gone, take them off or name the new path: ${dead.join(', ')}`);
+  const single = singleFiles(blocks);
+  if (single.length)
+    throw new Error(
+      `lint config: a block is for a kind of file, never for one (${single.join(', ')}). Switch the rule off in the file: ` +
+        '`oxlint-disable <rule> -- <why>`',
+    );
   return {
     plugins: BUILT_IN_PLUGINS,
     jsPlugins: [

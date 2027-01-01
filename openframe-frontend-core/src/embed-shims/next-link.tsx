@@ -1,3 +1,4 @@
+/* oxlint-disable flamingo/no-raw-anchor -- This is one of the two link primitives the rule sends everyone else to. */
 /**
  * `next/link` shim — environment-aware Link component.
  *

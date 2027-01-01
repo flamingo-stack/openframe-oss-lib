@@ -1,3 +1,5 @@
+/* oxlint-disable react/refs -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up on
+ * (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
 'use client';
 
 /**

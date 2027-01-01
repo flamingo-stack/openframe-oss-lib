@@ -32,7 +32,6 @@ export default defineConfig(
       ...tests,
       { name: 'my-app/local', files: ['**/*.{ts,tsx}'], rules: { /* only what is this repo's */ } },
     ],
-    root: import.meta.dirname,
     settings: testSettings,
     maxWarnings: 0,
   }),
@@ -66,7 +65,8 @@ Oxlint has no presets, so `./presets.js` writes them out, every rule an `error`.
 - **A file named `…-min`, `…_min` or `….min` is never read**: Oxlint takes it for minified code, and no setting changes that.
   `flamingo/no-unread-file` reports an import of one.
 - **No list of paths to keep up.** Lint reads what git does not ignore, and the typed rules what `tsconfig.json` includes:
-  a new build folder goes into `.gitignore` and nowhere else. A block that names a file which is gone stops the lint.
-- **No comment switches a rule off** unless a repo sets `inlineDisables`.
+  a new build folder goes into `.gitignore` and nowhere else. A block names kinds of files: a path to one file is refused.
+- **An exception stands in the file it is about**: `oxlint-disable <rule> -- <why>` (`flamingo/disable-says-why`). Lint
+  refuses one without a reason and one nothing needs, and the review shows a person every new one.
 - **ESLint is still installed, and never run**: Testing Library's and the import plugin load it as a library.
 - Known difference: `typescript/no-unnecessary-type-assertion` finds about half of what ESLint's did.

@@ -1,3 +1,6 @@
+/* oxlint-disable react/use-memo -- The hook forwards its caller's `deps` to `useMemo`. The rule wants an array
+ * literal, which no hook that forwards can give. */
+/* oxlint-disable react/exhaustive-deps -- The hook forwards its caller's `deps`, which the rule cannot verify. */
 'use client';
 
 /**

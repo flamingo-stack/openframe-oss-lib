@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- A loading state is aria-hidden
+ * skeleton shapes: what is under test is that the shapes are there (the skeleton surface) and that one surface never
+ * pulses inside another, which `screen` cannot reach. */
 /**
  * ONE pulse in the library: `animate-pulse` is written only in `skeleton-surface.ts` (`SKELETON_SURFACE_CLASS`
  * for a loading shape, `LIVE_PULSE_CLASS` for a live indicator), no animation duration is set by hand, and a

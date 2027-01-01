@@ -1,3 +1,6 @@
+/* oxlint-disable react/refs -- One read, of `resumeHandleRef`, and it has to be here: the mini player's cleanup
+ * empties the ref in this render's own commit, before any layout effect runs (measured: render sees 200, a layout
+ * effect sees null). */
 'use client';
 
 /**

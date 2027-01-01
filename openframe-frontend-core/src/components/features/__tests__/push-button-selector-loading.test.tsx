@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- A selector's loading rows are the
+ * height of its loaded ones: the contract is which boxes each aria-hidden row holds (an icon, one line of words or
+ * two), which no `screen` query reaches. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LoadingWhen } from '../../ui/loading-scope';

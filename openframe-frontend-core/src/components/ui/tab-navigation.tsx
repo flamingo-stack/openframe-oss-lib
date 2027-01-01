@@ -1,3 +1,5 @@
+/* oxlint-disable typescript/no-explicit-any -- Only the embedding app can name this component's props. Two live
+ * callers want opposite defaults for a generic `TabItem<P>`, so typing it changes the contract for every embedder. */
 'use client';
 
 import type React from 'react';

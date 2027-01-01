@@ -1,3 +1,5 @@
+/* oxlint-disable react/static-components -- The icon is looked up by name in a module-level registry, not declared
+ * here: it is stable for a name, and another name should remount. */
 'use client';
 
 import type { ReactElement } from 'react';

@@ -2,8 +2,8 @@ import { boxedPrimitivesPlugin } from './rules/boxed-primitives.js';
 import { clipboardPlugin } from './rules/clipboard.js';
 import { deadClassesPlugin } from './rules/dead-classes.js';
 import { imageSizesPlugin } from './rules/image-sizes.js';
-import { inlineDisablesPlugin } from './rules/inline-disables.js';
 import { layoutVariantsPlugin } from './rules/layout-variants.js';
+import { lintExceptionsPlugin } from './rules/lint-exceptions.js';
 import { navigationPlugin } from './rules/navigation.js';
 import { popupPortalPlugin } from './rules/popup-portal.js';
 import { reExportsPlugin } from './rules/re-exports.js';
@@ -23,7 +23,7 @@ export const flamingoPlugin = {
     ...popupPortalPlugin.rules,
     ...reExportsPlugin.rules,
     ...clipboardPlugin.rules,
-    ...inlineDisablesPlugin.rules,
+    ...lintExceptionsPlugin.rules,
     ...unreadFilesPlugin.rules,
   },
 };

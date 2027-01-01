@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A page drawn only in the browser loads the complete stylesheet:
+ * the contract is the <link> RouteStyle appends to <head>, outside anything it renders, which no `screen` query
+ * reaches. */
 import { render } from '@testing-library/react';
 import { createElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

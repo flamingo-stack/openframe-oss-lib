@@ -1,3 +1,5 @@
+/* oxlint-disable jsx-a11y/role-has-required-aria-props -- `ContextMenuRow` draws `aria-selected` from its `selected`;
+ * the rule reads the role at the call. */
 'use client';
 
 /**

@@ -80,7 +80,7 @@ export const read = (row: { name: string }) => [row['name'], total];
       'eslint(no-unused-vars)',
       'eslint-js(consistent-return)',
       'flamingo(no-direct-clipboard-write)',
-      'flamingo(no-inline-disable)',
+      'flamingo(disable-says-why)',
       'flamingo(no-unread-file)',
       'next-js(no-location-assign-relative-destination)',
       'typescript(dot-notation)',

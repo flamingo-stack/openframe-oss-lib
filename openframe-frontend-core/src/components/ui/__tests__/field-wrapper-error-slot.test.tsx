@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- Same shape again: FieldWrapper's wrapper is a role-less <div>, and
+ * what is under test is its display mode — `contents` versus a positioned box — which no `screen` query can reach,
+ * so the test walks up from the control. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 

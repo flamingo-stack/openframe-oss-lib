@@ -1,3 +1,7 @@
+/* oxlint-disable testing-library/no-node-access -- The Logs toolbar's search field shrinks beside the filter button
+ * in a narrow frame: the contract is `min-w-0` on the field's role-less box (the `<label>` the Input's className
+ * lands on; the inner input has its own), which jsdom does not lay out and no `screen` query reaches, so the test
+ * walks up from the input. */
 /**
  * The search field shrinks to leave the toolbar's filter button whole in a narrow
  * frame (the OpenFrame page's Logs card at phone width), as the Devices toolbar's

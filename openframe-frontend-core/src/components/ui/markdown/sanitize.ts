@@ -1,3 +1,5 @@
+/* oxlint-disable no-control-regex -- Control characters are what is being stripped from the markdown before it is
+ * rendered. */
 /**
  * Sanitization SSOT for the unified markdown engine.
  *

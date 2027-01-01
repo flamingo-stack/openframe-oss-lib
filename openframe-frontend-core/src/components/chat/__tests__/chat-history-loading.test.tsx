@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-node-access, testing-library/no-container -- The same marker on the chat's
+ * conversation rows (loaded and loading), counted per list. */
 import { render } from '@testing-library/react';
 /**
  * The conversation lists draw their own loading state: one page of rows (the host's page size, else

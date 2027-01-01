@@ -1,3 +1,5 @@
+/* oxlint-disable flamingo/no-whole-store-subscription -- `useDataTableLoadMoreStore` reads a store object from React
+ * context. It is no zustand subscription, so there is no selector to pass. */
 'use client';
 
 import { Fragment, useSyncExternalStore, type ReactNode } from 'react';

@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- The same contract for the Logs card's rows on a phone: Log ID's
+ * floor and the status column's width are classes on the row's role-less cell boxes, and the tag's ellipsis on the
+ * tag's own box around its label. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LOG_COLUMN_WIDTHS } from '../components/features/logs';

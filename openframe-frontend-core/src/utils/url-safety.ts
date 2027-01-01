@@ -1,3 +1,5 @@
+/* oxlint-disable no-control-regex -- Control characters are what is being rejected: `java\x00script:` slips past a
+ * plain scheme check. */
 /**
  * URL-safety primitives for the wire DECODER and the render-time guard.
  *

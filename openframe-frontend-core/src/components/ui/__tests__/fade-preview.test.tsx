@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-node-access -- FadePreview's item mode: the contract is the height it measures
+ * onto its role-less clamp box. */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';

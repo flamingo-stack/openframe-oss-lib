@@ -1,3 +1,7 @@
+/* oxlint-disable react/purity -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up on
+ * (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
+/* oxlint-disable flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the Tailwind preset or a
+ * stylesheet when you work on this component. */
 'use client';
 
 import * as Popover from '@radix-ui/react-popover';

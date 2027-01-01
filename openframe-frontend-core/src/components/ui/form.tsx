@@ -1,3 +1,4 @@
+/* oxlint-disable flamingo/no-raw-form -- This is the form primitive the rule sends everyone else to. */
 import type { ComponentPropsWithoutRef } from 'react';
 import { HUBSPOT_DO_NOT_COLLECT_FORM_PROPS } from '../../utils/hubspot-collected-forms';
 

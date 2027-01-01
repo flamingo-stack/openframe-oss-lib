@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- What is under test is node identity
+ * across re-renders, which proves that finished blocks stay memoized. A fresh query returns the element and says
+ * nothing about the node. */
 import { render, act } from '@testing-library/react';
 /**
  * Streaming-path tests for the unified markdown engine (plan §D1):

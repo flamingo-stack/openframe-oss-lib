@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- A deck's cards behind: the contract
+ * is where each stands (its transform, its order), the same loading and loaded, on role-less frames no `screen`
+ * query reaches. */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentIdentityProvider } from '../../../agent-identity';

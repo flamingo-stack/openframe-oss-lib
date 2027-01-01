@@ -1,4 +1,4 @@
-/** No list of paths in the lint config may go stale in silence: a block's dead path is refused, the typed files are tsconfig's. */
+/** No list of paths in the lint config can go stale: a block never names one file, and the typed files are tsconfig's. */
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,22 +9,18 @@ import { exports } from '../../package.json';
 
 const root = mkdtempSync(join(tmpdir(), 'lint-config-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
-writeFileSync(join(root, 'here.ts'), '');
 
 const rules = { 'no-var': 'off' };
 
 describe('defineLint', () => {
-  it('refuses a block that names a file which is gone, and says which', () => {
-    const blocks = [{ files: ['here.ts', 'src/moved.ts'], rules }];
-    expect(() => defineLint({ root, blocks })).toThrow('src/moved.ts');
-    expect(() => defineLint({ root, blocks: [{ files: ['**/*.ts'], ignores: ['gone.ts'], rules }] })).toThrow(
-      'gone.ts',
-    );
+  it('refuses a block that names one file, and says which', () => {
+    expect(() => defineLint({ blocks: [{ files: ['**/*.ts', 'src/one.ts'], rules }] })).toThrow('src/one.ts');
+    expect(() => defineLint({ blocks: [{ files: ['**/*.ts'], ignores: ['two.ts'], rules }] })).toThrow('two.ts');
   });
 
-  it('takes a file that is there, and a pattern whatever it matches', () => {
-    const files = ['here.ts', 'nowhere/**/*.ts', '*.{a,b}', '.storybook/main.@(js|ts)'];
-    expect(defineLint({ root, blocks: [{ files, rules }] }).overrides).toHaveLength(1);
+  it('takes a pattern, whatever it matches', () => {
+    const files = ['nowhere/**/*.ts', '*.{a,b}', '.storybook/main.@(js|ts)'];
+    expect(defineLint({ blocks: [{ files, rules }] }).overrides).toHaveLength(1);
   });
 });
 

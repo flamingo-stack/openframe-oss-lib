@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- Golden HTML for the markdown
+ * renderer: the contract is the emitted tree (heading ids in document order, innerHTML against a snapshot), which no
+ * `screen` query has words for. */
 import { render, act, waitFor } from '@testing-library/react';
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';

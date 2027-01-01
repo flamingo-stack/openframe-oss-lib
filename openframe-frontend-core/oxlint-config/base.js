@@ -9,8 +9,8 @@ const CODE = '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
  *
  *   §2.1 — no rule is ever `warn`: a rule is `error` or it is `off`. There is no
  *          suppressions baseline (drained and removed 2026-08-25), so a finding
- *          is either fixed or carried by a named `files:`-scoped block that
- *          states its reason. Do not soften a severity to get a green run.
+ *          is either fixed or switched off in its file by a comment that says
+ *          why (./rules/lint-exceptions.js). Do not soften a severity to get a green run.
  *   §2.6 — a rule earns its place by the bug it prevents. Style-only rules
  *          (`object-shorthand`, `prefer-template`, `no-implicit-coercion`) were
  *          removed on 2026-08-24 for failing that test.
@@ -18,8 +18,8 @@ const CODE = '**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}';
 export const base = [
   { name: 'flamingo/base/javascript', files: [CODE], rules: javascriptRecommended },
   { name: 'flamingo/base/typescript', files: [CODE], rules: typescriptRecommended },
-  // No comment switches a rule off — see ./rules/inline-disables.js.
-  { name: 'flamingo/base/inline-disables', files: [CODE], rules: { 'flamingo/no-inline-disable': 'error' } },
+  // A comment that switches a rule off names it and says why — see ./rules/lint-exceptions.js.
+  { name: 'flamingo/base/lint-exceptions', files: [CODE], rules: { 'flamingo/disable-says-why': 'error' } },
   // A file Oxlint never reads because of its name — see ./rules/unread-files.js.
   { name: 'flamingo/base/unread-files', files: [CODE], rules: { 'flamingo/no-unread-file': 'error' } },
   { name: 'flamingo/base/typescript-covers-it', files: ['**/*.{ts,tsx,mts,cts}'], rules: typescriptCoversIt },

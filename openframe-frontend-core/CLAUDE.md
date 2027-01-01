@@ -47,24 +47,21 @@ It is a **built package**: `src/` compiles into `dist/` (tsup the CommonJS bundl
 2026-08-25 burndown found, behind exactly that: NaN'd token sums, `"[object Object]"` rendered in three user-facing error
 surfaces, a release page that blanked on any API error, and a module-level cache poisoned for the whole session.
 
-### Suppressing a lint finding is not allowed
+### An exception to a lint rule says why, in the file it is about
 
-A comment that switches a rule off (`eslint-disable`, `oxlint-disable`) is itself an error, `flamingo/no-inline-disable`.
-`@ts-ignore` and `@ts-nocheck` are errors; `@ts-expect-error` needs a
-real explanation of at least 20 characters. Do not add any of them, and do not widen a type to `any`
-to get a green run.
+Fix what lint finds. A rule that is wrong about this code is switched off by a comment at the top of the file, or on the line, that names the rule and says why: `oxlint-disable <rule> -- <why>`. For example
+`/* oxlint-disable react/refs -- the handler that reads the ref runs on click, never while rendering */`.
 
-If a rule is genuinely wrong for this codebase, change the rule in `oxlint-config/` and say why in
-the PR — that is a reviewable decision. Silencing it in a source file is not.
+- `flamingo/disable-says-why` refuses one without a rule or a reason, and lint refuses one that nothing needs any more.
+- The Flamingo review shows a person every new one. A reason says why the code is right, not that the rule is in the way.
+- Never name a file in `oxlint.config.ts`: a path there goes stale when the file moves, and `defineLint` refuses it. A block
+  is for a kind of file.
+- If a rule is wrong for the whole codebase, change it in `oxlint-config/` and say why there.
+- `@ts-ignore` and `@ts-nocheck` are errors; `@ts-expect-error` needs a real explanation of at least 20 characters. Do not
+  widen a type to `any` to get a green run.
 
-**There is no suppressions baseline.** It was drained to zero on 2026-08-25 and the mechanism was
-removed: no suppressions file, no flag for one in any script. Do not
-reintroduce it — not with `--suppress-all`, not with `--suppress-rule`, not by recreating the files.
-A baseline entry carries no reason and never expires, so it reads as debt forever and hides real
-regressions in the noise.
-
-Every finding must therefore be either fixed or covered by a named `files:`-scoped block that spells
-out WHY. `oxlint.config.ts` holds them, and a later block wins over an earlier one.
+**There is no suppressions baseline.** It was drained to zero on 2026-08-25 and the mechanism was removed. Do not
+reintroduce it, with a flag or by recreating the files: a baseline entry carries no reason and never expires.
 
 ### Do not bypass the git hooks
 
@@ -124,7 +121,7 @@ right in every host.
 - A form is `Form` from `src/components/ui/form`: it opts out of HubSpot's collected-forms script, which otherwise
   reads every form on a page. Give it `noValidate` when the form words its own errors.
 - Lint enforces all three: `flamingo/no-raw-anchor`, `@next/next/no-img-element` and `flamingo/no-raw-form`. The only exemptions are the
-  named blocks in `oxlint.config.ts` (the primitives' own fallbacks, a `blob:` preview).
+  files that say so at their top (the primitives' own fallbacks, a `blob:` preview).
 - The boxed `Image` is also where a picture gets its address and its credential (`useAuthedImage`,
   `src/hooks/use-authed-image-src.ts`, over `useAuthedAsset`). The host's `EmbedAuthAdapter.resolveAssetUrl` moves a
   backend path to its gateway, and `assetLoadMode` decides how it loads (`AssetLoadMode` in
