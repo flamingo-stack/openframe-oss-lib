@@ -800,6 +800,9 @@ export const FigmaPrototypeViewer: React.FC<FigmaPrototypeViewerProps> = ({
   // External Active Section Change
   useEffect(() => {
     if (externalActiveSection && externalActiveSection !== activeSection && isInitialized) {
+      /* oxlint-disable-next-line react/set-state-in-effect -- The effect tells the iframe to navigate, which is
+       * what an effect is for. The state it sets is bookkeeping around that call and cannot be derived while
+       * rendering. */
       navigateToSection(externalActiveSection);
     }
   }, [externalActiveSection, activeSection, isInitialized, navigateToSection]);

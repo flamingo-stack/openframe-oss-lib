@@ -1,3 +1,7 @@
+/* oxlint-disable testing-library/no-node-access -- What a tenants card row guarantees its tenant on a phone: the
+ * contract is the flex classes on the row's role-less cell boxes (a floor, a width, whether a cell gives way) and
+ * the box around the access tag, which jsdom does not lay out and no `screen` query reaches, so the test walks from
+ * the tenant's name and the tag. */
 import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';

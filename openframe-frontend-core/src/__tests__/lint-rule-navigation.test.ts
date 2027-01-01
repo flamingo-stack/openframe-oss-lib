@@ -1,5 +1,5 @@
-import { RuleTester } from 'eslint';
-import { navigationPlugin } from '../../eslint-config/navigation.js';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { navigationPlugin } from '../../oxlint-config/rules/navigation.js';
 
 new RuleTester().run('no-navigation-fallback', navigationPlugin.rules['no-navigation-fallback'], {
   valid: [

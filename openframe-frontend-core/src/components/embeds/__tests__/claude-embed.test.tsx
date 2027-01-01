@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access, testing-library/no-container -- The contract is the iframe's
+ * attributes (`sandbox`, `src`, `loading`, `allow`) and its box's height and border classes. An iframe with no title
+ * has no role, so no `screen` query reaches it, and losing the sandbox is a security regression. */
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { ClaudeEmbed } from '../claude-embed';

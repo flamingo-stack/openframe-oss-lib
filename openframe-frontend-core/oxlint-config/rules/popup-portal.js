@@ -8,7 +8,7 @@
 
 const POPUP_PACKAGE = /^@radix-ui\/react-(context-menu|dropdown-menu|hover-card|menubar|popover|select|tooltip)$/;
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const popupPortalContainer = {
   meta: {
     type: 'problem',

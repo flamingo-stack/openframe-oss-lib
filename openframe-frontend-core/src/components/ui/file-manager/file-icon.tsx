@@ -41,6 +41,8 @@ export function FileIcon({ type, extension, className, size = 'md' }: FileIconPr
   const Icon = type === 'folder' ? Folder : getFileIcon(extension);
 
   return (
+    /* oxlint-disable-next-line react/static-components -- The icon is one of lucide's own components, picked by
+     * the file's extension, not declared here: it is stable for an extension, and another one should remount. */
     <Icon className={cn(sizeMap[size], type === 'folder' ? 'text-ods-accent' : 'text-ods-text-secondary', className)} />
   );
 }

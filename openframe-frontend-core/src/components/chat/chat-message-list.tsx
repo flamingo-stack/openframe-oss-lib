@@ -1,3 +1,5 @@
+/* oxlint-disable react/refs -- Older than the rule: Oxlint's React Compiler reads components ESLint's gave up on
+ * (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this component. */
 'use client';
 
 import {
@@ -908,6 +910,7 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
     // `isLoading` for the same reason as the follow effect: on the loading
     // branch `scrollRef.current` is null, and without it in the deps a parent
     // that mounted this list while loading held `null` forever.
+    // oxlint-disable-next-line react/exhaustive-deps -- the factory does not read it, and it is what publishes the handle again
     useImperativeHandle(ref, () => scrollRef.current as HTMLDivElement, [scrollRef, isLoading]);
 
     // Ref adapters — MEMOIZED, and declared above the early return so the hook

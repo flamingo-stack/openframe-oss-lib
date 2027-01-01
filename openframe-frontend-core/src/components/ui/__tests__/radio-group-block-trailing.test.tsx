@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A radio row's hover stays off while the pointer is on its trailing
+ * control: the contract is the row's class and the role-less wrapper the rule keys on, so the test walks from the
+ * label and the button. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { RadioGroupBlock } from '../radio-group';

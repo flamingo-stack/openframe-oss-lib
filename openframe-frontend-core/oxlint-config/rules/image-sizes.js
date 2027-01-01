@@ -14,7 +14,7 @@ function isLiteralString(value) {
   return expression.type === 'TemplateLiteral' && expression.expressions.length === 0;
 }
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const noAdHocImageSize = {
   meta: {
     type: 'problem',

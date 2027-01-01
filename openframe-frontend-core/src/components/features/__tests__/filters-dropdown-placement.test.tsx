@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- The filters panel has no role and no name of its own — it is a
+ * plain box of checkboxes with Reset/Apply — and what is under test is WHERE it hangs: the `left-0` / `right-0`
+ * class on that box. No `screen` query reaches a role-less element, so the test walks up from Apply. */
 /**
  * Pins where the panel hangs when the trigger is as wide as its column — a
  * table's filter header is `w-full` of a `flex-1` cell. The auto-placement once

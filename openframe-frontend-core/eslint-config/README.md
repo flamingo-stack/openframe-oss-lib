@@ -1,3 +1,6 @@
+> **Replaced by `../oxlint-config` (2026-12-31).** Kept for the apps whose pinned release still runs ESLint; it goes once
+> the hub and the OpenFrame app are on the release that holds `oxlint-config`. Change rules there, not here.
+
 # Shared ESLint + Prettier config
 
 The lint half of `@flamingo-stack/openframe-frontend-core`. One base rule set for every Flamingo
@@ -54,7 +57,7 @@ export default defineConfig([
 | `.../eslint-config/cycles` | `import/no-cycle` | a separate, slow pass |
 | `.../eslint-config/prettier-compat` | turns off the rules Prettier owns | last, wherever Prettier formats |
 | `.../eslint-config/ignores` | the shared ignore globs as a plain array | composing your own `globalIgnores` |
-| `.../eslint-config/prettier` | the Prettier preset (Tailwind class sorting included) | `prettier.config.mjs` |
+| `.../prettier-config` | the Prettier preset (Tailwind class sorting included) | `prettier.config.mjs` |
 
 `next` and `react` are alternatives, never both. `relay` and `storybook` are additive — spread them
 after whichever base layer you picked.
@@ -141,9 +144,3 @@ When adding a rule to a layer that spreads a third-party preset, remember the or
 documented on `flamingo/next/severities` in `next.js`: `eslint-config-next/typescript` re-declares the
 `typescript-eslint/recommended` rules, so whatever this package sets differently has to be
 re-applied in a correction block *after* the preset.
-
-Run the entry-point check after editing:
-
-```bash
-npm run lint:config-smoke
-```

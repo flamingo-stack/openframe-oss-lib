@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
  *
  * Usage — `prettier.config.mjs`:
  *
- *   import config from '@flamingo-stack/openframe-frontend-core/eslint-config/prettier'
+ *   import config from '@flamingo-stack/openframe-frontend-core/prettier-config'
  *   export default { ...config, tailwindFunctions: [...config.tailwindFunctions, 'myLocalHelper'] }
  */
 export const prettierConfig = {

@@ -26,8 +26,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PRESET = join(HERE, '..', 'tailwind.config.ts');
-const OWN_CSS = join(HERE, '..', 'src', 'styles');
+const PRESET = join(HERE, '..', '..', 'tailwind.config.ts');
+const OWN_CSS = join(HERE, '..', '..', 'src', 'styles');
 
 /** Calls whose string arguments are class lists. */
 const CLASS_CALLS = new Set(['cn', 'clsx', 'cva', 'twMerge', 'twJoin', 'classNames', 'classnames']);
@@ -121,7 +121,7 @@ function isClassContext(node) {
   return false;
 }
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const noDeadClass = {
   meta: {
     type: 'problem',

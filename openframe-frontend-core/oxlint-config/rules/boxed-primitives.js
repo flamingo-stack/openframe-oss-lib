@@ -7,7 +7,7 @@
  * A form is the library's `Form` (`components/ui/form`) the same way.
  */
 
-/** A rule against drawing `tag` raw. @returns {import('eslint').Rule.RuleModule} */
+/** A rule against drawing `tag` raw. @returns {import('@oxlint/plugins').Rule} */
 const noRaw = (tag, description, raw) => ({
   meta: { type: 'problem', docs: { description }, schema: [], messages: { raw } },
   create(context) {

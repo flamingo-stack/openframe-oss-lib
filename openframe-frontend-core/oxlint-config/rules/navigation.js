@@ -61,7 +61,7 @@ function directNavigation(node) {
 
 const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const noNavigationFallback = {
   meta: {
     type: 'problem',

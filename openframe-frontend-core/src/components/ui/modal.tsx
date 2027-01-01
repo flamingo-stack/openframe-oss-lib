@@ -62,6 +62,9 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(({ isOpen, onClose, childre
 
   // <body> is known only after mount (ModalV2's rule): an open modal renders nothing on the server.
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  /* oxlint-disable-next-line react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads
+   * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you
+   * work on this component. */
   useLayoutEffect(() => setPortalTarget(document.body), []);
 
   if (!isOpen || !portalTarget) return null;

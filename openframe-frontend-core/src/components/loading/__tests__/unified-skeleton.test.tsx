@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-node-access -- A wrapping text's loading lines per width: the contract is which
+ * aria-hidden bar each width shows (its classes) and how many lines it draws, on boxes no `screen` query reaches. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TextLinesByBreakpointSkeleton, UnifiedSkeleton } from '../unified-skeleton';

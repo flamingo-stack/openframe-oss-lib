@@ -20,7 +20,7 @@ const isClipboard = node => {
   return owner?.type === 'MemberExpression' && nameOf(owner.property) === 'navigator';
 };
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const noDirectClipboardWrite = {
   meta: {
     type: 'problem',

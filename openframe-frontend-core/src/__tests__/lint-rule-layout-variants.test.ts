@@ -1,5 +1,5 @@
-import { RuleTester } from 'eslint';
-import { layoutVariantsPlugin } from '../../eslint-config/layout-variants.js';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { layoutVariantsPlugin } from '../../oxlint-config/rules/layout-variants.js';
 
 const mixed = (viewport: string, content: string) => [{ messageId: 'mixed', data: { viewport, content } }];
 

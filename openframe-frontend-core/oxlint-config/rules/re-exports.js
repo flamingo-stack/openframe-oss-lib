@@ -9,7 +9,7 @@
 
 const isBarrel = filename => /(?:^|[\\/])index\.[cm]?[jt]sx?$/.test(filename);
 
-/** @type {import('eslint').Rule.RuleModule} */
+/** @type {import('@oxlint/plugins').Rule} */
 const noReExport = {
   meta: {
     type: 'problem',

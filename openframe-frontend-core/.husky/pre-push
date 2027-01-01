@@ -9,4 +9,4 @@ cd openframe-frontend-core || exit 1
 
 echo "pre-push: type-check + lint …"
 npm run --silent type-check || { echo "pre-push: tsc failed. Fix it or push with --no-verify."; exit 1; }
-npm run --silent lint       || { echo "pre-push: eslint failed. Fix it or push with --no-verify."; exit 1; }
+npm run --silent lint       || { echo "pre-push: lint failed. Fix it or push with --no-verify."; exit 1; }

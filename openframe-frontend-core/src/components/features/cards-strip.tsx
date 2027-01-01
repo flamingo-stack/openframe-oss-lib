@@ -881,6 +881,8 @@ export function CardsStrip<T = unknown>(props: CardsStripProps<T>): React.ReactE
           onScroll={onSeamWarp}
         >
           <div ref={trackRef} data-copies={copies} className={STRIP_TRACK_CLASS}>
+            {/* oxlint-disable-next-line react/refs -- `renderItem` is a render prop that is handed a callback ref,
+             * which is how a ref goes through one. The compiler flags any ref passed to a call it cannot see into. */}
             {Array.from({ length: copies }, (_, copyIndex) =>
               items.map((item, i) => {
                 const key = `${getItemKey(item, i)}__${copyIndex}__${i}`;

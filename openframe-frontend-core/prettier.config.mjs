@@ -1,4 +1,4 @@
-import shared from './eslint-config/prettier.js';
+import shared from './prettier-config/index.js';
 
 /*
  * Formatting settings come from the shared preset — they reproduce the outgoing

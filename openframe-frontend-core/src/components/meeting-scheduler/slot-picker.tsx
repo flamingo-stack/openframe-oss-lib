@@ -274,6 +274,9 @@ interface DayCalendarProps {
  * visually it is just an inert month.
  */
 function DayCalendar({ monthOffset, onMonthOffsetChange, selectedDay, onSelectDay, slotsByDay }: DayCalendarProps) {
+  /* oxlint-disable-next-line react/purity -- Older than the rule: Oxlint's React Compiler reads components
+   * ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on
+   * this component. */
   const now = new Date();
   const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   // Day-0 of the FOLLOWING month = the last day of the last bookable one.
@@ -410,6 +413,9 @@ export function SlotPicker({
   }, [slots, timezone]);
 
   const visibleMonth = useMemo(() => {
+    /* oxlint-disable-next-line react/purity -- Older than the rule: Oxlint's React Compiler reads components
+     * ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on
+     * this component. */
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
   }, [monthOffset]);

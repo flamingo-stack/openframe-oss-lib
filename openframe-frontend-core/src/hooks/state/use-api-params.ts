@@ -21,8 +21,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from '../../embed-shims/next-navigation';
-import { createSearchParams, parseSchemaParams, type ParamSchema, type JSType } from '../../utils/search-params';
-import { shouldIncludeInUrl } from '../../utils/search-params';
+import {
+  createSearchParams,
+  parseSchemaParams,
+  shouldIncludeInUrl,
+  type JSType,
+  type ParamSchema,
+} from '../../utils/search-params';
 import type { FlattenedParam } from './flatten-schema';
 
 /**

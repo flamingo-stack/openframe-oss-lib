@@ -1,3 +1,7 @@
+/* oxlint-disable testing-library/no-node-access -- A guardrail level's tone and the level picker's size: the colour
+ * sits on the role-less span around a level's icon (and on the icon in each segment), the size on the strip and the
+ * segments' icon box. Their classes ARE the contract (Figma 1608-49525 / 4365-22670), and no `screen` query reaches
+ * them, so the tests walk from the name or the segment. */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -36,7 +40,7 @@ describe('PolicyConfigurationPanel', () => {
     open();
     const [level] = screen.getAllByText('Ask User');
     expect(level?.className).toContain('text-h4');
-    expect((level?.previousElementSibling as HTMLElement).className).toContain('text-ods-warning');
+    expect(level?.previousElementSibling?.className).toContain('text-ods-warning');
     expect(screen.queryByText('(?i)^(Invoke-WebRequest|wget|curl).*')).toBeNull();
     expect(screen.queryByTitle('(?i)^(Invoke-WebRequest|wget|curl).*')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
