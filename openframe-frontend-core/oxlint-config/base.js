@@ -20,6 +20,8 @@ export const base = [
   { name: 'flamingo/base/typescript', files: [CODE], rules: typescriptRecommended },
   // No comment switches a rule off — see ./rules/inline-disables.js.
   { name: 'flamingo/base/inline-disables', files: [CODE], rules: { 'flamingo/no-inline-disable': 'error' } },
+  // A file Oxlint never reads because of its name — see ./rules/unread-files.js.
+  { name: 'flamingo/base/unread-files', files: [CODE], rules: { 'flamingo/no-unread-file': 'error' } },
   { name: 'flamingo/base/typescript-covers-it', files: ['**/*.{ts,tsx,mts,cts}'], rules: typescriptCoversIt },
 
   {

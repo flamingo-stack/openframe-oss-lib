@@ -33,10 +33,20 @@ describe('typeCheckedIn', () => {
     const tsconfig = join(root, 'tsconfig.json');
     writeFileSync(
       tsconfig,
-      JSON.stringify({ include: ['src/**/*', 'app', '**/*.ts'], exclude: ['node_modules', 'src/stories/**'] }),
+      JSON.stringify({
+        include: ['src/**/*', 'app', '**/*.ts', 'lib/**', '**', 'types/*'],
+        exclude: ['node_modules', 'src/stories/**'],
+      }),
     );
     for (const block of typeCheckedIn(tsconfig)) {
-      expect(block.files).toEqual(['src/**/*.{ts,tsx,mts,cts}', 'app/**/*.{ts,tsx,mts,cts}', '**/*.ts']);
+      expect(block.files).toEqual([
+        'src/**/*.{ts,tsx,mts,cts}',
+        'app/**/*.{ts,tsx,mts,cts}',
+        '**/*.ts',
+        'lib/**/*.{ts,tsx,mts,cts}',
+        '**/*.{ts,tsx,mts,cts}',
+        'types/*.{ts,tsx,mts,cts}',
+      ]);
       expect(block.ignores).toEqual(['node_modules/**', 'src/stories/**']);
     }
   });

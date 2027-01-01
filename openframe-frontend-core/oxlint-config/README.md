@@ -63,6 +63,8 @@ Oxlint has no presets, so `./presets.js` writes them out, every rule an `error`.
   plugins. Move a version with `npm run lint:config-smoke`, which plants a mistake per plugin.
 - **A rule that does not run is silent.** Oxlint matches nothing for a file pattern it does not know (`@(a|b)`) and skips
   what git ignores. `defineLint` translates or refuses such a pattern, and refuses a rule whose plugin it does not know.
+- **A file named `…-min`, `…_min` or `….min` is never read**: Oxlint takes it for minified code, and no setting changes that.
+  `flamingo/no-unread-file` reports an import of one.
 - **No list of paths to keep up.** Lint reads what git does not ignore, and the typed rules what `tsconfig.json` includes:
   a new build folder goes into `.gitignore` and nowhere else. A block that names a file which is gone stops the lint.
 - **No comment switches a rule off** unless a repo sets `inlineDisables`.

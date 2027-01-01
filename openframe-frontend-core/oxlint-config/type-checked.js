@@ -68,9 +68,11 @@ const TYPESCRIPT = '{ts,tsx,mts,cts}';
  */
 export function typeCheckedIn(tsconfig) {
   const { include = ['**/*'], exclude = [] } = JSON.parse(readFileSync(tsconfig, 'utf8'));
-  const files = include.map(path =>
-    /\.\w+$/.test(path) ? path : path.endsWith('*') ? `${path}.${TYPESCRIPT}` : `${path}/**/*.${TYPESCRIPT}`,
-  );
+  const files = include
+    .map(path => path.replace(/(^|\/)\*\*$/, '$1**/*')) // `src/**` is every file under it, as `src/**/*` is
+    .map(path =>
+      /\.\w+$/.test(path) ? path : path.endsWith('*') ? `${path}.${TYPESCRIPT}` : `${path}/**/*.${TYPESCRIPT}`,
+    );
   const ignores = exclude.map(path => (/[*.]/.test(path) ? path : `${path}/**`));
   return typeChecked.map(block => ({ ...block, files, ignores }));
 }

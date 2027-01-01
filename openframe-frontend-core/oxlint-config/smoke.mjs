@@ -68,18 +68,20 @@ export const used = [b, everything, missing, never, old];
   'src/plain.ts': [
     `/* eslint-disable */
 import unused from './b';
+import { total } from './total-min';
 export function both(flag: boolean) {
   if (flag) return 1;
 }
 export const go = () => { window.location.assign('about'); };
 export const copy = (text: string) => navigator.clipboard.writeText(text);
-export const read = (row: { name: string }) => row['name'];
+export const read = (row: { name: string }) => [row['name'], total];
 `,
     [
       'eslint(no-unused-vars)',
       'eslint-js(consistent-return)',
       'flamingo(no-direct-clipboard-write)',
       'flamingo(no-inline-disable)',
+      'flamingo(no-unread-file)',
       'next-js(no-location-assign-relative-destination)',
       'typescript(dot-notation)',
     ],
@@ -120,6 +122,7 @@ try {
   };
   for (const [file, [code]] of Object.entries(PLANTED)) write(file, code);
   write('src/b.ts', 'const b = 1;\nexport default b;\n');
+  write('src/total-min.ts', 'export const total = 1;\n');
   write('src/c.ts', 'export const c = 1;\n');
   write('app/y/page.tsx', 'export default function Page() {\n  return null;\n}\n');
   write('package.json', '{ "name": "planted", "type": "module" }\n');

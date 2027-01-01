@@ -7,6 +7,7 @@ import { layoutVariantsPlugin } from './rules/layout-variants.js';
 import { navigationPlugin } from './rules/navigation.js';
 import { popupPortalPlugin } from './rules/popup-portal.js';
 import { reExportsPlugin } from './rules/re-exports.js';
+import { unreadFilesPlugin } from './rules/unread-files.js';
 import { webviewPerformancePlugin } from './rules/webview-performance.js';
 
 /** The rules this config ships itself, under one `flamingo/` namespace. */
@@ -23,6 +24,7 @@ export const flamingoPlugin = {
     ...reExportsPlugin.rules,
     ...clipboardPlugin.rules,
     ...inlineDisablesPlugin.rules,
+    ...unreadFilesPlugin.rules,
   },
 };
 
