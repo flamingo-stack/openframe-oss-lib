@@ -22,6 +22,8 @@ public class NatsClientContext {
     NatsSubjectPolicy policy;
     SessionConsumerRegistry consumerRegistry;
     ContextView reactorContext;
+    String personId;
+    String personSessionId;
 
     public NatsClientKind getKind() {
         return identity.getKind();

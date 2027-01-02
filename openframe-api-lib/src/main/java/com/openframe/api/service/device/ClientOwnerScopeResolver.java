@@ -38,7 +38,17 @@ public class ClientOwnerScopeResolver {
         if (!hasText(machineId)) {
             throw new ForbiddenException(ErrorCode.FORBIDDEN, "AGENT token without machineId");
         }
-        return forMachine(machineId);
+        String personId = principal.getPersonId();
+        return scopeOf(machineId, personId);
+    }
+
+    public ClientOwnerScope scopeOf(String machineId, String personId) {
+        ClientOwnerScope deviceScope = forMachine(machineId);
+        if (!hasText(personId)) {
+            return deviceScope;
+        }
+        Set<String> accountIdsOfThePerson = requesterAccountIdsOfPerson(personId);
+        return deviceScope.withPerson(personId, accountIdsOfThePerson);
     }
 
     // For deliveries that have no principal (notifications).
@@ -57,5 +67,10 @@ public class ClientOwnerScopeResolver {
     private Set<String> requesterAccountIdsOf(Machine machine) {
         ClientRequesterAccounts accounts = requesterAccounts.getIfAvailable();
         return accounts == null ? Set.of() : accounts.accountIdsOf(machine);
+    }
+
+    private Set<String> requesterAccountIdsOfPerson(String personId) {
+        ClientRequesterAccounts accounts = requesterAccounts.getIfAvailable();
+        return accounts == null ? Set.of() : accounts.accountIdsOfPerson(personId);
     }
 }

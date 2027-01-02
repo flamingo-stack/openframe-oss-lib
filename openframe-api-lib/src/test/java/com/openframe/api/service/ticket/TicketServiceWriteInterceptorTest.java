@@ -103,7 +103,7 @@ class TicketServiceWriteInterceptorTest {
 
     @Test
     void createEscalationTicket_savedInsideTheInterceptorWithTheCaller() {
-        Ticket created = service.createEscalationTicket(device, "Printer", "It is offline");
+        Ticket created = service.createEscalationTicket(device, null, "Printer", "It is offline");
 
         assertThat(interceptor.creators).containsExactly(device);
         assertThat(interceptor.written).containsExactly(created);

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -18,25 +19,31 @@ public class NatsControlLineParser {
 
     private static final Pattern WHITESPACE = Pattern.compile("[ \t]+");
     private static final Pattern PAYLOAD_SIZE = Pattern.compile("\\d{1,18}");
+    private static final String CONNECT_VERB = NatsOperation.CONNECT.name();
     private static final int MIN_SUB_TOKENS = 3;
     private static final int MIN_PUB_TOKENS = 3;
     private static final int MIN_HPUB_TOKENS = 4;
     private static final long NO_PAYLOAD = 0;
 
-    /**
-     * @throws NatsProtocolException on a line NATS would refuse as well: a {@code SUB}/{@code PUB}
-     * with too few arguments or a payload size that is not a number.
-     */
     public NatsControlLine parse(byte[] raw) {
         String line = new String(raw, UTF_8);
         List<String> tokens = tokensOf(line);
         if (tokens.isEmpty()) {
             return NatsControlLine.builder().operation(NatsOperation.OTHER).tokens(tokens).payloadSize(NO_PAYLOAD).raw(raw).build();
         }
-        NatsOperation operation = NatsOperation.of(tokens.get(0));
+        String verb = tokens.get(0);
+        NatsOperation operation = NatsOperation.of(verb);
+        requireSpaceAfterConnect(operation, verb);
         requireArguments(operation, tokens);
         long payloadSize = payloadSizeOf(operation, tokens);
         return NatsControlLine.builder().operation(operation).tokens(tokens).payloadSize(payloadSize).raw(raw).build();
+    }
+
+    private static void requireSpaceAfterConnect(NatsOperation operation, String verb) {
+        String upper = verb.toUpperCase(Locale.ROOT);
+        if (operation == NatsOperation.OTHER && upper.startsWith(CONNECT_VERB)) {
+            throw new NatsProtocolException("CONNECT is not followed by a space");
+        }
     }
 
     private static void requireArguments(NatsOperation operation, List<String> tokens) {

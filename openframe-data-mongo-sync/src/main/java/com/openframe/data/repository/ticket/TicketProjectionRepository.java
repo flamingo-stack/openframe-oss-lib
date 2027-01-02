@@ -36,6 +36,7 @@ public class TicketProjectionRepository {
     private static final String FIELD_OWNER_TYPE = "owner.ticketOwnerType";
     private static final String FIELD_OWNER_MACHINE_ID = "owner.machineId";
     private static final String FIELD_OWNER_ORGANIZATION_ID = "owner.organizationId";
+    private static final String FIELD_OWNER_PERSON_ID = "owner.personId";
 
     private final MongoOperations mongoOperations;
 
@@ -172,7 +173,6 @@ public class TicketProjectionRepository {
         return Optional.ofNullable(found).map(TicketStatusDefinition::getId);
     }
 
-    // The client tickets a machine opened under a customer other than its current one, not archived yet.
     public long archiveClientTicketsOfOtherOrganizations(String tenantId, String machineId, String organizationId,
                                                          String archivedStatusId) {
         Criteria leftBehind = matchOpenClientTicketsOfOtherOrganizations(tenantId, machineId, organizationId);
@@ -214,6 +214,7 @@ public class TicketProjectionRepository {
         return Criteria.where(Fields.tenantId).is(tenantId)
                 .and(FIELD_OWNER_TYPE).is(TicketOwnerType.CLIENT)
                 .and(FIELD_OWNER_MACHINE_ID).is(machineId)
+                .and(FIELD_OWNER_PERSON_ID).is(null)
                 // $nin, not two $ne: a second ne on the same field replaces the first; null also matches a missing snapshot.
                 .and(FIELD_OWNER_ORGANIZATION_ID).nin(Arrays.asList(null, organizationId))
                 .and(Fields.statusKind).ne(TicketStatusKind.ARCHIVED);

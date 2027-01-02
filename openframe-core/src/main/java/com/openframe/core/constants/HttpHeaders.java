@@ -25,6 +25,9 @@ public final class HttpHeaders {
     public static final String X_CLIENT_SCOPES = "X-Client-Scopes";
     public static final String X_OPENFRAME_CLIENT = "X-OpenFrame-Client";
     public static final String X_TENANT_ID = "X-Tenant-Id";
+    public static final String X_PERSON_TOKEN = "X-Person-Token";
+    public static final String X_PERSON_ID = "X-Person-Id";
+    public static final String X_PERSON_SESSION_ID = "X-Person-Session-Id";
 
     // Standard HTTP headers
     public static final String AUTHORIZATION = "Authorization";

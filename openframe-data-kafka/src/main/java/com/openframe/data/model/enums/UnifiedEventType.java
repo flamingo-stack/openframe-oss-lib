@@ -211,6 +211,11 @@ public enum UnifiedEventType {
     IDENTITY_DEVICE_PRIMARY_USER_CLEARED(Severity.INFO, "Primary user of a device cleared"),
     IDENTITY_DEVICE_SPARE_SET(Severity.INFO, "Device marked as spare"),
     IDENTITY_DEVICE_SHARED_SET(Severity.INFO, "Device marked as shared"),
+    IDENTITY_CLIENT_ACCOUNT_INVITED(Severity.INFO, "Person invited to sign in"),
+    IDENTITY_CLIENT_INVITE_RESENT(Severity.INFO, "Invite sent again"),
+    IDENTITY_CLIENT_INVITE_REVOKED(Severity.INFO, "Invite taken back"),
+    IDENTITY_CLIENT_ACCOUNT_ACTIVATED(Severity.INFO, "Client account set up"),
+    IDENTITY_CLIENT_ACCOUNT_LOCKED(Severity.WARNING, "Client account locked"),
 
     // Unknown events
     UNKNOWN(Severity.WARNING, "Unknown event");

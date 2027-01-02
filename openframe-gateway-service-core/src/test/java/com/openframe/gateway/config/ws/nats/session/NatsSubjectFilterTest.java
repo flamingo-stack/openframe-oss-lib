@@ -24,6 +24,7 @@ import reactor.util.context.Context;
 import reactor.util.context.ContextView;
 
 import java.net.URI;
+import java.util.List;
 
 import static com.openframe.gateway.config.ws.WebSocketGatewayConfig.NATS_ROUTE_IDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,7 +54,7 @@ class NatsSubjectFilterTest {
         properties = new NatsSubjectFilterProperties();
         properties.setEnabled(true);
         natsSubjectFilter = new NatsSubjectFilter(properties, natsClientContextFactory, new NatsControlLineParser(),
-                natsCommandValidationService, gatewayTrafficMetrics);
+                natsCommandValidationService, gatewayTrafficMetrics, List.of());
     }
 
     @ParameterizedTest
