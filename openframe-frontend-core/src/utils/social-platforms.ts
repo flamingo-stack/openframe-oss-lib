@@ -147,6 +147,31 @@ export type SocialIconLink = {
   visibility?: 'external' | 'internal';
 } & ({ href: string; onClick?: never } | { onClick: () => void; href?: never });
 
+/** A platform a page can be shared on: a `channel_platforms` row that has a share form. */
+export interface ShareNetwork {
+  /** `channel_platforms.name`. */
+  platform: string;
+  /** `channel_platforms.display_name`: the button reads "Share on <name>". */
+  name: string;
+  /** `channel_platforms.share_url_pattern`: its share form, with `{url}` and `{title}` where the page's own go. */
+  urlPattern: string;
+}
+
+/**
+ * How a host shares its pages: what every share bar is given, whatever the page. The networks are the host's rows, in
+ * its order, so a network is added, moved or removed in the table and never here.
+ */
+export interface PageShare {
+  networks: readonly ShareNetwork[];
+  /** The host's feed of such pages, drawn last: a link, never an action. */
+  feed?: SocialIconLink;
+}
+
+/** The address of a network's share form for one page. Filled in one pass: a title that says "{url}" stays a title. */
+export function shareFormUrl(urlPattern: string, page: { url: string; title: string }): string {
+  return urlPattern.replace(/\{(url|title)\}/g, (_, field: 'url' | 'title') => encodeURIComponent(page[field]));
+}
+
 /**
  * THE "find the link for a platform" predicate, case-insensitive and
  * alias-aware, over ANY shape that carries a `platform` field (the mapped

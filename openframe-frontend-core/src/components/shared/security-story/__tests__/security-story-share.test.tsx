@@ -1,16 +1,19 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SecurityStory, SecurityStoryCve } from '../../../../types/security-story';
+import type { PageShare } from '../../../../utils/social-platforms';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoryCvePage } from '../security-story-cve-page';
 import { SecurityStoryDetailPage } from '../security-story-detail-page';
-import type { SecurityStoryShare } from '../security-story-host-facts';
 import { STORY } from './fixtures';
 
-const SHARE: SecurityStoryShare = { feed: { platform: 'rss', label: 'Stories RSS', href: '/stories/rss.xml' } };
+const SHARE: PageShare = {
+  networks: [{ platform: 'whatsapp', name: 'WhatsApp', urlPattern: 'https://wa.me/?text={title}%20{url}' }],
+  feed: { platform: 'rss', label: 'Stories RSS', href: '/stories/rss.xml' },
+};
 const WHATSAPP = { name: 'Share on WhatsApp' };
 
-const story = (data: SecurityStory, share?: SecurityStoryShare) => (
+const story = (data: SecurityStory, share?: PageShare) => (
   <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
     <SecurityStoryDetailPage
       initialData={data}
@@ -44,7 +47,7 @@ const CVE: SecurityStoryCve = {
   epss: null,
   nvd: null,
 };
-const cve = (data: SecurityStoryCve, share?: SecurityStoryShare) => (
+const cve = (data: SecurityStoryCve, share?: PageShare) => (
   <SecurityStoryCvePage initialData={data} share={share} relatedContent={<p>Related</p>} />
 );
 
