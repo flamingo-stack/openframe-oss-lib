@@ -1,8 +1,12 @@
 package com.openframe.access;
 
+import com.openframe.data.document.user.User;
+import com.openframe.data.document.user.UserRole;
+import com.openframe.data.document.user.UserStatus;
 import com.openframe.security.access.Access;
 import com.openframe.security.access.AccessAuthentication;
 import com.openframe.security.access.AccessMode;
+import com.openframe.security.access.AccessUnavailableException;
 import com.openframe.security.access.BuiltInRole;
 import com.openframe.security.access.LegacyRoles;
 import com.openframe.security.access.Permissions;
@@ -17,6 +21,7 @@ import org.springframework.security.authentication.InsufficientAuthenticationExc
 import org.springframework.security.core.GrantedAuthority;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -115,6 +120,85 @@ class MingoAccessTest {
     }
 
     @Test
+    void authenticationsFor_modeOff_everyoneWithALegacyRole_asTheirTokenSays() {
+        // setup
+        User owner = stored("owner", UserRole.OWNER);
+        User admin = stored("admin", UserRole.ADMIN);
+        User noRole = stored("no-role");
+
+        // execution
+        Map<String, AccessAuthentication> people =
+                MingoAccess.onTokenRoles().authenticationsFor(List.of(owner, admin, noRole));
+
+        // verifications
+        assertThat(people).containsOnlyKeys("owner", "admin");
+        assertThat(people.get("owner").getAccess()).isEqualTo(mingo(BuiltInRole.OWNER));
+        assertThat(people.get("admin").getAccess()).isEqualTo(mingo(BuiltInRole.ADMIN));
+        assertThat(people.get("owner").getPrincipal())
+                .extracting(AuthPrincipal::getId, AuthPrincipal::getTenantId, AuthPrincipal::getRoles,
+                        AuthPrincipal::getActorType)
+                .containsExactly("owner", TENANT, List.of("OWNER", "ADMIN"), ActorType.ADMIN);
+    }
+
+    @Test
+    void authenticationsFor_modeOff_inactivePerson_absent() {
+        // setup
+        User deleted = stored("deleted", UserRole.ADMIN);
+        deleted.setStatus(UserStatus.DELETED);
+
+        // execution
+        Map<String, AccessAuthentication> people = MingoAccess.onTokenRoles().authenticationsFor(List.of(deleted));
+
+        // verifications
+        assertThat(people).isEmpty();
+    }
+
+    @Test
+    void authenticationsFor_enforce_theStoredRole_someoneRefusedIsAbsent() {
+        // setup
+        List<User> staff = List.of(stored("tech", UserRole.ADMIN), stored("refused", UserRole.ADMIN));
+        Access.WithRole technician = MingoAccess.mingo(BuiltInRole.TECHNICIAN);
+        when(resolver.accessOf(PrincipalType.MINGO, staff)).thenReturn(Map.of("tech", technician));
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+
+        // execution
+        Map<String, AccessAuthentication> people = mingoAccess.authenticationsFor(staff);
+
+        // verifications
+        assertThat(people).containsOnlyKeys("tech");
+        assertThat(people.get("tech").getAccess()).isSameAs(technician);
+        assertThat(authorities(people.get("tech"))).contains("MINGO", "STAFF").doesNotContain("ADMIN");
+    }
+
+    @Test
+    void authenticationsFor_shadow_todaysRoleWithoutTheStore() {
+        // setup
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.SHADOW, new TokenAccess(resolver, SUPER_TENANT));
+
+        // execution
+        Map<String, AccessAuthentication> people =
+                mingoAccess.authenticationsFor(List.of(stored("admin", UserRole.ADMIN)));
+
+        // verifications
+        assertThat(people).containsOnlyKeys("admin");
+        verifyNoInteractions(resolver);
+    }
+
+    @Test
+    void authenticationsFor_storeFailure_isUnavailable() {
+        // setup
+        List<User> staff = List.of(stored("tech", UserRole.ADMIN));
+        when(resolver.accessOf(PrincipalType.MINGO, staff))
+                .thenThrow(new AccessLookupException("Access lookup failed", new IllegalStateException("down")));
+        MingoAccess mingoAccess = MingoAccess.onStore(AccessMode.ENFORCE, new TokenAccess(resolver, SUPER_TENANT));
+
+        // execution & verifications
+        assertThatThrownBy(() -> mingoAccess.authenticationsFor(staff))
+                .isInstanceOf(AccessUnavailableException.class)
+                .hasMessageContaining("Access lookup failed");
+    }
+
+    @Test
     void device_staysTheDevice() {
         // setup
         AuthPrincipal device = AuthPrincipal.builder().id("client-1").machineId("machine-1")
@@ -165,6 +249,10 @@ class MingoAccessTest {
     private static AuthPrincipal person(String tenantId, String... roles) {
         return AuthPrincipal.builder().id(USER).tenantId(tenantId).roles(List.of(roles)).actorType(ActorType.ADMIN)
                 .build();
+    }
+
+    private static User stored(String id, UserRole... roles) {
+        return User.builder().id(id).tenantId(TENANT).status(UserStatus.ACTIVE).roles(List.of(roles)).build();
     }
 
     private static Set<String> authorities(AccessAuthentication authentication) {

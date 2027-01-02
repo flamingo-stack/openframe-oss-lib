@@ -1,5 +1,6 @@
 package com.openframe.access;
 
+import com.openframe.data.document.access.AccessAssignment;
 import com.openframe.data.document.access.Role;
 import com.openframe.data.document.apikey.ApiKey;
 import com.openframe.data.document.user.User;
@@ -9,7 +10,9 @@ import com.openframe.data.repository.access.RoleRepository;
 import com.openframe.data.repository.apikey.ApiKeyRepository;
 import com.openframe.data.repository.user.UserRepository;
 import com.openframe.security.access.Access;
+import com.openframe.security.access.Area;
 import com.openframe.security.access.BuiltInRole;
+import com.openframe.security.access.Level;
 import com.openframe.security.access.PrincipalType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -37,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -328,6 +333,110 @@ class AccessResolverTest {
         verify(users, times(1)).findById("u-1");
     }
 
+    @Test
+    void accessOf_readsNobodyAgainAndEachRoleOnce() {
+        // setup
+        List<User> people = List.of(assigned("u-1", "TECHNICIAN"), assigned("u-2", "TECHNICIAN"),
+                assigned("u-3", "r-1"), assigned("u-4", "r-1"), user("u-5", TENANT, UserRole.ADMIN));
+
+        // execution
+        Map<String, Access.WithRole> access = resolver.accessOf(PrincipalType.MINGO, people);
+
+        // verifications
+        assertThat(access).containsOnlyKeys("u-1", "u-2", "u-3", "u-4", "u-5");
+        verifyNoInteractions(users);
+        verify(roles, times(1)).findByTenantIdAndOverrides(TENANT, "TECHNICIAN");
+        verify(roles, times(1)).findByTenantIdAndId(TENANT, "r-1");
+    }
+
+    @Test
+    void accessOf_answersAsTheSingleLookupDoes() {
+        // setup
+        User custom = assigned("u-1", "r-1");
+        Role role = Role.builder().id("r-1").tenantId(TENANT).levels(Map.of("DEVICES", "MANAGE")).build();
+        when(roles.findByTenantIdAndId(TENANT, "r-1")).thenReturn(Optional.of(role));
+        when(users.findById("u-1")).thenReturn(Optional.of(custom));
+        Access.WithRole single = resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1");
+
+        // execution
+        Map<String, Access.WithRole> access = resolver.accessOf(PrincipalType.MINGO, List.of(custom));
+
+        // verifications
+        assertThat(access).containsExactly(Map.entry("u-1", single));
+    }
+
+    @Test
+    void accessOf_builtInRoleEditedByTheTenant_theEditedLevels() {
+        // setup
+        User technician = assigned("u-1", "TECHNICIAN");
+        Role edited = Role.builder().id("r-2").tenantId(TENANT).overrides("TECHNICIAN")
+                .levels(Map.of("MINGO", "NONE")).build();
+        when(roles.findByTenantIdAndOverrides(TENANT, "TECHNICIAN")).thenReturn(Optional.of(edited));
+
+        // execution
+        Map<String, Access.WithRole> access = resolver.accessOf(PrincipalType.MINGO, List.of(technician));
+
+        // verifications
+        assertThat(BuiltInRole.TECHNICIAN.getTemplateLevels().asMap().get(Area.MINGO)).isNotEqualTo(Level.NONE);
+        assertThat(access.get("u-1").levels())
+                .isEqualTo(BuiltInRole.TECHNICIAN.getTemplateLevels().with(Area.MINGO, Level.NONE));
+    }
+
+    @Test
+    void accessOf_sameRoleIdInAnotherTenant_isReadForThatTenant() {
+        // setup
+        User here = assigned("u-1", "TECHNICIAN");
+        User elsewhere = assigned("u-2", "TECHNICIAN");
+        elsewhere.setTenantId("tenant-b");
+
+        // execution
+        resolver.accessOf(PrincipalType.MINGO, List.of(here, elsewhere));
+
+        // verifications
+        verify(roles).findByTenantIdAndOverrides(TENANT, "TECHNICIAN");
+        verify(roles).findByTenantIdAndOverrides("tenant-b", "TECHNICIAN");
+    }
+
+    @Test
+    void accessOf_inactivePerson_absent() {
+        // setup
+        User deleted = user("u-1", TENANT, UserRole.ADMIN);
+        deleted.setStatus(UserStatus.DELETED);
+        User active = user("u-2", TENANT, UserRole.ADMIN);
+
+        // execution
+        Map<String, Access.WithRole> access = resolver.accessOf(PrincipalType.MINGO, List.of(deleted, active));
+
+        // verifications
+        assertThat(access).containsOnlyKeys("u-2");
+    }
+
+    @Test
+    void accessOf_leavesTheCacheAlone() {
+        // setup
+        User asRead = user("u-1", TENANT, UserRole.OWNER);
+        when(users.findById("u-1")).thenReturn(Optional.of(user("u-1", TENANT, UserRole.ADMIN)));
+
+        // execution
+        resolver.accessOf(PrincipalType.MINGO, List.of(asRead));
+
+        // verifications
+        assertThat(resolver.resolveUser(PrincipalType.MINGO, TENANT, "u-1").roleId()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void accessOf_aDatastoreError_isAnOutage() {
+        // setup
+        List<User> people = List.of(assigned("u-1", "r-1"));
+        when(roles.findByTenantIdAndId(TENANT, "r-1")).thenThrow(new DataAccessResourceFailureException("mongo down"));
+
+        // execution & verifications
+        assertThatThrownBy(() -> resolver.accessOf(PrincipalType.MINGO, people))
+                .isInstanceOf(AccessLookupException.class)
+                .hasMessageContaining("Access lookup failed")
+                .hasCauseInstanceOf(DataAccessResourceFailureException.class);
+    }
+
     private static void advance(AtomicLong nanos, MutableClock clock, Duration by) {
         nanos.addAndGet(by.toNanos());
         clock.advance(by);
@@ -365,6 +474,12 @@ class AccessResolverTest {
     private static User user(String id, String tenantId, UserRole role) {
         return User.builder().id(id).tenantId(tenantId).status(UserStatus.ACTIVE)
                 .roles(new ArrayList<>(List.of(role))).build();
+    }
+
+    private static User assigned(String id, String roleId) {
+        User user = user(id, TENANT, UserRole.ADMIN);
+        user.setAccess(AccessAssignment.builder().roleId(roleId).build());
+        return user;
     }
 
     private static ApiKey key(String keyId, String tenantId, String userId) {

@@ -62,4 +62,7 @@ public interface UserRepository extends MongoRepository<User, String>, BaseUserR
      * service's own tenant only under the tenant-aware template, and in every tenant without it.
      */
     Optional<User> findByTenantIdAndId(String tenantId, String id);
+
+    /** The tenant's people in this status. */
+    List<User> findByTenantIdAndStatus(String tenantId, UserStatus status);
 }

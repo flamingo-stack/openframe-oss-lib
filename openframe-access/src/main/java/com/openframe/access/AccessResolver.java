@@ -14,10 +14,14 @@ import com.openframe.security.access.Access;
 import com.openframe.security.access.PrincipalType;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,6 +33,7 @@ import java.util.function.Supplier;
  * Reads a person's or an API key's access from Mongo and caches it per pod for a minute; a cached key never
  * outlives its own {@code expiresAt}.
  */
+@Slf4j
 public class AccessResolver implements RoleLookup, AccessCache {
 
     /** How long a resolved access is reused without a change event. */
@@ -73,6 +78,34 @@ public class AccessResolver implements RoleLookup, AccessCache {
     public Access.WithRole resolveUser(PrincipalType type, String tenantId, String userId) {
         CacheKey key = new CacheKey(type, tenantId, userId);
         return cached(key, () -> userEntry(type, tenantId, userId)).getAccess();
+    }
+
+    /**
+     * The access of people the caller has just read from the store, by user id. Nobody is read again and each role
+     * they hold is read once; the cache is neither used nor filled, so the answer is as fresh as the given records. A
+     * person who is refused (not active) is absent.
+     *
+     * @throws AccessLookupException when a role cannot be read
+     */
+    public Map<String, Access.WithRole> accessOf(PrincipalType type, Collection<User> people) {
+        RoleLookup rolesOnce = new RolesReadOnce(this);
+        Map<String, Access.WithRole> accessById = new HashMap<>();
+        for (User person : people) {
+            accessUnlessRefused(type, person, rolesOnce)
+                    .ifPresent(access -> accessById.put(person.getId(), access));
+        }
+        return accessById;
+    }
+
+    private static Optional<Access.WithRole> accessUnlessRefused(PrincipalType type, User person, RoleLookup roles) {
+        try {
+            return Optional.of(AccessMapper.forUser(type, person, roles));
+        } catch (AccessRefusedException refused) {
+            log.debug("Person {} has no access: {}", person.getId(), refused.getMessage());
+            return Optional.empty();
+        } catch (RuntimeException failure) {
+            throw new AccessLookupException("Access lookup failed", failure);
+        }
     }
 
     /** An API key, checked against its owner's current access. */
@@ -192,6 +225,31 @@ public class AccessResolver implements RoleLookup, AccessCache {
         } catch (RuntimeException failure) {
             throw new AccessLookupException("Access lookup failed", failure);
         }
+    }
+
+    /** The roles of one bulk answer, each read once however many people hold it. */
+    @RequiredArgsConstructor
+    private static final class RolesReadOnce implements RoleLookup {
+
+        private final RoleLookup roles;
+        private final Map<RoleKey, Optional<Role>> byId = new HashMap<>();
+        private final Map<RoleKey, Optional<Role>> overrides = new HashMap<>();
+
+        @Override
+        public Optional<Role> byId(String tenantId, String roleId) {
+            RoleKey key = new RoleKey(tenantId, roleId);
+            return byId.computeIfAbsent(key, k -> roles.byId(tenantId, roleId));
+        }
+
+        @Override
+        public Optional<Role> overrideOf(String tenantId, String builtInRoleId) {
+            RoleKey key = new RoleKey(tenantId, builtInRoleId);
+            return overrides.computeIfAbsent(key, k -> roles.overrideOf(tenantId, builtInRoleId));
+        }
+    }
+
+    /** One role of one tenant. */
+    private record RoleKey(String tenantId, String roleId) {
     }
 
     /** An API key's resolved access and its owner's user id. */
