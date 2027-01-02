@@ -1,8 +1,7 @@
 flowchart LR
-    JunctionRow["Entity-platform junction row"] --> Hydrator["Platform hydration"]
-    PlatformRecord["Platform record"] --> Hydrator
-    Hydrator --> Assoc["EntityPlatformAssoc"]
-    Assoc --> CaseStudy["Case study platform array"]
-    Assoc --> BlogPost["Blog post platform array"]
-    Assoc --> Interview["Customer interview platform array"]
-    Assoc --> Urls["Platform-aware URL composition"]
+    JunctionData["entity_platforms junction row"] --> Hydration["Hub hydration and PLATFORM_EMBED"]
+    Hydration --> Association["EntityPlatformAssoc"]
+    Association --> CaseStudy["Case study platform associations"]
+    Association --> BlogPost["Blog post platform associations"]
+    Association --> Interview["Customer interview platform associations"]
+    Association --> UrlLogic["Content URL and platform display logic"]

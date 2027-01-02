@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Parent as "Parent Surface"
+    participant Preview as "FadePreview"
+    participant DOM as "Measured Content"
+    participant Observer as "Resize Observer"
+
+    Parent->>Preview: Render children and preview options
+    Preview->>DOM: Apply collapsed height or item limit
+    Preview->>DOM: Measure overflow before paint
+    DOM-->>Preview: Return scroll height and client height
+    Preview->>Preview: Decide fade and toggle visibility
+    Parent->>Preview: Reader clicks Show More
+    Preview->>DOM: Measure expanded scroll height
+    DOM-->>Preview: Return current content height
+    Preview->>DOM: Animate to measured height
+    Observer->>Preview: Report width or wrapping change
+    Preview->>DOM: Re-measure collapsed content

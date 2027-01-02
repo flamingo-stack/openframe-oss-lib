@@ -1,0 +1,37 @@
+classDiagram
+    class MessageAuthor {
+        +boolean isHuman
+        +boolean isUser
+        +boolean isSystem
+        +string systemLine
+        +string displayName
+        +boolean showName
+        +boolean showSelfName
+    }
+    class MessageBodyView {
+        +ChatPart[] parts
+        +ActivityLayout layout
+        +Map askRuns
+        +Map batches
+        +Map recordCards
+        +boolean isUser
+        +boolean isTyping
+        +renderPart(index)
+    }
+    class MessageHeader {
+        +render(author, timestamp)
+    }
+    class MessageFace {
+        +render(avatar, assistantIcon, assistantType)
+    }
+    class MessageBody {
+        +render(view, interrupted)
+    }
+    class RecordCards {
+        +Map recordCards(parts, sources)
+    }
+
+    MessageHeader --> MessageAuthor
+    MessageHeader --> MessageFace
+    MessageBody --> MessageBodyView
+    MessageBodyView --> RecordCards

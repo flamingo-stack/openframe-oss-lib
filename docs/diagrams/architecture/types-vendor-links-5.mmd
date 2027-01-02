@@ -1,6 +1,8 @@
-flowchart LR
-    Form["Link Form"] --> Input["VendorLinkInput"]
-    Input --> Validation["Application and API Validation"]
-    Validation --> Persistence["Normalized Link Persistence"]
-    Persistence --> Record["VendorLink"]
-    Record --> Vendor["VendorWithLinks"]
+flowchart TD
+    Start["Receive VendorWithLinks"] --> Inspect["Inspect normalized and legacy sources"]
+    Inspect --> Normalize["Create resolved link values"]
+    Normalize --> MarkSource["Mark source as new or legacy"]
+    MarkSource --> Group["Group or order links"]
+    Group --> Configure["Apply display configuration"]
+    Configure --> Present["Present link destination"]
+    Present --> EndState["Completed"]

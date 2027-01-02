@@ -1,10 +1,13 @@
 flowchart TD
-    Source["ClickUp tasks"] --> Normalize["Normalize task fields"]
-    Profile["Resolved profile records"] --> Enrich["Build public assignee identities"]
-    Normalize --> Enrich
-    Enrich --> Item["Create DeliveryItem"]
-    Item --> Classify{{"Completed or in progress?"}}
-    Classify -->|"Completed"| Completed["DeliveryResponse.completed"]
-    Classify -->|"Active"| InProgress["DeliveryResponse.inProgress"]
-    Completed --> Render["Render delivery surfaces"]
-    InProgress --> Render
+    ClickUp["ClickUp Task Data"] --> Enrichment["Server-Side Enrichment"]
+    Profiles["Profile Data"] --> Enrichment
+    Enrichment --> Item["DeliveryItem"]
+    Item --> Response["DeliveryResponse"]
+    Response --> Completed["completed"]
+    Response --> InProgress["inProgress"]
+    Item --> Surface["Delivery Presentation Surfaces"]
+    Surface --> Table["DeliveryTable"]
+    Surface --> Lists["DeliveryLists"]
+    Surface --> Section["DeliverySection"]
+    Surface --> Related["Related Items in Release Detail"]
+    Surface --> Compact["Compact Chat Card"]

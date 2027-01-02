@@ -1,0 +1,16 @@
+flowchart LR
+    Fleet["Fleet installed-program rows"] --> Input["InstalledProgram"]
+    Input --> WingetInstalled["Winget Installed Package Matcher"]
+    Input --> WingetPrograms["Winget Package Matcher"]
+    Input --> Choco["Chocolatey Adoption Matcher"]
+    Input --> BrewCask["Brew Cask Package Matcher"]
+    Input --> BrewApp["Brew App Matcher"]
+    WingetInstalled --> Catalog["Package Catalog Repository"]
+    WingetPrograms --> Correlator["Program Package Correlator"]
+    Choco --> Correlator
+    BrewCask --> BrewPackages["Brew Package Matcher"]
+    BrewApp --> BrewIndex["Brew Cask Index Cache"]
+    Correlator --> Catalog
+    BrewPackages --> Catalog
+    BrewApp --> Candidate["PackageMatch"]
+    Catalog --> Candidate

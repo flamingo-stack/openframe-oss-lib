@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Feature as "Admin feature"
+    participant Drawer as "AdminFormDrawer"
+    participant Form as "Form surface"
+    participant User as "Administrator"
+
+    Feature->>Drawer: "Provide record state and callbacks"
+    Drawer->>User: "Render title, fields, and footer"
+    User->>Form: "Edit fields"
+    User->>Drawer: "Activate Save"
+    Drawer->>Form: "Submit associated form"
+    Form->>Drawer: "Check canSave and saving"
+    Drawer->>Feature: "Call onSave"
+    Feature->>Drawer: "Update saving or error state"
+    User->>Drawer: "Request close"
+    alt "Dirty edits"
+        Drawer->>User: "Show Keep editing and Discard"
+        User->>Drawer: "Choose Discard"
+        Drawer->>Feature: "Call onClose"
+    else "Clean editor"
+        Drawer->>Feature: "Call onClose immediately"
+    end

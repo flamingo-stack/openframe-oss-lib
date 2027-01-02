@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Enable Request"] --> Empty{{"Machine Collection Empty?"}}
+    Empty -->|"Yes"| Return["Return Without Database Work"]
+    Empty -->|"No"| Distinct["Distinct Machine Identifiers"]
+    Distinct --> Build["Build Template Update"]
+    Build --> Bulk["Queue Unordered Upserts"]
+    Bulk --> Execute["Execute Bulk Write"]
+    Execute --> Complete["Policies Enabled"]

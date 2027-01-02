@@ -1,0 +1,13 @@
+flowchart LR
+    VendorApi["Vendor API Data"] --> VendorShape["VendorWithMedia"]
+    VendorShape --> LogoSelector["Logo Selectors"]
+    VendorShape --> MediaSelectors["Image And Video Selectors"]
+    VendorShape --> CollectionHelpers["Collection Helpers"]
+    LogoSelector --> UrlFix["Supabase URL Normalization"]
+    MediaSelectors --> MediaType["Media Type Classification"]
+    MediaSelectors --> UrlFix
+    CollectionHelpers --> MediaType
+    CollectionHelpers --> UrlFix
+    LogoSelector --> UiSurface["Vendor UI Surfaces"]
+    MediaSelectors --> UiSurface
+    CollectionHelpers --> UiSurface

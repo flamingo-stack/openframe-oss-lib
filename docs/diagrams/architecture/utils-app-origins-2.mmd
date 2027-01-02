@@ -1,9 +1,7 @@
-flowchart TD
-    Input["Candidate URL"] --> Resolve["Resolve Against Page Root"]
-    Resolve --> PageCheck{{"Same Scheme and Host?"}}
-    PageCheck -->|"Yes"| PageAllowed["App Page Origin"]
-    PageCheck -->|"No"| SchemeCheck{{"HTTP or HTTPS?"}}
-    SchemeCheck -->|"No"| Reject["Reject"]
-    SchemeCheck -->|"Yes"| AdapterCheck{{"Exact Match in allowedOrigins?"}}
-    AdapterCheck -->|"Yes"| Approved["Approved Host Origin"]
-    AdapterCheck -->|"No"| Reject
+stateDiagram-v2
+    [*] --> ServerSnapshot
+    ServerSnapshot --> BrowserSnapshot: "window exists"
+    BrowserSnapshot --> BrowserSnapshot: "page root and allowed origins unchanged"
+    BrowserSnapshot --> UpdatedSnapshot: "page root or allowed origins changed"
+    UpdatedSnapshot --> BrowserSnapshot: "next read"
+    BrowserSnapshot --> ServerSnapshot: "server render or no window"

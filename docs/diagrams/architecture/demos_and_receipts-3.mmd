@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Host as Preview Host
+    participant Builder as Frame Builder
+    participant Card as Logical Card
+    Host->>Builder: Request playback frames
+    Builder-->>Host: Initial card state
+    Builder->>Card: Observe same tool or data identity
+    Builder-->>Host: Replacement card state
+    Host->>Host: Render one card in its updated state

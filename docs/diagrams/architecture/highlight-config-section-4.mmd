@@ -1,0 +1,10 @@
+flowchart TD
+    ConfigurationState["Parent Configuration State"] -->|"number"| PropsIn["Component Props"]
+    PropsIn --> DurationValue["Select Value as String"]
+    DurationValue --> UserChoice["User Selection"]
+    UserChoice --> ParseSeconds["Parse Integer Seconds"]
+    ParseSeconds --> Callback["Change Callback"]
+    Callback --> ConfigurationState
+    SharedField["Shared Field Primitive"] --> HighlightComponent["Highlight Config Section"]
+    SharedSelect["Shared Select Primitive"] --> HighlightComponent
+    HighlightComponent --> HighlightComponent

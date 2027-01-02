@@ -1,6 +1,11 @@
-flowchart LR
-    Direction["Trend Direction"] --> Policy["Trend Polarity"]
-    Policy --> Neutral["Neutral Classes"]
-    Policy --> Positive["Success Classes"]
-    Policy --> Negative["Error Classes"]
-    Direction --> Policy
+flowchart TD
+    Metric["Metric Value"] --> MetricType{"Metric Type?"}
+    MetricType -->|"number"| NumberFormat["Compact Number"]
+    MetricType -->|"currency"| CurrencyFormat["Currency With Suffix"]
+    MetricType -->|"percentage"| PercentFormat["Percent Display"]
+    MetricType -->|"months"| MonthsFormat["Rounded Months"]
+    Direction["Trend Direction"] --> Polarity["Trend Polarity"]
+    Polarity --> TrendDecision{"Positive Outcome?"}
+    TrendDecision -->|"Yes"| Success["ODS Success Classes"]
+    TrendDecision -->|"No"| Error["ODS Error Classes"]
+    TrendDecision -->|"Neutral"| Neutral["ODS Neutral Classes"]

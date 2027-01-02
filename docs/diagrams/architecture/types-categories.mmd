@@ -1,9 +1,9 @@
 flowchart LR
-    DataSource["Category Data Source"] --> RealCategory["RealCategory"]
-    RealCategory --> Stats["CategoryWithStats"]
-    RealCategory --> RealCard["RealCategoryCardProps"]
-    Normalizer["Category Normalizer"] --> Category["Category"]
-    Category --> LegacyCard["CategoryCardProps"]
-    Stats --> RealCard
-    LegacyCard --> LegacyUI["Legacy Category Card"]
-    RealCard --> CurrentUI["Current Category Card"]
+    DataSource["Category Data Source"] --> RealRecord["RealCategory"]
+    RealRecord --> Stats["CategoryWithStats"]
+    RealRecord --> RealCard["RealCategoryCardProps"]
+    LegacyData["Legacy Category Adapter"] --> LegacyCard["CategoryCardProps"]
+    NormalizedData["Normalized Category View"] --> Normalized["Category"]
+    RealCard --> CategoryUI["Category Card UI"]
+    LegacyCard --> CategoryUI
+    Normalized --> CategoryUI

@@ -1,305 +1,242 @@
 # Api Datafetchers
 
-The Api Datafetchers module is the GraphQL boundary for the OpenFrame API service. It contains Netflix DGS components that expose tenant-facing queries, mutations, and computed fields for devices, assignments, knowledge-base content, audit logs, notifications, organizations, users, time tracking, tools, tags, and related resources.
+The **Api Datafetchers** module is the GraphQL boundary for the OpenFrame API service. It is implemented with Netflix DGS components and translates GraphQL queries, mutations, and nested field selections into calls to application services. The fetchers apply authorization and validation, decode Relay global identifiers, normalize cursor pagination, and use DataLoader for relationships that would otherwise create N+1 query patterns.
 
-The fetchers deliberately keep transport concerns at the GraphQL edge. They validate arguments, translate Relay global IDs into persistence IDs, convert connection arguments into cursor criteria, delegate business operations to services, and use DataLoader for related-object resolution. They do not own persistence logic.
+The module belongs to `openframe-api-service-core` and publishes the API-facing behavior consumed by OpenFrame clients. It does not own persistence or most domain rules. Instead, it coordinates API DTOs and mappers with services from the API service layer and data modules.
 
-## Module Scope
-
-The module contains 17 Java data-fetcher components in `com.openframe.api.datafetcher`:
-
-- AssignmentDataFetcher
-- DeviceDataFetcher
-- DeviceLogDataFetcher
-- DeviceWipeDataFetcher
-- InvitationDataFetcher
-- KnowledgeBaseDataFetcher
-- LogDataFetcher
-- NodeDataFetcher
-- NotificationDataFetcher
-- NotificationSettingsDataFetcher
-- OrganizationDataFetcher
-- PackageSearchDataFetcher
-- PresenceDataFetcher
-- TagDataFetcher
-- TimeEntryDataFetcher
-- ToolsDataFetcher
-- UserDataFetcher
-
-The RMM-specific fetchers under `com.openframe.api.datafetcher.rmm` are a sibling module in the service tree and are not part of this document.
-
-## Architecture Overview
+## Module Position
 
 ```mermaid
 flowchart LR
-    Client["GraphQL Client"] --> DGS["DGS Datafetchers"]
-    DGS --> Validation["Argument Validation"]
-    DGS --> Relay["Relay ID and Cursor Translation"]
-    DGS --> Services["Application Services"]
-    Services --> Data["Mongo, Pinot, Loki, Redis, NATS, and External APIs"]
-    DGS --> Loaders["DataLoaders"]
+    Client["GraphQL Client"] --> Schema["GraphQL Schema"]
+    Schema --> Fetchers["Api Datafetchers"]
+    Fetchers --> Security["Spring Security and Access Rules"]
+    Fetchers --> Mappers["GraphQL Mappers"]
+    Fetchers --> Services["Application Services"]
+    Fetchers --> Loaders["DataLoaders"]
+    Services --> Data["OpenFrame Data and Repository Modules"]
     Loaders --> Data
-    DGS --> Audit["Audit Runner"]
-    Audit --> Data
 ```
 
-### Boundary Responsibilities
-
-1. **GraphQL registration**: `@DgsComponent`, `@DgsQuery`, `@DgsMutation`, and `@DgsData` register root fields and nested-field resolvers.
-2. **Input validation**: `@NotBlank`, `@Valid`, `@Size`, and enum constraints reject malformed requests before service calls.
-3. **Identity translation**: `RelayIdCodec` converts public global IDs to typed raw IDs and prevents a resource ID from being used as another resource type.
-4. **Pagination and sorting**: connection arguments are converted to `CursorPaginationCriteria`; results are mapped to connection and edge DTOs.
-5. **Authorization context**: authenticated principals and `@PreAuthorize` protect operations that depend on the current human user or agent role.
-6. **N+1 prevention**: nested fields use named DataLoaders to batch organizations, machines, tickets, tags, users, attachments, tool connections, and notifications.
-7. **Observability and compliance**: selected operations emit audit records, while fetchers log request-level diagnostics without owning business decisions.
-
-## Request and Response Flow
-
-```mermaid
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant Fetcher as "Datafetcher"
-    participant Codec as "Relay ID Codec"
-    participant Service as "Domain Service"
-    participant Loader as "DataLoader"
-    participant Store as "Data Store"
-
-    Client->>Fetcher: Query or mutation with inputs
-    Fetcher->>Fetcher: Validate arguments and build criteria
-    Fetcher->>Codec: Decode typed global IDs
-    Codec-->>Fetcher: Raw persistence IDs
-    Fetcher->>Service: Invoke application operation
-    Service->>Store: Read or write domain data
-    Store-->>Service: Domain result
-    Service-->>Fetcher: Domain result
-    Fetcher->>Loader: Resolve selected nested fields
-    Loader->>Store: Batch related keys
-    Store-->>Loader: Related objects
-    Loader-->>Fetcher: Related objects
-    Fetcher-->>Client: GraphQL result and connection metadata
-```
-
-## Cross-Cutting Conventions
-
-### Relay IDs
-
-Public IDs are generally opaque Relay IDs. Fetchers decode them with a specific `NodeType`, such as `MACHINE`, `ORGANIZATION`, `USER`, `TAG`, `TIME_ENTRY`, or `KNOWLEDGE_BASE_ITEM`. Assignment operations additionally map item and target enums through `AssignmentNodeTypes`.
-
-This keeps the GraphQL contract stable while services continue to operate on raw identifiers. It also provides type checking at the API boundary.
-
-### Cursor Connections
-
-List queries commonly accept `first`, `after`, `last`, and `before`. The fetchers create `ConnectionArgs`, convert them to `CursorPaginationCriteria`, delegate the query, and map service results to `GenericConnection` or `CountedGenericConnection` values. Search and sort inputs are passed through mapper classes where a GraphQL-specific representation differs from the service representation.
-
-### Selection-Aware Work
-
-Device filters and notification lists inspect the GraphQL selection set. Device filter facets are fetched only when requested, avoiding unnecessary Pinot calls. Notification `filteredCount` is requested from the service only when selected.
-
-### Nested Resolution
-
-Nested fields return `CompletableFuture` values backed by DataLoader where related data may otherwise cause an N+1 query pattern. Null relationships are handled as completed futures containing `null`, preserving GraphQL nullability behavior without unnecessary store calls.
-
-## Fetcher Responsibilities
-
-### AssignmentDataFetcher
-
-AssignmentDataFetcher manages relationships between assignable items and targets.
-
-- Queries assigned item counts by target type.
-- Queries assigned items with search, sort, and cursor pagination.
-- Assigns, unassigns, or removes all assignments of a target type.
-- Decodes item and target IDs using typed assignment node mappings.
-- Resolves assignment targets to organizations, devices, tickets, or knowledge-base items through DataLoader.
-- Resolves ticket lifecycle fields, including `statusKind` and asynchronously loaded `statusDefinition`.
-
-The assignable item set is restricted to tickets, knowledge-base items, and insights. Assignment business rules remain in `AssignmentService`.
-
-### DeviceDataFetcher
-
-DeviceDataFetcher is the primary device query and computed-field boundary.
-
-- Provides device filter facets and cursor-paginated device search.
-- Resolves devices by Relay global ID or raw machine ID.
-- Updates device nicknames.
-- Resolves tags, tag assignments, tool connections, enrollment, installed agents, and organization.
-- Exposes telemetry connectivity, client version freshness, package-manager availability, unsupported tools, and directory metadata.
-- Computes device-specific unread notification counts using the current recipient.
-- Returns vulnerability-run timestamps only for Fleet MDM tool connections.
-
-Organization results are suppressed when the linked organization is not active. The `unsupportedTools` calculation caches the agent capability set in the GraphQL request context so a page does not recompute it for every device.
-
-### DeviceLogDataFetcher
-
-DeviceLogDataFetcher exposes device logs backed by Loki. It is registered only when `openframe.loki.enabled` is `true`.
-
-The query supports a legacy single `machineId`, a list of `machineIds`, organization filtering, log filters, and forward cursor pagination. A supplied blank legacy machine ID is rejected; when neither machine argument is supplied, the service can perform a tenant-wide query.
-
-### DeviceWipeDataFetcher
-
-DeviceWipeDataFetcher exposes the Windows-device wipe mutation. It requires a human authenticated principal, extracts that user ID with `CurrentPrincipalSupport`, and delegates confirmation and wipe behavior to `DeviceWipeService`.
-
-### InvitationDataFetcher
-
-InvitationDataFetcher provides invitation search and lifecycle mutations.
-
-- Lists invitations with filters, search, and bidirectional cursor pagination.
-- Returns invitation filter metadata.
-- Invites multiple email addresses and returns both invitation edges and per-user errors.
-- Revokes invitations by typed global ID.
-- Renews invitations and returns the updated edge.
-
-Search input is capped at 200 characters to keep invitation queries bounded.
-
-### KnowledgeBaseDataFetcher
-
-KnowledgeBaseDataFetcher handles the knowledge-base hierarchy, articles, tags, and attachments.
-
-- Queries items, individual items, archived articles, folder trees, article trees, and contextual tag lists.
-- Creates and renames folders.
-- Creates, updates, publishes, unpublishes, archives, unarchives, moves, and deletes content.
-- Adds and removes tags from articles and folders.
-- Creates upload URLs for temporary and article attachments.
-- Deletes temporary and permanent attachments and links temporary attachments to articles.
-- Resolves parent IDs, parent items, tags, attachments, authors, and temporary-attachment upload URLs.
-
-The fetcher extracts the current user from the authenticated JWT for authoring and attachment operations. Mutations that return structured upload or delete payloads convert expected argument or state failures into payload errors instead of throwing them as transport failures.
-
-### LogDataFetcher
-
-LogDataFetcher exposes audit and tool-event data when `openframe.tool-events.store` is configured.
-
-- Returns audit filter options.
-- Lists logs with validated filters, search, sorting, and cursor pagination.
-- Retrieves detailed event data using ingest day, tool type, event type, timestamp, and tool event ID.
-
-The log list and detail operations use the audit framework. Detail lookup converts a missing event into a GraphQL `null` result after recording the attempted audit call, while unexpected failures remain service errors.
-
-### NodeDataFetcher
-
-NodeDataFetcher implements Relay-style single and batch node lookup.
-
-- `node` delegates one global ID to `RelayNodeFinder` with the authenticated principal and active schema.
-- `nodes` batches user IDs through `UserService`, then resolves remaining IDs through the generic node finder.
-- A failure for one ID in a batch is isolated to that slot and returns `null` rather than failing the entire list.
-
-This special handling for users avoids repeated user and avatar lookups while retaining generic schema-driven resolution for other node types.
-
-### NotificationDataFetcher
-
-NotificationDataFetcher provides recipient-scoped notification reads and read-state mutations. All operations require `ADMIN` or `AGENT` authority.
-
-- Lists notifications with entity, category, type, severity, read-state, search, sort, and cursor filters.
-- Checks whether the current recipient has unread notifications.
-- Returns unread counts grouped by category.
-- Marks one entity, one notification, or all notifications as read.
-- Deletes one notification or all read notifications.
-
-Notification IDs are decoded as `NOTIFICATION` Relay IDs. The current recipient is resolved once per operation, and filtered counts are requested only when selected by the client.
-
-### NotificationSettingsDataFetcher
-
-NotificationSettingsDataFetcher reads and updates the current human user's notification settings. Updates can change the global enabled state and individual notification type settings.
-
-Changes are wrapped by `AuditedMethodRunner`. The audit record captures requested values when appropriate and compares the saved before-and-after global state and muted groups. Human-user enforcement is shared with the rest of the API through `CurrentPrincipalSupport`.
-
-### OrganizationDataFetcher
-
-OrganizationDataFetcher exposes organization search and lookup.
-
-- Lists organizations with validated filters, search, sort, and cursor pagination.
-- Resolves an organization by Relay global ID.
-- Resolves an organization by its raw organization ID.
-- Computes `lastActivityAt` from `updatedAt`, falling back to `createdAt`.
-
-The same last-activity definition is intentionally used by the organization filter and sort behavior in the service layer, keeping displayed values consistent with query semantics.
-
-### PackageSearchDataFetcher
-
-PackageSearchDataFetcher provides package-manager search and package details. It accepts the package-manager type, search text, package identity, package type where applicable, and cursor arguments, then delegates provider-specific behavior to `PackageSearchService`.
-
-### PresenceDataFetcher
-
-PresenceDataFetcher records the current human user's presence. It extracts the authenticated user ID and calls `UserPresenceService.markPresent`, returning a boolean success result.
-
-### TagDataFetcher
-
-TagDataFetcher serves both device tags and script tags.
-
-- Lists tenant-wide tags and tags by entity type.
-- Provides tag-key and tag-value autocomplete.
-- Returns value options for a tag key.
-- Lists archived or active script tags.
-- Creates, updates, and deletes tags.
-
-Tag updates and deletion decode typed Relay IDs. Creation converts the supplied entity-type string to `TagEntityType`; invalid enum values are rejected at the API boundary.
-
-### TimeEntryDataFetcher
-
-TimeEntryDataFetcher exposes current timers, time-entry search, statistics, timer lifecycle mutations, and audited CRUD operations.
-
-- Reads the current timer and an individual time entry.
-- Lists the current user's entries for a date period.
-- Lists employee entries and returns employee statistics after decoding user and organization filter IDs.
-- Starts, pauses, resumes, stops, and cancels timers.
-- Creates, updates, unlinks tickets from, and deletes time entries.
-- Resolves the derived state, user, ticket, and organization fields.
-
-Create, update, unlink, and delete operations integrate with audit actions. Clearable ticket and organization links use a typed empty Relay ID sentinel so clients can explicitly remove an association without confusing it with a missing argument.
-
-### ToolsDataFetcher
-
-ToolsDataFetcher lists integrated tools and available tool filters. The nested credentials field is selection-aware: only credential parts requested by the client are sent, and credential access is audited with the selected field names. This limits accidental exposure and creates an audit trail for sensitive reads.
-
-### UserDataFetcher
-
-UserDataFetcher manages user search and account mutations.
-
-- Lists users with filters, search, and cursor pagination.
-- Returns user filter metadata.
-- Decodes excluded user IDs before querying.
-- Updates a user's first and last name.
-- Deletes the current user's own account through the self-service path and uses the administrative path for other users.
-- Transfers ownership to another typed user ID.
-
-Search input is limited to 200 characters. Human-user identity is required for destructive and ownership-changing mutations.
-
-## Dependency Relationships
+The sibling API configuration, controller, DataLoader, DTO, security, and service areas provide the surrounding runtime infrastructure. The fetchers are the request-oriented orchestration layer between those areas.
+
+## Architecture Overview
+
+Each fetcher follows a common pipeline:
+
+1. DGS discovers the class through `@DgsComponent` and exposes methods annotated with `@DgsQuery`, `@DgsMutation`, or `@DgsData`.
+2. Spring validation checks method arguments and input DTOs where `@Valid`, `@NotBlank`, `@Size`, or related constraints are present.
+3. Permission annotations such as `@RequiresPermission`, `@PreAuthorize`, `@StaffOnly`, and `@StaffOrDevice` reject unauthorized requests before domain work begins.
+4. Relay IDs are decoded to raw domain identifiers at the boundary and encoded again when a response exposes a global identifier.
+5. Input DTOs are converted into service criteria or commands by a GraphQL mapper or a small fetcher-local conversion method.
+6. Services query or mutate domain data, while DataLoader resolves repeated nested relationships in batches.
+7. Service results are mapped to GraphQL connection, payload, or view types.
 
 ```mermaid
 flowchart TD
-    Fetchers["Api Datafetchers"] --> GraphQL["DGS GraphQL Runtime"]
-    Fetchers --> Mappers["GraphQL Mappers and DTOs"]
-    Fetchers --> Services["API Service Layer"]
-    Fetchers --> RelaySupport["Relay and Node Support"]
-    Fetchers --> DataLoaders["API Dataloaders"]
-    Services --> Foundation["Core and Foundation Modules"]
-    Services --> Mongo["Mongo Data Modules"]
-    Services --> Analytics["Pinot and Loki Data Modules"]
-    Services --> Messaging["NATS and Event Modules"]
-    Fetchers --> Security["Security and Audit Modules"]
+    Request["GraphQL Request"] --> Guard["Validation and Authorization"]
+    Guard --> Decode["Decode Relay IDs and Normalize Inputs"]
+    Decode --> Dispatch["Dispatch to Application Service"]
+    Dispatch --> Query["Query or Mutation"]
+    Query --> Nested["Resolve Nested Fields"]
+    Nested --> Batch["Batch Through DataLoader When Needed"]
+    Batch --> Response["Mapped GraphQL Response"]
 ```
 
-The module therefore sits between the GraphQL schema and the broader OpenFrame service and data modules. It consumes DTOs, mappers, services, Relay support, DataLoaders, authentication, and audit facilities; it does not publish an independent API artifact separate from the containing `openframe-api-service-core` library.
+## Query And Mutation Conventions
 
-## Error and Security Behavior
+### Cursor Connections
 
-- Validation annotations reject blank IDs, malformed input objects, oversized search strings, and invalid required fields.
-- Relay decoding rejects IDs of the wrong node type before a service is called.
-- Current-user operations use the authenticated `AuthPrincipal`; human-only operations reject service or machine principals through `requireHumanUserId`.
-- Notification operations enforce role authorities with `@PreAuthorize`.
-- Conditional fetchers are absent when their backing store or feature is disabled.
-- Missing resources commonly return `null`, matching GraphQL query semantics; mutation services remain responsible for domain errors.
-- Audit wrappers capture sensitive reads and state-changing operations without placing audit persistence logic inside the fetchers.
+List fetchers accept combinations of `first`, `after`, `last`, and `before`. They construct `ConnectionArgs`, convert those arguments to `CursorPaginationCriteria`, and return either `GenericConnection` or `CountedGenericConnection`. The counted form additionally exposes a filtered count when the client requests it or when the implementation must preserve a complete result.
 
-## Operational Considerations
+### Relay Global Identifiers
 
-1. Prefer connection queries and cursor arguments for potentially large collections.
-2. Request only required filter facets and counted fields to preserve selection-aware query optimizations.
-3. Use Relay global IDs at the GraphQL boundary and do not pass persistence IDs where a typed global ID is required.
-4. Keep nested selections compatible with DataLoader-backed fields to avoid client-driven N+1 behavior.
-5. Treat Loki-backed device logs and tool-event-backed audit logs as optional capabilities controlled by configuration.
-6. Preserve audit annotations and sensitive-field selection logic when changing credentials, time-entry, notification-settings, or audit-log behavior.
+The fetchers use `RelayIdCodec` to enforce node types at the API boundary. Examples include machine, organization, user, invitation, tag, knowledge-base item, notification, ticket, and time-entry identifiers. Assignment operations additionally use `AssignmentNodeTypes` to validate both assignable items and assignment targets.
 
-## Source Components
+### Nested Resolution
 
-The documented components are located in the `openframe-api-service-core` source tree under `src/main/java/com/openframe/api/datafetcher`. The containing library is published by OpenFrame OSS Library as Maven artifact `com.openframe.oss:openframe-api-service-core` version `7.3.41`.
+Nested `@DgsData` methods expose calculated fields and relationships on domain objects. Common patterns include:
+
+- Returning a scalar derived from the source object, such as device connectivity or a time-entry state.
+- Returning `CompletableFuture` values from a named DataLoader.
+- Returning `null` without loading when the source has no relationship identifier.
+- Restricting nested values based on the current caller, such as user access details or active organizations.
+
+## Fetcher Responsibilities
+
+### AccessDataFetcher
+
+`AccessDataFetcher` exposes the permission catalogue and role queries, including role lookup and the roles and customers a caller may grant. Role creation, update, and deletion are protected by grant-rule checks that compare the requested access with the caller's authority. The `levels` field expands a role to every catalogue area, including areas with no explicit level. The `holders` field is batched through `RoleHoldersDataLoader`.
+
+Source: [AccessDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/AccessDataFetcher.java)
+
+### AssignmentDataFetcher
+
+`AssignmentDataFetcher` handles assignment counts, paginated assigned-item queries, assignment mutations, and removal by target type. It decodes item and target IDs according to their Relay node types before calling `AssignmentService`. Ticket status fields are resolved from the ticket source and `TicketStatusDefinitionDataLoader`. Polymorphic assignment targets are loaded through organization, machine, ticket, and knowledge-base DataLoaders.
+
+Source: [AssignmentDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/AssignmentDataFetcher.java)
+
+### AuditEventDataFetcher
+
+`AuditEventDataFetcher` provides permission-protected audit-event search, event detail lookup, and facet filters. It is conditional on the configured Pinot audit-events table. The filter resolver inspects the GraphQL selection set so only requested facets are calculated. Child counts, failure indicators, organizations, and devices are resolved in batches for both summary and detail event types.
+
+Source: [AuditEventDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/AuditEventDataFetcher.java)
+
+### DeviceDataFetcher
+
+`DeviceDataFetcher` is the main device query and field-resolution boundary. It exposes device filtering, cursor-paginated device search, lookup by global or raw machine ID, and nickname updates. Nested fields cover tags, tag assignments, tools, enrollment, installed agents, organization, connectivity, client age, package-manager state, software-management support, unsupported tools, directory data, and unread notification counts.
+
+Device filter facets are selected from the GraphQL selection set to avoid unnecessary Pinot round trips. The Windows MDM facet is removed when its feature flag is disabled. Organization results are hidden when the organization is not active, and per-request tool OS support data is cached in the GraphQL context.
+
+Source: [DeviceDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/DeviceDataFetcher.java)
+
+### DeviceLogDataFetcher
+
+`DeviceLogDataFetcher` exposes Loki-backed device logs when `openframe.loki.enabled` is true. It supports the current single-device argument for compatibility as well as multiple devices and organizations. A blank deprecated single-device argument is rejected rather than being interpreted as a tenant-wide query. The entire fetcher is protected by the device-view permission.
+
+Source: [DeviceLogDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/DeviceLogDataFetcher.java)
+
+### InvitationDataFetcher
+
+`InvitationDataFetcher` lists and filters invitations and provides invite, revoke, and resend mutations. Search input is limited to 200 characters. Invite and resend operations use grant rules so a caller cannot issue access above their own scope. Invitation IDs are decoded as invitation nodes before revocation or renewal, and access assignments are converted into role and customer scope objects.
+
+Source: [InvitationDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/InvitationDataFetcher.java)
+
+### KnowledgeBaseDataFetcher
+
+`KnowledgeBaseDataFetcher` manages knowledge-base folders, articles, tags, archive state, and attachments. Queries include filtered item connections, individual item lookup, tag and folder/article pickers, and archived article search. Mutations cover folder and article lifecycle, moving and deleting folders, tag association, temporary attachment upload and deletion, attachment linking, permanent attachment upload, download URL generation, and attachment deletion.
+
+The fetcher decodes knowledge-base and tag Relay IDs, obtains the current human user from the authenticated JWT for ownership-sensitive operations, and converts selected domain exceptions into mutation error payloads. Parent, tags, attachments, and author fields use DataLoader-backed resolution.
+
+Source: [KnowledgeBaseDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/KnowledgeBaseDataFetcher.java)
+
+### LogDataFetcher
+
+`LogDataFetcher` is a staff-only, conditionally enabled boundary for stored tool-event logs. It provides filters, cursor-paginated log search, and detailed event lookup using ingest day, tool type, event type, timestamp, and tool-event ID. The detail path is wrapped by `ApiServiceAudit` and returns `null` for a missing log rather than exposing a not-found exception to the GraphQL caller.
+
+Source: [LogDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/LogDataFetcher.java)
+
+### NodeDataFetcher
+
+`NodeDataFetcher` implements Relay-style single and batch node lookup. It delegates schema-aware resolution to `RelayNodeFinder` and protects lookup with node access checks. Batch lookup preloads users in one service call, preserves the input order, and returns `null` in an individual slot when a non-user node cannot be resolved instead of failing the entire list.
+
+Source: [NodeDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/NodeDataFetcher.java)
+
+### NotificationDataFetcher
+
+`NotificationDataFetcher` lists notifications for the current staff or device recipient, reports unread state and unread counts by category, and supports marking or deleting notifications. Caller-customer restrictions are passed to read-state operations when present. The filtered count is calculated only when selected, and notification IDs are validated and decoded as notification nodes. Entity filters reject blank entity IDs.
+
+Source: [NotificationDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/NotificationDataFetcher.java)
+
+### NotificationSettingsDataFetcher
+
+`NotificationSettingsDataFetcher` reads and updates settings for the current human user. It uses `CurrentPrincipalSupport` to reject non-human principals and wraps updates and reads with `ApiServiceAudit` so notification-setting changes are recorded consistently.
+
+Source: [NotificationSettingsDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/NotificationSettingsDataFetcher.java)
+
+### OrganizationDataFetcher
+
+`OrganizationDataFetcher` exposes permission-protected organization connections and lookups by global or raw organization ID. Filter and sort DTOs are mapped into service criteria, and results use counted cursor connections. The `lastActivityAt` field consistently derives from `updatedAt`, falling back to `createdAt`, matching the organization filter and sort semantics.
+
+Source: [OrganizationDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/OrganizationDataFetcher.java)
+
+### PackageSearchDataFetcher
+
+`PackageSearchDataFetcher` provides permission-protected package-manager search and package details. It passes package-manager and package-type selections to `PackageSearchService` and exposes cursor-paginated counted connections for search results.
+
+Source: [PackageSearchDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/PackageSearchDataFetcher.java)
+
+### PresenceDataFetcher
+
+`PresenceDataFetcher` records the current human user's presence. It is staff-only, obtains the authenticated user ID through the shared principal helper, delegates to `UserPresenceService`, and returns a boolean success value.
+
+Source: [PresenceDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/PresenceDataFetcher.java)
+
+### TagDataFetcher
+
+`TagDataFetcher` exposes device tag lists, key and value suggestions, tag values, entity-type filtering, and script tags. It supports tag creation, update, and deletion with tag-specific authorization. Entity-type strings are converted to `TagEntityType`; unknown values become a `BadRequestException`. Global tag IDs are decoded before mutation service calls.
+
+Source: [TagDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/TagDataFetcher.java)
+
+### TimeEntryDataFetcher
+
+`TimeEntryDataFetcher` manages current timers and time-entry history. Queries cover the current timer, individual entries, the caller's entries, employee-filtered entries, and employee statistics. Mutations start, pause, resume, stop, cancel, create, update, unlink, and delete entries. Access checks distinguish a user's own entries from entries managed by an owner or administrator.
+
+The fetcher decodes user, ticket, organization, and time-entry Relay IDs. It supports a typed empty-ID sentinel for clearing optional links, derives the `RUNNING`, `PAUSED`, or `COMPLETED` state, and batches user, ticket, and organization fields.
+
+Source: [TimeEntryDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/TimeEntryDataFetcher.java)
+
+### ToolsDataFetcher
+
+`ToolsDataFetcher` lists integrated tools and available tool filters for settings-authorized callers. Tool credentials are resolved only through `ApiServiceAudit`, which receives the nested selection set and can apply field-level audit behavior.
+
+Source: [ToolsDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/ToolsDataFetcher.java)
+
+### UserAccessDataFetcher
+
+`UserAccessDataFetcher` exposes and changes role, customer scope, and default access. It applies grant rules to access mutations and resolves role and customer fields with DataLoader. User access fields are intentionally hidden unless the caller has users-and-roles view permission or is viewing their own record. Per-row edit, remove, and refusal values are calculated from the same grant rules used by mutations, keeping UI affordances consistent with server authorization.
+
+Source: [UserAccessDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/UserAccessDataFetcher.java)
+
+### UserDataFetcher
+
+`UserDataFetcher` lists and filters users and supports profile updates, account deletion, and ownership transfer. User search is limited to 200 characters. Excluded user IDs are decoded from Relay IDs before service queries. Deletion distinguishes self-deletion from administrative deletion, while ownership transfer requires the dedicated ownership permission.
+
+Source: [UserDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/UserDataFetcher.java)
+
+### WindowsMdmProfileDataFetcher
+
+`WindowsMdmProfileDataFetcher` is enabled only when the Windows MDM profiles feature flag is active. It exposes profile lists, filtered profile connections, profile details, incident defaults, enrolled-device counts, and profile-device connections. Mutations create, update, delete, retry, and change incident defaults for profiles. Device connection counts reuse the connection's local filter context so the count matches the displayed page.
+
+Source: [WindowsMdmProfileDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/WindowsMdmProfileDataFetcher.java)
+
+## Cross-Cutting Security Model
+
+Authorization is deliberately layered:
+
+- **Permission checks** protect broad capabilities such as viewing devices, customers, audit logs, software, settings, knowledge base content, and time entries.
+- **Grant rules** constrain role, invitation, default-access, and user-access changes to the caller's own authority.
+- **Node access checks** protect Relay node lookup and assignment operations.
+- **Entity access checks** protect tags and time entries according to entity or ownership scope.
+- **Principal restrictions** distinguish human staff users from device or service principals.
+- **Feature and property conditions** prevent fetchers from being registered when their backing system is unavailable or disabled.
+
+```mermaid
+flowchart TD
+    Principal["Authenticated Principal"] --> Permission["Permission Annotation"]
+    Permission --> Scope["Caller or Tenant Scope"]
+    Scope --> Grant["Grant or Entity Rule"]
+    Grant --> ServiceCall["Service Call"]
+    Permission -->|"Denied"| Error["Authorization Error"]
+    Grant -->|"Denied"| Error
+```
+
+## Performance And Consistency Considerations
+
+The module uses several safeguards against avoidable work:
+
+- DataLoader batches repeated organization, machine, ticket, role, tag, attachment, notification, and user lookups.
+- Selection-set inspection avoids computing unrequested audit facets, device facets, filtered counts, and similar expensive fields.
+- GraphQL context caching avoids repeating request-wide tool OS support discovery.
+- Cursor pagination avoids offset-based scans and is shared across list fetchers.
+- Conditional registration keeps Pinot, Loki, stored tool-event, and Windows MDM fetchers out of deployments that do not configure those capabilities.
+- Mappers centralize conversion between GraphQL DTOs and service criteria, reducing drift between fetchers.
+
+## Operational Failure Behavior
+
+Invalid input is rejected through Jakarta validation or explicit `BadRequestException` checks. Relay IDs with the wrong node type fail at decode time. Domain operations may return GraphQL payload errors where the schema models an expected mutation failure, as in knowledge-base attachment operations. Optional relationships generally resolve to `null` when their source identifier is absent. Batch node lookup isolates an unresolvable ID to its own result slot, while authorization failures remain request-level failures.
+
+## Maintenance Guidance
+
+When adding or changing a fetcher:
+
+1. Keep authorization on the fetcher boundary and use the narrowest rule available.
+2. Decode external IDs before calling services and preserve the expected node type.
+3. Reuse `ConnectionArgs`, `CursorPaginationCriteria`, and existing GraphQL mappers for list operations.
+4. Use a DataLoader for repeated nested lookups rather than querying from each field resolver.
+5. Inspect the selection set before triggering expensive aggregate or facet work.
+6. Preserve feature-property conditions when a fetcher depends on an optional backend.
+7. Keep audit wrappers around sensitive reads and mutations.
+8. Preserve payload and nullability behavior expected by existing GraphQL clients.
+
+The public GraphQL behavior represented here is delivered as part of the `com.openframe.oss:openframe-api-service-core` Maven artifact. Changes to field names, node types, permissions, payload shapes, or identifier handling can therefore affect downstream OpenFrame services and clients.

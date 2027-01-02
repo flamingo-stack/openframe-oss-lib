@@ -1,0 +1,29 @@
+sequenceDiagram
+    participant Consumer as Client embedder
+    participant Hook as useWalkthroughVideo
+    participant Scope as Loading scope
+    participant Query as React Query
+    participant API as Public endpoint
+    participant Captions as Caption runtime
+
+    Consumer->>Hook: Provide endpoint and options
+    Hook->>Scope: Read current scope state
+    Hook->>Query: Build key and enabled state
+    alt Scope is active or caller disabled the hook
+        Query-->>Hook: Do not fetch
+    else Fetch is enabled
+        Query->>API: GET endpoint
+        alt Endpoint returns 404
+            API-->>Query: Missing resource
+            Query-->>Hook: Cache null
+        else Endpoint returns another failure
+            API-->>Query: Non-OK response
+            Query-->>Hook: Throw request error and allow retry
+        else Endpoint returns success
+            API-->>Query: Raw walkthroughVideo body
+            Query->>Captions: Rebase relative captions URL
+            Captions-->>Query: Observer-specific URL
+            Query-->>Hook: Selected video
+        end
+    end
+    Hook-->>Consumer: video and isLoading

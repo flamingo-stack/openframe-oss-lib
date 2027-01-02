@@ -1,12 +1,20 @@
-flowchart TD
-    Start["Article Request"] --> Choice{{"Create or update?"}}
-    Choice -->|"Create"| Create["CreateArticleInput"]
-    Choice -->|"Update"| Update["UpdateArticleInput"]
-    Create --> ValidateCreate["Require name and validate collection limits"]
-    Update --> ValidateUpdate["Require id and validate collection limits"]
-    ValidateCreate --> Persist["Apply article mutation"]
-    ValidateUpdate --> Persist
-    Persist --> Attachments{{"Staged attachments supplied?"}}
-    Attachments -->|"Yes"| Link["Associate temporary attachments"]
-    Attachments -->|"No"| Complete["Complete article operation"]
-    Link --> Complete
+sequenceDiagram
+    participant Client as "API Client"
+    participant Boundary as "API Boundary"
+    participant Service as "Knowledge Base Service"
+    participant Files as "Attachment Storage"
+    participant Store as "Knowledge Base Store"
+
+    Client->>Boundary: Submit temporary attachment metadata
+    Boundary->>Service: Validate CreateKnowledgeBaseTempAttachmentInput
+    Service->>Files: Stage attachment
+    Files-->>Service: Return temporary attachment ID
+    Client->>Boundary: Create or update article with temporary IDs
+    Boundary->>Service: Validate article input
+    Service->>Store: Persist article changes
+    Client->>Boundary: Link temporary attachments
+    Boundary->>Service: Validate LinkKnowledgeBaseTempAttachmentsInput
+    Service->>Files: Attach staged files to article
+    Files-->>Service: Confirm links
+    Service-->>Boundary: Return operation result
+    Boundary-->>Client: Return API response

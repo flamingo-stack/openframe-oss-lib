@@ -1,0 +1,15 @@
+flowchart TD
+    Trigger["Trigger Hover or Click"] --> Open["Open Dropdown"]
+    Open --> Host{{"Modal Dialog Active?"}}
+    Host -->|"Yes"| Dialog["Portal to Containing Dialog"]
+    Host -->|"No"| Body["Portal to Document Body"]
+    Dialog --> Measure["Measure Trigger and Panel"]
+    Body --> Measure
+    Measure --> Right{{"Enough Space on Right?"}}
+    Right -->|"Yes"| PlaceRight["Place Right of Trigger"]
+    Right -->|"No"| Left{{"Enough Space on Left?"}}
+    Left -->|"Yes"| PlaceLeft["Place Left of Trigger"]
+    Left -->|"No"| Fallback["Place Above or Below and Clamp"]
+    PlaceRight --> Panel["Interactive Dropdown Panel"]
+    PlaceLeft --> Panel
+    Fallback --> Panel

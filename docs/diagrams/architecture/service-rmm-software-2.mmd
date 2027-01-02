@@ -1,0 +1,6 @@
+flowchart LR
+    Disabled["Feature Disabled"] --> NoBeans["No Package Manager Handlers"]
+    Enabled["Feature Enabled"] --> Beans["Spring Creates Handler Beans"]
+    Beans --> Select["Select Handler by Package Manager Type"]
+    Select --> Build["Resolve Script Code and Arguments"]
+    Build --> Delivery["Pass Command to RMM Delivery Flow"]

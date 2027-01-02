@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Build Organization Query"] --> Status["Add Status Criteria"]
+    Status --> Category["Add Category Criteria"]
+    Category --> Employees["Add Employee Bounds"]
+    Employees --> Contract["Add Contract-State Criteria"]
+    Contract --> Activity["Add Last-Activity Bounds"]
+    Activity --> Exclusions["Add Organization Exclusions"]
+    Exclusions --> Search["Add Name, ID, or Category Search"]
+    Search --> Combine["Combine Criteria with AND"]
+    Combine --> BaseQuery["Return Base Query"]

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Writer as "Machine writer"
+    participant Spec as "Machine aggregate spec"
+    participant Bus as "Publishing infrastructure"
+    participant NameProjection as "Machine on tickets"
+    participant OwnerProjection as "Machine on client tickets"
+    participant Mongo as "Mongo ticket projections"
+
+    Writer->>Spec: Save or publish machine
+    Spec->>Bus: Convert machine to MachineEvent
+    Bus->>NameProjection: Deliver tenant-scoped event
+    NameProjection->>Mongo: Update copied device hostname
+    Bus->>OwnerProjection: Deliver tenant-scoped event
+    OwnerProjection->>Mongo: Archive tickets of other organizations
+    Mongo-->>Bus: Apply result and cursor state

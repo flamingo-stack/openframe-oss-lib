@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Parent as "Parent Feature"
+    participant Editor as "Subtitles Editor"
+    participant Field as "Textarea"
+    Parent->>Editor: "Render with subtitles"
+    Editor->>Field: "Set value to subtitles or empty string"
+    Field-->>Editor: "User changes text"
+    Editor-->>Parent: "onSubtitlesChange(newValue)"
+    Parent->>Editor: "Re-render with updated subtitles"

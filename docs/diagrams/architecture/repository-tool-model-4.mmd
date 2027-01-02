@@ -1,0 +1,14 @@
+classDiagram
+    class ToolConnectionAgentIdView {
+        <<interface>>
+        +String getMachineId()
+        +String getAgentToolId()
+    }
+    class ToolRepository {
+        Repository query boundary
+    }
+    class RepositoryConsumer {
+        Uses identifier projection
+    }
+    ToolRepository ..> ToolConnectionAgentIdView : returns
+    RepositoryConsumer ..> ToolConnectionAgentIdView : reads

@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Current Assignee and Options"] --> Branch["Choose Default or Compact Variant"]
+    Branch --> Render["Render Avatar, Button, or Picker"]
+    Render --> Interaction["User Opens, Searches, or Selects"]
+    Interaction --> SearchEvent["Optional Search Callback"]
+    Interaction --> AssignEvent["Assignment Callback"]
+    SearchEvent --> HostSearch["Host Loads and Replaces Options"]
+    AssignEvent --> HostAssign["Host Persists or Rejects Change"]
+    HostSearch --> Input
+    HostAssign --> Input

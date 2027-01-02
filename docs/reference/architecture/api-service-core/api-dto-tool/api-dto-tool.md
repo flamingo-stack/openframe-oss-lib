@@ -1,143 +1,169 @@
 # Api Dto Tool
 
-The Api Dto Tool module defines the request-side data transfer object used to filter tool records in the API service. It contains one Java class, `ToolFilterInput`, in the `com.openframe.api.dto.tool` package.
+The Api Dto Tool module defines the tool-filter input used by the OpenFrame API service core. It contains one Java data-transfer object, `ToolFilterInput`, whose fields represent optional criteria for filtering tools by enabled state, type, category, and platform category.
 
-The class is intentionally small: it carries optional filter criteria and relies on Lombok to provide the standard Java object methods and construction patterns required by API-layer code.
+The module is intentionally small: it carries filter values between an API boundary and the component that evaluates tool queries. It does not perform filtering, access control, persistence, validation, or tool discovery itself.
 
 ## Module Scope
 
-The Api Dto Tool module is part of the API service core and publishes the following DTO:
+The Api Dto Tool module is part of the `openframe-api-service-core` source module and contains the following public component:
 
-- `ToolFilterInput`
+| Component | Package | Responsibility |
+| --- | --- | --- |
+| `ToolFilterInput` | `com.openframe.api.dto.tool` | Carries optional tool-filter criteria |
 
-The module does not contain controllers, services, repositories, persistence mappings, or business rules. Its responsibility is to define the shape of tool-filter input exchanged between API entry points and the code that evaluates tool queries.
+The implementation is available in [`ToolFilterInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/tool/ToolFilterInput.java).
 
 ## Architecture Overview
 
-`ToolFilterInput` sits at the boundary between an API request and tool-filtering logic. The DTO itself does not execute a query or decide how a field is interpreted. Instead, it transports the caller's selected criteria to the API-layer component that performs filtering.
+Api Dto Tool is a boundary model rather than a service layer. An API operation can construct or deserialize `ToolFilterInput`, pass it to a tool-query component, and receive matching tool records. The filtering implementation and data source are outside this module.
 
 ```mermaid
 flowchart LR
-    Client["API Client"] --> Request["Tool Filter Request"]
-    Request --> ToolFilter["ToolFilterInput"]
-    ToolFilter --> ApiLayer["API Service Logic"]
-    ApiLayer --> ToolQuery["Tool Query or Selection"]
-    ToolQuery --> Result["Filtered Tool Results"]
+    ApiOperation["API Operation"] --> ToolFilter["ToolFilterInput"]
+    ToolFilter --> ToolQuery["Tool Query Component"]
+    ToolQuery --> ToolData["Tool Data Source"]
+    ToolData --> ToolQuery
+    ToolQuery --> ApiOperation
 ```
 
-## Package And Component
+The class is located alongside the other API DTO packages in `openframe-api-service-core`. The module tree identifies neighboring DTO areas for access, device, invitation, organization, and other API concerns, but this module owns only tool-filter criteria.
 
-### `ToolFilterInput`
+## Component Design
 
-Package: `com.openframe.api.dto.tool`
+### ToolFilterInput
 
-Source file: `openframe-api-service-core/src/main/java/com/openframe/api/dto/tool/ToolFilterInput.java`
+`ToolFilterInput` is a mutable Java bean with four nullable properties:
 
-`ToolFilterInput` is a mutable Java DTO with four nullable properties:
+| Property | Type | Meaning |
+| --- | --- | --- |
+| `enabled` | `Boolean` | Filters tools by whether they are enabled |
+| `type` | `String` | Filters by tool type |
+| `category` | `String` | Filters by tool category |
+| `platformCategory` | `String` | Filters by platform-specific category |
 
-| Property | Type | Purpose |
-|---|---|---|
-| `enabled` | `Boolean` | Represents an enabled-state filter. `true` can select enabled tools, `false` can select disabled tools, and `null` can represent no enabled-state restriction. |
-| `type` | `String` | Carries a tool type criterion. |
-| `category` | `String` | Carries a tool category criterion. |
-| `platformCategory` | `String` | Carries a platform-category criterion. |
+Because `enabled` uses the wrapper type `Boolean`, it supports three states: `true`, `false`, and `null`. A null value can represent an omitted criterion, allowing callers to distinguish “enabled tools only,” “disabled tools only,” and “do not filter by enabled state.” The string fields are also nullable and can be omitted independently.
 
-The source uses wrapper `Boolean`, rather than primitive `boolean`, so the enabled filter can distinguish an omitted criterion from an explicit `false` value. The string fields are also nullable, allowing callers to omit criteria that are not needed for a particular request.
+The class does not specify matching semantics such as case sensitivity, partial matching, normalization, or whether multiple criteria are combined with logical `AND` or `OR`. Those decisions belong to the consumer that applies the input.
 
-## Construction And Object Behavior
+## Java and Lombok Contract
 
-The class is annotated with the following Lombok annotations:
+The source declares the following Lombok annotations:
 
-- `@Data` generates accessors, mutators, `equals`, `hashCode`, and `toString`.
-- `@Builder` provides a fluent builder for assembling filter instances.
-- `@NoArgsConstructor` provides a no-argument constructor.
-- `@AllArgsConstructor` provides a constructor accepting all four fields.
+| Annotation | Effect |
+| --- | --- |
+| `@Data` | Generates accessors, mutators, `toString`, `equals`, and `hashCode` |
+| `@Builder` | Provides a builder for constructing instances |
+| `@NoArgsConstructor` | Provides a no-argument constructor |
+| `@AllArgsConstructor` | Provides a constructor accepting all four fields |
 
-These generated members make the DTO suitable for framework binding, direct construction, and test setup without hand-written boilerplate.
+The effective shape of the class is equivalent to a four-property bean with getters, setters, a no-argument constructor, an all-arguments constructor, and a builder. Lombok generates these members during compilation; they are not written explicitly in the source file.
 
 ```java
 ToolFilterInput filter = ToolFilterInput.builder()
-        .enabled(true)
-        .type("monitoring")
-        .category("security")
-        .platformCategory("windows")
-        .build();
+    .enabled(true)
+    .type("remote")
+    .category("monitoring")
+    .platformCategory("desktop")
+    .build();
 ```
 
-The example shows the available construction API. The DTO itself does not validate whether the values are supported, normalize case, or apply matching semantics; those concerns belong to the consuming API logic.
+The example describes the construction API exposed by `@Builder`. The accepted values and the behavior of each criterion are determined by the component that consumes the filter.
 
-## Field Semantics
+## Data Flow
 
-### Enabled Filtering
-
-`enabled` is tri-state because it uses `Boolean`:
-
-1. `true` expresses a request for enabled tools.
-2. `false` expresses a request for disabled tools.
-3. `null` expresses that enabled state should not constrain the selection.
-
-The DTO does not enforce this interpretation in code. Consumers should preserve the distinction between `false` and an absent value when translating the DTO into a query or predicate.
-
-### Textual Filtering
-
-`type`, `category`, and `platformCategory` are plain strings. The class does not specify whether matching is exact, case-insensitive, prefix-based, or otherwise normalized. Implementations that consume the DTO must define and consistently apply those rules.
-
-An omitted or `null` string should be treated as an unspecified criterion unless the consuming contract explicitly defines another behavior.
-
-## Request Processing Flow
-
-The following flow describes the DTO's role without assigning query behavior that is not present in the class itself.
+A typical lifecycle for the DTO is:
 
 ```mermaid
 flowchart TD
-    Start["Incoming Tool Filter Criteria"] --> Bind["Bind Request Values"]
-    Bind --> Dto["Create ToolFilterInput"]
-    Dto --> Check["API Logic Interprets Present Fields"]
-    Check --> Enabled["Apply Enabled Criterion"]
-    Check --> Text["Apply Type, Category, and Platform Criteria"]
-    Enabled --> Combine["Combine Applicable Criteria"]
-    Text --> Combine
-    Combine --> Response["Return Tool Results"]
+    Request["Incoming API Request"] --> Deserialize["Deserialize Filter Values"]
+    Deserialize --> Input["ToolFilterInput"]
+    Input --> Apply["Apply Tool Criteria"]
+    Apply --> Results["Matching Tool Results"]
+    Results --> Response["API Response"]
 ```
 
-The `Check` and `Combine` stages represent responsibilities of downstream API code, not methods implemented by `ToolFilterInput`.
+The DTO is the handoff point between request representation and query evaluation. It does not own the request parser, query execution, result projection, or response serialization.
 
-## Integration With The API Service Core
+## Filter Semantics
 
-The module is one of the DTO areas inside the API service core. Its narrow boundary supports separation between:
+The four fields are independent criteria from the perspective of the data model:
 
-- request representation, provided by `ToolFilterInput`;
-- request handling, provided by API controllers or data-fetching components;
-- filtering and data access, provided by downstream service and repository logic.
+- `enabled` carries an optional boolean state.
+- `type` carries an optional tool type value.
+- `category` carries an optional general category value.
+- `platformCategory` carries an optional platform category value.
 
-Because the class contains only fields and generated object methods, changes to filtering behavior should normally be made in the consumer rather than in this DTO. Changes to the DTO shape, however, can affect request binding, generated API schemas, resolver signatures, and any clients that construct the object.
+When several properties are populated, the consuming query layer must define how they are combined. This separation keeps the DTO reusable across API entry points and prevents query policy from being embedded in a transport object.
 
-## Compatibility Considerations
+```mermaid
+flowchart TD
+    Input["ToolFilterInput"] --> Enabled["enabled"]
+    Input --> Type["type"]
+    Input --> Category["category"]
+    Input --> PlatformCategory["platformCategory"]
+    Enabled --> Criteria["Consumer-Defined Criteria"]
+    Type --> Criteria
+    Category --> Criteria
+    PlatformCategory --> Criteria
+    Criteria --> Query["Tool Query"]
+```
 
-`ToolFilterInput` is part of the published `com.openframe.oss:openframe-api-service-core` artifact. Its published version in this repository's current ecosystem metadata is `7.3.41`.
+## Validation and Error Handling
 
-When changing this DTO, consider the following compatibility concerns:
+No validation annotations, custom methods, or exception handling appear in `ToolFilterInput`. Consequently:
 
-- Renaming a field can break request binding and clients that send the previous field name.
-- Changing `Boolean` to `boolean` would remove the ability to represent an omitted enabled criterion.
-- Changing a string field's name or type can affect serialized input and downstream filtering code.
-- Adding a field is generally additive, but consumers must decide how an omitted value behaves.
-- Removing a field is potentially breaking for callers and for API schema generation.
-- Lombok-generated constructors and builder methods are part of the source-level usage contract for Java consumers.
+- The class does not reject null values.
+- The class does not constrain string length or allowed values.
+- The class does not normalize text or resolve category aliases.
+- The class does not report invalid combinations.
 
-## Testing Guidance
+Validation, if required, must be implemented at the API or query-processing boundary. Consumers should also define behavior for unknown type values, unsupported platform categories, and conflicting criteria.
 
-Tests for consumers of this DTO should cover the distinction between omitted and explicit criteria:
+## Integration Considerations
 
-- an empty filter with all fields unset;
-- `enabled = true`;
-- `enabled = false`;
-- `enabled = null` together with one or more textual criteria;
-- each textual field independently;
-- combinations of enabled, type, category, and platform-category criteria.
+### API Boundary
 
-The DTO itself has no custom methods or validation branches. Tests focused solely on the class should therefore verify construction, accessor behavior, and equality semantics when those generated behaviors are part of a consumer contract. Query matching, validation, and authorization tests belong with the components that consume the DTO.
+The class name and package place it in the API DTO layer. API handlers or data-fetching components can use it as a structured representation of tool filter input instead of passing unrelated scalar parameters through the call chain.
 
-## Design Summary
+### Query Layer
 
-The Api Dto Tool module provides a compact, reusable filter contract for tool-oriented API operations. `ToolFilterInput` keeps transport concerns separate from filtering implementation, supports both framework-style no-argument construction and fluent builder construction, and preserves optionality through nullable fields. Its most important semantic detail is the tri-state `enabled` property, which allows an API caller to distinguish enabled, disabled, and unspecified states.
+The query layer should translate each non-null property into its corresponding tool criterion. Since the DTO contains no repository or service dependencies, it can be passed through application layers without coupling those layers to persistence details.
+
+### Serialization
+
+The fields are ordinary Java properties with generated accessors. Framework-specific serialization and deserialization behavior is determined by the API configuration and the caller; no serializer annotations are declared on this class.
+
+## Usage Guidance
+
+When creating a filter:
+
+1. Populate only the criteria relevant to the request.
+2. Leave `enabled` null when enabled state should not constrain results.
+3. Preserve the distinction between null and `false` for `enabled`.
+4. Treat string values as domain values whose accepted vocabulary is defined by the consumer.
+5. Keep query execution and validation outside the DTO.
+
+```java
+ToolFilterInput enabledTools = ToolFilterInput.builder()
+    .enabled(true)
+    .build();
+
+ToolFilterInput platformTools = ToolFilterInput.builder()
+    .platformCategory("desktop")
+    .build();
+```
+
+## Maintenance Notes
+
+`ToolFilterInput` is a public boundary type within the API service library. Changes to property names or types can affect request binding, generated API schemas, query adapters, and downstream clients. Before changing the class:
+
+- Check all consumers of the `com.openframe.api.dto.tool` package.
+- Preserve nullability behavior unless the API contract is intentionally changing.
+- Coordinate changes to serialized field names with API clients.
+- Add validation or documentation at the boundary if new constraints are introduced.
+- Keep filtering policy in the query or service layer rather than in this DTO.
+
+## Summary
+
+Api Dto Tool provides the transport model for tool filtering through `ToolFilterInput`. Its four optional properties—enabled state, type, category, and platform category—allow callers to express filtering criteria while leaving validation, matching semantics, and data access to the surrounding API service components.

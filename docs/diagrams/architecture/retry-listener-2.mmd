@@ -1,0 +1,16 @@
+classDiagram
+    class RetryListener {
+        <<interface>>
+        +onError(context, callback, throwable)
+        +close(context, callback, throwable)
+    }
+
+    class OptimisticLockingRetryListener {
+        -METHOD_NAME_KEY: String
+        -UPDATE_NOT_SAVED_MARKER: String
+        +onError(context, callback, throwable)
+        +close(context, callback, throwable)
+        -isRetried(throwable): boolean
+    }
+
+    RetryListener <|.. OptimisticLockingRetryListener

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["registerToken(userId, token, platform, appVersion)"] --> Cleanup["Remove same token from other tenants"]
+    Cleanup --> Build["Build token query and registration update"]
+    Build --> Upsert["Tenant-aware upsert"]
+    Upsert --> Inserted{{"Document inserted?"}}
+    Inserted -->|"Yes"| New["Return true"]
+    Inserted -->|"No"| Existing["Document updated or re-associated"]
+    Existing --> ReturnExisting["Return false"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant View as "Content View"
+    participant Hook as "Module Hook"
+    participant Proxy as "Host Content Proxy"
+    participant Server as "Content Server"
+    View->>Hook: Request content or derived resource
+    Hook->>Hook: Apply loading scope and cache policy
+    Hook->>Proxy: Send contentFetch request
+    Proxy->>Server: Forward authenticated request
+    Server-->>Proxy: Return JSON, media, or status
+    Proxy-->>Hook: Return host response
+    Hook->>Hook: Validate, derive, cache, or classify result
+    Hook-->>View: Publish data and UI state

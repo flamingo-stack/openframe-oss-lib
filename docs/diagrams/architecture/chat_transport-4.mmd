@@ -1,0 +1,11 @@
+flowchart TD
+    Event["Incoming payload"] --> DialogCheck{{"Dialog changed?"}}
+    DialogCheck -->|"yes"| Reset["Reset last sequence"]
+    DialogCheck -->|"no"| Sequence["Read streamSeq"]
+    Reset --> Sequence
+    Sequence --> HasSequence{{"Numeric sequence?"}}
+    HasSequence -->|"no"| Deliver["Deliver payload"]
+    HasSequence -->|"yes"| Compare{{"Sequence above high-water mark?"}}
+    Compare -->|"yes"| Advance["Advance high-water mark"]
+    Advance --> Deliver
+    Compare -->|"no"| Drop["Drop redelivery"]

@@ -1,168 +1,196 @@
 # Api Dto Device
 
-The Api Dto Device module defines the request objects used by the API service to query devices, filter device logs, and request a Windows device wipe. The classes are transport-layer data structures: they describe client-supplied input, apply boundary validation where appropriate, and leave device lookup and command execution to the API service layer.
+## Overview
 
-The module is part of the `openframe-api-service-core` Maven artifact, published as `com.openframe.oss:openframe-api-service-core` version `7.3.41` in this repository's current ecosystem metadata.
+The Api Dto Device module defines the request-side data transfer objects used to filter devices and device log records in the OpenFrame API service. It contains two Lombok-backed Java input models in the `com.openframe.api.dto.device` package:
 
-## Module Scope
+- `DeviceFilterInput` expresses device inventory and management-state filters.
+- `DeviceLogFilterInput` expresses log severity, text inclusion and exclusion, and time-range filters.
 
-Api Dto Device contains three Lombok-backed Java DTOs in the `com.openframe.api.dto.device` package:
+The module is intentionally limited to transport-layer models. It does not query storage, enforce tenant access, load related entities, or execute device and log operations. Those responsibilities remain with API data fetchers, security instrumentation, data loaders, and repository or service layers.
 
-| DTO | Role | Primary consumers |
-| --- | --- | --- |
-| [`DeviceFilterInput`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/device/DeviceFilterInput.java) | Composes optional device inventory and state filters. | Device search and listing operations |
-| [`DeviceLogFilterInput`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/device/DeviceLogFilterInput.java) | Constrains device-log queries by level, terms, and time range. | Device log retrieval operations |
-| [`WipeWindowsDeviceInput`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/device/WipeWindowsDeviceInput.java) | Carries the machine identifier and explicit confirmation for a Windows wipe request. | Device wipe mutation or command flow |
+## Module Location
 
-The module does not contain persistence, filtering algorithms, authorization decisions, or wipe execution logic. Those responsibilities remain with the API controllers, data fetchers, services, and device-management components that accept these inputs.
+The source files are located under `openframe-api-service-core/src/main/java/com/openframe/api/dto/device/`:
+
+| Class | Responsibility |
+| --- | --- |
+| `DeviceFilterInput` | Carries optional criteria for selecting devices. |
+| `DeviceLogFilterInput` | Carries optional criteria for selecting device log entries. |
+
+Both classes use Lombok `@Data`, `@Builder`, `@NoArgsConstructor`, and `@AllArgsConstructor`. This provides mutable properties, generated accessors, builder construction, and both no-argument and all-argument constructors for framework binding and application code.
 
 ## Architecture Overview
 
-The DTOs sit at the API boundary. GraphQL or other API adapters deserialize client input into these objects, after which downstream application code translates the fields into repository queries, log searches, or device actions.
+Api Dto Device sits between an API boundary and the application components that interpret filter criteria. A controller or GraphQL data fetcher binds incoming request fields into one of these DTOs, then passes the populated object to application logic. The downstream logic translates the values into repository queries or other device and log operations.
 
 ```mermaid
 flowchart LR
     Client["API Client"] --> Boundary["API Boundary"]
-    Boundary --> DeviceFilter["DeviceFilterInput"]
-    Boundary --> LogFilter["DeviceLogFilterInput"]
-    Boundary --> WipeInput["WipeWindowsDeviceInput"]
-    DeviceFilter --> DeviceQuery["Device Query and Listing"]
-    LogFilter --> LogQuery["Device Log Query"]
-    WipeInput --> WipeFlow["Windows Device Wipe Flow"]
-    DeviceQuery --> DeviceData["Device Data and Repository Layer"]
-    LogQuery --> LogData["Log Data Layer"]
-    WipeFlow --> DeviceCommand["Device Command or Delivery Layer"]
+    Boundary --> DeviceInput["DeviceFilterInput"]
+    Boundary --> LogInput["DeviceLogFilterInput"]
+    DeviceInput --> DeviceFetcher["Device Data Fetching"]
+    LogInput --> LogFetcher["Device Log Data Fetching"]
+    DeviceFetcher --> DeviceQuery["Device Query And Access Logic"]
+    LogFetcher --> LogQuery["Log Query And Access Logic"]
+    DeviceQuery --> DeviceStore["Device Data Sources"]
+    LogQuery --> LogStore["Log Data Sources"]
 ```
 
-## Data Flow
+The DTOs do not define a new persistence abstraction. Their enum fields reuse device-domain and operating-system types, while their text and temporal fields use standard Java collection and time types.
 
-```mermaid
-sequenceDiagram
-    participant Client as "API Client"
-    participant API as "API Boundary"
-    participant Validator as "Validation and Binding"
-    participant Handler as "Device Handler"
-    participant Backend as "Device or Log Backend"
+## Component Responsibilities
 
-    Client->>API: Submit device query or action input
-    API->>Validator: Bind request fields to DTO
-    Validator->>Handler: Provide typed input
-    alt Device or log search
-        Handler->>Backend: Translate filters into a query
-        Backend-->>Handler: Return matching records
-    else Windows device wipe
-        Handler->>Backend: Validate and dispatch wipe request
-        Backend-->>Handler: Return dispatch result
-    end
-    Handler-->>API: Return operation result
-    API-->>Client: Return response
-```
+### Device Filter Input
 
-## Device Filter Input
-
-`DeviceFilterInput` is a nullable, composable filter object for device inventory queries. Its fields are collections where a caller may provide multiple acceptable values, or `null` when a criterion should not restrict the query.
+`DeviceFilterInput` is a composite filter for device inventory and device-management views. Every field is optional at the Java model level, allowing callers to submit only the criteria they need. Lists support multi-value selection, such as requesting devices in several states or organizations.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `statuses` | `List<DeviceStatus>` | Filters by device lifecycle or availability status. The enum is supplied by the device document model. |
-| `connectivity` | `List<TelemetryStatus>` | Filters by telemetry connectivity state. |
+| `statuses` | `List<DeviceStatus>` | Restricts results to one or more device lifecycle or operational statuses. |
+| `connectivity` | `List<TelemetryStatus>` | Restricts results by telemetry or connectivity state. |
 | `clientOutdated` | `Boolean` | Selects devices according to whether their client is outdated. |
-| `deviceTypes` | `List<DeviceType>` | Filters by device category or type. |
-| `osTypes` | `List<OsType>` | Filters by operating-system type. |
-| `organizationIds` | `List<String>` | Restricts results to organizations identified by their IDs. |
-| `tagKeys` | `List<String>` | Filters on device tag keys. |
-| `tagValues` | `List<String>` | Filters on device tag values. |
-| `directorySources` | `List<DirectorySource>` | Filters by directory or identity source. |
-| `userLinks` | `List<DirectoryUserLink>` | Filters by directory-user association. |
-| `mdmStates` | `List<String>` | Filters by mobile-device-management state. |
-| `diskEncryptionStates` | `List<String>` | Filters by disk-encryption state. |
+| `deviceTypes` | `List<DeviceType>` | Restricts results to selected device categories. |
+| `osTypes` | `List<OsType>` | Restricts results to selected operating-system types. |
+| `organizationIds` | `List<String>` | Restricts results to selected organization identifiers. |
+| `tagKeys` | `List<String>` | Restricts results by tag keys. |
+| `tagValues` | `List<String>` | Restricts results by tag values. |
+| `directorySources` | `List<DirectorySource>` | Restricts results by the directory source associated with a device or user relationship. |
+| `userLinks` | `List<DirectoryUserLink>` | Restricts results by directory-user linkage state or type. |
+| `mdmStatuses` | `List<DeviceMdmStatus>` | Restricts results by mobile-device-management status. |
+| `diskEncryptionStates` | `List<DiskEncryptionState>` | Restricts results by disk-encryption state. |
 
-### Filter Semantics
+The enum-valued fields preserve domain vocabulary at the API boundary rather than accepting arbitrary strings. The string-valued organization and tag fields remain identifiers or labels whose interpretation belongs to downstream query logic.
 
-The DTO itself does not define whether multiple values are combined with OR, AND, or backend-specific matching rules. That interpretation belongs to the receiving query implementation. Callers should therefore treat each field as an optional criterion and rely on the API operation's documented query semantics for combination behavior.
+### Device Log Filter Input
 
-The use of domain enums for status, connectivity, type, operating system, directory source, and user links provides a typed boundary for those dimensions. The MDM and disk-encryption fields remain strings, allowing the API to represent provider-specific or evolving state values without changing this DTO.
+`DeviceLogFilterInput` is a bounded filter for log searches associated with devices.
 
-## Device Log Filter Input
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `levels` | `List<DeviceLogLevel>` | Restricts results to selected log severity levels. |
+| `contains` | `List<String>` | Includes log records matching any or all downstream-defined text terms, subject to validation limits. |
+| `excludes` | `List<String>` | Excludes log records matching downstream-defined text terms, subject to validation limits. |
+| `from` | `Instant` | Lower time boundary for the log search. |
+| `to` | `Instant` | Upper time boundary for the log search. |
 
-`DeviceLogFilterInput` provides the search constraints for device logs:
+The class does not itself specify whether the time boundaries are inclusive, how multiple terms are combined, or how text matching is performed. Those semantics must be supplied by the consuming fetcher or query implementation.
 
-- `levels` accepts a list of `DeviceLogLevel` values.
-- `contains` accepts up to five terms, with each term limited to 256 characters.
-- `excludes` accepts up to five terms, with each term limited to 256 characters.
-- `from` and `to` define optional `Instant` boundaries for the requested time range.
+## Validation Rules
 
-The collection and element constraints are expressed with Jakarta Validation annotations. A request containing more than five inclusion or exclusion terms, or a term longer than 256 characters, should fail boundary validation before the log backend is queried. The DTO does not enforce that `from` precedes `to`; that consistency check, along with timezone and inclusivity semantics, belongs to the log-query layer.
+`DeviceLogFilterInput` applies Jakarta Bean Validation constraints to text-term lists:
 
-```mermaid
-flowchart TD
-    LogRequest["Device Log Request"] --> LevelFilter["Optional Log Levels"]
-    LogRequest --> TextFilter["Contains and Excludes"]
-    LogRequest --> TimeFilter["From and To Instants"]
-    TextFilter --> CountCheck{{"At most 5 terms each"}}
-    TextFilter --> LengthCheck{{"At most 256 characters per term"}}
-    LevelFilter --> LogQuery["Log Query"]
-    CountCheck --> LogQuery
-    LengthCheck --> LogQuery
-    TimeFilter --> RangeCheck["Backend Time Range Validation"]
-    RangeCheck --> LogQuery
-```
+- `contains` can contain no more than five terms.
+- Each `contains` term can contain no more than 256 characters.
+- `excludes` can contain no more than five terms.
+- Each `excludes` term can contain no more than 256 characters.
 
-## Wipe Windows Device Input
+These constraints protect log-search boundaries from excessively broad term lists and oversized individual terms. They are declarative constraints and require the API validation pipeline to be invoked by the consuming endpoint or framework. No equivalent size constraints are declared in `DeviceFilterInput`; validation or normalization for organization identifiers, tags, and list cardinality must therefore be handled elsewhere if required.
 
-`WipeWindowsDeviceInput` carries the minimum information required to request a Windows-device wipe:
-
-| Field | Type | Validation | Purpose |
-| --- | --- | --- | --- |
-| `machineId` | `String` | `@NotBlank` | Identifies the machine on which the wipe is requested. |
-| `confirmation` | `String` | `@NotBlank` | Captures the caller's explicit confirmation value. |
-
-`@NotBlank` rejects `null`, empty, and whitespace-only values. It does not establish the accepted confirmation text, authorization policy, device ownership, or whether the machine is actually running Windows. Those checks must be implemented by the operation that processes the request.
-
-Because a wipe is destructive, handlers should validate the authenticated principal and tenant context, resolve the machine identifier, verify the confirmation contract, and only then dispatch the operation.
+## Request Processing Flow
 
 ```mermaid
 flowchart TD
-    WipeRequest["WipeWindowsDeviceInput"] --> RequiredCheck{{"Machine ID and confirmation present"}}
-    RequiredCheck -->|"No"| Reject["Reject Request"]
-    RequiredCheck -->|"Yes"| AuthCheck["Authorize Caller and Tenant"]
-    AuthCheck -->|"No"| Reject
-    AuthCheck -->|"Yes"| MachineCheck["Resolve Windows Machine"]
-    MachineCheck -->|"No"| Reject
-    MachineCheck -->|"Yes"| Dispatch["Dispatch Wipe Operation"]
+    Request["Incoming Filter Request"] --> Bind["Bind Request Fields"]
+    Bind --> DeviceDecision{{"Device Inventory Filter?"}}
+    DeviceDecision -->|"Yes"| DeviceDto["Create DeviceFilterInput"]
+    DeviceDecision -->|"No"| LogDto["Create DeviceLogFilterInput"]
+    DeviceDto --> ValidateDevice["Apply Boundary And Access Validation"]
+    LogDto --> ValidateLog["Apply Bean Validation And Access Validation"]
+    ValidateDevice --> TranslateDevice["Translate Device Criteria"]
+    ValidateLog --> TranslateLog["Translate Log Criteria"]
+    TranslateDevice --> ExecuteDevice["Execute Device Query"]
+    TranslateLog --> ExecuteLog["Execute Device Log Query"]
+    ExecuteDevice --> Response["Return API Response"]
+    ExecuteLog --> Response
 ```
 
-## Construction and Serialization
+At a high level, the lifecycle is:
 
-All three DTOs use Lombok annotations:
+1. An API boundary receives filter fields.
+2. Framework binding constructs the appropriate DTO through its no-argument constructor and generated setters, or application code constructs it with the builder.
+3. Validation and authorization checks are applied by the surrounding API service.
+4. The consuming data-fetching or service component translates the DTO into query criteria.
+5. A device or log data source is queried and the resulting records are mapped to the API response.
 
-- `@Data` supplies accessors and standard object methods.
-- `@Builder` supports programmatic construction in tests and application code.
-- `@NoArgsConstructor` supports framework binding.
-- `@AllArgsConstructor` supports complete object construction.
+## Construction And Binding
 
-These annotations make the classes mutable Java beans suitable for API argument binding. They do not add validation or business behavior beyond the explicit Jakarta Validation annotations on `DeviceLogFilterInput` and `WipeWindowsDeviceInput`.
+The generated Lombok API supports both framework-oriented and programmatic construction. A conceptual Java usage pattern is:
+
+```java
+DeviceFilterInput filter = DeviceFilterInput.builder()
+    .clientOutdated(Boolean.FALSE)
+    .organizationIds(List.of("organization-id"))
+    .tagKeys(List.of("environment"))
+    .tagValues(List.of("production"))
+    .build();
+
+DeviceLogFilterInput logFilter = DeviceLogFilterInput.builder()
+    .levels(List.of(DeviceLogLevel.ERROR))
+    .contains(List.of("timeout"))
+    .from(Instant.parse("2024-01-01T00:00:00Z"))
+    .to(Instant.parse("2024-01-02T00:00:00Z"))
+    .build();
+```
+
+The example illustrates construction only. The exact supported `DeviceLogLevel` values and the query semantics for each field are defined by the surrounding API and device-domain components, not by this DTO module.
+
+## Dependency Boundaries
+
+Api Dto Device depends on domain types from the device and RMM model layers:
+
+- `DeviceStatus`
+- `TelemetryStatus`
+- `DeviceType`
+- `DirectorySource`
+- `DirectoryUserLink`
+- `DeviceMdmStatus`
+- `DiskEncryptionState`
+- `OsType`
+- `DeviceLogLevel`
+
+It also depends on Lombok for generated boilerplate and Jakarta Validation for the bounded log-term constraints. The DTOs do not depend directly on repositories, database clients, message brokers, or HTTP clients.
+
+```mermaid
+flowchart LR
+    Dto["Api Dto Device"] --> DeviceTypes["Device Domain Enums"]
+    Dto --> RmmTypes["RMM Operating-System Types"]
+    Dto --> Lombok["Lombok Generated Model API"]
+    Dto --> Validation["Jakarta Bean Validation"]
+    Dto --> Consumers["API Fetchers And Query Services"]
+```
 
 ## Operational Considerations
 
-### Validation Boundary
+### Optional Values
 
-Validation is uneven by design. Log search terms and wipe identifiers have explicit bean-validation constraints, while device filter fields rely primarily on their declared types. Downstream handlers should still validate unknown, contradictory, or unsupported combinations before issuing backend requests.
+The fields are nullable by default. Consumers should distinguish between an absent criterion and an explicitly provided empty list according to the API contract. In particular, query builders should define whether an empty list means no restriction, no matches, or invalid input rather than relying on incidental collection behavior.
 
-### Time Handling
+### Enum Compatibility
 
-`DeviceLogFilterInput` uses `Instant`, which represents an absolute point in time and avoids an implicit local timezone. Query implementations should document whether `from` and `to` are inclusive and should reject or normalize an invalid range consistently.
+Because several fields use domain enums, adding or renaming enum values can affect request compatibility for clients. Changes to those enums should be reviewed together with schema generation, API clients, and downstream filter translation.
 
-### Compatibility
+### Time Ranges
 
-These DTOs are part of the public API-service library surface and can be consumed by applications such as OpenFrame OSS Tenant. Changes to field names, field types, enum dependencies, validation limits, or confirmation behavior can affect generated API schemas and downstream clients. Prefer additive changes and coordinate breaking changes with consumers.
+`Instant` provides an absolute UTC-based point in time and avoids local-time ambiguity at the DTO boundary. Consumers should define behavior for missing `from` or `to` values and for an inverted range where `from` occurs after `to`.
 
-## Related Runtime Components
+### Text Search Limits
 
-The module is consumed by the broader API-service runtime rather than executing independently. In the supplied module tree, the closest integration points are the API controllers, device and device-log data fetchers, RMM data fetchers, and data loaders in `openframe-api-service-core`. This page intentionally does not link to their documentation because separate documentation files were not generated or verified in this run.
+The five-term and 256-character limits apply to `contains` and `excludes` when Jakarta validation runs. Query implementations should still use safe parameterization and bounded resource usage because DTO validation does not replace query-level safeguards.
 
-## Source Files
+## Testing Guidance
 
-- [DeviceFilterInput.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/device/DeviceFilterInput.java)
-- [DeviceLogFilterInput.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/device/DeviceLogFilterInput.java)
-- [WipeWindowsDeviceInput.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/device/WipeWindowsDeviceInput.java)
+Tests for Api Dto Device should verify:
+
+- Default construction leaves fields unset and remains bindable by the API framework.
+- Builder construction preserves enum, Boolean, collection, and `Instant` values.
+- Generated accessors expose and update each field as expected.
+- `contains` rejects more than five terms.
+- `excludes` rejects more than five terms.
+- A term longer than 256 characters is rejected in either text list.
+- Valid boundary values, including exactly five terms and exactly 256 characters per term, are accepted.
+- Downstream consumers define and test empty-list, null, and inverted-time-range semantics.
+
+## Summary
+
+Api Dto Device provides the typed filter boundary for device inventory and device-log operations in the API service. `DeviceFilterInput` captures device identity, state, connectivity, organization, directory, MDM, encryption, operating-system, and tag criteria. `DeviceLogFilterInput` captures severity, bounded text-search, and temporal criteria. Both models are deliberately free of query and persistence behavior, keeping transport binding and domain filtering responsibilities separate.

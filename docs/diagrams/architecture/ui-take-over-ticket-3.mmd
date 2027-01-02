@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Consumer
+    participant Modal as TakeOverTicketModal
+    participant User
+    participant Search as Assignee Search
+    participant Backend as Consumer Mutation
+
+    Consumer->>Modal: Set isOpen and initial selections
+    Modal->>Modal: Seed local status and assignee state
+    Modal-->>User: Render ticket explanation and pickers
+    User->>Modal: Select status
+    Modal->>Modal: Update statusId
+    User->>Modal: Type technician query
+    Modal->>Search: Call onAssigneeSearchChange with raw query
+    Search-->>Consumer: Return or retain server options
+    Consumer->>Modal: Update assigneeOptions and loading state
+    User->>Modal: Select technician
+    Modal->>Modal: Update assigneeId
+    User->>Modal: Click Take Over
+    Modal->>Modal: Validate statusId, assigneeId, and isPending
+    Modal->>Backend: Call onConfirm with selected identifiers
+    Backend-->>Consumer: Resolve ticket handoff
+    Consumer->>Modal: Clear isPending and close or retain dialog

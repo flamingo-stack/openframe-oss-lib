@@ -1,0 +1,13 @@
+flowchart TD
+    Consumer["Consumer Form"] --> Autocomplete["Autocomplete"]
+    Autocomplete --> FieldWrapper["Field Wrapper"]
+    Autocomplete --> Anchor["Input Anchor"]
+    Autocomplete --> Popover["Radix Popover"]
+    Popover --> ScrollArea["Radix Scroll Area"]
+    ScrollArea --> OptionList["Option Listbox"]
+    Autocomplete --> Selection["Selected Value Resolution"]
+    Selection --> Options["Options and Selected Options"]
+    Autocomplete --> Search["Local or Server Search"]
+    Autocomplete --> Tags["Multiple-Selection Tags"]
+    Tags --> HiddenPopup["Hidden Tags Popup"]
+    Autocomplete --> Loading["Loading and Skeleton States"]

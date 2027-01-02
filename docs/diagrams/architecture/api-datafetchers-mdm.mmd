@@ -1,0 +1,8 @@
+flowchart LR
+    Client["GraphQL Client"] --> Fetchers["Api Datafetchers Mdm"]
+    Fetchers --> Auth["Authentication and Permission Checks"]
+    Fetchers --> Services["MDM Application Services"]
+    Services --> Data["Device, Organization, Audit, and MDM Data"]
+    Fetchers --> Loaders["GraphQL DataLoaders"]
+    Loaders --> Related["Users, Machines, and Organizations"]
+    Flag["Windows MDM Feature Flag"] --> Fetchers

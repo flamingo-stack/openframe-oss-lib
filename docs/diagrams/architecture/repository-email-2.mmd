@@ -1,0 +1,10 @@
+flowchart TD
+    AddressInput["Canonical Email Address"] --> AddressSource["Stored Blocked Email Address Source"]
+    AddressSource --> AddressLookup["Repository existsById"]
+    AddressLookup --> AddressDecision{{"Address Found?"}}
+    AddressDecision -->|"Yes"| AddressBlocked["Return true: blocked"]
+    AddressDecision -->|"No"| AddressAllowed["Return false: allowed"]
+    AddressLookup --> AddressFailure{{"Data Access Error?"}}
+    AddressFailure -->|"Yes"| AddressDomain["Extract Domain for Log"]
+    AddressDomain --> AddressWarning["Log Warning Without Full Address"]
+    AddressWarning --> AddressFailOpen["Return false: fail open"]

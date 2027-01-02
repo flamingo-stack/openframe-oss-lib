@@ -1,243 +1,247 @@
 # Event Processing
 
-The Event Processing module provides the Spring Boot infrastructure that consumes published aggregate events from Kafka and applies registered projections. It connects the event-publishing contract to projection runners, Mongo-backed projection versioning, transaction handling, topic validation, retry behavior, and dead-letter publishing.
+The Event Processing module consumes published aggregate events from Kafka and applies them to registered projections. It is an opt-in Spring Boot auto-configuration that coordinates projection listeners, Mongo-backed projection versioning, transaction boundaries, topic validation, retry behavior, and dead-letter handling.
 
-The module is delivered as the Maven artifact `com.openframe.oss:openframe-event-processing` at version `7.3.41`. It is a library module rather than a standalone application: a host service supplies projection specifications and enables processing through configuration.
+The module is published as `com.openframe.oss:openframe-event-processing` at version `7.3.41`.
 
 ## Purpose and Scope
 
-Event Processing is responsible for:
+Event Processing sits between the event-publishing layer and service-specific projection implementations:
 
-- Enabling projection processing only when `openframe.events.enabled` is true.
-- Creating the projection runner and metrics integration through Spring auto-configuration.
-- Building a dedicated Kafka consumer and producer path for projection listeners.
-- Deserializing event envelopes as raw bytes until the registered projection logic processes them.
-- Checking that required event topics exist and are correctly configured.
-- Applying exponential retry behavior to transient Mongo and projection-conflict failures.
-- Publishing failed records to a derived dead-letter topic without changing their key or value bytes.
-- Selecting inline processing or a deferred projection task for large updates through the configured inline limit.
+- The publishing layer supplies aggregate specifications, published topic metadata, and the event envelope contract.
+- Event Processing creates the processing infrastructure and registers listeners for projection specifications supplied by the host service.
+- Kafka carries event records and dead-letter records.
+- MongoDB stores projection state and projection version information, and supplies the transaction boundary used by projection work.
+- Management or another provisioning process creates the event topics. Event Processing checks topic availability but does not create the topics itself.
 
-It does not create Kafka topics itself. Topic creation is owned by management infrastructure, while this module validates topic availability and derives the names used by listeners and dead-letter recovery.
+The module does not contain the projection implementations themselves. `ProjectionRunner` and `PublishedEventListeners` are imported or constructed as infrastructure components, while projection specifications are supplied by the consuming service through the aggregate specification registry.
 
 ## Architecture Overview
 
 ```mermaid
 flowchart LR
-    Published["Published Aggregate Topics"] --> Check["Event Topic Check"]
-    Published --> Listener["Published Event Listeners"]
-    Kafka["Kafka Event Topic"] --> Listener
+    Publisher["Event Publishing"] -->|"published aggregate records"| Kafka["Kafka Event Topics"]
+    Kafka --> Listener["Published Event Listeners"]
     Listener --> Runner["Projection Runner"]
-    Runner --> Projection["Service Projection Specifications"]
-    Runner --> Mongo["Mongo Projection State"]
+    Runner --> Mongo["MongoDB Projection State"]
     Runner --> Version["Projection Version Repository"]
     Runner --> Transaction["Mongo Transaction Runner"]
-    Listener --> Error["Kafka Error Handler"]
-    Error --> Retry["Exponential Retry"]
-    Error --> DLT["Dead Letter Topic"]
-    Large["Large Update Policy"] --> Runner
+    Listener -->|"retryable failures"| Retry["Exponential Backoff"]
+    Retry --> Kafka
+    Listener -->|"non-retryable or exhausted"| DLT["Dead-Letter Topic"]
+    DLT --> Kafka
+    Registry["Aggregate Specification Registry"] --> Listener
+    Registry --> TopicCheck["Event Topic Check"]
+    Topics["Published Aggregate Topics"] --> TopicCheck
+    TopicCheck --> Kafka
 ```
 
-The runtime path has three cooperating layers:
+### Runtime Roles
 
-1. **Activation and infrastructure**: `EventProcessingAutoConfiguration` creates the core runner dependencies when processing is enabled.
-2. **Kafka transport**: `EventProcessingKafkaAutoConfiguration` creates the dedicated consumer factory, producer factory, listener container, event listeners, and error handler.
-3. **Topic and update policy**: `EventTopicsAutoConfiguration`, `EventTopicNames`, and `LargeUpdateProperties` validate naming and control topic and large-update behavior.
+| Role | Responsibility | Primary component |
+| --- | --- | --- |
+| Bootstrap | Enables the processing infrastructure only when events are enabled | `EventProcessingAutoConfiguration` |
+| Kafka transport | Builds the dedicated producer, consumer, listener container, and error handler | `EventProcessingKafkaAutoConfiguration` |
+| Topic validation | Verifies that configured aggregate topics match registered specifications | `EventTopicsAutoConfiguration` and `EventTopicCheck` |
+| Projection coordination | Runs registered projections and records projection progress | Imported `ProjectionRunner` and `ProjectionVersionRepository` |
+| Persistence boundary | Provides Mongo transaction support for projection writes | `MongoTransactionRunner` |
+| Topic naming | Centralizes event, listener, group, and dead-letter topic naming | `EventTopicNames` |
+| Large-update policy | Defines the threshold at which an update is deferred to a projection task | `LargeUpdateProperties` |
 
-## Activation Model
+## Startup and Conditional Activation
 
-Event Processing is opt-in. The main and topic auto-configurations are conditional on the Boolean property `openframe.events.enabled`. This prevents listeners from starting before the host service has enabled the event stream and provisioned its topics.
+Event Processing is deliberately disabled unless the Boolean property `openframe.events.enabled` is enabled. This condition applies to the main processing auto-configuration and the topic-check auto-configuration.
 
-Kafka infrastructure is additionally conditional on the presence of a `ProjectionRunner`. In practice, this means the Kafka listener path is created only after the core processing configuration has been activated.
+When enabled, `EventProcessingAutoConfiguration`:
 
-The auto-configuration ordering is significant:
+1. Runs after aggregate specification and outbox auto-configuration.
+2. Enables `EventProcessingKafkaProperties` and `LargeUpdateProperties`.
+3. Imports the projection runner and processing metrics.
+4. Provides a `ProjectionVersionRepository` when the application has not already supplied one.
+5. Provides a `MongoTransactionRunner` when the application has not already supplied one.
 
-- Core processing runs after aggregate specification and outbox auto-configuration.
-- Kafka processing runs after core processing.
-- Topic checks run after aggregate specification auto-configuration.
-
-This ordering lets the module discover service-provided aggregate and projection specifications before constructing listeners and validating topics.
-
-## Component Responsibilities
-
-### Event Processing Auto-Configuration
-
-`EventProcessingAutoConfiguration` is the entry point for the core processing beans. It enables `EventProcessingKafkaProperties` and `LargeUpdateProperties`, imports `ProjectionRunner` and `EventProcessingMetrics`, and supplies two fallback beans:
-
-- `ProjectionVersionRepository`, backed by `MongoOperations`, tracks projection version state.
-- `MongoTransactionRunner`, backed by `MongoDatabaseFactory`, supplies transaction execution for projection writes.
-
-Both fallback beans use `ConditionalOnMissingBean`. This permits tests or host applications to provide replacements, including contexts that do not configure MongoDB.
-
-### Kafka Auto-Configuration
-
-`EventProcessingKafkaAutoConfiguration` owns the projection listener transport. It enables Spring Kafka independently of Spring Boot's Kafka auto-configuration and exposes the listener container factory under the name `eventProcessingKafkaListenerContainerFactory`.
-
-The configuration creates:
-
-- A `DefaultKafkaProducerFactory<String, byte[]>` for dead-letter publishing.
-- A `KafkaTemplate<String, byte[]>` that preserves failed record bytes.
-- A `ConcurrentKafkaListenerContainerFactory<String, byte[]>` for projection listeners.
-- `PublishedEventListeners`, connected to the aggregate specification registry, projection runner, processing properties, listener factory, and published topic catalog.
-
-The consumer and producer use string keys and byte-array values. This keeps transport handling lossless and allows the event listener layer to interpret the event envelope with its own mapper and registered specifications.
-
-### Topic Auto-Configuration
-
-`EventTopicsAutoConfiguration` creates an `EventTopicCheck` bean. The check receives the aggregate specification registry, published aggregate topics, and processing properties. Its role is validation: management creates the topics, and the processing stream verifies that topics for enabled event types are available.
-
-### Large Update Properties
-
-`LargeUpdateProperties` binds the prefix `openframe.events.processing.large-updates`. Its `inlineLimit` defaults to `5000` and must be positive.
-
-An event affecting at least this many items is routed to a projection task instead of being handled as one inline write. Mongo count operations without a limit are treated as having a count of zero by the documented policy, so the runner can distinguish bounded inline work from large or deferred work.
-
-### Event Topic Names
-
-`EventTopicNames` centralizes naming rules used by topic checks, listeners, and dead-letter recovery:
-
-- `topicOf` delegates canonical topic construction to `EventTopicCatalog`.
-- `buildListenerName` combines a type and projection as `<type>.<projection>`.
-- `deadLetterTopicOf` delegates dead-letter derivation to `EventTopicCatalog`.
-- `requireTopicPrefix` validates the Kafka topic prefix.
-- `requireGroupPrefix` validates the Kafka consumer group prefix.
-
-There are no defaults for the topic or group prefixes. A service must set both values when event processing or the topic check is enabled. This avoids accidental sharing between development environments on the same Kafka cluster.
-
-## Kafka Configuration and Data Flow
-
-```mermaid
-sequenceDiagram
-    participant Kafka as "Kafka Event Topic"
-    participant Factory as "Listener Container Factory"
-    participant Listener as "Published Event Listeners"
-    participant Registry as "Aggregate Specification Registry"
-    participant Runner as "Projection Runner"
-    participant Mongo as "MongoDB"
-    participant Recoverer as "Dead Letter Recoverer"
-
-    Kafka->>Factory: "Deliver key and value bytes"
-    Factory->>Listener: "Invoke projection listener"
-    Listener->>Registry: "Resolve aggregate and projection specification"
-    Registry-->>Listener: "Return registered specification"
-    Listener->>Runner: "Apply published event"
-    Runner->>Mongo: "Write projection state in transaction"
-    Mongo-->>Runner: "Commit or report failure"
-    Runner-->>Listener: "Acknowledge success"
-    Listener-->>Recoverer: "Send failed record after retry policy"
-    Recoverer->>Kafka: "Publish unchanged bytes to dead letter topic"
-```
-
-`EventProcessingKafkaAutoConfiguration` requires non-empty bootstrap servers before creating either the producer or consumer path. If they are absent, startup fails with a message identifying `openframe.events.processing.kafka.bootstrap-servers`.
-
-The configuration maps Spring Boot listener settings onto the hand-built container factory, including concurrency, auto-startup, acknowledgement mode, asynchronous acknowledgements, client ID, polling and idle intervals, missing-topic behavior, and authentication retry interval. This preserves the familiar `spring.kafka.listener` controls even though the module owns its own factory.
-
-## Failure Handling
-
-The error handler uses an exponential backoff configured through the processing Kafka properties. It retries only the failures considered transient by the module:
-
-- `MongoUnavailableException`
-- `ProjectionConflictException`
-
-`EventProcessingFailedException` is explicitly non-retryable. The wrapper failure is also not retried by default. This keeps permanent processing failures from repeatedly blocking a partition while allowing infrastructure unavailability and optimistic projection conflicts time to recover.
-
-After retry exhaustion, the `DeadLetterPublishingRecoverer` derives the dead-letter topic from the original topic and publishes to any partition of that topic. The module logs the original key, topic, partition, offset, destination topic, and failure before publishing. The key and value remain byte-for-byte unchanged.
-
-```mermaid
-flowchart TD
-    Record["Kafka Record"] --> Process["Process Projection"]
-    Process --> Result{{"Processing Result"}}
-    Result -->|"Success"| Commit["Commit Offset"]
-    Result -->|"Mongo Unavailable"| Retry["Exponential Retry"]
-    Result -->|"Projection Conflict"| Retry
-    Retry --> Process
-    Result -->|"Permanent Failure"| Dead["Dead Letter Topic"]
-    Retry -->|"Retries Exhausted"| Dead
-    Dead --> Preserve["Preserve Key and Value Bytes"]
-```
-
-## Configuration Contract
-
-The following properties are required or supported by the components documented here:
-
-| Property | Requirement or default | Purpose |
-|---|---|---|
-| `openframe.events.enabled` | Required to activate processing | Enables core processing and topic validation |
-| `openframe.events.processing.kafka.bootstrap-servers` | Required when processing is enabled | Kafka brokers used by the dedicated consumer and producer |
-| `openframe.events.processing.kafka.topic-prefix` | Required when processing or topic checks are enabled | Prefix used to derive event topics |
-| `openframe.events.processing.kafka.group-prefix` | Required when processing or topic checks are enabled | Prefix used to derive consumer groups |
-| `openframe.events.processing.large-updates.inline-limit` | Defaults to `5000`, must be positive | Threshold for inline versus deferred projection work |
-| Kafka backoff properties | Configurable | Initial interval, maximum interval, and multiplier for transient retries |
-| `spring.kafka.listener.*` | Optional | Listener concurrency, acknowledgement, polling, startup, and idle behavior |
-
-The exact property binding for Kafka processing is supplied by `EventProcessingKafkaProperties`, which is referenced by the provided auto-configurations but is not part of the supplied core component list. Host services should use the module's documented property prefix rather than constructing Kafka factories themselves.
-
-## Integration Boundaries
-
-Event Processing depends on the following library contracts:
-
-- **Event Publishing** supplies `AggregateSpecAutoConfiguration`, `OutboxAutoConfiguration`, `AggregateSpecRegistry`, `PublishedAggregateTopics`, and `EventTopicCatalog`. These contracts define what is published and how event topics are named.
-- **Spring Kafka** supplies listener containers, producer factories, error handling, and dead-letter publishing.
-- **Spring Data MongoDB** supplies `MongoOperations` and `MongoDatabaseFactory` for projection versioning and transactions.
-- **Host services** supply aggregate and projection specification beans. The comments in the core configuration make clear that projections are listed through service specification beans rather than discovered by component scanning.
-- **Event Jobs** is the natural execution boundary for deferred projection work when an update exceeds the inline limit. The supplied Event Processing components define the threshold and routing policy, while job execution is outside the provided component set.
-
-## Operational Lifecycle
+The comments in the configuration make an important operational guarantee explicit: projections are listed rather than component-scanned, and processing is off by default. Consequently, a listener does not start before the application has opted into event processing and its topics are expected to exist.
 
 ```mermaid
 flowchart TD
     Start["Application Startup"] --> Enabled{{"Events Enabled?"}}
-    Enabled -->|"No"| Inactive["No Processing Listener"]
-    Enabled -->|"Yes"| Beans["Create Core Processing Beans"]
-    Beans --> Brokers{{"Bootstrap Servers Configured?"}}
-    Brokers -->|"No"| Fail["Fail Startup"]
-    Brokers -->|"Yes"| Topics["Validate Topic and Group Naming"]
-    Topics --> Factory["Create Kafka Listener Factory"]
-    Factory --> Registered["Register Published Event Listeners"]
-    Registered --> Running["Consume and Project Events"]
+    Enabled -->|"No"| Disabled["No Event Processing Beans"]
+    Enabled -->|"Yes"| Core["Create Processing Infrastructure"]
+    Core --> Specs["Load Aggregate Specifications"]
+    Specs --> KafkaConfig["Create Kafka Listener Infrastructure"]
+    Specs --> TopicCheck["Create Topic Check"]
+    KafkaConfig --> Ready["Listeners Ready"]
+    TopicCheck --> Ready
 ```
 
-A typical host service therefore starts by enabling event processing, supplying Kafka bootstrap servers and unique topic and group prefixes, registering aggregate projection specifications, and ensuring management has created the corresponding topics. Once active, the module owns listener transport, retry, and dead-letter behavior while the host service owns the actual projection specifications.
+## Kafka Processing Pipeline
 
-## Design Considerations
+`EventProcessingKafkaAutoConfiguration` creates a Kafka setup dedicated to projection processing instead of relying on Spring Boot's default Kafka factory. It also enables Kafka explicitly, so the listeners do not require the host application to have separately enabled Spring Kafka auto-configuration.
 
-### Explicit Opt-In
+### Producer and Template
 
-Processing is disabled by default. This is a safety boundary: a service cannot accidentally consume events before it has configured topics, groups, and projections.
+The processing producer uses the Kafka settings from `EventProcessingKafkaProperties` and requires at least one bootstrap server. It serializes keys as strings and values as raw byte arrays. The byte-array value is intentional: when a record is sent to a dead-letter topic, its key and value bytes are preserved exactly as received.
 
-### Separate Kafka Resources
+The producer factory and `KafkaTemplate` are marked with `defaultCandidate = false`. This allows Spring Boot to retain its own default Kafka beans while ensuring that the processing listener infrastructure uses the dedicated factory and template.
 
-The processing listener uses a dedicated container factory and byte-oriented producer and consumer resources. Spring Boot may still create its own Kafka resources; the processing resources are marked as non-default candidates so the application can retain both configurations without ambiguous injection.
+### Consumer and Listener Container
 
-### Compatibility-Oriented Envelope Mapping
+The processing consumer also requires bootstrap servers and uses string keys with byte-array values. The listener factory is exposed under the constant bean name `eventProcessingKafkaListenerContainerFactory`.
 
-The envelope mapper is based on Spring Kafka's enhanced JSON mapper and is configured to ignore unknown fields. Unknown enum values become `null` rather than immediately sending the record to a dead-letter topic. This supports rolling upgrades where a producer may know an enum value that an older consumer does not.
+The factory copies the relevant `spring.kafka.listener` settings from Spring Boot's `KafkaProperties.Listener`, including:
 
-### Transaction Reuse
+- Concurrency and automatic startup.
+- Acknowledgment mode, asynchronous acknowledgments, acknowledgment count, and acknowledgment time.
+- Client ID, poll timeout, idle intervals, and no-poll threshold.
+- Missing-topic behavior and immediate-stop behavior.
+- Authentication retry interval and container configuration logging.
 
-The projection transaction runner is created only when the host has not supplied one. This permits the event-publishing and event-processing paths to share transaction infrastructure where appropriate, while keeping tests and minimal contexts replaceable.
+This copying is necessary because the listener factory is constructed manually rather than obtained from Spring Boot's Kafka auto-configuration.
 
-## Troubleshooting Guide
+### Published Event Listener Registration
 
-### Processing Does Not Start
+The `publishedEventListeners` bean combines:
 
-Check that `openframe.events.enabled` is true and that the host application has a `ProjectionRunner` configuration path. Also verify that the application has registered the expected projection specifications.
+- The `AggregateSpecRegistry`, which describes available aggregate and projection specifications.
+- The `ProjectionRunner`, which executes projection work.
+- Processing Kafka properties.
+- The dedicated listener container factory.
+- `PublishedAggregateTopics`, which identifies the published aggregate topics.
+- A Jackson mapper configured for event-envelope compatibility.
 
-### Startup Reports Missing Bootstrap Servers
+The envelope mapper is based on Spring Kafka's enhanced mapper. Unknown JSON fields are ignored, and an enum value introduced by a newer producer is read as `null` rather than immediately producing a dead-letter record. This allows consumers to tolerate additive producer evolution where the envelope remains readable.
 
-Set `openframe.events.processing.kafka.bootstrap-servers`. The module intentionally fails fast instead of creating a listener with an unusable broker configuration.
+## Retry and Dead-Letter Behavior
 
-### Topic or Group Prefix Validation Fails
+The processing error handler uses Spring Kafka's `DefaultErrorHandler` with an exponential backoff. The initial interval, maximum interval, and multiplier come from the processing Kafka backoff properties.
 
-Set non-blank values for `openframe.events.processing.kafka.topic-prefix` and `openframe.events.processing.kafka.group-prefix`. Use distinct prefixes for development environments sharing a Kafka cluster.
+The handler classifies failures as follows:
 
-### Records Reach the Dead Letter Topic
+| Failure category | Behavior |
+| --- | --- |
+| `MongoUnavailableException` | Retry with exponential backoff without a fixed retry limit |
+| `ProjectionConflictException` | Retry with exponential backoff without a fixed retry limit |
+| `EventProcessingFailedException` | Do not retry; recover to the dead-letter topic |
+| Other failures | Use the handler's default non-retryable behavior and recover to the dead-letter topic |
 
-Inspect the logged source topic, partition, offset, key, destination topic, and exception. Mongo unavailability and projection conflicts are retried with exponential backoff. Other failures, including `EventProcessingFailedException`, are treated as permanent and are not retried indefinitely.
+The handler calls `defaultFalse()`, so exceptions are not retried unless they are explicitly classified as retryable. The processing wrapper itself is not retried.
 
-### A Large Update Is Not Inline
+When recovery is required, `DeadLetterPublishingRecoverer` routes the record to the dead-letter topic derived by `EventTopicNames.deadLetterTopicOf`. The destination uses an unconstrained partition value, allowing Kafka to select the destination partition. Before publishing, the module logs the source topic, partition, offset, key, destination topic, and failure. This log is emitted for every recovered record, including records whose values could not be read by a processor.
 
-Compare the affected item count with `openframe.events.processing.large-updates.inline-limit`. Counts at or above the threshold are intended for projection-task processing rather than one inline write.
+```mermaid
+flowchart TD
+    Record["Kafka Event Record"] --> Process["Run Projection"]
+    Process --> Success["Commit Processing"]
+    Process --> Failure{{"Failure Type?"}}
+    Failure -->|"Mongo Unavailable or Projection Conflict"| Backoff["Exponential Backoff"]
+    Backoff --> Process
+    Failure -->|"Processing Wrapper or Other Failure"| Recover["Log Recovery and Publish"]
+    Recover --> DLT["Dead-Letter Topic"]
+```
 
-## Summary
+## Topic Naming and Validation
 
-Event Processing is the event-consumption and projection orchestration layer of the OpenFrame OSS library. It activates conservatively, derives and validates event topics through the event-publishing contract, consumes raw Kafka records through a dedicated listener path, coordinates projection execution with Mongo-backed versioning and transactions, and isolates unrecoverable records in derived dead-letter topics. Its primary extension point is the set of aggregate and projection specifications supplied by the consuming service.
+`EventTopicNames` is the shared naming utility for listeners, dead-letter recovery, and topic checks. The actual event topic format is delegated to `EventTopicCatalog` from the event-publishing module, keeping topic naming consistent between publishing and processing.
+
+The utility provides four responsibilities:
+
+- `topicOf` delegates aggregate topic construction to `EventTopicCatalog`.
+- `buildListenerName` creates a stable listener identifier in the form `<type>.<projection>`.
+- `deadLetterTopicOf` delegates dead-letter topic construction to `EventTopicCatalog`.
+- `requireTopicPrefix` and `requireGroupPrefix` reject missing or blank prefixes when event processing or topic checks are enabled.
+
+A service must supply both prefixes. There is intentionally no default prefix because development environments sharing a Kafka cluster must not accidentally share event topics or consumer groups.
+
+`EventTopicsAutoConfiguration` creates an `EventTopicCheck` using the aggregate specification registry, published aggregate topics, and processing properties. The check verifies topic expectations when an aggregate type is switched on. Topic creation itself belongs to management or the surrounding deployment process.
+
+## Projection Persistence and Consistency
+
+Projection processing depends on MongoDB for two related concerns:
+
+1. `ProjectionVersionRepository` records the version or progress state needed to manage projection evolution.
+2. `MongoTransactionRunner` supplies the transaction boundary for projection writes.
+
+Both beans are conditional on absence of an existing bean. This lets an application replace either implementation while retaining sensible defaults. The fallback beans also support tests that run without a full Mongo configuration, as described by the configuration source comments.
+
+The processing auto-configuration starts after outbox auto-configuration. This ordering keeps event publication and projection processing infrastructure initialization consistent when both capabilities are enabled in the same application.
+
+## Large Updates
+
+`LargeUpdateProperties` is bound to `openframe.events.processing.large-updates` and exposes the positive integer property `inlineLimit`.
+
+The default is `5000`. An event that changes at least this many items is intended to be handled as a projection task rather than as one inline write. MongoDB count operations without a limit are treated as zero by the policy comment, so consumers should preserve the distinction between an explicitly bounded count and an unbounded count when implementing large-update decisions.
+
+Example configuration:
+
+```yaml
+openframe:
+  events:
+    enabled: true
+    processing:
+      large-updates:
+        inline-limit: 5000
+```
+
+The Kafka bootstrap server, topic prefix, and group prefix are required when processing or topic checking is enabled. The exact property namespace used by the module is `openframe.events.processing.kafka`.
+
+```yaml
+openframe:
+  events:
+    enabled: true
+    processing:
+      kafka:
+        bootstrap-servers:
+          - kafka:9092
+        topic-prefix: openframe
+        group-prefix: tenant-processing
+```
+
+Backoff values and listener behavior are supplied through the same Kafka processing properties object. Host applications should validate the resolved configuration at startup and ensure that the configured Kafka cluster is reachable before enabling event processing.
+
+## Component Reference
+
+### `EventProcessingAutoConfiguration`
+
+The primary opt-in auto-configuration. It enables processing properties, imports the projection runner and metrics, and supplies conditional Mongo-backed infrastructure beans.
+
+[View `EventProcessingAutoConfiguration.java` on GitHub](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-processing/src/main/java/com/openframe/processing/config/EventProcessingAutoConfiguration.java)
+
+### `EventProcessingKafkaAutoConfiguration`
+
+Builds the dedicated Kafka producer, template, consumer factory, listener container factory, published-event listener registration, compatibility mapper, retry policy, and dead-letter recoverer.
+
+[View `EventProcessingKafkaAutoConfiguration.java` on GitHub](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-processing/src/main/java/com/openframe/processing/config/EventProcessingKafkaAutoConfiguration.java)
+
+### `EventTopicsAutoConfiguration`
+
+Creates the topic checker when events are enabled. It connects aggregate specifications and published topic metadata to the processing Kafka properties.
+
+[View `EventTopicsAutoConfiguration.java` on GitHub](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-processing/src/main/java/com/openframe/processing/config/EventTopicsAutoConfiguration.java)
+
+### `LargeUpdateProperties`
+
+Defines the validated large-update threshold, defaulting to an inline limit of `5000` changed items.
+
+[View `LargeUpdateProperties.java` on GitHub](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-processing/src/main/java/com/openframe/processing/config/properties/LargeUpdateProperties.java)
+
+### `EventTopicNames`
+
+Provides the topic and listener naming contract shared by processing listeners, dead-letter recovery, and topic validation.
+
+[View `EventTopicNames.java` on GitHub](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-processing/src/main/java/com/openframe/processing/topic/EventTopicNames.java)
+
+## Operational Considerations
+
+- Keep `openframe.events.enabled` disabled until the corresponding Kafka topics and consumer-group naming are provisioned.
+- Configure a non-empty bootstrap server list, topic prefix, and group prefix for every enabled environment.
+- Monitor dead-letter topics and the recovery logs emitted by the processing recoverer.
+- Treat Mongo availability and projection conflicts as recoverable conditions; they are the only explicitly retryable exception types.
+- Review the large-update threshold against expected aggregate sizes. A low threshold can increase projection-task volume, while a high threshold can increase inline transaction duration.
+- Preserve event envelope compatibility when adding producer fields. Unknown fields are tolerated, but unreadable payloads and processing failures still go to dead-letter topics.
+- If a service supplies custom projection version or transaction beans, verify that they preserve the consistency guarantees expected by its projection implementations.
+
+## Integration Boundary
+
+Event Processing is consumed as the Maven artifact `com.openframe.oss:openframe-event-processing:7.3.41`. Its runtime integration is primarily with the event-publishing abstractions in this library: aggregate specifications, published aggregate topics, topic catalogs, and Mongo transaction support. The module also uses Spring Kafka and MongoDB infrastructure supplied by the host service.
+
+At the repository level, the library publishes the event-processing artifact alongside related event-publishing and event-job artifacts. The repository's ecosystem metadata lists OpenFrame OSS Tenant as a downstream Maven consumer of related OpenFrame library artifacts; this module's code-level contract is therefore intended for reuse by service applications that provide their own aggregate specifications and projection implementations.

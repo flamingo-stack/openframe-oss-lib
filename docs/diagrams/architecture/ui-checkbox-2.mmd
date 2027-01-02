@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Parent as "Parent State"
+    participant Checkbox as "Checkbox"
+    participant Radix as "Radix Checkbox"
+    participant Indicator as "Checkmark Indicator"
+
+    Parent->>Checkbox: Render checked value
+    Checkbox->>Radix: Pass checked and normalized callback
+    Radix->>Checkbox: Report true, false, or indeterminate
+    Checkbox->>Parent: Emit boolean value
+    Parent->>Checkbox: Re-render with next checked value
+    Checkbox->>Indicator: Show indicator when checked

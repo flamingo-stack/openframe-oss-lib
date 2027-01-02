@@ -1,14 +1,12 @@
 flowchart TD
-    Start["Caller supplies storage key"] --> Browser{{"Browser runtime available?"}}
-    Browser -->|"No"| Default["Use default state"]
-    Browser -->|"Yes"| Read["Read JSON from localStorage"]
-    Read --> Present{{"Stored value present and valid?"}}
-    Present -->|"No"| Default
-    Present -->|"Yes"| Current["Use stored state"]
-    Default --> Operation["Apply requested operation"]
-    Current --> Operation
-    Operation --> Query{{"Read-only query?"}}
-    Query -->|"Yes"| Return["Return query result"]
-    Query -->|"No"| Write["Serialize and write updated state"]
-    Write --> Broadcast["Dispatch localStorageUpdate"]
-    Broadcast --> ReturnState["Return updated state"]
+    Start["Existing OnboardingState"] --> Decision{{"Requested transition"}}
+    Decision -->|"Complete steps"| Complete["Add to completedSteps and remove from skippedSteps"]
+    Decision -->|"Skip step"| Skip["Add to skippedSteps and remove from completedSteps"]
+    Decision -->|"Dismiss"| Dismiss["Set dismissed to true"]
+    Decision -->|"Reset"| Reset["Clear both step lists and set dismissed to false"]
+    Complete --> Timestamp["Set lastUpdated"]
+    Skip --> Timestamp
+    Dismiss --> Timestamp
+    Reset --> Timestamp
+    Timestamp --> Persist["Persist complete state"]
+    Persist --> Return["Return new state"]

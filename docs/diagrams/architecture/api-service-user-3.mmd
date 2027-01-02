@@ -1,18 +1,14 @@
-sequenceDiagram
-    participant Caller
-    participant Service as UserService
-    participant Repo as UserRepository
-    participant Processor as UserProcessor
-    participant Mapper as UserMapper
-    participant Audit as Audit Layer
-    Caller->>Service: updateUser(id, request)
-    Service->>Repo: findById(id)
-    Repo-->>Service: User or not found
-    Service->>Service: Require ACTIVE status
-    Service->>Repo: save(updated user)
-    Repo-->>Service: Saved user
-    Service->>Processor: postProcessUserUpdated(user)
-    Service->>Mapper: Map user response
-    Mapper-->>Service: UserResponse
-    Service-->>Caller: UserResponse
-    Audit-->>Service: Record USER_UPDATE
+flowchart TD
+    Start["Deletion Requested"] --> Load["Load User"]
+    Load --> OwnerCheck{"Owner Account?"}
+    OwnerCheck -->|"Yes"| Reject["Reject Deletion"]
+    OwnerCheck -->|"No"| SelfCheck{"Self-Deletion?"}
+    SelfCheck -->|"Yes"| Anonymize["Anonymize Personal And Credential Data"]
+    SelfCheck -->|"No"| MarkDeleted["Set Status To DELETED"]
+    Anonymize --> Save["Save User"]
+    MarkDeleted --> Save
+    Save --> Keys["Disable User API Keys"]
+    Keys --> Sso["Remove SSO Identity Links"]
+    Sso --> Process["Run User Deletion Post-Processing"]
+    Process --> Notify["Send Deletion Email"]
+    Notify --> Complete["Deletion Complete"]

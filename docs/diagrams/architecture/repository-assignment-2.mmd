@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Paged Assignment Request"] --> Direction["Resolve Sort and Fetch Direction"]
+    Direction --> BaseQuery["Filter by Item and Target Type"]
+    BaseQuery --> OptionalFilters{{"Search or Exclusions?"}}
+    OptionalFilters -->|"Yes"| AddFilters["Add Display Name or Target Filters"]
+    OptionalFilters -->|"No"| CursorInput["Resolve Cursor Position"]
+    AddFilters --> CursorInput
+    CursorInput --> CursorKind{{"Cursor Kind?"}}
+    CursorKind -->|"None"| SortLimit["Sort, Tie Break, and Limit"]
+    CursorKind -->|"Keyset"| Validate["Validate Sort and Build Anchor Criteria"]
+    CursorKind -->|"Row ID"| ResolveRow["Resolve Row or Build ID Anchor"]
+    CursorKind -->|"Unrecognised"| Invalid["Throw Invalid Cursor Exception"]
+    ResolveRow --> Validate
+    Validate --> SortLimit
+    SortLimit --> Read["Read Item Assignments"]

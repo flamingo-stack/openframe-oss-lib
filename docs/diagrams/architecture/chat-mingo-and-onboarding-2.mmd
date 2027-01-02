@@ -1,0 +1,9 @@
+flowchart LR
+    Rail["Mingo chat rail"] --> Current["Current chat rows"]
+    Rail --> ArchiveEntry["Archive entry"]
+    HistoryRail["Mingo history rail"] --> History["Mingo chat history"]
+    History --> Grouping["Today, Yesterday, Older"]
+    History --> Search["Server-side search result state"]
+    History --> Pagination["Scroll or Show more"]
+    ArchiveEntry --> Archive["Mingo archive list"]
+    Current --> DialogActions["Rename, archive, copy, compact"]

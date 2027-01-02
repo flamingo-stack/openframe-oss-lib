@@ -1,18 +1,11 @@
-sequenceDiagram
-    participant App as "OpenFrame Service"
-    participant Context as "Spring Application Context"
-    participant Infra as "Mongo Infra Config"
-    participant Mode as "Repository Mode"
-    participant Index as "Mongo Index Config"
-    participant Mongo as "MongoDB"
-
-    App->>Context: Start application
-    Context->>Infra: Activate when MongoDB is enabled
-    Infra->>Context: Register converter and auditing infrastructure
-    Context->>Mode: Evaluate tenant isolation property
-    Mode->>Context: Register shared or tenant-aware repositories
-    Context->>Index: Start lifecycle at phase 0
-    Index->>Mongo: Ensure indexes and remove stale indexes
-    Mongo-->>Index: Index state available
-    Index-->>Context: Mark lifecycle running
-    Context-->>App: Application ready for Mongo operations
+flowchart LR
+    MongoEnabled["spring.data.mongodb.enabled=true"] --> Mode["Repository Mode"]
+    Isolation["openframe.tenant-isolation.enabled"] --> Mode
+    Mode -->|"false or absent"| Ordinary["MongoSyncConfig"]
+    Mode -->|"true"| Isolated["TenantAwareSyncConfig"]
+    Ordinary --> OrdinaryRepositories["Repositories Except Tenant-Aware"]
+    Isolated --> AllRepositories["All Mongo Repositories"]
+    Isolated --> TenantAware["TenantIsolationAutoConfiguration"]
+    TenantAware --> TenantTemplate["Primary mongoTemplate"]
+    TenantTemplate --> TenantId["Lazy TenantIdProvider"]
+    TenantTemplate --> Scope["Optional CustomerScopeProvider"]

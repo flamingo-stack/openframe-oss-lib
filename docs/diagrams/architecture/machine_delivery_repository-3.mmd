@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> ACKED: machine acknowledges
+    PENDING --> DONE: delivery completes
+    PENDING --> FAILED: delivery fails
+    PENDING --> CANCELLED: delivery is cancelled
+    ACKED --> DONE: delivery completes
+    ACKED --> FAILED: delivery fails
+    ACKED --> PENDING: rerun is scheduled
+    PENDING --> PENDING: republish or postpone
+    DONE --> [*]
+    FAILED --> [*]
+    CANCELLED --> [*]

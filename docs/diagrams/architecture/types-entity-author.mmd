@@ -1,11 +1,8 @@
 flowchart LR
-    ContentRecord["Content Detail Record"] --> Hydration["Author Hydration or Entity Join"]
-    Hydration --> EntityAuthor["EntityAuthor"]
-    EntityAuthor --> Byline["Article Author Byline"]
-    EntityAuthor --> Metadata["Metadata Grid Author Cell"]
-    EntityAuthor --> AuthorHref["Public Author Link"]
-    AuthorDirectory["Author Directory or Public Author DAL"] --> AuthorProfile["AuthorProfile"]
-    SocialSource["Curated Profile Social Links"] --> AuthorSocialLink["AuthorSocialLink"]
-    AuthorSocialLink --> AuthorProfile
-    AuthorProfile --> DetailView["Author Detail View"]
-    AuthorProfile --> SocialRow["Social Icon Row"]
+    ContentSources["Content Sources"] --> AuthorHydration["Author Hydration"]
+    AuthorHydration --> EntityAuthor["EntityAuthor"]
+    AuthorDirectory["Author Directory"] --> AuthorProfile["AuthorProfile"]
+    AuthorProfile --> AuthorDetail["Author Detail View"]
+    AuthorSocialLink["AuthorSocialLink"] --> AuthorProfile
+    EntityAuthor --> ContentViews["Bylines and Metadata Views"]
+    AuthorSocialLink --> SocialRow["Social Icon Row"]

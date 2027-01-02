@@ -1,13 +1,11 @@
 flowchart TD
-    Operation["Time-Tracking Operation"] --> Choice{{"Operation Type"}}
-    Choice -->|"Create"| Create["CreateTimeEntryInput"]
-    Choice -->|"Update"| Update["UpdateTimeEntryInput"]
-    Choice -->|"Start timer"| Start["StartTimerInput"]
-    Choice -->|"Stop timer"| Stop["StopTimerInput"]
-    Choice -->|"Query range"| Range["DateRangeInput"]
-    Create --> Validate["Validate Input"]
-    Update --> Validate
-    Start --> Validate
-    Stop --> Validate
-    Range --> Validate
-    Validate --> Execute["Execute API Operation"]
+    Start["Timer Start Request"] --> StartInput["StartTimerInput"]
+    StartInput --> Active["Active Timer"]
+    Active --> Stop["Timer Stop Request"]
+    Stop --> StopInput["StopTimerInput"]
+    StopInput --> Completed["Completed Time Entry"]
+    Create["Create Request"] --> CreateInput["CreateTimeEntryInput"]
+    CreateInput --> Completed
+    Completed --> Update["Update Request"]
+    Update --> UpdateInput["UpdateTimeEntryInput"]
+    UpdateInput --> Revised["Revised Time Entry"]

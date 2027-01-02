@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Delete video"] --> ClearError["Clear previous upload error"]
+    ClearError --> Persist["Persist empty uploaded-video URL"]
+    Persist --> Decision{{"Persistence succeeds?"}}
+    Decision -->|"Yes"| HostRefresh["Host updates mainVideoUrl"]
+    Decision -->|"No"| ShowError["Display removal error"]
+    HostRefresh --> PreviewState["Preview follows controlled value"]
+    ShowError --> PreviewState

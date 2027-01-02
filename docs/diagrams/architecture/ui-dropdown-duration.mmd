@@ -1,0 +1,18 @@
+flowchart LR
+    Consumer["Feature or form consumer"]
+    Dropdown["DropdownButton"]
+    Duration["DurationInput"]
+    Button["Button primitive"]
+    Menu["ActionsMenuDropdown"]
+    Icon["Chevron02DownIcon"]
+    State["Local segment and open state"]
+    Callback["onChange callbacks"]
+
+    Consumer --> Dropdown
+    Consumer --> Duration
+    Dropdown --> Button
+    Dropdown --> Menu
+    Dropdown --> Icon
+    Duration --> State
+    Duration --> Callback
+    Menu --> Button

@@ -1,10 +1,8 @@
 flowchart TD
-    Config["NavigationSidebarConfig"] --> Items["NavigationSidebarItem[]"]
-    Items --> Children["Optional One-Level Children"]
-    Config --> Loading["Loading Placeholder Configuration"]
-    Config --> Active["currentPath and Match Rules"]
-    Config --> Layout["Responsive and Width Options"]
-    Config --> Slots["Top, Section, and Footer Slots"]
-    Config --> Groups["flat, grouped, or sectioned Variants"]
-    Config --> Persistence["Collapse, Width, and Group Persistence"]
-    Config --> Controls["Reveal and Dismiss Signals"]
+    Location["Current Path"] --> Explicit{"Explicit isActive?"}
+    Explicit -->|"Yes"| Result["Use Entry State"]
+    Explicit -->|"No"| Rule["Use match or path"]
+    Rule --> Parse["Parse Path and Query"]
+    Parse --> Candidates["Evaluate Matching Entries"]
+    Candidates --> Specificity["Choose Most Specific Match"]
+    Specificity --> Active["Mark Active Entry"]

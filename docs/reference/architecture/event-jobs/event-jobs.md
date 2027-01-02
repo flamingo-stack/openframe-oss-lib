@@ -1,242 +1,231 @@
 # Event Jobs
 
-The Event Jobs module provides scheduled, resumable maintenance workflows for event-driven projections. It coordinates event backfills, projection reconciliation, and large projection updates while preserving progress in MongoDB and preventing concurrent execution with distributed locks.
+The Event Jobs module provides scheduled, resumable maintenance jobs for OpenFrame's event-publishing and projection infrastructure. It coordinates MongoDB-backed job state, distributed locking, bounded job ticks, progress tracking, metrics, and graceful shutdown.
 
-The module is published as `com.openframe.oss:openframe-event-jobs:7.3.41`. It is enabled by the `openframe.events.enabled` Boolean property and is intended for the service that owns event publishing and projection processing.
+The module is published as `com.openframe.oss:openframe-event-jobs` at version `7.3.41`. It is intended for services that enable event processing and event publishing, particularly the service that owns scheduled event maintenance.
 
 ## Purpose and Scope
 
-Event Jobs addresses three operational needs:
+Event Jobs addresses three operational problems in an event-driven service:
 
-- **Backfill:** republish historical aggregate events through the publishing pipeline.
-- **Reconciliation:** compare enabled projections with their source aggregates and repair projection state when required.
-- **Projection Tasks:** process large updates for every projection registered by the service.
+- **Backfill**: replay or publish historical aggregate data through the configured publishing pipeline.
+- **Reconciliation**: compare enabled projections with their source data and repair missing or inconsistent projected items.
+- **Projection tasks**: execute large projection updates in resumable batches rather than processing the entire workload in one request or transaction.
 
-The module supplies configuration, job orchestration, scheduling integration, MongoDB repositories, progress tracking, metrics, and startup index initialization. The actual aggregate and projection definitions come from the publishing registry supplied by the host application.
+The module does not define aggregate types or projections itself. It discovers them from the publishing registry and uses the publishing topic configuration to determine which aggregate types are active.
 
 ## Architecture Overview
 
+`EventJobsAutoConfiguration` is the entry point. When `openframe.events.enabled` is true, it enables Mongo repositories, registers job properties, imports the three job configurations, and creates the shared lock, service, ticker, and shutdown beans.
+
 ```mermaid
 flowchart TD
-    Properties["Job Properties"] --> AutoConfig["Event Jobs Auto-Configuration"]
-    AutoConfig --> Lock["Distributed Event Job Lock"]
+    Properties["Job Properties"] --> AutoConfig["Event Jobs Auto Configuration"]
+    AutoConfig --> Lock["Event Job Lock"]
+    AutoConfig --> Service["Event Job Service"]
     AutoConfig --> Ticker["Event Job Ticker"]
+    AutoConfig --> Shutdown["Event Job Shutdown"]
     AutoConfig --> Backfill["Backfill Configuration"]
-    AutoConfig --> Reconcile["Reconciliation Configuration"]
-    AutoConfig --> Projection["Projection Task Configuration"]
-    Backfill --> BackfillJob["Event Backfill Job"]
-    Reconcile --> ReconcileJob["Reconciliation Job"]
-    Projection --> ProjectionJob["Projection Task Job"]
-    BackfillJob --> EventService["Event Job Service"]
-    ReconcileJob --> EventService
-    ProjectionJob --> TaskService["Projection Task Service"]
-    EventService --> EventRuns[("Event Job Runs")]
-    TaskService --> ProjectionRuns[("Projection Task Runs")]
-    BackfillJob --> Publisher["Published Aggregate Publisher"]
-    ReconcileJob --> Registry["Aggregate Spec Registry"]
-    ProjectionJob --> Registry
-    Publisher --> Outbox[("Publishing Outbox")]
+    AutoConfig --> Reconciliation["Reconciliation Configuration"]
+    AutoConfig --> ProjectionTasks["Projection Task Configuration"]
+    Lock --> BackfillJob["Backfill Job"]
+    Lock --> ReconciliationJob["Reconciliation Job"]
+    Lock --> ProjectionTaskJob["Projection Task Job"]
+    Service --> Ticker
+    Shutdown --> Ticker
+    Backfill --> BackfillJob
+    Reconciliation --> ReconciliationJob
+    ProjectionTasks --> ProjectionTaskJob
+    Registry["Aggregate Specification Registry"] --> Backfill
+    Registry --> Reconciliation
+    Registry --> ProjectionTasks
+    Topics["Published Aggregate Topics"] --> Backfill
+    Topics --> Reconciliation
+    Mongo["MongoDB Job State"] --> Service
+    Mongo --> Indexes["Startup Index Initializers"]
 ```
 
-`EventJobsAutoConfiguration` is the integration point. When enabled, it imports the three job configurations, enables MongoDB repositories, registers configuration properties, creates the shared lock and event-job ticker, and initializes indexes before the first scheduled work begins.
+## Activation and Lifecycle
 
-## Activation and Bean Lifecycle
+The module is conditionally active:
 
-The module is guarded by `openframe.events.enabled`. If the property is false or absent, the auto-configuration does not create the event-job infrastructure.
+1. Spring evaluates `openframe.events.enabled`.
+2. If the property is enabled, `EventJobsAutoConfiguration` registers the module's repositories and configuration properties.
+3. Mongo-backed index initializers run during the Spring lifecycle at phase `0`, before the first job tick.
+4. Job configurations create runners, services, metrics, and scheduler-facing job objects.
+5. The shared ticker performs bounded work and persists progress between ticks.
+6. `EventJobShutdown` coordinates termination so a running process can stop without treating an interrupted job as successfully completed.
 
-The backfill configuration has an additional `spring.data.mongodb.enabled` condition because it persists job state and writes historical events through the publishing outbox. Reconciliation and projection-task configuration are imported by the main auto-configuration and use the host service's aggregate and projection registry.
+Backfill additionally requires `spring.data.mongodb.enabled` because it writes through the event-publishing outbox and depends on Mongo-backed state.
 
-The auto-configuration runs after the publishing aggregate and outbox auto-configurations. This ordering ensures that published aggregate metadata and outbox infrastructure are available before job components are constructed.
+```mermaid
+stateDiagram-v2
+    [*] --> Disabled
+    Disabled --> Starting: events enabled
+    Starting --> IndexesReady: Mongo indexes created
+    IndexesReady --> Idle: job beans initialized
+    Idle --> Running: scheduler acquires lock
+    Running --> Paused: configured pause
+    Paused --> Running: next tick
+    Running --> Completed: progress reaches terminal state
+    Running --> Failed: failure limit reached
+    Running --> Stopping: shutdown requested
+    Stopping --> Stopped: ticker exits
+    Completed --> Idle
+    Failed --> Idle
+    Stopped --> [*]
+```
 
-The source configuration is [`EventJobsAutoConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/EventJobsAutoConfiguration.java).
+## Sub-Modules
 
-## Core Scheduling Model
+The implementation is organized around shared job mechanics and three job families:
 
-Every job tick uses a common progress and settings contract:
+- [Configuration](configuration.md) — activation conditions, shared beans, repository enabling, property registration, and module imports.
+- [Event Jobs Core](event_jobs_core.md) — progress contracts and MongoDB indexing for durable run history.
+- [Backfill](backfill.md) — Mongo-backed historical event backfill and its startup checks.
+- [Reconciliation](reconciliation.md) — projection consistency checks for enabled published aggregate types.
+- [Projection Tasks](projection_tasks.md) — resumable large-update work across registered projections.
 
-- `EventJobProgress` exposes the persisted status, run identifier, last processed identifier, and failure count.
-- `EventJobSettings` exposes the lock duration, pause interval, and maximum failure count used by a job's scheduling policy.
-- `EventJobBatch` represents one unit of work. Its `next` operation receives the current progress document, performs a batch, saves progress, and returns the saved document.
-- `EventJobTicker` coordinates repeated batches and stops or pauses according to the persisted state and configured limits.
-- `EventJobShutdown` allows in-flight workers to stop cleanly during application shutdown.
+## Shared Job Model
 
-The shared ticker is registered for `EventJob` runs. Projection tasks create their own ticker inside `ProjectionTaskConfiguration`; this avoids registering a second Spring bean of the same generic type while still reusing the same shutdown lifecycle.
+Every job family uses the same conceptual execution model:
+
+- A persisted run or task document implements `EventJobProgress`.
+- `EventJobBatch` represents one bounded unit of work and returns the updated progress document.
+- `EventJobSettings` supplies the lock duration, pause between ticks, and maximum failure count.
+- `EventJobTicker` repeatedly loads work, applies a batch, saves progress, and stops when the progress status is terminal or the shutdown component requests termination.
+- `EventJobLock` prevents overlapping executions across service instances through the configured ShedLock `LockProvider`.
+
+This design makes jobs restartable. A process can stop after a completed batch, and the next execution can continue from the persisted last identifier rather than restarting the entire operation.
+
+## Backfill Flow
+
+Backfill is assembled only when MongoDB support is enabled. `BackfillConfiguration` creates the runner, service, metrics, startup check, and scheduled backfill job. The runner receives `PublishedAggregates`, so historical records are sent through the same aggregate-publishing abstractions used for normal event publication.
 
 ```mermaid
 sequenceDiagram
-    participant Scheduler as "Scheduled Job"
+    participant Scheduler as "Backfill Scheduler"
     participant Lock as "Event Job Lock"
+    participant Service as "Backfill Service"
+    participant Runner as "Backfill Runner"
+    participant Published as "Published Aggregates"
     participant Ticker as "Event Job Ticker"
-    participant Service as "Job Service"
     participant Mongo as "MongoDB"
 
     Scheduler->>Lock: Acquire distributed lock
     Lock-->>Scheduler: Lock granted
-    Scheduler->>Ticker: Start or resume run
-    Ticker->>Service: Read current progress
-    Service->>Mongo: Load run document
-    Mongo-->>Service: Progress document
-    loop Until complete or paused
-        Ticker->>Service: Execute next batch
-        Service->>Mongo: Save status and cursor
-        Mongo-->>Service: Saved progress
-    end
-    Ticker-->>Scheduler: Return final status
-    Scheduler->>Lock: Release lock
+    Scheduler->>Service: Start or resume backfill
+    Service->>Runner: Run bounded work
+    Runner->>Mongo: Load persisted progress
+    Runner->>Published: Publish aggregate batch
+    Published-->>Runner: Batch result
+    Runner->>Mongo: Save progress and status
+    Runner->>Ticker: Continue when work remains
+    Ticker-->>Service: Pause or finish
 ```
 
-## Event Backfill
+The startup check receives the aggregate registry and published-topic configuration. This allows startup validation to detect incompatible backfill settings before a run proceeds.
 
-Backfill republishes historical events for registered published aggregates. `BackfillConfiguration` creates the following collaborators:
+## Reconciliation Flow
 
-- `EventBackfillRunner` executes batches through the shared event-job service and ticker.
-- `EventBackfillService` coordinates the operation and provides a clock-based service boundary.
-- `EventBackfillMetrics` records operational measurements for backfill runs.
-- `BackfillRunsStartupCheck` validates configured backfill runs against the aggregate specification registry and published topic catalog.
-- `EventBackfillJob` is the scheduled entry point and uses `EventJobLock` to prevent overlapping runs.
+Reconciliation is scoped to projections belonging to aggregate types that are currently publishing. `ReconciliationConfiguration` filters the aggregate registry using `PublishedAggregateTopics.isPublishing(type)`. Disabled types are deliberately excluded because their projection copies are not considered active reconciliation targets.
 
-Backfill receives `PublishedAggregates`, so it works from the host application's registered aggregate definitions rather than from a hard-coded list of event types. Its publishing path uses the event-publishing module's outbox integration, preserving the same delivery mechanism as normal aggregate changes.
+For the enabled types, the configuration creates:
 
-The source configuration is [`BackfillConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/backfill/config/BackfillConfiguration.java).
-
-## Projection Reconciliation
-
-Reconciliation checks projection copies for aggregate types that are currently publishing. `ReconciliationConfiguration` builds the enabled projection list by iterating over the `AggregateSpecRegistry` and retaining only types for which `PublishedAggregateTopics.isPublishing(type)` returns true.
-
-This filtering is important: a disabled type has no active published projections, so its aspect-owned copies are not treated as reconciliation targets.
-
-The reconciliation pipeline contains:
-
-- `ProjectedItemRepository` for locating projected state.
-- `ReconciliationRunner` for resumable batches and progress handling.
-- `ReconciliationService` for the service-level operation boundary.
-- `ReconciliationMetrics` for measurements scoped to enabled projections.
-- `ReconciliationJob` as the scheduled, lock-protected entry point.
-
-The configuration also receives `PublishedAggregates`, allowing repairs to use the same published aggregate model as backfill. The source configuration is [`ReconciliationConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/reconciliation/config/ReconciliationConfiguration.java).
-
-## Projection Tasks
-
-Projection tasks handle large updates across every projection in the aggregate specification registry. `ProjectionTaskConfiguration` creates:
-
-- `ProjectionTaskEnvelopes`, which derives task envelopes from registered aggregate specifications.
-- `ProjectionTaskService`, which persists task progress and uses a UTC clock.
-- `ProjectionTaskMetrics`, which tracks task activity for all registered projections.
-- `ProjectionTaskRunner`, which runs projection batches with a private `EventJobTicker<ProjectionTask>`.
-- `ProjectionTaskJob`, which schedules and lock-protects projection task execution.
-
-Unlike reconciliation, projection-task metrics and execution use `specRegistry.projections()` directly. They therefore cover every projection known to the host service, while reconciliation narrows its work to types with publishing enabled.
-
-The source configuration is [`ProjectionTaskConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/task/config/ProjectionTaskConfiguration.java).
-
-## MongoDB Persistence and Indexes
-
-The module explicitly creates its indexes because MongoDB auto-index creation is disabled by default in the surrounding persistence configuration. Both initializers implement `SmartLifecycle`, use phase `0`, and run during context startup before the first event or scheduled tick.
-
-### Event Job Run Index
-
-`EventJobRunIndexInitializer` creates `event_job_runs_jobId_startedAt` on `EventJob` documents:
-
-- `jobId` ascending
-- `startedAt` descending
-
-The ordering makes the newest run for a job efficient to locate while retaining historical runs indefinitely for job history.
-
-The source initializer is [`EventJobRunIndexInitializer`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/core/persistence/EventJobRunIndexInitializer.java).
-
-### Projection Task Indexes
-
-`ProjectionTaskIndexInitializer` creates two indexes on `ProjectionTask` documents:
-
-- `event_projection_tasks_key_open_unique`: a unique partial index on `key` for documents where `current` is true. This permits only one current run for a source and projection and causes duplicate submissions to fail safely at insertion time.
-- `event_projection_tasks_status_projection_startedAt`: a compound index on `status`, `projection`, and `startedAt`. It supports finding running work and collecting running-task metrics by projection.
-
-The source initializer is [`ProjectionTaskIndexInitializer`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/task/persistence/ProjectionTaskIndexInitializer.java).
+- `ProjectedItemRepository` for projected-item access.
+- `ReconciliationMetrics` for projection-specific measurements.
+- `ReconciliationRunner` for resumable comparison and repair work.
+- `ReconciliationService` for lifecycle-level orchestration.
+- `ReconciliationJob` for scheduled execution under `EventJobLock`.
 
 ```mermaid
 flowchart LR
-    Startup["Application Context Refresh"] --> RunIndex["Create Event Job Run Index"]
-    Startup --> TaskIndexes["Create Projection Task Indexes"]
-    RunIndex --> Ready["Scheduling Ready"]
-    TaskIndexes --> Ready
-    Ready --> Historical["Retain Historical Runs"]
-    Ready --> Current["Enforce One Current Task"]
+    Registry["Aggregate Specification Registry"] --> Types["Aggregate Types"]
+    Topics["Published Aggregate Topics"] --> Filter["Enabled Type Filter"]
+    Types --> Filter
+    Filter --> Projections["Enabled Projections"]
+    Projections --> Runner["Reconciliation Runner"]
+    Runner --> Repository["Projected Item Repository"]
+    Runner --> Published["Published Aggregates"]
+    Runner --> Metrics["Reconciliation Metrics"]
+    Job["Reconciliation Job"] --> Runner
+    Lock["Event Job Lock"] --> Job
 ```
 
-## Concurrency and Failure Handling
+## Projection Task Flow
 
-`EventJobLock` is constructed from the host application's ShedLock `LockProvider`, but it is intentionally not registered as a `LockingTaskExecutor`. This keeps the service's existing ShedLock setup independent while giving Event Jobs a dedicated lock abstraction.
+Projection tasks handle large updates for every projection exposed by the aggregate specification registry. The task configuration builds envelopes from the registry, persists task state through `ProjectionTaskRepository`, and creates a dedicated ticker inside `ProjectionTaskRunner`.
 
-Each job's settings provide:
-
-- `lockAtMostFor`, which bounds ownership of a distributed lock.
-- `pause`, which controls spacing between work cycles.
-- `maxFailures`, which limits repeated failures before the run is stopped or marked according to the job service's policy.
-
-The persisted `lastId` cursor and failure count allow a run to resume from its last saved batch rather than restarting the entire workload. The shutdown component is shared by event runs and projection-task runners so application termination can interrupt scheduled processing consistently.
-
-## Configuration Responsibilities
-
-The module enables these property groups:
-
-- `EventBackfillProperties` for backfill scheduling, limits, and run selection.
-- `ReconciliationProperties` for reconciliation scheduling, limits, and run selection.
-- `ProjectionTaskProperties` for large projection-task scheduling and limits.
-
-The exact property names and defaults are defined by the corresponding configuration-properties classes in the module. Operators should enable the module only in the service that has MongoDB, the publishing registry, and the required scheduling and lock infrastructure.
-
-## Metrics and Observability
-
-Backfill, reconciliation, and projection tasks each have a dedicated metrics component. Metrics are initialized from the active aggregate or projection registry, which keeps measurements aligned with the work the host service can actually perform.
-
-Useful operational signals include:
-
-- Current and historical job status.
-- Progress cursor and run identifier.
-- Failure count and configured failure ceiling.
-- Running projection tasks grouped by projection.
-- Backfill and reconciliation activity by published aggregate or projection.
-- Startup index creation messages at debug level.
-
-## Dependency Boundaries
-
-Event Jobs assembles capabilities from neighboring library modules:
-
-- **Event Publishing:** `AggregateSpecAutoConfiguration`, `OutboxAutoConfiguration`, `PublishedAggregates`, `PublishedAggregateTopics`, and `AggregateSpecRegistry` provide aggregate metadata and the outbox-backed publishing path.
-- **Mongo Persistence:** Spring Data MongoDB supplies repositories, `MongoOperations`, and index creation.
-- **Scheduling and Locking:** Spring scheduling is expected in the host service, while ShedLock supplies the `LockProvider` used by `EventJobLock`.
-- **Metrics:** Micrometer's `MeterRegistry` is used by backfill, reconciliation, and projection-task metrics.
-
-The module is published in the OpenFrame OSS Library at version `7.3.41`. The repository currently records OpenFrame OSS Tenant as a downstream Maven consumer of related OpenFrame libraries, but deployment-specific scheduling and property choices remain the responsibility of the consuming service.
-
-## Operational Flow Summary
+The dedicated ticker is intentional: the module keeps the `EventJobTicker<EventJob>` bean as the ticker for event-job runs, while projection tasks use a ticker parameterized for `ProjectionTask` progress documents.
 
 ```mermaid
 flowchart TD
-    Enable["openframe.events.enabled"] --> Configure["Load Job Configurations"]
-    Configure --> CheckMongo{{"MongoDB Enabled?"}}
-    CheckMongo -->|"Yes"| BackfillReady["Enable Backfill"]
-    CheckMongo -->|"No"| OtherJobs["Keep Reconciliation and Projection Configuration"]
-    BackfillReady --> Registry["Inspect Aggregate and Projection Registry"]
-    OtherJobs --> Registry
-    Registry --> LockWork["Acquire ShedLock-backed Job Lock"]
-    LockWork --> Batch["Process One Resumable Batch"]
-    Batch --> Persist["Persist Cursor, Status, and Failure Count"]
-    Persist --> More{{"More Work?"}}
-    More -->|"Yes"| Batch
-    More -->|"No"| Complete["Complete Run"]
+    Registry["Aggregate Specification Registry"] --> Envelopes["Projection Task Envelopes"]
+    Registry --> ProjectionList["All Registered Projections"]
+    Envelopes --> TaskService["Projection Task Service"]
+    TaskRepository["Projection Task Repository"] --> TaskService
+    TaskService --> TaskTicker["Projection Task Ticker"]
+    TaskTicker --> TaskRunner["Projection Task Runner"]
+    ProjectionList --> TaskRunner
+    TaskRunner --> TaskMetrics["Projection Task Metrics"]
+    TaskJob["Projection Task Job"] --> TaskRunner
+    TaskJob --> TaskService
+    Lock["Event Job Lock"] --> TaskJob
 ```
 
-## Source Components
+## Persistence and Indexes
 
-The documented core components are defined in the following files:
+The module explicitly creates MongoDB indexes because automatic index creation is disabled by default in the surrounding persistence setup.
 
-- [`EventJobsAutoConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/EventJobsAutoConfiguration.java)
-- [`BackfillConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/backfill/config/BackfillConfiguration.java)
-- [`EventJobBatch`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/core/service/EventJobBatch.java)
-- [`EventJobProgress`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/core/service/EventJobProgress.java)
-- [`EventJobSettings`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/core/service/EventJobSettings.java)
-- [`EventJobRunIndexInitializer`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/core/persistence/EventJobRunIndexInitializer.java)
-- [`ReconciliationConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/reconciliation/config/ReconciliationConfiguration.java)
-- [`ProjectionTaskConfiguration`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/task/config/ProjectionTaskConfiguration.java)
-- [`ProjectionTaskIndexInitializer`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-jobs/src/main/java/com/openframe/event/jobs/task/persistence/ProjectionTaskIndexInitializer.java)
+### Event Job Run Index
+
+`EventJobRunIndexInitializer` creates `event_job_runs_jobId_startedAt`, sorted by job identifier ascending and start time descending. The index supports locating the newest run for a job while retaining the complete run history.
+
+### Projection Task Indexes
+
+`ProjectionTaskIndexInitializer` creates two indexes:
+
+- `event_projection_tasks_key_open_unique`: a unique, partial index over the task key for documents whose `current` flag is true. It enforces one current run per source and makes duplicate submissions fail deterministically.
+- `event_projection_tasks_status_projection_startedAt`: an index over status, projection, and start time. It supports discovery of running tasks and projection-level metrics.
+
+Both initializers implement `SmartLifecycle`, report phase `0`, and mark themselves running only after the index creation calls complete.
+
+## Concurrency and Failure Handling
+
+The module combines distributed locking with persisted progress:
+
+- `EventJobLock` uses the application-provided ShedLock `LockProvider` and a UTC clock.
+- Each scheduler-facing job receives the same lock abstraction, avoiding overlapping work across instances.
+- The ticker uses job settings for the maximum lock duration and pause interval.
+- Progress exposes a run identifier, last processed identifier, status, and failure count.
+- A job can stop after reaching its configured failure limit rather than retrying indefinitely.
+- The shutdown component is shared by event-job runs and is also passed to the projection-task runner.
+
+The lock is deliberately represented by `EventJobLock`, not by a generic `LockingTaskExecutor` bean. This preserves the service's existing ShedLock configuration and keeps Event Jobs' locking behavior local to its scheduled operations.
+
+## Observability
+
+Backfill and reconciliation each expose a metrics component. Projection tasks expose `ProjectionTaskMetrics` for all projections returned by the aggregate registry. The metric components are created with Micrometer's `MeterRegistry` and receive the relevant projection or topic selections, allowing measurements to be partitioned by the work the service has enabled.
+
+The index initializers log the names of indexes they ensure at debug level. This is useful when diagnosing startup ordering or MongoDB permission problems.
+
+## Dependencies and Integration Boundaries
+
+Event Jobs integrates with the following repository abstractions:
+
+- **Event publishing**: `AggregateSpecRegistry`, `PublishedAggregates`, `PublishedAggregateTopics`, and `Projection` provide aggregate and projection metadata and publication operations.
+- **MongoDB persistence**: Spring Data MongoDB repositories and `MongoOperations` persist job runs, projection tasks, and indexes.
+- **Distributed coordination**: ShedLock supplies the `LockProvider` used by `EventJobLock`.
+- **Scheduling and lifecycle**: Spring Boot auto-configuration, configuration properties, `SmartLifecycle`, and scheduler-facing job classes assemble the runtime.
+- **Metrics**: Micrometer supplies the registry used by backfill, reconciliation, and projection-task metrics.
+
+The module is consumed as part of the broader OpenFrame OSS Library release and is one of the published Maven artifacts at version `7.3.41`.
+
+## Operational Considerations
+
+- Set `openframe.events.enabled` explicitly in services that should run event maintenance. If it is false or absent, the auto-configuration does not activate.
+- Ensure MongoDB is available before enabling backfill, because backfill configuration is conditional on `spring.data.mongodb.enabled`.
+- Use a shared ShedLock provider when multiple service instances may schedule the same job. Otherwise, distributed execution guarantees cannot be provided.
+- Review the lock duration, pause, and maximum failure settings for each job family before production use.
+- Monitor the backfill, reconciliation, and projection-task metrics together with MongoDB index-creation logs.
+- Treat persisted run and task documents as operational history. The event-job run index is designed to retain history rather than delete completed runs.

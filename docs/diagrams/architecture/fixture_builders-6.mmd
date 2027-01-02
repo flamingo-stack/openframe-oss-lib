@@ -1,0 +1,8 @@
+flowchart LR
+    PolicyDefinitions["Policy Definitions"] --> HostCounts["Passing And Failing Host Counts"]
+    HostCounts --> SummaryHelper["Compute Policy Summary"]
+    HostCounts --> StatusHelper["Get Policy Table Status"]
+    SummaryHelper --> Summary["Policy Summary"]
+    StatusHelper --> Rows["Policy Table Rows"]
+    Summary --> PolicyScreen["Policies Screen"]
+    Rows --> PolicyScreen

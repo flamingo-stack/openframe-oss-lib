@@ -1,0 +1,11 @@
+flowchart TD
+    Invitation["Invitation Token"] --> InvitationLink["Invitation Link Template"]
+    Reset["Password Reset Token"] --> ResetLink["Password Reset Link Template"]
+    Verify["Verification Token"] --> VerifyLink["Verification Link Template"]
+    Download["Download ID"] --> DownloadProperty["download_id Property"]
+    InvitationLink --> LinkProperty["link Property"]
+    ResetLink --> LinkProperty
+    VerifyLink --> LinkProperty
+    LinkProperty --> TemplatePayload["HubSpot Template Payload"]
+    DownloadProperty --> TemplatePayload
+    TemplatePayload --> Email["Rendered HubSpot Email"]

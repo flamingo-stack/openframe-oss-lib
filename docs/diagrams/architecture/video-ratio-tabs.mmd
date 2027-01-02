@@ -1,0 +1,11 @@
+flowchart LR
+    VideoData["Video teaser data"] --> RatioType["VideoTeaserWithRatio"]
+    RatioType --> Detect["detectAspectRatio"]
+    Dimensions["Width and height fallback"] --> Detect
+    Detect --> Group["groupByAspectRatio"]
+    Group --> Category["RatioCategory buckets"]
+    Category --> Tabs["RatioTabs"]
+    Category --> Layout["RATIO_GRID_CLASS and RATIO_TO_CSS_ASPECT"]
+    Tabs --> Admin["Administrative video surfaces"]
+    Layout --> Strip["Video strip and grid surfaces"]
+    Tabs --> UiTabs["Shared Tabs primitives"]

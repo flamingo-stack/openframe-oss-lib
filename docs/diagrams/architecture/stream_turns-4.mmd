@@ -1,0 +1,12 @@
+flowchart TD
+    Click["Approval Decision"] --> Find["Find Newest Pending Approval Card"]
+    Find --> Batch["Include Pending Parts In Same Batch"]
+    Batch --> Respond["Apply Approval Response Chunks"]
+    Respond --> Continue["Continue Card Message Or Start Assistant Turn"]
+    Continue --> Stream["Open Approval Stream"]
+    Stream --> Result{"Every Part Answered?"}
+    Result -->|"Yes"| Complete["Complete Turn"]
+    Result -->|"No And Refused"| Refused["Write Server Refusal Error"]
+    Result -->|"No And Outcome Unknown"| Unknown["Write Unknown Outcome Error"]
+    Refused --> Complete
+    Unknown --> Complete

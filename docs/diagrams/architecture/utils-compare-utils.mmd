@@ -1,0 +1,5 @@
+flowchart LR
+    VendorData["Vendor Or Comparison Input"] --> SummaryFunction["getStructuredPricingSummary"]
+    SummaryFunction --> Summary["StructuredPricingSummary"]
+    Summary --> ComparisonUI["Comparison UI"]
+    Summary --> PricingPresentation["Pricing Presentation"]

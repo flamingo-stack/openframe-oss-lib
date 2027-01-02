@@ -1,0 +1,9 @@
+flowchart LR
+    Reply["$JS.ACK reply subject"] --> Prefix["Validate prefix"]
+    Prefix --> Tokens["Split subject tokens"]
+    Tokens --> Format{"Recognized token count?"}
+    Format -->|"Legacy"| Legacy["Parse stream and consumer fields"]
+    Format -->|"Domain-aware"| Modern["Parse domain, account hash, and fields"]
+    Format -->|"Other"| Invalid["Return parse error"]
+    Legacy --> Info["Return Info"]
+    Modern --> Info

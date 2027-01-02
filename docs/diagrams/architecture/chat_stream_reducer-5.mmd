@@ -1,7 +1,18 @@
-flowchart TD
-    Incoming["Incoming Chunk"] --> Barrier{"Direct Mode Active?"}
-    Barrier -->|"No"| Dispatch["Normal Dispatch"]
-    Barrier -->|"Yes"| Allowed{"Participant or Dialog Closed?"}
-    Allowed -->|"Yes"| DirectDispatch["Apply Direct-Side Event"]
-    Allowed -->|"No"| Teardown["Finish Assistant State Once"]
-    Teardown --> Drop["Drop Assistant Chunk"]
+sequenceDiagram
+    participant Host as Host Adapter
+    participant Reducer as Chat Stream Reducer
+    participant Wire as Wire State
+    participant UI as Chat UI
+    Host->>Reducer: pushOptimisticSend(text, files)
+    Reducer->>UI: user row plus assistant placeholder
+    Host->>Reducer: apply(entry with start)
+    Reducer->>Wire: select placeholder and apply start
+    Wire-->>Reducer: accumulated assistant state
+    Host->>Reducer: apply(entry with text delta)
+    Reducer->>Wire: apply text delta and stamp stream sequence
+    Reducer->>UI: streaming assistant snapshot
+    Host->>Reducer: apply(entry with message request echo)
+    Reducer->>Reducer: consume one-shot optimistic echo
+    Reducer->>Host: no duplicate user row
+    Host->>Reducer: apply(entry with finish)
+    Reducer->>UI: completed turn and idle phase

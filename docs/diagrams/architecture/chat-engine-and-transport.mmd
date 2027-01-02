@@ -1,13 +1,13 @@
-flowchart LR
-    Surface["Chat Surface"] --> Context["Chat Engine Context"]
-    Context --> Engine["useChatEngine"]
-    Engine --> Store["Chat Thread Store"]
-    Store --> Reducer["Chat Stream Reducer"]
-    Engine --> History["Chat History Backend"]
+flowchart TD
+    Host["Chat Host"] --> Engine["useChatEngine"]
     Engine --> Transport["Chat Transport"]
-    Transport --> Live["Live Tail"]
-    Transport --> Stream["Request Stream"]
-    Live --> Decoder["Stateful Chunk Decoder"]
-    Stream --> Decoder
-    Decoder --> Store
-    History --> Store
+    Engine --> History["Chat History Backend"]
+    Transport --> LiveTail["Live Tail or Stream"]
+    LiveTail --> Processor["useChatChunkProcessor"]
+    Processor --> Store["Chat Thread Store"]
+    History --> Hydration["History Hydration"]
+    Hydration --> Store
+    Store --> State["Unified Chat State"]
+    State --> Surfaces["Chat Surfaces"]
+    Engine --> Dialogs["Dialog Management"]
+    Dialogs --> State

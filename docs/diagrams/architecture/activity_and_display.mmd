@@ -1,0 +1,9 @@
+flowchart TD
+    parts["Chat Parts"] --> layout["Activity Layout"]
+    parts --> approvals["Approval Batch View"]
+    parts --> thread["Thread Deduplication"]
+    ticket["Ticket Metadata"] --> receipt["Ticket Receipt"]
+    layout --> rows["Activity Rows"]
+    approvals --> cards["Approval Cards"]
+    thread --> conversation["Authored Conversation"]
+    receipt --> conversation

@@ -1,12 +1,14 @@
-sequenceDiagram
-    participant Host
-    participant Timeline
-    participant Timer
-    participant Beat
-    Host->>Timeline: at(delay, callback)
-    Timeline->>Timeline: Store target at now plus delay
-    Host->>Timeline: start()
-    Timeline->>Timer: Schedule wake for next target
-    Timer-->>Timeline: Wake near target
-    Timeline->>Timeline: Catch up, capped for late wakes
-    Timeline->>Beat: Run due callbacks in time order
+flowchart TD
+    Factory["createMotionTimeline"] --> State["Private timeline state"]
+    State --> Clock["Playing-time clock"]
+    State --> Queue["Beat queue"]
+    State --> Active["Live animation set"]
+    State --> Timer["Next-beat timeout"]
+    Clock --> CatchUp["catchUp"]
+    Queue --> Schedule["schedule"]
+    Timer --> Wake["wake"]
+    Active --> Settle["settle"]
+    CatchUp --> Wake
+    Wake --> Queue
+    Wake --> Schedule
+    Settle --> Active

@@ -1,0 +1,6 @@
+flowchart LR
+    input["Source or Record"] --> cta["resolveSourceRowCTA"]
+    cta --> destination["Record Destination"]
+    destination --> policy["navLinkTarget"]
+    policy --> execute["executeNavigation"]
+    execute --> host["Host Router or Browser"]

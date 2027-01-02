@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as Host Application
+    participant Resolver as Requirement Resolver
+    participant Transformer as Item Transformer
+    participant Renderer as UI Renderer
+    Host->>Host: Evaluate permission, plan, or record state
+    Host->>Resolver: Provide local and inherited requirements
+    Resolver-->>Transformer: Return first unmet requirement
+    Transformer->>Transformer: Recursively transform submenu items
+    Transformer-->>Renderer: Return enabled or disabled item data
+    Renderer-->>Host: Draw action and reason

@@ -1,10 +1,13 @@
-flowchart LR
-    PlatformKey["Platform Key"] --> BrandLookup["getPlatformBrand"]
-    BrandLookup --> Known["Known Platform Row"]
-    BrandLookup --> Universal["Universal Fallback"]
-    Known --> AccentStem["Accent Stem"]
-    Known --> SecondaryStem["Secondary Stem"]
-    Universal --> AccentStem
-    Universal --> SecondaryStem
-    AccentStem --> DerivedOutputs["Token, CSS Variable, And Class Outputs"]
-    SecondaryStem --> DerivedOutputs
+flowchart TD
+    Input["Platform identifier"] --> Display["getPlatformDisplayName"]
+    Input --> Short["getPlatformShortName"]
+    Input --> Description["getPlatformDescription"]
+    Input --> Slogan["getPlatformSlogan"]
+    Display --> DisplayMap["platformDisplayNames"]
+    Short --> ShortMap["platformShortNames"]
+    ShortMap -->|"missing override"| Display
+    Description --> DescriptionMap["platformDescriptions"]
+    Slogan --> SloganMap["platformSlogans"]
+    DisplayMap --> Result["Presentation copy"]
+    DescriptionMap --> Result
+    SloganMap --> Result

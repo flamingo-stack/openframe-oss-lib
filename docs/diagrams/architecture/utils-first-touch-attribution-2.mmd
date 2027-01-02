@@ -1,13 +1,24 @@
-flowchart TD
-    Start["Capture Called"] --> Browser{{"Browser Runtime?"}}
-    Browser -->|"No"| EmptySsr["Return Empty Object"]
-    Browser -->|"Yes"| Load["Load Session Record"]
-    Load --> Existing{{"Record Exists?"}}
-    Existing -->|"Yes"| ReturnExisting["Return Existing Record"]
-    Existing -->|"No"| Parse["Parse Tracked Parameters"]
-    Parse --> HasParams{{"Any Attribution?"}}
-    HasParams -->|"No"| EmptyParams["Return Empty Object"]
-    HasParams -->|"Yes"| Build["Build Record With Timestamp"]
-    Build --> Save["Save Validated Record"]
-    Save --> Verify["Read Record Back"]
-    Verify --> Result["Return Persisted Record Or Empty Object"]
+sequenceDiagram
+    participant Page as Browser page
+    participant Utility as Attribution utility
+    participant Storage as Session storage adapter
+    participant Form as Form handler
+    participant API as Application API
+    Page->>Utility: captureFirstTouchAttribution()
+    Utility->>Storage: load()
+    alt existing record
+        Storage-->>Utility: validated first-touch record
+        Utility-->>Page: existing record
+    else no record
+        Utility->>Utility: parse tracked parameters
+        Utility->>Utility: sanitize origin and pathname
+        Utility->>Storage: save new record
+        Utility->>Storage: load for persistence confirmation
+        Storage-->>Utility: persisted record or empty result
+        Utility-->>Page: captured record or empty result
+    end
+    Form->>Utility: withFirstTouchAttribution(body)
+    Utility->>Storage: load validated record
+    Storage-->>Utility: stored attribution
+    Utility-->>Form: explicit body values plus attribution
+    Form->>API: submit merged payload

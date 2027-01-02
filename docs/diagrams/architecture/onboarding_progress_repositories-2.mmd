@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Gateway as WebFlux Gateway
+    participant Repo as Reactive Repository
+    participant Spring as Spring Data MongoDB
+    participant Mongo as MongoDB
+    Gateway->>Repo: Invoke onboarding lookup with tenantId
+    Repo->>Spring: Create derived reactive query
+    Spring->>Mongo: Execute non-blocking query
+    Mongo-->>Spring: Return matching document or no result
+    Spring-->>Repo: Emit Mono result
+    Repo-->>Gateway: Continue reactive request pipeline

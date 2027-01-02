@@ -1,7 +1,10 @@
 flowchart TD
-    Registry["AVAILABLE SVG ICONS"] --> Selection["Icon Selection"]
-    Selection --> Form["Announcement Form Data"]
-    Selection --> Record["Announcement Icon Name"]
-    Record --> Resolver["Shared Icon Resolver"]
-    Resolver --> Bar["Announcement Bar Icon"]
-    Default["Default OpenFrame Icon"] --> Record
+    Start["Announcement candidate"] --> Active{"Is active?"}
+    Active -->|"No"| Hidden["Do not show"]
+    Active -->|"Yes"| Surface{"Does the surface match?"}
+    Surface -->|"No"| Hidden
+    Surface -->|"Yes"| Path{"Is the current path excluded?"}
+    Path -->|"Yes"| Hidden
+    Path -->|"No"| Dismissed{"Was it dismissed?"}
+    Dismissed -->|"Yes"| Hidden
+    Dismissed -->|"No"| Expanded["Show announcement bar"]

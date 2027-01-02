@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> InternalLoading: "click and no external loading"
+    Idle --> Blocked: "disabled or loading"
+    InternalLoading --> Idle: "callback settles"
+    InternalLoading --> InternalLoading: "additional click ignored"
+    Blocked --> Idle: "disabled and loading both clear"

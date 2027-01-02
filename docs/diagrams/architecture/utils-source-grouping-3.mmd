@@ -1,15 +1,19 @@
-flowchart TD
-    Start["Read Next Source Row"] --> SeenCheck{"Source ID Already Seen?"}
-    SeenCheck -->|"Yes"| Next["Skip Row"]
-    SeenCheck -->|"No"| MarkSeen["Remember Source ID"]
-    MarkSeen --> Parse["Parse Record URI"]
-    Parse --> TableMap["Resolve Table ID"]
-    TableMap --> ExistingCheck{"Existing Table Group?"}
-    ExistingCheck -->|"Yes"| Append["Append Row to Group"]
-    ExistingCheck -->|"No"| Create["Create Group at Current Position"]
-    Append --> More{"More Rows?"}
-    Create --> More
-    Next --> More
-    More -->|"Yes"| Start
-    More -->|"No"| Relabel["Apply Table Label and Record Count"]
-    Relabel --> Done["Return Ordered Groups"]
+sequenceDiagram
+    participant Hub as Sources hub
+    participant Grouping as Utils Source Grouping
+    participant Parser as Record link parser
+    participant Icons as Source table utilities
+    Hub->>Grouping: groupSourcesByTable(sourceRows)
+    loop Each unique source row
+        Grouping->>Parser: parseRecordHref(sourceId)
+        Parser-->>Grouping: record type and ID
+        Grouping->>Icons: defaultTableIdForDocumentType(type)
+        Icons-->>Grouping: table ID or null
+    end
+    loop Each table-backed group
+        Grouping->>Icons: getSourceLabel(tableId)
+        Icons-->>Grouping: display label
+    end
+    Grouping-->>Hub: ordered SourceGroup list
+    Hub->>Grouping: formatCitationIndices(indices)
+    Grouping-->>Hub: compact citation text

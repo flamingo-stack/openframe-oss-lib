@@ -1,0 +1,12 @@
+flowchart TD
+    Props["Receive Cards Strip Props"] --> Normalize["Normalize Children Or Items"]
+    Normalize --> Environment["Read Motion, Touch, And Mobile Media Queries"]
+    Environment --> Observe["Observe Wrapper, Track, And Card Roots"]
+    Observe --> Measure["Measure Overflow And Bleed"]
+    Measure --> Render["Render One Or Two Copies"]
+    Render --> Interact["Handle Hover, Focus, Wheel, Touch, And Scroll"]
+    Interact --> Pause["Update Pause And Suppression State"]
+    Pause --> Animate["Advance Or Stop Marquee Engine"]
+    Animate --> Wrap["Re-center At Buffered Seam"]
+    Wrap --> Resolve["Re-resolve Card Under Pointer"]
+    Resolve --> Render

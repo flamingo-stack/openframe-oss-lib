@@ -1,12 +1,9 @@
 sequenceDiagram
-    participant Gateway as "WebFlux Gateway"
-    participant Repo as "Reactive Repository"
+    participant Consumer as "WebFlux Consumer"
     participant Spring as "Spring Data Reactive Mongo"
     participant Mongo as "MongoDB"
 
-    Gateway->>Repo: findByUserIdAndTenantId(userId, tenantId)
-    Repo->>Spring: Build derived query
+    Consumer->>Spring: Invoke repository finder
     Spring->>Mongo: Execute non-blocking query
-    Mongo-->>Spring: Matching document or no result
-    Spring-->>Repo: Mono<UserOnboardingProgress>
-    Repo-->>Gateway: Compose result in reactive pipeline
+    Mongo-->>Spring: Return matching document or empty result
+    Spring-->>Consumer: Emit Mono value or completion

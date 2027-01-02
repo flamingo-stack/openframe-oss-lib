@@ -1,13 +1,9 @@
 flowchart TD
-    Input["Provider and Source Event"] --> Key["Build Lookup Key"]
-    Key --> Specific{{"Message ID Present"}}
-    Specific -->|"Yes"| MessageKey["Provider:Event#Message ID"]
-    Specific -->|"No"| EventKey["Provider:Event"]
-    MessageKey --> Lookup["Read Mapping Registry"]
-    EventKey --> Lookup
-    Lookup --> Found{{"Mapping Found"}}
-    Found -->|"Yes"| Result["Return UnifiedEventType"]
-    Found -->|"No"| Fallback["Fallback to Provider:Event"]
-    Fallback --> FallbackFound{{"Fallback Found"}}
-    FallbackFound -->|"Yes"| Result
-    FallbackFound -->|"No"| Unknown["Return UNKNOWN"]
+    Input["Integration and Source Event"] --> HasMessageId{{"Message ID present?"}}
+    HasMessageId -->|"No"| EventKey["Build tool:event key"]
+    HasMessageId -->|"Yes"| MessageKey["Build tool:event#message key"]
+    EventKey --> Lookup["Lookup Mapping"]
+    MessageKey --> Lookup
+    Lookup --> Found{{"Mapping found?"}}
+    Found -->|"Yes"| Result["Return Unified Event Type"]
+    Found -->|"No"| Unknown["Return UNKNOWN"]

@@ -1,0 +1,9 @@
+flowchart TD
+    HostTable["Feature table host"] --> LayoutAdapter["Feature Table Layout adapter"]
+    HostTable --> ColumnDefinitions["Column definitions"]
+    LayoutAdapter --> LayoutProps["DataTable layout props"]
+    ColumnDefinitions --> GridCells["Grid cell renderers"]
+    GridCells --> CellAdapter["GridTextWithDetailCell"]
+    LayoutProps --> DataTable["Shared DataTable"]
+    CellAdapter --> DataTableCell["DataTable.Cell"]
+    DataTable --> RenderedTable["Cards or grid table"]

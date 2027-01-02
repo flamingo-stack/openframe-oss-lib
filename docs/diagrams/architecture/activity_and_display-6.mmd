@@ -1,0 +1,12 @@
+flowchart LR
+    Input["Streamed chat message"] --> Classify["Classify parts"]
+    Classify --> StepLayout["Attach calls to steps"]
+    Classify --> ApprovalState["Build approval batch"]
+    Classify --> ThreadState["Deduplicate and author"]
+    StepLayout --> Fold["Fold completed activity"]
+    ApprovalState --> Gate["Render approval state"]
+    ThreadState --> Conversation["Render conversation rows"]
+    Fold --> Conversation
+    Gate --> Conversation
+    TicketData["Ticket metadata"] --> Receipt["Create optional receipt"]
+    Receipt --> Conversation

@@ -1,0 +1,9 @@
+flowchart TD
+    FixtureData["Stable table rows and constants"] --> TableProps["Typed table state props"]
+    BrowserShim["IdleIntersectionObserver"] --> TestEnvironment["jsdom test environment"]
+    TableProps --> FeatureCases["FEATURE_TABLE_CASES"]
+    FeatureCases --> RenderTests["Markup and snapshot tests"]
+    FeatureCases --> LayoutTests["Grid layout tests"]
+    TableProps --> FeatureTables["Feature table components"]
+    FeatureTables --> RenderTests
+    FeatureTables --> LayoutTests

@@ -1,0 +1,10 @@
+flowchart TD
+    ApprovalType["ApprovalLevel type"] --> ApprovalOrder["APPROVAL_LEVELS"]
+    ApprovalOrder --> LevelMeta["APPROVAL_LEVEL_META"]
+    LevelMeta --> ApprovalView["ApprovalLevelView"]
+    ApprovalView --> ReadOnly["Read-only presentation"]
+    ApprovalView --> Editable["Editable presentation"]
+    ApprovalView --> Skeleton["ApprovalLevelSkeleton"]
+    Editable --> TabSelector["TabSelector"]
+    ReadOnly --> Tooltip["TouchFriendlyTooltip"]
+    Skeleton --> UnifiedSkeleton["UnifiedSkeleton and TextHold"]

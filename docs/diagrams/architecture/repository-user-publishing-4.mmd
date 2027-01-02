@@ -1,0 +1,38 @@
+classDiagram
+    class UserAggregateSpec {
+        +String TYPE
+        +getType()
+        +toEvent(User)
+        +projections()
+    }
+    class UserEvent {
+        +String userId
+        +String firstName
+        +String lastName
+        +fullName()
+        +fullName(firstName, lastName)
+    }
+    class UserOnTicketsProjection {
+        +name()
+        +apply(record)
+        +countChanges(record, limit)
+        +applyBatch(record, lastId, batchSize)
+        +reconcile(projectedItems)
+    }
+    class TicketUserView {
+        +String id
+        +String tenantId
+        +String assignedTo
+        +String assignedName
+        +String resolvedById
+        +String resolvedByName
+    }
+    class UserFullNames {
+        +buildByTenantAndId(users)
+    }
+    UserAggregateSpec --> UserEvent : creates
+    UserAggregateSpec --> UserOnTicketsProjection : registers
+    UserOnTicketsProjection --> UserEvent : consumes
+    UserOnTicketsProjection --> TicketUserView : reconciles
+    UserOnTicketsProjection --> UserFullNames : builds lookup
+    UserFullNames --> UserEvent : reuses name normalization

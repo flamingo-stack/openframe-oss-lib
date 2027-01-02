@@ -1,75 +1,108 @@
 # Api Dto Oidc
 
-The Api Dto Oidc module defines the Java data-transfer objects used by the API service when exposing OpenID Connect metadata, returning authenticated user claims, and accepting the internal user data needed to construct a user-information response.
+## Overview
 
-The module is intentionally limited to transport models. It does not perform token validation, discover an identity provider, issue tokens, or persist identity data. Those responsibilities belong to the surrounding API, security, and identity-provider integrations.
+The Api Dto Oidc module defines the Java data-transfer objects used to represent OpenID Connect discovery metadata, authenticated-user information, and the internal user-information request model in the OpenFrame API service. It is a contract-focused module: the classes do not perform authentication, token validation, persistence, or HTTP transport themselves.
 
-## Module Scope
+The module belongs to the `com.openframe.api.dto.oidc` package in the `openframe-api-service-core` artifact. Its three DTOs provide the boundary between OIDC-facing payloads and the service components that consume or produce those payloads:
 
-Api Dto Oidc contains three DTOs in the `com.openframe.api.dto.oidc` package:
+- `OpenIDConfiguration` models provider discovery metadata.
+- `UserInfo` models an OIDC UserInfo response, including optional error details.
+- `UserInfoRequest` carries the application-level identity fields needed when requesting or assembling user information.
 
-| DTO | Direction | Purpose |
-| --- | --- | --- |
-| `OpenIDConfiguration` | API response | Describes the OpenID Connect provider metadata and supported protocol capabilities. |
-| `UserInfo` | API response | Represents standard user claims and an optional OIDC-compatible error response. |
-| `UserInfoRequest` | Internal request model | Carries user identity attributes used while preparing user-information data. |
-
-All three classes use Lombok `@Data` and `@Builder`. This supplies accessors, mutators, value-oriented utility methods, and fluent builder construction without hand-written boilerplate.
-
-## Architecture Overview
-
-Api Dto Oidc sits at the boundary between API/security services and JSON clients. The response DTOs preserve OIDC wire-format names through Jackson annotations, while `UserInfoRequest` uses Java-oriented property names for application-side input.
-
-```mermaid
-flowchart LR
-    Client["OIDC Client"] --> Api["API Service"]
-    Api --> Config["OpenIDConfiguration"]
-    Api --> Request["UserInfoRequest"]
-    Request --> Identity["Identity Resolution"]
-    Identity --> Info["UserInfo"]
-    Config --> Client
-    Info --> Client
-```
-
-The module therefore supports two related flows:
-
-1. **Provider metadata discovery**: the API serializes `OpenIDConfiguration` into an OIDC discovery document.
-2. **User information retrieval**: application logic receives or assembles a `UserInfoRequest`, resolves the corresponding identity, and serializes `UserInfo` as the result.
-
-The component source files are available in the repository:
+Source files:
 
 - [`OpenIDConfiguration.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oidc/OpenIDConfiguration.java)
 - [`UserInfo.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oidc/UserInfo.java)
 - [`UserInfoRequest.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oidc/UserInfoRequest.java)
 
+## Module Role
+
+Api Dto Oidc is a serialization boundary rather than a standalone runtime service. Lombok generates the ordinary DTO mechanics, while Jackson annotations define the external JSON names and omission behavior. A controller, service, or security integration outside this module is responsible for obtaining OIDC data and deciding how it is used.
+
+```mermaid
+flowchart LR
+    OidcProvider["OIDC Provider"] -->|"discovery JSON"| Configuration["OpenIDConfiguration"]
+    OidcProvider -->|"UserInfo JSON"| UserInfoModel["UserInfo"]
+    ApiService["API Service"] -->|"identity input"| UserRequest["UserInfoRequest"]
+    Configuration -->|"provider metadata"| OidcIntegration["OIDC Integration"]
+    UserInfoModel -->|"claims or error"| OidcIntegration
+    UserRequest -->|"user lookup or mapping"| OidcIntegration
+```
+
+## Architecture Overview
+
+The module has one package and three independent DTO types. There is no inheritance relationship or shared base type between them.
+
+```mermaid
+classDiagram
+    namespace com_openframe_api_dto_oidc {
+        class OpenIDConfiguration {
+            +String issuer
+            +String authorizationEndpoint
+            +String tokenEndpoint
+            +String userinfoEndpoint
+            +String jwksUri
+            +List~String~ responseTypesSupported
+            +List~String~ subjectTypesSupported
+            +List~String~ idTokenSigningAlgValuesSupported
+            +List~String~ scopesSupported
+            +List~String~ tokenEndpointAuthMethodsSupported
+            +List~String~ claimsSupported
+        }
+        class UserInfo {
+            +String sub
+            +String name
+            +String email
+            +String givenName
+            +String familyName
+            +Boolean emailVerified
+            +String error
+            +String errorDescription
+        }
+        class UserInfoRequest {
+            +String userId
+            +String email
+            +String firstName
+            +String lastName
+        }
+    }
+```
+
+### Component Responsibilities
+
+| Component | Responsibility | External JSON behavior |
+| --- | --- | --- |
+| `OpenIDConfiguration` | Represents an OpenID Provider configuration document and its supported capabilities. | Java camelCase properties are mapped to OIDC snake_case names where required. |
+| `UserInfo` | Represents successful user claims or an error response from a UserInfo operation. | Optional `null` properties are omitted from serialized JSON. Claim names such as `given_name` and `email_verified` use OIDC names. |
+| `UserInfoRequest` | Carries application-side identity values for a user-information operation. | No explicit Jackson renaming or null-exclusion policy is declared in the class. |
+
 ## OpenID Configuration
 
-`OpenIDConfiguration` models the provider metadata needed by an OIDC client to understand how to authenticate and obtain claims.
+`OpenIDConfiguration` is a discovery-document DTO. It contains the provider issuer and endpoint locations, followed by lists describing supported protocol features.
 
-### Endpoint Properties
+### Endpoint Fields
 
-- `issuer`: Identifier of the OpenID provider.
-- `authorizationEndpoint`: Serialized as `authorization_endpoint`; the endpoint used to begin authorization.
-- `tokenEndpoint`: Serialized as `token_endpoint`; the endpoint used to exchange authorization data for tokens.
-- `userinfoEndpoint`: Serialized as `userinfo_endpoint`; the endpoint used to retrieve user claims.
-- `jwksUri`: Serialized as `jwks_uri`; the location of the provider's JSON Web Key Set.
+- `issuer` identifies the OpenID Provider.
+- `authorizationEndpoint` is serialized as `authorization_endpoint`.
+- `tokenEndpoint` is serialized as `token_endpoint`.
+- `userinfoEndpoint` is serialized as `userinfo_endpoint`.
+- `jwksUri` is serialized as `jwks_uri` and identifies the JSON Web Key Set location used by OIDC integrations.
 
-### Capability Properties
+### Capability Fields
 
-The capability collections describe what the provider supports:
+- `responseTypesSupported` is serialized as `response_types_supported`.
+- `subjectTypesSupported` is serialized as `subject_types_supported`.
+- `idTokenSigningAlgValuesSupported` is serialized as `id_token_signing_alg_values_supported`.
+- `scopesSupported` is serialized as `scopes_supported`.
+- `tokenEndpointAuthMethodsSupported` is serialized as `token_endpoint_auth_methods_supported`.
+- `claimsSupported` is serialized as `claims_supported`.
 
-- `responseTypesSupported` → `response_types_supported`
-- `subjectTypesSupported` → `subject_types_supported`
-- `idTokenSigningAlgValuesSupported` → `id_token_signing_alg_values_supported`
-- `scopesSupported` → `scopes_supported`
-- `tokenEndpointAuthMethodsSupported` → `token_endpoint_auth_methods_supported`
-- `claimsSupported` → `claims_supported`
+Every capability collection is represented as `List<String>`. The DTO does not validate values, normalize URLs, or enforce that any particular capability is present.
 
-Every capability is represented as a `List<String>`. The DTO does not validate whether a value is an OIDC-standard value, so validation and provider-specific policy must be handled by the producing service.
+### Discovery Serialization Example
 
-### Serialization Shape
-
-Java camelCase names are mapped to the snake_case names expected by OIDC clients. For example:
+The following illustrates the JSON shape implied by the annotations. It is an example contract shape, not a hard-coded response.
 
 ```json
 {
@@ -87,103 +120,117 @@ Java camelCase names are mapped to the snake_case names expected by OIDC clients
 }
 ```
 
-The example illustrates the wire names rather than prescribing a fixed provider configuration. The DTO itself does not provide defaults.
+## User Information Models
 
-## User Info
+### UserInfo
 
-`UserInfo` models the response returned from an OIDC user-information operation. It contains both identity claims and an optional error representation so the same transport type can describe successful and unsuccessful outcomes.
+`UserInfo` models the claims returned by an OIDC UserInfo endpoint. The `sub` field is the subject identifier and is the stable identity anchor in the OIDC response. The remaining claim fields support common profile and email data:
 
-### Identity Claims
+- `name` contains the display name.
+- `email` contains the email address.
+- `givenName` is serialized as `given_name`.
+- `familyName` is serialized as `family_name`.
+- `emailVerified` is serialized as `email_verified`.
 
-- `sub`: Stable subject identifier for the authenticated user.
-- `name`: Display name.
-- `email`: Email address.
-- `givenName`: Serialized as `given_name`.
-- `familyName`: Serialized as `family_name`.
-- `emailVerified`: Serialized as `email_verified` and represented as `Boolean`, allowing an absent value to remain distinct from `false`.
+The class also supports protocol-level error information through `error` and `errorDescription`. `errorDescription` is serialized as `error_description`.
 
-### Error Claims
+`@JsonInclude(JsonInclude.Include.NON_NULL)` applies to the entire class. Consequently, absent claims and absent error fields are omitted during serialization rather than emitted as JSON `null` values. This is especially useful because a successful response and an error response can use the same DTO without producing a large set of empty properties.
 
-- `error`: Error code or category.
-- `errorDescription`: Serialized as `error_description`; human-readable error detail.
+### UserInfoRequest
 
-`@JsonInclude(JsonInclude.Include.NON_NULL)` suppresses fields whose values are `null`. Successful responses can therefore omit error properties, and error responses can omit unavailable identity properties. This keeps the JSON response compact while preserving the distinction between a supplied value and an absent optional claim.
+`UserInfoRequest` is an internal request model with four application-oriented fields:
+
+- `userId`
+- `email`
+- `firstName`
+- `lastName`
+
+Unlike `UserInfo`, it has no explicit `@JsonProperty` annotations. Its Java property names therefore remain unchanged under the default Jackson naming strategy. It also does not declare class-level null exclusion.
+
+## Data Flow
+
+The expected conceptual flow separates provider metadata, provider claims, and application-side identity mapping.
 
 ```mermaid
 flowchart TD
-    Start["User information request"] --> Resolve["Resolve authenticated identity"]
-    Resolve --> Valid{{"Identity available?"}}
-    Valid -->|"yes"| Claims["Build UserInfo with claims"]
-    Valid -->|"no"| Error["Build UserInfo with error fields"]
-    Claims --> Serialize["Serialize non-null properties"]
-    Error --> Serialize
-    Serialize --> Response["Return JSON response"]
+    Discovery["Provider discovery response"] --> Configuration["OpenIDConfiguration"]
+    Configuration --> ClientSetup["OIDC client setup"]
+    AccessToken["Access token"] --> UserInfoCall["UserInfo request"]
+    UserInfoCall --> ProviderClaims["Provider claims response"]
+    ProviderClaims --> UserInfoModel["UserInfo"]
+    UserInfoModel --> IdentityMapping["Application identity mapping"]
+    IdentityInput["Application user identity"] --> UserInfoRequestModel["UserInfoRequest"]
+    UserInfoRequestModel --> IdentityMapping
+    IdentityMapping --> ApplicationUser["Application user context"]
 ```
 
-## User Info Request
+The DTO layer does not define the transport steps shown in the diagram. It only supplies the typed shapes passed between those steps and the surrounding API, security, or service code.
 
-`UserInfoRequest` is the application-side input model for user-information processing. It contains:
+## Serialization And Construction
 
-- `userId`: Application user identifier.
-- `email`: Email address associated with the user.
-- `firstName`: Given name in application naming.
-- `lastName`: Family name in application naming.
+All three classes use Lombok `@Data` and `@Builder`:
 
-Unlike `UserInfo`, this class has no Jackson property-name overrides and no non-null inclusion rule. Its field names therefore remain Java-style unless a surrounding serializer or controller applies additional configuration.
+- `@Data` supplies accessors, mutators, `equals`, `hashCode`, and `toString` behavior generated by Lombok.
+- `@Builder` provides fluent builder-based construction.
+- The classes declare no explicit constructors, validation methods, or custom serializers.
 
-The model is deliberately separate from `UserInfo`: a request can use application identifiers such as `userId`, while an OIDC response exposes the protocol-oriented `sub` claim. Keeping these models separate prevents internal input naming from being coupled to the external claim contract.
+A representative construction pattern is:
 
-## Data Flow and Transformation
+```java
+OpenIDConfiguration configuration = OpenIDConfiguration.builder()
+    .issuer("https://identity.example.test")
+    .authorizationEndpoint("https://identity.example.test/authorize")
+    .tokenEndpoint("https://identity.example.test/token")
+    .userinfoEndpoint("https://identity.example.test/userinfo")
+    .jwksUri("https://identity.example.test/.well-known/jwks.json")
+    .scopesSupported(List.of("openid", "profile", "email"))
+    .build();
 
-```mermaid
-sequenceDiagram
-    participant Client as "OIDC Client"
-    participant API as "API Service"
-    participant Builder as "DTO Builder"
-    participant Identity as "Identity Source"
-
-    Client->>API: Request provider metadata
-    API->>Builder: Build OpenIDConfiguration
-    Builder-->>API: Metadata DTO
-    API-->>Client: OIDC discovery JSON
-    Client->>API: Request user information
-    API->>Identity: Resolve user attributes
-    Identity-->>API: UserInfoRequest data
-    API->>Builder: Build UserInfo
-    Builder-->>API: Claims or error DTO
-    API-->>Client: User information JSON
+UserInfo userInfo = UserInfo.builder()
+    .sub("provider-subject-123")
+    .email("user@example.test")
+    .emailVerified(Boolean.TRUE)
+    .build();
 ```
 
-The builders supplied by Lombok are the construction mechanism implied by the DTO annotations. The module does not define the orchestration represented in the diagram; controllers, services, or security adapters consuming these DTOs provide that behavior.
+The example requires the standard Java collection import:
 
-## Design Characteristics
+```java
+import java.util.List;
+```
 
-### Protocol Boundary
+## Error Representation
 
-`OpenIDConfiguration` and `UserInfo` are shaped around OIDC vocabulary and JSON naming conventions. Jackson annotations are part of their public contract, not merely implementation details.
+`UserInfo` can carry either claims or an error payload. Consumers should treat the presence of `error` as a failure signal and use `errorDescription` for diagnostic context when available. Because null properties are excluded, a successful serialized response normally contains only populated claims, while an error response normally contains only its populated error fields.
 
-### Nullable Optional Claims
+```json
+{
+  "error": "invalid_token",
+  "error_description": "The access token is expired"
+}
+```
 
-`UserInfo` uses nullable fields and excludes null values during serialization. Consumers should not assume that every claim is present, even for a successful response.
+The DTO does not map error values to exceptions or HTTP status codes. That policy belongs to the caller.
 
-### No Embedded Validation
+## Integration Boundaries
 
-The classes contain no validation annotations, custom constructors, or protocol enforcement logic. Required-field checks, supported-value checks, authorization checks, and error mapping belong to the service layer.
+Api Dto Oidc is used alongside the broader API service and security layers, but the supplied module contents do not establish a direct dependency on a particular controller or service. The following boundaries are therefore intentional:
 
-### Builder-Based Construction
+1. An OIDC client or provider adapter supplies discovery data to `OpenIDConfiguration`.
+2. An OIDC client or user-information adapter supplies claims or errors to `UserInfo`.
+3. An application service may use `UserInfoRequest` to pass normalized identity values into a lookup or mapping operation.
+4. Authentication, authorization, persistence, network I/O, and validation remain outside these DTOs.
 
-`@Builder` supports explicit construction of partial responses and makes it practical for service code to populate only the claims available from the identity source.
+## Maintenance Guidance
 
-## Integration Considerations
+When extending this module:
 
-When changing this module:
-
-1. Preserve the JSON names of OIDC-standard properties unless the external contract is intentionally versioned.
-2. Treat changes to `UserInfo` claims as client-facing API changes.
-3. Keep `UserInfoRequest` separate from `UserInfo` when internal identifiers differ from OIDC claims.
-4. Verify null handling for both success and error responses.
-5. Ensure protocol validation and authorization remain in the consuming service rather than being assumed from DTO construction.
+- Preserve the OIDC wire names in `@JsonProperty` annotations when Java naming differs from the protocol name.
+- Add `@JsonInclude` deliberately when introducing optional response fields, because `UserInfo` currently omits null properties while `OpenIDConfiguration` and `UserInfoRequest` do not declare the same policy.
+- Keep protocol claims in `UserInfo` distinct from application-only fields in `UserInfoRequest` unless a deliberate contract change is required.
+- Treat changes to field names, annotations, or null behavior as API contract changes and verify both serialization and deserialization.
+- Keep validation and provider-specific policy in service or integration components rather than embedding it in these transport models.
 
 ## Summary
 
-Api Dto Oidc provides the transport vocabulary for OpenID Connect integration in the API service. `OpenIDConfiguration` describes provider capabilities, `UserInfoRequest` carries application-side identity inputs, and `UserInfo` exposes claims or an optional error response. Jackson annotations define the external wire format, while Lombok keeps the models concise and builder-friendly.
+Api Dto Oidc provides three small, builder-friendly contracts for OpenID Connect integration. `OpenIDConfiguration` describes provider discovery capabilities, `UserInfo` represents user claims and protocol errors with sparse JSON output, and `UserInfoRequest` carries application-side identity input. Together they keep OIDC payload representation explicit while leaving transport, security policy, and business behavior to the surrounding OpenFrame API service.

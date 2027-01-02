@@ -1,0 +1,8 @@
+flowchart TD
+    Capture["FLIP Capture"] --> DomRead["Read Painted Transform"]
+    DomRead --> Morph["Capture Element Positions"]
+    WallFrame["Marquee Engine Frame"] --> Registry["Publish Track Offset"]
+    Registry --> Morph
+    Remount["Same Track ID Remount"] --> Registry
+    Morph --> CloneLookup["Resolve Primary Or Clone Twin"]
+    CloneLookup --> Flight["Drift-Corrected FLIP Flight"]

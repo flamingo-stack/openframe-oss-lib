@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as "User"
+    participant Field as "Autocomplete"
+    participant Host as "Search Host"
+    participant Server as "Server"
+
+    User->>Field: "Type query"
+    Field->>Host: "onSearchChange(query)"
+    Host->>Server: "Fetch matching options"
+    Server-->>Host: "Options for query"
+    Host-->>Field: "Update options and loading"
+    Field-->>User: "Render settled or new options"
+    User->>Field: "Select or close"
+    Field->>Host: "onSearchChange("")"

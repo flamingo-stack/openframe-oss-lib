@@ -1,186 +1,208 @@
 # OpenFrame OSS Library Documentation
 
-Welcome to the documentation for **OpenFrame OSS Library** (`openframe-oss-lib`), the shared library foundation behind [OpenFrame](https://openframe.ai), the unified, AI-driven MSP platform built by [Flamingo](https://flamingo.run).
+Welcome to the documentation for **OpenFrame OSS Library** (`flamingo-stack/openframe-oss-lib`), the shared Maven, npm, and Cargo foundation that powers the OpenFrame platform. This library publishes reusable Java/Spring Boot modules under `com.openframe.oss`, the `@flamingo-stack/openframe-frontend-core` npm package, and the `openframe_agent_lib` / `openframe_common` Rust crates consumed across the OpenFrame ecosystem.
 
 ## 📚 Table of Contents
 
 ### Getting Started
 
-- [Introduction](./getting-started/introduction.md) — `openframe-oss-lib` is the shared library foundation behind [OpenFrame](https://openframe.ai), the unified, AI-driven MSP platform built by [Flamingo](https://flamingo.run)
-- [Prerequisites](./getting-started/prerequisites.md) — `openframe-oss-lib` ([flamingo-stack/openframe-oss-lib](https://github.com/flamingo-stack/openframe-oss-lib)) is a multi-ecosystem library repository: a Maven root
-- [Quick Start](./getting-started/quick-start.md) — OpenFrame OSS Library (`openframe-oss-lib`) is the shared library foundation of the OpenFrame platform, publishing Maven, npm, and Cargo packages
-- [First Steps](./getting-started/first-steps.md) — Covers what to do right after you have `openframe-oss-lib` building locally: how to verify the install and how modules are typically wired into a consuming service
+- [Introduction](./getting-started/introduction.md) - `openframe-oss-lib` is the shared library repository that underpins the OpenFrame platform, the unified, AI-driven MSP (Managed Service Provider) tooling
+- [Prerequisites](./getting-started/prerequisites.md) - What you need before working with this multi-language library repository that publishes Maven, npm, and Cargo artifacts
+- [Quick Start](./getting-started/quick-start.md) - How to get started with the Maven, npm, and Cargo monorepo that publishes the shared building blocks of OpenFrame
+- [First Steps](./getting-started/first-steps.md) - `openframe-oss-lib` is a library repository, not a standalone application; it is the shared foundation consumed by OpenFrame services and frontends
 
 ### Development
 
-- [Development Overview](./development/README.md) — This section collects everything needed to build, extend, and validate `openframe-oss-lib`: the shared-library foundation that publishes OpenFrame's reusable Maven, npm, and Cargo packages
-- [Architecture Overview](./development/architecture/README.md) — OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is the shared library foundation for the OpenFrame platform, and is not a standalone deployable service
-- [Contributing Guidelines](./development/contributing/guidelines.md) — OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is a multi-ecosystem shared library: Java/Maven modules under `com.openframe.oss`, the frontend package, and more
-- [Security](./development/security/README.md) — OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is the shared library foundation that most OpenFrame Java services, the frontend core package, and the agent depend on
-- [Environment Setup](./development/setup/environment.md) — Covers the local tooling, IDE configuration, and environment variables needed to build and develop against `openframe-oss-lib`, the shared Java, Rust, and TypeScript codebase
-- [Local Development](./development/setup/local-development.md) — This is a multi-module repository: a Maven multi-module tree of Java libraries, a Cargo workspace (the Rust agent and a shared crate), and an npm package plus a sample app
-- [Testing](./development/testing/README.md) — OpenFrame OSS Library is a multi-ecosystem library: Maven modules under `com.openframe.oss` (Java 25, Spring Boot 4.1), the `@flamingo-stack/openframe-frontend-core` npm package, and Cargo crates
+- [Development Overview](./development/README.md) - The entry point for anyone working on `openframe-oss-lib`, the shared library repository behind the OpenFrame platform
+- [Architecture Overview](./development/architecture/README.md) - `openframe-oss-lib` is the shared library repository for the OpenFrame platform
+- [Contributing Guidelines](./development/contributing/guidelines.md) - How to contribute to the polyglot monorepo publishing Maven, npm, and Cargo artifacts
+- [Security](./development/security/README.md) - Security practices and considerations for this repository
+- [Development Environment Setup](./development/setup/environment.md) - Setting up a polyglot development environment spanning Java/Spring Boot, npm, and Rust
+- [Local Development](./development/setup/local-development.md) - Working locally across the Maven modules under `com.openframe.oss` and the frontend/Rust packages
+- [Testing](./development/testing/README.md) - Testing practices for the library's modules
 
 ### Reference
 
-Reference docs are generated from the source code and live under `./reference/architecture/`. The index below groups them by module family. Each link goes to the module's own page, which has a short description of its purpose.
+Reference documentation is generated directly from the source code and lives under `./reference/architecture/`. It covers every published module in depth — from API and data-access layers to the frontend component library, security, event processing, and the Rust NATS/JetStream client.
 
-**Top level**
+**Core Platform & Ecosystem**
+- [OpenFrame OSS Library Overview](./reference/architecture/README.md) - High-level description of the library and the packages it combines
+- [Ecosystem](./reference/architecture/ecosystem.md) - How this library fits into the wider OpenFrame platform
+- [Core](./reference/architecture/core/core.md) - The shared Java foundation for OpenFrame services
+- [Core Crypto](./reference/architecture/core-crypto/core-crypto.md) - AES-256-GCM encryption foundation for OpenFrame services
 
-- [Architecture Overview](./reference/architecture/README.md) — `openframe-oss-lib` is the shared library foundation for OpenFrame; it publishes reusable Java, Rust, TypeScript, JavaScript, and frontend modules
-- [Ecosystem](./reference/architecture/ecosystem.md) — OpenFrame OSS Library is a **library** (bash, java, javascript, python, rust, tsx, typescript)
+**API Service Core** (see the full module tree under `./reference/architecture/api-service-core/`)
+- [Api Service Core](./reference/architecture/api-service-core/api-service-core.md) - The shared Spring-based REST and GraphQL boundary for tenant administration
+- [Api Lib](./reference/architecture/api-lib/api-lib.md) - The shared API-domain library defining DTOs, input contracts, and validation rules
+- [Api Controllers](./reference/architecture/api-service-core/api-controllers/api-controllers.md) - The HTTP boundary exposing authenticated REST operations
+- [Api Datafetchers](./reference/architecture/api-service-core/api-datafetchers/api-datafetchers.md) - The GraphQL boundary implemented with Netflix DGS
+- [Api Datafetchers Mdm](./reference/architecture/api-service-core/api-datafetchers-mdm/api-datafetchers-mdm.md) - GraphQL boundary for Windows MDM capabilities
+- [Api Datafetchers Rmm](./reference/architecture/api-service-core/api-datafetchers-rmm/api-datafetchers-rmm.md) - GraphQL boundary for remote monitoring and management
+- [Api Dataloaders](./reference/architecture/api-service-core/api-dataloaders/api-dataloaders.md) - Request-scoped batch loaders for the GraphQL API
+- [Api Relay](./reference/architecture/api-service-core/api-relay/api-relay.md) - GraphQL Relay integration
+- [Api Security](./reference/architecture/api-service-core/api-security/api-security.md) - Authorization boundary for the API service
+- [Api Support](./reference/architecture/api-service-core/api-support/api-support.md) - Null-safe authorization helpers
+- [Api Tenant](./reference/architecture/api-service-core/api-tenant/api-tenant.md) - Request-scoped tenant-domain resolution
+- [Api Service Access](./reference/architecture/api-service-core/api-service-access/api-service-access.md) - Access-catalogue and role-change notifications
+- [Api Service Agentkey](./reference/architecture/api-service-core/api-service-agentkey/api-service-agentkey.md) - Credential reading and rotation for OpenFrame agents
+- [Api Service Core Services](./reference/architecture/api-service-core/api-service-core-services/api-service-core-services.md) - Domain validation and SSO configuration services
+- [Api Service Installer](./reference/architecture/api-service-core/api-service-installer/api-service-installer.md) - Agent installer link creation and delivery
+- [Api Service Packagesearch](./reference/architecture/api-service-core/api-service-packagesearch/api-service-packagesearch.md) - Provider-neutral package discovery service
+- [Api Service Processor](./reference/architecture/api-service-core/api-service-processor/api-service-processor.md) - Post-processing hooks for user, invitation, and agent-registration flows
+- [Api Service User](./reference/architecture/api-service-core/api-service-user/api-service-user.md) - User lookup, listing, filtering, and profile updates
+- [Api Config](./reference/architecture/api-service-core/api-config/api-config.md) - Spring and GraphQL configuration bootstrapping the API service
 
-**Core Java foundation**
+The many `api-dto-*` DTO modules (access, assignment, audit, core, device, device-mdm, force-request, force-response, installer, invitation, knowledgebase, mdm, notification, oauth, oidc, organization, packagesearch, rmm-osupdate, timetracking, tool, update, user) are documented individually under `./reference/architecture/api-service-core/` — each covering one focused set of transport objects.
 
-- [Core Foundation](./reference/architecture/core-foundation/core-foundation.md) — The shared Java foundation published as `com.openframe.oss:openframe-core`
-- [Api Lib Core](./reference/architecture/api-lib-core/api-lib-core.md) — The reusable API-domain library for OpenFrame's Java services: contracts, DTOs, validation rules, mappers, and utility functions
-- [Config Core](./reference/architecture/config-core/config-core.md) — The Spring-based configuration-server integration for OpenFrame services
-- [Core Crypto](./reference/architecture/core-crypto/core-crypto.md) — Application-level encryption for tenant secrets and other sensitive values
-- [Security Core](./reference/architecture/security-core/security-core.md) — Shared security primitives: RSA key loading, JWT encoder and decoder creation
-- [Security Oauth](./reference/architecture/security-oauth/security-oauth.md) — The reactive OAuth back-end-for-frontend boundary for OpenFrame authentication
-- [Client Core](./reference/architecture/client-core/client-core.md) — The Spring-based runtime module for managing OpenFrame machines and their installed agents
-- [Audit Core](./reference/architecture/audit-core/audit-core.md) — Cross-cutting audit infrastructure for OpenFrame's servlet-based Spring applications
-  - [Authorization And Configuration](./reference/architecture/audit-core/authorization-and-configuration.md)
-  - [Method Interception](./reference/architecture/audit-core/method-interception.md)
-  - [Target Metadata](./reference/architecture/audit-core/target-metadata.md)
-- [Authorization Service Core](./reference/architecture/authorization-service-core/authorization-service-core.md) — Multi-tenant authentication and OAuth 2.0 authorization layer for OpenFrame
-- [Idp Configuration](./reference/architecture/idp-configuration/idp-configuration.md) — Provisions and reconciles the gateway's OAuth client in MongoDB
-- [Gateway Service Core](./reference/architecture/gateway-service-core/gateway-service-core.md) — The reactive edge layer for OpenFrame: Spring Cloud Gateway configuration, WebFlux security, HTTP and WebSocket proxying
-- [Graphql Node Relay](./reference/architecture/graphql-node-relay/graphql-node-relay.md) — Reusable GraphQL infrastructure for Relay-style global node identifiers and DGS entity resolution
-- [Notification Core](./reference/architecture/notification-core/notification-core.md) — The policy and delivery boundary for application notifications
-- [Notification Mail](./reference/architecture/notification-mail/notification-mail.md) — Outbound email implementations used by OpenFrame
-- [Sdk Fleetmdm](./reference/architecture/sdk-fleetmdm/sdk-fleetmdm.md) — A Java client library for Fleet MDM's REST API
-- [Machine Delivery](./reference/architecture/machine-delivery/machine-delivery.md) — Coordinates reliable delivery of machine-scoped work to OpenFrame clients
-  - [Delivery Configuration](./reference/architecture/machine-delivery/delivery_configuration.md)
-  - [Delivery Contracts](./reference/architecture/machine-delivery/delivery_contracts.md)
-  - [Delivery Scheduling](./reference/architecture/machine-delivery/delivery_scheduling.md)
-  - [Delivery Configuration (sub-module)](./reference/architecture/machine-delivery/machine-delivery/delivery_configuration/delivery_configuration.md)
-  - [Delivery Contracts (sub-module)](./reference/architecture/machine-delivery/machine-delivery/delivery_contracts/delivery_contracts.md)
-  - [Delivery Scheduling (sub-module)](./reference/architecture/machine-delivery/machine-delivery/delivery_scheduling/delivery_scheduling.md)
-- [Management Service Core](./reference/architecture/management-service-core/management-service-core.md) — Startup, administration, synchronization, and maintenance layer for an OpenFrame tenant-management deployment
-- [Pinot Initializer](./reference/architecture/pinot-initializer/pinot-initializer.md) — Provisions and reconciles Apache Pinot schemas and table configurations
-- [Debezium Initializer](./reference/architecture/debezium-initializer/debezium-initializer.md) — Manages the lifecycle and health of Kafka Connect Debezium connectors
-- [Tool Agent Nats Installation](./reference/architecture/tool-agent-nats-installation/tool-agent-nats-installation.md) — Secret-retrieval boundary used when an OpenFrame tool agent must be registered with Fleet MDM
-- [External Api Service Core](./reference/architecture/external-api-service-core/external-api-service-core.md) — Exposes the OpenFrame platform through a stable, API-key-authenticated REST surface
-- [Fe Feature Flags](./reference/architecture/fe-feature-flags/fe-feature-flags.md) — Tenant-aware feature flag evaluation for the OpenFrame frontend
+**Audit**
+- [Audit Core](./reference/architecture/audit-core/audit-core.md) - Turns application activity and authorization failures into structured audit events
+- [Audit Processing](./reference/architecture/audit-core/audit-processing.md) - Runtime orchestration for recording audit events
+- [Audit Targets](./reference/architecture/audit-core/audit-targets.md) - Audit target catalog and supporting transformations
+- [Audit Reactive](./reference/architecture/audit-reactive/audit-reactive.md) - Spring Boot integration enabling audit support in reactive web applications
 
-**Api Service Core modules**
+**Authentication, Security & Authorization**
+- [Authorization Service Core](./reference/architecture/authorization-service-core/authorization-service-core.md) - Multi-tenant authentication and OAuth 2.0 authorization-server foundation
+- [Security Core](./reference/architecture/security-core/security-core.md) - Shared authorization, authentication, JWT, OAuth, and PKCE primitives
+- [Security Oauth](./reference/architecture/security-oauth/security-oauth.md) - Reactive OAuth back-channel-for-frontend boundary
+- [Development Tickets](./reference/architecture/security-oauth/development_tickets.md) - In-memory, single-use handoff mechanism for OAuth token responses
+- [Forwarded Headers](./reference/architecture/security-oauth/forwarded_headers.md) - Extension point for proxy/gateway-derived headers
+- [Oauth Bff Flow](./reference/architecture/security-oauth/oauth_bff_flow.md) - The reactive HTTP boundary for browser, mobile, and native Apple authentication
+- [Redirect Policy](./reference/architecture/security-oauth/redirect_policy.md) - Default redirect-target resolver for the OAuth security flow
+- [Openframe Access](./reference/architecture/openframe-access/openframe-access.md) - Spring Boot access-resolution module for tenant-aware authorization
+- [Idp Configuration](./reference/architecture/idp-configuration/idp-configuration.md) - Provisions and reconciles the gateway's OAuth client in MongoDB
 
-- [Api Service Core](./reference/architecture/api-service-core/api-service-core.md) — The Spring-based application layer for the OpenFrame API, published as `com.openframe.oss:openframe-api-service-core`
-- [Api Config](./reference/architecture/api-service-core/api-config/api-config.md) — Spring Boot and Netflix DGS configuration for the OpenFrame API service
-- [Api Controllers](./reference/architecture/api-service-core/api-controllers/api-controllers.md) — The HTTP boundary for the OpenFrame API service
-- [Api Datafetchers](./reference/architecture/api-service-core/api-datafetchers/api-datafetchers.md) — The GraphQL boundary for the OpenFrame API service
-- [Api Datafetchers Rmm](./reference/architecture/api-service-core/api-datafetchers-rmm/api-datafetchers-rmm.md) — The GraphQL resolver layer for remote monitoring and management (RMM) capabilities
-- [Api Dataloaders](./reference/architecture/api-service-core/api-dataloaders/api-dataloaders.md) — GraphQL DGS DataLoader implementations used by the OpenFrame API service
-- [Api Relay](./reference/architecture/api-service-core/api-relay/api-relay.md) — GraphQL Relay integration points for the API service
-- [Api Service Agentkey](./reference/architecture/api-service-core/api-service-agentkey/api-service-agentkey.md) — A uniform service boundary for reading and rotating credentials used by agents
-- [Api Service Core Services](./reference/architecture/api-service-core/api-service-core-services/api-service-core-services.md) — Application services that coordinate tenant-aware API behavior
-- [Api Service Packagesearch](./reference/architecture/api-service-core/api-service-packagesearch/api-service-packagesearch.md) — Common package-search abstraction across Homebrew, Chocolatey, and winget
-- [Api Service Processor](./reference/architecture/api-service-core/api-service-processor/api-service-processor.md) — Default lifecycle hooks used after selected domain operations complete
-- [Api Service User](./reference/architecture/api-service-core/api-service-user/api-service-user.md) — Application service for reading and managing tenant users
-- [Api Support](./reference/architecture/api-service-core/api-support/api-support.md) — Null-safe, reusable accessors for the authenticated principal
-- [Api Tenant](./reference/architecture/api-service-core/api-tenant/api-tenant.md) — The HTTP-request boundary for tenant resolution
+**Client, Config, Gateway & Management**
+- [Client Core](./reference/architecture/client-core/client-core.md) - Server-side client and device orchestration layer
+- [Config Core](./reference/architecture/config-core/config-core.md) - Spring Boot configuration-server integration
+- [Gateway Service Core](./reference/architecture/gateway-service-core/gateway-service-core.md) - Reactive edge layer for OpenFrame (Spring Cloud Gateway, WebFlux, Security)
+- [Management Service Core](./reference/architecture/management-service-core/management-service-core.md) - Spring Boot management-plane library
+- [External Api Service Core](./reference/architecture/external-api-service-core/external-api-service-core.md) - Exposes platform capabilities to API-key integrations via a versioned REST API
+- [Machine Delivery](./reference/architecture/machine-delivery/machine-delivery.md) - Coordinates reliable delivery of commands to OpenFrame machines
+- [Fe Feature Flags](./reference/architecture/fe-feature-flags/fe-feature-flags.md) - Exposes effective frontend feature flags via GraphQL
+- Presence - see ecosystem listing
+- [Tool Agent Nats Installation](./reference/architecture/tool-agent-nats-installation/tool-agent-nats-installation.md) - Registration-secret abstraction for enrolling OpenFrame tool agents
 
-**Api Service Core DTO modules**
+**Data Layer** (MongoDB, Kafka, Redis, NATS, Pinot, Loki)
+- [Data Device Aspect](./reference/architecture/data-device-aspect/data-device-aspect.md) - Keeps device-oriented analytical views synchronized
+- [Data Kafka](./reference/architecture/data-kafka/data-kafka.md) - Shared Kafka integration layer
+- [Data Loki](./reference/architecture/data-loki/data-loki.md) - Integration for querying and writing structured log data in Grafana Loki
+- [Data Mongo Common](./reference/architecture/data-mongo-common/data-mongo-common.md) - Shared persistence contract for MongoDB-backed services
+- [Data Mongo Reactive](./reference/architecture/data-mongo-reactive/data-mongo-reactive.md) - Non-blocking MongoDB persistence for WebFlux and gateway paths
+- [Configuration (Reactive Mongo)](./reference/architecture/data-mongo-reactive/configuration.md) - Reactive MongoDB integration configuration
+- [Oauth Client Repository](./reference/architecture/data-mongo-reactive/oauth_client_repository.md) - Reactive persistence for OAuth client registrations
+- [Onboarding Progress Repositories](./reference/architecture/data-mongo-reactive/onboarding_progress_repositories.md) - Reactive persistence for onboarding progress
+- [Data Mongo Sync](./reference/architecture/data-mongo-sync/data-mongo-sync.md) - Synchronous MongoDB persistence module with the largest set of repository sub-modules (access, assignment, auth, device, ticket, user, and more — see `./reference/architecture/data-mongo-sync/`)
+- [Data Nats](./reference/architecture/data-nats/data-nats.md) - NATS integration layer for machine messaging
+- [Data Pinot](./reference/architecture/data-pinot/data-pinot.md) - Data-access layer for Apache Pinot
+- [Data Redis](./reference/architecture/data-redis/data-redis.md) - Shared Redis integration
+- [Data Timeentry Aspect](./reference/architecture/data-timeentry-aspect/data-timeentry-aspect.md) - Auto-configuration for cascading time-entry changes
+- [Debezium Initializer](./reference/architecture/debezium-initializer/debezium-initializer.md) - Lifecycle and health management for Kafka Connect Debezium connectors
+- [Pinot Initializer](./reference/architecture/pinot-initializer/pinot-initializer.md) - Provisions and maintains Apache Pinot schemas and tables
+- [Deployment Orchestration](./reference/architecture/pinot-initializer/deployment_orchestration.md) - Initializes and reconciles Pinot schemas on startup
+- [Table Declarations](./reference/architecture/pinot-initializer/table_declarations.md) - Apache Pinot table configurations
 
-- [Api Dto](./reference/architecture/api-service-core/api-dto/api-dto.md) and sub-modules: [Assignment](./reference/architecture/api-service-core/api-dto/api_dto_assignment.md), [Audit](./reference/architecture/api-service-core/api-dto/api_dto_audit.md), [Device](./reference/architecture/api-service-core/api-dto/api_dto_device.md), [Force Request](./reference/architecture/api-service-core/api-dto/api_dto_force_request.md), [Force Response](./reference/architecture/api-service-core/api-dto/api_dto_force_response.md), [Invitation](./reference/architecture/api-service-core/api-dto/api_dto_invitation.md), [Knowledgebase](./reference/architecture/api-service-core/api-dto/api_dto_knowledgebase.md), [Notification](./reference/architecture/api-service-core/api-dto/api_dto_notification.md), [Oauth](./reference/architecture/api-service-core/api-dto/api_dto_oauth.md), [Oidc](./reference/architecture/api-service-core/api-dto/api_dto_oidc.md), [Organization](./reference/architecture/api-service-core/api-dto/api_dto_organization.md), [Packagesearch](./reference/architecture/api-service-core/api-dto/api_dto_packagesearch.md), [Rmm Osupdate](./reference/architecture/api-service-core/api-dto/api_dto_rmm_osupdate.md), [Timetracking](./reference/architecture/api-service-core/api-dto/api_dto_timetracking.md), [Tool](./reference/architecture/api-service-core/api-dto/api_dto_tool.md), [Update](./reference/architecture/api-service-core/api-dto/api_dto_update.md), [User](./reference/architecture/api-service-core/api-dto/api_dto_user.md)
-- Dedicated DTO modules (one Maven-style module per domain): [Api Dto Assignment](./reference/architecture/api-service-core/api-dto-assignment/api-dto-assignment.md), [Api Dto Audit](./reference/architecture/api-service-core/api-dto-audit/api-dto-audit.md), [Api Dto Device](./reference/architecture/api-service-core/api-dto-device/api-dto-device.md), [Api Dto Force Request](./reference/architecture/api-service-core/api-dto-force-request/api-dto-force-request.md), [Api Dto Force Response](./reference/architecture/api-service-core/api-dto-force-response/api-dto-force-response.md), [Api Dto Invitation](./reference/architecture/api-service-core/api-dto-invitation/api-dto-invitation.md), [Api Dto Knowledgebase](./reference/architecture/api-service-core/api-dto-knowledgebase/api-dto-knowledgebase.md), [Api Dto Notification](./reference/architecture/api-service-core/api-dto-notification/api-dto-notification.md), [Api Dto Oauth](./reference/architecture/api-service-core/api-dto-oauth/api-dto-oauth.md), [Api Dto Oidc](./reference/architecture/api-service-core/api-dto-oidc/api-dto-oidc.md), [Api Dto Organization](./reference/architecture/api-service-core/api-dto-organization/api-dto-organization.md), [Api Dto Packagesearch](./reference/architecture/api-service-core/api-dto-packagesearch/api-dto-packagesearch.md), [Api Dto Rmm Osupdate](./reference/architecture/api-service-core/api-dto-rmm-osupdate/api-dto-rmm-osupdate.md), [Api Dto Timetracking](./reference/architecture/api-service-core/api-dto-timetracking/api-dto-timetracking.md), [Api Dto Tool](./reference/architecture/api-service-core/api-dto-tool/api-dto-tool.md), [Api Dto Update](./reference/architecture/api-service-core/api-dto-update/api-dto-update.md), [Api Dto User](./reference/architecture/api-service-core/api-dto-user/api-dto-user.md)
+**Events & Messaging**
+- [Event Jobs](./reference/architecture/event-jobs/event-jobs.md) - Scheduled, resumable maintenance jobs for event-publishing infrastructure
+- [Backfill](./reference/architecture/event-jobs/backfill.md) - Re-publishes existing aggregate documents
+- [Configuration (Event Jobs)](./reference/architecture/event-jobs/configuration.md) - Spring Boot auto-configuration entry point
+- [Event Jobs Core](./reference/architecture/event-jobs/event_jobs_core.md) - Contracts and persistence lifecycle support
+- [Projection Tasks](./reference/architecture/event-jobs/projection_tasks.md) - Configuration and index initialization for projection updates
+- [Reconciliation](./reference/architecture/event-jobs/reconciliation.md) - Scheduled consistency checks for published aggregate projections
+- [Event Processing](./reference/architecture/event-processing/event-processing.md) - Consumes published aggregate events from Kafka
+- [Event Publishing](./reference/architecture/event-publishing/event-publishing.md) - Transactional boundary between MongoDB writes and downstream consumers
 
-**Data access modules**
+**Notifications**
+- [Notification Core](./reference/architecture/notification-core/notification-core.md) - Application-neutral contracts for creating and delivering notifications
+- [Notification Mail](./reference/architecture/notification-mail/notification-mail.md) - Email-delivery implementations for notification workflows
+- [HubSpot API Provider](./reference/architecture/notification-mail/hubspot-api-provider.md) - `EmailService` implementation using HubSpot's single-send API
+- [SMTP Provider](./reference/architecture/notification-mail/smtp-provider.md) - SMTP-backed `EmailService` implementation
 
-- [Data Mongo Common](./reference/architecture/data-mongo-common/data-mongo-common.md) — Shared persistence model and data-layer contract for MongoDB-backed services
-- [Data Mongo Reactive](./reference/architecture/data-mongo-reactive/data-mongo-reactive.md) — Non-blocking MongoDB repository boundary used by WebFlux-based components
-- [Data Mongo Repository](./reference/architecture/data-mongo-repository/data-mongo-repository.md) — Technology-agnostic repository contracts and MongoDB-backed search behavior
-- [Data Mongo Sync](./reference/architecture/data-mongo-sync/data-mongo-sync.md) — Synchronous MongoDB persistence module, with many focused sub-modules:
-  - [Assignment Repository](./reference/architecture/data-mongo-sync/assignment-repository/assignment-repository.md)
-  - [Audit Dto](./reference/architecture/data-mongo-sync/audit-dto/audit-dto.md)
-  - [Auth User Repository](./reference/architecture/data-mongo-sync/auth-user-repository/auth-user-repository.md)
-  - [Delivery Contract](./reference/architecture/data-mongo-sync/delivery-repository/delivery-contract.md), [Delivery Persistence](./reference/architecture/data-mongo-sync/delivery-repository/delivery-persistence.md), [Delivery Repository](./reference/architecture/data-mongo-sync/delivery-repository/delivery-repository.md), [Delivery Sequencing](./reference/architecture/data-mongo-sync/delivery-repository/delivery-sequencing.md)
-  - [Device Repository](./reference/architecture/data-mongo-sync/device-repository/device-repository.md)
-  - [Email Repository](./reference/architecture/data-mongo-sync/email-repository/email-repository.md)
-  - [Event Repository](./reference/architecture/data-mongo-sync/event-repository/event-repository.md)
-  - [Knowledgebase Repository](./reference/architecture/data-mongo-sync/knowledgebase-repository/knowledgebase-repository.md)
-  - [Machine Service](./reference/architecture/data-mongo-sync/machine-service/machine-service.md)
-  - [Mongo Config](./reference/architecture/data-mongo-sync/mongo-config/mongo-config.md)
-  - [Notification Repository](./reference/architecture/data-mongo-sync/notification-repository/notification-repository.md), with sub-modules [Notification Query](./reference/architecture/data-mongo-sync/notification-repository/notification-repository/notification-query/notification-query.md), [Notification Read State](./reference/architecture/data-mongo-sync/notification-repository/notification-repository/notification-read-state/notification-read-state.md), [Notification Settings](./reference/architecture/data-mongo-sync/notification-repository/notification-repository/notification-settings/notification-settings.md)
-  - [Oauth Repository](./reference/architecture/data-mongo-sync/oauth-repository/oauth-repository.md)
-  - [Onboarding Repository](./reference/architecture/data-mongo-sync/onboarding-repository/onboarding-repository.md), [Tenant Progress](./reference/architecture/data-mongo-sync/onboarding-repository/tenant-progress.md), [User Progress](./reference/architecture/data-mongo-sync/onboarding-repository/user-progress.md)
-  - [Organization Repository](./reference/architecture/data-mongo-sync/organization-repository/organization-repository.md)
-  - [Osupdate Repository](./reference/architecture/data-mongo-sync/osupdate-repository/osupdate-repository.md), [Projection Models](./reference/architecture/data-mongo-sync/osupdate-repository/projection-models.md), [Repository Implementations](./reference/architecture/data-mongo-sync/osupdate-repository/repository-implementations.md), [Repository Interfaces](./reference/architecture/data-mongo-sync/osupdate-repository/repository-interfaces.md)
-  - [Push Device Repository](./reference/architecture/data-mongo-sync/push-device-repository/push-device-repository.md) and its [component page](./reference/architecture/data-mongo-sync/push-device-repository/push-device-repository/push-device-repository.md)
-  - [Repository Support](./reference/architecture/data-mongo-sync/repository-support/repository-support.md)
-  - [Retry Support](./reference/architecture/data-mongo-sync/retry-support/retry-support.md)
-  - [Rmm Policy Repository](./reference/architecture/data-mongo-sync/rmm-policy-repository/rmm-policy-repository.md)
-  - [Rmm Service](./reference/architecture/data-mongo-sync/rmm-service/rmm-service.md)
-  - [Sequence Repository](./reference/architecture/data-mongo-sync/sequence-repository/sequence-repository.md), [Default Sequence Repository](./reference/architecture/data-mongo-sync/sequence-repository/default-sequence-repository.md), [Tenant Scoped Sequence Repository](./reference/architecture/data-mongo-sync/sequence-repository/tenant-scoped-sequence-repository.md)
-  - [Software Matching Helpers](./reference/architecture/data-mongo-sync/software-matching-helpers/software-matching-helpers.md), [Software Matching Service](./reference/architecture/data-mongo-sync/software-matching-service/software-matching-service.md)
-  - [Software Repository](./reference/architecture/data-mongo-sync/software-repository/software-repository.md)
-  - [Tenant Repository](./reference/architecture/data-mongo-sync/tenant-repository/tenant-repository.md)
-  - [Timetracking Repository](./reference/architecture/data-mongo-sync/timetracking-repository/timetracking-repository.md)
-  - [Tool Repository](./reference/architecture/data-mongo-sync/tool-repository/tool-repository.md)
-  - [User Repository](./reference/architecture/data-mongo-sync/user-repository/user-repository.md), [Invitation Query Repository](./reference/architecture/data-mongo-sync/user-repository/invitation-query-repository.md), [User Publication](./reference/architecture/data-mongo-sync/user-repository/user-publication.md), [User Query Repository](./reference/architecture/data-mongo-sync/user-repository/user-query-repository.md)
-- [Data Kafka](./reference/architecture/data-kafka/data-kafka.md) — The OpenFrame Kafka integration layer for Spring applications
-- [Data Loki](./reference/architecture/data-loki/data-loki.md) — OpenFrame's integration with Grafana Loki, with [Logql Safety](./reference/architecture/data-loki/logql-safety.md), [Loki Configuration](./reference/architecture/data-loki/loki-configuration.md), and [Tool Event Storage](./reference/architecture/data-loki/tool-event-storage.md)
-- [Data Nats](./reference/architecture/data-nats/data-nats.md) — OpenFrame's messaging adapter for NATS and NATS JetStream
-- [Data Pinot](./reference/architecture/data-pinot/data-pinot.md) — Pinot-backed query layer for high-volume device and client-log data
-- [Data Redis](./reference/architecture/data-redis/data-redis.md) — Spring Boot integration for Redis-backed caching and reactive access
-- [Data Device Aspect](./reference/architecture/data-device-aspect/data-device-aspect.md) — Keeps device projections synchronized with device and tag data
-- [Data Timeentry Aspect](./reference/architecture/data-timeentry-aspect/data-timeentry-aspect.md) — Keeps denormalized ticket titles on time-entry records synchronized
+**GraphQL Infrastructure**
+- [Graphql Node](./reference/architecture/graphql-node/graphql-node.md) - Spring Boot and Netflix DGS integration for resolving Relay-style GraphQL nodes
+- [Graphql Relay](./reference/architecture/graphql-relay/graphql-relay.md) - Spring Boot auto-configuration for Relay-style GraphQL node identifiers
 
-**Event processing modules**
+**Stream Service Core** (event processing pipeline; see `./reference/architecture/stream-service-core/`)
+- [Stream Service Core](./reference/architecture/stream-service-core/stream-service-core.md) - Consumes Kafka and Debezium events, enriches and dispatches them
+- [Audit Handling](./reference/architecture/stream-service-core/audit-handling/audit-handling.md) - Audit boundary for integrated-tool events
+- [Enrichment Services](./reference/architecture/stream-service-core/enrichment-services/enrichment-services.md) - Adds tenant, organization, and machine context to events
+- [Event Deserializers](./reference/architecture/stream-service-core/event-deserializers/event-deserializers.md) - Converts heterogeneous event records to a common representation
+- [Event Mapping](./reference/architecture/stream-service-core/event-mapping/event-mapping.md) - Normalization between tool event vocabularies and OpenFrame's unified model
+- [Fleet Models](./reference/architecture/stream-service-core/fleet-models/fleet-models.md) - Typed Java data objects for fleet activity events
+- [Kafka Config](./reference/architecture/stream-service-core/kafka-config/kafka-config.md) - Kafka header, serialization, and topology configuration
+- [Execution Outcome Config](./reference/architecture/stream-service-core/kafka-config/execution_outcome_config.md) - Selects the `ExecutionOutcomeClassifier`
+- [Kafka Config (detail)](./reference/architecture/stream-service-core/kafka-config/kafka_config.md) - Converts Kafka header bytes into the domain message type
+- [Kafka Streams Config](./reference/architecture/stream-service-core/kafka-config/kafka_streams_config.md) - Runtime configuration and JSON serdes for the topology
+- [Kafka Listener](./reference/architecture/stream-service-core/kafka-listener/kafka-listener.md) - Tenant-cluster consumer entry point for Debezium events
+- [Message Handlers](./reference/architecture/stream-service-core/message-handlers/message-handlers.md) - Dispatch and delivery boundary for tool events
+- [Rmm Enrichment Service](./reference/architecture/stream-service-core/rmm-enrichment-service/rmm-enrichment-service.md) - Enriches RMM execution-result events
+- [Rmm Handlers](./reference/architecture/stream-service-core/rmm-handlers/rmm-handlers.md) - Applies device execution results to RMM records
+- [Software Handlers](./reference/architecture/stream-service-core/software-handlers/software-handlers.md) - Consumes Fleet MDM software inventory change events
+- [Utils (Stream Service Core)](./reference/architecture/stream-service-core/utils/utils.md) - ISO 8601 time conversion and other helpers
 
-- [Event Jobs](./reference/architecture/event-jobs/event-jobs.md) — Scheduled, resumable maintenance workflows for event-driven projections
-- [Event Processing](./reference/architecture/event-processing/event-processing.md) — Spring Boot infrastructure that consumes published aggregate events from Kafka
-- [Event Publishing](./reference/architecture/event-publishing/event-publishing.md) — Transactional bridge between MongoDB aggregate writes and downstream event consumers
+**Fleet MDM SDK**
+- [Sdk Fleetmdm](./reference/architecture/sdk-fleetmdm/sdk-fleetmdm.md) - Java integration layer between OpenFrame services and a Fleet MDM deployment
+- [Client Core (Fleet SDK)](./reference/architecture/sdk-fleetmdm/client_core.md) - Typed Java facade over Fleet's REST API
+- [Models (Fleet SDK)](./reference/architecture/sdk-fleetmdm/models.md) - Java DTOs for requests, responses, hosts, and software
 
-**Stream Service Core modules**
+**Rust / NATS JetStream** (see `./reference/architecture/jetstream-core/` and `./reference/architecture/nats-core/`)
+- [Nats Core](./reference/architecture/nats-core/nats-core.md) - The asynchronous Rust NATS client assembled from `async_nats`
+- [Jetstream Core](./reference/architecture/jetstream-core/jetstream-core.md) - Rust JetStream client layer
+- [Jetstream Account](./reference/architecture/jetstream-core/jetstream-account/jetstream-account.md) - Account-level usage, quotas, and storage tier models
+- [Jetstream Consumer Core](./reference/architecture/jetstream-core/jetstream-consumer-core/jetstream-consumer-core.md) - Configuring, creating, and inspecting JetStream consumers
+- [Jetstream Consumer Pull](./reference/architecture/jetstream-core/jetstream-consumer-pull/jetstream-consumer-pull.md) - Pull-based message consumption
+- [Jetstream Consumer Push](./reference/architecture/jetstream-core/jetstream-consumer-push/jetstream-consumer-push.md) - Push-consumer side of the JetStream client
+- [Jetstream Context](./reference/architecture/jetstream-core/jetstream-context/jetstream-context.md) - Operational gateway for JetStream
+- [Jetstream Init](./reference/architecture/jetstream-core/jetstream-init/jetstream-init.md) - Entry point for creating an asynchronous JetStream context
+- [Jetstream Kv Bucket](./reference/architecture/jetstream-core/jetstream-kv-bucket/jetstream-kv-bucket.md) - Status view for a key-value bucket
+- [Jetstream Kv Core](./reference/architecture/jetstream-core/jetstream-kv-core/jetstream-kv-core.md) - Asynchronous API for a key-value store built on JetStream
+- [Jetstream Message](./reference/architecture/jetstream-core/jetstream-message/jetstream-message.md) - Message-modeling and delivery-control layer
+- [Jetstream Object Store](./reference/architecture/jetstream-core/jetstream-object-store/jetstream-object-store.md) - Asynchronous API for storing and managing large objects
+- [Jetstream Publish](./reference/architecture/jetstream-core/jetstream-publish/jetstream-publish.md) - Acknowledgment returned after a message is published
+- [Jetstream Response](./reference/architecture/jetstream-core/jetstream-response/jetstream-response.md) - Low-level response envelope
+- [Jetstream Stream](./reference/architecture/jetstream-core/jetstream-stream/jetstream-stream.md) - Stream-level API
 
-- [Stream Service Core](./reference/architecture/stream-service-core/stream-service-core.md) — OpenFrame's event-processing pipeline for Kafka and Debezium data, with sub-modules:
-  - [Enrichment Services](./reference/architecture/stream-service-core/enrichment-services/enrichment-services.md)
-  - [Event Deserializers](./reference/architecture/stream-service-core/event-deserializers/event-deserializers.md)
-  - [Event Mapping](./reference/architecture/stream-service-core/event-mapping/event-mapping.md)
-  - [Fleet Models](./reference/architecture/stream-service-core/fleet-models/fleet-models.md)
-  - [Kafka Config](./reference/architecture/stream-service-core/kafka-config/kafka-config.md)
-  - [Kafka Listener](./reference/architecture/stream-service-core/kafka-listener/kafka-listener.md)
-  - [Message Handlers](./reference/architecture/stream-service-core/message-handlers/message-handlers.md)
-  - [Rmm Enrichment Service](./reference/architecture/stream-service-core/rmm-enrichment-service/rmm-enrichment-service.md)
-  - [Rmm Handlers](./reference/architecture/stream-service-core/rmm-handlers/rmm-handlers.md)
-  - [Software Handlers](./reference/architecture/stream-service-core/software-handlers/software-handlers.md)
-  - [Util](./reference/architecture/stream-service-core/util/util.md)
+**Frontend Core** (`@flamingo-stack/openframe-frontend-core`)
 
-**Rust / JetStream / NATS modules**
+The frontend library is extensive; its reference docs live under `./reference/architecture/frontend-core/`, covering chat components and engine, UI components, hooks, types, and utilities.
+- [Frontend Core](./reference/architecture/frontend-core/frontend-core.md) - Shared TypeScript and React library for OpenFrame frontend applications and embedded hosts
+- [Chat Components](./reference/architecture/frontend-core/chat-components/chat-components.md) - Reusable presentation layer for OpenFrame chat experiences
+- [Chat Protocol Core](./reference/architecture/frontend-core/chat-protocol-core/chat-protocol-core.md) - Transport-neutral contract and state machinery for chat
+- [Chat Hooks](./reference/architecture/frontend-core/chat-hooks/chat-hooks.md) - React integration layer for chat experiences
+- [Chat Types](./reference/architecture/frontend-core/chat-types/chat-types.md) - Shared TypeScript contract for chat
+- [Chat Utils](./reference/architecture/frontend-core/chat-utils/chat-utils.md) - Framework-independent utility layer for chat
+- [Ui Components](./reference/architecture/frontend-core/ui-components/ui-components.md) - Shared React and TypeScript UI layer (data tables, forms, dialogs, markdown, navigation, and more)
+- [Hooks General](./reference/architecture/frontend-core/hooks-general/hooks-general.md) - Shared React hook layer for cross-cutting frontend behavior
+- [Hooks State](./reference/architecture/frontend-core/hooks-state/hooks-state.md) - URL-backed state primitives
+- [Hooks Ui](./reference/architecture/frontend-core/hooks-ui/hooks-ui.md) - Browser-facing interaction layer (layout, motion)
+- [Hooks Nats Platform](./reference/architecture/frontend-core/hooks-nats-platform/hooks-nats-platform.md) - Hooks connecting frontend components to shared platform capabilities
+- [Nats Integration](./reference/architecture/frontend-core/nats-integration/nats-integration.md) - Browser-facing NATS transport
+- [Navigation Components](./reference/architecture/frontend-core/navigation-components/navigation-components.md) - Navigation and application-shell layer
+- [Platform Components](./reference/architecture/frontend-core/platform-components/platform-components.md) - Reusable building blocks presenting platform data
+- [Platform Domains And Schemas](./reference/architecture/frontend-core/platform-domains-and-schemas/platform-domains-and-schemas.md) - Frontend contract layer for platform identity and deployment origins
+- [Devices Components](./reference/architecture/frontend-core/devices-components/devices-components.md) - Shared device-management presentation layer
+- [Docs And Help Center](./reference/architecture/frontend-core/docs-and-help-center/docs-and-help-center.md) - Reusable documentation and help-center surface
+- [Faq Components](./reference/architecture/frontend-core/faq-components/faq-components.md) - Reusable FAQ presentation layer
+- [Features Ai Enrich](./reference/architecture/frontend-core/features-ai-enrich/features-ai-enrich.md) - Components for AI-assisted enrichment workflows
+- [Features Auth](./reference/architecture/frontend-core/features-auth/features-auth.md) - Reusable authentication experience
+- [Features Board](./reference/architecture/frontend-core/features-board/features-board.md) - Reusable client-side ticket board
+- [Features Capability And Cards](./reference/architecture/frontend-core/features-capability-and-cards/features-capability-and-cards.md) - Large feature layer of reusable components, hooks, and video/media primitives
+- [Contexts And Providers](./reference/architecture/frontend-core/contexts-and-providers/contexts-and-providers.md) - Runtime seams for hub and embedded-host operation
+- [Embed Shims](./reference/architecture/frontend-core/embed-shims/embed-shims.md) - Host-independent compatibility layer for Next.js-dependent code
+- [General Components](./reference/architecture/frontend-core/general-components/general-components.md) - Shared React and TypeScript components for common presentation
+- [Product Demo](./reference/architecture/frontend-core/product-demo/product-demo.md) - Deterministic, host-controlled product screens for demos and marketing pages
 
-- [Nats Core](./reference/architecture/nats-core/nats-core.md) — The asynchronous NATS client surface assembled from the `async_nats` artifact
-- [Jetstream Core](./reference/architecture/jetstream-core/jetstream-core.md) — Shared Rust implementation layer for JetStream, with sub-modules:
-  - [Account Management](./reference/architecture/jetstream-core/account-management/account-management.md)
-  - [Consumer Core](./reference/architecture/jetstream-core/consumer-core/consumer-core.md), [Consumer Pull](./reference/architecture/jetstream-core/consumer-pull/consumer-pull.md), [Consumer Push](./reference/architecture/jetstream-core/consumer-push/consumer-push.md)
-  - [Jetstream Context](./reference/architecture/jetstream-core/jetstream-context/jetstream-context.md), [Jetstream Init](./reference/architecture/jetstream-core/jetstream-init/jetstream-init.md)
-  - [Kv Bucket](./reference/architecture/jetstream-core/kv-bucket/kv-bucket.md), [Kv Core](./reference/architecture/jetstream-core/kv-core/kv-core.md)
-  - [Message Core](./reference/architecture/jetstream-core/message-core/message-core.md)
-  - [Object Store Core](./reference/architecture/jetstream-core/object-store-core/object-store-core.md)
-  - [Publish Core](./reference/architecture/jetstream-core/publish-core/publish-core.md)
-  - [Response Core](./reference/architecture/jetstream-core/response-core/response-core.md)
-  - [Stream Core](./reference/architecture/jetstream-core/stream-core/stream-core.md)
+The `types-*` modules (access-codes, announcement, auth, blog, case-study, categories, category, content-ref, customer-interview, data-sync, delivery, demo-conversation, department, design-doc, doc-source, downloads, employee, entity-author, entity-list, entity-platform, faq, fix-disruption, icons, logs, luma, marketing, media, navigation, os, permissions, platform, product-release, profile, report, security-story, shell, slack, stack, team, tmcg, trust-center, vendor, vendor-links, video-processing, waitlist) each define one focused TypeScript contract; they are listed individually under `./reference/architecture/frontend-core/`.
 
-**Frontend core modules (`@flamingo-stack/openframe-frontend-core`)**
+The `utils-*` modules (access-code, ai-providers, app-origins, campaign-url, clickup-drop-down, color-analysis, compare-utils, compliance-standards, content-href, content-ref-groups, country-phone, cover-image, csv, demo-clock, dev-sections, embed-authed-fetch, first-touch-attribution, form-rescue, format, fullscreen-switch, hubspot-meetings, local-storage-adapter, markdown-fences, markdown-heading-id, markdown-link, markdown-section-extractor, markdown-to-plain, media-carousel, media-type, model-token-rates, motion-timeline, named-icon, onboarding-storage, os-platforms, page-topics, platform-identity, program-instant, put-file-with-progress, release-cover, same-page-hash-nav, scroll-into-view, search-params, social-embed-cache, social-platforms, source-grouping, sse-subscription, storage-event, suggestion-url, tree-builder, vendor-classification, vendor-media, video-bite-id, visitor-os) provide the frontend's pure helper logic and are also listed individually under `./reference/architecture/frontend-core/`.
 
-The frontend package groups a large number of presentation, type, and utility modules under `reference/architecture/frontend-core-*`. Notable top-level entry points:
-
-- [Frontend Core Components](./reference/architecture/frontend-core-components/frontend-core-components.md) — The primary reusable UI module, containing dozens of feature and UI sub-modules (chat, devices, tickets, scripts, software, navigation, onboarding, and more — browse the directory tree under `reference/architecture/frontend-core-components/` for each feature)
-- [Frontend Core Chat Protocol](./reference/architecture/frontend-core-chat-protocol/frontend-core-chat-protocol.md) — The server-safe TypeScript contract for OpenFrame conversations, with sub-modules on [Attachments](./reference/architecture/frontend-core-chat-protocol/frontend_core_chat_protocol/attachments/attachments.md), [Citations and Records](./reference/architecture/frontend-core-chat-protocol/frontend_core_chat_protocol/citations_and_records/citations_and_records.md), [GraphQL and Participants](./reference/architecture/frontend-core-chat-protocol/frontend_core_chat_protocol/graphql_and_participants/graphql_and_participants.md), [Message and Approvals](./reference/architecture/frontend-core-chat-protocol/frontend_core_chat_protocol/message_and_approvals/message_and_approvals.md), [Wire and Reduction](./reference/architecture/frontend-core-chat-protocol/frontend_core_chat_protocol/wire_and_reduction/wire_and_reduction.md)
-- [Frontend Core Contexts Hooks Nats](./reference/architecture/frontend-core-contexts-hooks-nats/frontend-core-contexts-hooks-nats.md) — Runtime integration layer combining host-provided React contexts with NATS-backed hooks
-- [Frontend Core Schemas Types Utils](./reference/architecture/frontend-core-schemas-types-utils/frontend-core-schemas-types-utils.md) — The shared contract and utility layer for the OpenFrame frontend (dozens of `types-*` and `utils-*` sub-modules covering auth, blog, vendors, media, navigation, and more — browse the directory under `reference/architecture/frontend-core-schemas-types-utils/`)
-
-**Other repository utilities**
-
-- [React Embedding Example](./reference/architecture/react-embedding-example/react-embedding-example.md) — Adapts the shared OpenFrame frontend library for an embedded chat experience
-- [Presence](./reference/architecture/README.md) — See the top-level architecture overview for how presence and other smaller published modules fit together
+**Other**
+- [React Embedding Example](./reference/architecture/react-embedding-example/react-embedding-example.md) - Adapts the frontend library's assistant experience for an embedded application
 
 ### Diagrams
 
 Visual documentation - View Mermaid diagrams in: `./diagrams/architecture/`
 
-The diagrams directory contains per-module architecture diagrams (class, sequence, and flow diagrams) generated alongside the reference docs above — for example `api-service-core.mmd`, `data-mongo-sync.mmd`, `jetstream-core.mmd`, and `chat-engine-and-transport.mmd` mirror their corresponding reference pages.
+These diagrams illustrate component relationships for the modules documented under Reference above (API service core, data layers, stream processing, frontend core, JetStream, and more).
 
 ### CLI Tools
 
@@ -190,11 +212,10 @@ The OpenFrame Main CLI tool for self hosting deployment is maintained in a separ
 
 **Note**: CLI tools are NOT located in this repository. Always refer to the external repository for installation and usage.
 
-## 🧭 How This Repository Fits the OpenFrame Ecosystem
+### Related Repositories
 
-`openframe-oss-lib` publishes over 40 Maven artifacts under `com.openframe.oss`, the `@flamingo-stack/openframe-frontend-core` npm package, and the `openframe_agent_lib` / `openframe_common` Cargo crates. It depends on the [NATS Rust Client](https://github.com/flamingo-stack/nats.rs) (`async_nats`) for its Rust JetStream integration.
-
-Downstream, [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) pins nearly every Maven artifact and the `openframe_agent_lib` crate published here, and [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend) pins the `@flamingo-stack/openframe-frontend-core` npm package. Because public symbols in this repository are consumed across those repositories, removing or renaming one is a cross-repository change — see the [Ecosystem](./reference/architecture/ecosystem.md) page for the full dependency graph.
+- **[OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant)** - The main OpenFrame platform repository. It consumes this library's Maven artifacts (`openframe-api-lib`, `openframe-api-service-core`, `openframe-authorization-service-core`, `openframe-client-core`, `openframe-config-core`, `openframe-core`, `openframe-data-device-aspect`, `openframe-data-mongo-common`, `openframe-data-mongo-reactive`, `openframe-data-mongo-sync`, `openframe-data-redis`, `openframe-external-api-service-core`, `openframe-gateway-service-core`, `openframe-idp-configuration`, `openframe-management-service-core`, `openframe-notification-mail`, `openframe-security-core`, `openframe-security-oauth`, `openframe-stream-service-core`, `openframe-test-service-core`, `openframe-tool-agent-nats-installation`, `fleetmdm`) and the `openframe_agent_lib` Cargo crate.
+- **OpenFrame OSS Frontend** - Consumes the `@flamingo-stack/openframe-frontend-core` npm package and the `openframe_common` Cargo crate published from this repository.
 
 ## 📖 Quick Links
 - [Project README](../README.md) - Main project README
@@ -202,4 +223,4 @@ Downstream, [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-o
 - [License](../LICENSE.md) - License information
 
 ---
-*Documentation generated by [🦩 Flamingo Code Documentation](https://flamingo.run)*
+*Documentation generated by [🦩 flamingo Code Documentation](https://flamingo.run)*

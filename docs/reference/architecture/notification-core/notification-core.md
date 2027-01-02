@@ -2,236 +2,290 @@
 
 ## Purpose
 
-The Notification Core module is the policy and delivery boundary for application notifications. It converts typed notification seeds into validated, immutable notification commands, broadcasts those commands to the persistence and delivery pipeline, and exposes extension points for channel delivery and read-state reactions.
+The Notification Core module defines the application-neutral contracts and orchestration boundaries for creating, classifying, delivering, and synchronizing notifications. It is a Spring-based library artifact published as `com.openframe.oss:openframe-notification-core` at version `7.3.41`.
 
-The module is published as `com.openframe.oss:openframe-notification-core` at version `7.3.41`. It is designed to be consumed by OpenFrame services rather than to own a particular transport provider. Provider-specific implementations, including mail delivery, are supplied by adjacent modules such as Notification Mail.
+The module does not implement a concrete delivery provider. Instead, it supplies:
 
-## Responsibilities
+- A validated command object for notification creation.
+- A type-specification SPI that maps domain seeds into client-visible notification data.
+- A channel SPI for delivery providers such as mail or push.
+- A dedicated executor for asynchronous channel work.
+- A read-state listener SPI and a conditional NATS relay for live client synchronization.
+- Transaction-event integration so notification commit listeners can be registered for programmatic transactions.
 
-Notification Core provides five related responsibilities:
+The module consumes notification documents and categories from the data model and uses the NATS notification publisher when Spring Cloud Stream is enabled.
 
-- **Emission:** `NotificationEmitter` resolves a notification type specification and emits a command without allowing notification failures to break the originating business operation.
-- **Command validation:** `NotificationCommand` is an immutable boundary object that validates required notification fields and defensively copies attributes.
-- **Channel extension:** `NotificationChannel` defines a provider-neutral delivery SPI for user recipients.
-- **Read-state extension:** `NotificationReadEventListener` lets consumers react to persisted read or dismiss transitions.
-- **Live read-state relay:** `NotificationReadEventNatsListener` forwards user read-state changes to NATS when cloud-stream integration is enabled.
+## Module Position
 
-The module also supplies a dedicated virtual-thread executor for notification channel work so an application does not silently fall back to an unbounded default executor.
-
-## Architecture Overview
-
-Notification Core sits between typed notification producers, notification type specifications, the broadcaster, persistence-backed notification state, and optional channel or NATS integrations.
+Notification Core is a reusable backend library. Applications that publish notifications provide concrete implementations of its SPIs and compose it with persistence, NATS, and delivery-provider modules. The separate Notification Mail artifact supplies mail-specific services; Notification Core remains responsible for the common contracts and lifecycle boundaries.
 
 ```mermaid
 flowchart LR
-    Producer["Business Flow"] --> Seed["Notification Request and Seed"]
-    Seed --> Emitter["Notification Emitter"]
-    Emitter --> Registry["Notification Type Registry"]
-    Registry --> Spec["Notification Type Specification"]
-    Spec --> Command["Immutable Notification Command"]
-    Command --> Broadcaster["Notification Broadcaster"]
-    Broadcaster --> Store["Notification Persistence and Fanout"]
-    Store --> Channel["Notification Channels"]
-    Store --> ReadEvent["Persisted Read-State Event"]
-    ReadEvent --> Listener["Read-State Listeners"]
-    Listener --> Nats["NATS Read-State Relay"]
+    Seed["Domain Notification Seed"] --> Spec["Notification Type Spec"]
+    Spec --> Command["Notification Command"]
+    Command --> Persist["Notification Persistence"]
+    Persist --> Commit["Transaction Commit"]
+    Commit --> Channels["Notification Channels"]
+    Persist --> Read["Read State Transition"]
+    Read --> Listener["Read State Listener"]
+    Listener --> Nats["NATS User Subject"]
+    Channels --> Provider["Delivery Provider"]
 ```
 
-The implementation shown in this module depends on contracts supplied by the notification data and messaging layers:
+## Architecture Overview
 
-- Notification documents and enums come from the data model, including `Notification`, `NotificationCategory`, `NotificationSettingGroup`, `NotificationSeverity`, and recipient types.
-- Notification broadcasting and type registration are consumed as service/specification contracts. Their implementations are outside the provided component set.
-- NATS publication uses `NotificationNatsPublisher` and `NotificationEventType` from the data NATS layer.
-- Mail or other provider implementations can implement `NotificationChannel` without changing the emitter or command model.
+The module is organized around four concerns:
 
-## Notification Emission
-
-### Notification Emitter
-
-`NotificationEmitter` is the application-facing service. A caller provides a `NotificationRequest`; the emitter obtains its `NotificationSeed`, reads the seed's `NotificationType`, and asks `NotificationTypeRegistry` for the matching `NotificationTypeSpec`.
-
-The emitter then builds a `NotificationCommand` by invoking the specification for each derived field:
-
-1. Cast the seed to the class declared by `NotificationTypeSpec.getSeedClass()`.
-2. Project client-visible attributes with `attrs(seed)`.
-3. Resolve the audience, title, description, severity, category, optional settings group, optional entity reference, and optional Apple push category.
-4. Preserve the caller's correlation identifier.
-5. Submit the completed command to `NotificationBroadcaster.broadcast()`.
-
-The seed-to-spec cast is an intentional wiring check. If a type is registered with a specification for the wrong seed class, the failure occurs while constructing the command instead of later in a specification implementation.
-
-### Failure Isolation
-
-Both overloads of `notify` are deliberately non-throwing:
-
-- `notify(request)` delegates with no correlation identifier.
-- `notify(request, correlationId)` catches runtime failures from registry lookup, seed conversion, specification evaluation, command construction, and broadcasting.
-- The failure is logged with the notification type.
-- The exception is swallowed so a defect in notification handling cannot fail the business flow that emitted the notification.
-
-This behavior means callers should not use `NotificationEmitter.notify` as an acknowledgement that a notification was persisted or delivered. Operational monitoring must use logs and downstream delivery or persistence telemetry.
-
-## Type Specifications
-
-`NotificationTypeSpec<S>` is the typed policy contract for one notification type. Each implementation owns the mapping from a domain seed to the notification representation seen by clients and delivery providers.
-
-| Contract | Responsibility |
-|---|---|
-| `getType()` | Identifies the notification type handled by the specification. |
-| `getSeedClass()` | Declares the seed class required by the specification. |
-| `attrs(seed)` | Produces the stored/client-visible attribute projection. |
-| `getSettingsGroup()` | Provides an optional notification-settings group. |
-| `category(seed)` | Classifies the notification. |
-| `entity(seed)` | Provides an optional related entity reference. |
-| `severity(seed)` | Supplies the notification severity. |
-| `audience(seed)` | Determines the intended recipients. |
-| `composeTitle(seed)` | Produces the user-facing title. |
-| `composeDescription(seed)` | Produces the user-facing description. |
-| `getApplePushCategory()` | Provides the optional iOS action-button category. |
-
-The interface intentionally does not provide a default entity implementation. A specification must make the entity decision explicitly, preventing a new notification type from silently omitting entity context.
-
-`Attrs` is the sole seed-to-attributes projection point. Keeping this mapping in the type specification gives notification types a single, reviewable place to define the data exposed to clients.
-
-## Command Model
-
-`NotificationCommand` is a final, immutable command passed to the broadcaster. It carries:
-
-- Required presentation data: title, severity, audience, type, attributes, and category.
-- Optional context: description, correlation identifier, Apple push category, settings group, and entity reference.
-
-Construction enforces the following invariants:
-
-- The title must not be blank.
-- Severity, audience, type, attributes, and category must be non-null.
-- Attributes are copied with `Map.copyOf`, so later mutations to the source map cannot change the command.
-
-The command is therefore a stable hand-off between notification policy and downstream broadcasting. It does not perform persistence, recipient expansion, channel selection, or provider calls itself.
-
-## Channel Delivery SPI
-
-`NotificationChannel` is the provider-neutral delivery interface. An implementation supplies a stable channel `name()` and a `deliver` method receiving:
-
-- `userId`, the recipient user identifier.
-- `Notification`, the persisted notification document.
-- `NotificationCategory`, the category used to select or interpret delivery behavior.
-
-Channel implementations must not throw when a recipient is unreachable or a provider is unavailable. Delivery is intentionally isolated from the notification flow: a dead provider must not fail notification creation or other channels. The module-owned executor is available for consumers that run channel delivery asynchronously.
-
-The SPI is compatible with multiple delivery mechanisms. A mail implementation can live in Notification Mail, while in-app or push implementations can be supplied by a consuming service.
-
-## Read-State Processing
-
-### Read-State Listener SPI
-
-`NotificationReadEventListener` reacts to a persisted read-state transition. It is invoked synchronously after the state write, so implementations must return quickly or hand work to their own asynchronous machinery.
-
-Listener failures are isolated by the surrounding read-state dispatch behavior: a throwing listener is logged and skipped, and cannot change the mutation result or prevent other listeners from running. This allows live updates, push retraction, and other reactions to evolve independently.
-
-### NATS Read-State Relay
-
-`NotificationReadEventNatsListener` is a Spring service enabled only when `spring.cloud.stream.enabled` is true. Its processing flow is:
-
-1. Ignore events whose recipient type is not `USER`.
-2. Convert the persisted transition name to the corresponding `NotificationEventType`.
-3. Call `NotificationNatsPublisher.publishReadStateToUser` with the recipient ID, notification IDs, and event type.
-
-The event is deliberately published with notification IDs at the top level and no top-level notification ID. This preserves compatibility with web clients that guard against read or deleted payloads lacking an individual ID. Any change to that wire shape must be coordinated with those clients.
-
-```mermaid
-sequenceDiagram
-    participant Mutation as "Read-State Mutation"
-    participant Store as "Notification State Store"
-    participant Listener as "Read-State Listener"
-    participant Nats as "Notification NATS Publisher"
-    participant Clients as "Open Web Tabs and Devices"
-
-    Mutation->>Store: Persist read or dismiss transition
-    Store->>Listener: Notify persisted transition
-    Listener->>Listener: Ignore non-user recipients
-    Listener->>Nats: Publish user notification IDs and transition
-    Nats-->>Clients: Deliver live read-state update
-```
-
-## Executor Configuration
-
-`NotificationChannelExecutorConfig` registers the bean named `notificationChannelExecutor`. It creates an executor with `Executors.newVirtualThreadPerTaskExecutor()`.
-
-The executor is owned by the library so asynchronous channel work has a predictable execution resource even when a consuming application does not define a default executor. Consumers that use Spring asynchronous execution should reference this bean where appropriate rather than relying on an application-wide fallback.
-
-The configuration does not define provider retry policy, persistence transactions, or delivery scheduling. Those concerns remain with the broadcaster, channel implementation, or consuming service.
-
-## End-to-End Flow
+1. **Notification Modeling** — `NotificationCommand` captures the normalized inputs needed to create a notification, while `NotificationTypeSpec` defines how a domain-specific seed becomes stored attributes and presentation text.
+2. **Delivery Extension** — `NotificationChannel` is the provider-neutral delivery contract. Implementations must isolate provider failures so an unreachable recipient cannot fail notification processing.
+3. **Execution and Transactions** — `NotificationChannelExecutorConfig` owns the executor used for channel work. `NotificationTransactionEventListenerFactory` narrows transactional event listener registration to notification broadcaster methods.
+4. **Read-State Propagation** — `NotificationReadEventListener` receives persisted read-state changes. `NotificationReadEventNatsListener` relays user transitions to NATS when stream integration is enabled.
 
 ```mermaid
 flowchart TD
-    Start["Domain Event or Service Action"] --> Request["Create Notification Request"]
-    Request --> Emit["Notification Emitter"]
-    Emit --> Lookup["Resolve Type Specification"]
-    Lookup --> Project["Project Seed to Notification Fields"]
-    Project --> Validate["Validate and Freeze Command"]
-    Validate --> Broadcast["Broadcast Command"]
-    Broadcast --> Persist["Persist Notification"]
-    Persist --> Deliver["Fan Out to Channels"]
-    Deliver --> Complete["Business Flow Continues"]
-    Emit -.-> Swallow["Log Runtime Failure and Continue"]
-    Lookup -.-> Swallow
-    Project -.-> Swallow
-    Validate -.-> Swallow
-    Broadcast -.-> Swallow
+    subgraph Modeling["Notification Modeling"]
+        TypeSpec["Notification Type Spec"]
+        Seed["Notification Seed"]
+        Command["Notification Command"]
+        Seed --> TypeSpec
+        TypeSpec --> Command
+    end
+
+    subgraph Delivery["Delivery Boundary"]
+        Channel["Notification Channel"]
+        Executor["Virtual Thread Executor"]
+        Provider["Provider Implementation"]
+        Executor --> Channel
+        Channel --> Provider
+    end
+
+    subgraph State["Read State"]
+        Mutation["Persisted Read Mutation"]
+        ReadSpi["Read Event Listener SPI"]
+        Relay["Conditional NATS Relay"]
+        Mutation --> ReadSpi
+        ReadSpi --> Relay
+    end
+
+    Command --> Delivery
+    Command --> Mutation
 ```
 
-The dotted path represents the emitter's failure-isolation boundary. Channel-level failures are separately constrained by the `NotificationChannel` contract and should not be allowed to invalidate notification creation.
+## Core Components
+
+### Notification Channel
+
+`com.openframe.notification.channel.NotificationChannel` is the delivery-provider SPI. Each implementation exposes a stable channel name through `name()` and delivers a notification through `deliver(String userId, Notification notification, NotificationCategory category)`.
+
+The contract explicitly requires implementations not to throw when a recipient is unreachable or a provider is unavailable. Delivery is therefore treated as a best-effort side effect that must not cause the notification itself to fail. Implementations should catch provider-specific failures, record appropriate diagnostics, and return control to the caller.
+
+The channel receives:
+
+- The target user identifier.
+- The persisted `Notification` document.
+- The notification `NotificationCategory`, allowing providers to apply category-specific behavior.
+
+### Notification Channel Executor Configuration
+
+`com.openframe.notification.config.NotificationChannelExecutorConfig` registers the bean named `notificationChannelExecutor`. It creates an executor with `Executors.newVirtualThreadPerTaskExecutor()`.
+
+This executor is library-owned so asynchronous channel work does not fall back to unbounded platform threads when a consuming application has no default executor. Consumers that use the named executor should preserve the provider-failure isolation required by `NotificationChannel`.
+
+### Notification Command
+
+`com.openframe.notification.service.NotificationCommand` is an immutable command object built with Lombok's builder. It captures the notification's content, targeting, classification, presentation metadata, and optional entity reference.
+
+Its fields are:
+
+| Field | Role |
+|---|---|
+| `title` | Required user-visible title. Blank values are rejected. |
+| `description` | Optional user-visible detail. |
+| `severity` | Required severity classification. |
+| `correlationId` | Optional identifier for tracing or grouping related work. |
+| `audience` | Required recipient audience. |
+| `type` | Required notification type. |
+| `attributes` | Required client-facing attribute map, defensively copied with `Map.copyOf`. |
+| `applePushCategory` | Optional iOS action-button category. |
+| `category` | Required notification category. |
+| `settingsGroup` | Optional preference/settings group. |
+| `entity` | Optional domain entity reference. |
+
+Construction enforces these invariants:
+
+- `title` must not be blank.
+- `severity`, `audience`, `type`, `attributes`, and `category` must be non-null.
+- The attributes map is immutable from the command consumer's perspective.
+
+The constructor is package-private, so callers are expected to use the builder API exposed by the class. This keeps validation centralized at command creation time.
+
+```mermaid
+flowchart TD
+    Input["Builder Inputs"] --> Validate["Validate Required Fields"]
+    Validate -->|"Invalid"| Reject["Illegal Argument or Null Error"]
+    Validate -->|"Valid"| Copy["Copy Attributes Map"]
+    Copy --> Command["Immutable Notification Command"]
+```
+
+### Notification Type Specification
+
+`com.openframe.notification.spec.NotificationTypeSpec<S extends NotificationSeed>` is the type-level SPI for turning a domain seed into notification data. It deliberately centralizes the projection that clients see.
+
+A type specification provides:
+
+- `getType()` — the notification type identifier.
+- `getSeedClass()` — the seed class accepted by the specification.
+- `attrs(S seed)` — the pure seed-to-attributes projection.
+- `getSettingsGroup()` — an optional notification preference group.
+- `category(S seed)` — the notification category.
+- `entity(S seed)` — an optional entity reference.
+- `severity(S seed)` — the notification severity.
+- `audience(S seed)` — the target audience.
+- `composeTitle(S seed)` — the user-visible title.
+- `composeDescription(S seed)` — the user-visible description.
+- `getApplePushCategory()` — an optional iOS action-button category.
+
+The `entity(S seed)` method is intentionally abstract rather than having a permissive default. A type specification must make its entity behavior explicit, preventing a new specification from silently shipping without an entity decision.
+
+The `attrs` method is described as the only place deciding what clients see in the stored attributes projection. Implementations should keep this transformation pure and deterministic, and should avoid leaking mutable input state.
+
+### Notification Read-State Listener
+
+`com.openframe.notification.readstate.NotificationReadEventListener` is an SPI invoked after a read-state write has been persisted. It is intended for side effects such as push retraction and live web updates.
+
+The listener is called synchronously after the write, so implementations must return quickly or hand work to their own asynchronous machinery. A listener failure must be logged and skipped without changing the mutation result or preventing other listeners from running. This behavior defines a non-blocking extension boundary around read-state persistence.
+
+### NATS Read-State Listener
+
+`com.openframe.notification.service.NotificationReadEventNatsListener` is a Spring `@Service` implementation of `NotificationReadEventListener`. It is active only when the `spring.cloud.stream.enabled` property is present.
+
+Its behavior is:
+
+1. Ignore events whose recipient type is not `USER`.
+2. Convert the read-state transition name to the corresponding `NotificationEventType`.
+3. Publish notification identifiers and the event type to the recipient's NATS subject through `NotificationNatsPublisher.publishReadStateToUser`.
+
+The relay intentionally publishes an id-less top-level payload containing only notification IDs. This preserves compatibility with older web clients that reject READ or DELETED payloads when a top-level notification ID is absent. Any payload-shape change must therefore be evaluated against that client guard before implementation.
+
+```mermaid
+sequenceDiagram
+    participant Store as "Notification Store"
+    participant Spi as "Read State Listener"
+    participant Relay as "NATS Read Relay"
+    participant Nats as "NATS Publisher"
+    participant Tabs as "User Web Tabs"
+
+    Store->>Spi: Persist transition
+    Spi->>Relay: Notify changed state
+    Relay->>Relay: Ignore non-user recipient
+    Relay->>Nats: Publish notification IDs and event type
+    Nats->>Tabs: Broadcast user read-state update
+```
+
+### Transaction Listener Factory
+
+`com.openframe.notification.service.NotificationTransactionEventListenerFactory` extends Spring's `TransactionalEventListenerFactory`. Its `supportsMethod` implementation accepts only methods declared directly by `NotificationBroadcaster` and that are otherwise supported by the parent factory.
+
+This restriction registers commit listeners for notifications written through programmatic transactions without broadly changing transactional listener behavior for unrelated application events. The factory is package-private, which keeps it an internal integration detail of the notification service.
+
+## End-to-End Notification Flow
+
+A typical notification flow is driven by a domain seed and a type specification:
+
+1. A producer creates a domain-specific `NotificationSeed`.
+2. The matching `NotificationTypeSpec` derives title, description, attributes, category, severity, audience, optional settings group, optional entity, and optional push category.
+3. The producer builds a `NotificationCommand`, triggering required-field validation and defensive copying of attributes.
+4. The notification is persisted by the surrounding notification service.
+5. Transaction-aware notification listeners run at the appropriate commit boundary.
+6. Configured channel implementations deliver the notification using the notification channel executor.
+7. If a recipient later reads or dismisses the notification, persisted read-state listeners are invoked.
+8. When Spring Cloud Stream is enabled and the recipient is a user, the NATS listener broadcasts the changed notification IDs to that user's active clients.
+
+```mermaid
+flowchart TD
+    Domain["Domain Event"] --> Seed["Notification Seed"]
+    Seed --> Spec["Notification Type Spec"]
+    Spec --> Command["Validated Notification Command"]
+    Command --> Transaction["Programmatic Transaction"]
+    Transaction --> Stored["Stored Notification"]
+    Stored --> Delivery["Channel Delivery"]
+    Delivery --> Provider["Mail, Push, or Other Provider"]
+    Stored --> ReadAction["User Read or Dismiss Action"]
+    ReadAction --> ReadWrite["Persist Read State"]
+    ReadWrite --> Relay["Optional NATS Relay"]
+    Relay --> Clients["Open User Clients"]
+```
 
 ## Integration Boundaries
 
-### Data Model
+### Persistence and Notification Documents
 
-Notification Core uses notification document types from the data Mongo common layer. The provided components reference the notification document, category, severity, settings group, recipient type, and read-state concepts. Persistence repositories and document definitions are owned by the data modules rather than by this core module.
+The module imports `Notification`, `NotificationCategory`, `NotificationSettingGroup`, and `NotificationSeverity` from the shared data model. Notification Core assumes those types define the persisted notification shape and classification vocabulary; it does not redefine them.
 
-### Messaging
+### NATS
 
-The optional read-state relay uses the data NATS layer. Standard NATS client and JetStream functionality is supplied by the upstream NATS Rust Client artifact, while the Java-facing notification publisher contract is supplied by OpenFrame's data NATS module.
+The read-state relay depends on the shared `NotificationNatsPublisher` and `NotificationEventType` contracts. NATS propagation is conditional rather than intrinsic to every consumer: the relay is registered only when `spring.cloud.stream.enabled` is configured.
 
-### Mail Delivery
+### Delivery Providers
 
-Notification Mail supplies concrete email services, including SMTP and HubSpot-backed implementations. Those services are downstream channel/provider concerns; Notification Core remains independent of their credentials, transport configuration, and provider APIs.
+Provider modules implement `NotificationChannel`. The module tree includes Notification Mail, which publishes `HubspotApiEmailService` and `SmtpEmailService`; those services are separate provider implementations and are not duplicated here. A provider should adapt its own API, honor the channel contract's non-throwing delivery requirement, and use the configured channel executor when performing asynchronous work.
 
-### Consuming Services
+### Transaction Infrastructure
 
-Services consuming `com.openframe.oss:openframe-notification-core:7.3.41` can register notification type specifications, provide a broadcaster implementation, add channel implementations, and register read-state listeners. They should treat the public command, SPI, and specification contracts as integration surfaces because the library is consumed by other OpenFrame repositories.
+The transaction listener factory is designed for notification methods declared by `NotificationBroadcaster`. The broadcaster itself was not included in the supplied core component set, so its concrete persistence and event-publication implementation is outside the verified scope of this document.
 
-## Operational Considerations
+## Configuration and Runtime Behavior
 
-- **Correlation:** Supply a correlation identifier when a notification should be associated with a request, job, or domain operation. The value is carried on `NotificationCommand` but is optional.
-- **Observability:** Emission failures are logged and swallowed. Alerting should therefore monitor the relevant error log rather than relying on exceptions at the business boundary.
-- **Compatibility:** Keep NATS read-state payload shape compatible with existing clients, particularly the absence of a top-level notification ID.
-- **Isolation:** Keep channel providers defensive and non-throwing for unreachable recipients and provider outages.
-- **Immutability:** Treat command attributes as read-only after construction.
-- **Threading:** Use the library-provided `notificationChannelExecutor` for channel work that needs asynchronous execution.
-- **Type Registration:** Ensure each `NotificationType` maps to a specification with the matching seed class; the emitter's cast is the intended early detection mechanism.
+| Concern | Configuration or contract | Runtime effect |
+|---|---|---|
+| Channel executor | Bean name `notificationChannelExecutor` | Uses one virtual thread per channel task. |
+| NATS read-state relay | Property `spring.cloud.stream.enabled` | Registers the NATS listener when the property is present. |
+| Channel failure handling | `NotificationChannel.deliver` contract | Provider or recipient failure must not fail notification processing. |
+| Read listener failure handling | `NotificationReadEventListener` contract | A failing listener is logged and skipped. |
+| Transaction listener scope | `NotificationTransactionEventListenerFactory` | Supports transactional methods declared by `NotificationBroadcaster`. |
 
-## Public Component Summary
+## Design Invariants
 
-| Component | Role |
-|---|---|
-| `NotificationEmitter` | Resolves notification specifications, builds commands, and broadcasts them with failure isolation. |
-| `NotificationChannel` | Defines provider-neutral delivery behavior. |
-| `NotificationChannelExecutorConfig` | Registers the virtual-thread executor for channel work. |
-| `NotificationReadEventListener` | Defines reactions to persisted read-state transitions. |
-| `NotificationReadEventNatsListener` | Publishes user read-state transitions to NATS when enabled. |
-| `NotificationCommand` | Validated immutable hand-off from notification policy to broadcasting. |
-| `NotificationTypeSpec` | Defines typed seed projection and presentation policy for one notification type. |
+- Notification commands are validated before they enter downstream processing.
+- Notification command attributes are copied defensively and cannot be mutated through the original input map.
+- Notification type specifications own the seed-to-client projection.
+- Delivery is best effort and must not turn provider unavailability into notification failure.
+- Read-state listeners run after persistence and must not alter the mutation result.
+- User read-state events are relayed to NATS only when stream integration is enabled.
+- Read-state relay payload compatibility with older clients is part of the public behavior.
+- Transactional listener registration is narrowly scoped to notification broadcaster methods.
 
-## Extension Checklist
+## Extension Guidance
 
-When adding a notification type or integration:
+When adding a notification type:
 
-1. Define a seed implementing the notification seed contract.
-2. Implement a `NotificationTypeSpec` for that seed class.
-3. Register the specification in the notification type registry.
-4. Define required attributes, category, audience, severity, and presentation text explicitly.
-5. Decide whether settings-group and entity metadata are applicable.
-6. Add or update a broadcaster/channel integration without making provider failures escape the notification boundary.
-7. If read-state behavior is needed, implement `NotificationReadEventListener` and keep the callback fast.
-8. If changing NATS read-state payloads, verify compatibility with existing web clients before publishing the change.
+1. Define a `NotificationSeed` implementation containing only the data needed to compose the notification.
+2. Implement `NotificationTypeSpec` for that seed.
+3. Make the `attrs` projection explicit and stable because it determines client-visible stored attributes.
+4. Decide category, severity, audience, entity reference, settings group, and iOS push category deliberately.
+5. Build a `NotificationCommand` so required values are validated at the boundary.
+6. Add or reuse delivery channels without allowing provider failures to escape `deliver`.
+7. If a new read-state side effect is needed, implement `NotificationReadEventListener`, return quickly, and isolate failures.
+8. If changing NATS read-state payloads, verify compatibility with clients that consume READ and DELETED events.
+
+## Published Artifact and Consumers
+
+Notification Core is published as:
+
+```text
+com.openframe.oss:openframe-notification-core:7.3.41
+```
+
+The repository ecosystem identifies OpenFrame OSS Tenant as a downstream Maven consumer of the OpenFrame OSS Library artifacts, including Notification Mail and the broader library set. The supplied ecosystem snapshot does not list a separate direct consumer row for Notification Core, so consumers should be treated as potentially transitive within the published library ecosystem.
+
+## Source Files
+
+The verified implementation files for this module are:
+
+- [NotificationChannel.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/channel/NotificationChannel.java)
+- [NotificationChannelExecutorConfig.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/config/NotificationChannelExecutorConfig.java)
+- [NotificationReadEventListener.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/readstate/NotificationReadEventListener.java)
+- [NotificationCommand.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/service/NotificationCommand.java)
+- [NotificationReadEventNatsListener.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/service/NotificationReadEventNatsListener.java)
+- [NotificationTransactionEventListenerFactory.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/service/NotificationTransactionEventListenerFactory.java)
+- [NotificationTypeSpec.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-notification-core/src/main/java/com/openframe/notification/spec/NotificationTypeSpec.java)

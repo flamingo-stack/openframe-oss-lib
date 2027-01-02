@@ -1,0 +1,14 @@
+flowchart TD
+    Build["Next.js Build and Style Helpers"] --> Runtime["Shared Runtime and Design Primitives"]
+    Runtime --> Layout["Page Layout and Navigation"]
+    Runtime --> Loading["Loading and Skeleton System"]
+    Runtime --> Media["Images Icons and Media"]
+    Runtime --> Forms["Forms and Comment Workflows"]
+    Runtime --> Content["Content Lists and Detail Surfaces"]
+    Layout --> Content
+    Loading --> Content
+    Media --> Content
+    Forms --> Content
+    Host["Consuming Application or Embed Host"] --> Build
+    Host --> Runtime
+    Host --> Content

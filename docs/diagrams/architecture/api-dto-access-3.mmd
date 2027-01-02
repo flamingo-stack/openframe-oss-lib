@@ -1,0 +1,7 @@
+flowchart TD
+    Dto["Api Dto Access"] --> ValidationApi["Jakarta Validation annotations"]
+    Dto --> Exception["com.openframe.core.exception.ValidationException"]
+    Dto --> Security["com.openframe.security.access.Area, Level, AccessLevels"]
+    Dto --> Data["com.openframe.data.document.access.AccessPreset"]
+    Dto --> Consumers["API controllers, data fetchers, access services"]
+    Consumers --> Domain["Role and authorization domain"]

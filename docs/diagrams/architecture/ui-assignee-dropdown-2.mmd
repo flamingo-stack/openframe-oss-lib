@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> Unassigned
+    [*] --> Assigned
+    Unassigned --> Editing: "click Assign User"
+    Assigned --> Editing: "click name or edit icon"
+    Editing --> Assigned: "select user"
+    Editing --> Unassigned: "assign null"

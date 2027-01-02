@@ -1,16 +1,15 @@
 flowchart TD
-    Start["embedAuthedFetch Called"] --> Guard["Validate URL Synchronously"]
-    Guard -->|"Rejected"| GuardError["Throw Before Promise Creation"]
-    Guard -->|"Accepted"| Normalize["Normalize Headers"]
+    Start["Call embedAuthedFetch"] --> Guard["Resolve And Validate URL"]
+    Guard -->|"Invalid Or Forbidden"| Reject["Synchronous Error"]
+    Guard -->|"Allowed"| Normalize["Normalize Headers"]
     Normalize --> Before["Run beforeRequest"]
-    Before --> Merge["Merge Proxy Auth"]
-    Merge --> AdapterHeaders["Merge Adapter Headers"]
-    AdapterHeaders --> Send["Send Browser Request"]
+    Before --> ProxyStep["Apply Proxy Authentication"]
+    ProxyStep --> AdapterStep["Merge Adapter Headers"]
+    AdapterStep --> Send["Send Browser Request"]
     Send --> ResponseHook["Run onResponse"]
-    ResponseHook --> Status{"401 On First Attempt?"}
+    ResponseHook --> Status{{"Status Is 401?"}}
     Status -->|"No"| Return["Return Response"]
-    Status -->|"Yes, No Refresh"| Return
-    Status -->|"Yes, Refresh Available"| Refresh["Run Deduplicated Refresh"]
-    Refresh -->|"False"| Return
+    Status -->|"Yes, First Attempt"| Refresh["Deduplicated Refresh"]
+    Refresh -->|"False"| Return401["Return Original 401"]
     Refresh -->|"True"| Retry["Recompute Headers And Retry Once"]
-    Retry --> RetryResponse["Return Retry Response"]
+    Retry --> ReturnRetry["Return Retry Response"]

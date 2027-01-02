@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive rows and options"] --> Scope["Read loading scope"]
+    Scope --> Decision{{"Loading requested or empty in loading scope?"}}
+    Decision -->|"Yes"| Skeleton["Build skeleton rows"]
+    Decision -->|"No"| Loaded["Build loaded rows"]
+    Skeleton --> Preview["Apply optional FadePreview"]
+    Loaded --> Preview
+    Preview --> Frame["Render optional title and card"]
+    Frame --> Output["Stacked panel"]

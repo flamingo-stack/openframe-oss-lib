@@ -1,0 +1,13 @@
+flowchart TD
+    DeviceKey["Demo Device Key"] --> Place["Device Place Definition"]
+    Place --> CustomerSeat["Customer Seat"]
+    CustomerSeat --> Organization["Resolved Organization"]
+    Organization --> Prefix["Location Prefix or User First Name"]
+    Prefix --> Normalize["Normalize and Limit Prefix"]
+    Place --> Models["Candidate Models"]
+    Organization --> Hash["Deterministic Model Hash"]
+    Models --> Hash
+    Normalize --> Hostname["Stable Hostname"]
+    Hash --> Hostname
+    Organization --> Device["Demo Device"]
+    Hostname --> Device

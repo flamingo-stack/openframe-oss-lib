@@ -1,0 +1,11 @@
+flowchart TD
+    Open["Panel Opens"] --> MobileCheck{{"Responsive and viewport below 640?"}}
+    MobileCheck -->|"Yes"| Mobile["Fixed mobile panel"]
+    MobileCheck -->|"No"| FloatingCheck{{"Floating enabled?"}}
+    FloatingCheck -->|"Yes"| Portal["Portalled fixed panel"]
+    FloatingCheck -->|"No"| Inline["Inline absolute panel"]
+    Portal --> Collision["Measure clipping and collision boundaries"]
+    Mobile --> Collision
+    Collision --> Side["Choose below or above"]
+    Collision --> Width["Constrain horizontal room"]
+    Inline --> Flip["Flip placement when preferred side cannot fit"]

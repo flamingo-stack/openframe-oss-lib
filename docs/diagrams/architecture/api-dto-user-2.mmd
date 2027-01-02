@@ -1,9 +1,8 @@
 flowchart TD
-    UserInputs["Api Dto User"] --> Delete["Delete User Input"]
-    UserInputs --> Transfer["Transfer Ownership Input"]
-    UserInputs --> Update["Update User Input"]
-    UserInputs --> FilterInput["User Filter Input"]
-    Delete --> DeleteId["Required user id"]
-    Transfer --> OwnerId["Required new owner id"]
-    Update --> UpdateFields["Required id plus optional names"]
-    FilterInput --> FilterFields["Statuses, roles, and excluded ids"]
+    Filter["User Filter Input"] --> Statuses["Optional Statuses"]
+    Filter --> Roles["Optional Effective Roles"]
+    Filter --> Exclusions["Optional Excluded IDs"]
+    Statuses --> Query["User Query Service"]
+    Roles --> Query
+    Exclusions --> Query
+    Query --> Results["Filtered User Results"]

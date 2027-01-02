@@ -1,0 +1,9 @@
+flowchart TD
+    Request["OAuth-protected request"] --> Service["OAuth-aware service"]
+    Service --> Lookup["findByAccessToken"]
+    Lookup --> Match{{"Token document found?"}}
+    Match -->|"Yes"| Validate["Apply expiration and authorization rules"]
+    Match -->|"No"| Reject["Reject unresolved token"]
+    Validate --> Decision{{"Token is valid?"}}
+    Decision -->|"Yes"| Continue["Continue request processing"]
+    Decision -->|"No"| Reject

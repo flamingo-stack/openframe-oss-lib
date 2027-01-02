@@ -1,6 +1,19 @@
-flowchart LR
-    Resolved["Resolved standard"] --> HasLogo{{"Official logo configured?"}}
-    HasLogo -->|"Yes"| Official["Render configured compliance logo"]
-    HasLogo -->|"No"| Generic["Render drawn ComplianceBadge"]
-    Official --> BadgeOutput["Consistent compliance presentation"]
-    Generic --> BadgeOutput
+sequenceDiagram
+    participant Caller
+    participant Resolver as Resolver
+    participant Fold as Name Folding
+    participant Registry as Standard Registry
+    Caller->>Resolver: Provide candidate names
+    Resolver->>Fold: Fold first candidate
+    Fold-->>Resolver: Normalized candidate
+    Resolver->>Registry: Find longest matching alias
+    Registry-->>Resolver: Standard or no match
+    alt Match found
+        Resolver-->>Caller: Return ComplianceStandard
+    else No match
+        Resolver->>Fold: Fold next candidate
+        Fold-->>Resolver: Normalized candidate
+        Resolver->>Registry: Find longest matching alias
+        Registry-->>Resolver: Standard or no match
+        Resolver-->>Caller: Return match or null
+    end

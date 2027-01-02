@@ -1,0 +1,10 @@
+flowchart LR
+    Source["Deserialized Debezium Message"] --> Visible{{"Visible for Kafka?"}}
+    Visible -->|"No"| Dropped["Dropped"]
+    Visible -->|"Yes"| Tenant{{"Tenant ID Present?"}}
+    Tenant -->|"No"| Dropped
+    Tenant -->|"Yes"| Mapped["Map to Destination Model"]
+    Mapped --> Op{{"Operation Code"}}
+    Op -->|"c, r, or u"| Delivered["Deliver Event"]
+    Op -->|"d"| Ignored["No-op Delete"]
+    Op -->|"Other or missing"| Ignored

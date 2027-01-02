@@ -1,253 +1,209 @@
 # Event Deserializers
 
-The Event Deserializers module converts Kafka records into the normalized `DeserializedDebeziumMessage` representation consumed by the stream-processing pipeline. It is part of the Stream Service Core and covers Fleet MDM activity, RMM execution results, operating-system update history, remote-session audits, identity and SaaS audit events, and access-change events.
+## Purpose
 
-The module is intentionally split between two deserialization styles:
+The Event Deserializers module converts heterogeneous event records consumed by the stream service into the common `DeserializedDebeziumMessage` representation. It is implemented in the `com.openframe.stream.deserializer` package and is registered as a set of Spring components, one component per supported `MessageType`.
 
-- `IntegratedToolEventDeserializer` provides the shared CDC-oriented pipeline for tool events whose payloads can be mapped through overridable field extractors.
-- Direct `KafkaMessageDeserializer` implementations handle event shapes that need custom identifiers, pre-enriched tenant data, strict timestamp handling, or specialized output fields.
+The module handles three broad input families:
 
-All classes are Spring components. The Kafka listener selects a deserializer by `MessageType`, and downstream handlers receive the normalized message rather than source-specific JSON structures.
+- Debezium change records from Fleet MDM and other persistence-backed event sources.
+- Native OpenFrame RMM execution results for commands and saved scripts.
+- Pre-enriched audit records produced by Google Workspace and Microsoft 365 pollers.
 
-## Module Position in the Stream Pipeline
+Each deserializer extracts a source event type, stable event identity, timestamp, tenant and device context where available, a display message, and structured details. The resulting fields are consumed by downstream stream handlers and event projections rather than exposing source-specific payload shapes to every consumer.
+
+## Architectural Overview
+
+The deserializers are selected by `MessageType`. Most tool-backed records share the `IntegratedToolEventDeserializer` pipeline, while pre-enriched audit events and a few specialized records implement the lower-level `KafkaMessageDeserializer` contract directly.
 
 ```mermaid
 flowchart LR
-    Source["Kafka source record"] --> Listener["JsonKafkaListener"]
-    Listener --> Selector["MessageType selection"]
-    Selector --> Integrated["Integrated tool deserializers"]
-    Selector --> Direct["Direct event deserializers"]
-    Integrated --> Normalized["DeserializedDebeziumMessage"]
-    Direct --> Normalized
-    Normalized --> Mapping["Unified event mapping"]
-    Normalized --> Handlers["Stream handlers and event sinks"]
+    Kafka["Kafka Record"] --> Router["Message Type Router"]
+    Router --> Integrated["Integrated Tool Pipeline"]
+    Router --> Direct["Direct Deserializer"]
+    Integrated --> Fleet["Fleet Events"]
+    Integrated --> Mesh["MeshCentral Events"]
+    Integrated --> Rmm["RMM Results"]
+    Integrated --> OsUpdate["OS Update History"]
+    Direct --> Audit["Cloud Audit Events"]
+    Direct --> Access["Access And Session Events"]
+    Fleet --> Normalized["Deserialized Debezium Message"]
+    Mesh --> Normalized
+    Rmm --> Normalized
+    OsUpdate --> Normalized
+    Audit --> Normalized
+    Access --> Normalized
 ```
 
-The deserializers do not publish records themselves. They establish the canonical event envelope used by event handlers, log storage, Pinot projections, RMM write-back, and other stream destinations.
+## Normalized Output
 
-## Core Responsibilities
+The shared output object carries the fields needed by event storage and stream processing:
 
-### Source Normalization
-
-Each implementation extracts source-specific fields such as tenant, agent or machine, source event type, source identifier, user, message, timestamp, result, error, and supplemental details. The output preserves the original `after` JSON in `debeziumMessage` where appropriate while also exposing normalized fields for indexing and routing.
-
-### Deterministic Identity
-
-The shared base class creates a deterministic UUID from an event identity composed of the integrated tool, source table or collection, and source event identifier. If a source identifier is missing, it uses a content-hash fallback. Specialized deserializers construct source-aware IDs before storing them in the normalized envelope. These rules support replay-safe upserts.
-
-### Event Classification
-
-Source event names are mapped to `UnifiedEventType` through `EventTypeMapper` where a mapping exists. Specialized implementations add explicit failure classification for Microsoft 365, Google Workspace, RMM results, OS updates, and policy membership checks.
-
-### Details and Outcome Preservation
-
-The shared implementation builds a details object with up to three sections:
-
-- `error` for failures, timeouts, stderr, or source error payloads.
-- `result` for stdout, query output, command metadata, script metadata, or successful policy data.
-- `additional_info` for source-specific fields that do not belong to either outcome section.
-
-Individual implementations retain JSON values when possible and fall back to strings when a source field is malformed or not encoded as JSON.
-
-## Shared Deserialization Contract
-
-### Integrated Tool Base Class
-
-`IntegratedToolEventDeserializer` defines the template used by Fleet, MeshCentral, OS update, and RMM result implementations.
-
-1. Read the Debezium `after` object.
-2. Return no normalized record for a missing or null `after` object.
-3. Optionally transform the raw object with `toEventNode`.
-4. Resolve the source event timestamp, falling back to the Debezium processing timestamp.
-5. Extract source type, source message ID, agent, tenant, source tool ID, and user-facing message.
-6. Build deterministic identity and map the source event to `UnifiedEventType`.
-7. Combine error, result, and additional details into one JSON document.
-8. Set visibility and skip-processing flags.
-
-The base class formats `ingestDay` in UTC as `yyyy-MM-dd`, reads either a relational `table` or MongoDB `collection` from Debezium source metadata, and uses `eventsToSkip` and `eventsInvisible` lists supplied by subclasses.
-
-### Normalized Fields
-
-| Field | Purpose |
+| Field | Meaning |
 | --- | --- |
-| `payload` | Original Debezium payload, retained for downstream consumers. |
-| `agentId` | Tool agent or device identifier when the event is device-scoped. |
-| `machineId` | Machine identifier for events that distinguish it from an agent. |
-| `tenantId` | Canonical tenant or source tenant discriminator. |
-| `sourceEventType` | Original or derived source event name. |
-| `toolEventId` | Stable source-level identity before deterministic UUID conversion where applicable. |
-| `unifiedEventType` | Platform-wide event classification. |
-| `message` | Human-readable summary. |
-| `integratedToolType` | Originating integration, such as Fleet or RMM. |
-| `debeziumMessage` | Serialized source event body. |
-| `details` | Structured error, result, and supplementary event information. |
-| `eventTimestamp` | Source event time, or processing time when unavailable. |
-| `ingestDay` | UTC calendar day derived from `eventTimestamp`. |
-| `skipProcessing` | Indicates that the event should not continue through normal processing. |
-| `isVisible` | Controls whether the event is exposed to normal event views. |
+| `sourceEventType` | Source-specific operation or category, such as a Fleet activity type or RMM run state. |
+| `toolEventId` | Stable source identity used to support idempotent processing. |
+| `unifiedEventType` | OpenFrame-wide classification resolved by `EventTypeMapper` or explicit mapping logic. |
+| `message` | Human-readable event summary for logs and activity views. |
+| `integratedToolType` | The originating integration, derived from the message type for most records. |
+| `eventTimestamp` | Source event time when available, otherwise the Debezium processing timestamp. |
+| `ingestDay` | UTC calendar day derived from the effective event timestamp. |
+| `details` | JSON containing error, result, source details, or enrichment metadata. |
+| `tenantId`, `organizationId`, `organizationName` | Multi-tenant and organization context. |
+| `agentId`, `machineId`, `userId` | Device, agent, or actor context when the source supplies it. |
+| `skipProcessing` and `isVisible` | Downstream routing and presentation controls. |
 
-## Deserializer Inventory
+## Common Processing Flow
 
-| Deserializer | Message type | Source or responsibility |
-| --- | --- | --- |
-| `AccessChangeEventDeserializer` | `ACCESS_CHANGE_EVENT` | Identity profile creation and directory account link changes. |
-| `CommandResultDeserializer` | `COMMAND_EXECUTED` | Native OpenFrame command results and command input enrichment. |
-| `FleetEventDeserializer` | `FLEET_MDM_EVENT` | General Fleet activity rows. |
-| `FleetHostSoftwareDeserializer` | `FLEET_MDM_HOST_SOFTWARE_EVENT` | Fleet host software CDC rows, including deletes. |
-| `FleetPolicyActivityDeserializer` | `FLEET_MDM_POLICY_ACTIVITY_EVENT` | Fleet policy CRUD activity and policy metadata. |
-| `FleetPolicyMembershipEventDeserializer` | `FLEET_MDM_POLICY_MEMBERSHIP_EVENT` | Policy pass or fail status for a host. |
-| `FleetQueryResultEventDeserializer` | `FLEET_MDM_QUERY_RESULT_EVENT` | Scheduled query results and query metadata. |
-| `GoogleWorkspaceAuditEventDeserializer` | `GOOGLE_WORKSPACE_AUDIT_EVENT` | Google Workspace Admin SDK audit events. |
-| `MeshCentralEventDeserializer` | `MESHCENTRAL_EVENT` | MeshCentral event documents, including nested JSON payloads. |
-| `Microsoft365AuditEventDeserializer` | `MICROSOFT_365_AUDIT_EVENT` | Microsoft Graph Entra directory audit events. |
-| `OsUpdateHistoryEventDeserializer` | `OS_UPDATE_HISTORY_EVENT` | Device-reported update install and uninstall history. |
-| `RemoteSessionAuditEventDeserializer` | `REMOTE_SESSION_AUDIT_EVENT` | Remote-session lifecycle audit records. |
-| `ScriptResultDeserializer` | `SCRIPT_EXECUTED` | Saved-script results and sanitized script input enrichment. |
-
-## Fleet Event Deserializers
-
-### General Fleet Activity
-
-`FleetEventDeserializer` maps `activity_type` to a human-readable message through `FleetActivityTypeMapping`. It uses `id` as the tool event identifier, `created_at` as the source timestamp, and `details` as both the fallback message and supplemental details. Tenant data is read from the Fleet-fork `team_id` field. An explicit `agentId` is preferred when present.
-
-### Host Software Changes
-
-`FleetHostSoftwareDeserializer` is deliberately minimal because `host_software` and `host_software_windows_details` do not carry `team_id`. It accepts the `after` row for normal CDC records and the `before` row for delete records, stamps the event as Fleet, and preserves the Debezium timestamp. `DeviceSoftwareHandler` resolves tenant context from `host_id` later in the pipeline.
-
-### Policy Activity
-
-`FleetPolicyActivityDeserializer` handles policy creation, edits, and deletion activity. It extracts `policy_id` from the JSON-encoded `details` field, resolves policy metadata through `FleetMdmCacheService`, and appends the policy name to the mapped activity message when available. For `edited_policy` and `deleted_policy`, it evicts the cached policy before looking it up again.
-
-In shared-cluster deployments, `team_id` is translated to the canonical tenant through the optional `ClusterTenantIdResolver` before Fleet API lookups. The serialized result can contain policy name, query, resolution, description, platform, and criticality.
-
-### Policy Membership
-
-`FleetPolicyMembershipEventDeserializer` derives pass or fail from the `passes` field. Its source event type is `POLICY_MEMBERSHIP_PASS` or `POLICY_MEMBERSHIP_FAIL`, and its tool ID combines `policy_id` and `host_id`. A passing event stores policy details as `result`; a failing event stores the same information as `error`. Policy names and metadata are resolved through the Fleet cache with shared-cluster tenant scoping.
-
-### Query Results
-
-`FleetQueryResultEventDeserializer` represents scheduled query execution with the fixed source type `EXECUTE_SCHEDULED_QUERY`. It uses `host_id` as the agent and `id` as the source event identifier. Query metadata is resolved using `query_id` and can provide the query name for messages and SQL for result or error details.
-
-The `data` field is parsed as JSON when possible and otherwise retained as text under `result.output`. The `error` field follows the same rule under `error.output`. Missing or deleted query metadata does not prevent the event from being emitted.
-
-## RMM Result Deserializers
-
-`RmmResultDeserializer` centralizes parsing for native command and saved-script results. It extracts tenant and machine identifiers, creates an execution-plus-machine identity, and uses `eventTimestamp` when available. Standard result fields include stdout, exit code, and execution duration. Standard error fields include stderr, explicit error text, failure reason, exit code, and timeout state.
-
-The `ExecutionOutcomeClassifier` used by `ScriptResultDeserializer` determines whether a result is successful. This avoids treating only a non-zero exit code as failure when timeout or agent-reported failure state also matters.
-
-### Command Results
-
-`CommandResultDeserializer` binds the shared behavior to `COMMAND_EXECUTED` and always maps the source event to `CMD_RUN_FINISHED`. It enriches the result with the dispatched command, shell, privilege level, and timeout seconds by looking up `CommandExecution` using `(tenantId, executionId, machineId)`.
-
-Command events feed both generic event-log and Pinot destinations and command-specific Mongo write-back. The deserializer does not perform destination routing; downstream handlers correlate command execution records themselves.
-
-### Script Results
-
-`ScriptResultDeserializer` binds the shared behavior to `SCRIPT_EXECUTED`, deriving `SCRIPT_RUN_FINISHED` or `SCRIPT_RUN_FAILED`. Its identity combines execution ID, machine ID, and script ID. It enriches the result with the saved script document and can produce software-install or software-update messages from the associated execution row.
-
-Secret environment-variable values are removed before the script document is written to event details. Script identifiers, tenant ID, and content hash are also excluded from the embedded input document. This is a deliberate data-protection boundary: execution logs retain useful input context without copying secret values.
-
-## SaaS and Identity Audit Events
-
-### Google Workspace
-
-`GoogleWorkspaceAuditEventDeserializer` handles pre-enriched, poller-produced records rather than ordinary CDC rows. The poller fans out each Reports API activity into one Kafka record per event. The deserializer uses `activityTime` when valid, falls back to the Kafka processing timestamp, and builds an organization-scoped ID from `uniqueQualifier`, `eventKey` or `eventIndex`, and `organizationId`.
-
-Failure is inferred from an event name containing `_FAILURE`. Other event types are mapped through `EventTypeMapper`, with unmapped events classified as `GWS_AUDIT_OTHER`. Details preserve the nested raw `event`, IP address, and multi-connection identifiers. The Reports API parameter union is intentionally passed through without assuming every value is stored under `value`; consumers must account for boolean, integer, multi-value, and nested multi-message values.
-
-### Microsoft 365
-
-`Microsoft365AuditEventDeserializer` handles pre-enriched Microsoft Graph directory audit records. It uses `activityDateTime` when parseable, preserves the Graph category as the source type, and creates an organization-scoped ID from `auditId` and `organizationId`. Results of `failure` and `timeout` become `M365_AUDIT_FAILURE`; unmapped categories become `M365_AUDIT_OTHER`.
-
-Details retain `initiatedBy`, `targetResources`, `additionalDetails`, and connection metadata. The initiating user's `userPrincipalName` is exposed as the normalized user ID.
-
-### Access Changes
-
-`AccessChangeEventDeserializer` handles identity profile and directory account changes with explicit validation. Null rows, missing timestamps, and invalid timestamps are skipped. Known actions map to identity-specific unified event types; unknown actions are retained with `UNKNOWN` classification but marked `skipProcessing`.
-
-The tool ID combines `accessChangeId` and `organizationId` when both exist. Readable messages distinguish profile creation, verified-email account linking, synchronization-based linking, and unlinking. Selected source fields are copied into a compact details object, while tenant and organization metadata are preserved directly in the normalized message.
-
-## MeshCentral and Device Lifecycle Events
-
-### MeshCentral
-
-`MeshCentralEventDeserializer` supports source payloads represented either as JSON objects or as JSON-encoded strings. It combines `etype` and `action` into the source event type when both are present, extracts Mongo-style IDs from either `_id.$oid` or scalar `_id`, and reads the tenant from `domain`.
-
-The source timestamp is taken from `time.$date`. `msgid` is passed to event-type mapping when it is an exact integer. `msgid` and `msgArgs` are retained as agent-log details. Server timeline statistics are marked to skip processing, while remaining events remain visible.
-
-### OS Update History
-
-`OsUpdateHistoryEventDeserializer` models one install or uninstall operation as a log event. It identifies the source operation from `operation` and success from `result`, producing separate source types for installed, install failed, uninstalled, and uninstall failed outcomes. The source timestamp is `installedAt`, representing when the device performed the operation rather than when it reported it.
-
-The event identity combines `machineId` and `entryKey`, making repeated publication of the same update history row idempotent. Details retain the update identifier, operation, result, and error code.
-
-### Remote Sessions
-
-`RemoteSessionAuditEventDeserializer` directly maps a session audit row. It requires an event type, session ID, technician identity, and parseable `occurredAt` timestamp. The tool ID combines session ID and event type, while the unified event type is resolved from the event type enum. It exposes the Mesh node as `agentId`, the machine separately, and the technician ID as the normalized user ID.
-
-## Access Change and Audit Data Flow
+The integrated-tool base class performs the standard sequence below. Concrete implementations provide source-specific extraction hooks.
 
 ```mermaid
 flowchart TD
-    Record["Kafka record"] --> Payload["Debezium payload"]
-    Payload --> Shape{{"Source shape"}}
-    Shape --> Fleet["Fleet CDC row"]
-    Shape --> Rmm["RMM execution result"]
-    Shape --> Audit["Pre-enriched audit event"]
-    Shape --> Session["Remote session or access audit"]
-    Fleet --> Common["Common field extraction"]
-    Rmm --> Outcome["Outcome and detail extraction"]
-    Audit --> Organization["Organization-scoped identity"]
-    Session --> Explicit["Explicit event mapping"]
-    Common --> Envelope["Normalized event envelope"]
-    Outcome --> Envelope
-    Organization --> Envelope
-    Explicit --> Envelope
-    Envelope --> Downstream["Handlers and storage"]
+    Start["Receive Debezium Message"] --> After["Read Payload After Field"]
+    After --> Present{"After Row Present?"}
+    Present -->|"No"| NullResult["Return No Result"]
+    Present -->|"Yes"| Normalize["Convert Source Row To Event Node"]
+    Normalize --> Timestamp["Resolve Source Timestamp Or Processing Timestamp"]
+    Timestamp --> Identity["Build Stable Tool Event ID"]
+    Identity --> Classification["Map Source Type To Unified Event Type"]
+    Classification --> Details["Build Error, Result, And Additional Details"]
+    Details --> Output["Build Deserialized Debezium Message"]
 ```
 
-## Failure, Null, and Fallback Behavior
+`IntegratedToolEventDeserializer` also provides safe string extraction, UTC day formatting, tenant extraction for Fleet `team_id`, deterministic UUID generation, and fallback content-hash identity generation when a source primary key is missing. Its details builder parses the strings returned by `getError`, `getResult`, and `getDetails`, placing them under `error`, `result`, and `additional_info` respectively.
 
-- Integrated tool deserializers return no record when `after` is null.
-- Fleet host software checks `after` first and uses `before` for deletes.
-- Access-change events explicitly emit a skipped envelope for missing rows or invalid timestamps.
-- Google Workspace and Microsoft 365 fall back from source timestamps to the Debezium processing timestamp.
-- MeshCentral accepts object and string JSON forms and logs parse failures without inventing source fields.
-- Query, policy, script, and command enrichment is best effort. Missing repository or cache data does not prevent the base event from being emitted.
-- Malformed result and error JSON is retained as text rather than discarded where the implementation supports that fallback.
-- Source-specific failures are represented in normalized event types and structured details; they are not generally thrown as deserialization exceptions.
+## Deserializer Inventory
 
-## Security and Data-Quality Considerations
+### Integrated Tool Foundation
 
-- Script secret environment-variable values are removed before script input is embedded in event details.
-- Tenant context is taken from source data for shared Fleet rows and resolved through `ClusterTenantIdResolver` when a Fleet API lookup requires canonical tenant scoping.
-- Organization suffixes on SaaS audit IDs prevent records from different linked organizations from overwriting one another.
-- Deterministic IDs and composite source keys make replay and poller overlap safe.
-- Timestamp parsing is explicit and UTC-based for ingest-day derivation.
-- Consumers should treat `details` as structured JSON, but must tolerate source values stored as strings when the source payload is not valid JSON.
+`IntegratedToolEventDeserializer` is the main template for CDC-backed integrations. Subclasses identify the agent, event type, source identifier, display message, timestamp, tenant, and optional result or error data. It uses the Debezium table or collection name with the source identifier to create a deterministic UUID, making repeated delivery of the same event idempotent.
 
-## Extension Guidelines
+`RmmResultDeserializer` specializes the template for native command and script results. It extracts execution identity, machine and tenant context, standard output, standard error, exit code, timeout state, failure reason, and event timestamp. It produces separate structured error and result blocks and keeps numeric fields numeric when possible.
 
-When adding a deserializer:
+### Fleet Events
 
-1. Bind exactly one `MessageType` through `getType()`.
-2. Prefer `IntegratedToolEventDeserializer` when the source is a normal Debezium `after` row and can use the common envelope.
-3. Use a direct implementation when the source is pre-enriched, has a nonstandard identity rule, or requires strict validation.
-4. Define a stable source tool ID before deterministic UUID generation.
-5. Prefer source timestamps and document processing-time fallback behavior.
-6. Map source event types through `EventTypeMapper` or an explicit, documented mapping.
-7. Keep error and result data structured, but provide safe text fallbacks for malformed JSON.
-8. Avoid copying secrets or sensitive source payloads into derived details.
-9. Preserve tenant and organization boundaries in composite IDs and external cache lookups.
-10. Add tests for null rows, malformed timestamps, missing identifiers, replay identity, failure classification, and enrichment misses.
+`FleetEventDeserializer` handles general Fleet MDM activity rows. It reads `activity_type`, `id`, `details`, and `created_at`, maps activity types to readable messages, and uses the Fleet `team_id` as tenant context. If no message mapping exists, the raw details field is used as the message.
 
-## Component Source Files
+`FleetPolicyActivityDeserializer` extends the same Fleet activity behavior for policy changes. It parses policy metadata from the activity details, falls back to `FleetMdmCacheService` when the name is not embedded, and evicts cached policy data for edit and delete events. Policy fields such as query, resolution, platform, criticality, and description are emitted as a result block.
 
-The implementation files are in the Stream Service Core source tree:
+`FleetPolicyMembershipEventDeserializer` represents a policy check for a host. It derives pass or fail from `passes`, creates a composite policy-and-host identifier, and emits policy metadata as a result for passing checks or an error for failures. The event timestamp prefers `updated_at` and falls back to `created_at`.
 
-- [IntegratedToolEventDeserializer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/deserializer/IntegratedToolEventDeserializer.java)
-- [RmmResultDeserializer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/deserializer/RmmResultDeserializer.java)
-- [FleetEventDeserializer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/deserializer/FleetEventDeserializer.java)
-- [ScriptResultDeserializer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/deserializer/ScriptResultDeserializer.java)
-- [CommandResultDeserializer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/deserializer/CommandResultDeserializer.java)
+`FleetQueryResultEventDeserializer` represents scheduled query execution. It resolves query metadata through `FleetMdmCacheService`, reports success or failure in the message, and preserves query output or error text as structured JSON when possible. Non-JSON output is retained as plain text rather than discarded.
+
+`FleetHostSoftwareDeserializer` is intentionally minimal. Host software rows do not carry `team_id`; the downstream `DeviceSoftwareHandler` resolves tenant context from `host_id`. The deserializer selects `after` for normal records and `before` for deletes, then supplies Fleet type and the payload timestamp.
+
+Fleet policy and query deserializers optionally use `ClusterTenantIdResolver`. In a shared cluster, the stamped Fleet team identifier is converted into the canonical tenant identifier before a Fleet API cache lookup. In a per-tenant deployment, the optional resolver is absent and the deployment-scoped client is used.
+
+### MeshCentral Events
+
+`MeshCentralEventDeserializer` handles records that may arrive as an object or as a JSON string. It extracts the node identifier, event type and action, Mongo-style `_id` values, message text, domain, and nested domain identifiers. It also reads Mongo extended JSON timestamps and numeric message identifiers.
+
+The source event type combines `etype` and `action` when both are present. The `SERVER_TIMELINE_STATS` source type is marked for skipped processing. Agent log fields such as `msgid` and `msgArgs` are retained in additional details.
+
+### RMM Execution Results
+
+`CommandResultDeserializer` binds the shared RMM result pipeline to `COMMAND_EXECUTED`. It maps results to the command-finished source type, differentiates cancellation, timeout, and ordinary completion messages, and enriches the result block with the dispatched command input. The input lookup uses tenant, execution, and machine identifiers against `CommandExecutionRepository`.
+
+`ScriptResultDeserializer` binds the same pipeline to `SCRIPT_EXECUTED`. It classifies failures through `ExecutionOutcomeClassifier`, resolves a script or software package name for the display message, and attaches the saved script definition to the result. Sensitive environment variable values are removed before serialization, and identifying fields such as script ID, tenant ID, and content hash are excluded from the logged input.
+
+```mermaid
+flowchart TD
+    Result["RMM Execution Result"] --> Shared["RMM Result Deserializer"]
+    Shared --> Common["Extract Machine, Execution, Output, And Status"]
+    Common --> CommandCheck{"Message Type"}
+    CommandCheck -->|"Command Executed"| Command["Command Result Deserializer"]
+    CommandCheck -->|"Script Executed"| Script["Script Result Deserializer"]
+    Command --> CommandRepo["Load Command Input"]
+    Script --> ScriptRepo["Load Script Or Package Metadata"]
+    ScriptRepo --> Redact["Remove Secret Environment Values"]
+    CommandRepo --> Details["Structured Result And Error Details"]
+    Redact --> Details
+```
+
+### OS Update History
+
+`OsUpdateHistoryEventDeserializer` turns a device-reported install or uninstall record into an RMM log event. It distinguishes install from uninstall and successful from failed outcomes, builds a readable message including the update title and error code, and uses `machineId:entryKey` as the source identity.
+
+The report time is used for the event timestamp so that log retention systems do not reject delayed records. The original installation time is preserved in the details under `installed_at`, alongside identifier, operation, result, and error code.
+
+### Cloud Audit Events
+
+`GoogleWorkspaceAuditEventDeserializer` handles pre-enriched Admin SDK Reports API events. The poller fans out an activity into one Kafka record per event, so the deserializer remains one-to-one. It uses `eventKey`, or the legacy `eventIndex`, with `uniqueQualifier` and `organizationId` to form an organization-safe stable identity. Failure is inferred from event names containing `_FAILURE`; other classifications use `EventTypeMapper` with an `GWS_AUDIT_OTHER` fallback.
+
+The original nested event payload, IP address, and connection metadata are retained in details. The parameter union under the nested event is intentionally passed through unchanged, allowing consumers to handle string, boolean, integer, multi-value, and nested multi-message values according to the Reports API shape.
+
+`Microsoft365AuditEventDeserializer` handles pre-enriched Microsoft Graph directory audit events. It uses `auditId` plus `organizationId` as the stable identity, classifies `failure` and `timeout` results as `M365_AUDIT_FAILURE`, and maps other categories through `EventTypeMapper`. Initiating user, target resources, additional details, and connection metadata are retained. The actor's user principal name is copied to `userId`.
+
+### Access And Remote Session Events
+
+`AccessChangeEventDeserializer` handles access-change rows with explicit validation. It skips records without an `after` row or a valid ISO-8601 `occurredAt` value. Known actions are mapped to unified event types, while unknown actions are retained in the normalized record but marked with `skipProcessing`. The tool event identity combines the access-change ID and organization ID when available, and a controlled subset of source fields is copied into details.
+
+`RemoteSessionAuditEventDeserializer` handles remote-session audit records directly. It derives the event type from the source `eventType`, uses `sessionId:eventType` as the identity, maps the event type to `UnifiedEventType`, and includes session and technician information in details. It also preserves mesh node, machine, tenant, and technician identifiers.
+
+## Data And Dependency Boundaries
+
+The module depends on the following collaborators and shared contracts:
+
+| Dependency | Role |
+| --- | --- |
+| `KafkaMessageDeserializer` | Common contract used by all concrete components. |
+| `DeserializedDebeziumMessage` | Normalized output model passed to downstream stream processing. |
+| `MessageType` | Selects the deserializer and supplies integration metadata. |
+| `EventTypeMapper` | Converts source event categories to unified event classifications. |
+| `FleetActivityTypeMapping` | Provides readable messages for Fleet activity types. |
+| `TimestampParser` | Parses ISO-8601 timestamps in Fleet and related records. |
+| `FleetMdmCacheService` | Resolves policy and query metadata without embedding all metadata in CDC rows. |
+| `ClusterTenantIdResolver` | Translates Fleet team identifiers in shared-cluster deployments. |
+| `CommandExecutionRepository` | Loads native command input for result enrichment. |
+| `ScriptExecutionRepository` and `ScriptRepository` | Resolve script execution, package, and script metadata. |
+| `ExecutionOutcomeClassifier` | Applies the shared success and failure policy to script results. |
+| Jackson `ObjectMapper` | Parses source JSON and constructs safe structured details. |
+
+The deserializers do not perform Kafka consumption, persistence, or final routing. Those responsibilities belong to the surrounding stream-service listener, message handlers, enrichment services, and projections. This separation keeps source parsing and normalization local while allowing downstream handlers to operate on a consistent contract.
+
+## Identity And Idempotency
+
+Stable identity is essential because Kafka delivery, poller cursor overlap, and CDC replay can deliver the same logical event more than once. The module uses source-specific strategies:
+
+- Integrated CDC events use a deterministic UUID derived from integration, table or collection, and source ID.
+- Missing source IDs use a content hash fallback, which is less desirable and is logged as a warning.
+- RMM results combine execution and machine identifiers, with scripts also including script ID.
+- OS update history combines machine ID and entry key.
+- Cloud audit events add organization ID because one source event can be copied to multiple organizations.
+- Remote-session audits combine session ID and event type.
+- Access changes append organization ID when present.
+
+When adding a new deserializer, prefer a stable source key over a timestamp or generated random identifier. Include an organization discriminator when the same upstream record can be fanned out across organizations.
+
+## Error And Null Handling
+
+The module uses several deliberate handling policies:
+
+- Integrated deserializers return no result when the Debezium `after` row is absent.
+- `AccessChangeEventDeserializer` returns a skipped normalized record for missing rows or invalid event times so the source payload can remain observable without entering normal processing.
+- Fleet host software accepts `before` for delete events because the deleted row is absent from `after`.
+- Invalid optional JSON in MeshCentral, Fleet details, query output, and query errors is logged and represented as plain text or omitted, depending on the field.
+- RMM failures combine stderr, explicit errors, failure reasons, exit codes, and timeout state into a structured error block.
+- Audit event timestamp parsing falls back to the Kafka or Debezium processing timestamp when the source timestamp is malformed.
+- Script input enrichment never writes secret environment variable values to event details.
+
+## Extension Guidance
+
+To add a new event source:
+
+1. Bind a Spring component to a unique `MessageType`.
+2. Choose `IntegratedToolEventDeserializer` when the source follows the standard extraction pipeline. Override only the source-specific hooks.
+3. Use a direct `KafkaMessageDeserializer` implementation when the record is pre-enriched or requires a different output policy.
+4. Define a stable `getEventToolId` strategy and document any fan-out discriminator.
+5. Prefer source timestamps, but retain the processing-time fallback.
+6. Return structured JSON from `getError`, `getResult`, and `getDetails` where possible.
+7. Keep secrets and credentials out of `details` and result enrichment.
+8. Map source categories through the shared event mapping facilities, with an explicit fallback for unknown categories.
+9. Verify tenant behavior for both shared-cluster and per-tenant deployments.
+10. Ensure the new `MessageType` is routed to this component by the surrounding Kafka message handling configuration.
+
+## Operational Considerations
+
+The most important operational signals are warnings about missing identifiers, invalid timestamps, unresolved Fleet metadata, malformed JSON, and fallback content hashes. These indicate degraded normalization rather than necessarily failed Kafka consumption. Repository lookups and Fleet cache calls are intentionally best effort for display enrichment; the underlying event can still be normalized when metadata is unavailable.
+
+The module is stateless apart from injected repositories and cache services. Its deterministic identity and pure field extraction make replay safe, while enrichment lookups can change the display message or details if referenced metadata is later updated.

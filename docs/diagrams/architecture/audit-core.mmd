@@ -1,12 +1,15 @@
-flowchart LR
-    AppService["Application Service"] --> AuditedMethod["@Audited Method"]
-    AuditedMethod --> Aspect["Audit Aspect"]
-    Aspect --> Expressions["Audit Expressions"]
-    Aspect --> Runner["Audited Method Runner"]
-    Runner --> Recorder["Audit Recorder"]
-    Recorder --> AuditModel["Audit Entry and Audit Documents"]
-    Security["Spring Security"] --> DeniedAuditor["Access Denied Auditor"]
-    DeniedAuditor --> Runner
-    Targets["OSS Audit Targets"] --> Recorder
-    Startup["Spring Startup"] --> MethodsCheck["Audited Methods Check"]
-    MethodsCheck --> AuditedMethod
+flowchart TD
+    Application["OpenFrame application"] -->|"calls @Audited method"| Proxy["Spring AOP proxy"]
+    Proxy --> Aspect["AuditAspect"]
+    Aspect --> Expressions["Audit expression evaluation"]
+    Aspect --> Runner["Audited method runner"]
+    Runner --> Event["Audit event and entry"]
+    Security["Access denied observer"] --> Denied["AccessDeniedAuditor"]
+    Denied --> Event
+    Execution["Script or command lifecycle"] --> Builders["ExecutionAuditEntries"]
+    Builders --> Event
+    Targets["OssAuditTargets"] --> Event
+    Event --> Producer["AuditKafkaProducer"]
+    Producer --> Kafka["Kafka audit topic"]
+    Producer --> Retry["Unsent audit event repository"]
+    Retry --> Kafka

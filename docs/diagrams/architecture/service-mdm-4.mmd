@@ -1,0 +1,14 @@
+flowchart TD
+    MachineState["Machine"] --> Eligible{{"In Windows MDM?"}}
+    Eligible -->|"No"| NotManaged["NOT_MANAGED"]
+    Eligible -->|"Yes"| Required{{"Encryption required?"}}
+    Required -->|"No"| NotRequired["NOT_REQUIRED"]
+    Required -->|"Yes"| FullyEncrypted{{"Fully encrypted?"}}
+    FullyEncrypted -->|"No"| Error{{"Has encryption error?"}}
+    FullyEncrypted -->|"Yes"| RecoveryKey{{"Recovery key stored?"}}
+    RecoveryKey -->|"Yes"| Encrypted["ENCRYPTED"]
+    RecoveryKey -->|"No"| Error
+    Error -->|"Yes"| Failed["FAILED"]
+    Error -->|"No"| Converting{{"Conversion in progress or paused?"}}
+    Converting -->|"Yes"| Encrypting["ENCRYPTING"]
+    Converting -->|"No"| PendingOrVerify["PENDING or VERIFYING"]

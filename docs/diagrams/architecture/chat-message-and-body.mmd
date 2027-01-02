@@ -1,0 +1,12 @@
+flowchart LR
+    Protocol["Chat Protocol Parts"] --> Author["messageAuthorOf"]
+    Protocol --> View["MessageBodyView"]
+    View --> Body["MessageBody"]
+    View --> Parts["Part Renderers"]
+    Author --> Header["MessageHeader"]
+    Header --> Face["MessageFace"]
+    View --> Cards["useRecordCards"]
+    Cards --> Host["Host Record Card Extension"]
+    Cards --> Entity["Entity Card Renderer"]
+    Body --> Activity["Activity Folds"]
+    Body --> Notice["Interruption Notice"]

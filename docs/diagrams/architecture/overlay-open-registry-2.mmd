@@ -1,0 +1,7 @@
+flowchart TD
+    Stream["Growing Content"] --> Surface["Auto-Scrolling Surface"]
+    Surface --> Provider["Overlay Open Registry Provider"]
+    Provider --> Count["Active Overlay Count"]
+    Count --> Decision{{"Any Overlay Open?"}}
+    Decision -->|"Yes"| Pause["Suspend Ground Movement"]
+    Decision -->|"No"| Follow["Allow Normal Following"]

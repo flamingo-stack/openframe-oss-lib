@@ -1,15 +1,15 @@
 flowchart TD
-    Application["OpenFrame Service"] --> Properties["MongoDB And Tenant Properties"]
-    Properties --> Infra["Mongo Infra Config"]
-    Properties --> Mode{{"Tenant Isolation Enabled?"}}
-    Infra --> Conversion["Mongo Custom Conversions"]
+    Properties["Application Properties"] --> Infra["Mongo Infrastructure"]
+    Properties --> RepositoryMode{{"Tenant Isolation Enabled?"}}
+    Infra --> Conversions["Shared Mongo Custom Conversions"]
     Infra --> Mapping["Mapping Mongo Converter"]
-    Mode -->|"No"| Shared["Mongo Sync Config"]
-    Mode -->|"Yes"| Tenant["Tenant Aware Sync Config"]
-    Tenant --> TenantTemplate["Tenant Aware Mongo Template"]
-    Shared --> Repositories["Standard Mongo Repositories"]
-    Tenant --> Repositories
-    Mapping --> Repositories
-    Infra --> Indexes["Mongo Index Config"]
-    Indexes --> Mongo[("MongoDB")]
-    Repositories --> Mongo
+    Conversions --> Mapping
+    RepositoryMode -->|"No"| StandardRepositories["Standard Mongo Repositories"]
+    RepositoryMode -->|"Yes"| TenantRepositories["Tenant-Aware Mongo Repositories"]
+    TenantRepositories --> TenantTemplate["Primary Tenant-Aware Mongo Template"]
+    Mapping --> TenantTemplate
+    Mapping --> StandardTemplate["Standard Mongo Template"]
+    IndexLifecycle["Mongo Index Lifecycle"] --> MongoDatabase["MongoDB Collections"]
+    StandardTemplate --> MongoDatabase
+    TenantTemplate --> MongoDatabase
+    Retry["Spring Retry"] --> RepositoryOperations["Retryable Repository Operations"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Provider["File Provider"] --> Normalize["Normalize Provider Data"]
+    Normalize --> Items["FileItem Collection"]
+    Items --> Props["FileManagerProps"]
+    Props --> Render["Rendered File Manager"]
+    Render --> Intent["Typed Callback Intent"]
+    Intent --> HostLogic["Host Logic"]
+    HostLogic --> Provider
+    HostLogic --> Selection["Selected File IDs"]
+    Selection --> Props

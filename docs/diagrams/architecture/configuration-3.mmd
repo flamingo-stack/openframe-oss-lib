@@ -1,0 +1,12 @@
+flowchart LR
+    Caller["Application Caller"] --> Service["Application Service"]
+    Service --> Repository["Reactive Repository Bean"]
+    Repository --> ReactiveTemplate["Spring Data Reactive MongoDB Infrastructure"]
+    ReactiveTemplate --> MongoDB["MongoDB"]
+    MongoDB --> ReactiveTemplate
+    ReactiveTemplate --> Repository
+    Repository --> Service
+    Service --> Caller
+
+    Config["MongoReactiveConfig"] -.-> Repository
+    Config -.-> ReactiveTemplate

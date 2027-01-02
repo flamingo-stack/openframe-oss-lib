@@ -1,0 +1,11 @@
+flowchart TD
+    Catalog["Host Platform Catalog"] --> Filter["Host Filtering and Ordering"]
+    Filter --> Manager["Social Links Manager"]
+    Stored["Stored Social Links"] --> Parent["Parent Form State"]
+    Parent --> Manager
+    Manager -->|"Edited collection"| Parent
+    Parent --> Validate["Host Validation"]
+    Validate -->|"errorOf"| Manager
+    Parent --> Persist["Persistence Layer"]
+    Persist --> Stored
+    Persist --> ServerPolicy["Server Visibility Enforcement"]

@@ -1,15 +1,11 @@
-sequenceDiagram
-    participant View as Page View
-    participant Attr as Attribution Utility
-    participant Store as Session Storage
-    participant Form as Form
-    participant Api as Application API
-    View->>Attr: captureFirstTouchAttribution()
-    Attr->>Store: load existing record
-    Store-->>Attr: first-touch record or empty
-    Attr->>Store: save and verify when needed
-    Form->>Attr: withFirstTouchAttribution(body)
-    Attr->>Store: load validated record
-    Store-->>Attr: attribution fields
-    Attr-->>Form: body with explicit values preserved
-    Form->>Api: submit enriched payload
+flowchart TD
+    Start["Page view"] --> Load["Load session record"]
+    Load --> Existing{{"Record exists?"}}
+    Existing -->|"Yes"| Keep["Return existing record"]
+    Existing -->|"No"| Parse["Parse tracked parameters"]
+    Parse --> Tracked{{"Tracked values found?"}}
+    Tracked -->|"No"| Empty["Return empty object"]
+    Tracked -->|"Yes"| Build["Build sanitized first-touch record"]
+    Build --> Save["Save to session storage"]
+    Save --> Verify["Read back persisted record"]
+    Verify --> Result["Return verified record or empty object"]

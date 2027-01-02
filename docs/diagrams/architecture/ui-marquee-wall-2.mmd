@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Measure Container And Primary Copy"] --> Overflow{"Content Overflows?"}
+    Overflow -->|"No"| Static["Single Static Copy"]
+    Overflow -->|"Yes"| Mode{"Animated Mode And Motion Allowed?"}
+    Mode -->|"No"| Fallback["Static Or Native Scroll Fallback"]
+    Mode -->|"Yes"| Clone["Mount Primary And Clone"]
+    Clone --> Seam["Measure Rendered Seam"]
+    Seam --> Engine["Run Transform Engine"]
+    Static --> Resize["Observe Future Resize"]
+    Fallback --> Resize
+    Engine --> Resize
+    Resize --> Start

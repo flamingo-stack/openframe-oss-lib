@@ -1,10 +1,8 @@
-stateDiagram-v2
-    [*] --> Draft
-    Draft --> AiDrafted
-    AiDrafted --> Draft
-    Draft --> Scheduled
-    AiDrafted --> Scheduled
-    Scheduled --> Published
-    Draft --> Published
-    Published --> Archived
-    Archived --> Draft
+flowchart TD
+    VideoRequest["Video Requested"] --> YoutubePresent{{"YouTube URL Present?"}}
+    YoutubePresent -->|"Yes"| YoutubeVideo["Use Testimonial YouTube Video"]
+    YoutubePresent -->|"No"| UploadedPresent{{"Uploaded Video Present?"}}
+    UploadedPresent -->|"Yes"| UploadedVideo["Use Main Uploaded Video"]
+    UploadedPresent -->|"No"| NoVideo["No Testimonial Video"]
+    YoutubeVideo --> Poster["Apply Optional Main Thumbnail"]
+    UploadedVideo --> Poster

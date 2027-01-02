@@ -1,12 +1,10 @@
 flowchart TD
-    Source["Employee Directory Source"] --> Row["EmployeeDirectoryRow"]
-    Row --> Normalize["Consumer Selects Needed Fields"]
-    Normalize --> Picker["People Picker"]
-    Normalize --> Embed["Person Embed"]
-    Source --> Full["Employee"]
-    Full --> Response["EmployeeResponse"]
-    Response --> ProfileProjection["EmployeeProfileData Projection"]
-    ProfileProjection --> ProfileView["Employee Profile View"]
-    Department["Department Reference"] --> Row
-    Department --> Full
-    Department --> ProfileProjection
+    Request["Directory Request"] --> Response["EmployeeResponse"]
+    Response --> Success{"success is true?"}
+    Success -->|"Yes"| Records["Employee[]"]
+    Success -->|"No"| Error["Handle Request Failure"]
+    Records --> Directory["Directory Row Projection"]
+    Records --> Profile["EmployeeProfileData Projection"]
+    Records --> Detail["Employee Detail View"]
+    Directory --> Picker["People Picker or Embed"]
+    Profile --> ProfileView["Profile Summary"]

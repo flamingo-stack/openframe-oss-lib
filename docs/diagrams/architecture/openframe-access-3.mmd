@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Request as "Service Request"
+    participant Resolver as "Access Resolver"
+    participant Cache as "Caffeine Cache"
+    participant Mongo as "Mongo Repositories"
+    participant Redis as "Redis Channel"
+    participant Peer as "Peer Pod"
+
+    Request->>Resolver: Resolve principal
+    Resolver->>Cache: Read tenant-scoped key
+    alt Cache hit and not evicted
+        Cache-->>Resolver: Cached access
+    else Cache miss or stale entry
+        Resolver->>Mongo: Load user, key, and roles
+        Mongo-->>Resolver: Persisted documents
+        Resolver->>Cache: Store access for up to 60 seconds
+    end
+    Resolver-->>Request: Effective access
+    Redis-->>Resolver: Invalidation event
+    Redis-->>Peer: Invalidation event
+    Peer->>Peer: Evict affected tenant or principal entries

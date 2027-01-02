@@ -1,0 +1,10 @@
+flowchart TD
+    ParentState["Parent State"] -->|"videoSourceType"| SelectorState["Selector Props"]
+    ParentState -->|"youtubeUrl"| YoutubeField["YouTube Input"]
+    ParentState -->|"mainVideoUrl"| UploadedView["Uploaded View"]
+    YoutubeField -->|"onYoutubeUrlChange"| ParentState
+    SelectorState -->|"onVideoSourceTypeChange"| ParentState
+    FilePicker["Browser File Picker"] --> FileUpload["onUploadVideo"]
+    FileUpload -->|"URL"| Attach["onMainVideoUrlChange"]
+    Attach --> ParentState
+    ParentState --> UploadedView

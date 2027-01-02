@@ -1,0 +1,10 @@
+flowchart TD
+    Metadata["Ratio string"] --> Known{{"Recognized ratio?"}}
+    Known -->|"Yes"| Explicit["Return explicit Vizard ratio"]
+    Known -->|"No"| Dimensions{{"Width and height available?"}}
+    Dimensions -->|"No"| PortraitDefault["Return 9:16"]
+    Dimensions -->|"Yes"| SquareCheck{{"Within ten percent of square?"}}
+    SquareCheck -->|"Yes"| Square["Return 1:1"]
+    SquareCheck -->|"No"| WideCheck{{"Width greater than height?"}}
+    WideCheck -->|"Yes"| Landscape["Return 16:9"]
+    WideCheck -->|"No"| PortraitFallback["Return 9:16"]

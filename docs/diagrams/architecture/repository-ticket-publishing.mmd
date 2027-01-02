@@ -1,0 +1,7 @@
+flowchart TD
+    TicketRepository["Ticket Repository"] --> TicketSpec["Ticket Aggregate Spec"]
+    TicketOperations["Ticket Repository Operations"] --> TicketSpec
+    TicketSpec --> TicketEvent["Ticket Event"]
+    TicketSpec --> Projection["Ticket On Time Entries Projection"]
+    Projection --> TimeEntryView["Time Entry Ticket View"]
+    TimeEntryView --> Mongo["Mongo Persistence"]

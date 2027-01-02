@@ -1,0 +1,11 @@
+flowchart TD
+    LayoutRequest["Select Screen Layouts"] --> CompactCheck{"Compact Requested?"}
+    CompactCheck -->|"No"| FullLayout["Full View At Screen Minimum Width"]
+    FullLayout --> NarrowLayout["Narrow View At Readable Width"]
+    CompactCheck -->|"Yes"| CardLayout["Narrow Card From Narrow Threshold"]
+    CardLayout --> RemoteCheck{"Remote Session?"}
+    RemoteCheck -->|"Yes"| PhoneLayout["Additional Phone Layout At 380px"]
+    RemoteCheck -->|"No"| Frame["Product Screen Frame"]
+    PhoneLayout --> Frame
+    NarrowLayout --> Frame
+    Frame --> Render["Scale Or Select The Best Layout"]

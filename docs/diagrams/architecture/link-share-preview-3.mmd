@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Host as "Host surface"
+    participant Preview as "LinkSharePreview"
+    participant Domain as "linkShareDomain"
+    participant Form as "Network form"
+    participant Loading as "LoadingWhen and loading scope"
+    participant Image as "Image shim"
+
+    Host->>Preview: "Pass metadata, network, and loading"
+    Preview->>Domain: "Normalize url host"
+    Domain-->>Preview: "Return display domain"
+    Preview->>Form: "Pass card data and domain"
+    Form->>Loading: "Read loading scope"
+    alt loading
+        Loading-->>Form: "Render same-size skeletons"
+        Form->>Image: "Render image skeleton area"
+    else ready
+        Form-->>Host: "Render network-specific metadata"
+        Form->>Image: "Render image when imageUrl exists"
+    end

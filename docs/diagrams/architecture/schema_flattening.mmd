@@ -1,0 +1,8 @@
+flowchart LR
+    QueryParser["GraphQL Variable Parser"] --> VariableDefinitions["Variable Definitions"]
+    VariableDefinitions --> Flattening["Schema Flattening"]
+    Introspection["GraphQL Introspector"] --> Flattening
+    Flattening --> FlatSchema["Flattened Parameter Schema"]
+    FlatSchema --> Defaults["Default Value Merge"]
+    Defaults --> Validation["Conflict Validation"]
+    Validation --> UrlState["URL State Handling"]

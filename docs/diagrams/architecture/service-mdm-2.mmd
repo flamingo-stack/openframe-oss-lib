@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Fleet as "Fleet MDM"
+    participant Recorder as "DeviceMdmStateRecorder"
+    participant Repo as "MachineRepository"
+    participant Writer as "MachineWriter"
+    participant Mongo as "MongoDB"
+
+    Fleet->>Recorder: Host MDM facts with fleetUpdatedAt
+    Recorder->>Repo: Find enrollment by tenant and machine
+    Repo-->>Recorder: Current enrollment projection
+    Recorder->>Writer: Update if stored timestamp is absent or older
+    Writer->>Mongo: Guarded machine update
+    Mongo-->>Writer: Updated or not matched
+    Writer-->>Recorder: Write result
+    Recorder-->>Fleet: Boolean recorded result

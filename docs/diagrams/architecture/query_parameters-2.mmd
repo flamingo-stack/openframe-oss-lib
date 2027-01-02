@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Hook Mounted or Query Changed"] --> Extract["Extract Variables from AST"]
+    Extract --> ShouldInspect{{"Introspection Enabled and Schema Not Loaded?"}}
+    ShouldInspect -->|"Yes"| Endpoint{{"Introspection Endpoint Available?"}}
+    Endpoint -->|"Yes"| Fetch["Fetch GraphQL Schema"]
+    Endpoint -->|"No"| Flatten["Flatten Query Variables"]
+    Fetch --> FetchResult{{"Fetch Succeeded?"}}
+    FetchResult -->|"Yes"| Flatten
+    FetchResult -->|"No"| Warn["Warn and Continue Without Introspection"]
+    Warn --> Flatten
+    ShouldInspect -->|"No"| Flatten
+    Flatten --> Mapping["Apply Custom Parameter Mapping"]
+    Mapping --> Defaults["Merge Default Values"]
+    Defaults --> Validate["Validate Flattened Schema"]
+    Validate --> Valid{{"Validation Succeeded?"}}
+    Valid -->|"Yes"| Ready["Store Schema and Mark Ready"]
+    Valid -->|"No"| Failure["Store Initialization Error"]
+    Ready --> Idle["Finish Loading"]
+    Failure --> Idle

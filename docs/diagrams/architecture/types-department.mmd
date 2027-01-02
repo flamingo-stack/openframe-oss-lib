@@ -1,7 +1,11 @@
 flowchart LR
-    GoogleSync["Google Workspace Sync"] --> DepartmentTable["Departments Table"]
-    DepartmentTable --> DepartmentType["Department Contract"]
-    ProfileRows["Profile Rows"] --> DepartmentTable
-    DepartmentType --> AdminApi["Department Count API"]
-    DepartmentType --> EmbeddedReaders["Embedded Record Readers"]
-    DepartmentType --> Pickers["Active Department Pickers"]
+    GoogleSync["Google Workspace Sync"] --> DepartmentTable["departments Table"]
+    DepartmentTable --> HubUtils["Department Utilities"]
+    DepartmentTable --> PostgREST["PostgREST Readers"]
+    Profiles["profiles Table"] --> PostgREST
+    PostgREST --> Department["Department Type"]
+    PostgREST --> DepartmentRef["DepartmentRef Type"]
+    PostgREST --> DepartmentSummary["DepartmentSummary Type"]
+    Department --> Frontend["Frontend Consumers"]
+    DepartmentRef --> Frontend
+    DepartmentSummary --> Admin["Administration Views"]

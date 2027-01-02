@@ -1,0 +1,7 @@
+flowchart LR
+    Control["Form control"] -->|"htmlFor target"| Label["Label"]
+    Control -->|"aria-labelledby"| LabelId["fieldLabelId(htmlFor)"]
+    Control -->|"aria-describedby"| ErrorId["fieldErrorId(htmlFor)"]
+    ErrorId --> Message["Status message"]
+    Required["required prop"] --> Mark["Visual required mark"]
+    Required -.->|"does not set semantics"| Control

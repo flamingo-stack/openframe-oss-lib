@@ -1,0 +1,11 @@
+flowchart LR
+    React["React component"] --> Hook["useIosNativeVideoFullscreen"]
+    Hook --> Player["mux-player EventTarget"]
+    Player -->|"mediaenterfullscreenrequest"| CaptureListener["Capture-phase takeover"]
+    CaptureListener --> Resolver["nativeVideoElement"]
+    Resolver --> Video["Underlying HTMLVideoElement"]
+    Video --> WebKit["WebKit native fullscreen"]
+    Capacitor["globalThis.Capacitor"] --> Gate["isIosAppShell"]
+    Gate --> Hook
+    WebKit --> State["webkitbeginfullscreen and webkitendfullscreen"]
+    State --> Player

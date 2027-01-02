@@ -1,9 +1,10 @@
-flowchart LR
-    Consumer["Onboarding UI or Feature"] --> Operations["State Operations"]
-    Operations --> Loader["loadOnboardingState"]
-    Operations --> Mutator["State Mutation"]
-    Mutator --> Saver["saveOnboardingState"]
-    Loader --> Storage["Browser localStorage"]
-    Saver --> Storage
-    Saver --> Event["localStorageUpdate Custom Event"]
-    Event --> Listener["Interested Browser Contexts"]
+flowchart TD
+    Consumer["Onboarding Consumer"] --> Transitions["State Transitions"]
+    Consumer --> Queries["Status Queries"]
+    Transitions --> Loader["loadOnboardingState"]
+    Transitions --> Saver["saveOnboardingState"]
+    Queries --> Loader
+    Loader --> State["OnboardingState"]
+    State --> Saver
+    Saver --> BrowserStorage["Browser localStorage"]
+    Saver --> SyncEvent["localStorageUpdate CustomEvent"]

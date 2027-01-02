@@ -1,0 +1,11 @@
+flowchart TD
+    Rail["MingoChatRail"] --> RailPanel["Mingo chat panel"]
+    Rail --> Section["Sidebar history section"]
+    HistoryRail["MingoHistoryRail"] --> NewChat["Start New Chat"]
+    HistoryRail --> Scope["My Chats or All Chats"]
+    HistoryRail --> History["MingoChatHistory"]
+    RailPanel --> CurrentRows["Current chat rows"]
+    RailPanel --> ScopeMenu["Scope and search menu"]
+    History --> Groups["Today, Yesterday, Older"]
+    History --> RowActions["Rename, archive, link, compact"]
+    Archive["MingoArchiveList"] --> ArchiveRows["Archived chat rows"]

@@ -1,7 +1,11 @@
-flowchart LR
-    Post["Post"] --> PostCategory["BlogPostCategory"]
-    PostCategory --> Category["BlogCategory"]
-    Post --> FlatTag["TagAssoc"]
-    FlatTag --> Tag["BlogTag vocabulary fields"]
-    Post --> PlatformAssoc["BlogPostPlatform"]
-    PlatformAssoc --> PlatformContract["EntityPlatformAssoc"]
+sequenceDiagram
+    participant Visitor as Visitor
+    participant Listing as Blog Listing
+    participant Search as Search Adapter
+    participant Service as Blog Service
+    Visitor->>Listing: Enter search or select filters
+    Listing->>Search: Build Blog Search Params
+    Search->>Service: Request matching posts
+    Service-->>Search: Blog Post Summary results
+    Search-->>Listing: Paginated summaries
+    Listing-->>Visitor: Render cards and filter state

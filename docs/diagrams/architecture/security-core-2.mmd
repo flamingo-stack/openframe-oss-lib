@@ -1,13 +1,7 @@
-sequenceDiagram
-    participant Service as "OpenFrame service"
-    participant Config as "JwtConfig"
-    participant Encoder as "JwtEncoder"
-    participant Decoder as "JwtDecoder"
-    participant Token as "JWT"
-
-    Service->>Config: Load configured RSA keys
-    Config-->>Encoder: Provide public and private keys
-    Service->>Encoder: Sign claims
-    Encoder-->>Token: Return signed JWT
-    Service->>Decoder: Validate incoming JWT
-    Decoder-->>Service: Return verified claims
+flowchart LR
+    Owner["OWNER"] --> Admin["ADMIN"]
+    Owner --> Transfer["OWNERSHIP_TRANSFER"]
+    Admin --> Staff["STAFF"]
+    Admin --> Highest["Highest Permission per Area"]
+    Manage["AREA_MANAGE"] --> View["AREA_VIEW"]
+    Agent["AGENT"] --> DevicePrincipal["DEVICE Principal"]

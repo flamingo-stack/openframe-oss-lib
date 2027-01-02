@@ -1,12 +1,13 @@
-stateDiagram-v2
-    [*] --> Unquoted
-    Unquoted --> Unquoted: "Append ordinary character"
-    Unquoted --> Quoted: "Read opening quote"
-    Unquoted --> CellBoundary: "Read comma"
-    Unquoted --> RowBoundary: "Read LF or CRLF"
-    Quoted --> Quoted: "Append ordinary character"
-    Quoted --> Quoted: "Convert doubled quote to one quote"
-    Quoted --> Unquoted: "Read closing quote"
-    CellBoundary --> Unquoted: "Start next cell"
-    RowBoundary --> Unquoted: "Start next row"
-    Unquoted --> [*]: "Finish final cell"
+flowchart TD
+    Input["CSV Text"] --> Scan["Scan Characters"]
+    Scan --> Quoted{{"Inside Quoted Cell?"}}
+    Quoted -->|"Yes"| QuotedRules["Collect Text or Decode Doubled Quote"]
+    Quoted -->|"No"| Delimiter{{"Comma or Row Ending?"}}
+    Delimiter -->|"Comma"| Cell["Trim and Append Cell"]
+    Delimiter -->|"Row Ending"| Row["Trim and Append Cell, Then Append Row"]
+    Delimiter -->|"Other Text"| Text["Append Character"]
+    QuotedRules --> Scan
+    Cell --> Scan
+    Row --> Scan
+    Text --> Scan
+    Scan --> Result["String Cell Matrix"]

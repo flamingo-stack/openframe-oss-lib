@@ -1,0 +1,8 @@
+flowchart TD
+    Caller["User or invitation service"] --> Contract["Repository User interfaces"]
+    Contract --> UserImpl["Custom User Repository"]
+    Contract --> InvitationImpl["Custom Invitation Repository"]
+    UserImpl --> Template["Spring Data Mongo Template"]
+    InvitationImpl --> Template
+    Template --> Tenant["Tenant-aware Mongo infrastructure"]
+    Tenant --> Mongo["MongoDB user and invitation documents"]

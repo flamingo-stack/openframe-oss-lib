@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive area-level list"] --> ItemCheck{"Every item has an area and level?"}
+    ItemCheck -->|"No"| InvalidIncomplete["Throw ValidationException"]
+    ItemCheck -->|"Yes"| DuplicateCheck{"Area already present?"}
+    DuplicateCheck -->|"Yes"| InvalidDuplicate["Throw ValidationException"]
+    DuplicateCheck -->|"No"| CapabilityCheck{"Area can set level?"}
+    CapabilityCheck -->|"No"| InvalidCapability["Throw ValidationException"]
+    CapabilityCheck -->|"Yes"| Store["Store in EnumMap"]
+    Store --> MoreItems{"More items?"}
+    MoreItems -->|"Yes"| ItemCheck
+    MoreItems -->|"No"| Build["Build AccessLevels"]
+    Build --> Result["Return immutable level set"]

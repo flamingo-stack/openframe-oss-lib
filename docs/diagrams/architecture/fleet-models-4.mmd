@@ -1,0 +1,6 @@
+flowchart TD
+    ActivityModel["Activity"] --> ActivityMessage["ActivityMessage"]
+    HostActivityModel["HostActivity"] --> HostActivityMessage["HostActivityMessage"]
+    PolicyMembershipModel["PolicyMembership"] --> FleetProcessing["Fleet Processing"]
+    ActivityMessage --> FleetProcessing
+    HostActivityMessage --> FleetProcessing

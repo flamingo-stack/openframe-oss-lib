@@ -1,5 +1,9 @@
-flowchart TD
-    Category["CategoryWithFeatures"] --> Subcategory["SubcategoryWithFeatures"]
-    Subcategory --> Feature["FeatureWithVendors"]
-    Feature --> VendorData["VendorFeatureData"]
-    VendorData --> Value["feature_value, display_value, notes"]
+flowchart LR
+    Category["Category"] --> Subcategory["Subcategory"]
+    Subcategory --> Definition["Subcategory Feature"]
+    Definition --> Value["Vendor Feature Value"]
+    Value --> Vendor["Vendor"]
+    Definition --> Enhanced["Enhanced Vendor Feature"]
+    Definition --> Detailed["Detailed Vendor Feature"]
+    Value --> Matrix["Feature With Vendors"]
+    Matrix --> VendorData["Vendor Feature Data"]

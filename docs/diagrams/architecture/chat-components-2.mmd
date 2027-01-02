@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Host as Host Application
+    participant Runtime as Chat Runtime
+    participant Engine as Chat Engine
+    participant Stream as Stream State
+    participant Components as Chat Components
+
+    Host->>Runtime: Provide transport and host callbacks
+    Runtime->>Engine: Create unified chat state
+    Engine->>Stream: Apply history and streamed entries
+    Stream-->>Components: Expose messages and activity state
+    Components-->>Host: Render chat surfaces and dispatch actions
+    Host->>Runtime: Send prompts, approvals, or navigation actions

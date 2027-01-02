@@ -1,0 +1,8 @@
+flowchart LR
+    State["Host Assignment State"] -->|"currentAssignee"| View["Ui Assignee Dropdown"]
+    Options["Host Option State"] -->|"options and isLoading"| View
+    View -->|"onAssign(user ID or null)"| Update["Host Update Handler"]
+    Update --> Persist["Host Persistence and Policy"]
+    Persist --> State
+    Query["User Query"] -->|"onSearchChange"| Search["Host Search Handler"]
+    Search --> Options

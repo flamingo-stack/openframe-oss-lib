@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Effect evaluates"] --> Near{{"Near viewport?"}}
+    Near -->|"No"| Stop["Skip preload"]
+    Near -->|"Yes"| HasUrl{{"Video URL and origin configured?"}}
+    HasUrl -->|"No"| Stop
+    HasUrl -->|"Yes"| SaveData{{"Save-Data enabled?"}}
+    SaveData -->|"Yes"| Stop
+    SaveData -->|"No"| Parse["Parse video URL"]
+    Parse --> Valid{{"URL valid?"}}
+    Valid -->|"No"| Stop
+    Valid -->|"Yes"| Match{{"URL origin matches Supabase origin?"}}
+    Match -->|"No"| Stop
+    Match -->|"Yes"| Inject["Append low-priority video preload"]
+    Inject --> Cleanup["Remove link on cleanup"]

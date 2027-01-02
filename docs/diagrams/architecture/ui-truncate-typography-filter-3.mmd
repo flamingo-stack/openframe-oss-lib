@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as "Filter Host"
+    participant Groups as "Group Lifecycle Hook"
+    participant Queries as "Query State"
+    participant View as "Filter View"
+
+    Host->>Groups: Set isOpen to true
+    Groups->>Groups: Select loadOnOpen groups
+    Groups-->>Host: Notify selected groups with true
+    Host->>Queries: Begin loading options
+    Queries-->>View: Render loading rows
+    View-->>Host: First opened frame is ready
+    Host->>Groups: Set isOpen to false or unmount
+    Groups-->>Host: Notify previously opened groups with false
+    Host->>Queries: Preserve closing frame queries
+    Host->>Groups: Open again
+    Groups->>Queries: Reset queries to empty state

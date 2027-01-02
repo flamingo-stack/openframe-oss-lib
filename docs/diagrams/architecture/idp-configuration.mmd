@@ -1,8 +1,8 @@
 flowchart LR
-    Config["Management Configuration"] --> Scheduler["IdpConfigurationScheduler"]
-    Scheduler --> Repository["RegisteredClientMongoRepository"]
-    Repository --> Mongo["MongoDB Registered Client"]
-    Mongo --> Authorization["Authorization Server"]
-    Gateway["Gateway"] --> Authorization
-    Gateway -->|"client ID and secret"| Authorization
-    Scheduler -->|"distributed startup lock"| ShedLock["ShedLock"]
+    Config["Application Configuration"] --> Scheduler["Idp Configuration Scheduler"]
+    Scheduler --> Repository["Registered Client Mongo Repository"]
+    Repository --> Mongo["MongoDB OAuth Client Document"]
+    Mongo --> Authorization["Authorization and Token Processing"]
+    Gateway["OpenFrame Gateway"] -->|"client ID, secret, redirect URI"| Config
+    Scheduler --> Encoder["Spring Security Password Encoder"]
+    Encoder -->|"hashed client secret"| Repository

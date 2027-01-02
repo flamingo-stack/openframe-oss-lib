@@ -1,0 +1,10 @@
+flowchart TD
+    Rows["Read-state rows"] --> Empty{{"Input empty?"}}
+    Empty -->|"Yes"| EmptyResult["Return empty result"]
+    Empty -->|"No"| Bulk["Unordered bulk insert"]
+    Bulk --> Success{{"Acknowledged?"}}
+    Success -->|"Yes"| Inserted["Return supplied rows"]
+    Success -->|"No"| Failure["Inspect bulk exception"]
+    Failure --> DuplicateOnly{{"Only duplicate-key errors and fully accounted?"}}
+    DuplicateOnly -->|"Yes"| NewRows["Return non-duplicate rows"]
+    DuplicateOnly -->|"No"| Rethrow["Rethrow exception"]

@@ -1,0 +1,6 @@
+flowchart LR
+    Old["Ciphertext tagged with version 1"] --> Unwrap["Unwrap with version 1"]
+    Rotate["Rotate primary to version 2"] --> Wrap["Wrap with version 2"]
+    Unwrap --> Wrap
+    Wrap --> New["Ciphertext tagged with version 2"]
+    New --> Disable["Disable version 1 after migration"]

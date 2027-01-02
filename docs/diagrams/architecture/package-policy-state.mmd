@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["RMM Service Orchestrator"] --> PolicyApi["Custom Package Auto Update Policy Repository"]
+    Caller --> StateApi["Custom Package Update Device State Repository"]
+    PolicyApi --> PolicyImpl["Policy Repository Implementation"]
+    StateApi --> StateImpl["Device State Repository Implementation"]
+    PolicyImpl --> MongoTemplate["Spring Data MongoTemplate"]
+    StateImpl --> MongoTemplate
+    MongoTemplate --> PolicyDocument["Package Auto Update Policy Documents"]
+    MongoTemplate --> StateDocument["Package Update Device State Documents"]

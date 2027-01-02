@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as "Host Router"
+    participant Provider as "Page Topics Provider"
+    participant Surface as "FAQ or Quick-Action Surface"
+    participant TopicUtil as "Page Topic Utilities"
+
+    Host->>Provider: Supply base path and optional pathname
+    Surface->>Provider: Read page topic configuration
+    Provider->>Host: Read pathname when no override exists
+    Provider->>TopicUtil: Resolve topic and page address
+    TopicUtil-->>Surface: Return topic and display address
+    Surface-->>Surface: Render contextual content and optional stamp

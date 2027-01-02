@@ -1,9 +1,10 @@
 flowchart TD
-    Seed["Delivery seed"] --> Select["Select highest reachable route"]
-    Select --> NewRoute["Generation 1 engine route"]
-    Select --> OldRoute["Generation 0 legacy route"]
-    NewRoute --> Enabled["Type enabled and agent floor admits version"]
-    Enabled --> Dispatch["Shared delivery dispatcher"]
-    OldRoute --> LegacySubject["Compatibility subject"]
-    Dispatch --> CurrentAgent["Current agent contract"]
-    LegacySubject --> LegacyAgent["Legacy agent contract"]
+    Start["Application starts"] --> Selected["Spring selects auto-configurations"]
+    Selected --> Excluded{{"NATS auto-configuration excluded?"}}
+    Excluded -->|"Yes"| Disabled["Data Nats replacement is disabled"]
+    Excluded -->|"No"| Server{{"nats.spring.server configured?"}}
+    Server -->|"No"| NoConnection["No NATS connection bean is created"]
+    Server -->|"Yes"| Lazy["Create lazy primary Connection"]
+    Lazy --> FirstUse["First publisher or listener use"]
+    FirstUse --> Options["Build options and attach listeners"]
+    Options --> Connected["Connect to NATS"]

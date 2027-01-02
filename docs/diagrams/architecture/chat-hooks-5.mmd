@@ -1,0 +1,11 @@
+flowchart TD
+    Intake["File Picker or Drop Zone"] --> Validate["Profile and Limit Validation"]
+    Validate --> Stage["Staged Tray"]
+    Stage --> Queue["Bounded Upload Queue"]
+    Queue --> Upload["Upload URL and Byte Upload"]
+    Upload --> Poll["Server Status Polling"]
+    Poll --> Ready["Ready Attachment"]
+    Poll --> Refused["Blocked or Failed"]
+    Ready --> Send["Message Send"]
+    Send --> Restore["Restore on Failed Send"]
+    Restore --> Stage

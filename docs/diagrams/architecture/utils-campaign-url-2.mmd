@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive URL and Campaign Tags"] --> BuildParams["Map Tags to UTM Parameter Names"]
+    BuildParams --> OmitOptional["Omit Undefined Optional Values"]
+    OmitOptional --> Encode["Percent Encode Keys and Values"]
+    Encode --> SplitHash["Split URL Before First Hash"]
+    SplitHash --> ChooseSeparator{{"Existing Query?"}}
+    ChooseSeparator -->|"Yes"| Ampersand["Use Ampersand Separator"]
+    ChooseSeparator -->|"No"| QuestionMark["Use Question Mark Separator"]
+    Ampersand --> Assemble["Append Query Before Fragment"]
+    QuestionMark --> Assemble
+    Assemble --> RestoreHash["Restore Fragment When Present"]
+    RestoreHash --> Finish["Return Tagged URL"]

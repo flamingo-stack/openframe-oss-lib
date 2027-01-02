@@ -1,0 +1,7 @@
+flowchart LR
+    Build["PublishMessage::build"] --> Payload["Set payload"]
+    Payload --> Headers["Add headers"]
+    Headers --> Constraints["Add ID, sequence, stream, or TTL constraints"]
+    Constraints --> Outbound["Create OutboundMessage"]
+    Outbound --> Publish["JetStream publisher"]
+    Publish --> Server["JetStream stream"]

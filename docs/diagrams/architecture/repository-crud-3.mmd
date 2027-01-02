@@ -1,0 +1,8 @@
+flowchart LR
+    Input["Incoming document"] --> Key["Build logical key"]
+    Key --> Replacement["Remove document identifier"]
+    Replacement --> Existing{{"Matching document exists?"}}
+    Existing -->|"Yes"| Replace["Replace complete document"]
+    Existing -->|"No"| Insert["Insert complete document"]
+    Replace --> Stored["Stored projection"]
+    Insert --> Stored

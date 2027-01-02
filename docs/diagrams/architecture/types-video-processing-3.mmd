@@ -1,7 +1,11 @@
-flowchart LR
-    Entity["Entity record"] --> Shared["Shared processing fields"]
-    Shared --> Provider["External processing workflow"]
-    Provider --> Result["Transcript, clips, and confidence"]
-    Result --> Editor["Editor reconciliation"]
-    Editor --> Persisted["Persisted teaser or highlight"]
-    Persisted --> Playback["Playback and preview UI"]
+sequenceDiagram
+    participant Entity as Entity editor
+    participant Processor as Processing workflow
+    participant Types as Shared type contracts
+    participant Viewer as Media and transcript UI
+    Entity->>Processor: Submit video and processing options
+    Processor->>Types: Produce transcript, words, speakers, clips, and confidence
+    Types-->>Entity: Return VideoProcessingFields-compatible data
+    Entity->>Types: Save teasers and quotes
+    Types-->>Viewer: Provide playback, caption, and preview data
+    Viewer->>Types: Resolve speaker labels and clip timing

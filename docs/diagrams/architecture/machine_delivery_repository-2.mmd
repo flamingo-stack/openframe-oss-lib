@@ -1,0 +1,7 @@
+flowchart TD
+    Sweep["Delivery Sweep"] --> CandidateIds["Find Due Machine IDs"]
+    CandidateIds --> MachineQuery["Find Due Deliveries for Named Machines"]
+    MachineQuery --> Primary["MongoDB Primary Read"]
+    Primary --> Dispatch["Dispatch Eligible Records"]
+    Dispatch --> Result["Machine Result or Timeout"]
+    Result --> Transition["Conditional State Transition"]

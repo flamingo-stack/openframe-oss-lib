@@ -1,0 +1,6 @@
+flowchart LR
+    Viewport["Viewport"] --> Breakpoint{{"Below medium breakpoint?"}}
+    Breakpoint -->|"Yes"| FullWidth["Nearly full-width drawer"]
+    Breakpoint -->|"No"| DesktopPanel["Right-side resizable drawer"]
+    DesktopPanel --> Width["Default 760px, minimum 480px"]
+    Width --> Persistence["Optional remembered width via storageKey"]

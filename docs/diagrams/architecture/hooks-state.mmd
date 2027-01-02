@@ -1,0 +1,19 @@
+flowchart TD
+    QueryDocument["GraphQL DocumentNode"] --> GraphQLParser["GraphQL AST Parser"]
+    GraphQLParser --> VariableDefinitions["Variable Definitions"]
+    VariableDefinitions --> Introspector["GraphQL Introspector"]
+    Introspector --> FlattenSchema["Schema Flattening"]
+    VariableDefinitions --> FlattenSchema
+    FlattenSchema --> QueryParams["useQueryParams"]
+    SearchParams["Browser Query String"] --> QueryParams
+    QueryParams --> GraphQLVariables["GraphQL Variables"]
+
+    ManualSchema["REST Parameter Schema"] --> ApiParams["useApiParams"]
+    SearchParams --> ApiParams
+    ApiParams --> UrlSearchParams["Typed URLSearchParams"]
+    ApiParams --> CursorPager["useCursorPager"]
+    CursorPager --> CursorVariables["Relay Cursor Variables"]
+    CursorPager --> PaginationUi["Pagination Controls"]
+    CursorPager --> SearchParams
+
+    Introspector --> SchemaCache["Memory and localStorage Cache"]

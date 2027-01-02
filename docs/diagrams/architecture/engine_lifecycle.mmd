@@ -1,0 +1,15 @@
+flowchart TD
+    Host["Chat Host"] --> Config["UseChatEngineConfig"]
+    Config --> Engine["useChatEngine"]
+    Engine --> Transport["ChatTransport"]
+    Engine --> History["ChatHistoryBackend"]
+    Engine --> Store["ChatThreadStore"]
+    Engine --> State["UnifiedChatState"]
+    State --> Provider["ChatEngineProvider"]
+    Provider --> Panels["Chat Panels and Surfaces"]
+    Engine --> Create["useDialogCreate"]
+    Engine --> NewDialog["useNewDialog"]
+    Transport --> Processor["Chunk Processing and Turn Handling"]
+    History --> Hydration["History Hydration and Dialog Records"]
+    Processor --> Store
+    Hydration --> Store

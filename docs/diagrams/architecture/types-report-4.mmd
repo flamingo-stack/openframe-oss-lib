@@ -1,12 +1,11 @@
-sequenceDiagram
-    participant User as User
-    participant Wizard as Margin Analysis Wizard
-    participant Payload as Report Payload
-    participant Generator as Report Generation Workflow
-    participant View as Report View
-    User->>Wizard: Select current and alternative vendors
-    Wizard->>Payload: Assemble stack maps and profile context
-    Payload->>Generator: Submit CreateMarginReportPayload
-    Generator-->>Wizard: Return MarginReport
-    Wizard->>View: Render costs, replacements, and recommendations
-    View->>View: Apply optional sharing metadata when available
+flowchart TD
+    Report["MarginReport"] --> Costs["MarginReportCostStructure"]
+    Report --> Strategic["Strategic Recommendations"]
+    Report --> OpenFrame["OpenFrame Recommendations"]
+    Report --> Replacements["Replacement Entries"]
+    Strategic --> Recommendation["MarginReportRecommendation"]
+    OpenFrame --> Recommendation
+    Replacements --> Replacement["MarginReportReplacementEntry"]
+    Replacement --> CurrentVendor["Current MarginReportVendor or Null"]
+    Replacement --> AlternativeVendor["Alternative MarginReportVendor or Null"]
+    Replacement --> ReplacementCosts["MarginReportCostStructure"]

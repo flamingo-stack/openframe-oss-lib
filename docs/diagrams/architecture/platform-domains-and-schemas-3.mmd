@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Visitor
+    participant Scheduler as "Meeting Scheduler"
+    participant Host as "Host API"
+    participant HubSpot
+
+    Visitor->>Scheduler: Open scheduling link
+    Scheduler->>Host: Request sanitized availability
+    Host->>HubSpot: Fetch link metadata and availability
+    HubSpot-->>Host: Raw scheduling data
+    Host-->>Scheduler: Whitelisted availability and form fields
+    Scheduler->>Scheduler: Resolve controls and build schema
+    Visitor->>Scheduler: Enter identity, answers, consent, and timezone
+    Scheduler->>Host: Submit booking payload
+    Host->>Host: Re-fetch metadata and rebuild strict schema
+    Host->>HubSpot: Submit validated booking
+    HubSpot-->>Host: Booking result
+    Host-->>Scheduler: Whitelisted confirmation or typed error

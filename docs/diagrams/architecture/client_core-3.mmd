@@ -1,0 +1,7 @@
+flowchart TD
+    Config["Deployment Configuration"] --> Validate["FleetTenantHeader.validate"]
+    Validate --> Client["Tenant-Pinned FleetMdmClient"]
+    Client --> ProfileCheck["Require Tenant and Validate Profile ID"]
+    ProfileCheck --> ProfileRequest["Windows Profile Request"]
+    ProfileRequest --> Fleet["Fleet Windows MDM API"]
+    Fleet --> ProfileResponse["Profile or Host Status Response"]

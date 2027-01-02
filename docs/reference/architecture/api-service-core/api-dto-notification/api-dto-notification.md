@@ -1,183 +1,246 @@
 # Api Dto Notification
 
-The Api Dto Notification module defines the notification filter input used by the OpenFrame API service. It is a small data-transfer-object module centered on `NotificationFilterInput`, which groups optional read-state, category, type, severity, and entity criteria for notification queries.
+The Api Dto Notification module defines the API input model used to filter notifications. It contains one public DTO, `NotificationFilterInput`, and relies on notification-domain enums plus a nested entity filter to express read state, notification classification, severity, text type, and entity-specific constraints.
 
-The module belongs to the `openframe-api-service-core` Maven artifact, published as `com.openframe.oss:openframe-api-service-core` version `7.3.41` in the indexed repository metadata.
+The module is intentionally small: it describes the boundary between GraphQL/API input and the notification service layer. It does not query storage, authorize recipients, paginate results, or mutate notification state.
 
-## Purpose And Scope
+## Module Location
 
-Api Dto Notification provides the input model that represents notification filtering criteria at the API boundary. It does not persist notifications, execute a query, or apply authorization. Instead, it gives API-layer code a typed object that can be passed to notification data-fetching and service logic.
+- **Java package:** `com.openframe.api.dto.notification`
+- **Primary artifact:** `com.openframe.oss:openframe-api-service-core`
+- **Primary source:** [`NotificationFilterInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/notification/NotificationFilterInput.java)
+- **Related API consumer:** `NotificationDataFetcher` in the API service core
+- **Related test coverage:** `NotificationDataFetcherEntityFilterTest.java`
 
-The module currently contains one core class:
+## Responsibilities
 
-- `NotificationFilterInput` — a Lombok-backed Java DTO containing optional notification filter fields.
+Api Dto Notification has four responsibilities:
 
-The implementation is located in [`NotificationFilterInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/notification/NotificationFilterInput.java).
+1. Represent optional notification-list filter values received by the API.
+2. Preserve domain typing for notification categories and severities.
+3. Carry an optional entity constraint through `NotificationEntityFilterInput`.
+4. Provide JavaBean-style accessors and construction helpers through Lombok.
+
+The DTO is not a domain model. It is converted by the notification data-fetching layer into a service-level `NotificationFilter` before notification retrieval begins.
 
 ## Architecture Overview
 
-Api Dto Notification sits between an API request representation and the notification read path. The DTO is deliberately independent of storage and transport concerns. Its fields reference notification-domain enumerations and a nested entity filter, while downstream API components interpret those values.
+The DTO sits at the API boundary. The data fetcher accepts it as a GraphQL input argument, validates the nested entity identifier, and maps it into the notification service filter. Domain enums are supplied by the Mongo data model module.
 
 ```mermaid
 flowchart LR
-    Request["API Notification Request"] --> Filter["NotificationFilterInput"]
-    Filter --> Fetcher["Notification Data Fetcher"]
-    Fetcher --> Repository["Notification Data Access"]
-    Repository --> Result["Notification Results"]
-    Category["NotificationCategory"] --> Filter
-    Severity["NotificationSeverity"] --> Filter
-    Entity["NotificationEntityFilterInput"] --> Filter
+    Client["GraphQL Client"] --> Api["NotificationDataFetcher"]
+    Api --> Dto["NotificationFilterInput"]
+    Dto --> Entity["NotificationEntityFilterInput"]
+    Dto --> Category["NotificationCategory"]
+    Dto --> Severity["NotificationSeverity"]
+    Api --> ServiceFilter["NotificationFilter"]
+    ServiceFilter --> Service["Notification Service"]
+    Service --> Storage["Notification Data Store"]
 ```
 
-The diagram describes the DTO's architectural role rather than a specific HTTP or GraphQL route. The supplied module tree identifies the notification data-fetching area and the DTO, but does not define a route in this module.
+### Component Inventory
 
-## Core Component
+| Component | Package or Source | Purpose |
+|---|---|---|
+| `NotificationFilterInput` | `com.openframe.api.dto.notification` | Top-level API filter containing optional read, category, type, severity, and entity criteria. |
+| `NotificationEntityFilterInput` | `com.openframe.api.dto.notification` | Nested entity selector containing an entity type and identifier. |
+| `NotificationCategory` | `com.openframe.data.document.notification` | Domain enum for notification areas such as devices, tickets, logs, and integrations. |
+| `NotificationSeverity` | `com.openframe.data.document.notification` | Domain enum for informational, successful, warning, and dangerous notifications. |
+| `NotificationEntityType` | `com.openframe.data.document.notification` | Domain enum identifying ticket, dialog, insight, or device entities. |
 
-### NotificationFilterInput
+## NotificationFilterInput
 
-`NotificationFilterInput` is a mutable value object with Lombok-generated accessors and constructors. It contains five filter dimensions:
+`NotificationFilterInput` is a mutable Java DTO with the following fields:
+
+| Field | Type | Optional Meaning |
+|---|---|---|
+| `read` | `Boolean` | Restricts results to read or unread notifications. A `null` value does not constrain read state. |
+| `categories` | `List<NotificationCategory>` | Restricts results to one or more notification categories. |
+| `types` | `List<String>` | Restricts results to application-defined notification type strings. |
+| `severities` | `List<NotificationSeverity>` | Restricts results to one or more severity levels. |
+| `entity` | `NotificationEntityFilterInput` | Restricts results to notifications associated with a particular entity type and identifier. |
+
+All fields are nullable by design. This permits the same input type to represent no filter, a single criterion, or a compound filter.
+
+### Lombok-Generated Behavior
+
+The class is annotated with:
+
+- `@Data`, which provides getters, setters, equality, hash code, and a string representation.
+- `@Builder`, which provides fluent construction for tests and application code.
+- `@NoArgsConstructor`, required for framework-friendly deserialization.
+- `@AllArgsConstructor`, which provides a constructor containing every field.
+
+The DTO has no custom validation or normalization methods. Validation that depends on API behavior is performed by the consumer.
+
+## Nested Entity Filtering
+
+`NotificationEntityFilterInput` contains:
 
 | Field | Type | Meaning |
-| --- | --- | --- |
-| `read` | `Boolean` | Optional read-state criterion. A null value can represent no read-state restriction. |
-| `categories` | `List<NotificationCategory>` | Optional list of notification categories to include. |
-| `types` | `List<String>` | Optional list of notification type identifiers. |
-| `severities` | `List<NotificationSeverity>` | Optional list of notification severities to include. |
-| `entity` | `NotificationEntityFilterInput` | Optional nested filter for the entity associated with a notification. |
+|---|---|---|
+| `type` | `NotificationEntityType` | Entity kind, currently `TICKET`, `DIALOG`, `INSIGHT`, or `DEVICE`. |
+| `id` | `String` | Identifier of the associated entity. |
 
-The class uses nullable wrapper and collection fields rather than primitive values. This allows callers to distinguish an omitted criterion from a concrete value such as `false`, an empty list, or a populated list. The exact interpretation of empty collections and the nested entity fields is determined by the consuming notification query implementation, not by this DTO itself.
+The API data fetcher rejects an entity filter whose `id` is blank. A missing `entity` object is allowed, and an entity object with a nonblank identifier is passed to the service filter conversion. The DTO itself does not enforce this rule.
 
-## Class Structure
+## Domain Enumerations
 
-```java
-package com.openframe.api.dto.notification;
+### Notification Categories
 
-import com.openframe.data.document.notification.NotificationCategory;
-import com.openframe.data.document.notification.NotificationSeverity;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+`NotificationCategory` currently defines:
 
-import java.util.List;
+- `DASHBOARD`
+- `CUSTOMERS`
+- `DEVICES`
+- `SCRIPTS`
+- `MONITORING`
+- `SOFTWARE`
+- `LOGS`
+- `TICKETS`
+- `INSIGHTS`
+- `MINGO`
+- `INTEGRATIONS`
+- `BILLING`
+- `GENERIC`
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class NotificationFilterInput {
-    private Boolean read;
-    private List<NotificationCategory> categories;
-    private List<String> types;
-    private List<NotificationSeverity> severities;
-    private NotificationEntityFilterInput entity;
-}
-```
+These values provide a stable typed vocabulary for grouping notifications in filters and unread-count views.
 
-## Generated Object Behavior
+### Notification Severities
 
-The Lombok annotations provide the standard DTO behavior at compile time:
+`NotificationSeverity` defines four levels:
 
-- `@Data` generates getters, setters, `toString`, `equals`, and `hashCode`.
-- `@Builder` provides fluent construction for selectively populated filters.
-- `@NoArgsConstructor` supports framework and deserialization use cases that require a no-argument constructor.
-- `@AllArgsConstructor` provides construction with all five fields in declaration order.
+- `INFO`
+- `SUCCESS`
+- `WARNING`
+- `DANGER`
 
-Because `@Data` makes the object mutable, callers should treat instances as request-scoped values and avoid changing them after query processing has begun. The DTO does not perform validation, normalization, defaulting, or defensive copying of lists.
+Severity values are represented as enums rather than arbitrary strings, reducing invalid filter values at the Java API boundary.
 
-## Filter Semantics
+### Notification Entity Types
 
-The fields form an additive filter vocabulary:
+`NotificationEntityType` defines the entity kinds that can be selected by the nested filter:
 
-1. `read` narrows results by whether a notification has been read.
-2. `categories` narrows results to domain-defined notification categories.
-3. `types` narrows results to application-defined notification type names.
-4. `severities` narrows results to domain-defined severity values.
-5. `entity` narrows results using the associated entity criteria represented by `NotificationEntityFilterInput`.
-
-The DTO itself only carries these values. It does not define whether multiple values within a list use OR semantics, whether different fields use AND semantics, or how null and empty lists are translated into a query. Those rules belong to the consuming data-fetcher, query builder, or repository layer.
+- `TICKET`
+- `DIALOG`
+- `INSIGHT`
+- `DEVICE`
 
 ## Request Processing Flow
 
+The following flow describes how the DTO participates in notification retrieval. The DTO is only the input representation; recipient resolution, authorization, pagination, sorting, and storage access belong to the surrounding API service.
+
 ```mermaid
 sequenceDiagram
-    participant Client as API Client
-    participant Boundary as API Boundary
-    participant Filter as NotificationFilterInput
-    participant Fetcher as Notification Data Fetcher
-    participant Store as Notification Data Access
-    Client->>Boundary: Submit notification filter criteria
-    Boundary->>Filter: Bind request values
-    Boundary->>Fetcher: Pass typed filter
-    Fetcher->>Store: Apply supported criteria
-    Store-->>Fetcher: Return matching notifications
-    Fetcher-->>Boundary: Map notification results
-    Boundary-->>Client: Return notification response
+    participant Client as GraphQL Client
+    participant Fetcher as NotificationDataFetcher
+    participant Input as NotificationFilterInput
+    participant Mapper as Filter Conversion
+    participant Service as Notification Service
+
+    Client->>Fetcher: notifications(filter, search, pagination)
+    Fetcher->>Input: Bind optional filter fields
+    Fetcher->>Input: Read entity type and identifier
+    alt entity identifier is blank
+        Fetcher-->>Client: Bad request
+    else filter is valid or absent
+        Fetcher->>Mapper: Convert DTO and search text
+        Mapper->>Service: List notifications with service filter
+        Service-->>Fetcher: Notification result
+        Fetcher-->>Client: Connection response
+    end
 ```
 
-This flow intentionally omits an endpoint name because no route definition was provided for the module. It focuses on the DTO's boundary role and the handoff to notification query logic.
+## Filter Composition
 
-## Dependencies And Integration Points
+A request can combine independent criteria. The API layer forwards the populated values together, allowing the service layer to apply them as a compound filter.
 
-### Notification Domain Types
-
-The DTO imports `NotificationCategory` and `NotificationSeverity` from `com.openframe.data.document.notification`. These enums keep category and severity filters aligned with the notification document model rather than representing them as unrestricted strings.
-
-### Entity Filtering
-
-The `entity` property is typed as `NotificationEntityFilterInput`. That type is referenced by the provided source but is not declared in the supplied core component. Its fields and matching behavior should therefore be documented with the notification-domain component that defines it once that source is available.
-
-### API Data Fetching
-
-The module tree includes `NotificationDataFetcher` and `NotificationSettingsDataFetcher` under the API data-fetching area, as well as `UnreadNotificationDataLoader` under API data loaders. These are integration points suggested by the module structure: they are the likely consumers of notification request and read-state data. The supplied symbol graph confirms a test import for `NotificationFilterInput` in `NotificationDataFetcherEntityFilterTest.java`, while the available graph has no recorded direct caller rows for the DTO.
-
-### Persistence
-
-The module tree includes a notification-repository area under the synchronous Mongo data module. Api Dto Notification does not import repository classes and contains no persistence operations; repository translation belongs downstream of the API layer.
+```mermaid
+flowchart TD
+    Start["Notification Request"] --> Read["Read State"]
+    Start --> Categories["Categories"]
+    Start --> Types["Types"]
+    Start --> Severities["Severities"]
+    Start --> Entity["Entity Type and Identifier"]
+    Read --> Compose["Compose Service Filter"]
+    Categories --> Compose
+    Types --> Compose
+    Severities --> Compose
+    Entity --> Validate["Validate Entity Identifier"]
+    Validate --> Compose
+    Compose --> Query["Notification Service Query"]
+```
 
 ## Example Construction
 
-A caller can build a filter with only the criteria it needs:
+The following Java example illustrates programmatic construction with the Lombok builder. It is an object-construction example, not a complete GraphQL request.
 
 ```java
 NotificationFilterInput filter = NotificationFilterInput.builder()
         .read(false)
+        .categories(List.of(NotificationCategory.DEVICES, NotificationCategory.TICKETS))
         .types(List.of("DEVICE_OFFLINE"))
+        .severities(List.of(NotificationSeverity.WARNING))
+        .entity(NotificationEntityFilterInput.builder()
+                .type(NotificationEntityType.DEVICE)
+                .id("device-id")
+                .build())
         .build();
 ```
 
-The example demonstrates the builder API only. The accepted type strings and the query behavior for omitted fields are defined by the notification feature that consumes the DTO.
+A minimal filter can set only one field:
 
-## Validation And Error Handling
+```java
+NotificationFilterInput unreadFilter = NotificationFilterInput.builder()
+        .read(false)
+        .build();
+```
 
-No validation annotations or validation methods are present in `NotificationFilterInput`. In particular, the class does not enforce:
+## Integration With NotificationDataFetcher
 
-- Non-empty category, type, or severity lists.
-- A known value for strings in `types`.
-- Any required relationship between `entity` and the other fields.
-- Limits on list size.
-- A default value for `read`.
+The notification data fetcher uses this DTO in the `notifications` query. Its conversion behavior is significant to maintainers:
 
-Validation, authorization, and malformed-input handling must be supplied by the API boundary or the downstream notification query path.
+1. A `null` filter becomes an unconstrained service filter, while the separate search argument is preserved.
+2. A supplied filter contributes `read`, `categories`, `types`, and `severities` directly.
+3. A supplied entity contributes its type and identifier.
+4. A blank entity identifier raises a bad-request error before the service is called.
+5. Pagination and sorting are handled separately and are not represented by this DTO.
 
-## Testing And Maintenance
+The same notification API surface also exposes unread checks, category counts, read-state mutations, and deletion mutations. Those operations do not use `NotificationFilterInput`; they operate through recipient and notification identifiers instead.
 
-The indexed symbol context identifies `NotificationDataFetcherEntityFilterTest.java` as a test file importing this DTO. That test association indicates coverage of notification entity-filter integration, but the supplied component does not include the test body, so this document does not infer specific assertions.
+## Validation And Edge Cases
 
-When changing this class:
+- **No filter:** `filter` may be absent. The API treats this as no field-level filtering.
+- **No criteria:** An instantiated filter with every field set to `null` is equivalent to an unconstrained field filter.
+- **Empty lists:** The DTO does not reject empty `categories`, `types`, or `severities` lists. Their interpretation is determined by the service-layer filter implementation.
+- **Blank entity identifier:** The API consumer rejects a blank `entity.id`; this constraint is not enforced in the DTO constructor or setter.
+- **Unknown enum values:** Framework deserialization may reject values that do not match the declared domain enums.
+- **Type strings:** `types` remains a list of strings because notification type names are application-defined rather than represented by one Java enum in this DTO.
 
-1. Preserve the field types expected by API binding and notification query code.
-2. Check the notification data-fetcher and entity-filter tests for contract changes.
-3. Verify serialization and deserialization behavior for null, empty, and populated criteria.
-4. Consider downstream consumers before renaming public fields or changing enum types.
-5. Keep query semantics in the consuming layer rather than adding persistence logic to the DTO.
+## Testing Considerations
 
-## Module Boundaries
+Tests that exercise this module should focus on the API boundary and conversion behavior rather than persistence details. Useful cases include:
 
-Api Dto Notification is intentionally narrow:
+- absent filter input;
+- read-only and unread-only filters;
+- multiple categories and severities;
+- custom type strings;
+- entity filters for each supported entity type;
+- blank or whitespace-only entity identifiers;
+- combinations of entity and non-entity criteria;
+- preservation of the separate search argument.
 
-- **Owns:** The shape of notification filter input at the API-service boundary.
-- **Uses:** Notification category and severity domain types, plus the nested entity filter type.
-- **Does not own:** Notification storage, notification delivery, authorization, query execution, or endpoint routing.
+The repository includes notification data-fetcher entity-filter test coverage, which is the appropriate integration point for verifying the nested DTO behavior.
 
-This separation allows notification query implementations to evolve independently from the request object while preserving a stable typed contract for API consumers.
+## Maintenance Guidance
+
+When extending this module:
+
+1. Keep API input concerns in the DTO and service semantics in the notification service filter.
+2. Add or update domain enum values in the owning notification data model when a new category, severity, or entity type is introduced.
+3. Preserve nullable fields unless the API contract intentionally changes from optional to required.
+4. Update GraphQL schema bindings and data-fetcher tests when adding a field.
+5. Consider downstream consumers of the published `openframe-api-service-core` artifact before renaming fields or enum values.
+
+Api Dto Notification is a narrow but public contract: changes to its field names, types, or enum values can affect GraphQL clients and services that consume the OpenFrame API service core artifact.

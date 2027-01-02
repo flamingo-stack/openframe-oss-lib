@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Test as Test suite
+    participant Cases as FEATURE_TABLE_CASES
+    participant Props as State fixture map
+    participant Table as Feature table component
+    participant Observer as IdleIntersectionObserver
+
+    Test->>Cases: Iterate over test cases
+    Cases->>Props: Read state name and typed props
+    Cases->>Table: Render component with props
+    Table->>Observer: Initialize infinite-scroll observation when needed
+    Observer-->>Table: Remain idle
+    Table-->>Test: Provide deterministic markup

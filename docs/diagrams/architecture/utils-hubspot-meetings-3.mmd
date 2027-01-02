@@ -1,0 +1,7 @@
+flowchart TD
+    InputName["Scheduling Link Name"] --> Parse["parseSchedulingLinkName"]
+    Parse --> Audience["Audience Label Or Empty String"]
+    Audience --> Key["schedulingAudienceKey"]
+    Key --> HasKey{{"Key Is Non-Empty"}}
+    HasKey -->|"Yes"| Listed["List Link And Group By Key"]
+    HasKey -->|"No"| Unlisted["Keep Directly Bookable But Unlisted"]

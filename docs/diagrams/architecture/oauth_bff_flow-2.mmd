@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Client as Browser Client
+    participant Controller as Oauth Bff Flow
+    participant Service as Oauth BFF Service
+    participant Provider as Authorization Server
+
+    Client->>Controller: GET /oauth/login
+    Controller->>Controller: Clear auth and stale state cookies
+    Controller->>Service: Build authorization redirect
+    Service-->>Controller: State data and provider URL
+    Controller->>Controller: Build state JWT and state cookie
+    Controller-->>Client: 302 Found with Location and state cookie
+    Client->>Provider: Follow authorization URL

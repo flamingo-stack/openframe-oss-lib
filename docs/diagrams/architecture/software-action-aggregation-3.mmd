@@ -1,0 +1,16 @@
+flowchart TD
+    ParentRecord["Software Action Result"] --> Join["Match Execution ID And Tenant ID"]
+    Join --> Valid["Keep Records With Software Action"]
+    Valid --> Group["Group Device Executions"]
+    Group --> Responded["Distinct Terminal Machine IDs"]
+    Group --> Waiting["Distinct Waiting Machine IDs"]
+    Group --> Progress["Any Queued Or Running Record"]
+    Group --> Failure["Any Script Error Or Failed Record"]
+    Group --> Times["First Dispatch And Last Finish"]
+    Responded --> Counts["Reconciled Machine Counts"]
+    Waiting --> Counts
+    Progress --> Status["Aggregate Status"]
+    Failure --> Status
+    Counts --> Summary["Software Action Summary"]
+    Status --> Summary
+    Times --> Summary

@@ -1,0 +1,9 @@
+flowchart LR
+    User["User"] --> Sources["Input, Dropzone, or Host Picker"]
+    Sources --> Validation["Type, Size, and Count Validation"]
+    Validation -->|"Accepted files"| Change["onChange Callback"]
+    Validation -->|"Rejected files"| Error["Validation Error"]
+    Change --> Host["Host Upload or Form State"]
+    Host -->|"value"| Simple["Simple Controlled Display"]
+    Host -->|"managedFiles"| Managed["Managed Upload Display"]
+    Managed -->|"Remove or Download"| Host

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Request next delivery sequence"] --> Resolve["Resolve current tenant"]
+    Resolve --> Match["Match tenant counter by _id"]
+    Match --> Update["Increment value by 1"]
+    Update --> Exists{{"Counter document exists?"}}
+    Exists -->|"yes"| Return["Return updated value"]
+    Exists -->|"no"| Upsert["Create counter document and return updated value"]
+    Upsert --> Return
+    Return --> End["Sequence allocation complete"]

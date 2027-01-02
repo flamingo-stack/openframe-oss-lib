@@ -1,15 +1,8 @@
-sequenceDiagram
-    participant Event as "Result Event"
-    participant Handler as "Command Execution Handler"
-    participant Repo as "Command Execution Repository"
-    participant Classifier as "Outcome Classifier"
-    participant Metrics as "RMM Execution Metrics"
-
-    Event->>Handler: Result with executionId and machineId
-    Handler->>Repo: Find command history row
-    Repo-->>Handler: Matching CommandExecution
-    Handler->>Handler: Reject final row or read result fields
-    Handler->>Classifier: Classify AgentResultReport
-    Classifier-->>Handler: ExecutionOutcome
-    Handler->>Repo: Save terminal result and output
-    Handler->>Metrics: Record command completion
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running
+    Queued --> Terminal: "Agent result"
+    Running --> Terminal: "Agent result"
+    Terminal --> Terminal: "Duplicate or late result rejected"
+    Queued --> Terminal: "Watchdog or cancellation"
+    Running --> Terminal: "Watchdog or cancellation"

@@ -1,14 +1,9 @@
-sequenceDiagram
-    participant SurfaceA as "First Ask Surface"
-    participant Queue as "Prompt Queue"
-    participant Host as "Host Prompt Endpoint"
-    participant SurfaceB as "Second Ask Surface"
-
-    SurfaceA->>Queue: Enter and take first turn
-    Queue->>Host: Fetch prompts without exclusions
-    Host-->>Queue: Return prompt ids
-    Queue-->>SurfaceA: Settle selected ids
-    SurfaceB->>Queue: Enter and wait
-    Queue->>Host: Fetch prompts excluding Surface A ids
-    Host-->>Queue: Return different prompt ids
-    Queue-->>SurfaceB: Settle selected ids
+flowchart TD
+    DialogList["Managed Dialog List"] --> CurrentDialogs["Active Dialogs"]
+    DialogList --> ArchiveData["Archived Dialogs"]
+    CurrentDialogs --> DialogManager["Dialog Manager"]
+    ArchiveData --> DialogManager
+    DialogManager --> ActiveDialog["Active Dialog Resolution"]
+    DialogManager --> ModalActions["Rename Archive Restore"]
+    ActiveDialog --> ComposerScope["Composer Scope"]
+    ActiveDialog --> History["Message History"]

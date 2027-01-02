@@ -1,11 +1,7 @@
-classDiagram
-    class IconProps {
-        +string className
-        +number size
-        +string color
-        +SVG attributes except width and height
-    }
-    class SvgIconComponent {
-        +render(props: IconProps)
-    }
-    SvgIconComponent ..> IconProps : accepts
+flowchart TD
+    Contract["IconProps Contract"] --> Implementation["Icon Implementation"]
+    Implementation --> Defaults["Defaults and Attribute Mapping"]
+    Caller["Component Caller"] --> Inputs["Icon Inputs"]
+    Inputs --> Implementation
+    Defaults --> Render["SVG Render"]
+    Implementation --> Render

@@ -1,0 +1,14 @@
+flowchart TD
+    Pointer["Pointer or keyboard focus"] --> Touch{{"Touch device?"}}
+    Touch -->|"no"| Active["Activate card"]
+    Touch -->|"yes, first tap"| PreviewTap["Activate preview"]
+    Touch -->|"yes, active card"| Navigate["Navigate"]
+    Active --> Overlay["Show overlay"]
+    Active --> Playback["Allow hover playback"]
+    PreviewTap --> Overlay
+    Overlay --> Target{{"Navigation target exists?"}}
+    Target -->|"href"| Anchor["CardHitLayer anchor"]
+    Target -->|"callback"| Button["CardHitLayer button callback"]
+    Target -->|"no"| VisualOnly["Visual overlay only"]
+    Anchor --> Navigate
+    Button --> Navigate

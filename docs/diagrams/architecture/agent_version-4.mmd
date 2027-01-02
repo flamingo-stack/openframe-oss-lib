@@ -1,0 +1,8 @@
+flowchart LR
+    ActualInput["Actual Version Text"] --> ActualParts["Actual Segments"]
+    MinimumInput["Minimum Version Text"] --> MinimumParts["Minimum Segments"]
+    ActualParts --> ActualNumbers["Actual Numeric Parts"]
+    MinimumParts --> MinimumNumbers["Minimum Numeric Parts"]
+    ActualNumbers --> Pairwise["Pairwise Numeric Comparison"]
+    MinimumNumbers --> Pairwise
+    Pairwise --> Decision["Greater Than or Equal"]

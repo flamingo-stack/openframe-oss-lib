@@ -1,164 +1,183 @@
 # Fleet Models
 
-The Fleet Models module defines the typed Java data contracts used by the stream service for fleet activity, host-activity relationships, and policy-membership records. It is located in the `com.openframe.stream.model.fleet` package within the `openframe-stream-service-core` artifact.
+## Overview
 
-The module is intentionally small: it contains four model classes and does not implement persistence, message consumption, enrichment, validation, or stream orchestration. Its role is to make fleet events safe and predictable to deserialize, pass between stream components, and serialize back to the field names expected by external event payloads.
+The Fleet Models module defines the strongly typed Java data objects used by the stream service when it processes fleet activity events. It bridges serialized fleet records and the stream-processing pipeline by providing Jackson-compatible domain models and typed Debezium message wrappers.
 
-## Module Location and Artifact
+The module contains four core components:
 
-- **Package:** `com.openframe.stream.model.fleet`
-- **Artifact:** `com.openframe.oss:openframe-stream-service-core`
-- **Published version in this repository:** `7.3.41`
-- **Source directory:** `openframe-stream-service-core/src/main/java/com/openframe/stream/model/fleet`
+| Component | Responsibility |
+|---|---|
+| `ActivityMessage` | Represents a Debezium message whose `before` and `after` values are typed as `Activity`. |
+| `HostActivity` | Represents the relationship between a host and an activity. |
+| `HostActivityMessage` | Represents a Debezium message whose `before` and `after` values are typed as `HostActivity`. |
+| `PolicyMembership` | Represents a host's membership in a fleet policy, including pass state and lifecycle metadata. |
 
-The models are consumed by adjacent stream-service concerns such as event deserializers, event mapping, message handlers, and enrichment services. Those concerns are represented in the module tree, but this document covers only the four fleet model definitions.
+The models are deliberately lightweight. They do not perform persistence, event routing, enrichment, validation, or business-rule evaluation. Those responsibilities belong to the stream service components that consume these models.
 
-## Architecture Overview
+## Architectural Role
 
-Fleet Models form the typed data layer between serialized fleet events and stream-processing components. The two message wrapper classes specialize the shared `DebeziumMessage<T>` contract, while the two plain models represent the records carried by those messages or used by downstream fleet processing.
+Fleet Models sits at the boundary between event deserialization and downstream stream processing. Debezium envelopes are represented by generic infrastructure types, while the models in this module supply the fleet-specific payload types needed by handlers, deserializers, enrichment services, and activity mapping logic.
 
 ```mermaid
 flowchart LR
-    Source["Fleet change event"] --> Deserialize["Event deserializer"]
-    Deserialize --> ActivityMessage["ActivityMessage"]
-    Deserialize --> HostActivityMessage["HostActivityMessage"]
-    ActivityMessage --> Activity["Activity payload"]
-    HostActivityMessage --> HostActivity["HostActivity payload"]
-    HostActivity --> HostLink["Host and activity identifiers"]
-    PolicyEvent["Policy membership event"] --> PolicyMembership["PolicyMembership"]
-    ActivityMessage --> Handler["Stream message handler"]
-    HostActivityMessage --> Handler
-    PolicyMembership --> Handler
+    SourceEvents["Fleet Change Events"] --> Deserializers["Event Deserializers"]
+    Deserializers --> TypedMessages["Typed Debezium Messages"]
+    TypedMessages --> StreamHandlers["Stream Handlers"]
+    StreamHandlers --> Enrichment["Enrichment Services"]
+    Enrichment --> ActivityMapping["Activity Mapping"]
+    FleetRecords["Fleet Records"] --> FleetModels["Fleet Models"]
+    FleetModels --> TypedMessages
+    FleetModels --> StreamHandlers
 ```
 
-`Activity` is the generic payload type referenced by `ActivityMessage`; its definition is outside the four components supplied for this module. Consequently, this module establishes the typed boundary for an activity message without duplicating the activity domain model.
+The two message classes are adapters around the shared `DebeziumMessage<T>` abstraction. They preserve the common Debezium envelope while replacing an untyped JSON payload with a fleet-specific Java type.
 
-## Core Components
+```mermaid
+classDiagram
+    class DebeziumMessage~T~ {
+        +T before
+        +T after
+        +metadata
+    }
+
+    class ActivityMessage {
+        +Activity before
+        +Activity after
+    }
+
+    class HostActivityMessage {
+        +HostActivity before
+        +HostActivity after
+    }
+
+    class Activity {
+        <<external fleet model>>
+    }
+
+    class HostActivity {
+        +Integer hostId
+        +Integer activityId
+    }
+
+    DebeziumMessage~T~ <|-- ActivityMessage
+    DebeziumMessage~T~ <|-- HostActivityMessage
+    ActivityMessage --> Activity
+    HostActivityMessage --> HostActivity
+```
+
+## Data Models
 
 ### Activity Message
 
-`ActivityMessage` is a typed Debezium message for the activities topic. It extends `DebeziumMessage<Activity>` and inherits the common Debezium envelope behavior from the shared Kafka model library.
+`ActivityMessage` extends `DebeziumMessage<Activity>`. It is the typed envelope for activity-topic records. The inherited `before` and `after` accessors return `Activity` values rather than generic JSON nodes, allowing consumers to use compile-time types when handling inserts, updates, and deletes.
 
-Its important contract is the generic payload type:
-
-- `getAfter()` returns an `Activity` rather than a raw `JsonNode`.
-- `getBefore()` returns an `Activity` rather than a raw `JsonNode`.
-- Lombok `@Data` supplies the usual data-class methods.
-- Lombok `@EqualsAndHashCode(callSuper = true)` preserves equality behavior across the inherited Debezium envelope.
-
-The class declares no additional fields or methods. Its value is compile-time typing at the boundary where an activities-topic record enters the stream pipeline.
+The class uses Lombok's data and equality annotations, including superclass equality. It declares no additional fields or behavior, so its purpose is to bind the generic Debezium envelope to the fleet activity payload.
 
 ### Host Activity
 
-`HostActivity` represents the relationship between a host and an activity. It contains two nullable Java `Integer` identifiers:
+`HostActivity` models the association between a host and an activity. It contains two integer identifiers:
 
-| JSON field | Java property | Type | Meaning |
-|---|---|---|---|
-| `host_id` | `hostId` | `Integer` | Identifies the host associated with the activity. |
-| `activity_id` | `activityId` | `Integer` | Identifies the activity associated with the host. |
+| JSON field | Java property | Meaning |
+|---|---|---|
+| `host_id` | `hostId` | Identifier of the host associated with the activity. |
+| `activity_id` | `activityId` | Identifier of the associated activity. |
 
-Jackson `@JsonProperty` annotations preserve the snake_case wire format while Java code uses camelCase. Lombok provides a builder, no-argument constructor, all-argument constructor, accessors, `equals`, `hashCode`, and `toString` through `@Builder`, `@NoArgsConstructor`, `@AllArgsConstructor`, and `@Data`.
+The class supports no-argument construction, all-argument construction, a builder, generated accessors, and generated equality methods through Lombok. Jackson annotations explicitly map the snake-case event fields to Java camel-case properties.
 
 ### Host Activity Message
 
-`HostActivityMessage` is a typed Debezium message for the `host_activities` topic. It extends `DebeziumMessage<HostActivity>` and therefore carries a `HostActivity` payload in the Debezium `before` and `after` positions.
+`HostActivityMessage` extends `DebeziumMessage<HostActivity>`. It provides the typed envelope for host-activity topic records and gives consumers typed `before` and `after` values during change-event processing.
 
-Its contract parallels `ActivityMessage`:
-
-- `getAfter()` returns `HostActivity`.
-- `getBefore()` returns `HostActivity`.
-- The inherited Debezium metadata remains available through the superclass.
-- Lombok generates data methods and equality that includes the superclass.
-
-No topic configuration or deserialization logic is embedded in the class; those responsibilities remain with stream-service infrastructure around the model.
+Like `ActivityMessage`, it adds no event-handling logic. Its value is the type specialization that lets deserialization and stream handlers work with `HostActivity` without manually navigating JSON trees.
 
 ### Policy Membership
 
-`PolicyMembership` represents a host's membership and evaluation state for a policy. It exposes the following serialized fields:
+`PolicyMembership` models the relationship between a policy and a host, together with the membership evaluation state and audit-like timestamps.
 
 | JSON field | Java property | Type | Meaning |
 |---|---|---|---|
-| `policy_id` | `policyId` | `Integer` | Identifies the policy. |
-| `host_id` | `hostId` | `Integer` | Identifies the host evaluated against the policy. |
-| `passes` | `passes` | `Boolean` | Records whether the membership evaluation passes. |
+| `policy_id` | `policyId` | `Integer` | Identifier of the fleet policy. |
+| `host_id` | `hostId` | `Integer` | Identifier of the host evaluated against the policy. |
+| `passes` | `passes` | `Boolean` | Whether the host currently passes the policy. |
 | `created_at` | `createdAt` | `String` | Creation timestamp as supplied by the event payload. |
-| `updated_at` | `updatedAt` | `String` | Last-update timestamp as supplied by the event payload. |
-| `automation_iteration` | `automationIteration` | `Integer` | Identifies the automation iteration associated with the record. |
+| `updated_at` | `updatedAt` | `String` | Most recent update timestamp as supplied by the event payload. |
+| `automation_iteration` | `automationIteration` | `Integer` | Automation iteration associated with the membership evaluation. |
 
-The timestamp fields remain strings in this model. The class does not parse, normalize, validate, or otherwise interpret their format. `@JsonProperty` maps each Java property to the snake_case event representation, and Lombok `@Data` supplies the standard data-object methods.
+All fields are nullable reference types. This is consistent with event-driven deserialization, where a partial record may occur in a change envelope or where a source system may omit a value.
 
-## Data Flow
+## Event Data Flow
 
-The message wrappers preserve the Debezium envelope while replacing an untyped JSON payload with a domain-specific Java type. This lets downstream handlers process fleet records without repeatedly converting `JsonNode` values.
+The following flow shows how a fleet record becomes a typed object available to downstream processing. The module itself supplies the model and envelope types; deserializers and handlers perform the surrounding work.
 
 ```mermaid
 sequenceDiagram
-    participant Broker as "Kafka or Debezium source"
-    participant Decoder as "Fleet event deserializer"
-    participant Model as "Fleet Models"
-    participant Handler as "Stream message handler"
+    participant Source as "Fleet Event Source"
+    participant Deserializer as "Fleet Deserializer"
+    participant Message as "Typed Message"
+    participant Handler as "Stream Handler"
+    participant Service as "Enrichment Service"
 
-    Broker->>Decoder: Fleet change record
-    Decoder->>Model: Deserialize typed envelope
-    Model-->>Decoder: ActivityMessage or HostActivityMessage
-    Decoder->>Handler: Forward typed message
-    Handler->>Model: Read before and after payloads
-    Model-->>Handler: Activity, HostActivity, or policy data
+    Source->>Deserializer: Serialized Debezium record
+    Deserializer->>Message: Build ActivityMessage or HostActivityMessage
+    Message->>Handler: Expose typed before and after values
+    Handler->>Service: Forward fleet payload and event context
+    Service-->>Handler: Enriched activity data
 ```
 
-The exact topic routing and handler selection are outside this module. The model layer only defines the types that make those interactions explicit.
+For policy membership records, the same model can be passed through the relevant stream-processing path as a `PolicyMembership` value. The model maps event field names but does not determine whether a membership passes or how automation iterations are applied.
 
-## Serialization Contract
+## Serialization And Naming Contract
 
-The module follows a consistent boundary convention:
+The fleet payloads use snake-case JSON field names. `HostActivity` and `PolicyMembership` declare `@JsonProperty` mappings so Jackson can deserialize those names into Java properties without requiring a global naming strategy.
 
-1. Java property names use camelCase.
-2. External payload names use snake_case where the event contract requires it.
-3. Jackson annotations explicitly bind identifiers and policy fields to their wire names.
-4. Debezium message subclasses retain the shared envelope and specialize only the payload type.
-5. No model performs business validation or timestamp conversion.
+The message wrappers rely on the generic type parameter passed to `DebeziumMessage<T>`:
 
-For example, a `HostActivity` instance is represented on the wire using `host_id` and `activity_id`, while callers access `hostId` and `activityId` in Java. The same mapping approach applies to every field in `PolicyMembership`.
+```java
+ActivityMessage extends DebeziumMessage<Activity>
+HostActivityMessage extends DebeziumMessage<HostActivity>
+```
 
-## Dependencies and Responsibilities
+As a result, the payload type is part of the Java API exposed to consumers. A consumer can distinguish an activity change from a host-activity change through the wrapper type while retaining the common Debezium envelope behavior.
 
-### Direct Dependency
+## Responsibilities And Boundaries
 
-`ActivityMessage` and `HostActivityMessage` depend on `com.openframe.kafka.model.debezium.DebeziumMessage`, supplied by the shared Kafka model library. This dependency provides the common change-event envelope and the typed `before` and `after` payload slots.
+### Responsibilities
 
-The plain models depend on Jackson annotations for field-name mapping and Lombok for generated data-object behavior. They do not directly depend on a database client, Kafka client, service framework, or stream processor.
+- Define fleet-specific payload shapes used by stream processing.
+- Map snake-case event fields to Java property names.
+- Specialize generic Debezium envelopes with concrete payload types.
+- Provide Lombok-generated construction, accessors, and equality behavior where appropriate.
+- Preserve nullable values received from event sources through wrapper types such as `Integer`, `Boolean`, and `String`.
 
-### Responsibility Boundaries
+### Non-Responsibilities
 
-| Concern | Owned by Fleet Models | Owned elsewhere |
-|---|---:|---:|
-| Typed fleet payload shape | Yes |  |
-| Snake_case JSON field mapping | Yes |  |
-| Debezium payload specialization | Yes |  |
-| Kafka topic subscription |  | Yes |
-| Event deserialization setup |  | Yes |
-| Message routing and handling |  | Yes |
-| Activity enrichment |  | Yes |
-| Persistence |  | Yes |
-| Timestamp parsing and validation |  | Yes |
+- Consuming Kafka records.
+- Selecting event handlers or mapping source event types.
+- Enriching fleet activity data.
+- Persisting records or updating projections.
+- Validating policy membership semantics.
+- Parsing timestamps into a domain-specific time type.
 
-This separation keeps the model classes reusable across deserializers, handlers, and enrichment code while avoiding infrastructure behavior in data contracts.
+These boundaries keep Fleet Models stable as a shared contract between deserialization and processing layers.
 
 ## Usage Guidance
 
-Use `ActivityMessage` when processing records from the activities event stream and `HostActivityMessage` when processing records from the host-activities event stream. Read the inherited Debezium envelope metadata together with the typed `before` and `after` values so create, update, and delete semantics can be handled by the surrounding processor.
+Use `ActivityMessage` when the Debezium payload represents an activity record and `HostActivityMessage` when it represents a host-activity relationship. Read the inherited `before` and `after` values according to the operation represented by the Debezium envelope.
 
-Use `HostActivity` when a relationship payload is needed independently of its Debezium envelope, such as when constructing or inspecting the host-to-activity association. Use `PolicyMembership` for policy evaluation and membership event data, preserving the supplied timestamp strings unless a downstream component explicitly owns timestamp parsing.
+Use `HostActivity` for the compact relationship payload and `PolicyMembership` for policy evaluation state. Treat identifier and status fields as nullable unless the consuming workflow has already established the source record's completeness.
 
-Because the repository graph has partial coverage, the absence of indexed callers or tests should not be treated as evidence that these public model classes have no consumers. They are part of the published `openframe-stream-service-core` artifact and may be used by downstream applications.
+When adding a field, preserve the source JSON name with an explicit `@JsonProperty` mapping if it is not identical to the Java property name. Changes to message wrapper generic types should be treated as API changes because downstream handlers and deserializers depend on those types.
 
-## Summary
+## Component Summary
 
-Fleet Models provides four focused contracts:
+```mermaid
+flowchart TD
+    ActivityModel["Activity"] --> ActivityMessage["ActivityMessage"]
+    HostActivityModel["HostActivity"] --> HostActivityMessage["HostActivityMessage"]
+    PolicyMembershipModel["PolicyMembership"] --> FleetProcessing["Fleet Processing"]
+    ActivityMessage --> FleetProcessing
+    HostActivityMessage --> FleetProcessing
+```
 
-- `ActivityMessage` gives activities-topic changes a typed `Activity` payload.
-- `HostActivity` models the host-to-activity association with explicit JSON names.
-- `HostActivityMessage` gives host-activities changes a typed `HostActivity` payload.
-- `PolicyMembership` models policy evaluation state and lifecycle metadata.
-
-Together, these classes create a stable typed boundary between fleet event serialization and the stream-processing components that consume those events.
+Fleet Models is therefore a small contract module with a broad integration surface: it supplies the typed records that allow the stream service to process fleet events without coupling every consumer to raw JSON structures.

@@ -1,0 +1,8 @@
+flowchart LR
+    PageConfig["rowsPerPage configuration"] --> Options["Resolve options"]
+    Options --> Items["Build radio items"]
+    Items --> Dropdown["DropdownButton"]
+    Dropdown --> Change["User selects page size"]
+    Change --> HostChange["Host onChange callback"]
+    HostChange --> Reset["Host resets to first page"]
+    Reset --> Query["Host requests new page window"]

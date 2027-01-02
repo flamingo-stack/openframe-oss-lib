@@ -2,316 +2,276 @@
 
 ## Purpose
 
-The Debezium Initializer module manages the lifecycle and health of Kafka Connect Debezium connectors used by OpenFrame. It bridges persisted `IntegratedTool` connector specifications with the Kafka Connect API and provides startup initialization, periodic reconciliation, failure recovery, connector naming, recreation rate limiting, and source-specific gap recovery.
+The Debezium Initializer module manages the lifecycle and operational health of Kafka Connect Debezium connectors used by OpenFrame. It bridges connector definitions stored on integrated tools with the Kafka Connect REST API, initializes connectors when an application starts, periodically reconciles missing connectors, and coordinates recovery when a connector or task becomes unhealthy.
 
-The module is published as `com.openframe.oss:openframe-debezium-initializer` version `7.3.41`. It is part of the OpenFrame OSS Library and is consumed by the OpenFrame OSS Tenant application. The module also works with the data and stream modules in the same library, especially the Mongo connector documents and repositories, the Kafka event model, and the stream handlers that consume Debezium messages.
+The module also provides the naming, recreation-limiting, connector-specification, and source-dialect primitives needed for safe recovery. It is published as `com.openframe.oss:openframe-debezium-initializer` at version `7.3.41`.
 
-## Responsibilities
+The module is activated primarily through `openframe.debezium.health-check.enabled`. When that property is enabled, both the startup initializer and the scheduled health check are registered.
 
-The module has five primary responsibilities:
+## Architectural Overview
 
-1. **Initialize connectors** from the Debezium definitions stored on enabled OpenFrame tools.
-2. **Reconcile connector state** when Kafka Connect is missing expected connectors or contains orphaned and stale versions.
-3. **Detect and recover failures** through scheduled health checks, connector recovery, and optional recreation.
-4. **Preserve or rebuild event continuity** using checkpoints and source-specific backfill conditions after a history gap.
-5. **Provide stable operational semantics** through connector naming strategies, recreation limits, defensive API handling, and a stable `[DEBEZIUM]` log prefix.
-
-## Architecture Overview
-
-```mermaid
-flowchart LR
-    Ready["Application Ready"] --> Init["Debezium Connector Initializer"]
-    Schedule["Scheduled Health Check"] --> Health["Debezium Health Check Scheduler"]
-    Init --> Specs["Connector Specs"]
-    Health --> Specs
-    Specs --> Tools["Integrated Tools in MongoDB"]
-    Init --> Service["Debezium Service"]
-    Health --> Service
-    Service --> Connect["Kafka Connect"]
-    Health --> Recovery["Connector Recovery Manager"]
-    Recovery --> Naming["Connector Name Strategy"]
-    Recovery --> Limit["Recreation Tracker"]
-    Recovery --> Recreate["Connector Recreator"]
-    Recreate --> Gap["Source Gap Recovery"]
-    Gap --> Mongo["Mongo Source Dialect"]
-    Gap --> MySql["MySQL Source Dialect"]
-    Gap --> Backfill["Checkpoint and Backfill Dispatch"]
-    Connect --> Events["Debezium Events"]
-    Events --> Stream["Stream Service Debezium Handlers"]
-```
-
-The module is intentionally defensive around startup and scheduled operations. A missing tenant prevents connector creation, an empty connector listing is treated cautiously because it may indicate a transient Kafka Connect outage, and optional recovery components are used only when their configuration enables them.
-
-## Lifecycle and Control Flow
-
-### Startup Initialization
-
-`DebeziumConnectorInitializer` is a Spring component activated only when `openframe.debezium.health-check.enabled` is `true`. At `ApplicationReadyEvent`, it performs two operations in order:
-
-1. `reconcileOrphanedConnectors()` optionally removes connector names that no longer correspond to known tool specifications.
-2. `initializeConnectorsIfEmpty()` creates connectors from MongoDB when Kafka Connect reports no existing connectors.
-
-Initialization requires both an available `IntegratedToolService` and a registered tenant. This prevents an empty shared or tenant cluster from being populated before tenant configuration exists.
-
-When deletion is enabled, known connector bases are collected from all tools, including disabled tools. This prevents a temporarily disabled tool from being incorrectly classified as an orphan. If no known specifications exist, or the connector API returns an empty list, deletion is skipped rather than treating the entire cluster as disposable.
+Debezium connector specifications originate in `IntegratedTool` documents. The module reads those specifications through `IntegratedToolService`, uses `TenantIdProvider` to avoid provisioning an empty cluster, and delegates Kafka Connect operations to `DebeziumService`. The scheduled path adds connector recovery, optional checkpoint-based gap recovery, and distributed scheduling locks.
 
 ```mermaid
 flowchart TD
-    Start["Application Ready"] --> DeleteCheck{{"Orphan deletion enabled?"}}
-    DeleteCheck -->|"No"| TenantCheck["Check tenant registration"]
-    DeleteCheck -->|"Yes"| ServiceCheck["Integrated Tool Service available?"]
-    ServiceCheck -->|"No"| TenantCheck
-    ServiceCheck -->|"Yes"| RegisteredCheck{{"Tenant registered?"}}
-    RegisteredCheck -->|"No"| TenantCheck
-    RegisteredCheck -->|"Yes"| Known["Collect known connector bases"]
-    Known --> Existing["List Kafka Connect connectors"]
-    Existing -->|"Empty or unavailable"| TenantCheck
-    Existing -->|"Present"| Prune["Delete orphaned and stale versions"]
-    Prune --> TenantCheck
-    TenantCheck -->|"No"| Stop["Skip initialization"]
-    TenantCheck -->|"Yes"| List["List existing connectors"]
-    List -->|"Present"| Stop
-    List -->|"Empty"| Create["Create connectors from tool specs"]
+    Application["Spring Application"] --> Ready["ApplicationReadyEvent"]
+    Application --> Scheduler["DebeziumHealthCheckScheduler"]
+    Ready --> Initializer["DebeziumConnectorInitializer"]
+    Initializer --> Tenant["TenantIdProvider"]
+    Initializer --> Tools["IntegratedToolService"]
+    Scheduler --> Tenant
+    Scheduler --> Tools
+    Initializer --> Service["DebeziumService"]
+    Scheduler --> Service
+    Service --> Connect["Kafka Connect Debezium API"]
+    Tools --> Specs["ConnectorSpecs"]
+    Scheduler --> Recovery["ConnectorRecoveryManager"]
+    Scheduler --> Recreator["ConnectorRecreator"]
+    Recreator --> Checkpoints["CheckpointRecorder"]
+    Recreator --> Backfills["BackfillDispatcher"]
+    Recovery --> Naming["ConnectorNameStrategy"]
+    Scheduler --> Limiter["RecreationTracker"]
+    Limiter --> Mongo["MongoRecreationTracker"]
+    Limiter --> Memory["InMemoryRecreationTracker"]
 ```
+
+## Module Responsibilities
+
+### Startup Initialization
+
+`DebeziumConnectorInitializer` listens for `ApplicationReadyEvent`. Its startup sequence is deliberately ordered:
+
+1. Reconcile orphaned or stale connector names when opt-in pruning is enabled.
+2. Initialize connectors from MongoDB only when Kafka Connect currently reports no connectors.
+
+The initializer does not create connectors until a tenant is registered. This protects a newly deployed, empty cluster from being populated before tenant-owned integrated-tool configuration exists.
 
 ### Periodic Health Checks
 
-`DebeziumHealthCheckScheduler` runs at a configurable fixed delay and uses ShedLock so that only one management replica performs the health check at a time. The default interval is five minutes. The scheduler lock defaults to a five-minute maximum duration and a one-minute minimum duration.
+`DebeziumHealthCheckScheduler` runs at a configurable fixed delay and uses ShedLock so that only one application replica performs the health check at a time. Each run can:
 
-Each run performs the following sequence:
+1. Reconcile connectors missing from Kafka Connect.
+2. Ask `ConnectorRecoveryManager` to inspect and recover unhealthy connectors.
+3. Record connector checkpoints and dispatch pending backfills when gap recovery is available.
 
-1. Reconcile missing connectors when a tenant is registered.
-2. Ask `ConnectorRecoveryManager` to inspect and recover failed connectors and tasks.
-3. If gap recovery is enabled, record checkpoints and dispatch pending backfills.
+A transient Kafka Connect listing failure is treated defensively. Because an empty result can mean that the API is unavailable, the scheduler skips missing-connector reconciliation when expected connectors exist but the actual list is empty.
 
-The missing-connector reconciliation process compares expected base names derived from `IntegratedTool` specifications with actual Kafka Connect names. The active `ConnectorNameStrategy` determines whether a versioned name counts as present. An empty response from Kafka Connect is treated as a likely transient outage and does not trigger mass recreation.
+### Connector Naming
 
-### Failure Recovery and Gap Recovery
+`IdentityConnectorNameStrategy` preserves the configured connector name exactly. It is the default strategy and is used when versioned recreation is not enabled.
 
-For a missing connector with a fresh checkpoint, the scheduler attempts checkpoint restoration. The restoration is rate limited, receives the next connector name from the naming strategy, and uses the persisted connector specification. Missing connectors without a restorable checkpoint are handed to the normal Debezium reconciliation path for fresh creation.
+`VersionedConnectorNameStrategy` is selected when `openframe.debezium.recovery.recreation.enabled=true`. It recognizes both legacy names and names ending in `_vN`, chooses the highest existing version, and creates the next version. Versioned names provide a fresh Kafka Connect offset namespace during recreation. Older versions are expected to be removed after the replacement is successfully created.
 
-Gap recovery is deliberately separated from ordinary health checks:
+### Recreation Protection
 
-- `CheckpointRecorder` records the latest known source positions.
-- `BackfillDispatcher` submits pending source-specific backfill work.
-- `ConnectorRecreator` creates a replacement connector when history is no longer available.
-- `RecreationTracker` prevents repeated recreations from becoming a runaway loop.
+`MongoRecreationTracker` stores recreation events in MongoDB and enforces a rolling one-hour limit shared by management replicas. If MongoDB cannot be queried, it fails closed and denies recreation.
+
+`InMemoryRecreationTracker` provides a JVM-local alternative when `openframe.debezium.recovery.recreation.in-memory=true`. It is appropriate for a tenant-scoped management pod and avoids a shared MongoDB collection, but its counters reset on restart and are not shared across replicas.
+
+### Gap Recovery Support
+
+`MongoSourceDialect` and `MySqlSourceDialect` translate a detected history gap into source-specific snapshot conditions. They identify history-loss markers, connector classes, offset timestamp fields, and partition keys, then build filters from the gap start time.
+
+- MongoDB uses `io.debezium.connector.mongodb.MongoDbConnector`, the `collection.include.list` setting, `server_id` partitions, and `sec` offset time. It creates an ObjectId lower-bound filter from the gap timestamp.
+- MySQL uses `io.debezium.connector.mysql.MySqlConnector`, the `table.include.list` setting, `server` partitions, and `ts_sec` offset time. It renders the gap bound with `FROM_UNIXTIME(...)` and applies configured `{from}` backfill templates.
+
+`RecreationRequest` carries the base name, replacement name, connector specification, last known offsets, and whether offsets should be discarded during recreation.
+
+### Connector Data Shaping
+
+`ConnectorSpecs` centralizes access to the raw `Object[]` connector definitions stored in `IntegratedTool`. It performs null-safe conversion, extracts names and nested configuration, parses backfill maps and comma-separated lists, creates Kafka Connect payloads, and changes snapshot behavior when a full initial snapshot must be avoided.
+
+`DebeziumLog` defines the stable `[DEBEZIUM]` log prefix used by operational alert rules. The literal is intentionally centralized because dashboards and alerts depend on it.
+
+## Startup Flow
 
 ```mermaid
 sequenceDiagram
-    participant Scheduler
-    participant KafkaConnect
-    participant Recovery
-    participant Tracker
-    participant Recreator
-    participant Source
+    participant Spring as "Spring Application"
+    participant Init as "DebeziumConnectorInitializer"
+    participant Tenant as "TenantIdProvider"
+    participant Tools as "IntegratedToolService"
+    participant Service as "DebeziumService"
+    participant Connect as "Kafka Connect"
 
-    Scheduler->>KafkaConnect: List connector names and statuses
-    Scheduler->>Recovery: Check and recover failed connectors
-    Recovery->>Tracker: Check recreation limit
-    Tracker-->>Recovery: Allow or deny recreation
-    Recovery->>Recreator: Recreate with next connector name
-    Recreator->>Source: Create source-specific snapshot or backfill conditions
-    Source-->>Recreator: Return recovery configuration
-    Recreator->>KafkaConnect: Create replacement connector
-    KafkaConnect-->>Scheduler: Connector status
-    Scheduler->>Recreator: Record checkpoints and dispatch pending backfills
+    Spring->>Init: ApplicationReadyEvent
+    Init->>Tenant: isTenantRegistered()
+    Tenant-->>Init: Registration state
+    Init->>Tools: getAllTools()
+    Tools-->>Init: Integrated tools and connector specs
+    Init->>Service: listConnectors()
+    Service->>Connect: List connectors
+    Connect-->>Service: Existing connector names
+    alt Orphan pruning enabled
+        Init->>Service: deleteOrphanedConnectors(known bases, existing names)
+    end
+    alt Tenant registered and no connectors exist
+        loop Each tool with Debezium configuration
+            Init->>Service: createOrUpdateDebeziumConnector(specifications)
+            Service->>Connect: Create or update connector
+        end
+    else Tenant not registered or connectors already exist
+        Init-->>Spring: Skip initialization
+    end
 ```
 
-## Core Components
-
-### Connector Status Model
-
-`ConnectorStatus.TaskStatus` models the status response returned by Kafka Connect. It recognizes `FAILED`, `RUNNING`, and `STOPPED` states and exposes operational predicates:
-
-- `isConnectorFailed()` detects a failed connector process.
-- `hasFailedTasks()` detects one or more failed tasks.
-- `isRunning()` requires a running connector and at least one task with every task running.
-- `isStopped()` detects a stopped connector.
-- `hasFailures()` combines connector and task failures.
-- `getFailedTasks()` returns an empty list for a missing task collection.
-- `getFailureTraces()` collects nonblank task traces.
-- `getFirstFailureTrace()` returns the first useful trace line, or `Unknown error` when none exists.
-
-The model ignores unknown JSON properties, allowing Kafka Connect response extensions without breaking deserialization.
-
-### Connector Specification Utilities
-
-`ConnectorSpecs` is the normalization boundary for raw `Object[]` connector definitions persisted by `IntegratedTool`. It centralizes unchecked map conversion and null handling so callers do not each need to interpret the persisted shape.
-
-Important operations include:
-
-- Extracting a connector `name`, nested `config`, and optional `backfill` filters.
-- Converting comma-separated configuration values into trimmed lists.
-- Streaming only valid connector maps from a tool.
-- Creating Kafka Connect payloads with matching outer and inner names.
-- Creating stopped connector payloads by setting the initial state to `STOPPED`.
-- Replacing full snapshot modes with `no_data` when recreating without an initial snapshot.
-
-The recognized specification keys include `name`, `config`, `backfill`, `snapshot.mode`, `connector.class`, `topic.prefix`, signal topic settings, and signal channel settings.
-
-A connector creation payload has this conceptual shape:
-
-```json
-{
-  "name": "connector-name",
-  "config": {
-    "name": "connector-name"
-  }
-}
-```
-
-The inner `name` is required to match the outer name for Kafka Connect registration.
-
-### Connector Naming Strategies
-
-`IdentityConnectorNameStrategy` is the default strategy. It preserves the configured connector name exactly, does not support recreation-specific versioning, and matches only an exact name. This maintains existing tenant-cluster behavior.
-
-`VersionedConnectorNameStrategy` is selected when `openframe.debezium.recovery.recreation.enabled=true`. It treats names as a base plus an optional `_vN` suffix, accepts legacy unsuffixed names as matches, and chooses the next numeric version when a replacement is needed. The first versioned name is `_v1`. After successful replacement, the recovery flow can remove older versions so one active version remains for each base name.
-
-Versioning gives recreated connectors a clean Kafka Connect identity and offset namespace. It is therefore coupled to recreate-based recovery rather than being a general naming preference.
+## Health Check And Recovery Flow
 
 ```mermaid
-flowchart LR
-    Base["orders"] --> Legacy["orders"]
-    Base --> V1["orders_v1"]
-    V1 --> V2["orders_v2"]
-    V2 --> Active["Next active version"]
-    Legacy -.->|"Legacy match accepted"| Base
+flowchart TD
+    Tick["Scheduled Health Check"] --> Lock["Acquire ShedLock"]
+    Lock --> TenantCheck{{"Tenant registered?"}}
+    TenantCheck -->|"Yes"| Reconcile["Reconcile Missing Connectors"]
+    TenantCheck -->|"No"| Recover["Check And Recover Unhealthy Connectors"]
+    Reconcile --> List["List Kafka Connectors"]
+    List --> ApiCheck{{"Empty result with expected connectors?"}}
+    ApiCheck -->|"Yes, likely outage"| Recover
+    ApiCheck -->|"No"| Missing["Find Missing Connector Bases"]
+    Missing --> Checkpoint{{"Fresh checkpoint available?"}}
+    Checkpoint -->|"Yes"| Limit["Check Recreation Limit"]
+    Limit --> Allowed{{"Recreation allowed?"}}
+    Allowed -->|"Yes"| NextName["Resolve Next Connector Name"]
+    NextName --> Restore["Restore From Checkpoint"]
+    Allowed -->|"No"| Deferred["Defer Restore"]
+    Checkpoint -->|"No"| Fresh["Create Fresh Missing Connector"]
+    Restore --> Recover
+    Fresh --> Recover
+    Recover --> Gap{{"Gap Recovery Available?"}}
+    Gap -->|"Yes"| Record["Record Checkpoints"]
+    Record --> Dispatch["Dispatch Pending Backfills"]
+    Gap -->|"No"| Release["Release ShedLock"]
+    Dispatch --> Release
+    Deferred --> Release
 ```
 
-### Recreation Tracking
+## Component Reference
 
-`MongoRecreationTracker` is the shared-cluster implementation. It stores `ConnectorRecreationEvent` documents through `ConnectorRecreationEventRepository`, counts events for the base name during the last hour, and deletes stale events after writes. If MongoDB cannot be queried, it fails closed and denies recreation.
+### DebeziumConnectorInitializer
 
-`InMemoryRecreationTracker` is the tenant-cluster alternative. It maintains a synchronized, per-base rolling queue in the JVM and is activated by `openframe.debezium.recovery.recreation.in-memory=true`. It avoids MongoDB and cross-tenant state but resets on process restart and is not shared between replicas. ShedLock limits concurrent scheduled work, making this a soft runaway-protection cap rather than a globally exact quota.
+This Spring component is conditional on `openframe.debezium.health-check.enabled=true` and executes at application readiness.
 
-Both implementations use `openframe.debezium.recovery.max-recreations-per-hour`, which defaults to one recreation per base name per hour.
+- `reconcileOrphanedConnectors()` is opt-in through `openframe.debezium.reconcile.delete-orphans=true`.
+- It derives known base names from all tools, including disabled tools, so temporarily disabled tools are not misclassified as orphans.
+- It skips pruning when no known specifications exist or when connector listing returns an empty result, avoiding destructive behavior during incomplete configuration or a transient API outage.
+- `initializeConnectorsIfEmpty()` creates configured connectors only when a tenant is registered and the connector cluster is empty.
 
-### Source Gap Dialects
+### DebeziumHealthCheckScheduler
 
-`MongoSourceDialect` and `MySqlSourceDialect` provide source-specific rules for detecting history loss and constructing bounded snapshot conditions. Both are enabled by `openframe.debezium.recovery.gap.enabled=true`.
+This component is conditional on the same health-check property. Its scheduled method defaults to a five-minute fixed delay and uses the `debeziumHealthCheck` distributed lock.
 
-#### Mongo Source Dialect
+- Missing connectors are determined by comparing expected base names with the active naming strategy.
+- A connector with any recognized version counts as present.
+- Missing connectors with fresh checkpoints are restored through `ConnectorRecreator`.
+- Missing connectors without checkpoints are passed to `DebeziumService` for fresh reconciliation.
+- Recreation is rate-limited before a new version is allocated and restored.
+- Checkpoint recording and backfill dispatch are isolated in separate exception handlers so one failure does not prevent the other operation.
 
-The Mongo dialect identifies `io.debezium.connector.mongodb.MongoDbConnector`, reads `collection.include.list`, and recognizes change-stream history loss markers such as `ChangeStreamHistoryLost` and `InvalidResumeToken`. It uses the creation timestamp encoded in MongoDB `ObjectId` values to produce an `_id` lower-bound filter for each included collection. Its partition key is `server_id`, and its offset time key is `sec`.
+### ConnectorStatus.TaskStatus
 
-#### MySQL Source Dialect
+`ConnectorStatus` is a Jackson-compatible status DTO for Kafka Connect responses. It tolerates unknown JSON fields and exposes operational predicates:
 
-The MySQL dialect identifies `io.debezium.connector.mysql.MySqlConnector`, reads `table.include.list`, and recognizes unavailable binary-log and replication-history messages. It builds a `FROM_UNIXTIME` lower bound for each included table and substitutes that expression into the configured backfill template using `{from}`. Its partition key is `server`, and its offset time key is `ts_sec`.
+- `isConnectorFailed()` checks the connector-level `FAILED` state.
+- `hasFailedTasks()` checks whether any task is failed.
+- `isRunning()` requires a running connector and at least one task with every task running.
+- `isStopped()` checks the connector-level `STOPPED` state.
+- `hasFailures()` combines connector and task failures.
+- `getFailureTraces()` returns nonblank task traces.
+- `getFirstFailureTrace()` returns the first trace line or `Unknown error`.
 
-A table without a backfill filter is effectively reread without a lower-bound predicate, so filters should be supplied for large tables.
+The nested `Connector` and `TaskStatus` values capture state, worker identity, task ID, and failure trace data.
 
-### Recreation Request
+### IdentityConnectorNameStrategy
 
-`RecreationRequest` is the immutable command object passed through gap recovery. It carries:
+The identity strategy treats the configured name as the complete connector identity. It matches only an exact name, returns that name as its base, and never advances a version.
 
-- The logical connector base name.
-- The replacement connector name.
-- The connector specification.
-- The last known connector offsets.
-- Whether offsets must be discarded.
+### VersionedConnectorNameStrategy
 
-The `discardOffsets` flag distinguishes a safe restoration from a recovery that must intentionally start a new offset history.
+The versioned strategy uses the `<base>_vN` convention. It also recognizes the unversioned legacy base as version zero so a cluster can transition without losing visibility of an existing connector. The next version is one greater than the highest matching version, with `_v1` as the initial version.
 
-### Debezium Logging Contract
+### RecreationTrackers
 
-`DebeziumLog.PREFIX` defines the stable `[DEBEZIUM]` prefix used by operational log lines and Grafana or Loki alert rules. The literal must remain unchanged because external LogQL rules match it.
+Both trackers implement the same rolling-window contract:
 
-## Configuration And Activation
+- `canRecreate(baseName)` decides whether another recreation is permitted.
+- `record(baseName)` records a recreation event.
+- `hasRecentRecreation(baseName)` reports whether the base has a recent event.
 
-The following properties control the module's major behaviors:
+The Mongo-backed implementation is the default when recreation is enabled and no other tracker is present. The in-memory implementation is primary when its explicit property is enabled.
+
+### Source Dialects And RecreationRequest
+
+Source dialects encapsulate database-specific details so generic gap-recovery code does not need to know MongoDB or MySQL syntax. `RecreationRequest` is the transport object that keeps the recovery operation explicit and immutable through Lombok-generated accessors and a builder.
+
+## Connector Specification Contract
+
+Connector specifications are persisted as untyped maps inside an integrated tool's `debeziumConnectors` array. The important fields handled by `ConnectorSpecs` are:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Connector base name. |
+| `config` | Kafka Connect and Debezium configuration. |
+| `backfill` | Source-object-specific filters used during gap recovery. |
+| `snapshot.mode` | Controls initial and recovery snapshot behavior. |
+| `connector.class` | Identifies the Debezium source connector. |
+| `topic.prefix` | Prefix for emitted Kafka topics. |
+| `signal.kafka.topic` | Kafka topic used for Debezium signals. |
+| `signal.kafka.bootstrap.servers` | Bootstrap servers used by the signal channel. |
+| `signal.enabled.channels` | Enabled Debezium signal channels. |
+
+The generated connector payload has an outer `name` and `config` object. The inner configuration also receives the same name because Kafka Connect and Debezium require the name to be present consistently.
+
+When a connector is recreated and its configured snapshot mode is empty, `initial`, or `always`, `withoutInitialSnapshot()` changes it to `no_data`. This prevents a replacement connector from unnecessarily rereading the complete source when recovery is intended to continue from known offsets or a targeted backfill.
+
+## Configuration Surface
+
+The following properties are consumed directly by the components shown in this module:
 
 | Property | Default | Effect |
-|---|---:|---|
-| `openframe.debezium.health-check.enabled` | Disabled | Activates startup initialization and scheduled health checks. |
-| `openframe.debezium.health-check.interval` | `300000` | Fixed delay between health checks in milliseconds. |
+| --- | --- | --- |
+| `openframe.debezium.health-check.enabled` | Disabled unless set to `true` | Registers startup initialization and scheduled health checks. |
+| `openframe.debezium.health-check.interval` | `300000` milliseconds | Fixed delay between health checks. |
 | `openframe.debezium.health-check.lock-at-most-for` | `5m` | Maximum ShedLock duration. |
 | `openframe.debezium.health-check.lock-at-least-for` | `1m` | Minimum ShedLock duration. |
-| `openframe.debezium.reconcile.delete-orphans` | `false` | Enables startup pruning of orphaned and stale connector names. |
-| `openframe.debezium.recovery.recreation.enabled` | Disabled | Enables recreate-based recovery, Mongo tracking, and versioned names. |
-| `openframe.debezium.recovery.recreation.in-memory` | Disabled | Selects the JVM-local recreation tracker. |
+| `openframe.debezium.reconcile.delete-orphans` | `false` | Enables startup pruning of orphaned and stale connector versions. |
+| `openframe.debezium.recovery.recreation.enabled` | Disabled unless set to `true` | Enables versioned naming and the Mongo recreation tracker. |
+| `openframe.debezium.recovery.recreation.in-memory` | Disabled unless set to `true` | Selects the in-memory recreation tracker. |
 | `openframe.debezium.recovery.max-recreations-per-hour` | `1` | Maximum recreations per connector base in a rolling hour. |
-| `openframe.debezium.recovery.gap.enabled` | Disabled | Enables source gap dialects, checkpointing, and backfill dispatch. |
+| `openframe.debezium.recovery.gap.enabled` | Disabled unless set to `true` | Registers MongoDB and MySQL source dialects for gap recovery. |
 
-The health-check property is the primary activation gate for the initializer and scheduler. Recovery-specific beans are further guarded by their own properties and may be injected as optional dependencies.
+The exact behavior of additional recovery services, such as `DebeziumService`, `ConnectorRecoveryManager`, `ConnectorRecreator`, `CheckpointRecorder`, and `BackfillDispatcher`, is supplied by their implementations and configuration in the consuming application.
 
-## Dependencies and System Boundaries
+## Safety And Failure Behavior
 
-The module depends on the following OpenFrame capabilities:
+- No connector initialization occurs before a tenant is registered.
+- Orphan pruning is disabled by default and skips ambiguous empty discovery results.
+- Missing-connector reconciliation skips an empty Kafka Connect response when connectors are expected, treating it as a possible outage.
+- Mongo recreation limits fail closed when MongoDB cannot be queried.
+- In-memory recreation limits are intentionally soft across multiple replicas and reset on process restart.
+- Connector task traces are filtered for blank values, and missing traces produce `Unknown error` rather than a null diagnostic.
+- The scheduler isolates checkpoint and backfill failures so one recovery stage does not suppress the other.
 
-- **Integrated tool data services:** `IntegratedToolService` supplies persisted connector specifications, while `TenantIdProvider` prevents initialization before tenant registration.
-- **Mongo data documents and repositories:** connector recreation events and tool data are persisted through the data Mongo modules.
-- **Debezium service layer:** Kafka Connect listing, creation, deletion, status inspection, reconciliation, and recovery orchestration are delegated to `DebeziumService` and related service components.
-- **Kafka and stream processing:** created connectors publish change events that are represented by the data Kafka Debezium model and consumed by stream-service Debezium handlers.
-- **ShedLock:** scheduled health checks are coordinated across management replicas.
-- **Kafka Connect:** the external runtime boundary where connector names, configurations, tasks, offsets, and status are managed.
+## Operational Sequence
 
-The module does not itself define HTTP endpoints. Its externally visible behavior is the state it creates in Kafka Connect, the persisted recreation records and checkpoints it uses, and the Debezium events emitted for downstream processing.
+A typical deployment lifecycle is:
 
-## Operational Scenarios
+1. The application starts with the health check enabled.
+2. The startup listener verifies tenant registration and discovers integrated-tool connector specifications.
+3. If configured, orphaned connector names are pruned using the known base-name set.
+4. If Kafka Connect is empty, connector specifications are created or updated.
+5. The scheduler periodically lists connectors and compares them with expected base names.
+6. The recovery manager inspects connector and task status and attempts safe recovery.
+7. If a fresh checkpoint exists, the scheduler applies the recreation limit, selects a new name when versioned naming is active, and restores from the checkpoint.
+8. Optional gap recovery records checkpoints and dispatches pending source-specific backfills.
 
-### Empty Cluster with a Registered Tenant
+## Integration Boundaries
 
-At application startup, the initializer lists Kafka Connect connectors. If none exist, it reads every tool's connector specifications and submits each configured connector. The scheduler later verifies that the expected base names remain present.
+The module does not own integrated-tool persistence, tenant registration, Kafka Connect itself, or the source databases. Those responsibilities remain behind injected services and repositories:
 
-### Empty Cluster without a Registered Tenant
+- `IntegratedToolService` supplies connector definitions.
+- `TenantIdProvider` gates provisioning on tenant readiness.
+- `DebeziumService` performs connector listing, creation, update, and deletion operations.
+- `ConnectorRecoveryManager` performs connector health inspection and recovery coordination.
+- `ConnectorRecreator`, `CheckpointRecorder`, and `BackfillDispatcher` provide optional checkpoint and gap-recovery capabilities.
+- `ConnectorRecreationEventRepository` persists distributed recreation events for the Mongo-backed limiter.
 
-Initialization is skipped. This is intentional: an empty cluster can represent a system that has not completed tenant onboarding rather than a failed connector deployment.
-
-### Temporary Kafka Connect Outage
-
-A failed connector-list request is represented as an empty list by the service boundary. The initializer and scheduler avoid destructive interpretation of that result: orphan deletion is skipped and missing-connector reconciliation is deferred when expected connectors exist.
-
-### Failed Task
-
-The status model exposes the failed task and its first trace line. The recovery manager can use this information to restart or recreate the connector according to the active naming strategy and recreation policy.
-
-### Lost Source History
-
-The recovery flow records checkpoints, identifies source-specific history-loss markers, applies Mongo or MySQL gap conditions, and dispatches bounded backfill work. If a fresh checkpoint exists, restoration can preserve the last known position; otherwise the connector is recreated using the configured offset policy.
-
-### Interrupted Versioned Recreation
-
-Startup orphan reconciliation can identify older versions and connector names that no longer map to known specifications. With deletion enabled, it retains the canonical version per known base and removes stale versions while preserving names associated with disabled tools.
-
-## Design Invariants
-
-- Never create connectors before a tenant is registered.
-- Never delete connectors when no known connector specifications are available.
-- Never interpret an empty connector list as proof that every connector disappeared when the API may be unavailable.
-- Keep connector names consistent in both the outer Kafka Connect payload and nested configuration.
-- Keep recreation rate limits scoped by logical base name.
-- Fail closed when shared recreation state cannot be read.
-- Keep `[DEBEZIUM]` stable for monitoring rules.
-- Use source-specific timestamp and partition keys rather than applying one gap-recovery query to every database.
-
-## Troubleshooting Guide
-
-### No Connectors Are Created
-
-Check that `openframe.debezium.health-check.enabled` is enabled, `IntegratedToolService` is available, a tenant is registered, and tools contain nonempty Debezium connector arrays. Also verify that Kafka Connect is reachable; an existing connector list prevents initialization by design.
-
-### A Missing Connector Is Not Recreated
-
-Inspect whether Kafka Connect returned an empty list during an outage, whether the connector base is present under a versioned name, whether the recreation tracker has reached its hourly limit, and whether a checkpoint is fresh enough for restoration.
-
-### Orphaned Connectors Remain
-
-Orphan deletion is opt in. Set `openframe.debezium.reconcile.delete-orphans=true`, ensure known tool specifications are available, and verify that Kafka Connect returns a nonempty list. The module intentionally skips deletion when it cannot distinguish an outage from a genuinely empty cluster.
-
-### Recovery Is Deferred Repeatedly
-
-Review the recreation limit and tracker implementation. Mongo-backed tracking can deny recreation when MongoDB is unavailable. In-memory tracking can retain events for one hour and may be independently affected by pod restarts or multiple replicas.
-
-### Backfill Produces Too Much Data
-
-For MySQL, provide a `backfill` filter for large tables and ensure the filter uses `{from}`. For MongoDB, verify the included collections and the generated ObjectId lower-bound behavior. Full-table or full-collection rereads may be expected when no bounded filter is configured.
-
-## Related Runtime Modules
-
-The Debezium Initializer is used alongside the library's data Kafka, data Mongo, stream service, and event processing capabilities. The data Kafka module defines the Debezium message representation and Kafka configuration, while the stream service handles the resulting Debezium events. The data Mongo modules provide integrated tools, connector recreation events, checkpoints, and repositories. These relationships are runtime dependencies rather than additional documentation files generated in this run.
-
-## Source Scope
-
-This documentation covers the Debezium Initializer components supplied in the module tree: connector status handling, startup initialization, naming strategies, recreation trackers, source gap dialects, recreation requests, scheduled health checks, connector specification normalization, and Debezium logging conventions.
+This separation lets the Debezium Initializer operate as a reusable Spring library while allowing tenant-specific applications to provide or omit optional recovery collaborators.

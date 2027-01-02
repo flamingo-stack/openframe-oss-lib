@@ -1,10 +1,14 @@
-flowchart TD
-    Detail["Stack Detail"] --> Cost["Stack Cost Calculation"]
-    Detail --> Margin["Margin Analysis"]
-    Cost --> Categories["Category Breakdowns"]
-    Categories --> Subcategories["Subcategory Breakdowns"]
-    Subcategories --> Current["Commercial or Current Cost"]
-    Subcategories --> Alternative["Open Source or Alternative Cost"]
-    Current --> Savings["Savings and Margin Inputs"]
-    Alternative --> Savings
-    Savings --> Margin
+sequenceDiagram
+    participant User as User
+    participant Builder as Stack Builder
+    participant API as Stack API
+    participant Calculator as Cost Calculator
+
+    User->>Builder: Select current and alternative vendors
+    Builder->>API: Send StackVendorSelectionRequest
+    API-->>Builder: Return updated UserStack
+    Builder->>API: Request stack detail
+    API->>Calculator: Calculate cost and margin results
+    Calculator-->>API: Return StackCostCalculation and MarginAnalysis
+    API-->>Builder: Return StackDetailResponse
+    Builder-->>User: Render selections, savings, and margin impact

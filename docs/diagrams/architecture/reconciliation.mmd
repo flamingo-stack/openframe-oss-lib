@@ -1,0 +1,18 @@
+flowchart LR
+    Spring["Spring Application Context"] --> Config["Reconciliation Configuration"]
+    Config --> Repository["Projected Item Repository"]
+    Config --> Metrics["Reconciliation Metrics"]
+    Config --> Runner["Reconciliation Runner"]
+    Config --> Service["Reconciliation Service"]
+    Config --> Job["Reconciliation Job"]
+    Registry["Aggregate Spec Registry"] --> Config
+    Topics["Published Aggregate Topics"] --> Config
+    Lock["Event Job Lock"] --> Job
+    JobService["Event Job Service"] --> Runner
+    Ticker["Event Job Ticker"] --> Runner
+    Repository --> Runner
+    Metrics --> Runner
+    Properties["Reconciliation Properties"] --> Runner
+    Properties --> Service
+    Properties --> Job
+    Service --> Runner

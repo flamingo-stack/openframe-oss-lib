@@ -1,0 +1,17 @@
+flowchart TD
+    App["Frontend Application"] --> Generic["useAuthedAsset"]
+    App --> Identity["useAgentIdentities"]
+    App --> Single["useAuthenticatedImage"]
+    App --> Batch["useBatchImages"]
+    App --> Fallback["useImageFallback"]
+    Generic --> Adapter["embed-authed-fetch Adapter"]
+    Identity --> Adapter
+    Single --> Cookies["Cookie Credentials"]
+    Single --> DevToken["Optional Development Bearer Token"]
+    Batch --> Cookies
+    Batch --> DevToken
+    Generic --> ObjectUrls["Blob Object URLs"]
+    Single --> ObjectUrls
+    Batch --> ObjectUrls
+    Fallback --> Media["Image Or Avatar Surface"]
+    ObjectUrls --> Media

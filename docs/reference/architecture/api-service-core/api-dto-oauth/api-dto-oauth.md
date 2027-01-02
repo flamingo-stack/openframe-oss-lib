@@ -1,160 +1,152 @@
 # Api Dto Oauth
 
-The Api Dto Oauth module defines the Java data-transfer objects used by the API service's OAuth and social sign-in flows. It contains request models for exchanging authorization codes and response models for carrying authorization results and issued tokens.
+The Api Dto Oauth module defines the request and response data-transfer objects used by the OpenFrame API's social authentication and OAuth token flows. It provides a small, serialization-focused contract between API clients, authentication services, and external identity providers.
 
-The module is part of `openframe-api-service-core` and uses Lombok for boilerplate accessors and builders. Jackson annotations define the JSON names required by OAuth-style clients, including snake_case token and PKCE fields.
+The module belongs to the `openframe-api-service-core` Maven artifact and uses Lombok for generated accessors and builders. Jackson annotations preserve the field names expected by OAuth-compatible HTTP payloads, especially names containing underscores.
 
 ## Purpose and Scope
 
-Api Dto Oauth is a boundary model layer rather than an authentication implementation. Its classes describe the data crossing API boundaries:
+Api Dto Oauth covers four related payloads:
 
-- `AuthorizationResponse` carries an authorization code, state value, and redirect URI.
-- `GoogleTokenRequest` represents a Google token-exchange request.
-- `SocialAuthRequest` represents a provider-neutral social-auth request with explicit JSON mappings for PKCE and redirect parameters.
-- `TokenResponse` represents an access-token response with optional refresh-token and expiry metadata.
+- `AuthorizationResponse` carries an authorization code, state value, and redirect URI after an authorization step.
+- `GoogleTokenRequest` models the request sent to exchange a Google authorization code for tokens.
+- `SocialAuthRequest` models a provider-neutral social-authentication request received by the API.
+- `TokenResponse` carries access and refresh tokens together with token type and expiration metadata.
 
-The module does not validate OAuth codes, call an identity provider, persist tokens, or enforce authorization. Those responsibilities belong to the API, security, and provider-service layers that consume these DTOs.
+These classes are plain DTOs. They do not authenticate users, validate authorization codes, call an identity provider, persist tokens, or enforce authorization policy. Those responsibilities belong to the API and security services that consume these contracts.
 
 ## Architecture Overview
 
-The DTOs sit between HTTP or GraphQL serialization and OAuth-related application services. Incoming JSON is deserialized into request DTOs; successful provider or authorization processing is serialized from response DTOs.
+The module sits at the boundary between HTTP or provider payloads and the authentication workflow. Request DTOs enter the API, while response DTOs leave an authorization or token-exchange operation.
 
 ```mermaid
 flowchart LR
-    Client["OAuth Client"] --> Transport["API Transport Layer"]
-    Transport --> Requests["OAuth Request DTOs"]
-    Requests --> Services["OAuth and Social Auth Services"]
-    Services --> Responses["OAuth Response DTOs"]
-    Responses --> Transport
-    Transport --> Client
-
-    Requests --> Google["GoogleTokenRequest"]
-    Requests --> Social["SocialAuthRequest"]
-    Responses --> Authorization["AuthorizationResponse"]
-    Responses --> Token["TokenResponse"]
+    Client["API Client"] -->|"authorization or social-auth request"| RequestDtos["Request DTOs"]
+    RequestDtos --> AuthFlow["Authentication Workflow"]
+    AuthFlow --> Provider["External Identity Provider"]
+    Provider --> AuthFlow
+    AuthFlow --> ResponseDtos["Response DTOs"]
+    ResponseDtos -->|"authorization or token response"| Client
 ```
 
-### Boundary Responsibilities
+### Data Flow
 
-| Boundary | DTO role | Serialization concern |
-| --- | --- | --- |
-| Authorization result | `AuthorizationResponse` | Uses Java property names such as `redirectUri` unless an outer serializer configuration changes them. |
-| Google token exchange | `GoogleTokenRequest` | Declares request fields directly as `code`, `code_verifier`, and `redirect_uri`. |
-| Social authentication | `SocialAuthRequest` | Maps Java fields `codeVerifier` and `redirectUri` to `code_verifier` and `redirect_uri`. |
-| Token result | `TokenResponse` | Maps Java fields to OAuth-compatible `access_token`, `refresh_token`, `token_type`, and `expires_in`. |
+The expected flow is:
 
-## Request Models
-
-### Google Token Request
-
-`GoogleTokenRequest` is a mutable request DTO with three fields:
-
-- `code`: the authorization code returned by the provider.
-- `code_verifier`: the PKCE verifier associated with the authorization request.
-- `redirect_uri`: the redirect URI used during the exchange.
-
-The Java field names already match the expected snake_case wire names. Lombok `@Data` supplies getters, setters, equality, hash-code, and string representation methods.
-
-Source: [GoogleTokenRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oauth/GoogleTokenRequest.java)
-
-### Social Auth Request
-
-`SocialAuthRequest` provides the same logical inputs as `GoogleTokenRequest`, but uses idiomatic camelCase Java names for two fields:
-
-- `code`: the provider authorization code.
-- `codeVerifier`: serialized as `code_verifier` through `@JsonProperty`.
-- `redirectUri`: serialized as `redirect_uri` through `@JsonProperty`.
-
-This model is suitable for provider-neutral social authentication APIs while preserving the snake_case contract expected by clients.
-
-Source: [SocialAuthRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oauth/SocialAuthRequest.java)
-
-## Response Models
-
-### Authorization Response
-
-`AuthorizationResponse` is an immutable-by-convention response shape with Lombok-generated accessors and a builder. It contains:
-
-- `code`: an authorization code or authorization result code.
-- `state`: the state value used to correlate the authorization exchange.
-- `redirectUri`: the URI associated with the next authorization step.
-
-The class does not add JSON annotations, so its wire naming follows the active Jackson naming configuration or the Java property names. Callers should verify the API transport configuration before treating this response as a fixed external JSON contract.
-
-Source: [AuthorizationResponse.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oauth/AuthorizationResponse.java)
-
-### Token Response
-
-`TokenResponse` is a builder-based response DTO for OAuth token material. Its Java properties and JSON names are:
-
-| Java property | JSON property | Type | Meaning |
-| --- | --- | --- | --- |
-| `accessToken` | `access_token` | `String` | Access credential returned to the client. |
-| `refreshToken` | `refresh_token` | `String` | Credential used to obtain a later access token, when supported. |
-| `tokenType` | `token_type` | `String` | Token scheme, commonly `Bearer`. |
-| `expiresIn` | `expires_in` | `int` | Token lifetime expressed in seconds or provider-defined units. |
-
-`@JsonProperty` makes the OAuth wire names explicit. The primitive `int` means an absent `expires_in` value is represented in Java as `0`; callers should distinguish that default from a provider response that explicitly reports zero.
-
-Source: [TokenResponse.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/oauth/TokenResponse.java)
-
-## Data Flow
-
-The typical exchange represented by this module is an authorization-code flow with PKCE. The DTOs only model the boundaries; provider calls and validation are implemented elsewhere.
+1. A client begins an authorization flow and supplies provider-specific or social-authentication input.
+2. The API binds incoming JSON to `GoogleTokenRequest` or `SocialAuthRequest`.
+3. The authentication workflow uses the code, PKCE verifier, and redirect URI to communicate with the identity provider.
+4. The workflow maps the result to `AuthorizationResponse` or `TokenResponse`.
+5. Jackson serializes response properties using the external names declared by the DTOs.
 
 ```mermaid
 sequenceDiagram
-    participant Client as "OAuth Client"
-    participant API as "API Service"
+    participant Client as "API Client"
+    participant API as "OpenFrame API"
     participant Provider as "Identity Provider"
 
-    Client->>API: Submit SocialAuthRequest or GoogleTokenRequest
-    API->>Provider: Exchange code and code_verifier
-    Provider-->>API: Provider token result
-    API-->>Client: TokenResponse
-    Client->>API: Begin authorization request
-    API-->>Client: AuthorizationResponse with code and state
+    Client->>API: Submit social-auth or token request
+    API->>API: Bind request DTO and process authentication
+    API->>Provider: Exchange authorization code
+    Provider-->>API: Return authorization or token data
+    API-->>Client: Serialize response DTO
 ```
 
-## Serialization and Compatibility
+## Component Responsibilities
 
-### Naming Rules
+### Authorization Response
 
-The module contains two naming strategies:
+`AuthorizationResponse` is a response model for an authorization result. It contains:
 
-1. `GoogleTokenRequest` declares snake_case Java fields directly.
-2. `SocialAuthRequest` uses camelCase Java fields and annotates the serialized names.
-3. `TokenResponse` explicitly annotates every OAuth-standard snake_case output field.
-4. `AuthorizationResponse` has no field-level naming annotations.
+- `code`: the authorization code returned by the authorization step.
+- `state`: the state value used to correlate the request and response.
+- `redirectUri`: the redirect target associated with the authorization flow.
 
-When adding fields, preserve the established external contract. Prefer explicit `@JsonProperty` annotations for names required by an OAuth provider or client, especially when the Java property name differs from the wire name.
+The class uses Lombok `@Data` and `@Builder`. Lombok therefore supplies accessors, equality and string methods, and a builder at compile time. No Jackson renaming annotation is present on `redirectUri`, so its serialized property name follows the Java field name unless an application-wide naming strategy changes it.
 
-### Lombok Behavior
+### Google Token Request
 
-`@Data` generates accessors and common object methods for all four DTOs. `@Builder` is present on `AuthorizationResponse` and `TokenResponse`, allowing response construction without exposing a required constructor contract in the source. Request DTOs are mutable and are intended to be populated by the serialization framework.
+`GoogleTokenRequest` models a Google-specific token exchange request. It contains:
 
-## Integration with the Wider Library
+- `code`: the authorization code to exchange.
+- `code_verifier`: the PKCE code verifier, represented by the Java field `code_verifier`.
+- `redirect_uri`: the redirect URI used for the exchange.
 
-The module belongs to the API service portion of the OpenFrame OSS Library. The surrounding module tree includes API configuration, controllers, security OAuth, and identity-provider configuration components. Those neighboring modules provide the likely integration points for transport, authentication, and provider configuration, while Api Dto Oauth remains focused on exchange data shapes.
+The class uses Lombok `@Data`. Because the two underscored fields are declared with those exact names, their Java and default Jackson property names are already aligned with the provider payload.
 
-The library publishes `com.openframe.oss:openframe-api-service-core` at version `7.3.41` according to the repository ecosystem metadata. Downstream services should consume DTOs through the published artifact rather than copying these classes, because field names and serialization annotations are part of the API contract.
+### Social Auth Request
 
-## Extension Guidelines
+`SocialAuthRequest` is the provider-neutral request model for social authentication. It contains:
 
-When extending Api Dto Oauth:
+- `code`: the authorization code.
+- `codeVerifier`: the PKCE verifier, serialized and deserialized as `code_verifier` through `@JsonProperty`.
+- `redirectUri`: the redirect URI, serialized and deserialized as `redirect_uri` through `@JsonProperty`.
 
-- Keep provider-specific request fields in a dedicated request DTO when their contract differs materially from social authentication.
-- Use explicit Jackson annotations for externally mandated names.
-- Avoid placing provider calls, token validation, secrets, or persistence logic in DTOs.
-- Prefer nullable wrapper types when absence must be distinguished from a primitive default such as `expiresIn == 0`.
-- Preserve backward-compatible JSON names unless a coordinated API change is intended.
-- Add serialization tests for every new or renamed field, including both request deserialization and response serialization.
+This class keeps idiomatic camelCase names inside Java while preserving the snake_case wire contract expected by OAuth clients and providers.
 
-## Component Reference
+### Token Response
 
-| Component | Responsibility |
-| --- | --- |
-| `AuthorizationResponse` | Authorization result payload with code, state, and redirect URI. |
-| `GoogleTokenRequest` | Google token-exchange request using snake_case field names. |
-| `SocialAuthRequest` | Provider-neutral social-auth request with explicit Jackson mappings. |
-| `TokenResponse` | OAuth token response with explicit standard wire names. |
+`TokenResponse` represents the result of a token exchange. It contains:
+
+- `accessToken`, exposed as `access_token`.
+- `refreshToken`, exposed as `refresh_token`.
+- `tokenType`, exposed as `token_type`.
+- `expiresIn`, exposed as `expires_in` and stored as a primitive `int`.
+
+The class uses Lombok `@Data` and `@Builder`, and each response property has an explicit Jackson `@JsonProperty` mapping. The primitive `int` means an absent value is represented in Java by `0`; callers should treat that as a contract detail when handling incomplete provider responses.
+
+## Serialization Contract
+
+The DTOs expose two naming styles because they serve different boundaries:
+
+| DTO | Java property | Wire property | Direction |
+| --- | --- | --- | --- |
+| `AuthorizationResponse` | `code` | `code` | Response |
+| `AuthorizationResponse` | `state` | `state` | Response |
+| `AuthorizationResponse` | `redirectUri` | `redirectUri` by default | Response |
+| `GoogleTokenRequest` | `code_verifier` | `code_verifier` | Request |
+| `GoogleTokenRequest` | `redirect_uri` | `redirect_uri` | Request |
+| `SocialAuthRequest` | `codeVerifier` | `code_verifier` | Request |
+| `SocialAuthRequest` | `redirectUri` | `redirect_uri` | Request |
+| `TokenResponse` | `accessToken` | `access_token` | Response |
+| `TokenResponse` | `refreshToken` | `refresh_token` | Response |
+| `TokenResponse` | `tokenType` | `token_type` | Response |
+| `TokenResponse` | `expiresIn` | `expires_in` | Response |
+
+The difference between `GoogleTokenRequest` and `SocialAuthRequest` is intentional at the Java-model level: the former declares provider-style field names directly, while the latter uses Java naming conventions and annotations to produce the same external names.
+
+## Relationship to the API Service
+
+Api Dto Oauth is one of the DTO groups inside `openframe-api-service-core`. The surrounding API service contains configuration, controllers, data fetchers, services, and security components. The current module contributes only the payload types needed by authentication-related endpoints and service calls.
+
+```mermaid
+flowchart TD
+    Config["API Configuration"] --> ApiLayer["API Controllers and Services"]
+    ApiLayer --> OAuthDtos["Api Dto Oauth"]
+    OAuthDtos --> Wire["JSON OAuth Contract"]
+    ApiLayer --> Security["Authentication and Security Services"]
+    Security --> OAuthDtos
+```
+
+The DTOs should remain independent of persistence, provider clients, and security decisions. This keeps the wire contract reusable and makes provider integration logic testable outside the data model.
+
+## Usage Guidance
+
+- Treat authorization codes, PKCE verifiers, access tokens, and refresh tokens as sensitive values. Do not log DTO instances in production without removing secrets.
+- Preserve the annotated snake_case property names when changing token or social-authentication payloads; clients and external providers depend on them.
+- Prefer `TokenResponse.builder()` and `AuthorizationResponse.builder()` when constructing immutable-in-intent response payloads, while remembering that Lombok `@Data` still makes the generated properties mutable.
+- Validate required fields and provider-specific constraints in the consuming API or service layer rather than adding workflow behavior to these DTOs.
+- Add serialization tests when changing a field name, a Jackson annotation, or the application-wide naming strategy.
+
+## Component Inventory
+
+| Component | Package | Role |
+| --- | --- | --- |
+| `AuthorizationResponse` | `com.openframe.api.dto.oauth` | Authorization result payload |
+| `GoogleTokenRequest` | `com.openframe.api.dto.oauth` | Google token-exchange request |
+| `SocialAuthRequest` | `com.openframe.api.dto.oauth` | Provider-neutral social-authentication request |
+| `TokenResponse` | `com.openframe.api.dto.oauth` | OAuth token result payload |
+
+## Summary
+
+Api Dto Oauth is a focused contract layer for authorization-code, social-authentication, and token-exchange messages. Its primary design concerns are payload shape, Lombok-generated DTO behavior, and reliable Jackson naming at the API boundary. Authentication behavior remains outside the module, allowing the DTOs to be shared by the service and transport layers without coupling them to a particular provider implementation.

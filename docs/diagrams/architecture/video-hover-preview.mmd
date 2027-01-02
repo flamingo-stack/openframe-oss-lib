@@ -1,0 +1,17 @@
+flowchart TD
+    Host["Card Host"] --> Surface["Video Hover Preview Surface"]
+    Host --> Layout["Sized Wrapper and Card Overlays"]
+    Host --> Hover["Controlled active State"]
+    Host --> Gate["Optional playerMounted Gate"]
+    Surface --> Url["Rendition Capped Preview URL"]
+    Surface --> Poster["Poster and Cover Fallback"]
+    Surface --> Facade["First Frame Facade"]
+    Surface --> Badge["Center Play Badge"]
+    Surface --> Player["Shared Video Player"]
+    Surface --> Viewport["Near Viewport Observer"]
+    Url --> Facade
+    Url --> Player
+    Poster --> Surface
+    Facade --> Surface
+    Badge --> Surface
+    Viewport --> Surface

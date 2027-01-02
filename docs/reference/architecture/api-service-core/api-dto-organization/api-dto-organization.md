@@ -1,198 +1,143 @@
 # Api Dto Organization
 
-The Api Dto Organization module defines the typed request objects used to filter and sort organizations in the OpenFrame API service. It is a small transport-layer module in the `com.openframe.api.dto.organization` package and contains no persistence or business-service implementation.
+## Purpose
 
-The module exposes two GraphQL-oriented DTOs:
+The Api Dto Organization module defines the typed input objects used to filter and sort organizations in the API service. It belongs to the API service core and provides a boundary between client-supplied organization query parameters and the service layer that interprets those parameters.
 
-- `OrganizationFilterInput` describes optional organization search constraints.
-- `OrganizationSortInput` describes a supported sort field and sort direction.
+The module contains two DTOs:
 
-Together, these types form the input contract consumed by the organizations query and the API service components that translate query arguments into repository or service calls.
+- `OrganizationFilterInput` represents optional organization filtering criteria.
+- `OrganizationSortInput` represents an optional sort field and sort direction.
 
-## Module Scope
+These classes are data carriers. They do not query persistence, apply business rules, or perform organization authorization. Those responsibilities remain with the API controllers, GraphQL data fetchers, services, and repositories that consume the inputs.
 
-Api Dto Organization is part of the `openframe-api-service-core` Maven artifact, published as `com.openframe.oss:openframe-api-service-core` at version `7.3.41` in the indexed repository state. Its classes are intended to be consumed by the API GraphQL layer rather than instantiated as domain entities.
+## Module Location
 
-The module is deliberately limited to request-shape modeling:
-
-- It gives GraphQL inputs a Java representation.
-- It provides Bean Validation metadata for the organization status value.
-- It constrains sort requests through the `OrganizationSortField` and `SortDirection` types.
-- It carries temporal boundaries as UTC-capable `Instant` values.
-
-It does not perform filtering, sorting, authorization, organization lookup, or database access.
+The DTOs are in the `com.openframe.api.dto.organization` package within the API service core artifact. The module is published as part of `com.openframe.oss:openframe-api-service-core` version `7.3.41`.
 
 ## Architecture Overview
 
-The module sits between the GraphQL request boundary and the API service or data-access layers. A resolver or data fetcher receives the DTOs, validates the input, and passes the resulting criteria to application services. Those downstream components decide how to apply the criteria to organization data.
+Api Dto Organization sits at the API input boundary. A client submits organization query arguments, the API framework binds those arguments to the DTOs, and downstream query handling translates the values into filtering and ordering operations.
 
 ```mermaid
 flowchart LR
-    Client["GraphQL Client"] --> Query["Organizations Query"]
-    Query --> Filter["OrganizationFilterInput"]
-    Query --> Sort["OrganizationSortInput"]
-    Filter --> Validation["Bean Validation"]
-    Sort --> Validation
-    Validation --> Fetcher["Organization Resolver or Data Fetcher"]
-    Fetcher --> Service["Organization Service"]
-    Service --> Repository["Organization Repository"]
-    Repository --> Result["Organization Results"]
+    Client["API Client"] --> Request["Organization Query Request"]
+    Request --> Filter["OrganizationFilterInput"]
+    Request --> Sort["OrganizationSortInput"]
+    Filter --> Query["Organization Query Handling"]
+    Sort --> Query
+    Query --> Fetcher["Organization Data Fetcher"]
+    Fetcher --> Repository["Organization Persistence Access"]
+    Repository --> Response["Organization Query Response"]
 ```
 
-The DTOs are data carriers in this flow. They do not own the query execution policy represented by the downstream service and repository stages.
+The DTOs intentionally keep the boundary narrow:
+
+- Filtering values are represented as simple scalar properties and UTC timestamps.
+- Status values are constrained to the supported `ACTIVE` and `ARCHIVED` values through Jakarta Bean Validation.
+- Sorting uses an enum-typed field and a shared `SortDirection`, preventing arbitrary field names from being passed through the typed input model.
 
 ## Components
 
 ### Organization Filter Input
 
-`OrganizationFilterInput` is a Lombok `@Data` class representing optional organization filters. Its source file is [`OrganizationFilterInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/organization/OrganizationFilterInput.java).
+`OrganizationFilterInput` is a Lombok data class representing organization filtering criteria. Every property is optional at the Java field level, allowing callers to combine only the restrictions they need.
 
-The available fields are:
-
-| Field | Java Type | Meaning |
+| Property | Type | Meaning |
 | --- | --- | --- |
-| `category` | `String` | Restricts organizations by category. The accepted category vocabulary is defined outside this DTO by the API and domain layers. |
-| `minEmployees` | `Integer` | Inclusive or implementation-defined lower employee-count constraint. The DTO carries the value but does not apply comparison semantics. |
-| `maxEmployees` | `Integer` | Inclusive or implementation-defined upper employee-count constraint. The DTO carries the value but does not apply comparison semantics. |
-| `hasActiveContract` | `Boolean` | Restricts results according to whether the organization has an active contract. |
-| `status` | `String` | Organization lifecycle status. Bean Validation restricts the value to `ACTIVE` or `ARCHIVED`. |
-| `lastActivityFrom` | `Instant` | Inclusive lower bound for the last-activity range, documented as UTC. |
-| `lastActivityTo` | `Instant` | Inclusive upper bound for the last-activity range, documented as UTC. |
+| `category` | `String` | Filters organizations by category. |
+| `minEmployees` | `Integer` | Establishes a lower bound for employee count. |
+| `maxEmployees` | `Integer` | Establishes an upper bound for employee count. |
+| `hasActiveContract` | `Boolean` | Filters by whether an organization has an active contract. |
+| `status` | `String` | Filters by organization lifecycle status. Accepted values are `ACTIVE` and `ARCHIVED`. |
+| `lastActivityFrom` | `Instant` | Inclusive lower bound of the last-activity range, expressed in UTC. |
+| `lastActivityTo` | `Instant` | Inclusive upper bound of the last-activity range, expressed in UTC. |
 
-The class uses `@Pattern(regexp = "ACTIVE|ARCHIVED")` on `status`. This is an input-shape constraint, not a domain-state transition: it rejects unsupported status text but does not change organization state.
+The `status` property carries a `@Pattern` constraint with the expression `ACTIVE|ARCHIVED`. Invalid non-null values should fail validation with the message `status must be ACTIVE or ARCHIVED` before normal query processing proceeds.
 
-Because all fields are nullable reference types, callers can omit individual criteria. A null field should be interpreted by the consuming API layer according to its query semantics; this DTO itself does not distinguish between an omitted value and a deliberately supplied null.
+The employee bounds and activity bounds are represented independently. The DTO declares the values but does not itself enforce cross-field rules such as requiring the minimum to be less than or equal to the maximum, or requiring `lastActivityFrom` to precede `lastActivityTo`. Any such consistency checks must be handled by the consuming validation or query layer.
 
 ### Organization Sort Input
 
-`OrganizationSortInput` is a Lombok-backed typed sort request. Its source file is [`OrganizationSortInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/organization/OrganizationSortInput.java).
+`OrganizationSortInput` is a typed sort descriptor with two properties:
 
-It contains two fields:
-
-| Field | Java Type | Meaning |
+| Property | Type | Meaning |
 | --- | --- | --- |
-| `field` | `OrganizationSortField` | The organization property by which results should be ordered. Using an enum-like type prevents arbitrary field names from entering the query contract. |
-| `direction` | `SortDirection` | The requested ordering direction, shared with the API DTO layer. |
+| `field` | `OrganizationSortField` | Identifies the supported organization field used for ordering. |
+| `direction` | `SortDirection` | Identifies the ordering direction. |
 
-The class supplies:
+The field is represented by `OrganizationSortField`, rather than a free-form string. This constrains callers to sortable fields exposed by the organization API contract. The direction uses the shared `com.openframe.api.dto.shared.SortDirection` type so ordering semantics remain consistent with other API inputs.
 
-- `@Builder` for readable programmatic construction.
-- `@NoArgsConstructor` and `@AllArgsConstructor` for framework and direct construction paths.
-- `@Data` for accessors and value-style utility methods.
+The class provides a builder, a no-argument constructor, an all-arguments constructor, getters, setters, and standard data-class methods through Lombok annotations. It therefore supports both framework binding and programmatic construction.
 
-The implementation intentionally delegates the list of supported fields to `OrganizationSortField` rather than accepting a free-form string. This supports safer query translation and reduces the risk of exposing unsupported or unsafe sort expressions.
+## Request Processing Flow
 
-## Input Processing Flow
-
-The normal processing sequence is validation followed by translation. The DTOs only represent the first two stages; the remaining stages belong to the API service architecture.
+The following flow describes the DTO-level processing boundary without assuming a particular persistence implementation.
 
 ```mermaid
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant API as "API Layer"
-    participant Validator as "Bean Validation"
-    participant Fetcher as "Organization Fetcher"
-    participant Service as "Organization Service"
-    participant Store as "Organization Data Store"
-
-    Client->>API: Submit organizations query
-    API->>Validator: Bind filter and sort inputs
-    Validator-->>API: Validated DTOs or validation errors
-    API->>Fetcher: Pass OrganizationFilterInput and OrganizationSortInput
-    Fetcher->>Service: Translate criteria to organization query
-    Service->>Store: Execute filtered and sorted lookup
-    Store-->>Service: Organization records
-    Service-->>Fetcher: Application results
-    Fetcher-->>Client: GraphQL response
+flowchart TD
+    Start["Organization Query"] --> Bind["Bind Query Arguments"]
+    Bind --> Validate["Validate OrganizationFilterInput"]
+    Validate --> ValidStatus{{"Status Valid?"}}
+    ValidStatus -->|"No"| Reject["Return Validation Error"]
+    ValidStatus -->|"Yes"| Build["Build Organization Query"]
+    Bind --> Sort["Read OrganizationSortInput"]
+    Sort --> SortField["Resolve OrganizationSortField"]
+    SortField --> Build
+    Build --> Execute["Execute Query"]
+    Execute --> Result["Return Organizations"]
 ```
 
-For `OrganizationFilterInput`, validation primarily concerns the `status` pattern. Range consistency, such as whether `lastActivityFrom` precedes `lastActivityTo`, is not enforced by the class shown here and must be handled by the consuming application layer if required.
+## Validation And Semantics
 
-For `OrganizationSortInput`, enum conversion and downstream query translation determine which sort operations are ultimately supported. A non-null `field` and `direction` are not enforced by annotations in this class, so schema-level nullability or service-level validation may provide additional guarantees.
+### Optional Criteria
 
-## Design Characteristics
+The DTOs do not define default values. An omitted property remains unset, so downstream query handling can distinguish an unfiltered dimension from a supplied criterion. Consumers should avoid interpreting an unset filter as a zero, empty string, or false value unless that behavior is explicitly part of the API contract.
 
-### Transport Contract Rather Than Domain Model
+### Status Validation
 
-The classes model API arguments and should not be treated as persistent organization records. They contain client-selected criteria, not organization identity, ownership, contract details, or audit state.
+Status validation is declarative and applies to values supplied to `OrganizationFilterInput`. The supported values are:
 
-### Explicit Temporal Semantics
+- `ACTIVE`
+- `ARCHIVED`
 
-The last-activity fields use `Instant`, avoiding local-time ambiguity at the DTO boundary. Their Javadoc specifies inclusive UTC range boundaries. Consumers should preserve those semantics when converting the values into database predicates or service queries.
+The regular expression is case-sensitive. Values such as `active`, `archived`, or other lifecycle labels do not satisfy the declared constraint.
 
-### Restricted Status Values
+### Numeric Ranges
 
-The status pattern provides a narrow, visible contract: only `ACTIVE` and `ARCHIVED` are accepted by the declared validation rule. Any future status expansion requires coordinated changes to the validation expression and the downstream API behavior.
+`minEmployees` and `maxEmployees` model lower and upper employee-count bounds. The DTO does not declare a positivity constraint or a cross-field ordering constraint. Consumers should apply any domain-specific range validation before constructing a persistence query.
 
-### Typed Sorting
+### Activity Ranges
 
-Using `OrganizationSortField` instead of a string makes supported ordering options discoverable and gives the API layer a finite set of values to translate. `SortDirection` provides a shared direction abstraction rather than duplicating ascending and descending constants in this module.
+`lastActivityFrom` and `lastActivityTo` use Java `Instant`, making the intended representation an absolute point in time. Both bounds are documented as inclusive and UTC-based. The DTO does not validate that both values are present together or that the lower bound is earlier than the upper bound.
 
-## Usage Guidance
+### Sort Safety
 
-When adding a new organization filter:
+`OrganizationSortInput` avoids arbitrary string-based ordering. Its enum field provides a finite set of supported sort keys, while `SortDirection` standardizes ascending and descending behavior. Query handling should map these enum values to known persistence fields rather than concatenate client input into a query expression.
 
-1. Add the field to `OrganizationFilterInput` with an appropriate Java type.
-2. Add validation metadata only when the constraint is part of the transport contract.
-3. Update the GraphQL schema and the consuming resolver or data fetcher as required.
-4. Ensure the service and repository layers define the field's comparison and null-handling semantics.
-5. Add tests for valid input, invalid input, omitted input, and boundary values.
+## Relationship To The API Service Core
 
-When adding a new organization sort option:
+Api Dto Organization is a contract-oriented module inside the API service core. Its neighboring API layers have distinct roles:
 
-1. Add the option to `OrganizationSortField` rather than accepting a raw field name.
-2. Update query translation in the consuming service or repository layer.
-3. Verify null ordering and deterministic tie-breaking behavior.
-4. Update GraphQL schema exposure and API tests.
+- API controllers expose HTTP-facing operations and coordinate request handling.
+- GraphQL data fetchers resolve organization query operations and consume typed arguments.
+- Data loaders can batch or enrich related organization data where required.
+- Services apply business workflows and domain rules.
+- Persistence repositories execute organization queries.
 
-## Validation and Edge Cases
+Api Dto Organization should remain focused on transport models. Changes to these classes can affect GraphQL schema binding, validation behavior, generated client expectations, and downstream query construction, so additions or renames should be treated as API contract changes.
 
-The DTO declarations leave several cross-field concerns to downstream code:
+## Extension Guidelines
 
-- `minEmployees` should be checked against `maxEmployees` when both are supplied.
-- `lastActivityFrom` should be checked against `lastActivityTo` when both are supplied.
-- Negative employee counts may need rejection if the domain contract disallows them.
-- Null `field` or `direction` may need rejection if sorting is requested.
-- Unknown or newly introduced status values require coordinated contract changes.
-- Time-zone normalization should remain UTC-based when values are converted into persistence predicates.
+When extending this module:
 
-These are intentionally not inferred as implemented behavior in this module because neither class defines those checks.
+1. Add a filter property only when the API contract and query implementation can interpret it consistently.
+2. Use an enum for a finite set of accepted values instead of accepting arbitrary strings where practical.
+3. Add field-level validation for independently valid values, such as a constrained status or a non-negative employee count.
+4. Add cross-field validation in a validator or service boundary when correctness depends on multiple properties.
+5. Preserve UTC and inclusive-bound semantics when changing activity range fields.
+6. Keep sorting mapped to an allowlisted `OrganizationSortField` value and never treat the field as an unchecked query fragment.
 
-## Testing Considerations
+## Summary
 
-Tests for Api Dto Organization should focus on contract behavior at the API boundary:
-
-- Construct `OrganizationFilterInput` with each individual criterion.
-- Verify `ACTIVE` and `ARCHIVED` pass status validation.
-- Verify other status strings fail the declared pattern constraint.
-- Verify both activity boundaries are retained with their UTC instant values.
-- Construct `OrganizationSortInput` through its builder and constructors.
-- Verify the selected `OrganizationSortField` and `SortDirection` are preserved.
-- Exercise omitted and null values according to the GraphQL schema's nullability rules.
-- Test cross-field range validation at the service or resolver layer if that behavior is required.
-
-## Dependencies And Consumers
-
-Api Dto Organization depends directly on:
-
-- Jakarta Bean Validation's `@Pattern` annotation.
-- Lombok annotations used to generate accessors and constructors.
-- Java's `Instant` type.
-- The shared `SortDirection` type from `com.openframe.api.dto.shared`.
-- The organization sort-field type referenced by `OrganizationSortInput`.
-
-At runtime, the module is consumed by the API service's organization query path. The broader `openframe-api-service-core` artifact also contains organization controllers, data fetchers, data loaders, and services, but those components are outside the two core components documented here. They are the appropriate place to document request authorization, query execution, pagination, persistence, and response mapping.
-
-The published OpenFrame OSS Tenant application is a downstream Maven consumer of the library artifact. Because these DTOs are part of a published API-service-core package, changes to field names, types, validation rules, or enum contracts should be treated as compatibility-sensitive changes.
-
-## Compatibility Notes
-
-Changing a DTO field can affect multiple boundaries at once:
-
-- GraphQL schema binding and generated client expectations.
-- Resolver or data-fetcher method signatures.
-- Service-to-repository query translation.
-- Validation and error responses.
-- Downstream applications consuming the published Maven artifact.
-
-Prefer additive changes when possible. For a breaking change, coordinate the Java DTO, GraphQL schema, validation behavior, query translation, and consumer releases together.
+Api Dto Organization provides the typed organization filtering and sorting inputs used by the API service core. `OrganizationFilterInput` captures category, employee-count, contract, status, and last-activity criteria, with explicit validation for lifecycle status. `OrganizationSortInput` pairs an allowlisted organization sort field with the shared sort direction type. Together, they make organization query intent explicit while leaving validation beyond field-level constraints and query execution to the surrounding API layers.

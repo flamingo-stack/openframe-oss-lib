@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant User as User
+    participant List as Chat list
+    participant Observer as Intersection observer
+    participant Host as Host data owner
+    User->>List: Scrolls toward the end
+    List->>Observer: Sentinel enters look-ahead region
+    Observer->>List: Intersection callback
+    List->>Host: onLoadMore
+    Host-->>List: Appends next dialog page
+    List->>Observer: Re-arms with new item count
+    Observer-->>List: Requests again if sentinel remains visible

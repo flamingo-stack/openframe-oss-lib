@@ -1,0 +1,9 @@
+flowchart TD
+    Incoming["Incoming Pending Delivery"] --> Convert["Convert to BSON Fields"]
+    Convert --> BuildUpdate["Build Field Level Update"]
+    BuildUpdate --> Compare["Compare Stored Sequence"]
+    Compare -->|"Missing or older"| Upsert["MongoDB Upsert"]
+    Compare -->|"Newer stored decision"| Ignored["No Mutation"]
+    Upsert -->|"Duplicate Key Race"| Retry["Conditional Update First"]
+    Retry --> Outcome["Return Whether Row Matched"]
+    Upsert --> Success["Return True"]

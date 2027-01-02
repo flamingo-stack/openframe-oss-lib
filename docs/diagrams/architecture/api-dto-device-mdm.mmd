@@ -1,0 +1,9 @@
+flowchart LR
+    Client["API Client"] --> Controller["API Controller or GraphQL Resolver"]
+    Controller --> Validation["Jakarta Bean Validation"]
+    Validation --> LockInput["LockWindowsDeviceInput"]
+    Validation --> WipeInput["WipeWindowsDeviceInput"]
+    LockInput --> LockFetcher["Device Lock Processing"]
+    WipeInput --> WipeFetcher["Device Wipe Processing"]
+    LockFetcher --> Mdm["Windows MDM Integration"]
+    WipeFetcher --> Mdm

@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Frontend Consumer"] --> Hook["useNatsSubscription"]
+    Consumer --> Provider["NatsProvider"]
+    Hook --> Context["Nats React Context"]
+    Provider --> Shared["Shared Connection Registry"]
+    Shared --> Lifecycle["Connection Lifecycle"]
+    Lifecycle --> Client["NatsClient"]
+    Client --> Dynamic["Dynamic nats.ws Import"]
+    Dynamic --> WebSocket["NATS WebSocket Server"]
+    Client --> JetStream["JetStream Ordered Consumer"]

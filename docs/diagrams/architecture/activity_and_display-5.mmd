@@ -1,0 +1,13 @@
+flowchart TD
+    Messages["Messages in history and live stream"] --> Scan["Find answered ids"]
+    Scan --> Filter["Filter each message by keepPart"]
+    Filter --> KeyCheck{{"Does the part have a dedupe id?"}}
+    KeyCheck -->|"No"| Keep["Keep part"]
+    KeyCheck -->|"Yes"| Answered{{"Is there an answered copy?"}}
+    Answered -->|"Yes, elsewhere"| Drop["Drop duplicate"]
+    Answered -->|"No"| Holder{{"Has another message already held it?"}}
+    Holder -->|"Yes"| Drop
+    Holder -->|"No"| Claim["Claim id and keep part"]
+    Keep --> Output["Displayable thread"]
+    Claim --> Output
+    Drop --> Output

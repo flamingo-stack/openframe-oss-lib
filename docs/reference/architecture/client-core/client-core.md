@@ -1,277 +1,256 @@
 # Client Core
 
-Client Core is the Spring-based runtime module for managing OpenFrame machines and their installed agents. It exposes agent registration and token endpoints, publishes feature flags through GraphQL, consumes NATS and JetStream events from machines, accepts Kafka delivery hand-offs, tracks delivery results, and runs scheduled RMM recovery and dispatch work.
+## Purpose
 
-The module is published as `com.openframe.oss:openframe-client-core` at version `7.3.41`. It is consumed by OpenFrame OSS Tenant as a Maven dependency. The module also assembles functionality from the OpenFrame data, delivery, Kafka, crypto, and Fleet MDM libraries in this repository, plus the external NATS client library.
+The Client Core module is the server-side client and device orchestration layer in OpenFrame OSS. It exposes enrollment and agent-facing HTTP endpoints, serves client feature flags through GraphQL, consumes device and tool events from NATS JetStream, processes remote-management results, coordinates software and operating-system update workflows, and runs distributed background sweeps.
 
-## Responsibilities
+The module is a Spring-based Maven artifact published as `com.openframe.oss:openframe-client-core` at version `7.3.41`. It depends on shared OpenFrame contracts and infrastructure supplied by modules such as Data NATS, Data Redis, Machine Delivery, Data Mongo Sync, Audit Core, and Core. Their detailed documentation is maintained separately.
 
-Client Core sits between machine-side agents and the tenant service layer. Its responsibilities are grouped into five areas:
+## Architectural Role
 
-- **Agent lifecycle:** Register, reinstall, uninstall, and authenticate agents.
-- **Machine state ingestion:** Convert connection, heartbeat, hostname, operating-system, timezone, and installed-agent events into service-layer updates.
-- **RMM execution:** Receive command, script, software, operating-system-update, package-manager, package-adoption, and package-update results.
-- **Delivery orchestration:** Consume Kafka delivery hand-offs, submit local deliveries, process agent acknowledgements, and record completed or failed deliveries.
-- **Coordination and recovery:** Run scheduled dispatches, retries, watchdogs, backfills, and software-management sweeps with Redis-backed distributed locks.
+Client Core sits between client software running on managed machines and the rest of the OpenFrame platform. Its main boundaries are:
 
-## Architecture Overview
-
-The module uses Spring MVC for HTTP endpoints, Netflix DGS for GraphQL, NATS and JetStream for machine-facing events, Kafka for delivery hand-off and outbound event logs, Mongo-backed repositories through data services, and Redis for distributed scheduler locks.
+- **HTTP and GraphQL ingress** for registration, authentication, installer tickets, log-key retrieval, secret replacement, and feature flags.
+- **NATS ingress** for heartbeats, connection changes, machine facts, installed agents, tool connections, execution results, package-management reports, package-update status, and operating-system update status.
+- **Kafka ingress** for optional delivery hand-off from a tenant service.
+- **Persistence and domain services** for machines, tools, scripts, software actions, delivery records, audit records, and update stability.
+- **Distributed scheduling** for retries, watchdogs, online-device dispatch, schedule execution, software automation, and OS-update cleanup.
 
 ```mermaid
 flowchart LR
-    Agent["OpenFrame Agent"] -->|"HTTP registration and token requests"| Http["Client Core HTTP Controllers"]
-    Agent -->|"NATS machine events"| Nats["NATS and JetStream Listeners"]
-    Nats --> Services["Client Core Services"]
-    Kafka["Tenant Kafka"] -->|"Delivery hand-off"| Dispatch["Delivery Dispatch Listener"]
-    Dispatch --> Services
-    Services --> Mongo["MongoDB Data Services"]
-    Services -->|"NATS commands and delivery results"| Agent
-    GraphQL["GraphQL Client"] --> Flags["Feature Flags Data Fetcher"]
-    Flags --> Services
-    Schedulers["Scheduled RMM Jobs"] --> Services
-    Schedulers --> Redis["Redis ShedLock"]
-    Services --> Events["Kafka Event Logs"]
+    Agent["OpenFrame Agent"] -->|"HTTP enrollment and token calls"| Http["Client Core HTTP Controllers"]
+    Agent -->|"NATS events and results"| Nats["NATS and JetStream Listeners"]
+    Tenant["Tenant Service"] -->|"Optional Kafka delivery handoff"| Kafka["Delivery Dispatch Listener"]
+    Http --> Services["Client Core Domain Services"]
+    Nats --> Services
+    Kafka --> Services
+    Schedules["Scheduled Sweeps"] --> Services
+    Services --> Mongo["Mongo and Domain Repositories"]
+    Services --> Redis["Redis Locks and Cache"]
+    Services --> Audit["Audit and Event Publishing"]
+    Services -->|"NATS commands and deliveries"| Agent
 ```
 
-## Request And Event Flow
+## Component Areas
 
-A typical agent lifecycle begins with registration. The agent submits machine facts and optional tags using an initial key. Client Core delegates registration to `AgentRegistrationService`, where the machine record and related tool state are created. Later token requests are handled through the OAuth-compatible endpoint and may be rejected when the machine is deleted, the tenant is blocked, or credentials are invalid.
+### Configuration
 
-Machine telemetry follows a separate event path. NATS subjects identify the machine or user, and listeners extract that identity before deserializing the payload. Valid events are passed to focused services such as `MachineStatusService`, `MachineHostnameService`, or `MachineOsInfoService`. JetStream messages are acknowledged after successful processing; malformed or permanently invalid messages are acknowledged and dropped, while transient processing failures are normally left unacknowledged so they can be redelivered.
+`AsyncConfig` enables asynchronous execution and exposes `toolInstallExecutor`. The executor creates one virtual thread per task and decorates each task with the current audit context through `AuditRecorder`, preserving audit attribution across asynchronous tool-install work.
+
+`PasswordEncoderConfig` provides a BCrypt `PasswordEncoder` for client credentials and related authentication flows.
+
+`ShedLockConfig` enables Spring scheduling and ShedLock. It uses a Redis-backed `LockProvider` with tenant-aware key construction and an environment suffix. This allows multiple Client Core replicas to compete for a scheduled job while only one replica performs each run per tenant and environment. The default maximum lock duration is ten minutes.
+
+### HTTP Controllers
+
+#### Agent Enrollment
+
+`AgentController` exposes the agent lifecycle under `/api/agents`:
+
+| Route | Purpose | Required credentials |
+|---|---|---|
+| `POST /api/agents/register` | Register a new machine and return an agent registration response | `X-Initial-Key` |
+| `POST /api/agents/register/check` | Validate registration input and the initial key without creating the machine | `X-Initial-Key` |
+| `POST /api/agents/reinstall` | Reinstall or re-enroll an existing machine | `X-Initial-Key`, `X-Machine-Id`, and `X-Client-Secret` |
+| `POST /api/agents/uninstall` | Uninstall the agent from a machine | `X-Machine-Id` and `X-Client-Secret` |
+
+`AgentRegistrationRequest` requires `hostname`, `organizationId`, `agentVersion`, and `osType`. It also carries network, hardware, operating-system, status, and optional installer-user data. The nested `AgentRegistrationTagInput` allows tags to be created and assigned during registration. A missing tag key is rejected by validation; a new key is created as a custom tag by the registration workflow.
+
+Registration credentials are represented by the sealed `RegistrationCredential` type. A tenant-key credential records an enrollment-key identifier, while a ticket credential records the ticket, code, organization, issuer, and enrollment origin. `DefaultAgentRegistrationProcessor` provides an intentionally empty extension point for deployments that need post-registration behavior.
+
+#### Agent Authentication And Secrets
+
+`AgentAuthController` handles `POST /oauth/token`. It delegates grant processing to `AgentAuthService` and maps domain failures to client-facing statuses:
+
+- Deleted machines return `410 Gone`.
+- Blocked tenants return `403 Forbidden`.
+- Invalid requests return `401 Unauthorized`.
+- Unexpected failures return a generic `400` response without exposing internal details.
+
+`AgentClientSecretController` handles `PUT /agent/client-secret`. It requires a JWT whose principal is an agent with a nonblank machine ID. The optional `X-Client-Secret` header identifies the current secret, and `ClientSecretReplaceRequest` requires a replacement secret between 32 and 72 characters containing only letters, digits, hyphens, and underscores.
+
+`AgentLogKeyController` exposes `GET /agent/log-key`. The service returns an `AgentKeyResponse`, and the surrounding audit service records the first-fetch behavior where applicable.
+
+#### Installer Tickets
+
+`InstallerTicketController` handles `POST /api/installer/ticket`. It accepts a bounded installer code, installer version, and a platform restricted to `windows` or `macos`. The controller derives the client IP from the edge header and socket address using `ClientIps`, then delegates ticket issuance. `InstallerTicketResponse` returns the ticket and organization, user, and MSP metadata while excluding the ticket from generated string output.
+
+### GraphQL Feature Flags
+
+`ClientFeatureFlagsDataFetcher` registers the `clientFeatureFlags` DGS query. It reads the feature-flag map from `OpenFrameClientConfigurationService` and converts each entry into a `ClientFeatureFlagResponse` containing the flag name, enabled state, and optional minimum client version.
+
+This gives agents or client-facing consumers a single response shape while keeping storage-specific `ClientFeatureFlag` documents inside the data layer.
+
+### Agent Identity Transformation
+
+The `ToolAgentIdTransformer` interface normalizes tool-specific agent identifiers after an agent connects:
+
+- `MeshCentralAgentIdTransformer` converts an agent ID to either the tenant-scoped `node/{nodeId}/{agentToolId}` form or the legacy `node//{agentToolId}` form, controlled by configuration.
+- `FleetMdmAgentIdTransformer` resolves Fleet identifiers first by UUID and then by `osquery_host_id`. It selects an enrolled host with a valid positive host ID and an osquery version, returns that numeric ID, and opportunistically fills machine facts. Failure to store facts does not fail the tool connection, but failure to resolve the host does.
+
+The `lastAttempt` parameter allows implementations to coordinate retry behavior. The Fleet implementation currently owns resolution failures through exceptions, while the caller is responsible for retry and final error persistence.
+
+## Event Consumption
+
+### NATS Connection And Machine Facts
+
+Client Core uses `AbstractJetStreamPushListener` for durable event streams and NATS dispatchers for high-frequency or result subjects. Topic extractors derive machine or user identifiers from subject tokens.
+
+| Listener | Stream or subject | Responsibility |
+|---|---|---|
+| `MachineHeartbeatListener` | `machine.*.heartbeat` | Marks a machine alive using the server receive time and drains its dispatcher during shutdown |
+| `ClientConnectionListener` | Spring consumer bindings for connection events | Transitions a machine online or offline using the event timestamp |
+| `InstalledAgentListener` | `INSTALLED_AGENTS`, `machine.*.installed-agent` | Records an installed agent and leaves failures unacknowledged for redelivery |
+| `UserInstalledAgentListener` | `INSTALLED_AGENTS`, `user.*.installed-agent` | Upserts an agent installed by a user |
+| `MachineHostnameListener` | `MACHINE_HOSTNAME`, `machine.*.hostname` | Updates a nonblank hostname |
+| `MachineOsInfoListener` | `MACHINE_OS_INFO`, `machine.*.os-info` | Updates OS version and build, acknowledging malformed or incomplete reports as terminal input errors |
+| `MachineTimezoneListener` | `MACHINE_TIMEZONE`, `machine.*.timezone` | Updates a nonblank machine timezone |
+| `ToolConnectionListener` | `TOOL_CONNECTIONS`, `machine.*.tool-connection` | Records a tool connection using consumer version 2 and a delivery group |
+| `ToolUninstallDoneListener` | `DeliveryDoneEvent` | Removes tool OS-support records after a tool uninstall completes |
+
+The JetStream listeners distinguish bad input from transient processing failures. Malformed or structurally incomplete messages are usually acknowledged to prevent endless redelivery. Repository or downstream service failures generally remain unacknowledged so JetStream can redeliver them.
 
 ```mermaid
 sequenceDiagram
     participant Agent as "OpenFrame Agent"
-    participant API as "Agent Controller"
-    participant Registration as "Registration Service"
-    participant Store as "Mongo Data Services"
-    participant Bus as "NATS or JetStream"
+    participant NATS as "NATS JetStream"
     participant Listener as "Client Core Listener"
-    participant Status as "Machine Service"
+    participant Service as "Domain Service"
+    participant Store as "Mongo Repository"
 
-    Agent->>API: POST /api/agents/register with machine facts
-    API->>Registration: register initial key and request
-    Registration->>Store: create or update machine state
-    Store-->>Registration: persisted machine
-    Registration-->>API: registration response
-    API-->>Agent: machine credentials and response
-    Agent->>Bus: publish heartbeat or machine event
-    Bus->>Listener: deliver subject and payload
-    Listener->>Status: update machine state
-    Listener-->>Bus: acknowledge after successful processing
+    Agent->>NATS: Publish machine event
+    NATS->>Listener: Deliver subject and payload
+    Listener->>Listener: Extract machine ID and parse JSON
+    Listener->>Service: Apply machine or tool change
+    Service->>Store: Persist change
+    Store-->>Service: Success
+    Service-->>Listener: Processing complete
+    Listener->>NATS: Acknowledge message
 ```
 
-## HTTP Interfaces
+### Remote Management Results
 
-### Agent Authentication
+`AbstractRmmResultListener` centralizes dispatcher setup, subject subscription, typed parsing through `RmmResultParser`, machine-ID extraction, metadata-only error logging, and five-second dispatcher draining. Concrete listeners cover command execution, script execution, bootstrap scripts, and software execution.
 
-`AgentAuthController` maps `POST /oauth/token` to `AgentAuthService.issueClientToken`. It accepts `grant_type`, an optional `refresh_token`, and optional client credentials. Its response handling is explicit:
+`ScriptExecutionAcknowledgeListener` consumes `machine.*.execution.acknowledge`, verifies that the machine in the payload matches the subject, and marks the saved command or script as running through `ScriptExecutionAcknowledgeService`.
 
-| Condition | HTTP status | Response behavior |
-|---|---:|---|
-| Token issued | 200 | Returns `AgentTokenResponse` as JSON. |
-| Machine deleted | 410 | Returns the exception message. |
-| Tenant blocked | 403 | Returns the exception message. |
-| Invalid argument or credentials | 401 | Returns the exception message. |
-| Unexpected processing failure | 400 | Returns a generic `server_error` response and logs the exception. |
+The design deliberately avoids logging raw command or script output in the generic RMM result path. Errors record the subject and payload size instead.
 
-The controller source is [`AgentAuthController.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-client-core/src/main/java/com/openframe/client/controller/AgentAuthController.java).
+### Delivery Results And Kafka Handoff
 
-### Agent Registration And Removal
+`DeliveryResultListener` consumes delivery results from NATS JetStream. It validates the delivery reference and result state before forwarding `ACKED`, `DONE`, or `FAILED` to `DeliveryTracker`. Invalid or malformed reports are acknowledged and counted as rejected; unexpected processing failures remain eligible for redelivery.
 
-`AgentController` maps `/api/agents` to registration operations:
+When enabled, `DeliveryDispatchListenerConfiguration` enables Kafka and creates a record-acknowledged listener factory. `DeliveryDispatchListener` accepts individual or batch hand-off messages, validates audience, machine, delivery reference, and payload completeness, resolves a `DeliverySpec`, and submits a `DeliveryRequest` to `LocalDeliverySink`.
 
-| Method | Path | Required inputs | Delegated operation |
-|---|---|---|---|
-| POST | `/api/agents/register` | `X-Initial-Key`, validated `AgentRegistrationRequest` | `AgentRegistrationService.register` |
-| POST | `/api/agents/register/check` | `X-Initial-Key`, validated `AgentRegistrationRequest` | `AgentRegistrationService.checkInitialKey` |
-| POST | `/api/agents/reinstall` | `X-Initial-Key`, `X-Machine-Id`, `X-Client-Secret`, validated request | `AgentRegistrationService.reinstall` |
-| POST | `/api/agents/uninstall` | `X-Machine-Id`, `X-Client-Secret` | `AgentUninstallService.uninstall` |
+The listener uses `ProcessedCommandRepository` for dispatch-id idempotency. Mongo connectivity failures retry indefinitely with a five-second backoff, while other failures retry ten times with a one-second backoff before being counted as unrecoverable. A malformed Kafka value is surfaced to the error handler through `ErrorHandlingDeserializer` rather than blocking the consumer poll loop.
 
-The uninstall operation returns `204 No Content`. So does the check, which only validates the key and leaves a ticket unused. Registration and reinstallation return `AgentRegistrationResponse`.
+`DefaultEventLogsPublisher` is the OSS fallback publisher for command-result logs. It publishes to the configured oss-tenant Kafka topic only when another `EventLogsPublisher` implementation is not present.
 
-`AgentRegistrationRequest` requires `hostname`, `organizationId`, `agentVersion`, and `osType`. It also carries network facts, hardware facts, operating-system facts, device status and type, the optional installing user, and a list of tag inputs. Each `AgentRegistrationTagInput` requires a nonblank key; its values are assigned during registration, and a missing organization tag can be created as a custom tag.
+## Remote Management And Software Workflows
 
-### Agent Log Key
+### Package Adoption And Updates
 
-`GET /agent/log-key` delegates to `AgentLogKeyFetchService.fetch` and returns an `AgentKeyResponse`. The endpoint is implemented by `AgentLogKeyController` and is intended to provide the agent-side log ingestion credential.
+Package-adoption status is consumed only when `openframe.rmm.software.enabled` is true. The listener validates event, request, machine, and state identifiers before invoking `PackageAdoptStatusProcessor`.
 
-## GraphQL Feature Flags
+Package-update status is enabled by both `openframe.rmm.software.enabled` and `openframe.rmm.software.package-update.enabled`. `PackageUpdateDeviceStateReducer` is a pure state reducer that:
 
-`ClientFeatureFlagsDataFetcher` registers the `clientFeatureFlags` DGS query. It obtains the feature-flag map from `OpenFrameClientConfigurationService` and converts each entry into `ClientFeatureFlagResponse` values containing:
+- Applies `WAITING`, `DONE`, and `FAILED` details.
+- Arms a deadline for an application-running wait in `WAIT` mode.
+- Moves an approved update deadline to the server's current time.
+- Marks undelivered requests as failed without changing the device event clock.
+- Rolls multiple device states up to a single scheduled, in-progress, waiting, completed, or failed status.
 
-- The flag name.
-- Whether the flag is enabled.
-- The minimum client version for which the flag applies.
+`PackageUpdateDeliveryFailureListener` closes orders that never reached a device. Deadline-forced updates receive a distinct audit path because the order may still be installed after the application closes.
 
-This keeps the persisted client configuration model separate from the GraphQL response contract.
+### Operating-System Updates
 
-## Agent Registration And Tool Identity
+OS-update listeners are conditional on `openframe.rmm.os-update.enabled`:
 
-The registration pipeline supports post-processing through `AgentRegistrationProcessor`. `DefaultAgentRegistrationProcessor` is a conditional no-op bean, so an application can provide a specialized implementation without changing Client Core.
+- `MachineOsUpdatesListener` applies device OS reports and records report metrics.
+- `OsUpdateInstallResultListener` validates request ID, update identifier, and outcome before applying install results.
+- `OsUpdateRestartStatusListener` validates request ID and restart state before updating restart prompts and metrics.
 
-Tool-specific identifiers are normalized through the `ToolAgentIdTransformer` strategy:
+Malformed OS-update messages are acknowledged and dropped. Processing failures are not acknowledged, allowing JetStream redelivery. `OsUpdateInstallScheduler` closes sent commands and unanswered installs. `OsUpdatePolicyInstallScheduler` sends due policy installs when both OS-update and legacy stream support are enabled.
 
-- `MeshCentralAgentIdTransformer` produces either the tenant-scoped `node/<configured-node-id>/<agent-id>` form or the legacy `node//<agent-id>` form. Blank identifiers are returned unchanged with a warning.
-- `FleetMdmAgentIdTransformer` resolves a Fleet UUID or osquery host identifier to a positive Fleet host ID. It prefers UUID matches, falls back to an osquery host identifier lookup, selects a valid enrolled host, and opportunistically writes host facts. Failure to write host facts does not fail the tool connection.
+`OsUpdateStabilityService` evaluates the stability of installed updates from repeated device reports. It groups closely timed installs, establishes a device or peer baseline, counts post-install blue screens, unexpected shutdowns, and application crashes, detects rollback, assigns a score from 1 to 10, and persists the evolving stability record. `OsUpdateUnstableSpec` converts an unstable result into a warning notification for active owners, including the update name, score, and principal failure reasons.
 
-The Fleet transformer depends on the `fleetmdm` SDK artifact published by this repository. Its resolution path is deliberately separate from registration persistence so an unresolved external identifier remains a retryable registration concern.
+### Scheduling And Watchdogs
 
-## NATS And JetStream Event Processing
+All schedulers are Spring components. Many are protected by `@SchedulerLock`, so a multi-replica deployment does not execute the same sweep concurrently. Availability is controlled by feature properties.
 
-Most machine events use `AbstractJetStreamPushListener` from the data-NATS library. Each listener defines a stream, subject filter, consumer name, delivery group, and delivery subject. Machine IDs are normally extracted from subjects such as `machine.*.heartbeat`; user-installed-agent events use `user.*.installed-agent` and extract a user ID instead.
-
-### Machine State Events
-
-| Listener | Stream or subject | Service action | Invalid-message behavior |
-|---|---|---|---|
-| `ClientConnectionListener` | Spring consumer beans for connection events | Marks a machine online or offline using the event timestamp. | Wraps failures in `NatsException`. |
-| `MachineHeartbeatListener` | `machine.*.heartbeat` | Processes a server-side timestamp as a heartbeat. | Logs the failure; dispatcher drains on shutdown. |
-| `InstalledAgentListener` | `machine.*.installed-agent` | Records the installed agent type and version. | Leaves failures unacknowledged for redelivery. |
-| `UserInstalledAgentListener` | `user.*.installed-agent` | Upserts an agent installed by a user. | Leaves failures unacknowledged for redelivery. |
-| `MachineHostnameListener` | `machine.*.hostname` | Updates the machine hostname. | Acknowledges blank hostnames without updating; retries processing failures. |
-| `MachineOsInfoListener` | `machine.*.os-info` | Updates operating-system version and build. | Acknowledges malformed or blank-version reports; retries transient failures. |
-| `MachineTimezoneListener` | `machine.*.timezone` | Updates the machine timezone. | Acknowledges blank values without updating; retries processing failures. |
-| `ToolConnectionListener` | `machine.*.tool-connection` | Adds or updates a tool connection. | Leaves failures unacknowledged for redelivery. |
-| `ToolUninstallDoneListener` | Spring application event | Removes or reconciles tool OS-support records after a tool uninstall delivery completes. | Logs reconciliation failures. |
-
-The connection and heartbeat listeners use NATS dispatchers directly and drain them for up to five seconds during destruction. JetStream listeners use the shared push-listener abstraction and explicit acknowledgements.
-
-### Delivery Events
-
-`DeliveryResultListener` consumes delivery result messages, validates the delivery reference, and maps agent results to `DeliveryTracker` operations:
-
-- `ACKED` calls `acknowledge`.
-- `DONE` calls `done`.
-- `FAILED` calls `fail` with the agent-provided error.
-
-Malformed or incomplete results are counted, logged, and acknowledged so they do not block the stream. Unexpected processing errors remain unacknowledged.
-
-`DeliveryDispatchListener` consumes Kafka hand-offs only when tenant Kafka is enabled and a dispatch topic is configured. It validates audience, machine targeting, payload shape, delivery type, target ID, and dispatch ID. It then resolves the delivery specification, converts the payload to the registered type, submits a `DeliveryRequest` to `LocalDeliverySink`, and persists a `ProcessedCommand` record. Existing dispatch IDs are treated as duplicates and skipped.
-
-The companion `DeliveryDispatchListenerConfiguration` enables Kafka, uses record acknowledgement, converts deserialization failures into handler-visible errors, and applies differentiated retry policies:
-
-- Mongo resource or transient failures retry indefinitely with a five-second delay.
-- Other failures retry with a one-second delay for ten attempts, then are counted as unrecoverable and skipped.
-
-## RMM Result Processing
-
-`AbstractRmmResultListener` provides a common NATS-dispatcher implementation for command and script result messages. It extracts the machine ID, parses the result with `RmmResultParser`, logs metadata without logging sensitive command output, and delegates to `RmmResultService`.
-
-The concrete listeners subscribe to these subjects:
-
-| Listener | Subject | Feature condition |
+| Scheduler group | Examples | Main purpose |
 |---|---|---|
-| `CommandResultListener` | `machine.*.command-execution.result` | Always registered with the module. |
-| `ScriptResultListener` | `machine.*.script-execution.result` | Always registered with the module. |
-| `ScriptBootstrapResultListener` | `machine.*.script-bootstrap-execution.result` | Always registered with the module. |
-| `SoftwareResultListener` | `machine.*.software-execution.result` | `openframe.rmm.software.enabled=true`. |
+| Device online | `DeviceOnlineDispatchScheduler`, `SoftwareBundleOnlineDispatchScheduler`, `SoftwareScheduleOnlineDispatchScheduler` | Dispatch work when devices become online or reconnect |
+| Script execution | `ScheduleScriptScheduler`, `ScriptDeliveryRetryScheduler`, `ScriptExecutionWatchdogScheduler`, `CommandExecutionWatchdogScheduler` | Run due schedules, retry queued deliveries, and close stuck executions |
+| Software automation | `SoftwareScheduleScheduler`, `PackageAutoUpdateTriggerScheduler`, `PackageAdoptEngineFailureScheduler` | Run software schedules, trigger auto-updates, and sweep failed adoption engines |
+| OS updates | `OsUpdateInstallScheduler`, `OsUpdatePolicyInstallScheduler` | Send due updates and close unanswered or expired install work |
+| Device facts | `FleetHostFactsBackfillScheduler` | Retry missing Fleet hardware and OS fact enrichment |
+| Tool compatibility | `ToolOsSupportSweepScheduler` | Reconcile minimum OS support records |
+| Observability | `DeviceOnlineDispatchMetrics` | Refresh the pending online-dispatch gauge |
 
-Other RMM listeners handle execution acknowledgements, OS-update reports, package-manager bootstrap reports, package-adoption status, and package-update status. The OS-update listener records receive and processing metrics and drops malformed reports after acknowledging them. Package-management listeners validate required identifiers and state before handing events to their processors.
+`ShedLockConfig` supplies the shared Redis lock provider. `DeviceOnlineCriteriaArmingListener` creates a unique sentinel when a matching device comes online, handling concurrent inserts with duplicate-key protection. `DeviceDispatchEligibility` restricts dispatch to managed devices whose telemetry status is online.
 
-### Package Update State Reduction
+`DeviceLocalOccurrence` and `ScheduleRecurrence` provide time calculations for local-machine schedules and recurring jobs. They account for invalid time zones, repeat intervals, already-handled sentinels, and occurrences that are already due.
 
-`PackageUpdateDeviceStateReducer` is a pure state-transition utility. It applies incoming waiting, done, and failed states, clears stale detail fields, records event identity and timestamps, and manages deadlines for `WAIT` mode updates. An approved waiting state brings the deadline forward to the server's current time. Undelivered requests become failed with the `NOT_DELIVERED` reason.
+Watchdog republishers restore stuck schedule or software deliveries. `ScheduleDeliveryRepublisher` decrypts tenant-scoped script environment values before republishing, while `SoftwareDeliveryRepublisher` republishes software messages through the software NATS publisher.
 
-For an aggregate request, `rollUpStatus` returns:
+## Auditing And Failure Semantics
 
-1. `FAILED` when all devices are terminal and any device failed.
-2. `COMPLETED` when all devices are terminal and none failed.
-3. `WAITING` when at least one device is waiting.
-4. `IN_PROGRESS` when at least one device is in progress.
-5. `SCHEDULED` otherwise.
+`AgentAudit` is the central audit facade for client lifecycle and remote-management actions. It records registration tickets, registration and reinstall decisions, client-secret replacement, authentication failures, log-key access, installation and uninstall operations, schedule runs, software dispatches, command completion, delivery failures, and OS-update outcomes. It propagates parent and root event identifiers so device results remain connected to the initiating operation.
 
-## Scheduling And Distributed Coordination
+`MachineDeletedAuditFailureStatus` maps a `MachineDeletedException` to HTTP `410 Gone` for audit-aware failure handling.
 
-`AsyncConfig` enables asynchronous execution and supplies a virtual-thread-per-task executor named `toolInstallExecutor`. `PasswordEncoderConfig` supplies a BCrypt `PasswordEncoder`.
+The module follows three broad failure policies:
 
-`ShedLockConfig` enables scheduling and scheduler locks. It creates a Redis-backed `LockProvider` using tenant-scoped keys built by `OpenframeRedisKeyBuilder`. The default maximum lock duration is ten minutes. This prevents duplicate work when multiple Client Core replicas run the same scheduled task.
+1. **Permanent input errors** are rejected, counted where metrics exist, and acknowledged so malformed messages do not block a stream.
+2. **Transient infrastructure or persistence failures** are logged and left unacknowledged for JetStream redelivery, or retried by Kafka error handling.
+3. **Scheduled work failures** are caught and logged so one failed sweep does not terminate the scheduler thread. ShedLock prevents overlapping retries across replicas.
 
-The scheduler set includes:
+## Data Contracts
 
-| Scheduler group | Function | Typical condition |
-|---|---|---|
-| Device online dispatch | Dispatches scripts or actions when eligible devices become online. | Always enabled for the base dispatch scheduler. |
-| Script scheduling | Runs due script schedules and retries queued deliveries. | Controlled by schedule-runner and execution-retry properties. |
-| Script watchdogs | Marks stuck schedule jobs and executions as failed. | Controlled by watchdog properties. |
-| Software scheduling | Runs software schedules and reconnect or online dispatches. | `openframe.rmm.software.enabled=true`. |
-| Package automation | Triggers package auto-updates and sweeps adoption failures. | Software and package feature properties. |
-| Fleet host facts backfill | Reconciles serial, hostname, model, manufacturer, OS UUID, and related Fleet facts. | Enabled by default unless explicitly disabled. |
-| Tool OS-support sweep | Reconciles minimum supported operating-system records. | Base scheduler. |
+The main client-facing DTOs are intentionally narrow and validated at the boundary:
 
-`DeviceDispatchEligibility` requires a managed device with a connected status and online telemetry. `DeviceOnlineCriteriaArmingListener` creates an idempotent sentinel when a qualifying device comes online; duplicate-key races are treated as evidence that another worker already armed the dispatch.
+- `AgentRegistrationRequest` describes machine identity, software version, hardware, operating system, and initial tags.
+- `ClientSecretReplaceRequest` constrains replacement credentials before service processing.
+- `CreateClientRequest` carries OAuth grant types and scopes for client creation workflows.
+- `InstallerTicketRequest` and `InstallerTicketResponse` represent installer exchange data while excluding secrets from string representations.
+- `MetricsMessage` carries machine ID, CPU, memory, and timestamp for metrics ingestion.
 
-`DeviceLocalOccurrence` and `ScheduleRecurrence` centralize timezone-aware occurrence calculation and repeat scheduling. They protect against invalid zones, already handled occurrences, nonpositive repeat intervals, and clock differences between device-local times and server instants.
+NATS payloads are represented by contracts from Data NATS, including connection events, machine facts, delivery results, RMM results, package updates, and OS-update messages. Persistence models and repositories are supplied by Data Mongo Common, Data Mongo Sync, and their RMM-specific children in the module tree.
 
-## Delivery Recovery And Republishers
+## Configuration Surface
 
-When queued or stuck delivery records require recovery, the watchdog layer selects a `DeliveryRepublisher` by `DeliveryChannel`:
+The exact defaults are defined by the consuming service configuration, but the components shown here use the following property families:
 
-- `ScheduleDeliveryRepublisher` decrypts protected script environment values in the tenant context before republishing a schedule message through `ScriptScheduleNatsPublisher`.
-- `SoftwareDeliveryRepublisher` republishes software messages through `SoftwareNatsPublisher` when software management is enabled.
+- `openframe.shedlock.environment`
+- `openframe.rmm.execution.watchdog.*`
+- `openframe.rmm.execution.retry.*`
+- `openframe.rmm.schedule.watchdog.*`
+- `openframe.rmm.schedule.runner.*`
+- `openframe.rmm.software.*`
+- `openframe.rmm.os-update.*`
+- `openframe.rmm.device-online.dispatch.*`
+- `openframe.rmm.package-manager-bootstrap.enabled`
+- `openframe.fleet.host-facts.backfill.*`
+- `openframe.tool-os-support.sweep.*`
+- `spring.oss-tenant.kafka.enabled`
+- `openframe.delivery.dispatch-topic` and `openframe.delivery.dispatch-group`
+- `openframe.oss-tenant.kafka.topics.outbound.logs-events`
+- `openframe.client.meshcentral.node-id` and `openframe.client.meshcentral.tenant-scoped-node-id`
 
-Republish failures are logged as warnings so the watchdog can continue processing other records. The scheduled retry and watchdog components use ShedLock to ensure one active sweep across replicas.
+Feature properties are important operational controls: disabling a feature prevents its listeners and schedulers from being registered, rather than merely causing them to ignore messages at runtime.
 
-## Observability And Outbound Events
+## Operational Considerations
 
-`DeviceOnlineDispatchMetrics` exposes gauges for pending `DEVICE_ONLINE` sentinels and the configured dispatch batch size. It refreshes the pending count on a scheduled interval and logs, rather than fails, when the repository cannot be queried.
+- Ensure Redis connectivity and tenant-aware key configuration before enabling scheduled work in multiple replicas.
+- Monitor JetStream consumer lag and redelivery counts. Repeated redelivery usually indicates a downstream service or persistence problem, while acknowledged rejection indicates malformed client input.
+- Treat client secrets, installer tickets, script environment values, and command output as sensitive. The module excludes several secrets from `toString` output and avoids raw RMM payload logging in the generic result listener.
+- Keep NATS stream and consumer names stable. Consumer names and delivery groups are part of the durable processing contract.
+- When enabling Kafka delivery hand-off, configure both the tenant Kafka switch and a nonblank dispatch topic. Without both values, the dispatch listener is intentionally absent.
+- Preserve dispatch IDs and delivery references when changing producers. They provide the idempotency boundary for local hand-off and result tracking.
 
-The delivery listeners use `DeliveryMetrics` to count received, rejected, duplicate, and unrecoverable hand-offs and results. OS-update handling uses `DeviceOsReportMetrics` for report timing, payload size, receipt time, failures, and outcomes.
+## Source Organization
 
-`DefaultEventLogsPublisher` is the fallback `EventLogsPublisher`. It publishes command-result events to the configured OSS tenant Kafka topic through `OssTenantRetryingKafkaProducer`. A deployment can supply another publisher bean, such as a shared-Kafka implementation, and the default is then not selected.
+The implementation is located under `openframe-client-core/src/main/java/com/openframe/client` in the OpenFrame OSS Library repository. The main source areas are `config`, `controller`, `datafetcher`, `dto`, `listener`, `metrics`, `publisher`, `scheduler`, and `service`.
 
-## Configuration And Feature Gates
-
-Client Core is intentionally property-driven. Important gates visible in the module include:
-
-- `spring.oss-tenant.kafka.enabled` and `openframe.delivery.dispatch-topic` enable Kafka delivery hand-off consumption.
-- `openframe.rmm.software.enabled` enables software result handling, package automation, and software delivery republishing.
-- `openframe.rmm.software.package-update.enabled` enables package-update status processing.
-- `openframe.rmm.os-update.enabled` enables machine OS-update reports.
-- `openframe.rmm.package-manager-bootstrap.enabled` enables package-manager bootstrap reports.
-- `openframe.rmm.schedule.runner.enabled` enables script schedule execution.
-- `openframe.rmm.execution.retry.enabled` enables queued-delivery retries.
-- `openframe.rmm.execution.watchdog.enabled` and `openframe.rmm.schedule.watchdog.enabled` enable execution and schedule watchdogs.
-- `openframe.fleet.host-facts.backfill.enabled` controls Fleet host-facts reconciliation.
-- `openframe.client.meshcentral.node-id` and `openframe.client.meshcentral.tenant-scoped-node-id` control MeshCentral identifier formatting.
-
-Exact intervals, cron expressions, lock durations, Kafka topic names, and external service endpoints should be supplied by the consuming application configuration. The Java defaults shown in the source are fallback behavior, not a complete deployment configuration.
-
-## Failure Handling And Operational Invariants
-
-Several invariants are central to safe operation:
-
-- **Acknowledge only after successful state application.** Most JetStream consumers acknowledge after the delegated service completes.
-- **Drop permanently invalid messages.** Malformed payloads, missing required identifiers, and unknown contract states are acknowledged and logged where the listener can classify them as unrecoverable.
-- **Redeliver transient failures.** Database, service, and downstream processing failures generally leave messages unacknowledged or propagate through Kafka error handling.
-- **Deduplicate dispatches.** Delivery dispatch IDs are persisted in `ProcessedCommand` before the hand-off is considered complete.
-- **Coordinate replicas.** Redis-backed ShedLock prevents duplicate scheduled sweeps across Client Core pods.
-- **Avoid sensitive payload logging.** RMM result failures log subject and payload size rather than raw script or command output.
-- **Keep optional capabilities isolated.** Software, OS-update, package, and watchdog features are guarded by independent properties.
-
-## Source Map
-
-The primary implementation areas are:
-
-- [Configuration](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/config)
-- [Controllers](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/controller)
-- [Listeners](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/listener)
-- [Metrics](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/metrics)
-- [Publishers](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/publisher)
-- [Schedulers](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/scheduler)
-- [Services](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client/service)
-
-## Related Library Artifacts
-
-Client Core relies on sibling artifacts from OpenFrame OSS Library for shared contracts and infrastructure:
-
-- `openframe-data-nats` supplies NATS models, JetStream listener support, and publishers.
-- `openframe-data-mongo-common`, `openframe-data-mongo-sync`, and `openframe-data-mongo-reactive` supply documents, repositories, tenant isolation, and Mongo configuration.
-- `openframe-data-redis` supplies Redis keys and infrastructure used by ShedLock.
-- `openframe-data-kafka` supplies Kafka configuration, messages, serializers, and retrying producers.
-- `openframe-machine-delivery` supplies delivery seeds, tracking events, and delivery identifiers.
-- `openframe-core-crypto` supplies tenant-aware decryption for protected schedule environment values.
-- `fleetmdm` supplies the Fleet MDM client and host models used by Fleet identifier transformation.
-
-The published Maven coordinate for this module is `com.openframe.oss:openframe-client-core:7.3.41`.
+Verified repository source path: [Client Core source tree](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-client-core/src/main/java/com/openframe/client)

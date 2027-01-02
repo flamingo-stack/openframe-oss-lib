@@ -1,8 +1,7 @@
-flowchart TD
-    Record["Content Record"] --> Inputs["Type, Identifier, Slug, URL"]
-    Inputs --> Normalize["Canonicalize Type And Normalize Paths"]
-    Normalize --> Select["Select Override, Local Detail, Or External Destination"]
-    Select --> Href["Resolved Href"]
-    Select --> Platform["Target Platform"]
-    Href --> Contract["Non-Nullable Result"]
-    Platform --> Contract
+flowchart LR
+    ServerUrl["Untrusted or Optional Server URL"] --> SafeHref["safeHref"]
+    SafeHref --> ExternalUrl["Composer externalUrl"]
+    SafeHref --> FallbackHref["Fallback href"]
+    ComposerRule["Host Composer"] --> FinalResult["ComposedContentUrl"]
+    ExternalUrl --> ComposerRule
+    FallbackHref --> FinalResult

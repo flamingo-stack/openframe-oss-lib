@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Workflow as "Authentication or profile workflow"
+    participant Repository as "CustomAuthUserRepository"
+    participant Mongo as "MongoTemplate"
+    participant Database as "MongoDB"
+
+    Workflow->>Repository: updateLastLogin(email, tenantId, lastLogin)
+    Repository->>Mongo: Build query and update
+    Mongo->>Database: updateFirst AuthUser
+    Database-->>Mongo: Update result
+    Mongo-->>Repository: Complete operation
+    Repository-->>Workflow: Return

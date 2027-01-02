@@ -1,9 +1,9 @@
-flowchart LR
-    CacheAnnotation["Spring Cache Operation"] --> CacheManager["RedisCacheManager"]
-    CacheManager --> KeyBuilder["OpenframeRedisKeyBuilder"]
-    KeyBuilder --> TenantPrefix["Tenant-Aware Key Prefix"]
-    CacheManager --> Serializer["Jackson JSON Value Serializer"]
-    TenantPrefix --> Redis[("Redis Cache")]
-    Serializer --> Redis
-    DefaultTTL["Default TTL: 6 hours"] --> CacheManager
-    FleetTTL["Fleet Cache TTL: 1 hour"] --> CacheManager
+flowchart TD
+    Start["Increment Window Counter"] --> Convert["Convert Duration to Seconds"]
+    Convert --> Clamp["Clamp to At Least One Second"]
+    Clamp --> Lua["Execute Redis Lua Script"]
+    Lua --> Increment["INCR Counter Key"]
+    Increment --> Decision{{"First Count or Missing TTL?"}}
+    Decision -->|"Yes"| Expire["Set EXPIRE"]
+    Decision -->|"No"| Return["Return Current Count"]
+    Expire --> Return

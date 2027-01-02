@@ -1,0 +1,26 @@
+classDiagram
+    class GraphQLDocument {
+        +definitions
+    }
+    class VariableDefinition {
+        +name: string
+        +type: JSType
+        +required: boolean
+        +isArray: boolean
+        +graphqlTypeName: string
+    }
+    class ParsedType {
+        +typeName: string
+        +isNonNull: boolean
+        +isList: boolean
+    }
+    class GraphqlParser {
+        +extractVariablesFromQuery(query): Record
+        +isScalarType(name): boolean
+        +isInputObjectType(name): boolean
+        -parseGraphQLType(typeNode): ParsedType
+        -mapGraphQLTypeToJS(name): JSType
+    }
+    GraphqlParser --> GraphQLDocument : visits
+    GraphqlParser --> ParsedType : creates internally
+    GraphqlParser --> VariableDefinition : returns

@@ -1,0 +1,9 @@
+flowchart TD
+    Caller["JetStream Key-Value Caller"] --> Status["Status"]
+    Status --> BucketName["Bucket Name"]
+    Status --> StreamInfo["JetStream Stream Info"]
+    StreamInfo --> StreamState["Stream State"]
+    StreamInfo --> StreamConfig["Stream Configuration"]
+    StreamState --> Values["values(): Message Count"]
+    StreamConfig --> History["history(): Per-Key History"]
+    StreamConfig --> MaxAge["max_age(): Retention Duration"]

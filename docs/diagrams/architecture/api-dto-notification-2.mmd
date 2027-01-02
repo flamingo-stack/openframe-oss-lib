@@ -1,13 +1,18 @@
 sequenceDiagram
-    participant Client as API Client
-    participant Boundary as API Boundary
-    participant Filter as NotificationFilterInput
-    participant Fetcher as Notification Data Fetcher
-    participant Store as Notification Data Access
-    Client->>Boundary: Submit notification filter criteria
-    Boundary->>Filter: Bind request values
-    Boundary->>Fetcher: Pass typed filter
-    Fetcher->>Store: Apply supported criteria
-    Store-->>Fetcher: Return matching notifications
-    Fetcher-->>Boundary: Map notification results
-    Boundary-->>Client: Return notification response
+    participant Client as GraphQL Client
+    participant Fetcher as NotificationDataFetcher
+    participant Input as NotificationFilterInput
+    participant Mapper as Filter Conversion
+    participant Service as Notification Service
+
+    Client->>Fetcher: notifications(filter, search, pagination)
+    Fetcher->>Input: Bind optional filter fields
+    Fetcher->>Input: Read entity type and identifier
+    alt entity identifier is blank
+        Fetcher-->>Client: Bad request
+    else filter is valid or absent
+        Fetcher->>Mapper: Convert DTO and search text
+        Mapper->>Service: List notifications with service filter
+        Service-->>Fetcher: Notification result
+        Fetcher-->>Client: Connection response
+    end

@@ -1,0 +1,13 @@
+flowchart TD
+    Platform["Platform Name"] --> Universal{{"Universal Scope?"}}
+    Universal -->|"Yes"| Globe["Lucide Globe"]
+    Universal -->|"No"| Stem["Build PascalCase Stem"]
+    Stem --> Mark{{"Stem Mark Exists?"}}
+    Mark -->|"Yes"| MarkIcon["Generated Mark Icon"]
+    Mark -->|"No"| Logo{{"Stem Logo Exists?"}}
+    Logo -->|"Yes"| LogoIcon["Generated Logo Icon"]
+    Logo -->|"No"| House["Flamingo House Mark"]
+    Globe --> Palette["Apply Platform Palette Attribute"]
+    MarkIcon --> Palette
+    LogoIcon --> Palette
+    House --> Palette

@@ -1,0 +1,18 @@
+flowchart TD
+    Mount["Form mounts"] --> ResumeCheck{"Resume token available?"}
+    ResumeCheck -->|"Yes and remote drafts configured"| RemoteRestore["Fetch remote draft"]
+    ResumeCheck -->|"No"| LocalRestore["Read local draft"]
+    RemoteRestore -->|"Matching draft"| Restore["Restore sanitized values"]
+    RemoteRestore -->|"Missing or invalid"| LocalRestore
+    LocalRestore -->|"Valid recent draft"| Restore
+    LocalRestore -->|"No valid draft"| Ready["Ready for input"]
+    Restore --> Ready
+    Ready --> Edit["Track visible field change"]
+    Edit --> LocalSave["Write local draft"]
+    Edit --> Debounce["Schedule debounced remote save"]
+    Debounce --> RemoteSave["Send progress and metadata"]
+    Ready --> Hidden["Tab hidden or page leaves"]
+    Hidden --> Keepalive["Final keepalive save"]
+    Ready --> Submit["Host submits form"]
+    Submit --> Complete["Close attempt and clear local draft"]
+    Complete --> Fresh["Start fresh attempt"]

@@ -1,9 +1,10 @@
 flowchart TD
-    Source["Written FAQ Record"] --> Shape["Faq Interface"]
-    Shape --> ActiveCheck{{"Active?"}}
-    ActiveCheck -->|"No"| Exclude["Exclude From Published Surface"]
-    ActiveCheck -->|"Yes"| TopicCheck{{"Topic Match?"}}
-    TopicCheck -->|"No"| OtherContext["Use In Another Context"]
-    TopicCheck -->|"Yes"| Order["Order By display_order"]
-    Order --> Accordion["Render Question And Answer"]
-    Order --> JsonLd["Build FAQPage JSON-LD"]
+    Fetch["Fetch FAQ Records"] --> Normalize["Normalize Faq Values"]
+    Normalize --> Active{{"Is Active?"}}
+    Active -->|"No"| Exclude["Exclude From Published View"]
+    Active -->|"Yes"| Topic["Match Page Topics"]
+    Topic --> Order["Sort By Display Order"]
+    Order --> Render["Render Markdown Answer"]
+    Render --> Surface["Display FAQ Surface"]
+    Surface --> Metadata["Build FAQ Structured Metadata"]
+    AskPrompt["Read Assistant Ask Prompts"] --> Chat["Render Conversational Quick Action"]

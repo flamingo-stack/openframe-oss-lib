@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Consumer as "UI consumer"
+    participant Requirement as "Action requirement helper"
+    participant Loader as "Page loader"
+    participant Palette as "Palette badge"
+    participant Shared as "Shared UI primitives"
+
+    Consumer->>Requirement: Prepare action
+    Requirement->>Requirement: Evaluate requirement
+    Requirement-->>Consumer: Action with disabled state and reason
+    Consumer->>Loader: Render loading properties
+    Loader->>Shared: Render logo and pulse styling
+    Consumer->>Palette: Render text and data color
+    Palette->>Palette: Validate palette key
+    Palette->>Shared: Render StatusBadge with safe scheme

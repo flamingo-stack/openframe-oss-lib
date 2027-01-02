@@ -1,9 +1,12 @@
-flowchart TD
-    Start["Dispatch Request"] --> Aggregate["Create Execution Aggregate"]
-    Aggregate --> MachineRows["Create Per-Machine Rows"]
-    MachineRows --> Agent["Agent Runs Command Or Script"]
-    Agent --> Result["Receive Result Frame"]
-    Result --> Update["Update Status, Output, And Timing"]
-    Update --> Complete["Complete Or Mark Failed"]
-    Agent --> Retry["Persist Delivery Retry"]
-    Retry --> Expire["TTL Removes Expired Retry"]
+sequenceDiagram
+    participant Service as "Application Service"
+    participant Policy as "Notification Settings Policy"
+    participant Mongo as "MongoDB"
+    participant Device as "Push Device"
+
+    Service->>Mongo: Save tenant notification
+    Service->>Mongo: Read tenant and user settings
+    Service->>Policy: Evaluate master and group defaults
+    Policy-->>Service: Enabled or suppressed
+    Service->>Mongo: Read tenant user push devices
+    Mongo-->>Device: Delivery metadata

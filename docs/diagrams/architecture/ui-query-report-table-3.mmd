@@ -1,0 +1,8 @@
+flowchart LR
+    Report["Query Report Table"] --> Variant["Variant"]
+    Variant --> Default["default: Card Rows"]
+    Variant --> Compact["compact: Flat Rows"]
+    Default --> Layout["Layout"]
+    Layout --> Cards["cards"]
+    Layout --> Grid["grid: Bordered Scrollable Table"]
+    Compact --> Flat["Flat Rows with Separators"]

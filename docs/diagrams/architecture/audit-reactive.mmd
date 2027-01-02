@@ -1,0 +1,8 @@
+flowchart TD
+    Application["Reactive Spring Boot Application"] --> AutoConfiguration["Reactive Audit Auto-Configuration"]
+    AutoConfiguration -->|"Reactive web application only"| ComponentScan["Component Scan"]
+    ComponentScan --> TopicResolver["Default Audit Topic Resolver"]
+    Configuration["openframe.audit.kafka.topic"] --> TopicResolver
+    RequestContext["Reactor Context View"] --> TopicResolver
+    TopicResolver --> AuditPipeline["Audit Publishing Pipeline"]
+    AuditPipeline --> KafkaTopic["Configured Kafka Audit Topic"]

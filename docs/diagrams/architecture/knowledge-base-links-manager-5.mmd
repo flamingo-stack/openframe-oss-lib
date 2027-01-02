@@ -1,0 +1,9 @@
+flowchart TD
+    Article["Host Article State"] --> Header["Page Layout Header"]
+    Article --> Tags["Optional Tags"]
+    Article --> Metadata["Author, Updated Label, Status"]
+    Article --> Body["Rendered Article Content"]
+    Article --> AttachmentCheck{"Attachments Present?"}
+    AttachmentCheck -->|"Yes"| AttachmentList["Attachment Section"]
+    AttachmentCheck -->|"No"| Children["Host Extension Area"]
+    AttachmentList --> Children

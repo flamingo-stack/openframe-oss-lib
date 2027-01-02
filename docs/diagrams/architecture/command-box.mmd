@@ -1,0 +1,15 @@
+flowchart TD
+    Host["Consuming feature"] --> Props["CommandBoxProps"]
+    Props --> Decision{{"Loading scope or active loading?"}}
+    Decision -->|"No"| Loaded["Loaded Command Box"]
+    Decision -->|"Yes"| Skeleton["Command Box Skeleton"]
+    Loaded --> Text["Command text"]
+    Loaded --> Preview["Line clamp or fixed-height preview"]
+    Loaded --> Actions["Copy and action controls"]
+    Skeleton --> Bars["Text line skeletons or held command"]
+    Skeleton --> PlaceholderActions["Non-interactive action placeholders"]
+    Text --> Frame["Styled command frame"]
+    Preview --> Frame
+    Actions --> Frame
+    Bars --> Frame
+    PlaceholderActions --> Frame

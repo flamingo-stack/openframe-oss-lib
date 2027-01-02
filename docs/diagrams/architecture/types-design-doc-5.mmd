@@ -1,8 +1,8 @@
 flowchart LR
     Parent["Parent Design Doc"] --> PhaseOne["Phase 1"]
     Parent --> PhaseTwo["Phase 2"]
-    Parent --> PhaseN["Phase N"]
-    Parent --> Current["Current Phase"]
-    PhaseOne --> Summary["Phase Summary"]
-    PhaseTwo --> Summary
-    PhaseN --> Summary
+    Parent --> PhaseThree["Phase 3"]
+    PhaseOne --> Ordered["Ordered Phase Summaries"]
+    PhaseTwo --> Ordered
+    PhaseThree --> Ordered
+    Ordered --> Current["Current Phase: First Not Shipped"]

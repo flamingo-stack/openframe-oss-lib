@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Controller as "Installer Controller"
+    participant Service as "Installer Service"
+    participant Code as "InstallerLinkCode"
+    participant Secret as "SecretKeyGenerator"
+    participant Store as "Installer Repository"
+
+    Client->>Controller: Request installer link
+    Controller->>Service: Validate request and host
+    Service->>Code: Derive code from token
+    Code->>Secret: Derive namespaced secret
+    Secret-->>Code: Deterministic code
+    Code-->>Service: Installer link code
+    Service->>Store: Save link metadata
+    Service-->>Controller: NewInstallerLink result
+    Controller-->>Client: Link response

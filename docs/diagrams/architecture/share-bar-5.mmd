@@ -1,0 +1,15 @@
+flowchart TD
+    Input["Page supplies title, networks, and optional feed"] --> Render["Share Bar renders"]
+    Render --> Build["Build SocialIconLink array"]
+    Build --> NetworkAction["Create network callbacks"]
+    Build --> CopyAction["Create copy callback"]
+    Build --> FeedAction{{"Feed supplied?"}}
+    FeedAction -->|"Yes"| AppendFeed["Append feed link"]
+    FeedAction -->|"No"| RenderRow["Render share row"]
+    AppendFeed --> RenderRow
+    NetworkAction --> RenderRow
+    CopyAction --> RenderRow
+    RenderRow --> Choice{{"Reader chooses action"}}
+    Choice -->|"Network"| NetworkFlow["Build share form and open new tab"]
+    Choice -->|"Copy"| CopyFlow["Copy canonical page address"]
+    Choice -->|"Feed"| FeedFlow["Activate supplied feed link"]

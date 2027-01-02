@@ -1,0 +1,12 @@
+flowchart TD
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> Store["Key Value Store"]
+    Store --> Stream["JetStream Stream"]
+    Store --> Publish["Publish And Acknowledge"]
+    Store --> Direct["Direct Or Raw Stream Reads"]
+    Store --> Consumers["Ordered Push Consumers"]
+    Publish --> Stream
+    Direct --> Stream
+    Consumers --> Stream
+    Stream --> Entries["Entry Values And Operation Markers"]
+    Consumers --> Watches["Watch, History, And Keys Streams"]

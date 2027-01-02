@@ -1,13 +1,8 @@
 flowchart LR
-    Host["Chat Thread Host"] --> Store["Chat Dialog Store"]
-    Store --> Registry["Reducer Registry"]
-    Registry --> ReducerA["Reducer: Dialog A, Main"]
-    Registry --> ReducerB["Reducer: Dialog A, Alternate"]
-    Registry --> ReducerC["Reducer: Dialog B, Main"]
-    ReducerA --> StateA["Immutable Chat Snapshot"]
-    ReducerB --> StateB["Immutable Chat Snapshot"]
-    ReducerC --> StateC["Immutable Chat Snapshot"]
-    Store --> Lru["LRU And Retention Policy"]
-    Store --> Subscribers["External Store Subscribers"]
-    ReducerA -.->|"Approval And Tool Projection"| ReducerB
-    ReducerB -.->|"Approval And Tool Projection"| ReducerA
+    Host["Chat host or thread hook"] -->|"getReducer, apply, mutate"| Store["Chat Dialog Store"]
+    Host -->|"subscribe and getSnapshot"| Store
+    Store -->|"one reducer per dialog and side"| Registry["LRU reducer registry"]
+    Registry --> Reducer["ChatStreamReducer"]
+    Reducer -->|"immutable state"| Snapshot["ChatReducerState"]
+    Store -->|"approval and tool projections"| Other["Other sides of same dialog"]
+    Store -->|"parked state on eviction"| Eviction["onEvict callback"]

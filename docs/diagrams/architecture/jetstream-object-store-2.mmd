@@ -1,0 +1,10 @@
+flowchart TD
+    LogicalName["Logical Object Name"] --> Encode["URL-Safe Name Encoding"]
+    Encode --> MetadataSubject["Metadata Subject"]
+    WriteID["Generated Object NUID"] --> ChunkSubject["Chunk Subject"]
+    Payload["Input AsyncRead"] --> Chunker["128 KiB Default Chunker"]
+    Chunker --> ChunkSubject
+    ChunkSubject --> Ack["JetStream Publish Acknowledgements"]
+    Metadata["ObjectInfo JSON"] --> MetadataSubject
+    MetadataSubject --> Rollup["Subject Rollup"]
+    Ack --> Rollup

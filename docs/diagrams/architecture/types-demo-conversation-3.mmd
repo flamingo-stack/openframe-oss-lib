@@ -1,0 +1,20 @@
+flowchart TD
+    Start["Load Demo Conversation"] --> Greeting["Show Optional Greeting"]
+    Greeting --> Request["Show Request or Agent Discovery"]
+    Request --> Reply["Show First Reply"]
+    Reply --> HasRun{{"Run Present?"}}
+    HasRun -->|"No"| Findings["Show Optional Findings"]
+    HasRun -->|"Yes"| Step["Play Ordered Step"]
+    Step --> Waits{{"Step Waits for Approval?"}}
+    Waits -->|"No"| MoreSteps{{"More Steps?"}}
+    Waits -->|"Yes"| Approval["Ask Person Once"]
+    Approval --> Approved{{"Approved?"}}
+    Approved -->|"Yes"| MoreSteps
+    Approved -->|"No"| Outcome["Show Outcome"]
+    MoreSteps -->|"Yes"| Step
+    MoreSteps -->|"No"| Findings
+    Findings --> Outcome
+    Outcome --> FollowUps{{"Follow-Ups Present?"}}
+    FollowUps -->|"Yes"| FollowUp["Show Request and Reply Pairs"]
+    FollowUps -->|"No"| End["Conversation Complete"]
+    FollowUp --> End

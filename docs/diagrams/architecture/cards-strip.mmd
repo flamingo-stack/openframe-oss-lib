@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Feature Or Page"] --> Strip["Cards Strip"]
+    Strip --> Mode["Input Mode Normalization"]
+    Mode --> Managed["Managed Cells"]
+    Mode --> Render["Render Card Context"]
+    Strip --> Measure["Overflow And Bleed Measurement"]
+    Strip --> Marquee["Marquee Engine"]
+    Strip --> Viewport["Viewport And Mount Gates"]
+    Strip --> Navigation["Chevrons And Native Scrolling"]
+    Managed --> Cards["Card Components"]
+    Render --> Cards
+    Marquee --> Scroller["Horizontal Scroller"]
+    Navigation --> Scroller

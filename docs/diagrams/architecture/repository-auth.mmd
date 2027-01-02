@@ -1,0 +1,6 @@
+flowchart LR
+    Caller["Authentication or user workflow"] --> Contract["CustomAuthUserRepository"]
+    Contract --> Implementation["CustomAuthUserRepositoryImpl"]
+    Implementation --> Query["MongoDB Query and Update"]
+    Query --> MongoTemplate["MongoTemplate"]
+    MongoTemplate --> AuthUser["AuthUser document"]

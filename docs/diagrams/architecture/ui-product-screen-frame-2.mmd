@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Frame resize or initial measurement"] --> Width["Read frame client width"]
+    Width --> Text["Read body text size"]
+    Text --> Thresholds["Compute candidate thresholds"]
+    Thresholds --> Candidate{"Candidate fits?"}
+    Candidate -->|"Yes"| Selected["Select first eligible layout"]
+    Candidate -->|"No"| More{"More candidates?"}
+    More -->|"Yes"| Candidate
+    More -->|"No"| Narrow["Select final narrow layout"]
+    Selected --> Scale{"Frame narrower than native width?"}
+    Narrow --> Unscaled["Render narrow layout unscaled"]
+    Scale -->|"Yes"| Scaled["Scale selected layer to frame"]
+    Scale -->|"No"| Native["Render selected layer at full size"]

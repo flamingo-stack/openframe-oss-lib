@@ -1,10 +1,10 @@
-flowchart LR
-    Client["API Client"] --> Web["Spring MVC Routing"]
-    Web --> Controllers["Api Controllers"]
-    Controllers --> Security["Authentication and Method Authorization"]
-    Controllers --> Validation["Request Validation"]
+flowchart TD
+    Client["OpenFrame Client or API Consumer"] --> Web["Spring MVC Request Mapping"]
+    Web --> Security["Authentication and Method Security"]
+    Security --> Controllers["Api Controllers"]
+    Controllers --> Scope["Tenant and Customer Scope Checks"]
     Controllers --> Services["Application Services"]
-    Services --> Domain["Domain and Data Services"]
+    Services --> Data["Data and External Integrations"]
+    Services --> Events["Commands, Auditing, and Device Events"]
     Services --> Responses["DTOs and HTTP Responses"]
-    Controllers --> Responses
-    Controllers --> Audit["Audit Interceptors"]
+    Responses --> Client

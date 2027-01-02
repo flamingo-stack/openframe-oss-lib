@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as Host Component
+    participant Display as Video Bites Display
+    participant Strip as Video Bites Strip
+    participant View as Strip View
+
+    Host->>Display: Pass bites and optional display props
+    Display->>Display: Resolve title, filter, and heading defaults
+    Display->>Strip: Forward bites and resolved props
+    Strip->>View: Apply current strip rendering behavior
+    View-->>Host: Render video-bite section

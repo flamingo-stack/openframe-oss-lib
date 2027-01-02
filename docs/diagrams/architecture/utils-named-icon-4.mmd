@@ -1,23 +1,16 @@
-sequenceDiagram
-    participant Consumer as Image or MCP Consumer
-    participant Utility as Utils Named Icon
-    participant Resolver as Icon Reference Registry
-    participant Loader as Dynamic Icon Loader
-    participant Renderer as Image Renderer
+flowchart LR
+    Value["EntityIconValue"] -->|"url"| UploadData["Source upload"]
+    Value -->|"name"| NameData["Logical library name"]
+    UploadData --> Metadata["Extension and MIME lookup"]
+    NameData --> ThemeData["Light and dark URL generation"]
+    Metadata --> Icons["StandardIcon[]"]
+    ThemeData --> Icons
+    Icons --> Mcp["MCP icons field"]
 
-    Consumer->>Utility: Resolve name or convert EntityIconValue
-    Utility->>Resolver: iconRefFor(name)
-    Resolver-->>Utility: Generated, Lucide, or empty reference
-    alt Generated icon
-        Utility->>Loader: Load generated component
-        Loader-->>Utility: Component
-        Utility-->>Consumer: LoadedNamedIcon with prepared colors
-    else Lucide icon
-        Utility->>Loader: Load Lucide component
-        Loader-->>Utility: Forward-ref component
-        Utility-->>Consumer: Plain SVG-tree wrapper
-    else MCP image metadata
-        Utility-->>Consumer: Themed StandardIcon records
-    end
-    Consumer->>Renderer: Render loaded icon when needed
-    Renderer-->>Consumer: Host SVG or image output
+    Logical["Logical icon name"] --> Ref["IconRef"]
+    Ref --> GeneratedRef["Generated icon set"]
+    Ref --> LucideRef["Lucide dynamic import"]
+    GeneratedRef --> Props["Normalized NamedIconProps"]
+    LucideRef --> Svg["Plain host SVG tree"]
+    Props --> Render["Server image renderer"]
+    Svg --> Render

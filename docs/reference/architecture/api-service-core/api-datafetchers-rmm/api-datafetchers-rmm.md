@@ -1,313 +1,270 @@
 # Api Datafetchers Rmm
 
-The Api Datafetchers Rmm module is the GraphQL resolver layer for OpenFrame's remote monitoring and management (RMM) capabilities. It exposes device commands, scripts, script schedules and executions, operating-system updates, software inventory and deployment, software schedules, software bundles, and vulnerability inventory through Netflix DGS components.
+The Api Datafetchers Rmm module is the GraphQL boundary for OpenFrame's remote monitoring and management capabilities. It exposes device command execution, operating-system updates, software inventory and deployment, vulnerability reporting, scripts, scheduled jobs, and the relationships between those resources.
 
-The module is part of `openframe-api-service-core`. Its resolvers deliberately keep transport concerns at the GraphQL boundary: they validate inputs, decode Relay identifiers, translate connection arguments, obtain the authenticated user, invoke a domain service, and map domain results into GraphQL connection or response types.
+The module is implemented as Netflix DGS components in `openframe-api-service-core`. Each fetcher translates GraphQL arguments into service-layer requests, enforces permissions, decodes Relay identifiers where required, and maps domain results into connection or response DTOs. Business rules and persistence remain in the injected services and repositories rather than in the resolvers.
 
-## Responsibilities
+## Module Scope
 
-The Api Datafetchers Rmm module is responsible for:
+The module contains 22 core components:
 
-- Registering GraphQL queries, mutations, and nested field resolvers with DGS.
-- Translating Relay global identifiers into tenant-scoped raw identifiers before service calls.
-- Translating raw facet identifiers back into Relay identifiers in filter responses.
-- Applying cursor pagination, bounded page pagination, filtering, searching, and sorting.
-- Resolving related users, machines, scripts, tags, and counts through request-scoped DataLoaders.
-- Enforcing feature availability for OS-update and software-management areas with Spring conditional properties.
-- Obtaining the current authenticated user for user-attributed commands, scripts, schedules, bundles, and package operations.
-- Marking sensitive reads and state-changing operations for audit logging.
+- **Command execution:** `CommandDataFetcher`.
+- **Operating-system lifecycle:** `DeviceOsDataFetcher`, `OsUpdateDataFetcher`, `OsUpdateDeviceCommandDataFetcher`, `OsUpdateInstallDataFetcher`, `OsUpdatePolicyDataFetcher`, `OsUpdateSettingsDataFetcher`, and `OsVersionDataFetcher`.
+- **Script operations:** `ScriptDataFetcher`, `ScriptExecutionDataFetcher`, `ScriptScheduleDataFetcher`, and `ScheduleRunDataFetcher`.
+- **Software lifecycle:** `SoftwareDataFetcher`, `SoftwareBundleDataFetcher`, `SoftwareActionDataFetcher`, `SoftwareInstallUpdatedDataFetcher`, `SoftwareScheduleDataFetcher`, and `SoftwareNameDataFetcher`.
+- **Security and exposure reporting:** `VulnerabilityDataFetcher`.
+- **Shared pagination:** `PageCursors`.
+
+The source package is [the RMM datafetcher package](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-api-service-core/src/main/java/com/openframe/api/datafetcher/rmm).
 
 ## Architecture Overview
 
-The resolvers sit between the GraphQL schema and the RMM services. They do not implement persistence directly. Service classes perform tenant scoping and business operations, while mappers translate GraphQL input and domain results.
+The fetchers sit between the GraphQL schema and RMM application services. DGS invokes top-level query and mutation methods directly, while `@DgsData` methods resolve nested fields only when requested by a client.
 
 ```mermaid
 flowchart LR
-    Client["GraphQL Client"] --> DGS["DGS Resolver Layer"]
-    DGS --> Identity["Relay ID and Auth Translation"]
-    DGS --> Pagination["Pagination and Mapping"]
-    Identity --> Services["RMM Domain Services"]
-    Pagination --> Services
-    Services --> Data["Repositories and Read Models"]
-    DGS --> Loaders["Request DataLoaders"]
-    Loaders --> Related["Users, Machines, Scripts, Tags, and Counts"]
-    DGS --> Audit["Audit Interceptors"]
+    Client["GraphQL Client"] --> Dgs["Netflix DGS Runtime"]
+    Dgs --> Fetchers["RMM Datafetchers"]
+    Fetchers --> Security["Permission Annotations and Authentication"]
+    Fetchers --> Mappers["GraphQL Mappers and Relay ID Codec"]
+    Fetchers --> Loaders["Request Scoped DataLoaders"]
+    Fetchers --> Services["RMM Application Services"]
+    Services --> Repositories["Mongo and Read Model Repositories"]
+    Services --> Dispatch["Command and Event Dispatch"]
+    Loaders --> Shared["Machine, User, Tag, and RMM Related Data"]
 ```
 
-### Resolver Boundaries
+### Request Lifecycle
 
-Each resolver is a Spring-managed `@DgsComponent`. Query methods use `@DgsQuery`, mutation methods use `@DgsMutation`, and nested fields use `@DgsData`. Lombok constructor injection makes the service and mapper dependencies explicit.
+1. DGS selects a resolver from `@DgsQuery`, `@DgsMutation`, or `@DgsData`.
+2. Spring validation handles `@Valid`, `@NotBlank`, and `@Validated` constraints.
+3. `@RequiresPermission` checks the capability associated with the operation. Several classes also use a class-level permission as a baseline and narrow or override it at method level.
+4. Relay global identifiers are converted to raw identifiers before service calls, then encoded again in response facets or nested views where the GraphQL contract expects global IDs.
+5. Cursor and sort arguments are converted into `ConnectionArgs`, `CursorPaginationCriteria`, or the shared `PageCursors` representation.
+6. The resolver delegates to an application service and maps the result to a GraphQL response type.
+7. Nested fields use DataLoaders for batching, and selected output fields are audited before being returned.
 
-The principal flow is:
-
-1. DGS invokes a resolver for a GraphQL operation.
-2. Bean validation checks annotated inputs such as required identifiers and structured input objects.
-3. Relay identifiers are decoded where the schema exposes global IDs.
-4. Connection arguments are converted to `CursorPaginationCriteria`, or to the bounded page format used by inventory lists.
-5. The resolver delegates to the relevant RMM service.
-6. Mapper classes convert service results to GraphQL connections and responses.
-7. Nested fields are resolved synchronously or through DataLoaders.
-
-## Functional Areas
+## Feature Areas
 
 ### Command Dispatch
 
-`CommandDataFetcher` exposes ad-hoc command execution:
+`CommandDataFetcher` provides ad-hoc command execution:
 
-- `runCommand` dispatches a command to a target using the current authenticated user.
-- `batchRunCommand` dispatches a command to multiple targets.
-- `cancelExecution` requests cancellation of an execution.
+- `commandExecution` looks up a result by the pair of machine ID and execution ID.
+- `runCommand` dispatches a command for one target.
+- `batchRunCommand` dispatches a command for multiple targets.
+- `cancelExecution` requests cancellation.
 
-The resolver delegates to `CommandDispatchService`. The user ID is extracted from the authenticated JWT through `AuthPrincipal`, so command attribution does not depend on a client-supplied actor.
+All operations require `SCRIPT_RUNS_MANAGE`. The current user is read from the authenticated JWT and passed to dispatch operations, which allows the service layer to attribute the operation correctly.
 
 ### Operating-System Updates
 
-The OS-update resolvers are enabled only when `openframe.rmm.os-update.enabled` is `true`.
+The operating-system update surface is enabled by `openframe.rmm.os-update.enabled`. The fetchers divide responsibilities into resource reads, device actions, installation, policy management, settings, and version reporting.
 
-`DeviceOsDataFetcher` provides device-centric views:
+#### Device OS State
 
-- `deviceOsState` returns the current OS state for a machine.
-- `deviceOsPendingUpdates` lists pending updates for a machine.
-- `deviceOsUpdateHistory` returns cursor-paginated update history.
+`DeviceOsDataFetcher` exposes the OS state of a machine, pending updates, update history, and updates installed or available on a device. It also resolves:
 
-`OsUpdateDataFetcher` provides organization-wide update views:
+- `Machine.osProductType` through `DeviceOsProductTypeDataLoader`.
+- `DeviceOsState.endOfSupportAt` and `DeviceOsState.supportEnded` through the state service.
+- `DeviceOsUpdate.stability` through a composite machine-and-update key and a request-scoped DataLoader.
 
-- `osUpdates` lists updates using filters, sorting, cursor pagination, and a calculated device scope.
-- `osUpdateFilters` returns available facets for the current scope.
-- `osUpdate` retrieves one update.
-- `osUpdateDevices` lists devices associated with an update, optionally by status and organization.
-- `pendingDeviceCount`, `installedDeviceCount`, and `failedDeviceCount` resolve update counts through one request-scoped count loader.
-- `OsUpdateDevice.machine` resolves the associated machine through `machineDataLoader`.
+Device state requires `DEVICES_VIEW`, while update lists, filters, and history require `SOFTWARE_VIEW`.
 
-The `osUpdates` resolver stores the computed `OsUpdateDeviceScope` in the GraphQL local context. The count resolver uses that context to ensure counts describe the same device scope as the list row. Multiple count fields for one update share the same `osUpdateDeviceCountsDataLoader` request cache.
+#### Update Inventory And Actions
 
-`OsVersionDataFetcher` exposes OS-version inventory and version-to-device relationships. Its `machine` field also uses `machineDataLoader`.
+`OsUpdateDataFetcher` supports:
 
-`OsUpdatePolicyDataFetcher` manages OS-update policies. It supports listing and retrieving policies, finding the policy for a device, querying assignable devices, counting devices by organization, and creating, updating, or deleting policies. All OS-update fetchers use the same feature property, so disabling OS updates removes the complete resolver group from the application context.
+- Tenant-scoped update lists with filters, sorting, and cursor pagination.
+- Update filter facets and individual update lookup.
+- Skip and unskip mutations under `SOFTWARE_MANAGE`.
+- Device lists and device filter facets for one update.
+- Nested counts for pending, installed, and failed devices.
+- Nested stability, OS product names, skipped-by user, target machine, and device stability fields.
 
-### Scripts
+The update list stores its device scope in the `DataFetcherResult` local context. Nested count fields use that context so counts describe the same device scope as the row that produced them. Repeated count requests for one row share the `osUpdateDeviceCountsDataLoader` result.
 
-`ScriptDataFetcher` is the primary script CRUD and dispatch resolver. It supports:
+#### Device Commands And Installation
 
-- Script retrieval and filtered, searched, sorted, bidirectional connections.
-- Script filter facets, with author and tag global IDs decoded before service calls and re-encoded in facet responses.
-- Script creation, update, deletion, archive, and unarchive operations.
-- Manual single-target and batch script execution.
-- Masked environment-variable output.
-- Batched tag and author resolution.
-- Audited script-body access.
+`OsUpdateDeviceCommandDataFetcher` provides `scanDeviceOsUpdates` and `restartDevice`. The component is active only when both OS updates and Spring Cloud Stream are enabled. Scanning requires `SOFTWARE_MANAGE`; restarting requires `DEVICES_MANAGE`.
 
-Script IDs use the Relay `SCRIPT` node type. Tag and author IDs use `TAG` and `USER` node types. Creation records `ScriptCreationSource.MANUAL`; manual execution records `ExecutionSource.MANUAL`.
+`OsUpdateInstallDataFetcher` provides installation and retry mutations plus preview queries. Installation and retry require `SOFTWARE_MANAGE`, while previews inherit the class-level `SOFTWARE_VIEW` permission. The authenticated principal ID is supplied to the installation service.
 
-Secret environment variables are never returned as values. The `envVars` field passes through `ScriptEnvVarMapper.mask`, while schedule custom parameters use equivalent masking logic.
+#### Policies, Settings, And Versions
 
-### Script Schedules and Execution History
+`OsUpdatePolicyDataFetcher` manages OS update policies and their device assignments. It supports policy listing, filtering, lookup, device assignment eligibility, counts, turn-on previews, bulk activation, create, update, add, remove, and delete operations. Nested fields resolve assigned machines, filters, non-manageable machines, and devices added by a turn-on operation.
 
-`ScriptScheduleDataFetcher` manages saved script schedules and their device assignments. It supports:
+`OsUpdateSettingsDataFetcher` reads and updates tenant-level OS update settings. Reads require `SOFTWARE_VIEW`; updates require `SOFTWARE_MANAGE`.
 
-- Schedule retrieval, listing, filtering, searching, sorting, and pagination.
-- Create, update, delete, archive, and unarchive operations.
-- Replace, add, or remove selected device assignments.
-- Add or remove all devices matching a device filter and search.
-- Criteria-based device selection, which is resolved dynamically as devices change.
-- Immediate schedule execution.
-- Nested scripts, custom parameters, assigned devices, available devices, device facets, device counts, and authors.
+`OsVersionDataFetcher` returns paginated OS versions and devices running a selected version. Its device rows resolve their machine through `machineDataLoader`.
 
-Schedule and machine IDs are decoded with `RelayIdCodec`. Custom parameter script IDs are decoded before persistence and re-encoded when returned. Device assignment mutations use the authenticated principal and are therefore attributable to a user. Criteria changes and archive transitions are audited.
+### Script Library And Execution
 
-`ScheduleRunDataFetcher` provides the schedule-run view. A schedule ID is required for list and facet operations. The resolver decodes the schedule Relay ID, delegates tenant scoping to `ScheduleRunService`, and resolves each run's initiator through `userDataLoader`. Facet initiators are converted back to `USER` global IDs before being returned.
+The script area separates reusable scripts, saved schedules, schedule runs, and execution history.
 
-`ScriptExecutionDataFetcher` shares one implementation across script, schedule, and software execution histories. `ExecutionOwnerScope` selects the owner type, allowing the service layer to use the same filtering and pagination machinery for:
+#### Script Library
 
-- Executions belonging to a script.
-- Executions belonging to a schedule.
-- Executions associated with a package-manager software action.
+`ScriptDataFetcher` supports script lookup, filtered and searchable listing, facet queries, create, update, delete, archive, unarchive, run, and batch run. Script IDs, tag IDs, and author IDs use Relay global IDs at the GraphQL boundary and are decoded before service calls.
 
-Execution nested fields resolve the initiator, script name, and machine through DataLoaders. Standard output and standard error are audited when non-empty, with execution and machine identifiers included in audit details.
+Nested behavior includes:
+
+- `Script.envVars` masks environment-variable values through `ScriptEnvVarMapper`.
+- `Script.scriptBody` is audited as `SCRIPT_OUTPUT_VIEW` when requested by a non-mutation operation.
+- `Script.tags` is batched by `scriptTagDataLoader`.
+- `Script.author` is batched by `userDataLoader`.
+
+Library reads require `SCRIPT_LIBRARY_VIEW`, library changes require `SCRIPT_LIBRARY_MANAGE`, and execution dispatch requires `SCRIPT_RUNS_MANAGE`.
+
+#### Script Schedules
+
+`ScriptScheduleDataFetcher` manages saved schedules and their device targeting. It supports CRUD, archive state, explicit device assignment, incremental add and remove, bulk assignment based on device filters, criteria-based targeting, and run-now dispatch.
+
+Schedule input script IDs and machine IDs are decoded from Relay IDs. Criteria targeting stores organization, device-type, and OS-type rules and is audited. Nested fields expose scripts, masked custom parameters, assigned devices, available devices, device facets, device count, and author.
+
+The assigned and available device fields use the same filtering, sorting, and bidirectional cursor arguments as top-level device queries. Device assignment changes require `SCRIPT_RUNS_MANAGE`.
+
+#### Schedule Runs And Execution History
+
+`ScheduleRunDataFetcher` returns one schedule run or a paginated list for a required saved schedule. It resolves the initiator through `userDataLoader` and re-encodes initiator facet values as User Relay IDs.
+
+`ScriptExecutionDataFetcher` uses `ExecutionOwnerScope` to share one implementation across script executions, schedule executions, and software executions. It provides owner-specific lists and filters, then resolves initiator, script name, and machine through DataLoaders. Access to stdout and stderr is audited as execution output and includes execution and machine identifiers in audit details.
+
+### Software Inventory And Deployment
+
+Software functionality is enabled by `openframe.rmm.software.enabled` and is split across inventory, bundles, actions, schedules, and installation management.
+
+#### Inventory And Vulnerabilities
+
+`SoftwareDataFetcher` provides software lookup, tenant inventory, device inventory, software-to-device views, vulnerability views, filters, OS display values, and auto-update controls. Inventory connections use `PageCursors`, which caps a request at 100 items.
+
+`SoftwareNameDataFetcher` normalizes display names for both `Software` and `AffectedSoftware` using `SoftwareNames.displayName`. This keeps package identifiers and user-facing names consistent without changing stored values.
+
+`VulnerabilityDataFetcher` provides vulnerability lookup, paginated tenant and device lists, device lists for a CVE, and filter facets. Sort fields are translated to Fleet read-model order keys. When the software read model is available, CVE device results are resolved through machine IDs and the standard device query path. When it is unavailable, the fetcher uses the Fleet page directly and returns empty device facets rather than implying unsupported filters.
+
+#### Software Bundles And Actions
+
+`SoftwareBundleDataFetcher` creates and submits software bundles, adds or removes devices, supports bulk device selection, and deletes bundles. It can narrow available devices to machines that already have a selected software package when the software read model is enabled. Device IDs and bundle IDs are Relay-decoded before service calls.
+
+`SoftwareActionDataFetcher` lists software actions and their device-level executions. Its action identifier is decoded into execution, bundle, and schedule parts before detail queries. Standard page cursors are used, and stdout and stderr are audited as execution output.
+
+`SoftwareInstallUpdatedDataFetcher` dispatches package installation and update operations and supports adopting software on selected machines. Installation and update mutations are audited with package names, machine IDs, and resulting execution IDs. Adopted machine IDs are returned as Relay global Machine IDs.
+
+#### Software Schedules
+
+`SoftwareScheduleDataFetcher` lists and manages software schedules, including create, update, delete, archive, unarchive, explicit assignment, criteria targeting, and nested assigned or available device queries. Schedule mutations decode schedule and machine Relay IDs, pass the authenticated user to the service, and record schedule changes through the audit framework.
+
+### Shared Pagination
+
+`PageCursors` is the local pagination adapter used by software and vulnerability read-model fetchers:
+
+- Default page size: 20.
+- Maximum page size: 100.
+- `first` takes precedence over `last` when both are supplied.
+- `last` requires `before`.
+- Missing cursors start at page zero.
+- Cursors are URL-safe Base64 encodings of non-negative page indexes.
+- Invalid or negative cursor values raise `InvalidCursorException`.
+- Invalid backward-pagination input raises `ValidationException`.
+
+The helper converts page results into `CountedGenericConnection` values. All edges from a page share the page cursor, and `PageInfo` exposes the next and previous page state.
 
 ```mermaid
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant Resolver as "Script Resolver"
-    participant Codec as "Relay ID Codec"
-    participant Service as "Script Service"
-    participant Loader as "DataLoader Registry"
-
-    Client->>Resolver: Query scripts or execute script
-    Resolver->>Codec: Decode script, tag, and user IDs
-    Codec-->>Resolver: Raw identifiers
-    Resolver->>Service: Validate, scope, and execute operation
-    Service-->>Resolver: Script or dispatch response
-    Resolver->>Loader: Batch related tags, users, or machines
-    Loader-->>Resolver: Related records
-    Resolver-->>Client: GraphQL response
+flowchart TD
+    Args["GraphQL Connection Arguments"] --> Resolve["Resolve Page and Size"]
+    Resolve --> Validate["Validate Cursor and Backward Paging"]
+    Validate --> Service["Fetch One Bounded Page"]
+    Service --> Convert["Build Edges and PageInfo"]
+    Convert --> Connection["Counted Generic Connection"]
 ```
 
-### Software Inventory and Deployment
+## DataLoader And Nested Field Strategy
 
-The software resolvers are enabled only when `openframe.rmm.software.enabled` is `true`.
+Nested fields are deliberately resolved separately from top-level queries. This lets clients request only the fields they need and prevents repeated lookups across a page.
 
-`SoftwareDataFetcher` exposes software inventory:
+Important loaders used by this module include:
 
-- `software` retrieves one software record.
-- `softwares` lists inventory with vulnerability filtering, search, sorting, and bounded pagination.
-- `deviceSoftware` lists software installed on one device.
-- `softwareDevices` lists devices associated with one software item.
-- `softwareVulnerabilities` lists vulnerabilities associated with one software item.
-- Filter operations provide inventory and device-level facets.
-- `softwareAutoUpdatePolicy` reads an automatic-update policy.
-- Mutations turn software automatic updates on or off.
-
-The software resolver uses `FleetSoftwareOs` to derive a display OS from the inventory source. It also translates the GraphQL `bundleId` from a Relay `SOFTWARE_BUNDLE` ID before enabling automatic updates.
-
-`SoftwareInstallUpdatedDataFetcher` handles installation, update, and adoption operations. Installation and update results are audited with package, machine, and execution details. Adoption decodes machine global IDs on input and re-encodes the returned machine IDs for the GraphQL response.
-
-`SoftwareNameDataFetcher` centralizes display-name formatting for both `Software` and `AffectedSoftware`. It delegates naming rules to `SoftwareNames.displayName`, allowing bundle identifiers to participate in a consistent user-facing name.
-
-### Software Bundles and Schedules
-
-`SoftwareBundleDataFetcher` manages a staged collection of software targets:
-
-- Create and retrieve bundle stubs.
-- Add or remove selected devices.
-- Add or remove all devices matching filters and search.
-- Optionally narrow device selection to machines containing a software item when the software read model is enabled.
-- Submit or delete a bundle.
-- Resolve assigned and available device connections and device facets.
-- Return the number of assigned machines.
-
-All bundle and machine IDs crossing the GraphQL boundary are encoded or decoded with the appropriate Relay node type. Package-manager availability constrains device filtering. Secret user context is taken from the authenticated JWT for mutations.
-
-`SoftwareScheduleDataFetcher` manages recurring or scheduled software actions. It supports retrieval and listing, create and update, deletion, archive and unarchive, direct device assignment, and criteria-based assignment. Nested fields expose assigned and available devices, device facets, counts, and the author. State-changing operations carry specific audit actions, including creation, update, deletion, archive, unarchive, and criteria changes.
-
-### Software Actions
-
-`SoftwareActionDataFetcher` presents execution-level details for software actions:
-
-- `softwareAction` retrieves an action by ID.
-- `softwareActions` lists actions with filters, search, sorting, and bounded pagination.
-- `softwareActionFilters` returns action facets.
-- `softwareActionExecutions` lists device-level execution results.
-- `softwareActionExecutionFilters` returns device-execution facets.
-- Standard output and standard error are audited when read and non-empty.
-
-Software action IDs are composite values decoded by `SoftwareActionId`, yielding execution, bundle, and schedule identifiers for the detail service.
-
-### Vulnerability Inventory
-
-`VulnerabilityDataFetcher` exposes vulnerability and affected-device views:
-
-- `vulnerability` retrieves a vulnerability by CVE ID.
-- `vulnerabilities` lists vulnerabilities with search, severity, exploitation, sorting, and pagination.
-- `vulnerabilityFilters` returns vulnerability facets.
-- `deviceVulnerabilities` lists vulnerabilities on one machine.
-- `vulnerabilityDevices` lists machines affected by a CVE.
-- `deviceVulnerabilityFilters` returns device facets for a CVE.
-
-The resolver maps GraphQL sort fields to Fleet read-model order keys. When the software read model is enabled, affected devices are queried through the device service so normal device filtering and sorting apply. Otherwise, the resolver uses the Fleet page result directly. The fallback returns empty device facets because the legacy source cannot provide those filters.
-
-## Pagination and Connection Semantics
-
-The module uses two compatible pagination styles.
-
-### Cursor Connections
-
-Script, schedule, execution, device, OS-update, OS-version, and policy device operations use `ConnectionArgs` and mapper-specific conversion to `CursorPaginationCriteria`. They support forward arguments (`first`, `after`) and, where implemented, backward arguments (`last`, `before`). The service receives a normalized pagination object rather than raw GraphQL arguments.
-
-### Bounded Page Connections
-
-Software inventory, software actions, vulnerabilities, and related legacy inventory operations use `PageCursors`. Its rules are:
-
-- Default page size is 20.
-- Maximum page size is 100.
-- `first` takes precedence over `last`.
-- Missing or non-positive sizes use the default.
-- `last` requires `before`.
-- Cursors are URL-safe Base64-encoded page numbers without padding.
-- Invalid or negative cursors raise an invalid-cursor error.
-- Every returned edge on a page carries the page cursor, while `PageInfo` exposes next and previous state.
-
-This bound prevents a list request from loading an unbounded inventory set.
-
-## Identity, Authentication, and Tenant Safety
-
-Relay IDs are part of the public GraphQL contract. Resolvers decode identifiers at the boundary and pass raw values only to domain services. Responses and facet values are re-encoded using the correct node type. This prevents clients from mixing identifiers for scripts, schedules, users, machines, tags, bundles, or executions.
-
-Authenticated user IDs are obtained either from `@AuthenticationPrincipal AuthPrincipal` or from the Spring security context's JWT. They are passed to services for command dispatch, script creation and execution, schedule changes, software deployment, bundle operations, and audit attribution.
-
-Tenant scoping is intentionally delegated to the service layer. The resolver does not accept a tenant ID from the caller as an authority boundary. This is especially explicit in schedule and execution services, which resolve tenant context internally.
-
-## DataLoader Strategy
-
-The module uses request-scoped DataLoaders to avoid repeated related-record queries:
-
-- `userDataLoader` resolves authors, initiators, and other user references in batches.
-- `machineDataLoader` resolves machines for OS-update, OS-version, and script-execution rows.
-- `scriptDataLoader` resolves script names from execution records.
-- `scriptTagDataLoader` resolves tags for scripts.
-- `scriptScheduleDeviceCountDataLoader` resolves schedule device counts.
-- `osUpdateDeviceCountsDataLoader` loads all requested OS-update count fields once per update and scope.
-
-Resolvers return `CompletableFuture` for asynchronous DataLoader fields. Nullable relationships complete immediately with `null` when their source identifier is absent.
-
-## Feature Flags
-
-The following properties control resolver registration:
-
-| Property | Resolver area |
+| Loader | Purpose |
 |---|---|
-| `openframe.rmm.os-update.enabled` | Device OS, OS updates, OS versions, and OS-update policies |
-| `openframe.rmm.software.enabled` | Software inventory, bundles, actions, schedules, installation, names, and vulnerabilities |
+| `machineDataLoader` | Resolves machines for OS updates, script executions, versions, and policy-related rows. |
+| `userDataLoader` | Resolves authors, initiators, and the user who skipped an OS update. |
+| `scriptDataLoader` | Resolves a script name from an execution. |
+| `scriptTagDataLoader` | Resolves tags for a script. |
+| `deviceOsProductTypeDataLoader` | Resolves a machine's OS product type. |
+| `deviceOsUpdateStabilityDataLoader` | Resolves per-device OS update stability. |
+| `osUpdateDeviceCountsDataLoader` | Batches pending, installed, and failed update counts. |
+| `osUpdateOsProductNamesDataLoader` | Resolves OS product names represented by an update. |
+| `osUpdateTenantStabilityDataLoader` | Resolves tenant-level update stability. |
+| `deviceOsUpdatePolicyDataLoader` | Resolves the policy assigned to a machine. |
+| `scriptScheduleDeviceCountDataLoader` | Resolves schedule device counts. |
 
-A disabled feature is not merely hidden from a particular query. Its conditional fetcher components are not created by Spring, preventing the associated GraphQL resolver methods from being registered.
+DataLoader calls return `CompletableFuture` values where batching is useful. Synchronous nested queries are used where the service already performs the scoped query directly, such as assigned device connections.
 
-## Audit and Sensitive Data Handling
+## Security, Identity, And Auditing
 
-Audit annotations are attached to operations whose business significance or output sensitivity requires traceability. Examples include script archive and unarchive, script schedule changes, software installation and update, software schedule lifecycle changes, OS-policy changes through their services, and reads of script or execution output.
+The module applies authorization at the resolver boundary. Common permissions are:
 
-Sensitive values are masked before GraphQL serialization:
+- `DEVICES_VIEW` and `DEVICES_MANAGE` for device state and restart operations.
+- `SOFTWARE_VIEW` and `SOFTWARE_MANAGE` for inventory, OS updates, software, vulnerabilities, and package actions.
+- `SCRIPT_LIBRARY_VIEW` and `SCRIPT_LIBRARY_MANAGE` for script library access.
+- `SCRIPT_RUNS_VIEW` and `SCRIPT_RUNS_MANAGE` for schedules, executions, and dispatch.
 
-- Script environment-variable secrets return their names and secret flags but not their values.
-- Scheduled script custom-parameter secrets follow the same rule.
-- Script body and execution output are separately audited when requested.
+Relay IDs prevent raw database identifiers from being exposed in GraphQL-facing inputs and outputs. Fetchers decode IDs for service and repository operations, and re-encode facet values and selected nested fields before returning them.
 
-## Error and Validation Behavior
+Auditing covers script and schedule archive changes, script body and execution output access, software installation and update dispatch, software schedule lifecycle changes, and device-criteria changes. Audit metadata may include package names, machine IDs, execution IDs, organizations, device types, OS types, and the acting user.
 
-Bean validation annotations such as `@Valid`, `@NotBlank`, and `@Validated` reject malformed GraphQL input before domain execution. Identifier codecs reject IDs with the wrong Relay node type. Pagination helpers reject missing backward cursors and invalid encoded page values. Optional nested relationships return `null` rather than attempting a lookup with a missing identifier.
+## Configuration And Feature Flags
 
-The resolver layer intentionally leaves business validation, authorization decisions, tenant scoping, repository access, and dispatch state transitions to the injected service classes. This keeps GraphQL methods small and makes the same domain behavior reusable outside a particular query shape.
+The RMM fetchers are conditionally registered according to feature properties:
 
-## Component Inventory
+- `openframe.rmm.os-update.enabled` controls OS update resources.
+- `spring.cloud.stream.enabled` is additionally required for OS update device commands and installation dispatch.
+- `openframe.rmm.software.enabled` controls software, action, bundle, schedule, and vulnerability resources.
 
-| Component | Primary role |
-|---|---|
-| `CommandDataFetcher` | Ad-hoc command dispatch and cancellation |
-| `DeviceOsDataFetcher` | Per-device OS state, pending updates, and history |
-| `OsUpdateDataFetcher` | OS-update lists, device lists, counts, and filters |
-| `OsUpdatePolicyDataFetcher` | OS-update policy CRUD and assignable devices |
-| `OsVersionDataFetcher` | OS-version inventory and device relationships |
-| `PageCursors` | Bounded page-number cursor conversion |
-| `ScheduleRunDataFetcher` | Saved-schedule run history and initiators |
-| `ScriptDataFetcher` | Script CRUD, dispatch, filters, tags, authors, and protected body fields |
-| `ScriptExecutionDataFetcher` | Script, schedule, and software execution history |
-| `ScriptScheduleDataFetcher` | Script schedule CRUD, assignment, criteria, and nested device views |
-| `SoftwareActionDataFetcher` | Software-action history and device execution details |
-| `SoftwareBundleDataFetcher` | Software bundle staging and device selection |
-| `SoftwareDataFetcher` | Software inventory, device relationships, vulnerabilities, and auto-update |
-| `SoftwareInstallUpdatedDataFetcher` | Software installation, update, and adoption |
-| `SoftwareNameDataFetcher` | Consistent software and affected-software display names |
-| `SoftwareScheduleDataFetcher` | Software schedule lifecycle and device targeting |
-| `VulnerabilityDataFetcher` | Vulnerability inventory and affected-device views |
+Command and script fetchers without a conditional property are available whenever their containing API service is active. Their downstream services still determine whether dispatch or persistence dependencies are usable.
+
+## Operational Considerations
+
+- Keep GraphQL pagination bounded. `PageCursors` prevents unbounded software and vulnerability reads, while mapper-based connections preserve the shared API pagination contract elsewhere.
+- Preserve Relay ID types when adding fields. A Machine ID must not be decoded as a Script, Schedule, Software Bundle, User, or Tag ID.
+- Prefer DataLoaders for repeated nested machine, user, script, or tag lookups to avoid per-row database calls.
+- Preserve local context in OS update list results because nested counts depend on the scope selected by the parent query.
+- Treat stdout, stderr, and script bodies as sensitive operational data. New output fields should follow the existing audit pattern.
+- Keep feature-property conditions aligned with the services and event infrastructure required by the resolver.
+
+## Component Responsibility Matrix
+
+| Component | Main GraphQL responsibility | Primary service dependencies | Principal permissions |
+|---|---|---|---|
+| `CommandDataFetcher` | Ad-hoc command dispatch and result lookup | `CommandDispatchService`, `CommandExecutionService` | `SCRIPT_RUNS_MANAGE` |
+| `DeviceOsDataFetcher` | Per-device OS state, updates, and history | OS state, pending, history, and on-device services | `DEVICES_VIEW`, `SOFTWARE_VIEW` |
+| `OsUpdateDataFetcher` | Tenant update inventory and update-device views | `OsUpdateService`, `OsUpdateOnDeviceService` | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `OsUpdateDeviceCommandDataFetcher` | Scan and restart device commands | `OsUpdateDeviceCommandService` | `SOFTWARE_MANAGE`, `DEVICES_MANAGE` |
+| `OsUpdateInstallDataFetcher` | Install, retry, and preview updates | `OsUpdateInstallService` | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `OsUpdatePolicyDataFetcher` | Policy CRUD and device targeting | `OsUpdatePolicyService`, `DeviceService` | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `OsUpdateSettingsDataFetcher` | OS update settings | `OsUpdateSettingsService` | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `OsVersionDataFetcher` | OS version and device inventory | `OsVersionService` | `SOFTWARE_VIEW` |
+| `ScriptDataFetcher` | Script library and dispatch | `ScriptService`, `ScriptDispatchService`, filter service | Script library and run permissions |
+| `ScriptExecutionDataFetcher` | Script, schedule, and software execution history | `ScriptExecutionService`, filter service | `SCRIPT_RUNS_VIEW`, `SOFTWARE_VIEW` |
+| `ScriptScheduleDataFetcher` | Script schedules and targeting | schedule, device, and dispatch services | `SCRIPT_RUNS_VIEW`, `SCRIPT_RUNS_MANAGE` |
+| `ScheduleRunDataFetcher` | Runs for a saved script schedule | schedule run and filter services | `SCRIPT_RUNS_VIEW` |
+| `SoftwareDataFetcher` | Software inventory and auto-update | inventory, auto-update, and bundle services | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `SoftwareBundleDataFetcher` | Software bundle targeting and submission | bundle, inventory, and device services | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `SoftwareActionDataFetcher` | Software action history and output | action and detail services | `SOFTWARE_VIEW` |
+| `SoftwareInstallUpdatedDataFetcher` | Software install, update, and adoption | install/update management service | `SOFTWARE_MANAGE` |
+| `SoftwareNameDataFetcher` | Display-name normalization | `SoftwareNames` utility | Inherited from parent resource |
+| `SoftwareScheduleDataFetcher` | Software schedule lifecycle and targeting | schedule and device services | `SOFTWARE_VIEW`, `SOFTWARE_MANAGE` |
+| `VulnerabilityDataFetcher` | Vulnerability inventory and affected devices | vulnerability inventory and device services | `SOFTWARE_VIEW` |
+| `PageCursors` | Bounded page and connection conversion | None | Not applicable |
 
 ## Extension Guidance
 
-When adding an RMM GraphQL operation:
+When adding a resolver to this module:
 
-1. Keep input decoding, validation, pagination conversion, and response mapping at the resolver boundary.
-2. Add business behavior to the appropriate service rather than querying repositories from the fetcher.
-3. Use the existing Relay node type for every public identifier.
-4. Prefer a DataLoader for repeated nested lookups across a connection.
-5. Mask secret fields before returning them from a nested resolver.
-6. Add audit metadata for state changes and sensitive output reads.
-7. Apply the relevant feature condition when an operation belongs to an optional RMM capability.
-8. Preserve tenant scoping in the service layer and never trust a caller-provided tenant identifier.
+1. Put orchestration in an application service and keep the fetcher focused on GraphQL concerns.
+2. Add the narrowest `@RequiresPermission` possible, including method-level overrides for mutations.
+3. Decode Relay IDs at the boundary and use the correct `NodeType`.
+4. Use the existing mapper and connection DTOs instead of creating a one-off pagination format.
+5. Add a DataLoader for repeated nested relationships.
+6. Audit sensitive output and state-changing operations with the existing audit annotations.
+7. Gate the component with the same feature property as the service it exposes.
+8. Preserve tenant scoping by delegating to services that resolve the current tenant context.

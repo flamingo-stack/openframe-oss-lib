@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Loading: "isLoading or loading scope"
+    Ready --> Error: "error"
+    Ready --> Empty: "no options and emptyMessage"
+    Ready --> Ready: "options loaded"
+    Loading --> Ready: "request completes"
+    Loading --> Error: "request fails"
+    Error --> Loading: "request starts"
+    Error --> Ready: "request succeeds"
+    Ready --> Loading: "next page fetches"
+    Loading --> Ready: "next page appended"

@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Empty
+    Empty --> Generating: Generate callback accepted
+    Empty --> Uploading: Video file selected
+    Generating --> Generating: Parent reports processing
+    Generating --> Ready: Parent supplies video URL
+    Generating --> Empty: Generation completes without URL
+    Generating --> Empty: Generation fails
+    Uploading --> Ready: Parent supplies uploaded URL
+    Uploading --> Empty: Upload fails or is cleared
+    Ready --> Generating: Regenerate callback accepted
+    Ready --> Uploading: Replacement file selected
+    Ready --> Empty: Delete callback completes

@@ -1,10 +1,9 @@
 flowchart LR
-    Consumer["Fullscreen Consumer"] --> Controller["FullscreenSwitchController"]
-    Options["FullscreenSwitchOptions"] --> Controller
+    Consumer["Fullscreen surface consumer"] --> Options["FullscreenSwitchOptions"]
+    Options --> Controller["FullscreenSwitchController"]
     Controller --> StandardApi["Standard Fullscreen API"]
-    Controller --> WebkitApi["WebKit Fullscreen Fallback"]
-    Controller --> Document["Document Fullscreen Events"]
-    Controller --> Window["Window Resize And Keydown Events"]
-    Controller --> Styling["HTML Mask And Active Classes"]
-    Controller --> Geometry["Geometry Pulse Callback"]
-    Controller --> State["Fullscreen Change Callback"]
+    Controller --> WebkitApi["WebKit Fullscreen fallback"]
+    Controller --> Events["fullscreenchange, keydown, resize"]
+    Controller --> Classes["Optional html classes"]
+    Controller --> StateCallback["onFullscreenChange"]
+    Controller --> GeometryCallback["onGeometryPulse"]

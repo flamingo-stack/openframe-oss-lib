@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Write Request"] --> Validate["Validate Key"]
+    Validate --> Kind{{"Operation Type"}}
+    Kind -->|"Put"| Put["Publish Value"]
+    Kind -->|"Create"| Create["Compare With Revision Zero"]
+    Kind -->|"Update"| Update["Compare With Expected Revision"]
+    Kind -->|"Delete"| Delete["Publish Delete Marker"]
+    Kind -->|"Purge"| Purge["Publish Rollup Purge Marker"]
+    Put --> Ack["Await Publish Acknowledgement"]
+    Create --> Ack
+    Update --> Ack
+    Delete --> Ack
+    Purge --> Ack
+    Ack --> Result["Return Revision Or Success"]

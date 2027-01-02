@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Source as Notification Source
+    participant Provider as Notifications Provider
+    participant Popup as Notification Popups
+    participant Drawer as Notification Drawer
+    participant Host as Host Persistence
+
+    Source->>Provider: addNotification or upsertNotification
+    Provider->>Popup: Publish unread and unsettled item
+    Popup->>Popup: Filter by age, visibility, and maxVisible
+    alt User activates notification with onClick
+        Popup->>Host: Invoke notification action
+        Popup->>Provider: markRead and markSettled
+        Provider->>Host: Invoke persistence callbacks
+    else User activates notification without onClick
+        Popup->>Provider: open and markSettled
+        Provider->>Drawer: Show item in unread list
+        Drawer->>Provider: markRead when completed
+        Provider->>Host: Invoke persistence callback
+    end

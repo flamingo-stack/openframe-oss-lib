@@ -1,0 +1,5 @@
+flowchart TD
+    data["Demo Conversation"] --> thread["Protocol-Compatible Thread"]
+    thread --> frames["StreamFrame Sequence"]
+    frames --> clock["Playback Clock"]
+    clock --> surface["Chat Preview"]

@@ -1,8 +1,11 @@
-flowchart TD
-    Filters["Design Doc Filters"] --> Query["Dashboard Query"]
-    Query --> Rows["Design Doc List"]
-    Query --> Facets["Filter Facets"]
-    Query --> Stats["Active-Only Statistics"]
-    Rows --> Cards["List Cards"]
-    Facets --> Controls["Filter Controls"]
-    Stats --> Dashboard["Dashboard Summary"]
+sequenceDiagram
+    participant Viewer as "Dashboard Viewer"
+    participant Client as "Frontend Client"
+    participant Hub as "Product Hub"
+    participant Gate as "Readiness Gate"
+    Viewer->>Client: "Choose lifecycle, mode, readiness, search, or mine filters"
+    Client->>Hub: "Request DesignDocFilters"
+    Hub->>Gate: "Resolve readiness from sections and comments"
+    Gate-->>Hub: "Readiness values and completion summaries"
+    Hub-->>Client: "DesignDocListResponse with data, count, and facets"
+    Client-->>Viewer: "Render rows, badges, counts, and open work"

@@ -1,0 +1,7 @@
+flowchart TD
+    Submit["Task Submission"] --> CurrentKey["Current Task Key"]
+    CurrentKey --> UniqueIndex["Partial Unique Index"]
+    UniqueIndex -->|"current is true"| OneRun["At Most One Current Run"]
+    RunningQuery["Running Task Query"] --> RunningIndex["Status, Projection, Started At Index"]
+    RunningIndex --> Worker["Worker Lookup"]
+    RunningIndex --> Metrics["Metrics Lookup"]

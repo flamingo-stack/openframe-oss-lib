@@ -1,0 +1,6 @@
+flowchart LR
+    Application["OpenFrame Client or Service"] -->|"Publish message"| JetStreamContext["JetStream Publishing Context"]
+    JetStreamContext -->|"Request"| NatsServer["NATS JetStream Server"]
+    NatsServer -->|"Publish acknowledgment"| ResponseDecoder["Serde Response Decoder"]
+    ResponseDecoder -->|"Deserialize"| PublishAck["PublishAck"]
+    PublishAck -->|"Inspect result"| Application

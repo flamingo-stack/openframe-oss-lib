@@ -1,245 +1,238 @@
 # Nats Core
 
-Nats Core documents the asynchronous NATS client surface assembled from the `async_nats` artifact supplied by [flamingo-stack/nats.rs](https://github.com/flamingo-stack/nats.rs). In OpenFrame, this library is used by the Rust client path, including the OpenFrame client, to establish authenticated connections, publish and consume messages, perform request-response calls, and expose NATS Service and JetStream capabilities.
+Nats Core documents the asynchronous Rust NATS client assembled from the `async_nats` artifact in `flamingo-stack/nats.rs`. In OpenFrame, this library is consumed by the client runtime and provides the transport, authentication, subject and header types, request/reply primitives, reconnection behavior, and optional Service and JetStream APIs.
 
-The module is a transport and messaging foundation rather than an OpenFrame domain service. It owns the client lifecycle, NATS protocol framing, connection recovery, subjects, headers, message envelopes, status codes, and service endpoint primitives. JetStream functionality is compiled as an optional feature and builds on the same client and request machinery.
+The repository graph identifies `async_nats` 0.53.1 as an upstream Cargo dependency of OpenFrame OSS Library. OpenFrame OSS Library publishes related Rust artifacts, including `openframe_agent_lib` and `openframe_common`, which are consumed by other OpenFrame applications.
 
-## Artifact And Ownership
+## Source And Ownership
 
-- **Runtime artifact:** `async_nats`, published by the [NATS Rust Client repository](https://github.com/flamingo-stack/nats.rs).
-- **Pinned upstream version:** `0.53.1`, as recorded in this repository's ecosystem facts.
-- **Primary consumer in this system:** Rust clients, including the OpenFrame client.
-- **Source snapshot:** the documented source files use commit `6945aea2c52311ab0049bb83a5b07e79924ec94e`.
-- **Local integration:** OpenFrame's Java `data-nats` and gateway modules use NATS independently; this module documents the Rust `async_nats` implementation and its behavior.
+The Nats Core implementation is maintained in the external NATS Rust client repository rather than this repository. The source links below point to the exact snapshot represented by the supplied components:
 
-The source implementation is maintained outside this repository. Code-level references below point to the verified upstream files rather than inventing local paths.
+- [NATS client library](https://github.com/flamingo-stack/nats.rs/tree/54d884cad95605a101fd094c89fdea6916a12f28)
+- [Client and request API](https://github.com/flamingo-stack/nats.rs/blob/54d884cad95605a101fd094c89fdea6916a12f28/async-nats/src/client.rs)
+- [Connection framing](https://github.com/flamingo-stack/nats.rs/blob/54d884cad95605a101fd094c89fdea6916a12f28/async-nats/src/connection.rs)
+- [Connection and reconnection setup](https://github.com/flamingo-stack/nats.rs/blob/54d884cad95605a101fd094c89fdea6916a12f28/async-nats/src/connector.rs)
+- [Public crate API](https://github.com/flamingo-stack/nats.rs/blob/54d884cad95605a101fd094c89fdea6916a12f28/async-nats/src/lib.rs)
+
+## Purpose And Scope
+
+Nats Core has two layers:
+
+1. **Core NATS messaging** — low-latency publish, subscribe, queue subscription, request/reply, headers, status codes, and connection lifecycle management.
+2. **Higher-level NATS APIs** — JetStream persistence and the NATS Service API, exposed on top of the same `Client` connection.
+
+The module tree contains the following logical areas:
+
+| Area | Responsibility |
+| --- | --- |
+| Core client | Connection handles, publishing, subscriptions, requests, inboxes, flushing, draining, statistics, and server pools |
+| JetStream Core | Streams, consumers, publishing, responses, key-value storage, object storage, and account metadata |
+| Service API | Service registration, endpoint groups, request handling, health-style verbs, and endpoint statistics |
+| Protocol support | NATS subjects, headers, status codes, messages, authentication, connection framing, and date/time conversion |
 
 ## Architecture Overview
 
-Nats Core separates public client operations from a single asynchronous connection handler. Public methods enqueue commands; the handler serializes those commands into NATS wire operations, reads server operations, routes messages to subscriptions or pending requests, and delegates connection selection and recovery to the connector.
+The client is a cloneable handle. Application tasks send commands through an asynchronous channel; one connection handler owns the active transport and translates commands into NATS wire operations. The connector owns server selection, TLS, authentication, discovery, and reconnection.
 
 ```mermaid
 flowchart LR
-    App["OpenFrame Rust Client"] --> API["async_nats Public API"]
-    API --> Commands["Client Commands"]
+    App["OpenFrame client or service"] --> Client["Cloneable NATS Client"]
+    Client --> Commands["Command channel"]
     Commands --> Handler["Connection Handler"]
-    Handler --> Connector["Connector and Server Pool"]
-    Connector --> Transport["TCP, TLS, or WebSocket"]
-    Transport --> Server["NATS Server"]
+    Handler --> Connector["Connector and server pool"]
+    Connector --> Transport["TCP, TLS, or WebSocket transport"]
+    Transport --> Server["NATS server"]
     Server --> Transport
-    Transport --> Parser["Protocol Parser"]
-    Parser --> Handler
-    Handler --> Subscriptions["Subscribers"]
-    Handler --> Requests["Request Multiplexer"]
-    Handler --> Events["Lifecycle Events"]
-    API --> Headers["Headers and Messages"]
-    API --> Services["NATS Service API"]
-    API -.-> JetStream["JetStream Feature"]
+    Transport --> Handler
+    Handler --> Messages["Subscriptions and request replies"]
+    Messages --> App
+    Client --> JetStream["JetStream APIs"]
+    Client --> Service["Service API"]
 ```
-
-### Component Responsibilities
-
-| Area | Responsibility | Main source |
-|---|---|---|
-| Public client | Connection entry points, `Client`, `Subscriber`, server information, events, and public errors | [`lib.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/lib.rs) |
-| Client operations | Publish, subscribe, request, flush, drain, reconnect, pool management, and statistics | [`client.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/client.rs) |
-| Connection engine | Incremental wire parsing, buffered writes, flushing, and connection state | [`connection.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/connection.rs) |
-| Connector | DNS, transport selection, authentication, TLS, cluster discovery, and reconnect policy | [`connector.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/connector.rs) |
-| Configuration | Authentication, TLS, buffering, timeouts, callbacks, and reconnect behavior | [`options.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/options.rs) |
-| Message model | Inbound `Message` and outbound `OutboundMessage` envelopes | [`message.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/message.rs) |
-| Subjects and headers | UTF-8 subject values, validation, NATS header maps, and wire-safe values | [`subject.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/subject.rs), [`header.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/header.rs) |
-| Service API | Service discovery verbs, endpoint queue subscriptions, responses, and endpoint statistics | [`service/mod.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/service/mod.rs), [`service/endpoint.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/service/endpoint.rs) |
-| Time and status | Feature-selected UTC datetime abstraction and NATS status classification | [`datetime.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/datetime.rs), [`status.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/status.rs) |
 
 ## Connection Lifecycle
 
-`connect` uses default options, while `connect_with_options` constructs the connector, shared statistics, state watchers, payload limits, and the command channel. A background task then runs the connection handler. With `retry_on_initial_connect`, the client can be returned before a connection is established and the initial connection proceeds in the background.
+`connect` uses default options, while `connect_with_options` accepts a `ConnectOptions` builder. The connector parses server addresses, validates TLS configuration, establishes a transport, reads `INFO`, performs authentication, sends `CONNECT` and `PING`, and waits for `PONG`. The handler then keeps the connection alive with periodic pings and restores subscriptions after reconnecting.
+
+```mermaid
+flowchart TD
+    Start["Create connection options"] --> Parse["Parse server addresses"]
+    Parse --> Validate["Validate TLS and transport configuration"]
+    Validate --> Dial["Resolve and dial a server"]
+    Dial --> Info["Read server INFO"]
+    Info --> Auth["Build CONNECT authentication"]
+    Auth --> Handshake["Send CONNECT and PING"]
+    Handshake --> Ready["Receive PONG and mark connected"]
+    Ready --> Run["Process commands and server operations"]
+    Run --> Failure{{"Connection failure?"}}
+    Failure -->|"No"| Run
+    Failure -->|"Yes"| Reconnect["Select server and reconnect"]
+    Reconnect --> Restore["Restore subscriptions and request multiplexer"]
+    Restore --> Run
+```
+
+## Connecting And Authentication
+
+`ServerAddr` accepts `nats://`, `tls://`, `ws://`, and `wss://` addresses. A missing scheme defaults to `nats://`, and a missing port defaults to the scheme's known port or 4222. `ToServerAddrs` allows a single address, a string, a vector, or a slice to be passed to connection functions.
+
+`Auth` is a container for username and password, token, JWT, NKey, and signed nonce material. `ConnectOptions` supports direct credentials, credential files, asynchronous authentication callbacks, and JWT signing callbacks. `ConnectInfo` is serialized into the handshake and redacts password, token, JWT, and signature values in debug output.
+
+TLS can be required globally or selected per server. `tls_first` performs TLS before the initial server `INFO`; `tls_optional` leaves the choice to each server. Discovered cluster servers retain transport and TLS information learned from the reporting connection. Certificate names can be controlled with `tls_server_name`; discovered IP verification is available through `verify_discovered_servers_by_ip` for appropriately isolated certificate authorities.
+
+## Core Client Operations
+
+### Publishing
+
+`Client::publish` sends a payload to a subject. Header-aware and reply-aware variants are available through `publish_with_headers`, `publish_with_reply`, and `publish_with_reply_and_headers`. Before commands enter the handler, the client validates publish subjects and checks the negotiated server payload limit, including serialized header bytes.
+
+Publish failures distinguish invalid subjects, payloads larger than `max_payload`, and command-channel send failures. The `Sink<OutboundMessage>` implementation provides a streaming publishing path with the same payload checks.
+
+### Subscribing
+
+`subscribe` creates a subscription backed by a bounded channel and returns a `Subscriber` stream. `queue_subscribe` adds a queue group so that one member of a group receives each message. Subscription subjects always undergo structural validation, including checks for empty tokens, leading or trailing dots, consecutive dots, and whitespace. A subscription can be explicitly unsubscribed, drained, or configured to stop after a message count.
+
+Dropping a `Subscriber` attempts a best-effort unsubscribe. For deterministic cleanup, callers should use `unsubscribe` or `drain`.
+
+### Request And Reply
+
+`request` and `request_with_headers` implement request/reply using generated inbox subjects. `Request` supports an optional payload, headers, custom timeout, and custom inbox. `send_request` either uses a caller-provided inbox or a shared request multiplexer managed by the connection handler.
+
+The request path reports invalid subjects, payload-limit violations, timeouts, no responders, and transport failures. The default request timeout is 10 seconds; setting it to `None` disables the timeout and can leave a request waiting indefinitely.
 
 ```mermaid
 sequenceDiagram
     participant App as "Application"
-    participant Client as "Client API"
-    participant Connector as "Connector"
+    participant Client as "NATS Client"
     participant Server as "NATS Server"
-    participant Handler as "Connection Handler"
+    participant Worker as "Service Worker"
 
-    App->>Client: connect with server addresses and options
-    Client->>Connector: parse pool and validate TLS configuration
-    Connector->>Server: resolve and open transport
-    Server-->>Connector: INFO
-    Connector->>Server: CONNECT and PING
-    Server-->>Connector: PONG
-    Connector-->>Handler: connected connection and server info
-    Handler-->>Client: publish client handle and state watchers
-    App->>Client: publish, subscribe, or request
-    Client->>Handler: enqueue command
-    Handler->>Server: serialize PUB, SUB, or request
-    Server-->>Handler: MSG or HMSG
-    Handler-->>App: deliver message or request response
+    App->>Client: request subject and payload
+    Client->>Client: create inbox and pending reply entry
+    Client->>Server: publish request with reply subject
+    Server->>Worker: deliver request
+    Worker->>Server: publish response to inbox
+    Server->>Client: deliver response
+    Client->>App: resolve request future
 ```
-
-### Connection States And Events
-
-The connection state is `Pending`, `Connected`, or `Disconnected`. Lifecycle events include `Connected`, `Disconnected`, `LameDuckMode`, `Draining`, `Closed`, `SlowConsumer`, `ServerError`, and `ClientError`. Applications can register an asynchronous event callback through `ConnectOptions::event_callback`.
-
-The handler sends periodic `PING` operations and expects `PONG` responses. Too many outstanding pings are treated as a failed connection. On disconnect, the connector selects another server, reconnects, and restores active subscriptions and the request multiplexer subscription. The default reconnect delay starts without a delay and increases exponentially up to four seconds; applications can replace it with `reconnect_delay_callback`.
-
-## Authentication And Transport Security
-
-`Auth` is a clonable authentication container with fields for username and password, token, JWT, NKey, and a nonce signature. `ConnectOptions` supplies these directly or through asynchronous callbacks and credentials helpers. During the handshake, the connector receives the server nonce, signs it when required, constructs `ConnectInfo`, and sends credentials without exposing secrets in `Debug` output.
-
-Supported authentication paths include:
-
-- Username and password through `user_and_password`.
-- Token authentication through `token`.
-- NKey and JWT signing when the `nkeys` feature is enabled.
-- Credentials strings or files containing a JWT and NKey seed.
-- A custom `with_auth_callback` that returns an `Auth` value for the current nonce.
-- An `auth_url_callback` that obtains a replacement server URL after an authorization failure.
-
-TLS can be established over NATS TCP or WebSocket transports. `require_tls`, `tls_first`, TLS URL schemes, custom roots, client certificates, a custom Rustls configuration, a server name, or discovered-IP verification can request TLS. `tls_optional` instead evaluates each server independently. The connector preserves TLS knowledge for servers learned through cluster discovery, validates certificate names, rejects incompatible URL pools, and avoids logging credentials or query parameters.
-
-## Publishing, Subscribing, And Requesting
-
-### Publishing
-
-`Client::publish` validates the subject, checks the negotiated payload limit, and enqueues an outbound message. Header-bearing variants calculate the serialized header size as part of the payload limit. Reply-bearing variants set a response subject but do not wait for a response.
-
-Publishing errors distinguish invalid subjects, oversized payloads, and failures to send a command to the handler. The `Client` also implements the asynchronous `Sink<OutboundMessage>` interface for streaming publication.
-
-### Subscriptions
-
-`subscribe` validates complete subject structure, allocates a subscription ID and bounded message channel, then sends a `SUB` command. `queue_subscribe` additionally validates a non-empty queue group and emits a queue subscription. `Subscriber` implements `Stream<Item = Message>` and provides reliable asynchronous `unsubscribe`, bounded `unsubscribe_after`, and in-flight-preserving `drain` operations.
-
-Subscription channels are bounded. If a consumer cannot keep up, the handler emits `SlowConsumer` and drops the message that cannot be queued. Dropping a subscriber attempts a best-effort unsubscribe; explicit unsubscribe or drain should be preferred when deterministic cleanup matters.
-
-### Request-Response
-
-A request creates an inbox reply subject, subscribes or uses the shared request multiplexer, publishes with the inbox as the reply subject, and waits for one response. `Request` allows callers to override payload, headers, timeout, and inbox. A request can fail with an invalid subject, oversized payload, timeout, no responders, or another client or transport error.
-
-```mermaid
-flowchart TD
-    Start["Request"] --> Validate["Validate subject and payload"]
-    Validate --> Inbox["Create or use reply inbox"]
-    Inbox --> Publish["Publish request with reply subject"]
-    Publish --> Wait["Wait for one response"]
-    Wait --> Result{{"Response received?"}}
-    Result -->|"yes"| Return["Return Message"]
-    Result -->|"no or timeout"| Error["Return RequestError"]
-```
-
-The multiplexer uses one subscription for many outstanding requests and maps reply tokens to one-shot senders. It removes completed requests, periodically prunes abandoned request senders, and restores its subscription after reconnecting.
-
-## NATS Protocol And Wire Framing
-
-The connection layer incrementally parses server operations from a byte buffer. It handles `INFO`, `MSG`, `HMSG`, `PING`, `PONG`, `+OK`, and `-ERR`. `MSG` carries a subject, subscription ID, optional reply subject, and payload. `HMSG` additionally parses the `NATS/1.0` header block, status code, description, and payload.
-
-Outbound operations are buffered and serialized as `CONNECT`, `PUB`, `HPUB`, `SUB`, `UNSUB`, `PING`, and `PONG`. Small writes are coalesced, larger writes remain separate chunks, and vectored writes are used when the underlying stream supports them. `flush` waits for buffered data to reach the transport; `drain` unsubscribes, flushes remaining work, and closes the client after in-flight messages are handled.
-
-Unknown operations, malformed lengths, invalid UTF-8 in protocol fields, incomplete frames, and invalid headers result in input or I/O errors rather than panics. This is important for keeping the connection handler's reconnect behavior predictable.
 
 ## Subjects, Headers, Messages, And Status
 
-`Subject` is an immutable UTF-8 value. Its validated form rejects empty values, leading or trailing dots, consecutive dots, and whitespace. Publish validation focuses on protocol framing and can be disabled through `skip_subject_validation`; subscribe and queue-group validation always remains enabled.
+`Subject` is an immutable UTF-8 string wrapper. `Subject::validated` and `from_static_validated` enforce NATS subject structure, while `ToSubject` lets client methods accept common string-like inputs. Publish validation is intentionally less restrictive than subscribe validation when configured, but empty subjects remain invalid.
 
-`HeaderMap` supports one or many values per field. `insert` replaces values and `append` preserves multiple values. Header names reject control characters, non-ASCII characters, and colons. Fallible header value conversions reject carriage returns and line feeds, while lossy insertion replaces them with spaces to prevent protocol injection. Header serialization supports the current direct map representation and deserializes the legacy `inner` wrapper for compatibility.
+`Message` represents inbound data and includes subject, optional reply subject, payload, optional `HeaderMap`, optional status, description, and message length. `OutboundMessage` contains the fields valid for publishing.
 
-`Message` represents inbound traffic and includes subject, optional reply subject, bytes payload, optional headers, optional status, description, and wire length. `OutboundMessage` contains the publishable subset and is used by the publisher traits and sink implementation.
+`HeaderMap` supports single and multiple values, standard NATS header constants, JSON serialization, and wire serialization for `HPUB` and `HMSG`. String insertion replaces carriage returns and line feeds with spaces; fallible conversions reject them. This prevents header values from injecting additional protocol lines. Header wire size is included in client-side payload-limit checks.
 
-`StatusCode` supports values from 100 through 999 and includes NATS-specific constants such as `NO_RESPONDERS`, `TIMEOUT`, `NOT_FOUND`, and `PIN_ID_MISMATCH`. Classification methods distinguish informational, success, redirection, client-error, and server-error ranges.
+`StatusCode` accepts values from 100 through 999 and classifies informational, success, redirection, client-error, and server-error ranges. Important NATS values include `OK`, `NO_RESPONDERS`, `NOT_FOUND`, `TIMEOUT`, `REQUEST_TERMINATED`, and `PIN_ID_MISMATCH`.
 
-## Server Discovery And Pool Management
+## Connection Framing And Handler Behavior
 
-`ServerAddr` accepts `nats`, `tls`, `ws`, and `wss` schemes. When omitted, the NATS scheme and port `4222` are assumed. The connector resolves addresses, tracks failed attempts and connection history, incorporates valid `connect_urls` advertised by the server, and can preserve the configured order or select servers by failure count and randomized tie-breaking.
+The framed `Connection` parses and emits NATS operations including `INFO`, `MSG`, `HMSG`, `PING`, `PONG`, `+OK`, and `-ERR`. It handles partial reads, validates declared payload lengths, parses header blocks and status metadata, and returns protocol errors for malformed or non-UTF-8 operations instead of panicking.
 
-`Client::server_pool` returns a snapshot of configured and discovered servers. `set_server_pool` replaces the pool after validating non-empty input, compatible WebSocket schemes, TLS constraints, and build capabilities. Per-server metadata is retained when the same listed address appears in the replacement pool. Changing the pool does not reconnect immediately; call `force_reconnect` when the new pool should be applied at once.
+Writes are buffered. Small writes are flattened, larger buffers remain queued, and vectored writes are used when supported by the underlying stream. `ShouldFlush` indicates whether flushing is required, useful, or unnecessary. Connection statistics count bytes, messages, and successful connections using atomic counters.
 
-## NATS Service API
+The connection handler also:
 
-When the `service` feature is enabled, `ServiceExt` adds `service_builder` and `add_service` to `Client`. A service validates its name and SemVer version, subscribes to `$SRV` discovery verbs, and exposes endpoints through queue subscriptions.
+- Answers server `PING` operations with `PONG`.
+- Detects slow consumers when subscription channels are full.
+- Tracks pending pings and treats excessive unanswered pings as a disconnect.
+- Multiplexes request replies over a shared subscription.
+- Prunes abandoned request senders periodically and after reconnects.
+- Replays active subscriptions and their remaining limits after reconnecting.
+- Coordinates flush observers and graceful draining.
 
-A service can define:
+## Reconnection And Server Pools
 
-- A name, description, version, and metadata.
-- A default queue group, which is `q` unless overridden.
-- Endpoint groups that prefix subjects such as `v1.products`.
-- Endpoint-specific names, metadata, and queue groups.
-- A statistics callback that contributes endpoint-specific JSON data.
+The connector maintains configured and discovered servers. It records failed attempts, whether a server has connected, discovery state, and the last error. Default selection shuffles servers and prefers entries with fewer failures; `retain_servers_order` disables that behavior. Reconnect delays use exponential backoff capped at four seconds by default, and callers can provide a custom delay callback or select a server with `reconnect_to_server_callback`.
 
-`Endpoint` is a stream of service `Request` values. Each request retains its inbound `Message`, and `respond` or `respond_with_headers` publishes to the request's reply subject. Error responses always set `Nats-Service-Error` and `Nats-Service-Error-Code`, while preserving other user headers. Endpoint statistics track request count, errors, total processing time, average processing time, and the last error. `Service::info`, `Service::stats`, `reset`, and `stop` expose operational lifecycle controls.
+`Client::server_pool` returns a snapshot of the pool. `set_server_pool` replaces it without immediately reconnecting; `force_reconnect` applies the new pool immediately. Pools cannot be empty, cannot mix WebSocket and non-WebSocket schemes, and must satisfy the same TLS configuration checks used during initial connection.
+
+`drain` stops new publishing, unsubscribes, flushes remaining writes, and closes the connection. `flush` waits until buffered operations have reached the transport. `connection_state` reports `Pending`, `Connected`, or `Disconnected`; lifecycle events include connected, disconnected, draining, closed, lame-duck mode, slow-consumer, server-error, and client-error events.
+
+## JetStream Core
+
+JetStream Core is the persistence-oriented portion of Nats Core. The supplied module tree contains account and limit models, stream management, consumer configuration and state, pull and push consumers, publishing, API responses, key-value storage, object storage, initialization, and shared context functionality.
+
+The high-level flow is:
 
 ```mermaid
 flowchart LR
-    Caller["Service Caller"] --> Verb["$SRV PING, INFO, or STATS"]
-    Verb --> Service["Service Instance"]
-    Service --> Endpoint["Queue Subscription Endpoint"]
-    Endpoint --> Request["Request Stream"]
-    Request --> Handler["Application Handler"]
-    Handler --> Response["Reply with payload and headers"]
-    Response --> Caller
-    Service --> Metrics["Endpoint Statistics"]
+    Application["Application"] --> Context["JetStream Context"]
+    Context --> Account["Account and limits"]
+    Context --> Stream["Stream management"]
+    Stream --> Consumer["Consumer configuration and state"]
+    Consumer --> Delivery["Pull or push delivery"]
+    Context --> Publish["JetStream publish"]
+    Publish --> Response["API response and acknowledgement"]
+    Context --> KeyValue["Key-value bucket"]
+    Context --> ObjectStore["Object store"]
+    Stream --> Nats["Core NATS request and reply"]
+    Consumer --> Nats
+    Publish --> Nats
 ```
 
-## Datetime Abstraction
+The module tree further divides JetStream into account, consumer core, pull and push consumers, context, key-value core and bucket APIs, message handling, initialization, object storage, publishing, responses, and stream management. Their implementation details are part of the broader `async_nats::jetstream` API and use the same request, timeout, header, status, and reconnect primitives described above.
 
-The `datetime` module provides the UTC `DateTime` alias used by service and optional JetStream APIs. The default backend is `time::OffsetDateTime`; enabling the `chrono` feature selects `chrono::DateTime<chrono::Utc>` for the entire Cargo build because feature unification applies transitively.
+## NATS Service API
 
-The module parses RFC 3339 values, normalizes offsets to UTC, converts Unix nanoseconds, returns the current UTC time, adds standard durations with overflow checks, and supplies Serde adapters. The chrono backend has a narrower nanosecond range than the default `time` backend.
+The Service API builds service instances on top of Core NATS queue subscriptions. A service validates a SemVer version and a restricted service name, subscribes to service verbs, and exposes endpoint subjects through `Service`, `Group`, and `EndpointBuilder`.
 
-## JetStream Relationship
+The built-in service verbs are `PING`, `INFO`, `STATS`, and `SCHEMA`. Endpoint requests arrive as `Request` values, which can respond with a payload or headers. Error responses set `Nats-Service-Error` and `Nats-Service-Error-Code`, while endpoint statistics track request count, errors, total processing time, average processing time, and the last error.
 
-The module tree contains a larger `jetstream-core` area with account, consumer, stream, key-value, object-store, publish, response, and context functionality. Those APIs are optional and are layered on top of the core `Client`, `Request`, `Message`, `HeaderMap`, `StatusCode`, timeout, and datetime primitives documented here. Core NATS provides transport and request routing; JetStream adds persistence, delivery policy, consumer state, and stream management.
+```mermaid
+flowchart TD
+    ServiceBuilder["Service Builder"] --> Service["Service instance"]
+    Service --> Verbs["PING, INFO, STATS, SCHEMA"]
+    Service --> Group["Endpoint groups"]
+    Group --> Endpoint["Queue subscription endpoint"]
+    Endpoint --> Request["Service request"]
+    Request --> Response["Reply with payload or error headers"]
+    Service --> Stats["Endpoint statistics"]
+```
+
+`Endpoint` is a stream of service requests and observes a broadcast shutdown signal. Stopping an endpoint unsubscribes it. Stopping a service signals its endpoint streams, stops the verb handler, and scales down that service instance without affecting other instances with the same service name.
+
+## Date And Time Support
+
+The datetime module provides the `DateTime` type used by JetStream and Service APIs. The default backend is `time::OffsetDateTime`; enabling the `chrono` feature changes it to `chrono::DateTime<chrono::Utc>` for the entire Cargo feature-unified build.
+
+The module parses RFC 3339 timestamps, normalizes offsets to UTC, converts Unix nanoseconds, returns the current UTC time, adds standard durations with overflow checking, and provides Serde adapters. The chrono backend has a narrower nanosecond range than the `time` backend.
 
 ## Configuration Defaults And Operational Guidance
 
-The default `ConnectOptions` values include a five-second connection timeout, a ten-second request timeout, a 60-second ping interval, a 2048-command client channel, a 65,536-message subscription channel, `_INBOX` reply prefixes, automatic reconnection, and dynamic protocol mode.
+The default options are intentionally suited to long-running asynchronous clients:
 
-Recommended practices:
+| Setting | Default |
+| --- | --- |
+| Connection timeout | 5 seconds |
+| Request timeout | 10 seconds |
+| Ping interval | 60 seconds |
+| Client command capacity | 2048 commands |
+| Subscription capacity | 65,536 messages |
+| Initial read buffer | 65,535 bytes |
+| Inbox prefix | `_INBOX` |
+| Reconnect limit | Unlimited |
+| Server order | Randomized by failure count |
 
-1. Use `ConnectOptions` for authentication, TLS, timeouts, callbacks, and pool behavior rather than relying on defaults in production.
-2. Keep request timeouts enabled. An explicit `None` can leave a request waiting indefinitely when its response is lost.
-3. Size `subscription_capacity` for the consumer's processing rate and monitor `SlowConsumer` events.
-4. Use explicit `unsubscribe` or `drain` during shutdown, then call client `drain` when the whole connection is being retired.
-5. Treat discovered server addresses as part of the trust boundary. Configure certificate names and discovered-IP verification deliberately.
-6. Inspect `Statistics` for lifecycle totals: incoming and outgoing bytes, incoming and outgoing messages, and successful connection count.
-7. Use `server_pool` snapshots and reconnect callbacks for controlled failover, but ensure callback-selected servers belong to the current pool.
+For OpenFrame integrations, use an explicit request timeout, configure TLS and certificate verification deliberately, provide an event callback for reconnect and authentication failures, and use `drain` during shutdown. Keep subject validation enabled unless a protocol-compatible subject source is guaranteed. Treat credentials, JWTs, NKeys, tokens, and WebSocket authorization headers as secrets; the library redacts several of these values in debug output, but application logging should still avoid them.
 
 ## Error Model
 
-Connection failures are categorized as server parsing, DNS, authentication, authorization, timeout, TLS, I/O, maximum reconnects, or configuration errors. Publish, subscribe, request, flush, drain, and server-pool operations expose narrower error kinds so callers can distinguish validation failures from transport failures.
+Connection failures are categorized as server parsing, DNS, authentication, authorization, timeout, TLS, I/O, maximum reconnects, or configuration errors. Publish, subscribe, request, flush, drain, and server-pool operations expose operation-specific error kinds so callers can distinguish invalid input from transport failure.
 
-The implementation generally validates before enqueueing protocol commands. This prevents malformed subjects and oversized payloads from becoming remote timeouts. Configuration errors such as incompatible TLS options or mixed WebSocket and non-WebSocket pools are rejected before an attempted connection.
+A `NO_RESPONDERS` status is converted into a request error rather than returned as a normal application response. A slow subscription produces an event and drops messages that cannot fit in the bounded subscriber channel. A malformed wire operation produces an input error and allows the connection lifecycle to apply its normal disconnect and reconnect handling.
 
-## Testing And Invariants
+## Testing And Compatibility Characteristics
 
-The upstream sources include focused tests for:
+The supplied components include focused tests for:
 
-- NATS wire parsing and serialization for ordinary and header-bearing messages.
-- Overflow-safe message length handling and malformed input rejection.
-- Subject and header validation, lossy line-break handling, and legacy header deserialization.
-- Server version comparison and post-PONG `INFO` behavior.
-- TLS name selection and discovered-server trust behavior.
-- Reconnect delay limits, server pool state retention, and discovered-server replacement.
+- NATS operation parsing and serialization.
+- Header validation, legacy and current Serde formats, and wire-length accounting.
+- Subject and server-address validation.
+- TLS name selection and discovered-server behavior.
+- Reconnect backoff and server-pool state preservation.
 - Request multiplexer pruning and capacity reduction.
-- Service response headers, endpoint statistics, and group queue configuration.
-- Datetime precision, negative timestamps, RFC 3339 normalization, and backend selection.
+- RFC 3339 and nanosecond datetime compatibility across backends.
+- Service error-header precedence and endpoint response behavior.
 
-These tests define important compatibility boundaries: protocol framing must never be confused with payload data, authentication material must not leak through debug output, and reconnect must restore the logical client state after a transport failure.
-
-## Source Reference
-
-The documented implementation is assembled from these verified upstream files:
-
-- [async-nats `lib.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/lib.rs)
-- [async-nats `auth.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/auth.rs)
-- [async-nats `client.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/client.rs)
-- [async-nats `connection.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/connection.rs)
-- [async-nats `connector.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/connector.rs)
-- [async-nats `datetime.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/datetime.rs)
-- [async-nats `header.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/header.rs)
-- [async-nats `message.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/message.rs)
-- [async-nats `options.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/options.rs)
-- [async-nats `service/mod.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/service/mod.rs)
-- [async-nats `service/endpoint.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/service/endpoint.rs)
-- [async-nats `status.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/status.rs)
-- [async-nats `subject.rs`](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/subject.rs)
+These tests show that Nats Core is designed for protocol safety, deterministic error classification, reconnect resilience, and compatibility with NATS server cluster discovery. JetStream and service consumers should therefore treat the shared `Client` lifecycle, payload limits, request timeout behavior, and graceful-drain semantics as foundational module contracts.

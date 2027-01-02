@@ -1,0 +1,15 @@
+flowchart LR
+    VideoEntry["Video Entry Point"] --> FilePlayer["File Player"]
+    FilePlayer --> MuxPlayer["Mux Player"]
+    FilePlayer --> PlaybackSound["Playback Sound"]
+    FilePlayer --> HoverPlayback["Hover Playback"]
+    FilePlayer --> PlaybackHealth["Playback Health"]
+    FilePlayer --> CaptionsAuth["Authenticated Captions URL"]
+    FilePlayer --> IOSFullscreen["iOS Native Fullscreen"]
+    PlaybackSound --> MediaElement["Media Element Ref"]
+    HoverPlayback --> MediaElement
+    PlaybackHealth --> MediaElement
+    MuxPlayer --> MediaElement
+    CaptionsAuth --> NativeTrack["Browser Caption Track"]
+    PlaybackHealth --> ErrorOverlay["Video Error Overlay"]
+    PlaybackSound --> UnmuteButton["Accessible Unmute Button"]

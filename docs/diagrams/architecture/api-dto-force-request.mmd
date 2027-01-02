@@ -1,6 +1,6 @@
 flowchart LR
-    Client["API Client"] --> Transport["API Transport Binding"]
-    Transport --> Request["Api Dto Force Request"]
-    Request --> Orchestration["Force Operation Orchestration"]
-    Orchestration --> Targeting["Machine And Tool Targeting"]
-    Targeting --> Execution["Client Or Tool Execution"]
+    Caller["API Caller"] --> Boundary["API Boundary"]
+    Boundary --> Requests["Api Dto Force Request"]
+    Requests --> Validation["Validation and Authorization"]
+    Validation --> Orchestration["Force Operation Orchestration"]
+    Orchestration --> Target["Machines or Tool Agents"]

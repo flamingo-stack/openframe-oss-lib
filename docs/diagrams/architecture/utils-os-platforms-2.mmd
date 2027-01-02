@@ -1,26 +1,8 @@
-classDiagram
-    class OSPlatformOption {
-        +OSPlatformId id
-        +string name
-        +ComponentType icon
-    }
-    class OS_PLATFORMS {
-        +OSPlatformOption[] options
-    }
-    class DEFAULT_OS_PLATFORM {
-        +OSPlatformId value
-    }
-    class WindowsClassicIcon {
-        +SVGProps props
-    }
-    class LinuxIcon {
-        +SVGProps props
-    }
-    class MacosIcon {
-        +SVGProps props
-    }
-    OS_PLATFORMS --> OSPlatformOption : contains
-    OSPlatformOption --> WindowsClassicIcon : windows option
-    OSPlatformOption --> LinuxIcon : linux option
-    OSPlatformOption --> MacosIcon : darwin option
-    DEFAULT_OS_PLATFORM --> OSPlatformOption : selects by id
+flowchart TD
+    Start["Platform Value Required"] --> HasValue{"Explicit Value?"}
+    HasValue -->|"Yes"| UseValue["Use OSPlatformId Value"]
+    HasValue -->|"No"| UseDefault["Use DEFAULT_OS_PLATFORM"]
+    UseDefault --> Windows["windows"]
+    UseValue --> Resolve["Resolve Against OS_PLATFORMS"]
+    Windows --> Resolve
+    Resolve --> Render["Render Name and Icon"]

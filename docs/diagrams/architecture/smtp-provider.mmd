@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Notification Caller"] --> Contract["EmailService Contract"]
+    Contract --> Selection{{"Provider selected?"}}
+    Selection -->|"smtp or missing"| Smtp["Smtp Provider"]
+    Selection -->|"hubspot-api"| Hubspot["HubSpot API Provider"]
+    Smtp --> MailSender["JavaMailSender"]
+    MailSender --> SmtpServer["Configured SMTP Server"]
+    Hubspot --> HubspotApi["HubSpot Email API"]

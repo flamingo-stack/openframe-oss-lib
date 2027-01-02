@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Render Surface"] --> Controlled{{"Controlled Mount Gate?"}}
+    Controlled -->|"Yes"| SharedGate["Use playerMounted"]
+    Controlled -->|"No"| Observer["Observe Near Viewport"]
+    SharedGate --> Media["Compute showMedia"]
+    Observer --> Media
+    Media --> Continuation{{"Continuation Mode?"}}
+    Continuation -->|"Yes"| Mount["Mount Media and Player"]
+    Continuation -->|"No"| Eligible["Mount Media When Gate Allows"]
+    Eligible --> Visitor["Wait for Visitor First Input"]
+    Visitor --> Hover{{"active or Visitor Acted?"}}
+    Hover -->|"Yes"| MountPlayer["Mount Hover Player"]
+    Hover -->|"No"| PosterOnly["Keep Poster or Facade"]
+    Mount --> MountPlayer

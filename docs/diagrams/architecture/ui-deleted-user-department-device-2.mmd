@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Consumer as "Page or feature"
+    participant Card as "Device card"
+    participant Scope as "Loading scope"
+    participant Display as "Device status display"
+    participant UI as "Shared UI primitives"
+
+    Consumer->>Card: Provide device and presentation props
+    Card->>Scope: Read loading state
+    Card->>Display: Read lifecycle display mode
+    Card->>UI: Render icons, tags, skeletons, and hints
+    Card-->>Consumer: Render device presentation
+    Consumer->>Card: Click card or action
+    Card-->>Consumer: Invoke selected callback

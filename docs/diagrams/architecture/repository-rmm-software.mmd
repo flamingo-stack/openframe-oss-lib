@@ -1,0 +1,11 @@
+flowchart TD
+    RmmServices["RMM services and stream projections"] --> Contracts["Repository contracts"]
+    Contracts --> Software["Software repository"]
+    Contracts --> DeviceSoftware["Device software repository"]
+    Contracts --> Vulnerability["Vulnerability repository"]
+    Software --> MongoTemplate["Spring MongoTemplate"]
+    DeviceSoftware --> MongoTemplate
+    Vulnerability --> MongoTemplate
+    MongoTemplate --> SoftwareCollection["Software documents"]
+    MongoTemplate --> DeviceCollection["DeviceSoftware documents"]
+    MongoTemplate --> VulnerabilityCollection["Vulnerability documents"]

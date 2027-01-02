@@ -1,7 +1,14 @@
-flowchart LR
-    Outer["Outer Media URL"] --> Inspect["Resolve and Inspect Path"]
-    Inspect --> Wrapped{{"App Fetcher with url or src?"}}
-    Wrapped -->|"Yes, up to three hops"| Inner["Inner Destination"]
-    Inner --> Inspect
-    Wrapped -->|"No"| Absolute["absoluteHttpUrl"]
-    Absolute --> Notice["Effective URL for Notice"]
+sequenceDiagram
+    participant Host as "Embedded Host"
+    participant Registry as "Adapter Registry"
+    participant Origins as "Utils App Origins"
+    participant Markdown as "Markdown Renderer"
+    participant Fetch as "Authenticated Fetch"
+    Host->>Registry: "Register adapter with allowed origins"
+    Registry-->>Origins: "Notify subscribed listeners"
+    Markdown->>Origins: "Read app origins snapshot"
+    Markdown->>Origins: "Check media URL"
+    Origins-->>Markdown: "Allow or reject media"
+    Fetch->>Origins: "Resolve request URL"
+    Origins-->>Fetch: "Return URL or null"
+    Fetch->>Fetch: "Send bearer only after policy acceptance"

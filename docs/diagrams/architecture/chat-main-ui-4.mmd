@@ -1,0 +1,14 @@
+flowchart TD
+    Props["Host props"] --> ComposerState["Composer state"]
+    Props --> DialogState["Dialog state"]
+    Runtime["Chat runtime"] --> Engine["Unified chat engine"]
+    Engine --> DialogState
+    Engine --> Messages["Messages and streaming state"]
+    DialogState --> LayoutState["Panel and rail layout"]
+    Messages --> ThreadState["Thread rendering"]
+    ComposerState --> ComposerView["Composer view"]
+    Context["Host context resolver"] --> ComposerState
+    Files["Host attachment callbacks"] --> ComposerState
+    ComposerView --> Send["Unified send"]
+    Send --> Engine
+    Engine --> Messages

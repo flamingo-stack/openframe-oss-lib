@@ -1,8 +1,7 @@
 flowchart LR
-    IdentityProvider["Identity Provider"] --> AuthImplementation["Authentication Implementation"]
-    AuthImplementation --> AuthContext["Auth Context"]
-    AuthContext --> AuthContextType["AuthContextType"]
-    AuthContextType --> AuthConsumer["Frontend Consumer"]
-    AuthImplementation --> JWTClaims["JWTClaims"]
-    JWTClaims --> AuthUser["AuthUser"]
-    AuthUser --> AuthContext
+    AuthProvider["Authentication Provider"] -->|"implements"| AuthContext["AuthContextType"]
+    AuthContext -->|"exposes"| AuthConsumer["Frontend Consumer"]
+    TokenDecoder["JWT Decoder"] -->|"produces"| JWTClaims["JWTClaims"]
+    JWTClaims -->|"supports identity data"| AuthProvider
+    SSOButtons["SSO Controls"] -->|"selects"| SSOProvider["SSOProvider"]
+    SSOProvider -->|"starts sign-in"| AuthContext

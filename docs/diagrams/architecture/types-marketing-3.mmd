@@ -1,8 +1,12 @@
-flowchart LR
-    Campaign["Marketing Campaign"] --> Content["AI Content"]
-    Campaign --> Media["AI Media"]
-    Content --> Selection["Selected for Publish"]
-    Media --> Attachment["Attached to Selected Post"]
-    Attachment --> Publication["Publication Workflow"]
-    Selection --> Publication
-    Media --> Asset["Stored Asset and Thumbnail"]
+flowchart TD
+    SelectSource["Select Content Source"] --> BuildCampaign["Build Marketing Campaign"]
+    BuildCampaign --> Configure["Apply Settings And Instructions"]
+    Configure --> GenerateCopy["Generate AI Content"]
+    Configure --> GenerateMedia["Generate AI Media"]
+    GenerateCopy --> ReviewCopy["Review Content Status"]
+    GenerateMedia --> ReviewMedia["Review Media Status"]
+    ReviewCopy --> SelectCopy["Select Content For Publish"]
+    ReviewMedia --> AttachMedia["Attach Media To Selected Content"]
+    SelectCopy --> Publish["Publish Through Distribution Channel"]
+    AttachMedia --> Publish
+    Publish --> RecordResult["Record External IDs And URLs"]

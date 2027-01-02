@@ -1,10 +1,10 @@
 flowchart TD
-    Start["Picked File"] --> Mime["Read Lower-Cased MIME Type"]
+    File["Picked File"] --> Mime["Read MIME Type"]
     Mime --> ImageMime{{"Starts With image/?"}}
     ImageMime -->|"Yes"| Image["Return image"]
     ImageMime -->|"No"| VideoMime{{"Starts With video/?"}}
     VideoMime -->|"Yes"| Video["Return video"]
-    VideoMime -->|"No"| Extension["Read Lower-Cased Filename Extension"]
+    VideoMime -->|"No"| Extension["Read Lowercase Extension"]
     Extension --> ImageExtension{{"Known Image Extension?"}}
     ImageExtension -->|"Yes"| Image
     ImageExtension -->|"No"| VideoExtension{{"Known Video Extension?"}}

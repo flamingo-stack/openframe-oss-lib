@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Host as Chat Host
+    participant Receipt as Receipt Utilities
+    participant Thread as Chat Thread
+    Host->>Receipt: Provide ticket metadata
+    Receipt->>Receipt: Check creation source
+    alt Receipt is required
+        Receipt-->>Host: Return assistant receipt message
+        Host->>Thread: Insert receipt as first message
+    else Receipt is not required
+        Receipt-->>Host: Return null
+        Host->>Thread: Keep original opening behavior
+    end

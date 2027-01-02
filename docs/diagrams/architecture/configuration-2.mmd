@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as Application
+    participant Spring as Spring Context
+    participant Config as MongoReactiveConfig
+    participant Scanner as Repository Scanner
+    participant Factory as Reactive Repository Factory
+    participant Beans as Repository Beans
+
+    App->>Spring: Start application context
+    Spring->>Config: Process configuration metadata
+    Config->>Scanner: Scan configured base package
+    Scanner->>Factory: Identify reactive repository interfaces
+    Factory->>Beans: Create repository bean definitions
+    Beans-->>Spring: Register repository beans
+    Spring-->>App: Expose repositories for injection

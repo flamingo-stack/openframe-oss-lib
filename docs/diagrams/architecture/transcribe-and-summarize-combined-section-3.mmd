@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Render component"] --> Explicit{"Custom button label supplied?"}
+    Explicit -->|"Yes"| Custom["Use buttonLabel"]
+    Explicit -->|"No"| Result{"hasResult is true?"}
+    Result -->|"Yes"| Regenerate["Use Regenerate"]
+    Result -->|"No"| Generate["Use Generate"]

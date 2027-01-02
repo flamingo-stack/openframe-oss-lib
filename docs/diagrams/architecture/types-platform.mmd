@@ -1,12 +1,10 @@
 flowchart LR
-    PlatformTable["Platforms Data Model"] --> PlatformRecord["PlatformRecord"]
-    PlatformRecord --> PlatformConfig["PlatformConfig"]
-    PlatformRecord --> PlatformStats["PlatformStats"]
-    PlatformConfig --> PlatformOption["PlatformOption"]
-    PlatformName["PlatformName"] --> PlatformRecord
-    PlatformName --> PlatformStats
-    PlatformName --> PlatformAppType["PlatformAppType"]
-    PlatformName --> PlatformFilter["PlatformFilter"]
-    PlatformOption --> Filters["Dropdowns And Filters"]
-    PlatformStats --> ContentViews["Content And Analytics Views"]
-    PlatformConfig --> AppConfiguration["Application Configuration"]
+    Database["Platforms Table"] --> Record["PlatformRecord"]
+    Record --> Config["PlatformConfig"]
+    Config --> Option["PlatformOption"]
+    Filter["PlatformFilter"] --> Selector["Dropdowns and Filters"]
+    Record --> Stats["PlatformStats"]
+    Stats --> Reporting["Announcement and Blog Reporting"]
+    Name["PlatformName"] --> Record
+    Name --> Filter
+    Name --> Stats

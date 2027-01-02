@@ -1,0 +1,13 @@
+flowchart TD
+    Evidence["Story Sources"] --> Assessment["Assess Disruption"]
+    Assessment --> Level["Choose Level"]
+    Assessment --> Restart["Choose Restart"]
+    Assessment --> Undo["Choose Rollback Capability"]
+    Assessment --> Narrative["Write Downtime, Impact, and Timing"]
+    Evidence --> References["Record One-Based References"]
+    Level --> Model["Build FixDisruption"]
+    Restart --> Model
+    Undo --> Model
+    Narrative --> Model
+    References --> Model
+    Model --> Decision["Present Before Fix Approval"]

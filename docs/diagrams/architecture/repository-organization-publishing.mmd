@@ -1,0 +1,7 @@
+flowchart LR
+    organization_doc["Organization document"] --> aggregate_spec["OrganizationAggregateSpec"]
+    aggregate_spec --> organization_event["OrganizationEvent"]
+    organization_event --> publishing_pipeline["Publishing pipeline"]
+    aggregate_spec --> ticket_projection["OrganizationOnTicketsProjection"]
+    ticket_projection --> ticket_view["TicketOrganizationView"]
+    ticket_view --> ticket_document["Ticket records"]

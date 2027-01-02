@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Parent provides sections and active section"] --> Enabled["Filter enabled sections"]
+    Enabled --> TabStop["Choose active enabled tab stop"]
+    TabStop --> Render["Render tab buttons"]
+    Render --> Input{{"User selects a section?"}}
+    Input -->|"No"| Render
+    Input -->|"Yes"| Callback["Call onSectionChange"]
+    Callback --> ParentUpdate["Parent updates activeSection"]
+    ParentUpdate --> Scroll["Align selected tab in strip"]
+    Scroll --> Render

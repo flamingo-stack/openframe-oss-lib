@@ -1,0 +1,13 @@
+flowchart TD
+    Consumer["Filter Consumer"] --> Trigger["Trigger Element or Default Button"]
+    Consumer --> Config["FilterSection Configuration"]
+    Config --> Dropdown["FiltersDropdown"]
+    Trigger --> Dropdown
+    Dropdown --> State["Draft Selection State"]
+    Dropdown --> Queries["Section Search Queries"]
+    Dropdown --> Placement["Responsive and Floating Placement"]
+    Dropdown --> Focus["Focus and Keyboard Management"]
+    Dropdown --> SectionList["FilterSectionList"]
+    SectionList --> Options["Section Options and Selection Controls"]
+    Dropdown --> Apply["onApply Callback"]
+    Dropdown --> Reset["onReset Callback"]

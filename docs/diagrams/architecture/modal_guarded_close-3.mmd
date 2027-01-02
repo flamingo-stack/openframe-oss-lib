@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Asking: ask(title, body)
+    Asking --> Asking: second ask resolves false immediately
+    Asking --> Confirmed: decide(true)
+    Asking --> Cancelled: decide(false)
+    Asking --> Cancelled: host unmounts
+    Confirmed --> Idle: clear pending and close dialog
+    Cancelled --> Idle: clear pending and close dialog

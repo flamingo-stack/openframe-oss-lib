@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant App as Frontend application
+    participant Intro as GraphQLIntrospector
+    participant GraphQL as GraphQL endpoint
+    participant State as URL state logic
+    App->>Intro: fetchSchema(endpoint, auth headers)
+    Intro->>GraphQL: POST standard introspection query
+    GraphQL-->>Intro: IntrospectionQuery data
+    Intro->>Intro: Build and cache GraphQLSchema
+    App->>State: Resolve input type fields
+    State->>Intro: getInputTypeFields(type name)
+    Intro-->>State: VariableDefinition metadata
+    State-->>App: Parse or serialize URL values

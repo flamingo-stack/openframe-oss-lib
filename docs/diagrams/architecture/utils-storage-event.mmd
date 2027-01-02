@@ -1,8 +1,5 @@
 flowchart LR
-    StorageWriter["Storage Writer"] -->|"localStorageUpdate"| EventBoundary["Custom Event Boundary"]
-    EventBoundary --> Decoder["readLocalStorageUpdateDetail"]
-    Decoder -->|"valid detail"| StorageListener["Storage Listener"]
-    Decoder -->|"null"| Ignore["Ignore Invalid Event"]
-    StorageWriter -.-> Onboarding["saveOnboardingState"]
-    StorageListener -.-> LocalStorageHook["useLocalStorage"]
-    StorageListener -.-> OnboardingHook["useOnboardingState"]
+    EventSource["Page Event Source"] -->|"localStorageUpdate"| Decoder["readLocalStorageUpdateDetail"]
+    Decoder -->|"valid detail"| Contract["LocalStorageUpdateDetail"]
+    Decoder -->|"invalid detail"| Rejected["null"]
+    Contract --> Consumer["Storage-Aware Consumer"]

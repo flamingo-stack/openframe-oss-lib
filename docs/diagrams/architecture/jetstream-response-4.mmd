@@ -1,0 +1,13 @@
+flowchart TD
+    Context["JetStream Context"] --> Stream["Stream Operations"]
+    Context --> Consumer["Consumer Operations"]
+    Context --> Publish["Publish Operations"]
+    Context --> KeyValue["Key-Value Operations"]
+    Context --> ObjectStore["Object Store Operations"]
+    Stream --> Response["Response<T>"]
+    Consumer --> Response
+    Publish --> Response
+    KeyValue --> Response
+    ObjectStore --> Response
+    Response --> Ok["Operation Payload"]
+    Response --> Error["JetStream Error"]

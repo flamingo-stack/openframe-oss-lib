@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Browser as Browser URL
+    participant Hook as Api Parameters
+    participant Parser as Schema Parser
+    participant Consumer as REST Consumer
+    Browser->>Hook: Search string changes
+    Hook->>Parser: Parse schema and search values
+    Parser-->>Hook: Coerced parameter record
+    Hook->>Hook: Reuse unchanged array references
+    Hook-->>Consumer: params and urlSearchParams

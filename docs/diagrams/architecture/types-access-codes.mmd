@@ -1,0 +1,8 @@
+flowchart LR
+    Feature["Frontend Feature"] --> Contracts["Types Access Codes"]
+    Contracts --> Cohorts["Cohort Contracts"]
+    Contracts --> Codes["Access Code Contracts"]
+    Contracts --> Results["Validation And Consumption Results"]
+    Cohorts --> API["Access-Code API Or Service"]
+    Codes --> API
+    Results --> API

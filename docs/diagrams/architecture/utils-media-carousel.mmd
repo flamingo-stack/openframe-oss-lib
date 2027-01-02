@@ -1,0 +1,6 @@
+flowchart LR
+    Producers["Media Producers and Converters"] -->|"MediaItem values"| Contract["Utils Media Carousel Contract"]
+    Contract -->|"type and source"| Renderers["Carousel or Gallery Renderers"]
+    Contract -->|"poster metadata"| Playback["Video Playback Surface"]
+    Renderers -->|"visual output"| User["User Interface"]
+    Playback -->|"video output"| User

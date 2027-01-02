@@ -1,9 +1,9 @@
 flowchart TD
-    Rows["Typed rows"] --> Definitions["Ordered CsvColumn definitions"]
-    Definitions --> Header["Escape each header"]
-    Rows --> Project["Apply each value function"]
-    Project --> Escape["Escape and neutralize each cell"]
-    Header --> Join["Join fields with commas"]
-    Escape --> Join
-    Join --> Lines["Join header and body lines with LF"]
-    Lines --> Output["CSV document"]
+    Rows["Typed Rows"] --> Project["Read Each CsvColumn Value"]
+    Definitions["Ordered CsvColumn Definitions"] --> Project
+    Project --> Normalize["Convert Nullish and Other Values"]
+    Normalize --> Formula["Neutralize Spreadsheet Formula Prefixes"]
+    Formula --> Quote["Quote Commas Quotes and Line Breaks"]
+    Quote --> JoinCells["Join Cells With Commas"]
+    JoinCells --> JoinRows["Join Header and Rows With LF"]
+    JoinRows --> Document["CSV Document"]

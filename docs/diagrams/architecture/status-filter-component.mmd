@@ -1,0 +1,7 @@
+flowchart TD
+    Consumer["Dashboard or Feature View"] -->|"Props and callback"| StatusFilter["Status Filter Component"]
+    StatusFilter -->|"Uses"| Button["Shared Button"]
+    StatusFilter -->|"Uses"| LoadingScope["Loading Scope Context"]
+    StatusFilter -->|"Uses"| Skeletons["Unified Skeletons"]
+    StatusFilter -->|"Uses"| Icon["Lucide Filter Icon"]
+    StatusFilter -->|"Emits selected value"| Consumer

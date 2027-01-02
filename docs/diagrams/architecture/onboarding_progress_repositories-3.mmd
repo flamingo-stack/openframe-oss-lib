@@ -1,0 +1,23 @@
+classDiagram
+    class ReactiveMongoRepository~T_ID~ {
+        <<Spring Data Contract>>
+        Reactive CRUD operations
+    }
+    class ReactiveTenantOnboardingProgressRepository {
+        <<Repository>>
+        +findByTenantId(String tenantId) Mono
+    }
+    class ReactiveUserOnboardingProgressRepository {
+        <<Repository>>
+        +findByUserIdAndTenantId(String userId, String tenantId) Mono
+    }
+    class TenantOnboardingProgress {
+        <<Mongo Document>>
+    }
+    class UserOnboardingProgress {
+        <<Mongo Document>>
+    }
+    ReactiveMongoRepository <|.. ReactiveTenantOnboardingProgressRepository
+    ReactiveMongoRepository <|.. ReactiveUserOnboardingProgressRepository
+    ReactiveTenantOnboardingProgressRepository ..> TenantOnboardingProgress : persists
+    ReactiveUserOnboardingProgressRepository ..> UserOnboardingProgress : persists

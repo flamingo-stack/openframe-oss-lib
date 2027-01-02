@@ -1,0 +1,8 @@
+flowchart TD
+    FileSource["Installer File Source"] --> Download["InstallerDownload"]
+    CodeId["Install Code Identifier"] --> Download
+    FileName["Download File Name"] --> Download
+    Download --> Http["HTTP File Response"]
+    Download --> Log["Safe Diagnostic Output"]
+    Content["Binary Content"] --> Download
+    Download -.->|"content excluded from toString"| Log

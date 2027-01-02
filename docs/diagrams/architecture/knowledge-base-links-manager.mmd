@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Host Application"] -->|"Provides data and callbacks"| Manager["Knowledge Base Links Manager"]
+    Host -->|"Provides rows and route resolver"| Table["Knowledge Base Table"]
+    Host -->|"Provides article state and rendered content"| View["Knowledge Base Article View"]
+    Manager -->|"Emits updated links"| Host
+    Table -->|"Navigates through host supplied hrefs"| Host
+    View -->|"Invokes host supplied actions"| Host

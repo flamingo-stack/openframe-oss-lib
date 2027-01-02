@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Incoming API Request"] --> Validation["Jakarta Validation and Transport Binding"]
+    Validation --> InputDto["Request DTO"]
+    InputDto --> Service["Application Service"]
+    Service --> DomainState["Domain or External State"]
+    DomainState --> Service
+    Service --> ResponseDto["Response DTO"]
+    ResponseDto --> Serializer["JSON or GraphQL Serialization"]
+    Serializer --> Consumer["API Consumer"]

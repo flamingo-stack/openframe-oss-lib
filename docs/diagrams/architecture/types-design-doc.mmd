@@ -1,11 +1,9 @@
 flowchart LR
-    Hub["Product Hub"] --> Gate["Readiness Gate"]
-    Hub --> Dal["Design Doc DAL"]
-    Dal --> Types["Types Design Doc"]
-    Types --> Employee["Employee Directory Types"]
-    Types --> Department["Department Types"]
-    Types --> Delivery["Delivery Item Types"]
-    Types --> Roadmap["Roadmap Item Types"]
-    Types --> Author["Entity Author Types"]
-    Types --> Api["Dashboard And Editor Contracts"]
-    Gate --> Dal
+    VocabularyTable["Design Doc Vocabulary Table"] --> VocabularyApi["Vocabulary API And DAL"]
+    VocabularyApi --> TypesBoundary["Types Design Doc Boundary"]
+    HubGate["Design Doc Gate Rules"] --> TypesBoundary
+    SharedModels["Shared Employee Department Delivery And Roadmap Models"] --> TypesBoundary
+    TypesBoundary --> AdminWizard["Admin Create And Edit Flows"]
+    TypesBoundary --> DetailSurface["Document Detail Surface"]
+    TypesBoundary --> DashboardSurface["Dashboard And Filters"]
+    TypesBoundary --> PhaseSurface["Phase Navigation And Summaries"]

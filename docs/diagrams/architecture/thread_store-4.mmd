@@ -1,0 +1,11 @@
+flowchart TD
+    History["Fetched ChatMessage[]"] --> Tail["extractIncompleteTailState"]
+    Tail --> Mutate["mutate reducer"]
+    Mutate --> Initialize["initializeWithState messages"]
+    Initialize --> ReplayFlags["Set tail and backlog replay flags"]
+    ReplayFlags --> OpenTail{{"Unfinished tail and replay expected?"}}
+    OpenTail -->|"Yes"| Arm["Arm adopt-once assistant tail"]
+    OpenTail -->|"No"| Ready["Reducer ready"]
+    Arm --> Ready
+    Ready --> Replay["Optional catch-up start entry"]
+    Replay --> Adopt["Reuse unfinished assistant bubble once"]

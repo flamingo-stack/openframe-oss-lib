@@ -1,6 +1,14 @@
 flowchart TD
-    InputType["Document Type"] --> DocumentCheck{"Complete Document Type?"}
-    DocumentCheck -->|"markdown, data_room_doc, policy_doc"| FullDocument["Read as a Complete Document"]
-    DocumentCheck -->|"Other, null, or undefined"| TableResult["Group Server Result by Table"]
-    FullDocument --> Strip["Source Strip Still Uses One Chip per Table"]
-    TableResult --> Strip
+    Input["Flat source rows"] --> Deduplicate{{"Source ID already seen?"}}
+    Deduplicate -->|"Yes"| Skip["Skip duplicate row"]
+    Deduplicate -->|"No"| Parse["Parse source URI"]
+    Parse --> MapTable["Resolve document type to table"]
+    MapTable --> Existing{{"Table group exists?"}}
+    Existing -->|"Yes"| Append["Append row to group"]
+    Existing -->|"No"| Create["Create group at first occurrence"]
+    Append --> More{{"More rows?"}}
+    Create --> More
+    Skip --> More
+    More -->|"Yes"| Deduplicate
+    More -->|"No"| Relabel["Apply source labels and record counts"]
+    Relabel --> Output["Ordered SourceGroup list"]

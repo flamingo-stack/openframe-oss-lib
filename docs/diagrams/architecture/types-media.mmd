@@ -1,6 +1,6 @@
 flowchart LR
-    Source["Content or API Source"] --> Contract["Media Interface"]
-    Contract --> ImageView["Image Presentation"]
-    Contract --> VideoView["Video Presentation"]
-    Contract --> CardView["Card or Gallery Presentation"]
-    Contract --> Accessibility["Alt Text and Metadata"]
+    Producer["Content Or Upload Producer"] --> Contract["Media Interface"]
+    Contract --> ImageUI["Image Presentation"]
+    Contract --> VideoUI["Video Presentation"]
+    Contract --> GalleryUI["Gallery Or Preview"]
+    Contract --> MetadataUI["Caption And Metadata"]

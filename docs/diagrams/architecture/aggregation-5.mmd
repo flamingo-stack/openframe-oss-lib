@@ -1,0 +1,6 @@
+flowchart LR
+    Request["Tenant and lookup key"] --> Match["Connected DeviceSoftware match"]
+    Match --> Distinct["Distinct machine lookup"]
+    Match --> Group["Group by softwareTitleId"]
+    Distinct --> List["Machine ID list"]
+    Group --> Map["Title ID to machine ID map"]

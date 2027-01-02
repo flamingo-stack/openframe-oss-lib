@@ -1,0 +1,6 @@
+flowchart TD
+    Source["Installation Data Producer"] --> Validate["Provide Matching URL and QR Artwork"]
+    Validate --> Caller["UI Caller"]
+    Caller --> MobileAppQr["Mobile App Qr"]
+    MobileAppQr --> PlainSurface["Plain Contrasting Surface"]
+    PlainSurface --> Scan["Phone Scans Installation Address"]

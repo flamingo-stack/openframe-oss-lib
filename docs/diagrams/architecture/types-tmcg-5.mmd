@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Start member view"] --> Invoke["Invoke member hook"]
+    Invoke --> Loading["Set isLoading true"]
+    Loading --> Request["Request member response"]
+    Request --> Result{{"Request succeeded?"}}
+    Result -->|"No"| Failure["Set error and clear or retain member"]
+    Failure --> Retry["Expose refetch"]
+    Result -->|"Yes"| Store["Store TMCGMember"]
+    Store --> Render["Render profile and social links"]
+    Render --> Role["Map roles to display names"]
+    Role --> Complete["View ready"]
+    Retry --> Request

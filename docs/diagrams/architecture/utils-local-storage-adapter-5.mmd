@@ -1,6 +1,7 @@
-flowchart LR
-    ValueClass["Stored Value Classification"] --> Durable{{"Safe to persist across sessions?"}}
-    Durable -->|"Yes"| Local["backend: local"]
-    Durable -->|"No or auth-adjacent"| Session["backend: session"]
-    Local --> LifetimeLocal["Survives browser sessions"]
-    Session --> LifetimeSession["Cleared when tab closes"]
+flowchart TD
+    Options["Adapter Options"] --> Backend{{"backend configured?"}}
+    Backend -->|"No"| Local["localStorage"]
+    Backend -->|"backend: local"| Local
+    Backend -->|"backend: session"| Session["sessionStorage"]
+    Local --> Lifetime["Survives browser sessions"]
+    Session --> TabLifetime["Ends with tab session"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Client["OpenFrame Client"] --> AsyncNats["async_nats JetStream Client"]
+    AsyncNats --> Context["JetStream Context"]
+    Context --> ConsumerCore["Consumer Core"]
+    ConsumerCore --> Pull["Jetstream Consumer Pull"]
+    Pull --> StreamAPI["JetStream Stream"]
+    Pull --> MessageAPI["JetStream Message"]
+    Pull --> Nats["NATS Server"]
+    Nats --> StreamAPI

@@ -1,0 +1,7 @@
+flowchart LR
+    name["Icon Name or Reference"] --> lookup["Name Set Lookup"]
+    lookup --> generated["Generated Icon Loader"]
+    lookup --> lucide["Lucide Loader"]
+    generated --> cache["Shared Cache"]
+    lucide --> cache
+    cache --> component["Stable Icon Component"]

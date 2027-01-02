@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant View as "Video View"
+    participant Deriver as "getEntityCaptionUrls"
+    participant Builder as "buildCaptionsUrl"
+    participant Relative as "getCaptionsUrl"
+    participant Rebasing as "rebaseCaptionsUrl"
+    participant Player as "Video Track"
+    View->>Deriver: Provide endpoints, entity type, and entity row
+    Deriver->>Builder: Derive main URL from srt_content
+    Builder->>Relative: Build relative URL and content hash
+    Relative-->>Builder: Return default captions route
+    Builder->>Rebasing: Apply host captions prefix
+    Rebasing-->>Builder: Return host-resolved URL
+    Builder-->>Deriver: Return main track URL
+    Deriver->>Builder: Derive highlight URL with variant
+    Builder-->>Deriver: Return highlight track URL
+    Deriver-->>View: Return EntityCaptionUrls
+    View->>Player: Assign selected URL to the subtitle track

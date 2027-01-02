@@ -1,0 +1,14 @@
+flowchart TD
+    Input["Entity media and summary props"] --> Resolve["Resolve video and caption state"]
+    Resolve --> Loading{"Loading scope active?"}
+    Loading -->|"Yes"| Skeleton["Centered video skeleton"]
+    Loading -->|"No"| HasContent{"Any video, summary, or bites?"}
+    HasContent -->|"No"| Empty["Render nothing"]
+    HasContent -->|"Yes"| VideoChoice{"Full video and highlight?"}
+    VideoChoice -->|"Both"| Tabbed["Full Video and Highlights tabs"]
+    VideoChoice -->|"Full only"| Full["Render full video"]
+    VideoChoice -->|"Highlight only"| Highlight["Render highlight video"]
+    Tabbed --> Summary["Optional Markdown summary"]
+    Full --> Summary
+    Highlight --> Summary
+    Summary --> Bites["Optional video bites strip"]

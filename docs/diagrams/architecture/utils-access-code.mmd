@@ -1,0 +1,14 @@
+flowchart TD
+    Caller["Registration Caller"] --> Endpoints["AccessCodeEndpoints"]
+    Caller --> Utilities["Access Code Utilities"]
+    Endpoints --> Utilities
+    Utilities --> Validate["validateAccessCode"]
+    Utilities --> Consume["consumeAccessCode"]
+    Utilities --> Combined["validateAndConsumeAccessCode"]
+    Validate --> ValidateApi["Validation API"]
+    Consume --> ConsumeApi["Consumption API"]
+    Combined --> Validate
+    Combined --> Consume
+    Validate --> ValidationResult["AccessCodeValidationResponse"]
+    Consume --> ConsumptionResult["AccessCodeConsumptionResponse"]
+    Combined --> CombinedResult["Combined Registration Result"]

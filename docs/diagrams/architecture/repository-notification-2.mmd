@@ -1,0 +1,7 @@
+flowchart TD
+    Notification["Notification document"] -->|"notificationId"| ReadState["Notification read-state row"]
+    Recipient["Recipient identity"] -->|"recipientId and recipientType"| ReadState
+    Customer["Customer or organization"] -->|"organizationIds"| ReadState
+    ReadState -->|"status, category, filters"| Page["Notification page result"]
+    User["User identity"] -->|"userId"| Settings["Notification settings"]
+    Settings -->|"enabled and muted groups"| Preferences["Effective preferences"]

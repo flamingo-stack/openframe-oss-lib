@@ -1,13 +1,15 @@
-flowchart TD
-    Start["Ticket save completed"] --> Previous["Previous title exists?"]
-    Previous -->|"No"| Return["Return saved ticket"]
-    Previous -->|"Yes"| Changed["Title changed?"]
-    Changed -->|"No"| Return
-    Changed -->|"Yes"| Find["Find time entries by ticket ID"]
-    Find --> Matches["Entries found?"]
-    Matches -->|"No"| Return
-    Matches -->|"Yes"| Filter["Keep entries with a different copied title"]
-    Filter --> Updates["Changed entries remain?"]
-    Updates -->|"No"| Return
-    Updates -->|"Yes"| Save["Update titles and save all"]
-    Save --> Return
+sequenceDiagram
+    participant App as Application Operation
+    participant Aspect as TimeEntryCascadeAspect
+    participant Ticket as TicketRepository
+    participant Service as TimeEntryCascadeService
+    participant Entry as TimeEntryRepository
+    participant Topics as PublishedAggregateTopics
+
+    App->>Aspect: Enter intercepted operation
+    Aspect->>Ticket: Read ticket context
+    Aspect->>Service: Apply time-entry cascade
+    Service->>Entry: Read or update time-entry state
+    Service-->>Aspect: Return cascade result
+    Aspect->>Topics: Resolve aggregate topic configuration
+    Aspect-->>App: Complete operation

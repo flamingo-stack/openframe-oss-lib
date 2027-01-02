@@ -1,0 +1,10 @@
+flowchart TD
+    Request["Fullscreen button request"] --> Capture["Capture listener on mux-player"]
+    Capture --> ShellCheck{{"Native Capacitor iOS shell?"}}
+    ShellCheck -->|"No"| MediaChrome["media-chrome handles request"]
+    ShellCheck -->|"Yes"| VideoCheck{{"Supported native video API available?"}}
+    VideoCheck -->|"No"| MediaChrome
+    VideoCheck -->|"Yes"| NativeCall["video.webkitEnterFullscreen()"]
+    NativeCall --> SystemPlayer["Apple system video player"]
+    SystemPlayer --> StateEvents["Native begin and end fullscreen events"]
+    StateEvents --> PlayerState["Mux and media-chrome update state"]

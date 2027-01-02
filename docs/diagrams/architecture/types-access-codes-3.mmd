@@ -1,0 +1,61 @@
+classDiagram
+    class AccessCodeCohort {
+        +string id
+        +string name
+        +string launch_date
+        +number capacity
+        +string created_at
+        +string updated_at
+    }
+    class CreateAccessCodeCohort {
+        +string name
+        +string launch_date
+        +number capacity
+    }
+    class UpdateAccessCodeCohort {
+        +string name
+        +string launch_date
+        +number capacity
+    }
+    class AccessCode {
+        +string id
+        +string cohort_id
+        +string waitlist_entry_id
+        +string code
+        +string used_at
+        +string expires_at
+        +string created_at
+    }
+    class CohortMembership {
+        +string id
+        +string cohort_id
+        +string waitlist_entry_id
+        +string access_code_id
+        +string status
+        +string created_at
+    }
+    class AccessCodeValidation {
+        +string email
+        +string code
+    }
+    class AccessCodeValidationResponse {
+        +boolean valid
+        +string message
+        +string cohort_name
+    }
+    class AccessCodeConsumptionResponse {
+        +boolean success
+        +boolean consumed
+        +string message
+        +string cohort_name
+    }
+    class CohortWithStats {
+        +number member_count
+        +number codes_generated
+        +number codes_used
+    }
+    CohortWithStats --|> AccessCodeCohort : extends
+    AccessCode --> AccessCodeCohort : cohort_id
+    CohortMembership --> AccessCodeCohort : cohort_id
+    CohortMembership --> AccessCode : access_code_id
+    AccessCode --> CohortMembership : waitlist_entry_id

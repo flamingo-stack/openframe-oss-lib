@@ -1,0 +1,8 @@
+flowchart TD
+    Surface["Ask Surface Mounts"] --> Queue["Endpoint-Scoped Ask Queue"]
+    Queue --> Earlier["Earlier Surface Settled"]
+    Earlier --> Exclusions["Collect Shown Prompt Ids"]
+    Exclusions --> Fetch["Fetch Host Prompt Pick"]
+    Fetch --> Render["Render Stable Prompt Set"]
+    Render --> Open["Open Assistant with Topic"]
+    Open --> Report["Report Prompt Selection"]

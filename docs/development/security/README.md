@@ -1,207 +1,215 @@
+ic# Security
 
-# Security
+OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is the shared library that backs authentication, authorization, encryption, and auditing for every OpenFrame tenant service. Because its Maven, npm, and Cargo artifacts are consumed directly by [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) and [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend), a security decision made here (a JWT claim, a permission name, a redirect rule) becomes the security posture of every downstream deployment. This document describes the authentication and authorization patterns, encryption and secrets handling, input-validation conventions, known vulnerability classes and their mitigations, and the review practices this repository follows.
 
-OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is the shared library foundation that most OpenFrame Java services, the frontend core package, and the Rust agent depend on. Because its Maven, npm, and Cargo artifacts are consumed directly by OpenFrame OSS Tenant and OpenFrame OSS Frontend, security defects here propagate to every downstream deployment. This document describes the authentication and authorization patterns, encryption and secrets handling, input-validation conventions, known vulnerability classes and their mitigations, and the review/testing expectations enforced on this repository.
+> For the organization-wide disclosure process (how to report a vulnerability, supported versions, response timelines) see `SECURITY.md` at the repository root. This document covers engineering practice inside the codebase, not the disclosure program.
 
-> This repository is a **library**, not a deployed service. It does not run its own login page or expose its own network endpoints in production; the patterns below are primitives and auto-configurations that host services (notably [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant)) assemble into running authentication, authorization, and gateway chains.
+## How This Fits the Ecosystem
 
-## Architecture Context
+The library publishes dozens of Maven modules (`openframe-security-core`, `openframe-security-oauth`, `openframe-core-crypto`, `openframe-authorization-service-core`, `openframe-access`, `openframe-audit`, and others) consumed by OpenFrame OSS Tenant at a pinned version, plus the `@flamingo-stack/openframe-frontend-core` npm package and the `openframe_agent_lib` / `openframe_common` Rust crates consumed by OpenFrame OSS Frontend. Every public type in these modules is effectively a cross-repository contract: renaming a claim, relaxing a validator, or changing a default here changes behavior in services you cannot see from this repository alone.
 
 ```mermaid
 flowchart LR
-    Client["Client or Agent"] --> Gateway["Gateway Service Core"]
-    Gateway --> AuthServer["Authorization Service Core"]
-    Gateway --> ApiLib["Api Lib Core / Api Service Core"]
-    AuthServer --> SecurityCore["Security Core (JWT, PKCE)"]
-    AuthServer --> SecurityOAuth["Security OAuth (BFF)"]
-    AuthServer --> Crypto["Core Crypto (AES-GCM / KMS)"]
-    ApiLib --> Audit["Audit Core"]
-    ApiLib --> Mongo["Data Mongo Sync / Common"]
-    Crypto --> Mongo
+    Tenant["OpenFrame OSS Tenant"] -->|"maven 7.0.11"| Lib["OpenFrame OSS Library"]
+    Frontend["OpenFrame OSS Frontend"] -->|"npm + cargo"| Lib
+    Lib -->|"cargo 0.53.1"| Nats["NATS Rust Client"]
+    Lib --> SecurityCore["openframe-security-core"]
+    Lib --> SecurityOAuth["openframe-security-oauth"]
+    Lib --> CoreCrypto["openframe-core-crypto"]
+    Lib --> AuthzCore["openframe-authorization-service-core"]
+    Lib --> Access["openframe-access"]
 ```
 
-Security-relevant modules published from this repository include `openframe-security-core`, `openframe-security-oauth`, `openframe-authorization-service-core`, `openframe-core-crypto`, and `openframe-audit`. Each is consumed as a pinned Maven dependency by OpenFrame OSS Tenant (version `7.0.11` in that repository, `7.3.41` as published here), so a change to any public class in these modules is a cross-repository compatibility change — see [`../../reference/architecture/ecosystem.md`](../../reference/architecture/ecosystem.md) for the full consumer list.
+Index coverage for this ecosystem is **partial**: an empty consumer list for a given symbol does not prove nothing else depends on it. Before removing or renaming a public type, use the hub's `find_code_consumers` lookup rather than relying on silence in this document.
 
 ## Authentication And Authorization Patterns
 
-### JWT Issuance And Verification (`openframe-security-core`)
+### Two Cooperating Identity Layers
 
-`JwtConfig` binds `jwt.*` properties and parses RSA public/private key material; private keys must be supplied as PKCS#8 PEM (not PKCS#1). `JwtSecurityConfig` then exposes two Spring beans:
+OpenFrame's identity model is split across two modules with distinct responsibilities:
 
-- `JwtEncoder` — a Nimbus `NimbusJwtEncoder` for services that issue signed tokens.
-- `JwtDecoder` — a Nimbus `NimbusJwtDecoder` for services that only verify tokens.
+- **`openframe-authorization-service-core`** is the OAuth 2.0 authorization server: it issues, refreshes, introspects, and revokes tokens, runs password and OIDC login (Google, Microsoft, Apple), resolves tenant identity before any security filter runs, and signs JWTs with tenant-specific keys.
+- **`openframe-security-core`** is the resource-server side: it decodes gateway-verified JWTs, resolves the caller's `Access` (principal type, role, permission scope), enforces method-level and object-level authorization, and exposes the shared `Permissions` catalogue used by `@RequiresPermission` annotations.
 
-Verifying-only deployments only need the public key; never distribute the private key to a verifier. See [`../../reference/architecture/security-core/security-core.md`](../../reference/architecture/security-core/security-core.md).
+Tenant resolution happens first and is storage-isolated per request. `TenantContextFilter` extracts the tenant from the path, a `tenant` query parameter, or the existing session, stores it in a request-scoped `ThreadLocal` (`TenantContext`), and **always clears it in a `finally` block** so no tenant identifier can leak into the next request handled by the same thread. `TenantFilterConfig` places this filter after Spring Session and before `ForwardedHeaderFilter`, and a tenant change invalidates the existing session unless the prior tenant was the `sso-onboarding` pseudo-tenant.
 
-### Gateway Resource-Server Authentication
+```mermaid
+sequenceDiagram
+    participant Client as Browser Or Mobile Client
+    participant Gateway as Gateway
+    participant AuthzServer as Authorization Server Core
+    participant SecCore as Security Core
+    participant Service as Tenant Service
 
-`GatewayAuthSecurityConfig` wires JWT resource-server authentication for gateway-facing services. It maps the token's `roles` claim to Spring Security authorities **without** the `ROLE_` prefix — a role value of `ADMIN` becomes the authority `ADMIN`, not `ROLE_ADMIN`. Any `@PreAuthorize`/`@Secured` expression added to a consuming service must match this no-prefix convention, or authorization checks will silently fail open or closed.
+    Client->>Gateway: Request with Authorization header
+    Gateway->>AuthzServer: Resolve tenant, validate session or token
+    AuthzServer-->>Gateway: Tenant-signed JWT
+    Gateway->>SecCore: Forward gateway-verified JWT
+    SecCore->>SecCore: Decode, map roles and scopes to Access
+    SecCore->>Service: Authenticated principal with resolved Access
+    Service-->>Client: Authorized response or AccessDeniedException
+```
 
-### Multi-Tenant OAuth 2.0 / OIDC (`openframe-authorization-service-core`)
+### Access Mode: `off`, `shadow`, `enforce`
 
-This module assembles two ordered Spring Security chains on top of Security Core:
+`GatewayAuthSecurityConfig` reads `openframe.access.mode` and switches authorization behavior without redeploying the JWT contract:
 
-1. **Authorization Server chain** (order `1`) — OAuth2/OIDC endpoints, native Apple and signup-ticket grants, audited token revocation, and a browser-only authentication entry point.
-2. **Default login/OIDC chain** (order `2`) — the `/login` page, password login via a throttling `AuthenticationManager`, and dynamically resolved OIDC client registrations for Google, Microsoft, and Apple SSO.
+| Mode | Behavior |
+|---|---|
+| `off` | Legacy `roles` claim maps straight to `ROLE_*`/bare authorities (`ADMIN`, `OWNER`, `AGENT`). |
+| `shadow` | `TokenAccessResolver` computes the new `Access` model alongside legacy authorities, for observation only. |
+| `enforce` | The resolved `Access` is authoritative; if the resolver bean is missing, startup fails rather than silently falling back to legacy authorization. |
 
-Tenant resolution happens before Spring Security runs: `TenantContextFilter` resolves the tenant from the path, `tenant` query parameter, or session, stores it in a `ThreadLocal`, and **always clears it in a `finally` block** so a servlet thread never leaks one tenant's context into the next request. A tenant switch invalidates the existing session to prevent cross-tenant session reuse.
+When changing authorization logic in this repository, prefer adding to the `Permissions` catalogue (in `openframe-security-core`) and `LevelDependencies` (which enforces, for example, that "manage remote sessions" implies "view devices") over hand-rolling a new role check. `AccessRoleHierarchy.create()` encodes the implication rules (`MANAGE` implies `VIEW`, `OWNER` implies `ADMIN` and `OWNERSHIP_TRANSFER`) once, centrally.
 
-> **Critical rule enforced on this repository (`OPENFRAM-002-12`):** custom Spring Security `AuthenticationProvider` implementations must **not** be registered as `@Bean`s. Doing so makes Spring Boot treat the custom provider as the *only* provider for the global `AuthenticationManager`, silently breaking the `DaoAuthenticationProvider` / `UserDetailsService` password-login path with `ProviderNotFoundException`. Custom grant providers (Apple-native, signup-ticket, etc.) must be constructed **inline** inside the `SecurityFilterChain` bean and wired directly through the DSL, e.g. `tokenEndpoint(...).authenticationProvider(...)`. See `AuthorizationServerConfig` in [`../../reference/architecture/authorization-service-core/authorization-service-core.md`](../../reference/architecture/authorization-service-core/authorization-service-core.md).
+### Customer/Tenant Scope Enforcement
 
-### Password Authentication
+Authorization in OpenFrame is not just role-based; it is also **customer-scoped**. `CallerCustomers.restriction()` computes which organizations a caller may act on, and `CustomerArguments` recursively walks GraphQL arguments looking for `organizationId`, `organizationIds`, `customerId`, `customerIds`, and `defaultOrganizationId` keys (including decoding Relay global IDs) to catch an out-of-scope target **before** a mutation runs. `CustomerScopeInstrumentation` wraps every non-trivial GraphQL data fetcher and throws Spring Security's `AccessDeniedException` if any argument names a customer the caller cannot see — this is a defense-in-depth layer on top of repository-level filtering, not a replacement for it.
 
-Password login is layered: `UserDetailsService` checks the tenant is active and login is enabled, loads the user by normalized email + tenant, `BCryptPasswordEncoder` verifies the hash through `DaoAuthenticationProvider`, and `ThrottlingAuthenticationManager` wraps the whole path to enforce failed-login limits. Users without a stored password hash (SSO-provisioned accounts) cannot authenticate through this path — this prevents an empty password hash from acting as an implicit bypass.
+When adding a new GraphQL mutation or REST endpoint that accepts an organization/customer identifier, follow the existing pattern: let the instrumentation or an explicit `CallerCustomers`/`CustomerArguments` check run before the write, rather than relying solely on the repository query to filter rows.
 
-### PKCE and OAuth Constants (`openframe-security-core`)
+### OAuth BFF Flow And Redirect Safety
 
-`PKCEUtils` generates OAuth `state` (16 random bytes, Base64URL) and PKCE code verifiers (32 random bytes, Base64URL), and derives the `S256` code challenge via SHA-256. `SecurityConstants` centralizes OAuth parameter and header names (`access_token`, `refresh_token`, `Access-Token`, `Refresh-Token`) to avoid string drift between controllers, clients, and filters. Callers must always validate the returned `state` before continuing a flow and send the verifier only to the token endpoint.
+`openframe-security-oauth` implements the reactive backend-for-frontend (BFF) OAuth flow (`OAuthBffController`, routes under `/oauth`). Key patterns worth preserving when touching this module:
 
-### Backend-for-Frontend OAuth (`openframe-security-oauth`)
+- **Redirects are treated as untrusted input.** `DefaultRedirectTargetResolver` only honors safe relative paths, exact matches in `openframe.gateway.redirect.allowed-uris`, localhost origins gated by `openframe.gateway.oauth.dev-ticket-enabled`, or same-origin absolute URLs reduced to their path and query. Everything else resolves to `/`. Do not add a broader prefix or host-suffix match — the allow-list is deliberately exact and case-sensitive.
+- **Mobile token handoff never shares a browser cookie.** `InMemoryOAuthDevTicketStore` issues single-use, short-lived (120-second default) opaque UUID tickets; consumption removes the entry from the map **before** checking expiry, so a ticket cannot be replayed even across a race.
+- **Refresh-token rejection does not clear cookies.** A `401` on `/oauth/refresh` with an invalid/rejected token preserves existing auth cookies, because a concurrent request may have already installed a newer rotated token; only an explicitly *missing* token or `/oauth/logout` clears cookies. If you change refresh handling, preserve this asymmetry — clearing cookies on every rejection can destroy a valid session created by a concurrent request.
+- **Native Apple exchange discovers tenants from a verified identity token**, never from a client-supplied tenant ID alone when the tenant is ambiguous, and registration reuses the same authorization code used for discovery rather than consuming it twice.
+- **Forwarded headers default to no-op.** `NoopForwardedHeadersContributor` is the default `ForwardedHeadersContributor` and deliberately contributes nothing; only a deployment-specific bean should add or trust `X-Forwarded-*`-style metadata, and any such bean must be idempotent.
 
-`OAuthBffController` (active only when `openframe.gateway.oauth.enable=true`) keeps access and refresh tokens out of browser redirect URLs by default:
+### PKCE And Token Issuance
 
-- Successful callbacks write tokens to cookies via `CookieService`, not to the URL.
-- Development/mobile token handoff uses short-lived, single-use opaque tickets (`InMemoryOAuthDevTicketStore`, default TTL 120s) rather than exposing tokens directly, and only for targets explicitly approved by `DefaultRedirectTargetResolver`.
-- `DefaultRedirectTargetResolver` enforces redirect safety: same-origin reduction, safe relative paths, **exact** allow-list matches from `openframe.gateway.redirect.allowed-uris` (not prefix matches), and a localhost carve-out only when dev tickets are enabled. Unsafe targets fall back to `/`.
-- A failed token refresh returns `401` **without** clearing auth cookies — this is deliberate, to avoid a losing request in a refresh-token-rotation race clearing the session established by the winning request. Only explicit logout clears cookies.
-
-Treat `openframe.gateway.redirect.allowed-uris` as a security boundary: an empty value allows no exact external redirect URI.
-
-### Audit Of Authorization Failures (`openframe-audit`)
-
-`AccessDeniedAuditor` observes `AccessDeniedException` via the `AccessDeniedObserver` contract and records a `REFUSED` / `AUTH_ACCESS_REFUSE` audit entry, deduplicated against the method-level audit pipeline via `AuditedMethodRunner.alreadyRecorded`. It targets the HTTP method plus the **matched Spring MVC route pattern** (e.g. `GET /api/devices/{id}`), not the raw request URI, which avoids leaking path-embedded identifiers into audit targets while still giving a route-level identity. This auditor only activates for servlet web applications (`AuditAutoConfiguration`), so reactive services must supply their own equivalent.
-
-### Tenant Isolation At The Data Layer
-
-**Rule enforced on this repository (`OPENFRAM-002-6`):** every MongoDB `@Document` class under a `document` package that holds per-tenant data must implement the `TenantScoped` marker interface. This is how `TenantAwareMongoTemplate` enforces tenant isolation at the repository layer. A document that stores a `tenantId` field but does **not** implement `TenantScoped` bypasses that isolation check entirely — this is a correctness and security defect, not a style issue, and should be treated as a blocking review finding.
+`PKCEUtils` in `openframe-security-core` generates the state, code verifier, and code challenge used in authorization-code flows: 128-bit random state, 256-bit random verifier, SHA-256 + unpadded Base64URL challenge. User access tokens carry `tenant_id`, `userId`, resolved role names, and an audit session claim; client-credentials tokens carry `tenant_id` and `token_use=internal-service` and are issued only when the client ID matches the service-client ID derived from the *current* tenant — this prevents one tenant's client credentials from minting a token signed with another tenant's key.
 
 ## Data Encryption And Secure Storage
 
-### AES-256-GCM And KMS Envelope Encryption (`openframe-core-crypto`)
+### `openframe-core-crypto`
 
-`EncryptionConfiguration` selects one of three modes at startup, validated before the Spring context is usable so misconfiguration fails fast rather than surfacing mid-request:
+All at-rest encryption for tenant secrets flows through `openframe-core-crypto`'s `EncryptionConfiguration`, which builds an `EncryptionService` from Spring properties and supports two modes:
 
-| Mode | When selected | Notes |
+| Property | Default | Purpose |
 |---|---|---|
-| Legacy | No `security.encryption.kms-key-template` configured | Uses `security.encryption.password` / `security.encryption.salt`. Compatibility path only; should not be the default for new deployments. |
-| KMS-backed | `security.encryption.kms-key-template` set | Uses a Spring `KmsClient` or a `GcpKmsClient` built from default Google Cloud credentials. Supports per-tenant key selection. |
-| Fake KMS | `security.encryption.fake-kms.enabled=true` | In-memory `FakeKmsClient` for local development and tests only. |
+| `security.encryption.kms-key-template` | empty | Selects Cloud KMS envelope encryption when set |
+| `security.encryption.fake-kms.enabled` | `false` | In-memory KMS for local/test runs only |
+| `security.encryption.required` | `false` | Fails startup unless a KMS key template is configured |
+| `security.encryption.tink-write.enabled` | `false` | Enables envelope-encryption writes |
+| `security.encryption.legacy-read.enabled` | `true` | Allows reading values encrypted under the legacy password/salt scheme during migration |
+| `security.encryption.password` / `security.encryption.salt` | empty | Legacy key material, used only while legacy reads remain enabled |
 
-Startup fails when any of these are true: `security.encryption.required=true` with no key template; `security.encryption.tink-write.enabled=true` with no key template; fake KMS combined with `security.encryption.required=true`; or `security.encryption.legacy-read.enabled=false` combined with `security.encryption.tink-write.enabled=false` (an unmigratable state).
+The configuration **fails startup rather than silently downgrading** on several unsafe combinations: `required=true` without a KMS template, `tink-write.enabled=true` without a template, `fake-kms.enabled=true` together with `required=true`, and `legacy-read.enabled=false` while `tink-write.enabled=false` (which would leave the service unable to read old data or write new data). Preserve these fail-fast checks in any future change to `EncryptionConfiguration` — they exist specifically to prevent a production deployment from accidentally running on the fake KMS or an incomplete migration state.
 
-The low-level primitive, `AesGcm`, is fixed: 256-bit keys (exactly 32 raw bytes), `AES/GCM/NoPadding`, a fresh random 96-bit nonce per call, and a 128-bit authentication tag. Serialized output is `[12-byte nonce][ciphertext + 16-byte tag]`. Treat this layout as a compatibility contract — do not change it without a coordinated migration. See [`../../reference/architecture/core-crypto/core-crypto.md`](../../reference/architecture/core-crypto/core-crypto.md).
+`AesGcm` implements the low-level primitive: AES-256 keys (32 bytes, validated), AES/GCM/NoPadding, a fresh random 96-bit nonce per call prefixed to the ciphertext, a 128-bit authentication tag, and optional authenticated associated data. Decryption failures (including tag mismatch) and encryption failures are both surfaced as unchecked `EncryptionException` with distinct error codes (`ENCRYPTION_FAILED`, `DECRYPTION_FAILED`) rather than checked JCA exceptions. `FakeVersionedKms` (test/local only) models key rotation, version disabling, and simulated outages — it must never be wired into a production path, which is exactly what `security.encryption.required=true` blocks.
 
-Guidance for consuming services:
+```text
+Serialized ciphertext format:
+[12-byte random nonce][AES-GCM ciphertext][16-byte authentication tag]
+```
 
-- Use KMS-backed mode in production; reserve `fake-kms.enabled=true` for local/test profiles only.
-- Set `security.encryption.required=true` anywhere a silent fallback to legacy mode is unacceptable.
-- Never reuse an AES-GCM nonce with the same key — `AesGcm` already generates a fresh nonce per call; do not replace that behavior.
-- Keep `security.encryption.password`, `security.encryption.salt`, and the KMS key template out of source control.
+### Sensitive Fields Get Deliberate Redaction, Not Just Encryption
 
-### Tenant Signing Keys
+Several DTOs in `openframe-api-lib` show the pattern to follow when a field is sensitive but must still flow through normal API/DTO layers:
 
-`TenantKeyService` (authorization-service-core) generates one RSA key pair per tenant, encodes it as PKCS#8/X.509 PEM, **encrypts the private PEM** using the tenant-specific `TENANT_SIGNING_KEY` encryption context (via Core Crypto), and stores public key, encrypted private key, key ID, and active flag in MongoDB. A key is only created after the tenant service confirms the tenant exists — unknown tenant IDs cannot trigger key creation through the public JWKS endpoint. Concurrent first-use key creation recovers from duplicate-key races rather than creating two active keys.
+- `RecoveryKey` (MDM disk-encryption key) excludes the key value from `toString()`.
+- `LockScreenMessageText` normalizes line endings, caps length at 240 code points, and rejects control/surrogate characters before the value ever reaches a managed device.
+- `ScriptEnvVarMapper` enforces that a variable marked secret may omit its value only when a stored fallback exists, and its `mask()` method strips secret values from API responses while preserving variable names — the documented behavior is that **secret script variables are currently stored in plaintext** pending a dedicated secret-management implementation, so callers must rely on masking/redaction at the API, UI, log, and audit boundaries rather than assuming encryption-at-rest for that specific field.
 
-### Session Storage
+When adding a new field that holds a credential, API key, or recovery material, follow this same pair of habits: (1) exclude it from `toString`/logging, and (2) push the client-facing redaction (masking) into the mapper layer rather than trusting every caller to remember not to print it.
 
-`SessionConfig` backs Spring Session with Redis rather than in-memory Tomcat sessions, since the session carries authentication-critical state (OAuth authorization requests, Spring Security context, CSRF tokens, the resolved tenant ID, invitation-flow state). A lenient JDK serializer discards an individual session attribute that fails to deserialize (e.g., after a Spring Security upgrade) rather than failing the whole session — affected users re-authenticate instead of hitting a server error.
+### Session And OAuth Client Storage
 
-### Secrets In RMM Script Environment Variables
-
-`ScriptEnvVarMapper` (api-lib-core) enforces that non-secret environment variables must carry a value, while a variable marked secret may omit its value only when a matching stored value already exists; otherwise the request is rejected. Its `mask` operation strips secret values from API responses while preserving names and the secret marker. **Storage for these values is currently plaintext** — the source documents this explicitly and requires UI, log, and audit paths to redact them until a dedicated secret-management backend replaces this storage.
-
-## Environment Variables And Secrets Management
-
-- Backend modules bind secrets (JWT keys, encryption password/salt, KMS key templates, OAuth client secrets) through Spring `@ConfigurationProperties` (e.g. `jwt.*`, `security.encryption.*`, `openframe.gateway.oauth.*`) — never hardcode these values in source or commit them to the repository.
-- The React embedding example (`react-embedding-example/.env.example`) demonstrates the split this library expects consumers to follow:
-  - **Server-only variables** (`HUB_ORIGIN`, `ANTHROPIC_API_KEY`, `HUB_MCP_API_KEY`) are read only in server code (the proxy and agent loop) and must never be exposed to the browser.
-  - **`VITE_`-prefixed variables** (`VITE_HUB_ORIGIN`) are the only ones bundled into client code, by Vite convention — any secret accidentally given a `VITE_` prefix would ship to the browser.
-  - Credentials for the example app are explicitly **not** environment variables: the file documents that a platform API key and act-as email are entered through the app's `/debug` page and stored in the browser's `localStorage`, attached client-side by every surface. Treat this as an explicit exception scoped to that example app only — production services must not adopt localStorage-stored platform API keys.
-- `AesGcm`/`EncryptionConfiguration` properties (`security.encryption.password`, `security.encryption.salt`, `security.encryption.kms-key-template`) are exactly the kind of values that belong in a secret manager or sealed configuration, never in `application.yml` committed to source control.
-- Do not invent or document default credentials. If a setup step requires a username, password, or key and this repository's material does not specify one, state "Refer to your environment configuration" rather than fabricating a value.
+`SessionConfig` in `openframe-authorization-service-core` backs Spring Session with Redis, namespaces keys through the shared Redis key builder, and uses **lenient** JDK deserialization so an obsolete session attribute is dropped instead of failing the whole session read — this avoids an outage on rolling deploys but means session attribute types must stay backward-compatible. `MongoAuthorizationMapper` persists `OAuth2Authorization` (codes, tokens, PKCE challenge, session ID) and normalizes both dotted and underscored PKCE key variants so stored authorizations remain valid across Spring Security version differences. The `ReactiveOAuthClientRepository` (`openframe-data-mongo-reactive`) stores `OAuthClient` documents with `clientSecret`, redirect URIs, grant types, scopes, and roles — the repository itself does **not** hash secrets, check `enabled`, or validate `refreshTokensNotBefore`; those checks belong to the calling authentication flow, and this document flags it so a new caller does not assume the repository enforces them.
 
 ## Input Validation And Sanitization
 
-### Bean Validation At The API Boundary (`openframe-api-lib`)
+OpenFrame's API layer (`openframe-api-lib`, `openframe-api-service-core`) uses Jakarta Bean Validation consistently at the DTO boundary rather than validating deep inside services. Representative patterns to reuse:
 
-Api Lib Core applies Bean Validation constraints at DTO boundaries consistently across GraphQL and REST:
+- **Identifier patterns.** `RunCommandInput` and `CancelExecutionInput` constrain machine IDs to `^[A-Za-z0-9_-]+$` before they are used to build NATS subjects — this prevents subject-injection through a crafted machine ID.
+- **Bounded fan-out.** `BatchRunCommandInput` and `BatchRunScriptInput` cap batch size at 100 machines; command timeouts are capped at 600 seconds; scheduling inputs require repeat intervals of at least 1,800 seconds, and `ScheduleGrid` requires alignment to 30-minute slots. These limits protect downstream repository writes and NATS publishes from unbounded work triggered by a single request.
+- **Required presence vs. optional semantics.** `DeleteRoleInput.id`, `SetUserAccessInput.userId`/`roleId` use `@NotBlank`; `SetDefaultAccessInput.preset` uses `@NotNull`. `SetUserAccessInput.customers` is deliberately nullable with documented semantics (null means "every customer") — validation code must preserve that distinction rather than coercing null into an empty set, which would silently change behavior from "all customers" to "no customers."
+- **Content sanitization beyond type checking.** `LockScreenMessageText` is the clearest example of semantic (not just syntactic) validation: it accepts Unicode text but rejects control characters and surrogate code points that could corrupt rendering on a managed device's lock screen.
+- **Cursor opacity.** `CursorCodec` Base64-encodes cursor values so that pagination cursors are never constructed or parsed by the client as a structured query; `AuditEventCursors` and similar cursor types additionally reject a cursor whose encoded sort order doesn't match the current query, preventing pagination state from smuggling in changed query semantics.
 
-- Machine identifiers for RMM commands must match `^[A-Za-z0-9_-]+$` before being used to construct NATS subjects — this prevents subject-injection via a crafted machine ID.
-- Batch command and batch script inputs are capped at 100 machines; software bundle submissions are capped at 50 packages — both bound fan-out and prevent denial-of-service via oversized requests.
-- Command timeouts must be positive and no greater than 600 seconds.
-- Schedule start times must fall on `xx:00` or `xx:30`, and repeat intervals must be positive multiples of 1,800 seconds (`ScheduleGrid`).
-
-### Search Input Sanitization (`openframe-data-mongo-sync`)
-
-The RMM policy repository layer treats all free-text search as a **literal substring**, not a regular expression: implementations call `Pattern.quote` before building case-insensitive MongoDB regex queries, which prevents a user-supplied search string containing regex metacharacters from altering query semantics or causing a regex-based denial of service. Apply the same `Pattern.quote` pattern to any new free-text search feature added against MongoDB in this repository.
-
-### Cursor And Pagination Safety
-
-`CursorCodec` (api-lib-core) makes pagination cursors opaque to API clients by Base64-encoding UTF-8 internal values, and returns `null` safely for empty, malformed, or invalid input rather than throwing. The RMM policy repositories go further and raise `InvalidCursorException` on invalid cursor syntax, invalid object identifiers, invalid timestamps, or an incompatible cursor shape — never silently falling back to a different (and potentially unintended) page. When adding a new paginated API, keep cursors opaque to the client and fail closed on malformed input rather than guessing intent.
-
-### LogQL Safety
-
-The Loki data module has a documented safety boundary for constructing LogQL queries from user input — see [`../../reference/architecture/data-loki/logql-safety.md`](../../reference/architecture/data-loki/logql-safety.md). Any new feature that builds a LogQL query from request parameters should route through the same safety helpers rather than concatenating strings directly.
+When adding a new mutation input, check for an existing validator or pattern in `openframe-api-lib` (`ValidationPatterns`, `ContractPeriodValidator`) before writing a new one — the module already centralizes several reusable constraints.
 
 ## Common Security Vulnerabilities And Mitigations
 
-| Vulnerability class | Where it applies in this repository | Mitigation already in place |
-|---|---|---|
-| NATS subject injection | RMM command dispatch (api-lib-core) | Machine ID regex `^[A-Za-z0-9_-]+$` enforced before subject construction |
-| ReDoS / regex injection via search | MongoDB free-text search (rmm-policy-repository) | `Pattern.quote` applied before building case-insensitive regex queries |
-| Cross-tenant data leakage | Any Mongo `@Document` with per-tenant data | `TenantScoped` interface + `TenantAwareMongoTemplate` (enforced by rule `OPENFRAM-002-6`); `TenantContextFilter` clears thread-local tenant in `finally` |
-| Authentication bypass via bean misregistration | Custom OAuth grant providers | Inline construction inside the security filter chain, never as a `@Bean` (enforced by rule `OPENFRAM-002-12`) |
-| Token leakage via browser redirect URLs | OAuth BFF callback (security-oauth) | Tokens delivered via cookies; dev/mobile handoff via single-use, short-TTL opaque tickets |
-| Open redirect | OAuth BFF redirect handling | `DefaultRedirectTargetResolver` exact allow-list + same-origin reduction + safe-relative-path checks, fallback to `/` |
-| Session fixation across tenants | Authorization-service-core tenant filter chain | Session invalidated on tenant change |
-| Nonce reuse in AES-GCM | Core Crypto | Fresh `SecureRandom` 96-bit nonce generated per encryption call, never caller-supplied |
-| Silent fallback to weak crypto mode | Core Crypto configuration | Startup fails fast on invalid required/fake-KMS/Tink-write/legacy-read combinations |
-| Plaintext secret exposure in RMM scripts | `ScriptEnvVarMapper` | Required redaction/masking at API, log, and audit layers (documented as an explicit interim limitation) |
-| Dependency CVEs in transitive libraries | Root `pom.xml` dependency management | Explicit version overrides for `bcprov-lts8on`, `tink`, `guava`, `libthrift`, `async-http-client`, `lz4-java`, `snappy-java`, and the Jackson 2/3 BOMs — see the `<!-- Security overrides ... -->` comments in `pom.xml` |
+| Vulnerability Class | Where It's Mitigated In This Repository |
+|---|---|
+| Open redirect | `DefaultRedirectTargetResolver` (`openframe-security-oauth`): exact allow-list, same-origin path reduction, explicit `/` fallback for anything else |
+| Cross-tenant data leakage | `TenantContextFilter`'s `ThreadLocal` cleared in `finally`; `CallerCustomers`/`CustomerArguments` scope checks; `TenantJwtEncoder` resolving signing keys strictly per tenant |
+| Token replay / reuse across sessions | `InMemoryOAuthDevTicketStore` single-use removal-before-check; PKCE verifier/challenge separation via `PKCEUtils`; native Apple registration reusing (not re-consuming) the authorization code |
+| Privilege escalation via stale token claims | `LegacyRoles.of()` derives `ADMIN`/`OWNER`/`AGENT` from the **resolved** `Access` object in `enforce` mode rather than trusting a token's `roles` claim directly; API keys never receive legacy Admin/Owner authorities even with broad catalogue permissions |
+| Ambiguous/forged Relay node authorization | `NodeAccess.canViewItem`/`canManageItem` is fail-closed: mismatched claimed-vs-stored node type, unresolved item, or unknown area all deny rather than default-allow |
+| Subject/command injection via identifiers | Machine-ID regex validation (`^[A-Za-z0-9_-]+$`) before NATS subject construction |
+| Sensitive data in logs or `toString` | `RecoveryKey` excludes its key field from `toString`; `ScriptEnvVarMapper.mask()` strips secret values before they reach API responses or logs |
+| Disabled or compromised signing keys | `CompromisedJwtKey` fingerprints a public key's X.509 encoding (SHA-256) to detect a previously committed RSA key pair, including deriving the public part from alternate private-key encodings |
+| Accidental fallback to weak/fake crypto in production | `EncryptionConfiguration`'s fail-fast property combinations (see Encryption section) |
+| CSRF on protocol endpoints vs. browser endpoints | `AuthorizationServerConfig` explicitly disables CSRF only for OAuth/OIDC protocol endpoints, not across the whole application |
+| Bearer token misuse on browser endpoints | The authorization server chain resolves bearer tokens **only** for the OIDC user-info endpoint, so a bearer token presented to an authorization endpoint cannot be interpreted as a browser sign-in |
+| Unbounded batch operations | 100-machine caps on `BatchRunCommandInput`/`BatchRunScriptInput`; 600-second command timeout cap; 1,800-second minimum repeat interval |
+| Session fixation across tenants | A tenant change invalidates the existing session (except from the `sso-onboarding` pseudo-tenant) |
+| Throttling brute-force password attempts | `ThrottlingAuthenticationManager` and `LoginAttemptLimiter` wrap the DAO-based password manager in `SecurityConfig`, installed explicitly so password attempts cannot bypass failure limits through Spring Boot's default global manager wiring |
 
-### Dependency And CVE Management
+### Dependency-Level Mitigations
 
-The root `pom.xml` pins several transitive dependencies above the versions supplied by the Spring Boot BOM or by `pinot-java-client`/`kafka-clients`, specifically to close HIGH/CRITICAL CVEs flagged by Trivy (for example, Tink's transitive `guava` 33.5.0 is overridden for CVE-2026-102554, and the Jackson BOM is pinned to 3.1.7/2.21.7 because Jackson 3.2 rejects the chat `MessageData` type-id/type-property overlap). `renovate.json` automerges only `pom.xml` `<revision>` bumps for `com.openframe.oss:openframe-oss-lib` itself; it does **not** automerge arbitrary third-party dependency bumps (`enabledManagers` is restricted to `regex`, and the catch-all `packageRules` entry disables everything else). When bumping a pinned CVE-override version in `pom.xml`, do so as a deliberate, reviewed change — Renovate will not do it for you.
+The parent `pom.xml` pins several transitive dependencies specifically to close known CVEs rather than trusting the Spring Boot BOM's default versions — read the inline comments in `pom.xml` before bumping any of these:
+
+- `jackson-bom`/`jackson-2-bom` pinned to versions with HIGH/CRITICAL CVE fixes, deliberately staying on the BOM's 3.1/2.21 minor line because a newer Jackson minor rejects a type-id/type-property overlap used by the chat `MessageData` model.
+- `com.google.guava:guava` pinned to `33.7.2-jre` because Tink's default pulls a version affected by a guava CVE.
+- `org.bouncycastle:bcprov-lts8on`, `org.apache.thrift:libthrift`, `org.asynchttpclient:async-http-client`, `org.lz4:lz4-java`, `at.yawk.lz4:lz4-java`, and `org.xerial.snappy:snappy-java` are all pinned past HIGH CVEs present in the versions their parent libraries (jnats, pinot-java-client, kafka-clients) would otherwise bring transitively.
+- `io.nats:jnats` is pinned **above** the version `nats-spring-cloud-stream-binder` brings, specifically for `Options.Builder.tokenSupplier`.
+
+When Renovate (configured in `renovate.json`) opens a dependency update, check whether it touches one of these pinned, CVE-motivated versions — the automerge rule in `renovate.json` only fires for the `openframe-oss-lib` revision itself, not for these security-motivated pins, so a human still reviews them.
 
 ## Security Testing And Code Review Guidelines
 
-### Active Automated Review Rules
+### What To Test For Each Security-Sensitive Change
 
-Two organization rules are currently enforced on this repository and will fail CI review if violated:
+- **Crypto changes (`openframe-core-crypto`):** round-trip encryption with random nonces, rejection of non-32-byte keys, rejection of truncated ciphertext, authentication failure when ciphertext or associated data changes, startup failure for each invalid property combination listed above, and — using `FakeVersionedKms` — rotation, version disabling, and simulated KMS unavailability with assertions on `wrapCalls`/`unwrapCalls`.
+- **OAuth/redirect changes (`openframe-security-oauth`):** every resolver branch (safe relative path, exact allow-list, localhost-gated, same-origin absolute URL, cross-origin rejection, malformed URI), ticket single-use and expiry boundaries (`currentTime >= expiresAt` is expired), and that the default `NoopForwardedHeadersContributor`/`DefaultRedirectTargetResolver` remain replaceable via `@ConditionalOnMissingBean` without breaking when an application supplies its own bean.
+- **Access/authorization changes (`openframe-security-core`, `api-security`):** fail-closed behavior for unknown Relay node types, mismatched claimed-vs-stored assignment types, and customer-scope violations in nested GraphQL arguments (including decoded Relay global IDs). ArchUnit is available in this repository (`archunit-junit5`, pinned in the parent POM) for architecture rules such as `AccessArchitectureRules` in a consuming service's own test suite.
+- **DTO/validation changes (`openframe-api-lib`):** boundary values for every `@NotBlank`/`@NotNull`/regex constraint, and explicitly that a nullable field's documented "absent means X" semantics survive serialization round-trips (the `customers: null` → "every customer" case is the sharpest example — a test that silently treats null as "no customers" would be a regression that's easy to miss).
 
-1. **`OPENFRAM-002-12`** — Custom Spring Security `AuthenticationProvider` implementations must not be registered as `@Bean`s (applies to `**/*Config.java`, `**/*SecurityConfig.java`, `**/*AuthenticationProvider.java`). Wire custom providers inline in the `SecurityFilterChain` DSL instead.
-2. **`OPENFRAM-002-6`** — Every MongoDB document under `**/document/**/*.java` that stores per-tenant data must implement `TenantScoped` (applies even if the document already has a `tenantId` field).
+### Review Habits Specific To This Repository
 
-Before writing or changing anything in `*SecurityConfig.java`, `*AuthenticationProvider.java`, or a `document` package, check the active rule set for the files you are touching (the hub's rule-lookup tooling scopes rules to the exact paths you are editing) rather than assuming the two rules above are exhaustive — new rules can be added over time.
+- Treat every public type in a published module (see the artifact table in the Ecosystem section) as a cross-repository API. Before renaming or removing a method, field, or bean name, check who consumes it — `find_code_consumers` against the hub's code graph is the authoritative source, not a grep of this repository alone, because OpenFrame OSS Tenant and OpenFrame OSS Frontend consume these artifacts from their own repositories.
+- Prefer extending an existing extension point (`ForwardedHeadersContributor`, `OAuthDevTicketStore`, `RedirectTargetResolver`, `AuthorizationServerChainCustomizer`) over adding a parallel security chain or a second competing bean of the same responsibility.
+- When a module's documentation states a known limitation (for example, that secret script variables are stored in plaintext pending a dedicated secret-management implementation), treat that limitation as the current contract, not as something to "fix" unilaterally in an unrelated change — coordinate the fix with the consuming services instead.
+- No active repository-specific review rules are currently published for this repository's Java sources beyond the organization defaults; still follow the fail-fast and fail-closed patterns demonstrated throughout `openframe-core-crypto` and `openframe-security-core` as the house style.
 
-### Review Focus Areas Derived From This Codebase
+## Environment Variables And Secrets Management
 
-- **Authorization chain ordering**: verify a new `SecurityFilterChain` bean does not reorder or conflict with the existing authorization-server (order `1`) and login/OIDC (order `2`) chains in authorization-service-core.
-- **Thread-local cleanup**: any new filter that sets `ThreadLocal` tenant or principal context must clear it in a `finally` block, following `TenantContextFilter`'s pattern, to avoid leaking context across pooled servlet threads.
-- **Audit idempotency**: new audit-emitting code paths should check `AuditedMethodRunner.alreadyRecorded`-style idempotency, mirroring `AccessDeniedAuditor`, to avoid duplicate audit entries for the same denial.
-- **Redirect and cursor inputs**: treat any new redirect target or pagination cursor as attacker-controlled; validate with exact allow-lists and fail closed (`InvalidCursorException`-style) rather than best-effort parsing.
-- **Exception messages in audit entries**: `AccessDeniedAuditor` copies `AccessDeniedException.getMessage()` directly into the audit reason — new exception types feeding into audit paths must avoid embedding secrets or raw request data in their messages.
+### Spring Configuration Properties (Backend Modules)
 
-### Testing Expectations
+Backend security behavior is controlled entirely through Spring properties, never hardcoded values. The properties referenced throughout this document — `security.encryption.*`, `openframe.access.mode`, `openframe.gateway.oauth.*`, `openframe.gateway.redirect.allowed-uris`, `openframe.auth.error-url` — are read via `@Value` or `@ConfigurationProperties` in the respective module and must be supplied by the consuming service's own configuration (for example, OpenFrame OSS Tenant). This library does not ship default production secrets; where a property has a code-level default (such as `dev-ticket-ttl-seconds` defaulting to 120 seconds, or `legacy-read.enabled` defaulting to `true`), that default is documented per-property in this repository's reference architecture docs, and deployments should override it deliberately rather than relying on the default in production.
 
-- Encryption configuration changes should be covered by tests asserting the startup-validation matrix in `EncryptionConfiguration` (each rejected combination of `required`/`fake-kms`/`tink-write`/`legacy-read` should fail fast).
-- New Bean Validation constraints on API DTOs (regex patterns, batch-size caps, timeout bounds) should have both a passing and a rejecting test case, mirroring the existing machine-ID regex and 100-machine batch cap in api-lib-core.
-- Authorization-denial paths should be tested for both the "already recorded" short-circuit and the full audit-entry construction, as described for `AccessDeniedAuditor` in [`../../reference/architecture/audit-core/authorization-and-configuration.md`](../../reference/architecture/audit-core/authorization-and-configuration.md).
-- Tenant-repository tests should assert that documents implementing `TenantScoped` are rejected or filtered correctly when a mismatched `tenantId` is supplied, and that a new document type intended to be tenant-scoped actually implements the interface.
-- Redirect-resolution tests should include at least one external, non-allow-listed absolute URL to confirm the resolver falls back to `/` rather than redirecting there.
+### Frontend `.env` Pattern
 
-For the general test layout, runner commands, and `mvn`/package-level test conventions used across this repository's modules, see [`../testing/README.md`](../testing/README.md). For the broader contribution and review workflow, see [`../contributing/guidelines.md`](../contributing/guidelines.md).
+`react-embedding-example/.env.example` demonstrates the convention this repository follows for separating server-only from browser-bundled configuration:
 
-## Summary Checklist
+```bash
+# Server-only — never shipped to the browser
+HUB_ORIGIN=http://localhost:3000
+ANTHROPIC_API_KEY=
+MINGO_MODEL=claude-opus-5-5
+HUB_MCP_API_KEY=
 
-- [ ] New `AuthenticationProvider` implementations are wired inline, never as a `@Bean`.
-- [ ] New per-tenant Mongo documents implement `TenantScoped`.
-- [ ] New free-text Mongo search uses `Pattern.quote` before building a regex.
-- [ ] New redirect targets are checked against an exact allow-list, never a prefix match.
-- [ ] New pagination cursors are opaque and fail closed on malformed input.
-- [ ] New secrets are bound through Spring configuration properties or a secret manager, never hardcoded.
-- [ ] Browser-bundled frontend variables are explicitly prefixed (e.g. `VITE_`) and reviewed for accidental secret exposure.
-- [ ] New or bumped dependencies with known CVEs get an explicit version override in `pom.xml`, not a silent BOM upgrade.
-- [ ] Encryption mode changes go through `EncryptionConfiguration`'s validated startup path, not a bypass.
+# Client — VITE_-prefixed vars ARE bundled into the browser
+VITE_HUB_ORIGIN=http://localhost:3000
+```
 
-This document reflects the security primitives and conventions present in the `openframe-oss-lib` source and architecture references. Consuming services (notably [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant)) are responsible for assembling these primitives into a complete, deployed security posture, including network-level controls, secret storage backends, and operational monitoring that are out of scope for a library repository.
+The convention is explicit in the file's own comments: only `VITE_`-prefixed variables are bundled into client code by Vite; everything else (API keys, the hub origin used by the server proxy) stays server-side. Follow this same prefix discipline for any new frontend environment variable — an unprefixed variable that should stay server-only must never be renamed to start with `VITE_` without a deliberate security review, since doing so would ship it to the browser bundle.
+
+Also note from the same file: this example app does **not** put API credentials in environment variables at all. Instead, a platform API key and act-as email are entered through the app's `/debug` page and stored in the browser's `localStorage`, attached client-side by every surface. Do not introduce a `.env`-based credential for this flow; it would duplicate and potentially desynchronize the existing localStorage-based mechanism.
+
+### General Secrets Hygiene
+
+- Never commit a default credential, sample password, or API key into this repository's source, tests, or documentation. Refer to your environment configuration for real values.
+- Treat `ANTHROPIC_API_KEY`, `HUB_MCP_API_KEY`, `clientSecret` (in `OAuthClient` documents), refresh tokens, and recovery keys as secrets: they must not appear in logs, `toString()` output, or error messages.
+- Renovate (`renovate.json`) is scoped narrowly in this repository: all package rules are disabled by default except the regex manager that bumps the `openframe-oss-lib` `<revision>` tag in `pom.xml`, and even that automerge is restricted to the GitHub Packages registry (`maven.pkg.github.com`). This means dependency bumps that touch security-relevant transitive pins (see the CVE table above) require manual review — the automation intentionally does not touch them.
+- For local development, `clients/openframe-client/scripts/setup_dev_init_config.sh` and the Rust CLI modules under `clients/openframe-client/src/cli/` (`auth.rs`, `install.rs`, `permissions.rs`, `restart.rs`, `uninstall.rs`) handle agent credential/configuration setup; they are scoped to the OpenFrame client agent and should be reviewed with the same secret-handling care as the backend modules (the `auth.rs` CLI path explicitly calls `ensure_key_accepted` before ever persisting a registration key to disk).
+
+## Where To Go Next
+
+For the architecture each module implements in more depth, see the reference documentation: [Security Core](../../reference/architecture/security-core/security-core.md), [Security OAuth](../../reference/architecture/security-oauth/security-oauth.md), [Core Crypto](../../reference/architecture/core-crypto/core-crypto.md), [Authorization Service Core](../../reference/architecture/authorization-service-core/authorization-service-core.md), and [API Security](../../reference/architecture/api-service-core/api-security/api-security.md). For how these modules fit the rest of the platform, see the [architecture overview](../architecture/README.md) and the [ecosystem reference](../../reference/architecture/ecosystem.md). For running tests locally, see the [testing guide](../testing/README.md) and [local development setup](../setup/local-development.md).

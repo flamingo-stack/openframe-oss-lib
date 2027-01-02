@@ -1,15 +1,10 @@
 flowchart LR
-    Config["EP.emptyState"] --> ConfigHook["useEmptyStateConfig"]
-    ConfigHook --> ConfigValue["Configured name and icon"]
-    ConfigValue --> Merge["Identity merge"]
-    Missing["Missing identity field"] --> Enable["Enable fallback query"]
-    Enable --> Agents["EP.aiAgents"]
-    Agents --> Fetch["embedAuthedFetch"]
-    Fetch --> Filter["Select audience admin"]
-    Filter --> Merge
-    Merge --> Icon["EntityIcon node"]
-    Merge --> RuntimeValue["AssistantRuntime"]
-    Icon --> RuntimeValue
-    RuntimeValue --> Context["AssistantRuntimeContext"]
-    Context --> Surfaces["FAQ and other ask surfaces"]
-    Surfaces --> Open["openEmbedChat"]
+    Config["Chat Configuration"] --> Resolve["Identity Resolver"]
+    Agent["Administrator AI Agent"] --> Resolve
+    Resolve --> Name["Resolved Name"]
+    Resolve --> Icon["Resolved Icon Node"]
+    Name --> Runtime["Assistant Runtime"]
+    Icon --> Runtime
+    PromptRoute["Prompt Endpoint"] --> Runtime
+    OpenRoute["Embed Chat Opener"] --> Runtime
+    Runtime --> Components["FAQ and Launcher Components"]

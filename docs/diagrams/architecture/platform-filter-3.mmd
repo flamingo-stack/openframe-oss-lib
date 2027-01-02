@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User as User
+    participant Filter as Platform Filter
+    participant Consumer as Parent Feature
+    participant Data as Filtered View
+    User->>Filter: Click All Platforms
+    Filter->>Consumer: onPlatformChange("all")
+    Consumer->>Consumer: Update selectedPlatform
+    Consumer->>Data: Recompute or reload data
+    Data-->>User: Show all platform results
+    User->>Filter: Click a platform option
+    Filter->>Consumer: onPlatformChange(platform.value)
+    Consumer->>Consumer: Update selectedPlatform
+    Consumer->>Data: Recompute or reload data
+    Data-->>User: Show results for the selected platform

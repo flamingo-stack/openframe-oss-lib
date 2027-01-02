@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Source as "Content source"
+    participant Shared as "Video Bites Shared"
+    participant DAL as "Server data access"
+    participant Strip as "Video-bites strip"
+    Source->>DAL: "Load teasers and author or host data"
+    DAL->>Shared: "Map profiles and apply featured ordering"
+    Shared-->>DAL: "Profiles and ordered teasers"
+    DAL->>Strip: "Provide serialized video-bites data"
+    Strip->>Shared: "Reuse profile adapter and display ordering"
+    Shared-->>Strip: "Consistent overlay profiles and list order"

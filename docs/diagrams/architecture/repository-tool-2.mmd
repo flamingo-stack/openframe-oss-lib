@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Build Tool Query"] --> FilterPresent{{"Filter present?"}}
+    FilterPresent -->|"No"| SearchCheck{{"Search contains text?"}}
+    FilterPresent -->|"Yes"| EnabledCheck["Add enabled criterion when present"]
+    EnabledCheck --> TypeCheck["Add type criterion when present"]
+    TypeCheck --> CategoryCheck["Add category criterion when present"]
+    CategoryCheck --> PlatformCheck["Add platform category criterion when present"]
+    PlatformCheck --> SearchCheck
+    SearchCheck -->|"No"| QueryReady["Return query"]
+    SearchCheck -->|"Yes"| TextCriteria["Add case-insensitive name or description regex"]
+    TextCriteria --> QueryReady

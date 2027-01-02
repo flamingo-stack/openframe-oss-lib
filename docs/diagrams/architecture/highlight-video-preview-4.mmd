@@ -1,0 +1,11 @@
+flowchart LR
+    Entity["Entity Video Data"] --> Props["Highlight Video Preview Props"]
+    Props --> Metadata["Header Metadata"]
+    Props --> Branch{{"Video URL Present?"}}
+    Branch -->|"Yes"| Preview["Rendered Video Preview"]
+    Branch -->|"No"| Message["Empty Message"]
+    User["User Selects File"] --> UploadCallback["onUpload"]
+    UploadCallback --> Uploaded["Uploaded URL"]
+    Uploaded --> Entity
+    Preview --> DeleteCallback["onDelete"]
+    DeleteCallback --> Entity

@@ -1,9 +1,11 @@
 stateDiagram-v2
-    [*] --> Loading
-    Loading --> CategoriesReady: category request succeeds
-    Loading --> ErrorState: category request fails
-    CategoriesReady --> VendorLoading: vendor data pending
-    VendorLoading --> FullyReady: vendors and counts available
-    VendorLoading --> PartialReady: card can render without all related data
-    PartialReady --> FullyReady: related data arrives
-    ErrorState --> Loading: retry
+    [*] --> LoadingCategories
+    LoadingCategories --> CategoryDataReady: "categories loaded"
+    LoadingCategories --> CategoryDataFailed: "fetch failed"
+    CategoryDataReady --> LoadingCounts: "counts pending"
+    LoadingCounts --> CardReady: "counts resolved"
+    LoadingCounts --> CardWithSkeletons: "counts still loading"
+    CardWithSkeletons --> CardReady: "counts resolved"
+    CategoryDataFailed --> ErrorSurface: "narrow unknown error"
+    CardReady --> [*]
+    ErrorSurface --> [*]

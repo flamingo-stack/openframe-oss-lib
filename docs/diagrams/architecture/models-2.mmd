@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Consumer as SDK Consumer
+    participant Client as Fleet MDM Client
+    participant Fleet as Fleet MDM API
+    participant Stream as Live Query Stream
+    Consumer->>Client: Build RunLiveQueryRequest
+    Client->>Fleet: Submit query and selected targets
+    Fleet-->>Client: Return LiveQueryCampaign
+    Client-->>Consumer: Return campaign identifier
+    Fleet->>Stream: Publish distributed results
+    Stream-->>Consumer: Deliver results associated with campaign ID

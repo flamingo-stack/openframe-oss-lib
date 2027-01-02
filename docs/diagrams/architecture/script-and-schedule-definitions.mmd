@@ -1,0 +1,10 @@
+flowchart LR
+    ApiLayer["API or service layer"] --> ScriptContract["CustomScriptRepository"]
+    ApiLayer --> ScheduleContract["CustomScriptScheduleRepository"]
+    ScriptContract --> ScriptQuery["CustomScriptRepositoryImpl"]
+    ScheduleContract --> ScheduleQuery["CustomScriptScheduleRepositoryImpl"]
+    ScriptQuery --> ScriptCollection["scripts collection"]
+    ScriptQuery --> TagCollection["tag_assignments collection"]
+    ScheduleQuery --> ScheduleCollection["script_schedules collection"]
+    ScheduleQuery --> AssignmentCollection["script_schedules_machines_assigned collection"]
+    ScheduleQuery --> MachineCollection["machines collection"]

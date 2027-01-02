@@ -1,0 +1,9 @@
+flowchart TD
+    PlayerInput["Player EventTarget"] --> Media["Read player.media"]
+    Media --> NativeEl{{"media.nativeEl exists?"}}
+    NativeEl -->|"Yes"| CandidateNative["Use media.nativeEl"]
+    NativeEl -->|"No"| CandidateMedia["Use media"]
+    CandidateNative --> HtmlCheck{{"Candidate is HTMLVideoElement?"}}
+    CandidateMedia --> HtmlCheck
+    HtmlCheck -->|"Yes"| Resolved["Return native video"]
+    HtmlCheck -->|"No"| Missing["Return null"]

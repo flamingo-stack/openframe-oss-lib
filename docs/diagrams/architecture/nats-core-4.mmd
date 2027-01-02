@@ -1,9 +1,13 @@
 flowchart LR
-    Caller["Service Caller"] --> Verb["$SRV PING, INFO, or STATS"]
-    Verb --> Service["Service Instance"]
-    Service --> Endpoint["Queue Subscription Endpoint"]
-    Endpoint --> Request["Request Stream"]
-    Request --> Handler["Application Handler"]
-    Handler --> Response["Reply with payload and headers"]
-    Response --> Caller
-    Service --> Metrics["Endpoint Statistics"]
+    Application["Application"] --> Context["JetStream Context"]
+    Context --> Account["Account and limits"]
+    Context --> Stream["Stream management"]
+    Stream --> Consumer["Consumer configuration and state"]
+    Consumer --> Delivery["Pull or push delivery"]
+    Context --> Publish["JetStream publish"]
+    Publish --> Response["API response and acknowledgement"]
+    Context --> KeyValue["Key-value bucket"]
+    Context --> ObjectStore["Object store"]
+    Stream --> Nats["Core NATS request and reply"]
+    Consumer --> Nats
+    Publish --> Nats

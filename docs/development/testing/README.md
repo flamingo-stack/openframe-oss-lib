@@ -1,23 +1,19 @@
+*[cn]: n/a
 # Testing
 
-OpenFrame OSS Library is a multi-ecosystem library: Maven modules under `com.openframe.oss` (Java 25, Spring Boot 4.1), the `@flamingo-stack/openframe-frontend-core` npm package (React, TypeScript), and the `openframe-agent-lib` / `openframe-common` Rust crates under `clients/`. Each ecosystem has its own test runner, test layout, and CI gate, but all three share the same expectation: changes land with tests that exercise them, because this repository has real downstream consumers (OpenFrame OSS Tenant for the Maven artifacts, OpenFrame OSS Frontend for the npm package) that pick up what gets published here.
+OpenFrame OSS Library is a multi-language monorepo — Java/Spring Boot modules under Maven, the `@flamingo-stack/openframe-frontend-core` npm package, and the Rust `openframe-agent-lib` / `openframe-common` crates that make up the OpenFrame client agent. Each ecosystem has its own test runner, its own layout convention, and its own CI job, but all three are gated by the same principle: `build.yml` builds AND tests each changed component, and a change that is untested is a change that has not been verified before it is published to the downstream consumers listed in [the architecture reference](../../reference/architecture/ecosystem.md).
 
-This document covers how tests are organized, how to run them locally and in CI, how to add new ones per ecosystem, and what coverage/quality gates apply.
+This guide covers how tests are organized, how to run them locally, how to write new ones, and what level of coverage is expected, for each of the three ecosystems.
 
-## Test Structure And Organization
+> This repository is a library, not a deployed application. There is no local-development server to point tests at: you build and test each module directly with its own toolchain (Maven, npm, Cargo). For environment setup, see [`../setup/environment.md`](../setup/environment.md) and [`../setup/local-development.md`](../setup/local-development.md).
 
-Testing in this repository follows each ecosystem's own convention rather than one shared layout:
+## Test Structure and Organization
 
-| Ecosystem | Location | Convention |
-|---|---|---|
-| Java (Maven modules) | `src/test/java/...` inside each module | JUnit-style classes matched by the Surefire include patterns in the root `pom.xml` |
-| Frontend (`openframe-frontend-core`) | co-located `*.test.ts` / `*.test.tsx` under `src/__tests__/` and alongside components | Vitest with `jsdom` |
-| Rust agent (`clients/openframe-client`) | `*_tests.rs` files alongside the module they test | `#[test]` functions, run through `cargo test` via the module's `Makefile` |
-| Rust common (`clients/openframe-common`) | same `*_tests.rs` convention | `cargo test`, also checked across every feature combination |
+### Java/Maven Modules
 
-### Java Module Tests
+The repository is a single Maven reactor (`pom.xml`) with dozens of modules, each owning its own `src/test/java` tree, for example `openframe-access`, `openframe-agent-key`, `openframe-api-lib`, `openframe-api-service-core`, `openframe-data-mongo-sync`, `openframe-security-core`, and so on — see the full `<modules>` list in `pom.xml`. Tests live beside the production code they exercise, inside each module, following the standard Maven convention (`src/test/java` mirroring `src/main/java`).
 
-The root `pom.xml` configures `maven-surefire-plugin` with explicit include patterns, applied to every module (`openframe-core`, `openframe-api-lib`, `openframe-api-service-core`, `openframe-audit`, `openframe-authorization-service-core`, and the rest of the 39 modules listed in its `<modules>` block):
+The parent POM configures `maven-surefire-plugin` to discover tests by naming convention:
 
 ```xml
 <includes>
@@ -29,21 +25,20 @@ The root `pom.xml` configures `maven-surefire-plugin` with explicit include patt
 </includes>
 ```
 
-A class only runs under Surefire if its name matches one of these patterns. `*IT.java` is conventionally used for integration-style tests (for example, modules that spin up Testcontainers), while `*Test.java` / `*Tests.java` are the default for unit tests.
+This means any class named `Test*`, `*Test`, `*Tests`, `*TestCase`, or `*IT` anywhere in a module's test tree is picked up automatically — there is no need to register new test classes anywhere else.
 
-Representative test placement, drawn from the module trees:
-- `openframe-agent-key/src/test/java/com/openframe/core/agentkey/AgentLogKeyServiceTest.java` — a unit test next to the service it exercises (`AgentLogKeyService`), mirroring the main source package under `src/main/java`.
-- Modules that need a real datastore declare `org.testcontainers:testcontainers` (plus `testcontainers-junit-jupiter`, `testcontainers-mongodb` where relevant) as a `test`-scoped dependency — see `openframe-api-lib/pom.xml` and `openframe-api-service-core/pom.xml`.
-- `openframe-api-service-core/pom.xml` additionally pulls `spring-boot-starter-webmvc-test` and `spring-boot-starter-security-test` for controller- and security-filter-level tests.
-- `openframe-data-mongo-sync` ships a Testcontainers-backed setup under `openframe-data-mongo-sync/src/test/docker/docker-compose.yml`, used by its integration tests to bring up a MongoDB instance.
+Key test-oriented dependencies declared in `dependencyManagement`:
 
-Every module that declares tests adds `spring-boot-starter-test` with `<scope>test</scope>`, giving JUnit 5, AssertJ, and Mockito by default through the Spring Boot BOM.
+- `org.springframework.boot:spring-boot-starter-test` — the standard Spring Boot test stack (JUnit 5, Mockito, AssertJ), added as a `test`-scope dependency in most modules (see `openframe-access/pom.xml`, `openframe-agent-key/pom.xml`, `openframe-api-lib/pom.xml`, `openframe-audit-reactive/pom.xml`).
+- `com.tngtech.archunit:archunit-junit5` (version `${archunit.version}`, pinned to `1.5.1`) — used for architecture rules such as `AccessArchitectureRules`, which each service's own test suite runs to enforce module boundaries.
+- `org.testcontainers:testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-mongodb` — declared as `test`-scope dependencies in `openframe-api-lib/pom.xml` and `openframe-api-service-core/pom.xml` for integration tests that need a real MongoDB instance instead of a mock.
+- Test-jar dependencies: `openframe-audit` and `openframe-security-core` each publish a `test-jar` classifier (see the `<type>test-jar</type>` entries in the parent `pom.xml`) so that downstream modules can reuse their test fixtures and helpers instead of duplicating them.
 
-### Frontend Tests (`openframe-frontend-core`)
+`openframe-data-mongo-sync` additionally ships a Docker Compose file for its integration tests at `openframe-data-mongo-sync/src/test/docker/docker-compose.yml`, used to stand up a local MongoDB for that module's test suite.
 
-Tests live beside the code: `openframe-frontend-core/src/__tests__/` holds cross-cutting tests (board drag-and-drop logic, pending-move resolution, border-class helpers), and individual components or hooks carry their own `*.test.ts` / `*.test.tsx` files in their own directories. Test files are matched by Vitest's default convention and are always excluded from the published package — the `files` array in `openframe-frontend-core/package.json` explicitly drops `!src/**/*.test.*`, `!src/**/__tests__`, and `!src/**/__fixtures__` from what ships to consumers.
+### npm / Frontend Core
 
-The suite is configured in `openframe-frontend-core/vitest.config.ts`:
+`openframe-frontend-core` uses **Vitest** with **jsdom**, configured in `openframe-frontend-core/vitest.config.ts`:
 
 ```typescript
 export default defineConfig({
@@ -51,6 +46,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     exclude: ['**/node_modules/**', '**/dist/**', '**/.yalc/**'],
     coverage: {
       provider: 'v8',
@@ -64,140 +61,156 @@ export default defineConfig({
 });
 ```
 
-Key points:
-- `environment: 'jsdom'` means tests run against a simulated DOM — this is what lets component tests using `@testing-library/react` call `render()` and query the rendered tree (see `board-touch-mode.test.tsx` and `board-lane-end-inset.test.tsx` for examples that stub `window.matchMedia` and `ResizeObserver`).
-- The `.yalc/` exclude matters for local development: when a downstream consumer's worktree is yalc-linked back into this repository during development, that folder contains a compiled snapshot that is not test-runnable, so it is explicitly excluded.
-- The `@` import alias resolves to `openframe-frontend-core/src`, matching how application code imports internally.
+Tests live under `openframe-frontend-core/src/__tests__/` as `*.test.ts` / `*.test.tsx` files, colocated by feature area — for example `auto-refresh-control.test.tsx`, `benefit-card-border.test.ts`, `board-aim.test.ts`, `board-column-count.test.tsx`, and `board-lane-end-inset.test.tsx`. Tests use `@testing-library/react` (`render`, `screen`, `fireEvent`, `within`, `act`) for component behavior, plus plain Vitest assertions (`describe`, `it`, `expect`, `vi`) for pure logic such as `aimFromTarget`/`aimToChange` in the board drag-and-drop module.
 
-### Rust Tests
+The `exclude` list in `vitest.config.ts` deliberately skips `.yalc/**`: when a downstream consumer's worktree is bind-mounted in during development, a compiled-but-not-test-runnable snapshot of the source tree can appear there, and Vitest's setup-file resolution breaks if that snapshot is scanned.
 
-Both Rust crates — `openframe-agent-lib` (`clients/openframe-client/Cargo.toml`) and `openframe-common` (`clients/openframe-common/Cargo.toml`) — follow a `<module>_tests.rs` naming convention rather than inline `#[cfg(test)] mod tests` blocks in most cases. Examples from the source tree:
-- `clients/openframe-client/src/clients/registration_client_tests.rs` tests `registration_client.rs`.
-- `clients/openframe-client/src/executor/env_tests.rs` tests `env.rs`.
-- `clients/openframe-client/src/doctor/healing/healing_tests.rs` tests the healing module.
-- `clients/openframe-client/src/platform/os_updates/windows/*_tests.rs` covers the Windows OS-update detection code, including a `fixtures.rs` file for shared test fixtures.
+`testTimeout`/`hookTimeout` are both set to 60 seconds rather than Vitest's defaults (5 s/10 s), specifically because the default limits were observed to fail otherwise-correct tests on a busy machine — the comment in the config calls this out directly.
 
-The crate also ships small standalone diagnostic binaries gated behind the `bin` feature (for example `clients/openframe-client/src/bin/test_admin_caching.rs`, `test_ensure_admin.rs`, `test_run_as_admin.rs`, `test_applescript.rs`, `test_root_execution.rs`). These are manual, interactive checks for OS-level privilege elevation — they print status to the console and are not part of the automated `cargo test` suite; run them deliberately when debugging platform permission behavior.
+The `react-embedding-example` sub-project (a reference example embedding `@flamingo-stack/openframe-frontend-core` in a standalone React SPA) defines a `typecheck` script (`tsc --noEmit`) in its `package.json`, but no dedicated test script of its own — it is a consumer/demo app, not a library module with its own test suite.
 
-`openframe-agent-lib`'s lint configuration in `clients/openframe-client/Cargo.toml` treats `clippy::correctness` and `clippy::suspicious` as hard errors (`deny`), with the broader `clippy::all` group as `warn`. CI additionally passes `-D warnings`, so any warning fails the build there even though it would not fail a local `cargo clippy` run.
+### Rust / Cargo Crates
+
+The Rust code lives under `clients/`:
+
+- `clients/openframe-common` — the `openframe-common` crate, code shared by the agent and desktop apps (`clients/openframe-common/Cargo.toml`).
+- `clients/openframe-client` — the `openframe-agent-lib` crate (package name `openframe-agent-lib`, library name `openframe`), the OpenFrame system-management and monitoring agent (`clients/openframe-client/Cargo.toml`).
+
+Rust test files follow a `_tests.rs` suffix convention and sit beside the module they test, for example:
+- `clients/openframe-client/src/cli/auth_tests.rs`
+- `clients/openframe-client/src/cli_tests.rs`
+- `clients/openframe-client/src/clients/registration_client_tests.rs`
+- `clients/openframe-client/src/clients/remote_access_client_tests.rs`
+- `clients/openframe-client/src/doctor/certificate_tests.rs`
+- `clients/openframe-client/src/executor/unix/process_tests.rs`, `process_tree.rs`
+- `clients/openframe-client/src/listener/command/integration_tests.rs`, `handlers_tests.rs`, `os_update_install_tests.rs`
+- `clients/openframe-client/src/platform/os_updates/windows/*_tests.rs` — an extensive set of platform-specific Windows Update integration tests (`cim_tests.rs`, `gate_tests.rs`, `group_policy_tests.rs`, `history_walk_tests.rs`, `machine_tests.rs`, `model_tests.rs`, `pause_tests.rs`, `read_tests.rs`, `session_tests.rs`, `wua_tests.rs`)
+- `clients/openframe-client/src/services/*_tests.rs` — service-layer tests such as `agent_registration_service_tests.rs`, `execution_service_tests.rs`, `nats_connection_manager_tests.rs`, `github_download_service_tests.rs` (and its `_retry_tests.rs` / `_zip_tests.rs` variants)
+
+A few standalone diagnostic binaries under `clients/openframe-client/src/bin/` (`test_admin_caching.rs`, `test_applescript.rs`, `test_ensure_admin.rs`, `test_root_execution.rs`, `test_run_as_admin.rs`) are manual/interactive privilege-escalation probes rather than part of the automated `cargo test` suite; they are gated behind the crate's `bin` feature and require `required-features = ["bin"]` to build (see the `[[bin]]` sections in `clients/openframe-client/Cargo.toml`).
+
+`clients/openframe-client/src/test_support` (referenced from `auth_tests.rs` and `certificate_tests.rs` as `crate::test_support::directories` and `crate::test_support::SERVER_CERTIFICATE`) holds shared fixtures: temp-directory helpers and a test TLS certificate.
+
+The agent crate depends on `async_nats` via a git dependency on the [NATS Rust Client](https://github.com/flamingo-stack/nats.rs) fork, pinned to `0.53.1` in `clients/openframe-client/Cargo.toml` — this is the one upstream dependency recorded in the ecosystem graph.
 
 ## Running Tests
 
-### Java
+### Java/Maven
 
-From the repository root, Maven's reactor build runs every module's tests:
-
-```bash
-mvn test -s .mvn/settings.xml
-```
-
-The CI workflow (`.github/workflows/build.yml`, job `build-java`) instead runs a full `clean deploy` (on `merge_group` events it uses `verify` instead, so nothing is published mid-test):
+Run the full reactor's tests from the repository root:
 
 ```bash
-mvn clean deploy \
-  -s .mvn/settings.xml \
-  --threads 2C \
-  --batch-mode \
-  --no-transfer-progress \
-  -Dmaven.source.skip=true
+mvn test
 ```
 
-To run a single module's tests during development, use Maven's `-pl` (project list) flag, for example:
+Run tests for a single module (faster feedback while iterating on one library):
 
 ```bash
-mvn test -pl openframe-agent-key -am
+mvn test -pl openframe-api-lib
+mvn test -pl openframe-security-core
 ```
 
-(`-am` also builds the modules it depends on, since this is a multi-module reactor with inter-module dependencies declared in each module's `pom.xml`.)
+Run a single test class:
 
-### Frontend
+```bash
+mvn test -pl openframe-api-service-core -Dtest=SomeServiceTest
+```
 
-From `openframe-frontend-core/`, the test scripts are defined in `package.json`:
+CI runs this through `.github/workflows/build.yml`'s `build-java` job, which executes:
+
+```bash
+mvn clean verify -s .mvn/settings.xml --threads 2C --batch-mode --no-transfer-progress -Dmaven.source.skip=true
+```
+
+(`verify` for merge-queue runs, `deploy` for pull request runs that also publish a snapshot — both phases run the full test lifecycle first). The job only runs when the `changes` job detects a path matching the `java` filter in `.github/workflows/changes.yaml`, which covers `pom.xml`, every `openframe-*` module directory, `sdk/**`, and `.mvn/**`.
+
+Integration tests that need MongoDB (in `openframe-data-mongo-sync`) use the Docker Compose file at `openframe-data-mongo-sync/src/test/docker/docker-compose.yml`; Testcontainers-based tests in `openframe-api-lib` and `openframe-api-service-core` start their own containers automatically via the `testcontainers` / `testcontainers-mongodb` dependencies, so no manual container setup is normally required before running `mvn test`.
+
+### npm / Frontend Core
+
+From `openframe-frontend-core/`:
 
 ```bash
 npm ci
-npm run test:run
 ```
 
-The Flamingo review runs these tests, together with `npm run lint` (Oxlint, the type-aware rules included), `npm run type-check` and `npm run format`. The build in `.github/workflows/build.yml` runs none of them.
-
-The tests that read the hub's contracts (the chat wire and the record links) need `FLAMINGO_HUB_BASE_URL` and `FLAMINGO_HUB_SECRET`; without both they are skipped with a warning.
-
-### Rust
-
-Each Rust crate has its own `Makefile`-driven targets, invoked from the repository root with `-C`:
+A dedicated `test` script is not shown in the inlined `package.json` excerpt, but Vitest is the configured runner (`vitest.config.ts`), so tests run with the standard Vitest CLI, for example:
 
 ```bash
-make -C clients/openframe-client lint
-make -C clients/openframe-client build-bin
-make -C clients/openframe-client test
+npx vitest run
+npx vitest run --coverage
 ```
 
-`clients/openframe-client`'s CI job additionally installs a pinned `nats-server` binary before running tests, because `REQUIRE_NATS_SERVER=1` is set for that job — some of its tests depend on a real local NATS server rather than a mock.
+CI builds this component through the `build-node` job in `.github/workflows/build.yml`. That job installs with `npm ci`, optionally runs `npm run type-check` (gated behind the `FLAMINGO_LEGACY_CHECKS` repository variable — the note in the workflow states this check is normally covered by the separate Flamingo Code Review pipeline instead), then `npm run build`. A companion `build-storybook` job builds Storybook as an additional check, on the reasoning that stories sit outside the package's `tsconfig` and therefore outside type-check/lint coverage — only a Storybook build catches a story that imports a removed export. Both jobs are gated on the `openframe-frontend-core` path filter in `.github/workflows/changes.yaml`.
 
-For `openframe-common`:
+### Rust / Cargo
+
+From the relevant crate directory:
 
 ```bash
-make -C clients/openframe-common lint
-make -C clients/openframe-common hack   # cargo-hack: every feature combination
-make -C clients/openframe-common cross TARGET=<target-triple>
-make -C clients/openframe-common test
+cd clients/openframe-client
+make test
 ```
 
-The `hack` target is significant: `openframe-common` exposes optional features (`shared-token`, `connect`, `notify`), and `cargo-hack` verifies the crate still compiles and lints cleanly under every combination of those features being enabled or disabled — not just the default feature set. This matters because `openframe-agent-lib` only enables `shared-token` (see its `Cargo.toml` dependency line `openframe-common = { path = "../openframe-common", features = ["shared-token"] }`), while other consumers may enable different subsets.
+```bash
+cd clients/openframe-common
+make test
+```
 
-Both Rust jobs in `.github/workflows/build.yml` run on `macos-latest` and `windows-latest` only (the matrix in `build-rust` and `build-rust-common`) — there is no Linux job for the Rust crates in the indexed workflow, reflecting that the agent targets macOS and Windows as its primary deployment platforms.
+CI runs these through the `build-rust` and `build-rust-common` jobs in `.github/workflows/build.yml`. Both jobs run on `macos-latest` and `windows-latest` (the agent is a cross-platform desktop tool, not a server component, so it is not tested on Linux in CI). The `build-rust` job additionally:
+
+1. Lints with `make -C clients/openframe-client lint` (`cargo fmt --check` + `cargo clippy -D warnings`).
+2. Builds the binary with `make -C clients/openframe-client build-bin`.
+3. Installs a pinned `nats-server` release (checked against a SHA256 checksum) and puts it on `$PATH`, because the NATS-dependent tests need a real broker.
+4. Runs `make -C clients/openframe-client test` with `REQUIRE_NATS_SERVER: "1"` set, so tests that depend on a live NATS server are not silently skipped.
+
+The `build-rust-common` job additionally runs `cargo-hack` (`make -C clients/openframe-common hack`) to check every feature-flag combination compiles, and cross-compiles/lints for `x86_64-apple-darwin` and `aarch64-pc-windows-msvc` targets, reflecting that `openframe-common` is shared code built for multiple platforms and feature combinations (`shared-token`, `connect`, `notify`) rather than a single binary.
+
+Both Rust jobs are gated on the `rust` filter in `.github/workflows/changes.yaml`, which watches `clients/**`, `.github/steps/rust-setup/**`, and `.github/workflows/build.yml` itself.
+
+> Lint failures are treated as hard errors in this crate's own `Cargo.toml`: `[lints.clippy]` sets `correctness = "deny"` and `suspicious = "deny"` (with `all` at `warn`), and CI additionally passes `-D warnings`, so any clippy warning fails the Rust build jobs — this applies to both `clients/openframe-client/Cargo.toml` and `clients/openframe-common/Cargo.toml`.
 
 ## Writing New Tests
 
-### Adding A Java Test
+### Java
 
-1. Place the test class under `src/test/java/<same-package-as-the-class-under-test>/` in the module you are changing, matching the package of the production class.
-2. Name it to match one of the Surefire include patterns: `*Test.java`, `*Tests.java`, `*TestCase.java`, `Test*.java`, or `*IT.java` for an integration-style test. A class that does not match one of these patterns will silently not run under `mvn test`.
-3. If the module already depends on `spring-boot-starter-test` (check its `pom.xml`), JUnit 5, Mockito, and AssertJ are already on the test classpath — no new dependency is needed for a typical unit test.
-4. For a test that needs a real database or broker, check whether the module already declares `org.testcontainers:testcontainers` (and the matching module, e.g. `testcontainers-mongodb`) as seen in `openframe-api-lib/pom.xml` and `openframe-api-service-core/pom.xml`. If not, add it under `<scope>test</scope>` before writing a `*IT.java` test that starts a container.
-5. Controller- or security-filter-level tests should follow the pattern in `openframe-api-service-core`, which adds `spring-boot-starter-webmvc-test` and `spring-boot-starter-security-test` specifically for that purpose.
+- Name the class so Surefire picks it up automatically: `*Test.java`, `*Tests.java`, `*TestCase.java`, `Test*.java`, or `*IT.java` for integration-style tests (the `IT` suffix is the repository's convention for tests that need real infrastructure, as distinct from a fast unit `*Test`).
+- Put the test in the same module as the code under test, under `src/test/java`, mirroring the package of the class being tested.
+- Reach for `spring-boot-starter-test` for standard unit and slice tests (already a `test`-scope dependency in most modules' `pom.xml`).
+- For a module that enforces package boundaries (for example `openframe-access`, which "resolves a person's or an API key's stored role and customers into the RBAC access of a request"), add or extend an ArchUnit rule class using `archunit-junit5`, following the existing `AccessArchitectureRules` pattern referenced in the parent POM's dependency comment.
+- When a test needs MongoDB, either rely on an existing Testcontainers-based base test (in modules that already declare the `testcontainers-mongodb` dependency, such as `openframe-api-service-core`) or use the Docker Compose fixture pattern established in `openframe-data-mongo-sync/src/test/docker/docker-compose.yml`.
+- If your test needs fixtures from `openframe-audit` or `openframe-security-core`, depend on their `test-jar` classifier (`<type>test-jar</type><scope>test</scope>`) instead of re-implementing the same helpers — this is already wired in several modules' `pom.xml` files (e.g. `openframe-api-lib/pom.xml`, `openframe-api-service-core/pom.xml`).
+- Respect the comment in the parent `pom.xml` about `PinotBrokerConfigurationTest.brokerConnection_withAuthorization_sendsItOnEveryRequest`: if you bump the Pinot client version, that test must still pass, because the broker token only reaches each request because the client's transport keeps the headers map it is given and calls `forEach` on it per request — a regression there is easy to introduce silently when touching HTTP client wiring.
 
-Because this repository's Maven artifacts are consumed downstream (OpenFrame OSS Tenant pins nearly every module at `7.0.11`), a public method's behavior change should be covered by a test in the same module before the version is bumped and released — removing or changing a public symbol silently is a cross-repository risk given the published artifact list in the ecosystem data.
+### npm / TypeScript
 
-### Adding A Frontend Test
+- Place new test files in `openframe-frontend-core/src/__tests__/`, named `<subject>.test.ts` or `<subject>.test.tsx` — match the existing naming style (`board-aim.test.ts`, `board-column-count.test.tsx`) rather than inventing a new convention.
+- Use `@testing-library/react` (`render`, `screen`, `fireEvent`, `within`, `act`) for anything rendering a component, and plain Vitest (`describe`/`it`/`expect`/`vi`) for pure-function logic.
+- When simulating focus/hover states that depend on `:focus-visible` (keyboard vs. mouse vs. touch), follow the pattern in `auto-refresh-control.test.tsx`: spy on `Element.prototype.matches` to force the pseudo-class result, since jsdom's real `:focus-visible` behavior is only accurate for the very first focus.
+- When a component under test relies on a browser API jsdom does not implement (`ResizeObserver`, `IntersectionObserver`, `matchMedia`), stub it explicitly at the top of the test file — see `board-lane-end-inset.test.tsx`'s `answerMediaQueries` helper and `ResizeObserverStub` class, or the `IdleIntersectionObserver` fixture used by the feature-tables fixtures.
+- Prefer deterministic fixtures over live time/data: the product-demo fixture builders (`buildCloudTenantsFixture`, `buildDevicesFixture`, `buildLogsFixture`, `POLICIES_FIXTURE`, etc., documented in [`../../reference/architecture/frontend-core/product-demo/product-demo/fixture_builders/fixture_builders.md`](../../reference/architecture/frontend-core/product-demo/product-demo/fixture_builders/fixture_builders.md)) resolve identities through a shared `DemoCast`, use a fixed demo clock, and keep action callbacks as no-ops — this is the established pattern for any new fixture-backed test.
+- New test files must not be picked up as production code: `vitest.config.ts`'s coverage `exclude` list already excludes `**/*.test.ts` and `**/*.test.tsx`, and `package.json`'s `files` array excludes `src/**/*.test.*` from what gets published — keep new test files matching those same globs.
+- If the component you are testing accepts callbacks/handlers, prefer a no-op (`vi.fn()` or a literal no-op) unless the test specifically asserts the callback was invoked with particular arguments, matching the style throughout `board-aim.test.ts`.
 
-1. Co-locate the test file with the code it exercises, using `.test.ts` or `.test.tsx`, or add it to `openframe-frontend-core/src/__tests__/` if it tests cross-cutting logic rather than one component.
-2. Vitest's `globals: true` setting means `describe`, `it`, `expect`, and friends are available without an explicit import.
-3. For DOM-dependent components (anything using `@testing-library/react`), remember the `jsdom` environment lacks some browser APIs by default. The existing tests show the pattern for supplying them: `board-touch-mode.test.tsx` and `board-lane-end-inset.test.tsx` both install a custom `window.matchMedia` stub and a `ResizeObserver` stub before rendering, because jsdom does not implement either.
-4. Keep pure logic (non-component) testable in isolation — see `board-aim.test.ts`, `board-pending-move.test.ts`, and `board-resolve-drop.test.ts`, which test exported pure functions (`aimFromTarget`, `applyPendingMove`, `resolveBoardDrop`) directly, without rendering any component. This keeps the bulk of the board's drag-and-drop logic covered by fast, environment-independent unit tests, reserving component rendering tests for behavior that only emerges from the rendered tree (ARIA attributes, mode switching, responsive layout).
-5. A new test file is automatically picked up by Vitest; there is no manifest to register it in. It is automatically excluded from the published npm package by the `files` array in `package.json`, so no separate step is needed to keep it out of `dist/`.
-6. Before adding a dependency used only in tests, check whether it is already a `devDependency` in `openframe-frontend-core/package.json` or `react-embedding-example/package.json` — both already carry `@types/react`, `@types/react-dom`, `@vitejs/plugin-react`, and `typescript`.
+### Rust
 
-### Adding A Rust Test
-
-1. Create `<module_name>_tests.rs` next to the module file it tests (for example, a new `clients/openframe-client/src/services/foo.rs` would get a sibling `clients/openframe-client/src/services/foo_tests.rs`), matching the convention already used throughout `clients/openframe-client/src/` and `clients/openframe-common/src/`.
-2. Reference the module under test with `use super::*;`, the pattern every existing `*_tests.rs` file follows (see `clients/openframe-client/src/clients/registration_client_tests.rs` and `clients/openframe-client/src/executor/env_tests.rs`).
-3. Register the new test file as a module from its parent (`mod foo_tests;` guarded by `#[cfg(test)]`, following the sibling files already wired into `mod.rs` in that directory) — without this the file is never compiled or run.
-4. If the feature under test is gated (`openframe-chat-version`, `fleetmdm-agent-version`, etc., listed in `clients/openframe-client/Cargo.toml`'s `[features]` section), consider whether the test needs that feature enabled — `cargo test --features <name>` — or whether it belongs in `openframe-common`'s `cargo-hack` matrix instead, if it tests `openframe-common` directly.
-5. Honor the crate's clippy configuration: `clippy::correctness` and `clippy::suspicious` are `deny`-level in both crates' `[lints.clippy]` tables, so a test (or the code it drives) that trips either lint fails `make lint` outright, not just as a warning.
-6. For code requiring a live NATS connection, check whether `REQUIRE_NATS_SERVER=1` is already how CI supplies a server; a local run needs a `nats-server` binary on `$PATH` to exercise that path the same way.
+- Name the file `<module>_tests.rs` and place it as a sibling of the module it tests (e.g. `foo.rs` → `foo_tests.rs`), matching the existing convention across `clients/openframe-client/src/**`.
+- Declare the test module with `use super::*;` at the top, as every existing `_tests.rs` file does, to bring the parent module's items into scope.
+- For async code, use `#[tokio::test]`; where timing matters (retry/backoff logic), use `#[tokio::test(start_paused = true)]` with `tokio::time` advancing manually, as in `registration_client_tests.rs`'s `only_the_server_naming_the_key_refuses_it`.
+- For tests needing a network stub, spin up a `tokio::net::TcpListener` bound to `127.0.0.1:0` and hand-write the HTTP response bytes, as `registration_client_tests.rs`'s local `server` helper does — this avoids pulling in a full mock-HTTP-server dependency for simple status-code/retry-classification tests.
+- Reuse `crate::test_support` (directories, certificates) for anything needing a temp directory or a TLS fixture rather than duplicating setup.
+- New lint-sensitive code must pass `cargo clippy` with `correctness` and `suspicious` denied — run `make -C clients/openframe-client lint` (or the `openframe-common` equivalent) before pushing, since CI enforces `-D warnings` on top of that.
+- If your change touches `clients/openframe-common`, verify it compiles under every feature combination with `cargo-hack` (`make -C clients/openframe-common hack`) — the crate's `shared-token`, `connect`, and `notify` features are each optional and must each build independently.
+- Tests that require a live NATS server should be written so they can be skipped when `REQUIRE_NATS_SERVER` is unset but run deterministically in CI, where `nats-server` is installed and that environment variable is set to `"1"` before `make test` runs.
 
 ## Coverage Requirements
 
-The frontend's Vitest configuration enables coverage collection through the `@vitest/coverage-v8` provider, configured in `openframe-frontend-core/vitest.config.ts`:
+No formal minimum coverage percentage or coverage-enforcing CI gate is present in the material available for this repository. What is verifiably configured:
 
-```typescript
-coverage: {
-  provider: 'v8',
-  reporter: ['text', 'json', 'html'],
-  exclude: ['node_modules/', 'dist/', '**/*.test.ts', '**/*.test.tsx', 'vitest.setup.ts'],
-},
-```
+- **Frontend core**: `vitest.config.ts` configures coverage collection with the `v8` provider and `text`, `json`, and `html` reporters, excluding `node_modules/`, `dist/`, test files themselves, and `vitest.setup.ts`. This produces a coverage report but does not enforce a threshold in the shown configuration.
+- **Java**: Surefire's `<includes>` patterns ensure every conventionally-named test class is executed, but no coverage tool (e.g. JaCoCo) or threshold is configured in the parent `pom.xml` shown above.
+- **Rust**: no coverage tool configuration is present in either `Cargo.toml`; `cargo-hack` verifies every feature combination *compiles*, which is a build-matrix guarantee, not a coverage guarantee.
 
-This produces a text summary in the console, a `json` report, and an `html` report for local inspection; no minimum coverage threshold is enforced in this configuration, so there is no hard percentage gate failing the build on insufficient coverage. In practice, coverage is enforced through test *presence* rather than a measured percentage: CI runs `npm run test:run` and the Rust `make test` targets as required steps, and a failing or missing test for changed behavior is expected to surface in code review rather than in an automated coverage gate.
+In the absence of an enforced numeric threshold, the practical coverage bar in this repository is: **every module's CI build job must pass its test suite before merge**, and the Flamingo Code Review pipeline (`.github/workflows/flamingo-code-review.yml`) reviews pull requests for risk, including whether new or changed code is adequately tested, as part of its general review pass. When adding a new public symbol to a module that other repositories consume — any Maven artifact, the npm package, or either Rust crate listed in the published-artifacts table in [`../../reference/architecture/ecosystem.md`](../../reference/architecture/ecosystem.md) — treat it as a cross-repository contract: OpenFrame OSS Frontend and OpenFrame OSS Tenant both pin versions of this repository's artifacts, so a regression here can surface in either downstream consumer.
 
-For Java modules, no coverage tool (e.g. JaCoCo) is configured in the root `pom.xml`; module test coverage is likewise enforced by code review and by the Testcontainers-backed integration tests already present in modules like `openframe-api-lib` and `openframe-api-service-core`, rather than by an automated coverage threshold.
-
-Across all three ecosystems, the practical requirement is:
-
-- A change to a public Maven module's behavior should be covered by a `*Test.java` or `*IT.java` test in that module before a release version bump, given the module's consumption by OpenFrame OSS Tenant.
-- A change to `openframe-frontend-core`'s public exports (anything reachable through its `package.json` `exports` map) should have a corresponding `.test.ts`/`.test.tsx` covering the new or changed behavior, since OpenFrame OSS Frontend consumes this package directly.
-- A change to `openframe-agent-lib` or `openframe-common` should keep `make -C <crate> lint` and `make -C <crate> test` passing, and for `openframe-common`, `make -C clients/openframe-common hack` passing across its full feature matrix, since downstream consumers (including OpenFrame OSS Tenant, which pins `openframe_agent_lib`) depend on specific feature combinations compiling correctly.
-
-For topics outside testing itself — setting up a local environment, or the repository's architecture — see the [development overview](../README.md), [environment setup](../setup/environment.md), and the [architecture reference](../../reference/architecture/README.md).
+For related setup and workflow context, see [`../setup/environment.md`](../setup/environment.md), [`../setup/local-development.md`](../setup/local-development.md), and [`../contributing/guidelines.md`](../contributing/guidelines.md).

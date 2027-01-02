@@ -1,0 +1,8 @@
+flowchart TD
+    Begin["Combined Flow Started"] --> Validate["Validate Access Code"]
+    Validate --> Valid{{"Validation Valid?"}}
+    Valid -->|"No"| StopInvalid["Return Validation Failure"]
+    Valid -->|"Yes"| Consume["Consume Access Code"]
+    Consume --> Consumed{{"Consumption Succeeded?"}}
+    Consumed -->|"Yes"| Granted["Return valid and consumed with Access Granted Message"]
+    Consumed -->|"No"| FailedConsume["Return valid with Consumption Failure"]

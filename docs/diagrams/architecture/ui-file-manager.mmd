@@ -1,0 +1,11 @@
+flowchart LR
+    HostApp["Host Application"] -->|"state and callbacks"| FileManager["File Manager Surface"]
+    FileManager --> Breadcrumbs["Breadcrumb Navigation"]
+    FileManager --> Actions["Action Bar"]
+    FileManager --> Search["Search Bar"]
+    FileManager --> Table["File Table"]
+    Table --> Rows["File Rows"]
+    Rows --> ContextMenu["Context Menu"]
+    FileManager --> Empty["Empty State"]
+    FileManager --> Icons["File Icons"]
+    FileManager -->|"user intent"| HostApp

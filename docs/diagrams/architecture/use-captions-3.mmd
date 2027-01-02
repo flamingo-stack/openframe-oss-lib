@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Consumer as "Caption Consumer"
+    participant Hook as "useCaptions"
+    participant Context as "Chat Runtime Context"
+    participant URL as "Caption URL Helpers"
+
+    Consumer->>Hook: useCaptions()
+    Hook->>Context: useChatRuntime()
+    Context-->>Hook: ChatRuntime or null
+    Hook-->>Consumer: Memoized CaptionsApi
+    Consumer->>Hook: forEntity or forEntityId
+    Hook->>URL: Derive URLs with endpoints
+    URL-->>Hook: EntityCaptionUrls
+    Hook-->>Consumer: Caption track URLs

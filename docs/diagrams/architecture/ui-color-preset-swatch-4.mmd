@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Open: trigger activated
+    Open --> Ready: popover closed
+    Ready --> Loading: loading prop or scope enabled
+    Open --> Loading: loading begins
+    Loading --> Ready: loading ends
+    Loading --> Loading: swatch renders skeleton and trigger is inert

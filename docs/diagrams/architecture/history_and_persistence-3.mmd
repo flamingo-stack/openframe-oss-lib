@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as Chat Host
+    participant Store as Conversation Storage
+    participant Stream as Realtime Stream
+    participant API as History API
+    participant Process as History Processor
+    participant Merge as History Merge
+    Host->>Store: Read server conversation ID
+    Host->>Stream: Open or resume conversation
+    Stream-->>Host: Receive chunks and update live store
+    Host->>API: Fetch historical pages
+    API-->>Process: Return persisted rows
+    Process-->>Merge: Produce chronological history
+    Host->>Merge: Supply live messages and sequence watermarks
+    Merge-->>Host: Return one deduplicated thread
+    Host->>Store: Save server conversation ID from metadata

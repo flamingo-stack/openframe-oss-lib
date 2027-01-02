@@ -8,21 +8,15 @@ classDiagram
         +MSP msp
         +StackVendorSelection[] vendor_selections
     }
-    class MSP {
-        +string id
-        +string name
-        +number seat_count
-        +number technician_count
-        +number annual_revenue
-        +string[] specialties
-    }
     class StackVendorSelection {
         +string id
+        +string stack_id
         +string category_slug
         +string subcategory_slug
         +string vendor_slug
         +StackVendorType vendor_type
         +SelectionSource selection_source
+        +Vendor vendor
         +number priority
     }
     class StackVendor {
@@ -31,21 +25,15 @@ classDiagram
         +StackPosition stack_position
         +VendorPricing pricing_for_seats
     }
-    class StackCostCalculation {
-        +number total_current_cost
-        +number total_alternative_cost
-        +number total_savings
-        +number savings_percentage
-        +CategoryCostBreakdown[] category_breakdowns
-    }
-    class MarginAnalysis {
-        +number current_margin_percentage
-        +number improved_margin_percentage
-        +number monthly_additional_profit
-        +number roi_timeframe_months
+    class MSP {
+        +string id
+        +string name
+        +number seat_count
+        +number technician_count
+        +number annual_revenue
+        +string[] specialties
     }
     UserStack "1" o-- "0..1" MSP
     UserStack "1" o-- "many" StackVendorSelection
-    StackVendorSelection ..> StackVendor : populated vendor data
-    UserStack --> StackCostCalculation : detail analysis
-    UserStack --> MarginAnalysis : detail analysis
+    StackVendorSelection ..> Vendor : references
+    StackVendor ..> Vendor : extends

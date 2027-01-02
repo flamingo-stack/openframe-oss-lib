@@ -1,0 +1,6 @@
+flowchart LR
+    Input["Parent Props"] --> Defaults["Wrapper Defaults"]
+    Defaults --> ActionProps["AI Enrich Section Props"]
+    Defaults --> EditorProps["Transcript Summary Editor Props"]
+    ActionProps --> Action["Generate, Status, and Cancel UI"]
+    EditorProps --> Fields["Summary, Transcript, and Subtitle Fields"]

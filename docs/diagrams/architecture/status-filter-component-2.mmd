@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Render Status Filter Component"] --> FilterOptions["Remove value all from status options"]
+    FilterOptions --> LoadingCheck{"Loading scope active or loading prop?"}
+    LoadingCheck -->|"Yes"| Skeleton["Render Status Filter Component Skeleton"]
+    LoadingCheck -->|"No"| Row["Render filter row"]
+    Row --> Label["Render icon and label"]
+    Label --> AllCheck{"showAll enabled?"}
+    AllCheck -->|"Yes"| AllButton["Render All button"]
+    AllCheck -->|"No"| OptionButtons["Render option buttons"]
+    AllButton --> OptionButtons
+    OptionButtons --> CountCheck{"showCount enabled?"}
+    CountCheck -->|"Yes"| Count["Render aggregate count"]
+    CountCheck -->|"No"| Complete["Finish row"]
+    Count --> Complete

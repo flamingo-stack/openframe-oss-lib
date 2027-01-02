@@ -1,0 +1,24 @@
+flowchart TD
+    Host["OpenFrame Host"] --> Markdown["Rich Markdown Renderer"]
+    Host --> Documents["Document Viewers"]
+    Host --> Social["Social And Link Embeds"]
+
+    Markdown --> Runtime["Rich Markdown Runtime Provider"]
+    Runtime --> OG["OG Link Preview"]
+    Runtime --> Proxies["Reddit And Twitter Proxy Consumers"]
+
+    Documents --> Figma["Figma Embed"]
+    Documents --> Sheets["Google Sheets Viewer"]
+    Documents --> PDF["PDF Viewer"]
+    Documents --> Claude["Claude Embed"]
+
+    Figma --> Frame["Embed Viewer Frame"]
+    Sheets --> Frame
+    PDF --> Frame
+    Claude --> Frame
+    Frame --> Iframe["Embed Iframe"]
+    Iframe --> Loading["Unified Loading Skeleton"]
+
+    Social --> Container["Embed Container"]
+    Social --> OG
+    Documents --> File["File Download Card"]

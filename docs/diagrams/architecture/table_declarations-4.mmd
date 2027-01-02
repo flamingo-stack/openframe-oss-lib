@@ -1,0 +1,9 @@
+flowchart TD
+    Property["Application Properties"] --> Condition["Audit Property Condition"]
+    Condition --> TableBeans["Registered PinotConfig Beans"]
+    TableBeans --> ResourceNames["Schema and Table Resource Names"]
+    ResourceNames --> Classpath["Classpath Pinot Resources"]
+    Classpath --> PinotInitializer["Pinot Initialization"]
+    PinotInitializer --> DevicesTable["devices Table"]
+    PinotInitializer --> LogsTable["logs Table"]
+    PinotInitializer --> AuditTable["audit_events Table when enabled"]

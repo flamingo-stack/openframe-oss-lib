@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant App as Application
+    participant Context as Jetstream Context
+    participant Client as NATS Client
+    participant Server as JetStream Server
+    participant Model as Resource Model
+
+    App->>Context: Call resource operation
+    Context->>Context: Validate names and configuration
+    Context->>Context: Serialize JSON and apply timeout
+    Context->>Client: Publish prefixed API request
+    Client->>Server: Request
+    Server-->>Client: JSON response
+    Client-->>Context: Reply message
+    Context->>Context: Deserialize and map errors
+    Context-->>Model: Build handle or return typed result
+    Model-->>App: Resource handle or error

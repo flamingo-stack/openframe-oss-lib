@@ -1,11 +1,6 @@
 flowchart TD
-    Source["Vanta data"] --> Safe["Public-safe projection"]
-    Safe --> Payload["TrustCenterPublic"]
-    Payload --> Freshness["Client freshness evaluation"]
-    Payload --> Sections["Visible section selection"]
-    Payload --> Documents["Document URL resolution"]
-    Payload --> Summary["Framework summary"]
-    Freshness --> Claim["Monitoring claim"]
-    Sections --> Render["Page and PDF sections"]
-    Documents --> Render
-    Summary --> Render
+    Framework["Trust Center Framework"] --> State{"Monitoring State"}
+    State -->|"monitored with percent"| Complete["Percent Complete Badge"]
+    State -->|"not monitored"| Planned["Planned Badge"]
+    Complete --> Summary["Framework Summary"]
+    Planned --> Summary

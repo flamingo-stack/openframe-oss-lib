@@ -1,0 +1,11 @@
+flowchart TD
+    Badge["Video Center Badge"] --> Bites["Video Bite Card Poster"]
+    Badge --> YouTube["YouTube Poster Facade"]
+    Badge --> Carousel["Media Carousel Thumbnail"]
+    Badge --> FilePlayer["File Player Unmute Chip"]
+    Badge --> Mux["Mux Player Visual Treatment"]
+    Bites -->|"Host owns activation"| Playback["Playback Implementation"]
+    YouTube -->|"Host owns activation"| Playback
+    Carousel -->|"Host owns activation"| Playback
+    FilePlayer -->|"Host owns mute state"| Playback
+    Mux -->|"CSS aligns native control"| Playback

@@ -1,0 +1,13 @@
+flowchart LR
+    Message["Message Or Approval"] --> Guard["Transport Available And No Active Stream"]
+    Guard -->|"No"| Reject["Return False"]
+    Guard -->|"Yes"| Optimistic["Create Optimistic Thread State"]
+    Optimistic --> Request["Open Stream Request"]
+    Request --> Chunks["Read And Reduce UI Chunks"]
+    Chunks --> StopCheck{"Stopped?"}
+    StopCheck -->|"Yes"| Preserve["Preserve Received Content"]
+    StopCheck -->|"No"| Continue["Continue Reading"]
+    Continue --> Chunks
+    Preserve --> Cleanup["Flush And Close Ownership"]
+    Chunks --> Cleanup
+    Cleanup --> Outcome["Settle Or Mark Failure"]

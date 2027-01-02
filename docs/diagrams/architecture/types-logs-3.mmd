@@ -1,12 +1,12 @@
-flowchart TD
-    Source["Log Source"] --> Adapter["Application Adapter"]
-    Adapter --> Entry["Normalized LogEntry"]
-    Entry --> Collection["logs: LogEntry[]"]
-    Collection --> LoadingCheck{{"Data Ready?"}}
-    LoadingCheck -->|"No"| Skeleton["Render skeletonRows"]
-    LoadingCheck -->|"Yes"| EmptyCheck{{"Any Entries?"}}
-    EmptyCheck -->|"No"| Empty["Render emptyMessage"]
-    EmptyCheck -->|"Yes"| Rows["Render log rows"]
-    Rows --> Severity["Resolve severity label and color"]
-    Rows --> Timestamp["Format timestamp"]
-    Rows --> Metadata["Optionally inspect metadata"]
+sequenceDiagram
+    participant Source as Log Source
+    participant Host as Host State
+    participant List as Log List View
+    participant User as User
+    Source->>Host: Return or update log records
+    Host->>Host: Normalize records as LogEntry values
+    Host->>List: Pass logs and loading state through LogsListProps
+    List->>List: Resolve labels and colors from severity mappings
+    List-->>User: Render rows, metadata, and optional connectors
+    User->>List: Select a log row
+    List-->>Host: Call onLogClick with the selected LogEntry

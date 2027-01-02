@@ -1,13 +1,11 @@
 sequenceDiagram
-    participant View as Category View
-    participant Fetch as Fetch Layer
-    participant Adapter as Presentation Adapter
-    participant Card as Category Card
-    View->>Fetch: Request categories and vendors
-    Fetch-->>View: Return CategoryData state
-    View->>Adapter: Map domain records to card props
-    Adapter-->>Card: Provide CategoryCardProps or RealCategoryCardProps
-    Card-->>View: Render identity, counts, icons, and vendor content
-    Fetch-->>View: Publish updated counts or vendors
-    View->>Adapter: Rebuild affected card props
-    Adapter-->>Card: Provide updated loading and data fields
+    participant Host as "Category Host"
+    participant State as "CategoryData State"
+    participant Card as "Category Card"
+    participant Strip as "Vendor Strip"
+    Host->>State: "Load categories and vendors"
+    State-->>Host: "Return records, loading state, and error"
+    Host->>Card: "Pass RealCategoryCardProps"
+    Card->>Strip: "Pass limited CategoryCartVendor list"
+    Strip-->>Card: "Render vendor media"
+    Card-->>Host: "Render category and pending states"

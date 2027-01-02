@@ -1,10 +1,16 @@
-flowchart TD
-    Start["Application starts"] --> Scan["Scan delivery components"]
-    Scan --> KafkaClass{{"Tenant Kafka producer present?"}}
-    KafkaClass -->|"No"| Existing["Use another configured sink"]
-    KafkaClass -->|"Yes"| Properties{{"Dispatch topic and Kafka enabled?"}}
-    Properties -->|"No"| Existing
-    Properties -->|"Yes"| SinkBean{{"DeliverySink already present?"}}
-    SinkBean -->|"Yes"| Existing
-    SinkBean -->|"No"| Producer["Choose dual-write producer or tenant producer"]
-    Producer --> KafkaSink["Create KafkaDeliverySink"]
+sequenceDiagram
+    participant Producer as "Delivery Producer"
+    participant Delivery as "Machine Delivery"
+    participant Store as "Delivery Store"
+    participant Kafka as "Tenant Kafka"
+    participant Client as "Client Service"
+    participant Machine as "OpenFrame Machine"
+
+    Producer->>Delivery: Create delivery seed
+    Delivery->>Store: Persist delivery state
+    Delivery->>Kafka: Publish dispatch when due
+    Kafka->>Client: Deliver dispatch message
+    Client->>Machine: Send command
+    Machine-->>Client: Return delivery result
+    Client-->>Store: Record acknowledgement or result
+    Delivery->>Store: Retry, close, or rerun according to policy

@@ -1,0 +1,7 @@
+flowchart TD
+    Headers["Schedule run headers"] --> IDs["Execution IDs on current page"]
+    IDs --> Match["Match tenant, IDs, and terminal leaf statuses"]
+    Match --> DeviceGroup["Group by execution ID and machine ID"]
+    DeviceGroup --> RunGroup["Group by execution ID"]
+    RunGroup --> Progress["Responded-device progress map"]
+    Progress --> UI["Schedule Runs progress display"]

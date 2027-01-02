@@ -1,10 +1,10 @@
 stateDiagram-v2
-    [*] --> Idle
-    Idle --> Scheduled: Valid push
-    Scheduled --> Scheduled: Another valid push
-    Scheduled --> Idle: Frame or timer flushes
-    Scheduled --> Idle: Explicit flush
-    Idle --> Idle: Invalid push returns false
-    Idle --> Disposed: dispose
-    Scheduled --> Disposed: dispose flushes then releases handles
-    Disposed --> Disposed: No further lifecycle guarantee
+    [*] --> Empty
+    Empty --> Scheduled: push valid delta
+    Scheduled --> Scheduled: push compatible or separate delta
+    Scheduled --> Empty: animation frame or timer fires
+    Scheduled --> Empty: flush called
+    Empty --> Empty: push non-delta
+    Scheduled --> Disposed: dispose called
+    Empty --> Disposed: dispose called
+    Disposed --> [*]

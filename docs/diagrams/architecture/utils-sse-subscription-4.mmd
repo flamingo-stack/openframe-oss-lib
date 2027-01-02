@@ -1,11 +1,15 @@
-flowchart TD
-    Start["Connection Attempt"] --> Response["Inspect HTTP Response"]
-    Response -->|"204"| NoStream["Report no-stream"]
-    Response -->|"408, 429, or 5xx"| Backoff["Retry with capped backoff and jitter"]
-    Response -->|"Other 4xx"| Terminal["Report terminal"]
-    Response -->|"401 and pauseWhenHidden"| AuthWait["Slow authentication retry"]
-    Response -->|"2xx with body"| Open["Open transport"]
-    Open --> Confirm["Wait for subscribed status"]
-    Confirm -->|"Confirmed"| Healthy["Connected"]
-    Confirm -->|"Timeout"| Backoff
-    Healthy -->|"Silence or stream drop"| Backoff
+sequenceDiagram
+    participant Client as Sse Subscription
+    participant Server as SSE Server
+    participant Consumer as Domain Consumer
+    Client->>Server: Authenticated GET with text/event-stream
+    Server-->>Client: HTTP stream opens
+    Client-->>Consumer: status open
+    Server-->>Client: status subscribed
+    Client-->>Consumer: connected true
+    Server-->>Client: Domain event frame
+    Client-->>Consumer: onEvent(eventName, data)
+    Server-->>Client: status retrying
+    Client-->>Consumer: connected false
+    Server-->>Client: status reconnect_failed
+    Client-->>Consumer: reconnect after 30 seconds

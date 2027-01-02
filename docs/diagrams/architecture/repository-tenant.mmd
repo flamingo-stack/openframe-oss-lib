@@ -1,0 +1,10 @@
+flowchart TD
+    Caller["Tenant-aware application code"] --> TenantRepo["TenantRepository"]
+    Caller --> KeyRepo["TenantKeyRepository"]
+    TenantRepo --> TenantCollection["Tenant documents"]
+    KeyRepo --> TenantKeyCollection["Tenant key documents"]
+    TenantRepo --> DomainLookup["Domain lookup and projection"]
+    TenantRepo --> ProfileUpdate["Targeted profile update"]
+    TenantRepo --> OwnerUpdate["Targeted owner update"]
+    KeyRepo --> ActiveKey["Active key lookup"]
+    KeyRepo --> PublishedKey["Published key lookup"]

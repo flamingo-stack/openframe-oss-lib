@@ -1,0 +1,11 @@
+flowchart TD
+    Parser["GraphQL Parser"] --> Definitions["Record of VariableDefinition"]
+    Schema["Loaded GraphQL Schema"] --> Introspector["GraphQL Introspector"]
+    Introspector --> Fields["Input Field Definitions"]
+    Definitions --> FlattenQueryVariables["flattenQueryVariables"]
+    Fields --> FlattenQueryVariables
+    FlattenQueryVariables --> SchemaRecord["Record of FlattenedParam"]
+    SchemaRecord --> MergeDefaults["mergeDefaults"]
+    MergeDefaults --> ValidateSchema["validateSchema"]
+    ValidateSchema --> ArrayParams["getArrayParams"]
+    ValidateSchema --> RequiredParams["getRequiredParams"]

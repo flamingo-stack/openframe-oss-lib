@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive Provider Configuration"] --> HasEntries{{"Any Entries?"}}
+    HasEntries -->|"No"| NoOutput["Return Null"]
+    HasEntries -->|"Yes"| DividerCheck{{"Show Divider?"}}
+    DividerCheck -->|"Yes"| RenderDivider["Render Divider Text"]
+    DividerCheck -->|"No"| FilterProviders["Filter Enabled Providers"]
+    RenderDivider --> FilterProviders
+    FilterProviders --> EnabledCheck{{"Provider Enabled?"}}
+    EnabledCheck -->|"No"| NextProvider["Inspect Next Provider"]
+    EnabledCheck -->|"Yes"| RenderButton["Render Provider Button"]
+    RenderButton --> NextProvider
+    NextProvider --> MoreProviders{{"More Providers?"}}
+    MoreProviders -->|"Yes"| EnabledCheck
+    MoreProviders -->|"No"| Complete["Finish Rendering"]

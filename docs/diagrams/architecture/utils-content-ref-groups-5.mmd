@@ -1,0 +1,9 @@
+flowchart TD
+    StartTypes["Receive iterable of types"] --> MakeSet["Build a Set"]
+    MakeSet --> ReadRegistry["Read registered registry entries"]
+    ReadRegistry --> SortRegistered["Sort entries by order"]
+    SortRegistered --> FilterPresent["Keep registered types in the Set"]
+    MakeSet --> FilterUnknown["Keep types absent from the registry"]
+    FilterPresent --> AppendUnknown["Append unknown types"]
+    FilterUnknown --> AppendUnknown
+    AppendUnknown --> ReturnTypes["Return unique ordered array"]

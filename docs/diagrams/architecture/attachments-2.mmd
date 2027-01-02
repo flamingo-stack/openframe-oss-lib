@@ -1,0 +1,17 @@
+flowchart TD
+    File["Candidate file"] --> Size{{"Within size limit?"}}
+    Size -->|"No"| TooLarge["TOO_LARGE"]
+    Size -->|"Yes"| Extension["Check extension and archive policy"]
+    Extension --> Empty{{"Has bytes?"}}
+    Empty -->|"No"| EmptyError["EMPTY_FILE"]
+    Empty -->|"Yes"| Sniff["Read bytes and inspect signature"]
+    Sniff --> Signature{{"Known signature?"}}
+    Signature -->|"Yes"| Allowed{{"Media type allowed?"}}
+    Signature -->|"No"| Text["Probe allowed text type"]
+    Text --> TextResult{{"Decodes as text?"}}
+    TextResult -->|"No"| TypeError["TYPE_NOT_ALLOWED"]
+    TextResult -->|"Yes"| Limits["Apply message and chat limits"]
+    Allowed -->|"No archive"| ArchiveError["ARCHIVE_NOT_ALLOWED"]
+    Allowed -->|"No other type"| TypeError
+    Allowed -->|"Yes"| Limits
+    Limits --> Result["Accepted or limit-refused result"]

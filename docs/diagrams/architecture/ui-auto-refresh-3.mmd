@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Off
+    Off --> MenuOpen: User opens control
+    MenuOpen --> Active: User selects interval
+    MenuOpen --> Off: User selects Off
+    Active --> MenuOpen: User changes interval
+    Off --> MenuOpen: User changes setting
+    Active --> Active: Caller schedules refresh

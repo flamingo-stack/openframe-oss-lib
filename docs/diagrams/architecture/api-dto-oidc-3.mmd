@@ -1,16 +1,10 @@
-sequenceDiagram
-    participant Client as "OIDC Client"
-    participant API as "API Service"
-    participant Builder as "DTO Builder"
-    participant Identity as "Identity Source"
-
-    Client->>API: Request provider metadata
-    API->>Builder: Build OpenIDConfiguration
-    Builder-->>API: Metadata DTO
-    API-->>Client: OIDC discovery JSON
-    Client->>API: Request user information
-    API->>Identity: Resolve user attributes
-    Identity-->>API: UserInfoRequest data
-    API->>Builder: Build UserInfo
-    Builder-->>API: Claims or error DTO
-    API-->>Client: User information JSON
+flowchart TD
+    Discovery["Provider discovery response"] --> Configuration["OpenIDConfiguration"]
+    Configuration --> ClientSetup["OIDC client setup"]
+    AccessToken["Access token"] --> UserInfoCall["UserInfo request"]
+    UserInfoCall --> ProviderClaims["Provider claims response"]
+    ProviderClaims --> UserInfoModel["UserInfo"]
+    UserInfoModel --> IdentityMapping["Application identity mapping"]
+    IdentityInput["Application user identity"] --> UserInfoRequestModel["UserInfoRequest"]
+    UserInfoRequestModel --> IdentityMapping
+    IdentityMapping --> ApplicationUser["Application user context"]

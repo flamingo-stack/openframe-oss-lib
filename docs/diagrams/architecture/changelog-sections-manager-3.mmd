@@ -1,0 +1,7 @@
+flowchart TD
+    Trigger["AI Enrichment Completes"] --> ParentState["Parent Sets expandAll to true"]
+    ParentState --> Sections["Changelog Sections Manager"]
+    Sections --> Features["Expand Features Added"]
+    Sections --> Bugs["Expand Bugs Fixed"]
+    Sections --> Improvements["Expand Improvements"]
+    Sections --> Breaking["Expand Breaking Changes"]

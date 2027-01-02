@@ -1,0 +1,12 @@
+flowchart LR
+    Consumer["Feature Consumer"] --> TabNavigation["Tab Navigation"]
+    Consumer --> TabSelector["Tab Selector"]
+    Consumer --> TablePagination["Table Pagination"]
+    TabNavigation --> TabBar["Responsive Tab Bar"]
+    TabNavigation --> VerticalList["Vertical Tab List"]
+    TabNavigation --> TabBody["Deferred Tab Body"]
+    TabNavigation --> UrlState["URL Query State"]
+    TablePagination --> RowsMenu["Rows Per Page"]
+    TabNavigation --> SharedUI["Shared Button, Tooltip, Tag, Loading UI"]
+    TabSelector --> SharedUI
+    TablePagination --> SharedUI

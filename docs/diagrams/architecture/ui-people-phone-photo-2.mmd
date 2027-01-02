@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant Input as "Phone Input"
+    participant Country as "Country Phone Utilities"
+    participant Parent as "Form Owner"
+
+    User->>Input: Select country or edit digits
+    Input->>Parent: Report phone or country change
+    Input->>Input: Debounce validation for 300 ms
+    Input->>Country: Validate phone and country
+    Country-->>Input: Valid or invalid result
+    Input-->>Parent: Report validation state
+    User->>Input: Blur field
+    Input->>Country: Validate immediately

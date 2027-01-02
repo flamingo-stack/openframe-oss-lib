@@ -1,16 +1,17 @@
 flowchart TD
-    Start["Application Startup"] --> Property["Read Git Base Directory"]
-    Property --> GitDir{{".git Directory Exists?"}}
-    GitDir -->|"No"| Ready["Continue Startup"]
-    GitDir -->|"Yes"| Locks["Delete Stale Lock Files"]
-    Locks --> Status["Inspect JGit Status"]
-    Status --> Clean{{"Working Tree Clean?"}}
+    Start["Application startup"] --> Enabled{{"Git base directory configured?"}}
+    Enabled -->|"No"| Skip["Configuration class is inactive"]
+    Enabled -->|"Yes"| GitDir{{".git directory exists?"}}
+    GitDir -->|"No"| Ready["Continue startup"]
+    GitDir -->|"Yes"| Locks["Delete stale lock files"]
+    Locks --> Status["Inspect Git status"]
+    Status --> Clean{{"Working tree clean?"}}
     Clean -->|"Yes"| Ready
-    Clean -->|"No"| Reset["Hard Reset and Force Clean"]
+    Clean -->|"No"| Reset["Hard reset and force-clean"]
     Reset --> Ready
-    Locks --> Failure{{"Repair Fails?"}}
+    Locks --> Failure{{"Repair fails?"}}
     Status --> Failure
     Reset --> Failure
-    Failure -->|"Yes"| Wipe["Delete Cache Directory"]
+    Failure -->|"Yes"| Wipe["Delete cache for re-clone"]
     Failure -->|"No"| Ready
-    Wipe --> Reclone["Spring Cloud Config Recreates Cache"]
+    Wipe --> Ready

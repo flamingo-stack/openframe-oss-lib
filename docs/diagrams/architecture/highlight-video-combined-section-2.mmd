@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant User
+    participant Combined as Highlight Video Combined Section
+    participant Parent
+    participant Service as Generation or Media Service
+    participant Player as Caller Video Preview
+
+    User->>Combined: Change target duration
+    Combined->>Parent: onTargetDurationChange(seconds)
+    User->>Combined: Start generation
+    Combined->>Parent: onGenerateHighlight()
+    Parent->>Service: Start highlight processing
+    Service-->>Parent: Processing status and resulting media
+    Parent-->>Combined: isProcessing, status, URL, thumbnail, duration
+    Combined-->>User: Render status and highlight preview
+    User->>Combined: Select a video file
+    Combined->>Parent: onUpload(file)
+    Parent->>Service: Upload file
+    Service-->>Parent: Uploaded URL
+    Parent-->>Combined: Updated highlightVideoUrl
+    Combined->>Player: renderVideoPreview(video data)
+    User->>Combined: Edit SRT content
+    Combined->>Parent: onSubtitlesChange(value)

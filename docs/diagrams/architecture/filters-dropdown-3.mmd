@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant User
+    participant Trigger
+    participant Dropdown
+    participant List
+    participant Consumer
+
+    User->>Trigger: Activate trigger
+    Trigger->>Dropdown: Set open state
+    Dropdown->>Consumer: onOpenChange(true)
+    Dropdown->>Dropdown: Mount closed panel
+    Dropdown->>List: Focus search or first option
+    Dropdown->>Dropdown: Enable visible transition
+    User->>List: Change draft selections
+    User->>Trigger: Activate Apply
+    Trigger->>Dropdown: Submit draft record
+    Dropdown->>Consumer: onApply(filters)
+    Dropdown->>Consumer: onOpenChange(false)
+    Dropdown->>Trigger: Restore focus
+    Dropdown->>Dropdown: Complete exit and unmount

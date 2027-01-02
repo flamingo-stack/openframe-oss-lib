@@ -1,0 +1,9 @@
+flowchart TD
+    PageRequest["Page request"] --> Normalize["Validate sort and cursor"]
+    Normalize --> Base["Build tenant and filter predicate"]
+    Base --> Anchor{{"Cursor supplied?"}}
+    Anchor -->|"No"| Query["Apply sort and limit"]
+    Anchor -->|"Yes"| Keyset["Apply value and ID keyset predicate"]
+    Keyset --> Query
+    Query --> Extra["Fetch page plus optional extra row"]
+    Extra --> Cursor["Create cursor from boundary row"]

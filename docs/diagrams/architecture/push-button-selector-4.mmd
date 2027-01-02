@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User
+    participant Selector as "Push Button Selector"
+    participant Parent as "Parent Search Owner"
+    participant Source as "Options Source"
+    User->>Selector: "Type query"
+    Selector->>Parent: "search.onChange(query)"
+    Parent->>Source: "Request matching options"
+    Source-->>Parent: "Options and status"
+    Parent-->>Selector: "options, isLoading, error"
+    Selector-->>User: "Stable frame with updated content"

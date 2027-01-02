@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as "Repository or Service"
+    participant Stage as "EffectiveRoleStage"
+    participant Mongo as "MongoDB"
+    participant Result as "RoleHolderCount"
+
+    Caller->>Stage: Compose aggregation stages
+    Stage-->>Caller: Role normalization, filtering, grouping
+    Caller->>Mongo: Execute aggregation
+    Mongo-->>Caller: Grouped documents
+    Caller->>Result: Map _id and count
+    Result-->>Caller: Role holder counts

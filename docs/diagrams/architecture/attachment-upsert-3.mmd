@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Caller as Caller
+    participant Ops as Upsert Implementation
+    participant Mongo as MongoDB
+    Caller->>Ops: insertIfAbsentWithResult(attachment)
+    Ops->>Mongo: findAndModify with upsert
+    alt Matching document exists
+        Mongo-->>Ops: Existing attachment
+        Ops-->>Caller: Result with inserted false
+    else No matching document
+        Mongo-->>Ops: Insert document
+        Ops-->>Caller: Result with inserted true
+    else Concurrent insert wins
+        Mongo-->>Ops: Duplicate key exception
+        alt Transaction is active
+            Ops-->>Caller: Rethrow duplicate key exception
+        else No active transaction
+            Ops->>Mongo: Find matching document on primary
+            Mongo-->>Ops: Concurrent attachment
+            Ops-->>Caller: Result with inserted false
+        end
+    end

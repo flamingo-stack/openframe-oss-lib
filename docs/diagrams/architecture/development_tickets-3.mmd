@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Create Ticket Request"] --> Now["Read Current Instant"]
+    Now --> Cleanup["Remove Expired Entries"]
+    Cleanup --> Generate["Generate UUID Identifier"]
+    Generate --> Store["Store Tokens and Expiration"]
+    Store --> Return["Return Mono of Ticket Identifier"]

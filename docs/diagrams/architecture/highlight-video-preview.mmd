@@ -1,0 +1,10 @@
+flowchart TD
+    Caller["Entity Editor or Form"] --> Preview["Highlight Video Preview"]
+    Preview --> Metadata["Label, Source Badge, and Duration"]
+    Preview --> Picker["Browser Video File Picker"]
+    Preview --> Renderer["Caller Supplied Video Preview"]
+    Preview --> Empty["Empty State"]
+    Picker --> Upload["onUpload File Handler"]
+    Renderer --> Delete["onDelete Handler"]
+    Upload --> State["Caller Upload State"]
+    State --> Preview

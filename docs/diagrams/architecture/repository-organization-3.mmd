@@ -1,0 +1,8 @@
+flowchart LR
+    Inputs["Filter and Search Inputs"] --> BaseQuery["Base Query"]
+    BaseQuery --> Read["Filtered Find"]
+    BaseQuery --> Count["Total Count"]
+    BaseQuery --> Pagination["Cursor-Paginated Find"]
+    Read --> Organizations["Organization Documents"]
+    Count --> Total["Matching Document Count"]
+    Pagination --> Page["Ordered Organization Page"]

@@ -1,16 +1,27 @@
-flowchart TD
-    Start["Application Ready"] --> DeleteCheck{{"Orphan deletion enabled?"}}
-    DeleteCheck -->|"No"| TenantCheck["Check tenant registration"]
-    DeleteCheck -->|"Yes"| ServiceCheck["Integrated Tool Service available?"]
-    ServiceCheck -->|"No"| TenantCheck
-    ServiceCheck -->|"Yes"| RegisteredCheck{{"Tenant registered?"}}
-    RegisteredCheck -->|"No"| TenantCheck
-    RegisteredCheck -->|"Yes"| Known["Collect known connector bases"]
-    Known --> Existing["List Kafka Connect connectors"]
-    Existing -->|"Empty or unavailable"| TenantCheck
-    Existing -->|"Present"| Prune["Delete orphaned and stale versions"]
-    Prune --> TenantCheck
-    TenantCheck -->|"No"| Stop["Skip initialization"]
-    TenantCheck -->|"Yes"| List["List existing connectors"]
-    List -->|"Present"| Stop
-    List -->|"Empty"| Create["Create connectors from tool specs"]
+sequenceDiagram
+    participant Spring as "Spring Application"
+    participant Init as "DebeziumConnectorInitializer"
+    participant Tenant as "TenantIdProvider"
+    participant Tools as "IntegratedToolService"
+    participant Service as "DebeziumService"
+    participant Connect as "Kafka Connect"
+
+    Spring->>Init: ApplicationReadyEvent
+    Init->>Tenant: isTenantRegistered()
+    Tenant-->>Init: Registration state
+    Init->>Tools: getAllTools()
+    Tools-->>Init: Integrated tools and connector specs
+    Init->>Service: listConnectors()
+    Service->>Connect: List connectors
+    Connect-->>Service: Existing connector names
+    alt Orphan pruning enabled
+        Init->>Service: deleteOrphanedConnectors(known bases, existing names)
+    end
+    alt Tenant registered and no connectors exist
+        loop Each tool with Debezium configuration
+            Init->>Service: createOrUpdateDebeziumConnector(specifications)
+            Service->>Connect: Create or update connector
+        end
+    else Tenant not registered or connectors already exist
+        Init-->>Spring: Skip initialization
+    end

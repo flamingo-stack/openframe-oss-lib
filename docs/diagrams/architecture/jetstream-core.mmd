@@ -1,15 +1,17 @@
-flowchart LR
-    Client["NATS Client"] --> Init["Jetstream Init"]
-    Init --> Context["JetStream Context"]
-    Context --> Stream["Stream Core"]
-    Context --> Consumer["Consumer Core"]
-    Context --> Message["Message Core"]
-    Context --> Kv["Kv Core"]
-    Context --> ObjectStore["Object Store Core"]
-    Context --> Account["Account Management"]
-    Context --> Response["Response Core"]
-    Stream --> Server["NATS JetStream Server"]
-    Consumer --> Server
-    Message --> Server
-    Kv --> Server
-    ObjectStore --> Server
+flowchart TD
+    Client["OpenFrame Client"] --> Init["Jetstream Init"]
+    Init --> Context["Jetstream Context"]
+    Context --> Stream["Jetstream Stream"]
+    Context --> Consumer["Jetstream Consumer Core"]
+    Context --> Account["Jetstream Account"]
+    Context --> Kv["Jetstream Kv Core"]
+    Context --> ObjectStore["Jetstream Object Store"]
+    Context --> Publish["Jetstream Publish"]
+    Context --> Response["Jetstream Response"]
+    Stream --> Message["Jetstream Message"]
+    Consumer --> Pull["Jetstream Consumer Pull"]
+    Consumer --> Push["Jetstream Consumer Push"]
+    Pull --> Message
+    Push --> Message
+    Kv --> KvBucket["Jetstream Kv Bucket"]
+    Context --> Server["NATS JetStream Server"]

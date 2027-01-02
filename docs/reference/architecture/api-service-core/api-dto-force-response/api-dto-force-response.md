@@ -1,173 +1,176 @@
 # Api Dto Force Response
 
-The Api Dto Force Response module defines the response envelope returned when the API requests a forced tool-agent update. Its public model is `ForceToolAgentUpdateResponse`, which contains one response item per machine processed by the update service.
+The Api Dto Force Response module defines the response-side data transfer object used by the force-update API model. It currently contains `ForceToolAgentUpdateResponse`, a Lombok-backed Java DTO that groups update-result items into a list for transport between the API service and its clients.
 
-The module is part of the `openframe-api-service-core` Maven artifact. It is a transport-layer DTO: it does not validate requests, query repositories, send device commands, or determine update outcomes. Those responsibilities belong to the controller and service layer that construct it.
-
-## Purpose And Scope
-
-Api Dto Force Response provides a stable response shape for two related operations:
-
-- Updating a selected set of machines through the `force/tool-agent/update` endpoint.
-- Updating all machines through the `force/tool-agent/update/all` endpoint.
-
-Both operations return the same response type. The `items` collection preserves the machine-oriented result view required by callers, including the machine identifier, tool-agent identifier, and processing status for each item.
+The available source snapshot contains one response class. The element type, `ForceToolAgentUpdateResponseItem`, is referenced by the class but is not included in the provided core components, so the item schema and its lifecycle are not documented here.
 
 ## Module Location
 
-The primary source file is [`ForceToolAgentUpdateResponse.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/response/ForceToolAgentUpdateResponse.java).
+- **Package:** `com.openframe.api.dto.force.response`
+- **Source module:** `openframe-api-service-core`
+- **Primary class:** `ForceToolAgentUpdateResponse`
+- **Source:** [ForceToolAgentUpdateResponse.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/response/ForceToolAgentUpdateResponse.java)
 
-The item type contained by the response is [`ForceToolAgentUpdateResponseItem.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/response/ForceToolAgentUpdateResponseItem.java). The response is assembled by [`ForceToolAgentUpdateService.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/ForceToolAgentUpdateService.java) and exposed by [`ForceAgentController.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/controller/ForceAgentController.java).
+## Responsibilities
+
+Api Dto Force Response has a deliberately narrow responsibility:
+
+1. Represent a collection of force tool-agent update response items.
+2. Provide a stable DTO boundary for API-layer serialization and deserialization.
+3. Expose the collection through Lombok-generated accessors and value methods.
+
+The class does not contain update orchestration, persistence, authorization, validation, transport handling, or error processing. Those concerns belong to the surrounding API service and its consumers.
 
 ## Architecture Overview
 
-The response DTO sits between the force-update service and the HTTP controller. The service performs validation, machine selection, tool-agent lookup, operating-system support checks, and command delivery. It then maps each outcome into a `ForceToolAgentUpdateResponseItem` and places the items in the response envelope.
+Api Dto Force Response sits at the response-model boundary of `openframe-api-service-core`. A force-update operation can produce one or more item-level results, while this DTO provides the collection-level envelope.
 
 ```mermaid
 flowchart LR
-    Caller["API Caller"] --> Controller["Force Agent Controller"]
-    Controller --> Service["Force Tool Agent Update Service"]
-    Service --> Repositories["Machine And Tool Agent Repositories"]
-    Service --> Sender["Device Command Sender"]
-    Service --> Response["Force Tool Agent Update Response"]
-    Response --> Controller
-    Controller --> Caller
+    RequestFlow["Force Update Operation"] --> ServiceLayer["API Service Layer"]
+    ServiceLayer --> ResponseDto["ForceToolAgentUpdateResponse"]
+    ResponseDto --> ResponseItems["ForceToolAgentUpdateResponseItem List"]
+    ResponseDto --> Serializer["API Serialization"]
+    Serializer --> Client["API Client"]
 ```
 
-## Data Model
+The diagram shows the documented boundary rather than a specific controller or endpoint. No endpoint mapping is included in the supplied component source.
 
-`ForceToolAgentUpdateResponse` is a Java class annotated with Lombok `@Data`. Lombok generates the standard accessor and utility methods for the declared property, including a getter and setter for `items`.
+## Class Structure
 
-| Property | Type | Meaning |
+`ForceToolAgentUpdateResponse` contains one field:
+
+| Field | Type | Role |
 | --- | --- | --- |
-| `items` | `List<ForceToolAgentUpdateResponseItem>` | Per-machine outcomes produced by the force tool-agent update operation. |
+| `items` | `List<ForceToolAgentUpdateResponseItem>` | Holds the item-level results represented by the response envelope. |
 
-The response class does not declare constructors, validation annotations, serialization annotations, or business methods. JSON serialization is therefore driven by the Java property name and the accessors generated by Lombok.
+The item class is an external dependency of this DTO’s type signature from the perspective of the supplied snapshot. Its fields, constructors, annotations, and behavior require the corresponding source before they can be described accurately.
 
-### Response Item Shape
+```java
+package com.openframe.api.dto.force.response;
 
-Each element is represented by `ForceToolAgentUpdateResponseItem`, which contains:
+import lombok.Data;
 
-| Property | Type | Meaning |
-| --- | --- | --- |
-| `machineId` | `String` | The machine associated with the update attempt. |
-| `toolAgentId` | `String` | The tool-agent configuration requested for the update. |
-| `status` | `ForceAgentStatus` | The outcome assigned by the update service. |
+import java.util.List;
 
-The service code uses `PROCESSED`, `FAILED`, and `NOT_SUPPORTED` outcomes. The exact wire representation of `ForceAgentStatus` depends on that enum's serialization configuration.
+@Data
+public class ForceToolAgentUpdateResponse {
 
-## Endpoint Integration
+    private List<ForceToolAgentUpdateResponseItem> items;
 
-The controller returns this DTO from two verified routes:
-
-| Route | Operation | How `items` is populated |
-| --- | --- | --- |
-| `POST force/tool-agent/update` | Update a specified tool agent on specified machines. | The request machine IDs are processed individually, and each machine receives its own response item. |
-| `POST force/tool-agent/update/all` | Update a specified tool agent across all machines. | The service loads all machines, sends the delivery operation for every machine, and creates an item for each discovered machine. |
-
-The response DTO is also referenced by the controller for the all-machine operation, so clients can consume one common response contract for both targeted and broad update requests.
-
-## Targeted Update Flow
-
-For a targeted update, the service validates the tool-agent ID and the supplied machine ID list before creating the response. It loads the tool-agent configuration for each processing attempt, checks whether the target machine supports the selected agent, and delegates delivery to the device command sender.
-
-```mermaid
-sequenceDiagram
-    participant Caller as API Caller
-    participant Controller as Force Agent Controller
-    participant Service as Update Service
-    participant MachineRepo as Machine Repository
-    participant AgentRepo as Tool Agent Repository
-    participant Sender as Device Command Sender
-    Caller->>Controller: POST force/tool-agent/update
-    Controller->>Service: process(request)
-    Service->>Service: Validate tool agent and machine IDs
-    loop For each machine ID
-        Service->>AgentRepo: Load tool-agent configuration
-        Service->>MachineRepo: Check machine support
-        Service->>Sender: Send update command
-        Sender-->>Service: Delivery result
-        Service->>Service: Build response item
-    end
-    Service-->>Controller: ForceToolAgentUpdateResponse
-    Controller-->>Caller: JSON response
+}
 ```
 
-A machine that is unsupported receives a `NOT_SUPPORTED` item without sending the update command. Delivery failures and processing exceptions are represented as `FAILED` items rather than preventing the service from building the response for other machines.
+## Lombok Behavior
 
-## All-Machine Update Flow
+The `@Data` annotation generates the conventional DTO methods for the declared field, including:
 
-For `force/tool-agent/update/all`, the service first obtains the complete machine list. It performs one broadcast-style hand-off through the device command sender, then maps the resulting outcome to every discovered machine ID. Consequently, all returned items can share the same operation outcome even though the response remains machine-specific.
+- A getter for `items`.
+- A setter for `items`.
+- `equals` and `hashCode` implementations based on the class fields.
+- A `toString` implementation.
+- Required constructor behavior according to Lombok’s `@Data` rules and the class’s declared fields.
+
+Because the source does not declare explicit constructors, validation, defensive copying, or normalization, the DTO should be treated as a mutable transport object. Collection mutability and null handling are not constrained by this class itself.
+
+## Data Flow
+
+The response flow is collection-oriented. A service layer creates or receives item-level update results, places them in the `items` property, and hands the envelope to the API serialization layer.
 
 ```mermaid
 flowchart TD
-    Start["Receive all-machine update request"] --> Validate["Validate tool-agent ID"]
-    Validate --> LoadMachines["Load all machines"]
-    LoadMachines --> SendAll["Send update for every machine"]
-    SendAll --> Outcome["Determine processed or failed outcome"]
-    Outcome --> MapItems["Create one response item per machine"]
-    MapItems --> Envelope["Set items on response envelope"]
-    Envelope --> Return["Return response to controller"]
+    UpdateResults["Item-Level Update Results"] --> BuildResponse["Create Response DTO"]
+    BuildResponse --> SetItems["Set items Collection"]
+    SetItems --> SerializeResponse["Serialize Response"]
+    SerializeResponse --> ClientPayload["Client Response Payload"]
 ```
 
-If the broadcast hand-off fails, the service uses a failed outcome for the generated items. If no machines are returned by the repository, the response contains an empty `items` list.
+The DTO does not transform item values. It only provides the container property represented by `items`.
 
-## Serialization Example
+## Component Interaction
 
-A successful response is structurally equivalent to the following JSON. The status strings illustrate the service outcomes and are subject to the enum's serializer configuration.
+The class has three direct interaction points:
 
-```json
-{
-  "items": [
-    {
-      "machineId": "machine-001",
-      "toolAgentId": "tool-agent-001",
-      "status": "PROCESSED"
-    },
-    {
-      "machineId": "machine-002",
-      "toolAgentId": "tool-agent-001",
-      "status": "NOT_SUPPORTED"
-    }
-  ]
-}
+1. **Producer:** An API service or controller-side workflow can populate the response object.
+2. **Contained type:** `ForceToolAgentUpdateResponseItem` supplies the element type for each entry.
+3. **Consumer:** An API serialization mechanism or client-facing adapter can read the `items` property.
+
+```mermaid
+sequenceDiagram
+    participant Service as API Service Layer
+    participant Response as Response DTO
+    participant Serializer as API Serializer
+    participant Client as API Client
+    Service->>Response: Populate items
+    Response-->>Serializer: Expose items
+    Serializer-->>Client: Emit serialized response
 ```
 
-A failed delivery is returned as an item rather than as a separate response envelope shape:
+No concrete producer, serializer configuration, or client contract is present in the supplied component set. Those relationships should be verified against the relevant controller, service, schema, or generated API contract before adding operational details.
 
-```json
-{
-  "items": [
-    {
-      "machineId": "machine-003",
-      "toolAgentId": "tool-agent-001",
-      "status": "FAILED"
-    }
-  ]
-}
+## Processing Flow
+
+The supported processing flow is limited to DTO assembly and exposure:
+
+```mermaid
+flowchart TD
+    Start["Update Workflow Completes"] --> Results["Obtain Response Items"]
+    Results --> Envelope["Create ForceToolAgentUpdateResponse"]
+    Envelope --> Collection["Assign items"]
+    Collection --> Boundary["Pass to API Boundary"]
+    Boundary --> EndNode["Response Available to Consumer"]
 ```
 
-## Invariants And Behavior
+There is no business-process logic in the class that can determine whether an update succeeded, failed, or was skipped. Those statuses, if present, are properties of the unavailable item type or of the surrounding service contract.
 
-- The response property is named `items`.
-- Targeted processing produces at most one item for each supplied machine ID.
-- All-machine processing produces one item for each machine returned by the machine repository.
-- Each generated item carries the requested tool-agent ID.
-- Unsupported machines are represented explicitly with a non-success status.
-- A per-machine exception is converted into a failed item during targeted processing.
-- A failure in the all-machine hand-off results in failed items for the machines selected for the response.
-- The DTO itself does not enforce non-null values or list cardinality; validation and outcome decisions occur in the service.
+## Dependencies
 
-## Maintenance Guidance
+### Declared Dependencies
 
-Changes to this DTO are API contract changes because the class is returned directly from controller methods. When modifying it:
+- `java.util.List` supplies the collection type.
+- `lombok.Data` supplies generated DTO methods at compile time.
+- `ForceToolAgentUpdateResponseItem` supplies the list element type in the same response package, but its source was not included in the provided core components.
 
-1. Preserve the `items` property unless the controller contract and all API consumers are updated together.
-2. Treat changes to `ForceToolAgentUpdateResponseItem` fields or status values as wire-format changes.
-3. Keep orchestration and error handling in `ForceToolAgentUpdateService`, not in the DTO.
-4. Verify both targeted and all-machine routes because they share this response type but populate it through different service paths.
-5. Update serialized response tests or API contract tests when fields are added, removed, or renamed.
+### Dependency Boundaries
 
-## Summary
+```mermaid
+flowchart LR
+    JavaList["java.util.List"] --> ResponseClass["ForceToolAgentUpdateResponse"]
+    LombokData["lombok.Data"] --> ResponseClass
+    ItemType["ForceToolAgentUpdateResponseItem"] --> ResponseClass
+    ResponseClass --> ApiBoundary["API Response Boundary"]
+```
 
-Api Dto Force Response is the response envelope for forced tool-agent updates. Its intentionally small model—an `items` list of machine-level results—allows the controller to expose a consistent contract while the service handles validation, repository access, capability checks, command delivery, and outcome mapping.
+The class has no visible database, messaging, network, configuration, or security dependency.
+
+## Usage Considerations
+
+### Collection Semantics
+
+The source declares `items` as a `List`, preserving ordering semantics at the type level. It does not specify whether the list must be non-null, whether an empty list is preferred over `null`, or whether duplicate items are allowed. Those rules must come from the API contract or the producing service.
+
+### Serialization Expectations
+
+The field is private and exposed through Lombok-generated accessors. Standard Java serialization frameworks that use bean properties can therefore discover `items` through its generated getter and setter, subject to the service’s serializer configuration.
+
+The supplied source does not declare JSON-specific annotations, custom property names, inclusion rules, or formatters.
+
+### Mutability
+
+The response object and its list reference are mutable. Callers can replace the list through the generated setter, and callers that receive the list can mutate it unless the producer passes an immutable implementation. No defensive copy is made by the DTO.
+
+## Testing And Extension Guidance
+
+When extending this module, verify the following against the actual API contract:
+
+- Whether `items` is required or optional.
+- Whether `null` and an empty collection have different meanings.
+- The item-level fields and status vocabulary defined by `ForceToolAgentUpdateResponseItem`.
+- Serialization names and compatibility requirements for existing clients.
+- Whether a new response field requires changes in controllers, schemas, generated clients, or integration tests.
+
+Tests for this DTO should focus on contract behavior rather than business logic: property assignment, serialization shape, empty and populated collections, and compatibility with the item type.
+
+## Limitations Of This Documentation
+
+The provided module tree identifies only `ForceToolAgentUpdateResponse` as a core component for Api Dto Force Response. It does not provide the source for `ForceToolAgentUpdateResponseItem`, a concrete controller, a service implementation, a GraphQL schema, or a REST contract. Consequently, this document describes the verified DTO structure and its architectural role without inventing endpoint names, response examples, status fields, or producer relationships.

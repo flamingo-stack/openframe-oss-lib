@@ -1,31 +1,11 @@
-classDiagram
-    class GetTeamOptions {
-        +boolean includeInactive
-        +string departmentId
-    }
-    class TeamData {
-        +TeamMember founder
-        +TeamSection[] sections
-    }
-    class TeamSection {
-        +string key
-        +string title
-        +string department
-        +string department_id
-        +number display_order
-        +string description
-        +TeamMember[] members
-    }
-    class TeamMember {
-        +string id
-        +string employee_id
-        +string first_name
-        +string last_name
-        +string employment_status
-        +boolean is_public
-        +boolean is_manager
-    }
-    GetTeamOptions ..> TeamData : retrieves
-    TeamData *-- TeamSection : contains
-    TeamData o-- TeamMember : optional founder
-    TeamSection *-- TeamMember : groups
+sequenceDiagram
+    participant View as Team View
+    participant Loader as Team Retrieval Layer
+    participant Source as Team Data Source
+    View->>Loader: Request team with GetTeamOptions
+    Loader->>Source: Apply optional activity and department filters
+    Source-->>Loader: Member records
+    Loader-->>View: TeamData with founder and sections
+    View->>View: Use section key for stable rendering identity
+    View->>View: Use display_order for section order
+    View->>View: Render member profile and visibility fields

@@ -1,0 +1,9 @@
+flowchart LR
+    IntegratedTool["Integrated Tool"] --> Debezium["Debezium CDC"]
+    Debezium --> NormalizedEvent["Normalized Event"]
+    NormalizedEvent --> TimestampParser["TimestampParser"]
+    TimestampParser --> ValidResult["Optional Epoch Milliseconds"]
+    TimestampParser --> InvalidResult["Optional Empty"]
+    TimestampParser --> WarningLog["Warning Log"]
+    ValidResult --> StreamProcessing["Stream Processing"]
+    InvalidResult --> StreamProcessing["Stream Processing"]

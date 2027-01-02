@@ -1,227 +1,258 @@
 # Data Kafka
 
-The Data Kafka module provides the OpenFrame Kafka integration layer for Spring applications. It centralizes Kafka cluster configuration, producer and consumer factories, topic registration, JSON serialization, event message models, asynchronous and synchronous publishing, and failure classification.
+The Data Kafka module provides the shared Kafka integration layer for OpenFrame services. It supplies Spring Kafka auto-configuration for the OSS tenant cluster, an optional audit producer, topic and administrator configuration, Jackson-compatible JSON serialization, shared message contracts, and producer error classification.
 
-The module is published as `com.openframe.oss:openframe-data-kafka:7.3.41`. It is designed for the OSS tenant Kafka cluster and is enabled through the `spring.oss-tenant.kafka.enabled` property.
+The module is published as `com.openframe.oss:openframe-data-kafka` at version `7.3.41`.
 
 ## Purpose and Scope
 
-Data Kafka gives application modules a consistent way to:
+Data Kafka standardizes how OpenFrame applications:
 
-- Configure an OSS tenant Kafka cluster without relying on Spring Boot's default Kafka auto-configuration.
-- Construct producer, consumer, listener-container, template, and admin beans with predictable names.
-- Preserve the OpenFrame Jackson compatibility behavior when Kafka serializes and deserializes message values.
-- Register inbound topics with partition and replication settings.
-- Publish arbitrary payloads with optional keys and Kafka record headers.
-- Distinguish fatal publishing failures from failures suitable for retry.
-- Represent common OpenFrame event payloads and Debezium change-event envelopes.
+- Connect to the primary OSS tenant Kafka cluster.
+- Optionally publish to a second cluster during migration or dual-write operation.
+- Create and configure inbound topics through application properties.
+- Produce and consume JSON values with the OpenFrame Jackson compatibility configuration.
+- Represent machine, integrated-tool, Fleet MDM, Windows profile, and Debezium events.
+- Add stable Kafka headers such as `message-type`.
+- Send records asynchronously or synchronously with explicit retry classification.
+- Apply recovery logging when a higher-level retry or recovery mechanism gives up.
 
-It does not define business-specific consumers. Consumer services, stream-processing services, and event handlers build on the factories and message contracts supplied here.
+The module is infrastructure rather than a domain workflow. Domain modules provide the payloads and listeners that use these factories, templates, and message contracts.
 
 ## Architecture Overview
 
-The module is organized around four cooperating areas: configuration, serialization, message contracts, and publishing.
-
 ```mermaid
 flowchart LR
-    App["OpenFrame application"] --> Auto["Oss tenant Kafka auto configuration"]
-    Props["spring.oss-tenant properties"] --> Auto
-    Auto --> ProducerFactory["Producer factory"]
-    Auto --> ConsumerFactory["Consumer factory"]
-    Auto --> ListenerFactory["Listener container factory"]
-    Auto --> Admin["Kafka admin and topics"]
-    ProducerFactory --> Serdes["Kafka JSON serializers"]
-    ConsumerFactory --> Serdes
-    ProducerFactory --> Template["Kafka template"]
-    Template --> Producer["Kafka producers"]
-    Producer --> Broker["Kafka cluster"]
-    Broker --> ConsumerFactory
-    ConsumerFactory --> ListenerFactory
+    Application["OpenFrame Application"] --> AutoConfig["OSS Tenant Kafka Auto-Configuration"]
+    AutoConfig --> ProducerFactory["Producer Factory"]
+    AutoConfig --> ConsumerFactory["Consumer Factory"]
+    AutoConfig --> ListenerFactory["Listener Container Factory"]
+    AutoConfig --> Admin["Kafka Admin and Topics"]
+    ProducerFactory --> JsonSerdes["Jackson-Compatible JSON Serdes"]
+    ConsumerFactory --> JsonSerdes
+    ProducerFactory --> Template["Kafka Template"]
+    Template --> Producer["Generic Kafka Producer"]
+    Producer --> Cluster["OSS Tenant Kafka Cluster"]
+    ConsumerFactory --> Cluster
+    Admin --> Cluster
+    AuditConfig["Audit Kafka Auto-Configuration"] --> AuditTemplate["Audit Kafka Template"]
+    AuditTemplate --> AuditCluster["Audit Kafka Cluster"]
 ```
 
-`OssKafkaConfig` enables Spring Kafka annotations while excluding `KafkaAutoConfiguration`. `OssTenantKafkaAutoConfiguration` then supplies the custom OSS tenant beans when the cluster is enabled. The producer and consumer factories receive serializer instances rather than only serializer class names, allowing the module to apply the OpenFrame Jackson compatibility configuration.
+`OssKafkaConfig` enables Spring Kafka annotations while excluding Spring Boot's default `KafkaAutoConfiguration`. This prevents the standard, single-cluster setup from competing with the module's named OSS tenant beans.
 
-## Main Components
+## Configuration Layers
 
-### Configuration Components
+### OSS Tenant Cluster
 
-- `OssKafkaConfig` enables Kafka support and prevents Spring Boot's default Kafka auto-configuration from creating competing infrastructure.
-- `OssTenantKafkaProperties` binds `spring.oss-tenant`. Its nested `KafkaProperties` instance carries standard producer, consumer, listener, template, admin, and bootstrap-server settings. The `enabled` flag defaults to `true`.
-- `KafkaTopicProperties` binds `openframe.oss-tenant.kafka.topics`. It contains inbound topic definitions, including topic name, partition count, and replication factor.
-- `KafkaAdminSettings` copies standard `spring.kafka.admin.*` settings onto a manually constructed `KafkaAdmin`. This includes auto-creation, fail-fast behavior, topic-config modification, operation timeout, and close timeout.
-- `OssTenantKafkaAutoConfiguration` creates and wires the OSS tenant Kafka infrastructure when `spring.oss-tenant.kafka.enabled=true`.
+`OssTenantKafkaAutoConfiguration` is active when `spring.oss-tenant.kafka.enabled=true`. The corresponding `OssTenantKafkaProperties` object is bound under `spring.oss-tenant` and contains a nested standard `KafkaProperties` instance. This preserves Spring Kafka's producer, consumer, listener, template, and admin settings while placing them under the module-specific prefix.
 
-### Serialization Components
-
-`KafkaJsonSerdes` creates `JacksonJsonSerializer` and `JacksonJsonDeserializer` instances backed by a rebuilt enhanced `JsonMapper`. The mapper is passed through `Jackson2Compatibility`, preserving the message shape expected during the Jackson 2 to Jackson 3 compatibility transition.
-
-The factory still invokes Kafka serializer configuration. Therefore, configured trusted packages, type mappings, and type headers remain effective while the actual mapper is controlled by the application library.
-
-### Message Contract Components
-
-`KafkaMessage` is the marker interface for OpenFrame Kafka message models.
-
-`IntegratedToolEvent` represents an integrated-tool event. It carries tenant, organization, device, execution, event classification, severity, summary, and event-time fields.
-
-`MachinePinotMessage` represents machine-related changes intended for downstream Pinot ingestion. It includes machine identity, tenant and organization context, connectivity and operating-system information, agent version, tag projections, directory metadata, and ingestion time.
-
-`DebeziumMessage<T>` models a Debezium envelope. Its payload contains:
-
-- `before`, the prior record state when available.
-- `after`, the resulting record state when available.
-- `source`, which describes the connector, database or collection, schema, table, snapshot state, and source timestamps.
-- `operation`, mapped from Debezium's `op` field.
-- `timestamp`, mapped from Debezium's `ts_ms` field.
-
-`KafkaHeader.MESSAGE_TYPE_HEADER` defines the shared `message-type` record-header name for explicit message-type metadata.
-
-### Producer Components
-
-`GenericKafkaProducer` is the base publishing abstraction. It wraps a `KafkaTemplate<String, Object>` and exposes four operations:
-
-- `sendAsync(topic, key, payload)` for non-blocking publication.
-- `sendAndAwait(topic, key, payload)` for blocking publication and caller-controlled retry behavior.
-- `sendAsync(topic, key, payload, headers)` for non-blocking publication with additional record headers.
-- `sendAndAwait(topic, key, payload, headers)` for blocking publication with headers.
-
-The producer validates that the topic is not blank before sending. It redacts keys in logs and abbreviates payloads in failure messages to limit accidental exposure and excessive log volume.
-
-`KafkaRecoveryHandlerImpl` is a Spring service implementing the recovery hook. It records the topic, key, headers, exception class, exception message, payload summary, and stack trace when recovery is invoked. The current implementation logs the recovery record; it does not enqueue the failed payload into a separate broker topic or durable store.
-
-## Auto-Configured Kafka Infrastructure
-
-When the OSS tenant Kafka configuration is active, the module creates the following beans:
+The auto-configuration creates these named beans:
 
 | Bean | Responsibility |
-|---|---|
-| `ossTenantKafkaProducerFactory` | Builds producers with string keys and OpenFrame-compatible JSON values. |
-| `ossTenantKafkaTemplate` | Provides Spring Kafka send operations and applies the configured default topic. |
-| `ossTenantKafkaConsumerFactory` | Builds consumers with string deserialization for keys and OpenFrame-compatible JSON values. |
-| `ossTenantKafkaListenerContainerFactory` | Creates listener containers and applies concurrency, acknowledgement, polling, idle-event, and logging settings. |
-| `ossTenantKafkaProducer` | Exposes the OSS tenant producer abstraction over the Kafka template. |
-| `dualWriteKafkaProducer` | Optionally publishes to a secondary bootstrap-server set when dual-write servers are configured. |
-| `ossTenantKafkaAdmin` | Manages Kafka administration against the OSS tenant cluster when admin support is enabled. |
-| `kafkaTopics` | Registers configured inbound topics with the Kafka admin. |
+| --- | --- |
+| `ossTenantKafkaProducerFactory` | Creates string-key, JSON-value producers. |
+| `ossTenantKafkaTemplate` | Sends records through the OSS tenant producer factory and applies an optional default topic. |
+| `ossTenantKafkaConsumerFactory` | Creates string-key, JSON-value consumers. |
+| `ossTenantKafkaListenerContainerFactory` | Configures listener concurrency, acknowledgement mode, polling, idle events, and container logging. |
+| `ossTenantKafkaProducer` | Provides the module's higher-level OSS tenant producer abstraction. |
+| `ossTenantKafkaAdmin` | Registers a Kafka admin client when admin support is enabled. |
+| `kafkaTopics` | Converts configured inbound topic definitions into `NewTopic` declarations. |
 
-The listener acknowledgement mode defaults to `RECORD` when no mode is configured. The dual-write producer uses a bounded `max.block.ms` value of 1,000 milliseconds for its secondary producer factory so a secondary-cluster outage does not indefinitely block the primary publishing path.
+The listener acknowledgement mode defaults to `RECORD` when no explicit mode is supplied. This makes each successfully processed record the default acknowledgement unit.
 
-## Configuration Model
+### Audit Cluster
 
-The main cluster configuration uses the `spring.oss-tenant` prefix. Standard Kafka settings are nested under its `kafka` property, while dual-write bootstrap servers are configured directly on the OSS tenant properties.
+`AuditKafkaAutoConfiguration` is active only when `openframe.audit.kafka.bootstrap-servers` is configured. It creates an independent string-to-string producer factory and `auditKafkaTemplate`. Its producer configuration sets `max.block.ms` to 1 second, limiting how long a send can block while obtaining producer metadata or buffer capacity.
 
-The topic catalog uses `openframe.oss-tenant.kafka.topics`. Each inbound map entry can supply a topic name, partition count, and replication factor. Defaults are one partition and a replication factor of `-1`, which delegates replication behavior to Kafka's topic-creation configuration.
+This separate configuration lets audit traffic use a dedicated bootstrap-server setting rather than the OSS tenant cluster.
 
-A representative configuration shape is shown below. Values are examples and must be adapted to the deployment environment.
+### Kafka Administration and Topic Creation
 
-```yaml
-spring:
-  oss-tenant:
-    kafka:
-      enabled: true
-      bootstrap-servers: kafka.example.internal:9092
-      producer:
-        acks: all
-      consumer:
-        group-id: openframe-consumer
-      listener:
-        ack-mode: record
-        concurrency: 3
-    dual-write-bootstrap-servers: kafka-secondary.example.internal:9092
+`KafkaAdminSettings` applies the standard `spring.kafka.admin.*` settings to a manually constructed `KafkaAdmin`. It copies:
 
-openframe:
-  oss-tenant:
-    kafka:
-      topics:
-        inbound:
-          machine-events:
-            name: openframe.machine.events
-            partitions: 3
-            replication-factor: 3
-```
+- Whether topics may be auto-created.
+- Whether broker unavailability is fatal during startup.
+- Whether topic configurations may be modified.
+- Operation and close timeouts.
 
-The manually created admin client reads its broker address from `spring.oss-tenant.kafka.bootstrap-servers`. Its lifecycle and topic-creation behavior are additionally influenced by `spring.kafka.admin.*`, because `KafkaAdminSettings` intentionally mirrors those standard admin settings onto the custom admin instance.
+`KafkaTopicProperties` is bound under `openframe.oss-tenant.kafka.topics`. It contains an `autoCreate` flag and an `inbound` map of `TopicConfig` values. Each topic configuration supplies a name, partition count, and replication factor. `OssTenantKafkaAutoConfiguration` registers only entries with a nonblank name.
 
-Topic registration is conditional on Kafka admin being enabled. The `KafkaTopicProperties.autoCreate` property is part of the bound topic configuration model, while the supplied auto-configuration registers all valid inbound topic definitions when its admin topic bean is active; deployments should therefore control actual creation behavior through the admin settings and broker policy as well.
+Topic registration depends on Kafka admin being enabled. The effective broker behavior still depends on the admin settings, including `spring.kafka.admin.auto-create`.
 
-## Publishing Flow
+## Serialization and Message Contracts
+
+### Jackson-Compatible JSON
+
+`KafkaJsonSerdes` creates value serializer and deserializer instances with a rebuilt enhanced JSON mapper passed through `Jackson2Compatibility`. Passing mapper instances into the producer and consumer factories is intentional: configuring serializers by class name would cause Kafka to instantiate them with a mapper that does not necessarily inherit Spring-managed Jackson behavior.
+
+The factory still invokes serializer configuration, so trusted packages, type mappings, and type headers supplied through Kafka properties continue to apply.
+
+### Common Header
+
+`KafkaHeader` defines the `message-type` header name. Producers can pass extra headers through `GenericKafkaProducer.sendAsync` or `sendAndAwait`. The JSON serializer may also add its type header based on the runtime payload class.
+
+### Base Message Marker
+
+`KafkaMessage` is a marker interface for module-level message models. It provides a common type boundary without imposing fields or serialization behavior.
+
+### Integrated Tool Events
+
+`IntegratedToolEvent` carries an integrated-tool event across tenant, user, device, organization, and event dimensions. Its fields include:
+
+- Tenant, user, device, hostname, and organization identifiers.
+- Tool type, event type, severity, summary, and event timestamp.
+- Execution and script-creation sources.
+- An ingest-day value for downstream partitioning or reporting use.
+
+### Machine Pinot Events
+
+`MachinePinotMessage` represents machine changes intended for Kafka consumers that project data into Pinot. It includes machine identity, organization, device type, status, connectivity, operating system, agent version, tags, directory metadata, MDM state, disk-encryption state, and ingestion time.
+
+The tag and directory collections are represented as lists for multi-value indexing. `agentVersionKey` uses `null` as the missing-value signal described by the model, while `ingestionTime` records the event ingestion time.
+
+### Fleet MDM State Events
+
+`FleetHostMdmStateEventData` represents either host MDM state or disk-encryption state. The `kind` discriminator has two values: `HOST_MDM` and `DISK_ENCRYPTION`. The two `of` factory methods map the corresponding source row shape into a typed event payload and attach the tenant identifier.
+
+Host MDM events carry enrollment, MDM, edition, BitLocker, check-in, and update information. Disk-encryption events carry requirement, client-error, key-storage, key-protector, update, and deletion information.
+
+### Windows Profile Status Events
+
+`WindowsProfileStatusEventData` carries a Fleet profile status to the workspace owning a PC. It includes profile, host, source-position, occurrence, operation, status, detail, snapshot, and deletion fields. The model defines constants for install and remove operations and for pending, verifying, verified, and failed statuses.
+
+### Debezium Change Events
+
+`DebeziumMessage<T>` models the envelope emitted by Debezium. Its payload contains:
+
+- `before` and `after` values of type `T`.
+- Operation and event timestamps.
+- Connector source metadata such as database, schema, table or collection, snapshot state, sequence, and log position.
+
+This generic shape allows stream-processing modules to deserialize database changes while retaining source-position information needed for ordering, recovery, or replay.
+
+## Producer Behavior
+
+`GenericKafkaProducer` is the common sending base class around `KafkaTemplate<String, Object>`.
+
+### Asynchronous Sends
+
+`sendAsync` validates the topic, sends either a keyed or keyless record, and returns Spring Kafka's `CompletableFuture<SendResult<String, Object>>`. Completion callbacks log success metadata or classify the log message by failure type. The callback logs only; it does not throw because throwing from the callback cannot change the already-created future's state.
+
+The overload accepting headers builds a Spring `Message`, sets the Kafka topic and optional key headers, and copies caller-provided headers into the record.
+
+### Synchronous Sends
+
+`sendAndAwait` joins the asynchronous future and converts a `CompletionException` into a dedicated runtime exception suitable for controlled retry policies:
+
+| Kafka condition | Classification |
+| --- | --- |
+| Record too large | Non-retryable |
+| Authorization failure | Non-retryable |
+| Serialization failure | Non-retryable |
+| Invalid topic | Non-retryable |
+| Unknown topic or partition | Transient, because auto-creation may still be completing |
+| Other send failures | Transient |
+
+A null or blank topic is rejected immediately as a non-retryable error. Keys are shortened in normal logs, and payloads are abbreviated for failure diagnostics to reduce accidental log volume.
+
+## Recovery Handling
+
+`KafkaRecoveryHandlerImpl` implements the recovery callback used after a send has reached the surrounding retry or recovery boundary. It logs a structured summary containing the topic, key, headers, exception class and message, and a string representation of the payload, followed by the stack trace.
+
+It does not enqueue to a broker or persist a dead-letter record itself. The implementation is therefore an observability endpoint for recovery handling; durable recovery behavior must be supplied by the integrating application if required.
+
+## Runtime Data Flow
 
 ```mermaid
 sequenceDiagram
-    participant Caller as "Application service"
-    participant Producer as "Generic Kafka producer"
-    participant Template as "Kafka template"
-    participant Serde as "JSON serializer"
-    participant Broker as "Kafka broker"
-    Caller->>Producer: Send topic, key, payload
-    Producer->>Producer: Validate topic
-    Producer->>Template: Send record and optional headers
-    Template->>Serde: Serialize payload
-    Serde->>Broker: Produce record
-    Broker-->>Template: Send result or error
+    participant App as "OpenFrame Application"
+    participant Producer as "Generic Kafka Producer"
+    participant Template as "Kafka Template"
+    participant Serializer as "JSON Serializer"
+    participant Broker as "Kafka Broker"
+    participant Recovery as "Recovery Handler"
+
+    App->>Producer: sendAsync or sendAndAwait
+    Producer->>Producer: Validate topic and build record
+    Producer->>Template: Send key and payload
+    Template->>Serializer: Serialize value with compatible mapper
+    Serializer->>Broker: Produce record and headers
+    Broker-->>Template: Send result or failure
     Template-->>Producer: Complete future
-    Producer-->>Caller: Future or classified exception
+    alt Send succeeds
+        Producer-->>App: Future or completed send
+    else Synchronous transient failure
+        Producer->>Recovery: Retry boundary may invoke recovery
+        Recovery-->>App: Structured failure log
+    else Non-retryable failure
+        Producer-->>App: Non-retryable Kafka exception
+    end
 ```
 
-Asynchronous sends return the `CompletableFuture` supplied by Spring Kafka. The completion callback logs success metadata when available and logs failures without throwing from the callback. Synchronous sends join that future and classify the resulting `CompletionException` before returning control to the caller.
+## Dual-Write Operation
 
-## Failure Classification and Recovery
+When `spring.oss-tenant.dual-write-bootstrap-servers` is present, the auto-configuration creates `dualWriteKafkaProducer`. It builds a producer factory for the configured secondary bootstrap servers and obtains a second producer factory from the primary template configuration for the other write path. Both factories use string keys and the shared JSON serializer.
 
-`GenericKafkaProducer` treats the following failures as non-retryable:
+The dual-write producer is conditional and is closed by Spring at shutdown. The supplied module components show its construction and lifecycle, while the actual dual-write send policy is encapsulated by the `DualWriteKafkaProducer` abstraction.
 
-- `RecordTooLargeException`
-- `AuthorizationException`
-- `SerializationException`
-- `InvalidTopicException`
-- A null or blank topic supplied by the caller
+## Configuration Reference
 
-These failures become `NonRetryableKafkaException` instances.
+The following properties are the module's primary configuration surfaces:
 
-`UnknownTopicOrPartitionException` is explicitly treated as transient because a topic may still be becoming available through broker-side auto-creation. Other send failures are also wrapped as `TransientKafkaSendException`. This allows Spring Retry or another caller-owned retry mechanism to decide how and when to retry without making the asynchronous callback throw.
+| Property | Meaning |
+| --- | --- |
+| `spring.oss-tenant.kafka.enabled` | Enables the OSS tenant Kafka auto-configuration. |
+| `spring.oss-tenant.kafka.*` | Standard Kafka properties for the OSS tenant cluster, including producer, consumer, listener, template, and nested admin settings. |
+| `spring.oss-tenant.dual-write-bootstrap-servers` | Enables construction of the optional dual-write producer and supplies its secondary bootstrap servers. |
+| `spring.oss-tenant.kafka.topics.auto-create` | Module topic auto-creation setting exposed by `KafkaTopicProperties`. |
+| `spring.oss-tenant.kafka.topics.inbound.*` | Named inbound topic definitions with name, partitions, and replication factor. |
+| `openframe.audit.kafka.bootstrap-servers` | Enables the dedicated audit producer and supplies its bootstrap servers. |
+| `spring.kafka.admin.*` | Standard admin settings copied to the manually constructed OSS tenant `KafkaAdmin`. |
 
-The recovery handler is intended for the final recovery path after retries have been exhausted. Its log entry includes operational context, but the payload is represented through `toString`; callers should avoid placing secrets in message objects or headers.
+The exact nested producer, consumer, listener, template, and admin property names follow the Spring Boot `KafkaProperties` model used by this module.
 
-## Dual-Write Behavior
+## Component Map
 
-The optional `dualWriteKafkaProducer` bean is enabled when `spring.oss-tenant.dual-write-bootstrap-servers` is present. It builds a producer factory for the secondary cluster and a producer factory derived from the primary template's configuration. The secondary factory uses the same JSON serializer and a one-second maximum block time.
+| Component | Role |
+| --- | --- |
+| `OssKafkaConfig` | Enables Kafka support and disables competing default auto-configuration. |
+| `OssTenantKafkaProperties` | Binds the main cluster and optional dual-write settings. |
+| `OssTenantKafkaAutoConfiguration` | Builds producer, consumer, listener, template, admin, topic, and producer beans. |
+| `AuditKafkaAutoConfiguration` | Builds the optional dedicated audit producer. |
+| `KafkaAdminSettings` | Transfers standard admin settings to a hand-built admin client. |
+| `KafkaTopicProperties` and `TopicConfig` | Describe inbound topics for registration. |
+| `KafkaJsonSerdes` | Creates Jackson-compatible value serializer and deserializer instances. |
+| `KafkaHeader` | Defines the shared `message-type` header. |
+| `KafkaMessage` | Marks module message payloads. |
+| `IntegratedToolEvent` | Models integrated-tool events. |
+| `MachinePinotMessage` | Models machine projection events for Pinot-oriented consumers. |
+| `FleetHostMdmStateEventData` | Models host MDM and disk-encryption state events. |
+| `WindowsProfileStatusEventData` | Models Windows profile lifecycle status events. |
+| `DebeziumMessage` | Models generic Debezium change-data-capture envelopes. |
+| `GenericKafkaProducer` | Provides asynchronous and synchronous send APIs with error classification. |
+| `KafkaRecoveryHandlerImpl` | Logs structured send failures at the recovery boundary. |
 
-This design supports migration or replication scenarios in which an application writes to the normal OSS tenant cluster and a secondary Kafka cluster. The dual-write producer is explicitly conditional, so applications that do not configure secondary bootstrap servers do not receive the additional bean.
+## Integration Considerations
 
-## Data and Header Semantics
+- Use the named OSS tenant beans when an application has more than one Kafka cluster; relying on an unnamed default can bypass this module's configuration.
+- Keep payload types compatible with the shared JSON mapper and configure trusted packages and type mappings consistently across producers and consumers.
+- Treat `NonRetryableKafkaException` as a configuration, authorization, serialization, topic, or payload problem rather than a transient broker outage.
+- Treat `TransientKafkaSendException` as eligible for the integrating application's retry policy, including the short period during which a topic may be auto-created.
+- Avoid placing sensitive values in keys or payloads that will be emitted to logs; the producer redacts keys but logs abbreviated payload text on failures.
+- Ensure topic creation and replication settings match the target cluster. A replication factor of `-1` delegates the effective value to Kafka's topic defaults.
 
-Kafka values are serialized as JSON. Runtime payload types can contribute Spring Kafka type metadata, including the serializer's `__TypeId__` behavior. Applications that need an explicit message category can also use the `message-type` header defined by `KafkaHeader`.
+## Source Files
 
-The message models intentionally carry tenant identifiers on event payloads such as `IntegratedToolEvent`, `MachinePinotMessage`, and Debezium record contents. Consumers should preserve that tenant context when routing, indexing, or transforming records.
+The implementation is in the following repository paths:
 
-`MachinePinotMessage` uses list fields for multi-value Pinot columns. Its comments document important sentinel semantics: a missing agent version reads as the Pinot default of `-1`, an empty directory-source list means no sources, and `NONE` identifies a machine without a directory-user link.
-
-## Integration Boundaries
-
-Data Kafka is a shared infrastructure module rather than a complete event-processing application. The broader library includes separate modules for event publishing, event processing, stream services, machine delivery, and NATS delivery. Those modules can use Data Kafka's factories, serializers, message contracts, and producer behavior without duplicating Kafka setup.
-
-The stream-service layer is responsible for deserializing and handling domain-specific event types. The event-publishing layer is responsible for deciding which domain changes should become published events and how outbox behavior is coordinated. Data Kafka supplies the transport-facing primitives used by those higher-level concerns.
-
-## Operational Considerations
-
-- Keep `spring.oss-tenant.kafka.enabled` disabled in applications that must not create OSS tenant Kafka infrastructure.
-- Configure trusted packages and type mappings consistently between producers and consumers when polymorphic payloads are used.
-- Treat synchronous sends as potentially blocking and use them only where the caller's latency and retry policy permit it.
-- Monitor transient send failures separately from non-retryable failures. A transient error may indicate startup ordering, broker availability, or temporary topic creation.
-- Review payload and header contents before enabling verbose logging. Keys are partially redacted, but headers are logged by the recovery handler.
-- Size topic partitions and replication according to throughput and availability requirements rather than relying on the defaults.
-- Ensure topic names are nonblank before adding them to the inbound topic map; invalid or blank entries are ignored during topic registration.
-
-## Component Inventory
-
-| Area | Components |
-|---|---|
-| Kafka bootstrap | `OssKafkaConfig`, `OssTenantKafkaAutoConfiguration`, `OssTenantKafkaProperties` |
-| Admin and topics | `KafkaAdminSettings`, `KafkaTopicProperties`, `KafkaTopicProperties.TopicConfig` |
-| Serialization | `KafkaJsonSerdes` |
-| Headers | `KafkaHeader` |
-| Message contracts | `KafkaMessage`, `IntegratedToolEvent`, `MachinePinotMessage`, `DebeziumMessage` |
-| Publishing | `GenericKafkaProducer` |
-| Recovery | `KafkaRecoveryHandlerImpl` |
+- [Kafka auto-configuration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-kafka/src/main/java/com/openframe/kafka/config/OssTenantKafkaAutoConfiguration.java)
+- [Kafka properties](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-kafka/src/main/java/com/openframe/kafka/config/OssTenantKafkaProperties.java)
+- [Topic properties](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-kafka/src/main/java/com/openframe/kafka/config/KafkaTopicProperties.java)
+- [JSON serializers](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-kafka/src/main/java/com/openframe/kafka/config/KafkaJsonSerdes.java)
+- [Generic producer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-kafka/src/main/java/com/openframe/kafka/producer/GenericKafkaProducer.java)
+- [Recovery handler](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-kafka/src/main/java/com/openframe/kafka/producer/retry/KafkaRecoveryHandlerImpl.java)
 
 ## Summary
 
-Data Kafka standardizes how OpenFrame applications connect to Kafka, serialize event values, register topics, publish records, and handle send failures. Its central design choice is to own the Kafka factories instead of using Spring Boot defaults, which makes cluster-specific configuration and Jackson-compatible serialization explicit. Higher-level event and stream modules can consequently focus on domain processing while sharing one consistent transport foundation.
+Data Kafka centralizes OpenFrame's Kafka operational conventions: named multi-cluster beans, explicit topic administration, Jackson-compatible JSON, reusable event envelopes, and predictable producer failure semantics. Applications can adopt the module's infrastructure without reimplementing connection setup, serialization, topic registration, or send classification, while retaining control over domain payloads, listener workflows, and durable recovery policy.

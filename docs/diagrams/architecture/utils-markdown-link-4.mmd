@@ -1,12 +1,8 @@
-flowchart LR
-    Source["Editor Text"] --> Selection["User Selection"]
-    Selection --> Detect["findMarkdownLinkAt"]
-    Detect --> Match["MarkdownLinkMatch"]
-    Match --> Edit["Edit Link Fields"]
-    Edit --> Normalize["authoredRelTokens"]
-    Normalize --> Format["formatMarkdownLink"]
-    Format --> Escaped["Escaped Replacement"]
-    Escaped --> Source
-    Source --> Render["Renderer Reads Link"]
-    Render --> RenderRel["renderedLinkRel"]
-    RenderRel --> Anchor["Final rel Policy"]
+flowchart TD
+    Fields["MarkdownLinkFields"] --> Label["Choose text or URL fallback"]
+    Label --> Rel["Normalize authored rel tokens"]
+    Rel --> HasRel{"Authored tokens exist?"}
+    HasRel -->|"No"| EscapeMarkdown["Escape label and encode URL"]
+    EscapeMarkdown --> MarkdownOutput["[label](url)"]
+    HasRel -->|"Yes"| EscapeHtml["Escape href and text"]
+    EscapeHtml --> HtmlOutput["HTML anchor with rel"]

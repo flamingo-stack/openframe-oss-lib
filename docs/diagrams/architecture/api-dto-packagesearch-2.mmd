@@ -1,12 +1,11 @@
 classDiagram
     class PackageSearchResult {
-        List~PackageSearchHit~ hits
+        List hits
         Integer total
         boolean hasMore
     }
     class PackageSearchHit {
-        PackageSearchItem item
-        String cursor
+        Search hit projection
     }
     class PackageDetails {
         String id
@@ -20,13 +19,22 @@ classDiagram
         String installCommand
         BrewPackageType packageType
         Integer popularity
-        List~String~ tags
-        List~PackageVersion~ versions
+        List tags
+        List versions
     }
     class PackageVersion {
         String version
         Instant releasedAt
         Boolean prerelease
     }
-    PackageSearchResult --> PackageSearchHit
-    PackageDetails --> PackageVersion
+    class PackageManagerType {
+        Package manager classification
+    }
+    class BrewPackageType {
+        Homebrew package classification
+    }
+
+    PackageSearchResult --> PackageSearchHit : contains
+    PackageDetails --> PackageVersion : contains
+    PackageDetails --> PackageManagerType : classifies
+    PackageDetails --> BrewPackageType : classifies

@@ -1,0 +1,24 @@
+flowchart TD
+    Consumer["Interactive Consumer"]
+    Theme["Theme Hooks"]
+    State["Interaction State Hook"]
+    Viewport["Near Viewport Hook"]
+    Scenario["Scenario Player Hook"]
+    Hash["Hash Navigation Hook"]
+    Browser["Browser APIs"]
+    Render["Rendered Presentation"]
+
+    Consumer --> Theme
+    Consumer --> State
+    Consumer --> Viewport
+    Consumer --> Scenario
+    Consumer --> Hash
+    Theme --> Browser
+    Viewport --> Browser
+    Scenario --> Browser
+    Hash --> Browser
+    Theme --> Render
+    State --> Render
+    Viewport --> Render
+    Scenario --> Render
+    Hash --> Render

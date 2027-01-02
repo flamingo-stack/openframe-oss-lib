@@ -1,33 +1,17 @@
-classDiagram
-    class Client {
-        NATS connection
-    }
-    class JetstreamInit {
-        new(client) Context
-        with_domain(client, domain) Context
-        with_prefix(client, prefix) Context
-    }
-    class Context {
-        API addressing
-        stream operations
-        consumer operations
-        publish operations
-    }
-    class ContextBuilder {
-        configure context
-    }
-    class Stream {
-        configure retention and storage
-    }
-    class Consumer {
-        receive and acknowledge messages
-    }
-    class Message {
-        payload and acknowledgement
-    }
-    Client --> JetstreamInit : supplies
-    JetstreamInit --> Context : creates
-    JetstreamInit --> ContextBuilder : re-exports
-    Context --> Stream : manages
-    Context --> Consumer : manages
-    Consumer --> Message : delivers
+sequenceDiagram
+    participant App as Application
+    participant Client as NATS Client
+    participant Init as Jetstream Init
+    participant Context as JetStream Context
+    participant Server as NATS Server
+
+    App->>Client: Connect asynchronously
+    Client-->>App: Connected Client
+    App->>Init: Select constructor
+    Init->>Context: Create configured context
+    Context-->>Init: Return Context
+    Init-->>App: Return JetStream Context
+    App->>Context: Publish or manage resources
+    Context->>Server: Send JetStream API request
+    Server-->>Context: Return response
+    Context-->>App: Return operation result

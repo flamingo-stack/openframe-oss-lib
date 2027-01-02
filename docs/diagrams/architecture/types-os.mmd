@@ -1,8 +1,12 @@
 flowchart LR
-    ExternalSources["Fleet MDM, OpenFrame RMM, and GraphQL"] --> AliasMatching["Alias Matching"]
-    AliasMatching --> CanonicalValues["OSTypeValues and OSType"]
-    CanonicalValues --> Definitions["OS_TYPES"]
-    Definitions --> Labels["Labels"]
-    Definitions --> Icons["React SVG Icons"]
-    Definitions --> Platforms["OSPlatformId"]
-    CanonicalValues --> LabelMap["osLabels"]
+    ExternalSources["Fleet MDM, OpenFrame RMM, and GraphQL"] --> RawValues["External OS Values"]
+    RawValues --> Normalization["Consumer Normalization Logic"]
+    Normalization --> Catalog["Types Os Catalog"]
+    Catalog --> Canonical["OSType Identifiers"]
+    Catalog --> Labels["Display Labels"]
+    Catalog --> Platforms["OSPlatformId Mappings"]
+    Catalog --> Icons["Brand Icon Components"]
+    Canonical --> UI["Frontend Components"]
+    Labels --> UI
+    Platforms --> UI
+    Icons --> UI

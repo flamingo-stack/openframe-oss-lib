@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "OAuth Client"
+    participant Resolver as "Default Redirect Target Resolver"
+    participant Request as "Server HTTP Request"
+    Client->>Resolver: "resolve target"
+    Resolver->>Request: "Read request URI and Referer"
+    Resolver->>Resolver: "Check relative path, allow-list, and localhost rules"
+    alt "Absolute URL is same-origin"
+        Resolver->>Resolver: "Extract raw path and query"
+        Resolver-->>Client: "Safe relative path"
+    else "Target is accepted as given"
+        Resolver-->>Client: "Configured or safe target"
+    else "Target is rejected"
+        Resolver-->>Client: "/"
+    end

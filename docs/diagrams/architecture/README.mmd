@@ -1,30 +1,31 @@
 flowchart LR
-    User["Technician or Client"] --> Frontend["Frontend Core Components"]
-    Frontend --> Chat["Chat Protocol and Runtime"]
-    Frontend --> Gateway["Gateway Service Core"]
+    Hosts["OpenFrame Applications and Embedded Hosts"] --> Services["Service Core Modules"]
+    Hosts --> Frontend["Frontend Core"]
+    Hosts --> Rust["Rust Agent Libraries"]
 
-    Gateway --> Auth["Authorization and Security"]
-    Gateway --> Api["API Service Core"]
-    Gateway --> External["External API Service Core"]
+    Services --> Api["API and GraphQL"]
+    Services --> Security["Security and Authorization"]
+    Services --> Data["Persistence and Analytics"]
+    Services --> Messaging["Kafka and NATS Integration"]
+    Services --> Events["Event Publishing and Processing"]
+    Services --> Operations["Management and Device Delivery"]
 
-    Api --> ApiLib["API Lib Core"]
-    External --> ApiLib
-    ApiLib --> Domain["Core, Audit, Notification, and Management Libraries"]
+    Api --> Security
+    Api --> Data
+    Api --> Events
+    Security --> Data
+    Operations --> Messaging
+    Operations --> Data
+    Events --> Data
+    Events --> Messaging
 
-    Domain --> Mongo["MongoDB Data Modules"]
-    Domain --> Redis["Redis Data Module"]
-    Domain --> Kafka["Kafka Data Module"]
-    Domain --> Nats["NATS Data Module"]
+    Data --> Mongo["MongoDB"]
+    Data --> Redis["Redis or Valkey"]
+    Data --> Pinot["Apache Pinot"]
+    Messaging --> Kafka["Kafka"]
+    Messaging --> Nats["NATS and JetStream"]
 
-    Kafka --> Stream["Stream Service Core"]
-    Kafka --> Events["Event Publishing and Processing"]
-    Events --> Debezium["Debezium Initializer"]
-
-    Nats --> Delivery["Machine Delivery"]
-    Delivery --> Client["Client Core"]
-    Client --> Agent["OpenFrame Agent"]
-    Agent --> Rust["Rust Agent Libraries"]
-
-    Domain --> Fleet["Fleet MDM SDK"]
-    Domain --> Pinot["Pinot Query and Initialization Modules"]
-    Domain --> Loki["Loki Data Module"]
+    Rust --> NatsClient["async_nats Rust Client"]
+    NatsClient --> Nats
+    Frontend --> Api
+    Frontend --> Nats

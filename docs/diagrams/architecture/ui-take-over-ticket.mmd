@@ -1,0 +1,13 @@
+flowchart TD
+    Consumer["Ticket feature consumer"] --> Modal["TakeOverTicketModal"]
+    Consumer --> Options["Status and assignee options"]
+    Consumer --> Callbacks["Close, search, and confirm callbacks"]
+    Modal --> StatusPicker["Status Autocomplete"]
+    Modal --> AssigneePicker["Assigned Autocomplete"]
+    Modal --> Dialog["ModalV2 dialog and footer"]
+    StatusPicker --> StatusRenderer["renderTicketStatusOption"]
+    AssigneePicker --> AssigneeRenderer["renderTicketAssigneeOption"]
+    AssigneePicker --> AvatarMapper["withTicketAssigneeAvatars"]
+    StatusRenderer --> Swatch["ColorSwatch and TruncateText"]
+    AssigneeRenderer --> Avatar["SquareAvatar and TruncateText"]
+    Dialog --> ButtonControl["Button actions"]

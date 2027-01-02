@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Component Props"] --> ResolveHref{{"href supplied?"}}
+    ResolveHref -->|"No"| DefaultHref["Use /openframe"]
+    ResolveHref -->|"Yes"| SuppliedHref["Use supplied href"]
+    DefaultHref --> NewTab["openInNewTab is true"]
+    SuppliedHref --> NewTab
+    Input --> ResolveClass{{"className supplied?"}}
+    ResolveClass -->|"No"| EmptyClass["Use empty class string"]
+    ResolveClass -->|"Yes"| ExtraClass["Append supplied classes"]
+    NewTab --> Render["Render shared Button"]
+    EmptyClass --> Render
+    ExtraClass --> Render

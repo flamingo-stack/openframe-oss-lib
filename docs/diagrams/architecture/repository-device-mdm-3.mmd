@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Profile status update"] --> Find["Find projection by tenant and projection ID"]
+    Find --> Exists{{"Projection exists?"}}
+    Exists -->|"No"| Create["Map new projection"]
+    Exists -->|"Yes"| Compare["Compare source precedence"]
+    Compare --> Older{{"Incoming update older?"}}
+    Older -->|"Yes"| Ignore["Ignore update"]
+    Older -->|"No"| Replay{{"Same precedence?"}}
+    Replay -->|"Yes"| ReplayPath["Replay link or existing outcome"]
+    Replay -->|"No"| Update["Update projection metadata"]
+    Create --> Apply["Apply status and failure-cycle rules"]
+    Update --> Apply
+    ReplayPath --> Save["Save projection when changed"]
+    Apply --> Save
+    Save --> Publish{{"Machine and delivery outcome present?"}}
+    Publish -->|"No"| Finish["Finish"]
+    Publish -->|"Yes"| Event["Publish WindowsProfileStatusChanged"]
+    Event --> Finish
+    Ignore --> Finish

@@ -1,0 +1,10 @@
+flowchart LR
+    GraphqlRequest["GraphQL Request"] --> ScalarSelection["Select Scalar"]
+    ScalarSelection --> DateScalar["Date"]
+    ScalarSelection --> InstantScalar["Instant"]
+    ScalarSelection --> JsonScalar["JSON"]
+    ScalarSelection --> LongScalar["Long"]
+    DateScalar --> DateValue["LocalDate"]
+    InstantScalar --> InstantValue["Instant"]
+    JsonScalar --> JsonValue["Object"]
+    LongScalar --> LongValue["Long"]

@@ -1,8 +1,10 @@
-flowchart LR
-    CategoryData["Category Data"] --> StackContracts["Types Stack Contracts"]
-    VendorData["Vendor Data and Pricing"] --> StackContracts
-    ApiLayer["API Client or Service"] --> StackContracts
-    StackContracts --> Builder["Stack Builder UI"]
-    StackContracts --> Selector["Category and Vendor Selectors"]
-    StackContracts --> Analysis["Cost and Margin Views"]
-    StackContracts --> Sharing["Sharing and Collaboration UI"]
+flowchart TD
+    Inputs["MSP and User Inputs"] --> Requests["Stack Request Contracts"]
+    Requests --> Services["Stack API and Calculation Services"]
+    Services --> Domain["UserStack and Vendor Selection State"]
+    Domain --> Analysis["Cost and Margin Analysis"]
+    Domain --> Builder["Stack Builder Components"]
+    Analysis --> Builder
+    Categories["RealCategory Models"] --> Builder
+    Vendors["Vendor and VendorPricing Models"] --> Domain
+    Vendors --> Analysis

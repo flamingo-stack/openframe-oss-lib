@@ -1,10 +1,13 @@
-flowchart LR
-    Request["Package Detail Request"] --> Manager["Manager Client"]
-    Manager --> BrewPath["Brew Catalog Lookup"]
-    Manager --> ChocoPath["Chocolatey Latest Package Lookup"]
-    Manager --> WingetPath["Winget Catalog And CDN Lookup"]
-    BrewPath --> BrewDetails["Brew Package Details"]
-    ChocoPath --> ChocoDetails["Chocolatey Package Details"]
-    WingetPath --> Decompress["Decompress MSZIP Version Data"]
-    Decompress --> Manifest["Load Latest Manifest"]
-    Manifest --> WingetDetails["Winget Package Details"]
+flowchart TD
+    Request["Package Details Request"] --> Provider{{"Package Manager"}}
+    Provider -->|"Homebrew"| BrewLookup["Find Catalog Entry by ID and Type"]
+    Provider -->|"Chocolatey"| ChocoLookup["Load Latest Entry and Versions"]
+    Provider -->|"winget"| WingetLookup["Find Catalog Entry and Check Cache"]
+    BrewLookup --> BrewProjection["Build PackageDetails"]
+    ChocoLookup --> ChocoProjection["Build PackageDetails"]
+    WingetLookup --> VersionIndex["Fetch and Decode Version Index"]
+    VersionIndex --> Manifest["Fetch Latest YAML Manifest"]
+    Manifest --> WingetProjection["Build PackageDetails"]
+    BrewProjection --> Response["Provider-Neutral Response"]
+    ChocoProjection --> Response
+    WingetProjection --> Response

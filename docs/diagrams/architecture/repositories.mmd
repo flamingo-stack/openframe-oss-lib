@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Tenant and Query Input"] --> Match["Build Tenant and Domain Criteria"]
+    Match --> Cursor["Parse Optional Keyset Cursor"]
+    Cursor --> ValueRows["Read Rows With Sort Value"]
+    ValueRows --> MissingRows["Read Rows Without Sort Value"]
+    MissingRows --> Map["Map Documents or Aggregation Results"]
+    Map --> Output["Return Stable Page"]

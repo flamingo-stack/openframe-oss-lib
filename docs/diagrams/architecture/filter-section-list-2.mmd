@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive Props"] --> Iterate["Iterate Through Sections"]
+    Iterate --> Identity["Read Section Identifier"]
+    Identity --> Picks["Resolve Selected Picks"]
+    Picks --> QueryCheck{{"Search Configured?"}}
+    QueryCheck -->|"Yes"| Query["Resolve Query or Empty String"]
+    QueryCheck -->|"No"| NoQuery["Use Empty Query"]
+    Query --> Render["Render Filter Section Block"]
+    NoQuery --> Render
+    Render --> More{{"More Sections?"}}
+    More -->|"Yes"| Iterate
+    More -->|"No"| Complete["Return Fragment"]

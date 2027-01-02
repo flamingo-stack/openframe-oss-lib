@@ -1,0 +1,8 @@
+flowchart TD
+    UserAction["User Selects Tab"] --> ParentState["Parent Updates Active ID"]
+    ParentState --> CrossfadeProps["Pass activeId and panels"]
+    CrossfadeProps --> CompareIds["Compare Each Panel ID"]
+    CompareIds --> ApplyActive["Apply Active Classes and Accessibility State"]
+    CompareIds --> ApplyHidden["Apply Hidden Classes and Accessibility State"]
+    ApplyActive --> PaintStack["Paint Incoming Panel"]
+    ApplyHidden --> PreserveHeight["Keep Hidden Panel Mounted for Height Lock"]

@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Render More Actions Menu"] --> TriggerChoice{{"Custom trigger provided?"}}
+    TriggerChoice -->|"Yes"| CustomTrigger["Render custom trigger"]
+    TriggerChoice -->|"No"| DefaultTrigger["Render labeled ellipsis button"]
+    CustomTrigger --> Open["Open Dropdown Menu"]
+    DefaultTrigger --> Open
+    Open --> MapItems["Map items in declaration order"]
+    MapItems --> HasHref{{"Item has href?"}}
+    HasHref -->|"Yes"| LinkItem["Render Next Link menu item"]
+    HasHref -->|"No"| CallbackItem["Render callback menu item"]
+    LinkItem --> Disabled{{"Item disabled?"}}
+    CallbackItem --> Disabled
+    Disabled -->|"Yes"| Block["Block activation"]
+    Disabled -->|"No"| Activate["Navigate or invoke onClick"]
+    Activate --> Close["Dropdown primitive closes and restores focus"]

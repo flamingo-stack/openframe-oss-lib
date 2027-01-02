@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Control as "Fullscreen control"
+    participant Player as "mux-player"
+    participant Hook as "Capture listener"
+    participant Video as "HTMLVideoElement"
+    participant Apple as "Apple video player"
+    Control->>Player: "Dispatch mediaenterfullscreenrequest"
+    Player->>Hook: "Capture request"
+    Hook->>Video: "Resolve native element"
+    alt "Native fullscreen unavailable"
+        Hook-->>Player: "Leave event unchanged"
+        Player-->>Control: "media-chrome handles request"
+    else "Native fullscreen available"
+        Hook->>Player: "stopImmediatePropagation()"
+        Hook->>Video: "webkitEnterFullscreen()"
+        Video->>Apple: "Present system player"
+    end

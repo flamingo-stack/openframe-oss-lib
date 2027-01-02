@@ -1,10 +1,9 @@
-flowchart LR
-    App["Spring Boot Application"] --> Auto["Fe Feature Flag Auto-Configuration"]
-    Auto --> Props["Configuration Properties"]
-    Auto --> Fetcher["GraphQL Data Fetcher"]
-    Fetcher --> Service["Feature Flag Service"]
-    Service --> Props
-    Service --> Tenant["Tenant ID Provider"]
-    Service --> Repo["Tenant-Scoped Mongo Repository"]
-    Repo --> Mongo[("MongoDB")]
-    Fetcher --> Result["List of Fe Feature Flag Values"]
+flowchart TD
+    HostApp["Spring Boot Host Application"] --> AutoConfig["FeFeatureFlagAutoConfiguration"]
+    AutoConfig --> DgsCheck{{"Netflix DGS Present?"}}
+    DgsCheck -->|"yes"| Registration["Enable Properties and Component Scan"]
+    Registration --> Fetcher["FeFeatureFlagDataFetcher"]
+    Fetcher --> Service["FeFeatureFlagService"]
+    Service --> EffectiveFlags["Effective Flag Map"]
+    Fetcher --> Model["FeFeatureFlag"]
+    Model --> GraphQL["feFeatureFlags GraphQL Result"]

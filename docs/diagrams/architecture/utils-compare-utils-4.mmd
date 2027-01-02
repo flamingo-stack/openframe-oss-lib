@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Caller
+    participant CompareUtils
+    participant View
+    Caller->>CompareUtils: Pass vendor value
+    CompareUtils-->>Caller: Return fixed summary
+    Caller->>View: Provide structured pricing summary
+    View-->>Caller: Render comparison information

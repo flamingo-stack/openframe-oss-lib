@@ -1,55 +1,52 @@
 # Api Dto Packagesearch
 
-The Api Dto Packagesearch module defines the API-facing data transfer objects used by OpenFrame's package discovery flow. It is part of the `openframe-api-service-core` Maven artifact and provides the response shapes for package search results, package details, and package version history.
+## Purpose
 
-The module is intentionally small: three Lombok-backed Java DTOs model the public data contract, while the adjacent package-search service layer populates those DTOs from Homebrew, Chocolatey, and winget catalogs.
+The Api Dto Packagesearch module defines the response models used by the API service when it searches software package catalogs and returns package metadata. It belongs to the `openframe-api-service-core` Maven artifact and provides transport-oriented objects for package details, search-result pagination, and package release versions.
 
-## Purpose And Scope
+The module is intentionally small. It contains three primary DTOs:
 
-The Api Dto Packagesearch module provides:
+- `PackageDetails` describes one package and its available versions.
+- `PackageSearchResult` wraps a collection of search hits and pagination metadata.
+- `PackageVersion` describes one package release.
 
-- A complete package description for package-detail queries.
-- A paged search envelope containing result hits, an optional total, and a continuation flag.
-- A normalized package-version representation shared by all supported package managers.
-- A stable boundary between package-manager-specific catalog clients and GraphQL/API consumers.
+The DTOs use Lombok for generated accessors, constructors, builders, `equals`, `hashCode`, and `toString` methods. They do not perform catalog lookups, matching, authorization, or persistence.
 
-The module does not perform searching, catalog access, ranking, decompression, caching, or pagination. Those responsibilities belong to the package-search data fetcher and service clients in `openframe-api-service-core`.
+## Module Context
 
-## Module Architecture
+Package search is exposed by the API service through `PackageSearchDataFetcher`. That data fetcher accepts a package manager, search text, and cursor arguments for search operations. It also accepts a package identifier and package type for package-detail operations. The fetcher delegates execution to the package-search service, while the DTOs in this module describe the data returned by that service.
+
+The package-search request path is protected by the `SOFTWARE_VIEW` permission at the data-fetcher boundary. Search ranking and catalog-specific behavior remain outside this DTO module, in the package-search service layer and its package clients.
 
 ```mermaid
 flowchart LR
-    Client["API Consumer"] --> Fetcher["PackageSearchDataFetcher"]
-    Fetcher --> Service["PackageSearchService"]
-    Service --> Clients["Package Manager Clients"]
-    Clients --> Details["PackageDetails"]
-    Clients --> Result["PackageSearchResult"]
+    Client["API Client"] --> GraphQL["GraphQL API"]
+    GraphQL --> Fetcher["PackageSearchDataFetcher"]
+    Fetcher --> Service["Package Search Service"]
+    Service --> Catalog["Package Catalog Clients"]
+    Service --> Result["PackageSearchResult"]
+    Service --> Details["PackageDetails"]
     Details --> Version["PackageVersion"]
-    Result --> Hit["PackageSearchHit"]
-    Hit --> Item["PackageSearchItem"]
-    Clients --> Sources["Brew, Choco, and Winget Sources"]
 ```
 
-The DTOs sit at the output side of the flow:
-
-1. `PackageSearchDataFetcher` accepts package-manager and pagination arguments for `searchPackages`, or package identity arguments for `packageDetails`.
-2. `PackageSearchService` selects the package-manager implementation.
-3. The selected client normalizes source-specific records into API DTOs.
-4. `PackageSearchResult` carries search-page metadata and `PackageSearchHit` values.
-5. `PackageDetails` carries the expanded package record and its `PackageVersion` values.
-
 ## Data Model
+
+The module has two response shapes:
+
+1. A search response, represented by `PackageSearchResult`, containing hits, a total count, and a `hasMore` indicator.
+2. A detail response, represented by `PackageDetails`, containing package identity, descriptive metadata, installation information, classification, popularity, tags, and version history.
+
+`PackageVersion` is nested inside `PackageDetails` through the `versions` list. Package-manager and package-type values are represented by the resolved data-layer enums `PackageManagerType` and `BrewPackageType`.
 
 ```mermaid
 classDiagram
     class PackageSearchResult {
-        List~PackageSearchHit~ hits
+        List hits
         Integer total
         boolean hasMore
     }
     class PackageSearchHit {
-        PackageSearchItem item
-        String cursor
+        Search hit projection
     }
     class PackageDetails {
         String id
@@ -63,158 +60,146 @@ classDiagram
         String installCommand
         BrewPackageType packageType
         Integer popularity
-        List~String~ tags
-        List~PackageVersion~ versions
+        List tags
+        List versions
     }
     class PackageVersion {
         String version
         Instant releasedAt
         Boolean prerelease
     }
-    PackageSearchResult --> PackageSearchHit
-    PackageDetails --> PackageVersion
+    class PackageManagerType {
+        Package manager classification
+    }
+    class BrewPackageType {
+        Homebrew package classification
+    }
+
+    PackageSearchResult --> PackageSearchHit : contains
+    PackageDetails --> PackageVersion : contains
+    PackageDetails --> PackageManagerType : classifies
+    PackageDetails --> BrewPackageType : classifies
 ```
 
-`PackageSearchHit` and `PackageSearchItem` are adjacent package-search API types used by the broader service layer. They are not defined in the three core files of this module, but `PackageSearchResult` exposes them through its `hits` field.
+`PackageSearchHit` is referenced by `PackageSearchResult` but was not part of the supplied core-component code for this module. The symbol is present in the same API DTO package at `openframe-api-service-core/src/main/java/com/openframe/api/dto/packagesearch/PackageSearchHit.java`; its fields should be consulted when documenting the individual search-hit projection.
 
-## Package Details
+## Components
 
-`PackageDetails` is the expanded representation returned by the package-detail operation. It contains catalog metadata plus installation and version information.
+### Package Details
 
-| Field | Type | Meaning |
+Source: [PackageDetails.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/packagesearch/PackageDetails.java)
+
+`PackageDetails` is the full package metadata response. Its fields support package display, installation, filtering, and version inspection:
+
+| Field | Type | Role |
 | --- | --- | --- |
-| `id` | `String` | Package-manager-specific identifier. |
-| `packageManager` | `PackageManagerType` | Source manager: `BREW`, `CHOCO`, or `WINGET`. |
-| `name` | `String` | Display name, with source-specific fallback behavior. |
-| `description` | `String` | Long-form or summarized package description. |
-| `publisher` | `String` | Publisher when supplied by the catalog. |
-| `homepage` | `String` | Project or package homepage. |
-| `iconUrl` | `String` | Optional package icon URL. |
-| `license` | `String` | License text or identifier when available. |
-| `installCommand` | `String` | Command suitable for installing the selected package. |
-| `packageType` | `BrewPackageType` | Homebrew subtype, either `FORMULA` or `CASK`; generally not applicable to other managers. |
-| `popularity` | `Integer` | Source popularity metric, such as download count, when available. |
-| `tags` | `List<String>` | Catalog tags normalized to a list. |
-| `versions` | `List<PackageVersion>` | Known package versions, ordered according to the source client. |
+| `id` | `String` | Catalog-specific package identifier. |
+| `packageManager` | `PackageManagerType` | Identifies the package ecosystem or manager that owns the package. |
+| `name` | `String` | Human-readable package name. |
+| `description` | `String` | Package description supplied by the catalog. |
+| `publisher` | `String` | Package publisher or maintainer. |
+| `homepage` | `String` | Package project or vendor homepage. |
+| `iconUrl` | `String` | URL for a package icon. |
+| `license` | `String` | License information exposed by the catalog. |
+| `installCommand` | `String` | Command clients can use to install the package. |
+| `packageType` | `BrewPackageType` | Homebrew-specific package classification. |
+| `popularity` | `Integer` | Catalog popularity or ranking value. |
+| `tags` | `List<String>` | Search or display tags associated with the package. |
+| `versions` | `List<PackageVersion>` | Known package releases and their release metadata. |
 
-All fields are nullable by Java type unless the producing client or API schema applies additional validation. The class has generated getters, setters, `equals`, `hashCode`, and `toString` methods through Lombok `@Data`, as well as builder, no-argument constructor, and all-argument constructor support.
+The class has no validation or normalization logic. Callers and service implementations are responsible for supplying values that are consistent with the selected package manager and package type.
 
-### Manager-Specific Population
+### Package Search Result
 
-- **Homebrew:** Reads from the package catalog repository, includes the Homebrew package subtype, generates either `brew install <id>` or `brew install --cask <id>`, and currently exposes the catalog version as the known version.
-- **Chocolatey:** Reads the community feed, includes project and icon metadata, converts download count to `popularity`, creates a `choco install <id>` command, and can return published version timestamps and prerelease flags.
-- **winget:** Reads catalog data and CDN manifests, creates `winget install -e --id <id>`, and enriches details with publisher, license, icon, tags, and manifest-derived versions.
+Source: [PackageSearchResult.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/packagesearch/PackageSearchResult.java)
 
-## Package Search Result
+`PackageSearchResult` is the envelope for a search operation. It contains:
 
-`PackageSearchResult` is the normalized search-page envelope. It contains:
+- `hits`, a list of `PackageSearchHit` projections.
+- `total`, the total number of matching records reported by the search implementation.
+- `hasMore`, a boolean indicating whether additional results are available beyond the current page.
 
-- `hits`: a list of `PackageSearchHit` objects. Each hit contains a package-search item and a cursor used by connection pagination.
-- `total`: the known number of matching records. Repository-backed Homebrew and winget searches populate this value; Chocolatey may leave it `null` because the remote feed is probed with one extra record instead of issuing a separate count request.
-- `hasMore`: whether another page can be requested.
+The class does not calculate totals or determine whether more records exist. Those values are established by the package-search service and its pagination strategy before the result is returned to the API layer.
 
-The result is constructed with Lombok `@Builder` and supports no-argument and all-argument construction. The primitive `boolean` type means `hasMore` defaults to `false` when an instance is created without explicitly setting it.
+### Package Version
 
-## Package Version
+Source: [PackageVersion.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/packagesearch/PackageVersion.java)
 
-`PackageVersion` provides a common version-history shape:
+`PackageVersion` represents one release associated with a package:
 
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `version` | `String` | Version value preserved as source text. |
-| `releasedAt` | `Instant` | Release timestamp when the source provides one. |
-| `prerelease` | `Boolean` | Whether the version is marked prerelease. |
+- `version` stores the catalog version string.
+- `releasedAt` stores the release timestamp as a Java `Instant`, making the value timezone-independent at the model level.
+- `prerelease` identifies whether the release is a prerelease. It is nullable because the source catalog may omit the classification.
 
-Chocolatey can populate all three fields from feed data. Homebrew and winget may provide only `version` when their catalog or manifest does not expose release metadata. The use of `Instant` keeps timestamps timezone-aware and suitable for serialization at the API boundary.
+The DTO preserves catalog values and does not compare versions, select the latest version, or filter prereleases.
 
-## Query And Detail Flow
+## Request and Response Flow
+
+The API data-fetcher exposes two operations that consume or produce the package-search models:
+
+1. `searchPackages` builds cursor pagination criteria from GraphQL connection arguments and delegates to the package-search service. The service returns a counted connection of package-search items, which is the search-list projection used by the API.
+2. `packageDetails` passes the package manager, package identifier, and package type to the service. The service returns `PackageDetails`, including its nested `PackageVersion` values.
 
 ```mermaid
 sequenceDiagram
-    participant Consumer as "API Consumer"
+    participant Client as "API Client"
     participant Fetcher as "PackageSearchDataFetcher"
-    participant Service as "PackageSearchService"
-    participant Client as "Selected Package Client"
-    participant Dto as "Api Dto Packagesearch"
+    participant Service as "Package Search Service"
+    participant ClientImpl as "Catalog Client"
 
-    Consumer->>Fetcher: searchPackages(manager, search, cursor arguments)
-    Fetcher->>Service: search(manager, query, pagination criteria)
-    Service->>Client: Search source catalog
-    Client->>Dto: Build PackageSearchResult
-    Dto-->>Consumer: Hits, total, and hasMore
-    Consumer->>Fetcher: packageDetails(manager, packageId, packageType)
-    Fetcher->>Service: findPackage(manager, packageId, packageType)
-    Service->>Client: Load and normalize package details
-    Client->>Dto: Build PackageDetails and PackageVersion values
-    Dto-->>Consumer: Expanded package response
+    Client->>Fetcher: Search package manager and query
+    Fetcher->>Fetcher: Build cursor pagination criteria
+    Fetcher->>Service: Search with query and pagination
+    Service->>ClientImpl: Query catalog
+    ClientImpl-->>Service: Matching package items
+    Service-->>Fetcher: Counted search connection
+    Fetcher-->>Client: Search page and cursor metadata
+
+    Client->>Fetcher: Request package details
+    Fetcher->>Service: Find package by manager and identifier
+    Service->>ClientImpl: Query package catalog
+    ClientImpl-->>Service: Package metadata and versions
+    Service-->>Fetcher: PackageDetails
+    Fetcher-->>Client: PackageDetails response
 ```
 
-## Pagination Contract
+## Serialization And Construction
 
-The data fetcher translates GraphQL connection arguments into `ConnectionArgs` and then into `CursorPaginationCriteria`. The DTO layer preserves the resulting cursor at each `PackageSearchHit` and exposes the continuation state through `hasMore`.
+All three DTOs use the same construction pattern:
 
-Cursor behavior differs by source:
+- `@Data` supplies standard bean accessors and value-like utility methods.
+- `@Builder` supports explicit object construction in service and test code.
+- `@NoArgsConstructor` supports framework-based instantiation.
+- `@AllArgsConstructor` supports complete positional construction.
 
-- Homebrew and winget use cursors supplied by the package catalog repository.
-- Chocolatey represents a cursor as the zero-based source index. Invalid or tampered cursors restart from the beginning, and the client requests one additional row to determine `hasMore`.
+The DTO source does not declare JSON or GraphQL annotations. Serialization and schema exposure are therefore governed by the API service's GraphQL and object-mapping configuration rather than by custom behavior in these classes.
 
-Consumers should treat cursors as opaque values. They should pass them back through the connection arguments rather than interpreting or constructing them.
+## Boundaries And Responsibilities
 
-## Search Normalization And Ordering
+| Concern | Responsible Layer | Api Dto Packagesearch Responsibility |
+| --- | --- | --- |
+| Authorization | API security and data-fetcher annotations | None; the DTOs carry no permission logic. |
+| Query parsing | API data-fetcher and connection-argument utilities | None. |
+| Catalog access | Package-search service and catalog clients | None. |
+| Match ranking | Package-search matching service | None. |
+| Pagination calculation | Package-search service and connection model | Stores returned search metadata only. |
+| Package representation | DTO classes in this module | Defines the response shape. |
+| Version representation | `PackageVersion` | Carries release timestamp and prerelease state. |
 
-The DTOs do not rank results themselves. Ranking occurs before `PackageSearchResult` is built:
+This separation keeps the DTOs stable and reusable across API boundaries while allowing package-manager integrations and search ranking to evolve independently.
 
-- Homebrew orders catalog results by popularity.
-- winget orders results by name because the catalog does not publish install counts.
-- Chocolatey ranks the fetched page with `PackageMatcher`, favoring exact, prefix, and contains matches across package identifiers and names, followed by alias and description matches. Download count and identifier provide deterministic tie-breakers.
+## Compatibility Considerations
 
-This separation keeps the DTO contract independent of the source-specific search strategy.
+Because these classes are part of the published `com.openframe.oss:openframe-api-service-core` artifact, changes to field names, types, nullability, or enum usage can affect API consumers and downstream services. In particular:
 
-## Configuration And Source Resilience
+- Removing a `PackageDetails` field can break clients that render package metadata or installation instructions.
+- Changing `Integer` or `Boolean` fields to primitives changes null-handling behavior.
+- Changing `Instant` serialization affects clients that parse release timestamps.
+- Altering `PackageManagerType` or `BrewPackageType` values can break GraphQL queries and generated client models.
+- Changing `PackageSearchResult.hasMore` semantics can cause clients to stop or continue pagination incorrectly.
 
-The adjacent service clients are configured under the `openframe.package-search` prefix:
+Prefer additive changes and preserve existing serialized names unless a coordinated API migration is planned.
 
-| Setting Group | Default Base URL | Default Timeout | Default Detail Cache TTL |
-| --- | --- | --- | --- |
-| `choco` | `https://community.chocolatey.org/api/v2` | 15 seconds | 30 minutes |
-| `winget` | `https://cdn.winget.microsoft.com` | 30 seconds | 30 minutes |
+## Related Source Modules
 
-The Homebrew client uses the internal package catalog repository. Chocolatey and winget translate remote request, parsing, or malformed-source failures into package-source-unavailable errors rather than exposing parser implementation details through the DTO layer. Detail caching is implemented by those clients, not by `PackageDetails` itself.
-
-## Serialization And Construction Characteristics
-
-Each DTO uses the following Lombok annotations:
-
-- `@Data` generates ordinary Java bean accessors and value methods.
-- `@Builder` supports explicit field-by-field construction by service clients.
-- `@NoArgsConstructor` supports framework deserialization.
-- `@AllArgsConstructor` supports direct complete construction in tests or adapters.
-
-The classes contain no validation annotations, custom serializers, or business methods. Any required-field checks, enum validation, authorization, and source error handling must remain in the API and service layers.
-
-## Operational Considerations
-
-- Preserve `PackageManagerType` values because they select the backing client and also describe the normalized response source.
-- Treat `total` as nullable. A missing total is a source limitation, not necessarily an empty result set.
-- Treat `hasMore` as authoritative for requesting another page and keep cursors opaque.
-- Do not assume every manager supplies publisher, license, icon, tags, popularity, release timestamps, or prerelease metadata.
-- Do not use `packageType` to distinguish non-Homebrew packages; it is specifically modeled for Homebrew formula and cask selection.
-- Keep version strings as strings. The winget client deliberately avoids numeric parsing so values such as versions containing leading zeros or multiple numeric segments are not altered.
-
-## Component Inventory
-
-| Component | Responsibility |
-| --- | --- |
-| `PackageDetails` | Expanded package metadata, installation command, and version list. |
-| `PackageSearchResult` | Search-page envelope with hits, optional total, and continuation state. |
-| `PackageVersion` | Source-neutral version and release metadata. |
-| `PackageSearchDataFetcher` | GraphQL entry point that requests search and detail operations and delegates to the service layer. |
-| `BrewPackageClient` | Catalog-backed Homebrew search and detail normalization. |
-| `ChocoPackageClient` | Chocolatey feed access, ranking, parsing, caching, and DTO normalization. |
-| `WingetPackageClient` | winget catalog and CDN manifest access, decompression, caching, and DTO normalization. |
-| `PackageMatcher` | Relevance scoring used by Chocolatey search. |
-| `PackageSearchProperties` | Configurable Chocolatey and winget endpoints, timeouts, and cache lifetimes. |
-
-## Related Module Context
-
-The Api Dto Packagesearch module belongs to the `api-service-core` portion of the OpenFrame OSS Library. It collaborates most directly with the adjacent package-search data fetcher and package-search service components in that artifact. The repository publishes the service-core library as the Maven artifact `com.openframe.oss:openframe-api-service-core` at version `7.3.41`; consuming applications should use the version aligned with their OpenFrame release.
+The package-search DTOs are consumed by the API service's package-search data-fetcher and service layer. The module tree identifies those components as `api-datafetchers` and `api-service-packagesearch`. Consult the corresponding module documentation when available for catalog client configuration, ranking behavior, and pagination implementation details.

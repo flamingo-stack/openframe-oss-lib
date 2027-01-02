@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> FreshEntry
+    FreshEntry --> NavigationEntry: navigateSamePageHash
+    FreshEntry --> SyncedEntry: replaceLocationHash
+    NavigationEntry --> SyncedEntry: replaceLocationHash
+    SyncedEntry --> SyncedEntry: browser restores history position
+    SyncedEntry --> NavigationEntry: new navigation rewrites entry

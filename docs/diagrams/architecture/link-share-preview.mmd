@@ -1,0 +1,14 @@
+flowchart TD
+    Caller["SEO editor or sharing surface"] --> CardData["LinkShareCard metadata"]
+    CardData --> Single["LinkSharePreview"]
+    CardData --> All["LinkSharePreviews"]
+    Single --> Domain["linkShareDomain"]
+    Single --> Selector["NETWORK_FORMS selector"]
+    Selector --> Slack["SlackForm"]
+    Selector --> LinkedIn["LinkedInForm"]
+    Selector --> XFormNode["XForm"]
+    All --> Networks["LINK_SHARE_NETWORKS"]
+    Networks --> Single
+    Slack --> Picture["Picture and LoadingWhen"]
+    LinkedIn --> Picture
+    XFormNode --> Picture

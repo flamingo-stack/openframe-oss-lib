@@ -1,9 +1,10 @@
-flowchart LR
+flowchart TD
     Source["Markdown Source"] --> Scanner["scanHeadings"]
-    Source --> Slugger["slugifyHeadingText"]
     Scanner --> HeadingRecords["Scanned Heading Records"]
-    HeadingRecords --> IdMap["Renderer ID Map"]
-    Slugger --> Deduper["createHeadingIdDeduper"]
-    IdMap --> Rendered["Rendered Heading Anchors"]
-    Deduper --> Rendered
-    Rendered --> Navigation["Deep Links and Scroll Spy"]
+    HeadingRecords --> Normalizer["slugifyHeadingText"]
+    Normalizer --> Deduper["createHeadingIdDeduper"]
+    Deduper --> IdMap["Stable Heading ID Map"]
+    IdMap --> Extractor["Section Extractor"]
+    IdMap --> SimpleRenderer["Simple Markdown Renderer"]
+    IdMap --> RichRenderer["Rich Markdown Renderer"]
+    FenceTracker["Fence Tracker"] --> Scanner

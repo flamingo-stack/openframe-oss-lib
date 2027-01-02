@@ -1,12 +1,9 @@
 flowchart TD
-    Request["SSO Configuration Request"] --> ProviderCheck{{"Built-in OpenFrame Login?"}}
-    ProviderCheck -->|"Yes"| BuiltIn["Use OpenFrame Toggle Semantics"]
-    ProviderCheck -->|"No"| External["Load External Provider Configuration"]
-    External --> Validate["Normalize and Validate Domains"]
-    Validate --> Map["Map Request and Encrypt Secret"]
-    Map --> Save["Save Configuration"]
-    Save --> Process["Run Post-Save Processing"]
-    BuiltIn --> Toggle["Create or Update Enablement Document"]
-    Toggle --> ProcessToggle["Run Post-Toggle Processing"]
-    Process --> Response["Return Configuration Response"]
-    ProcessToggle --> Response
+    request["Provider Request"] --> check{{"Built-In OpenFrame Login?"}}
+    check -->|"Yes"| builtin["Read or Create Toggle Document"]
+    check -->|"No"| external["Read External Provider Document"]
+    builtin --> default_enabled["No Document Means Enabled"]
+    builtin --> toggle["Persist Enabled State"]
+    external --> response["Map Provider Configuration"]
+    default_enabled --> response
+    toggle --> response

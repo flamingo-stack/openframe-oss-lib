@@ -1,67 +1,86 @@
 # Event Publishing
 
-## Purpose
+## Overview
 
-The Event Publishing module provides the transactional bridge between MongoDB aggregate writes and downstream event consumers. It captures changes made through Spring Data repositories in a MongoDB outbox, assigns a stable aggregate type and tenant identity, and exposes versioned event records for transport through the surrounding event infrastructure.
+The Event Publishing module provides the transactional boundary between MongoDB aggregate writes and downstream event consumers. It turns supported Spring Data repository changes into MongoDB outbox rows, preserves tenant and aggregate identity, records document versions, and exposes a stable published-event envelope for consumers.
 
-The module is published as `com.openframe.oss:openframe-event-publishing:7.3.41`. It is a library rather than a standalone service: applications contribute aggregate specifications and repositories, while this module supplies configuration, interception, persistence, validation, topic naming, and transaction boundaries.
+The module is published as `com.openframe.oss:openframe-event-publishing` at version `7.3.41`.
 
-The design has four important properties:
+Event Publishing is deliberately opt-in. Applications enable the feature globally and then enable individual aggregate types. When it is disabled, repositories remain ordinary Spring Data repositories and the module does not require the event transaction or outbox infrastructure for dormant applications.
 
-- **Transactional capture:** the aggregate write and its outbox row are committed together.
-- **Explicit opt-in:** global and per-type switches control whether publishing is active.
-- **Schema discipline:** consumers receive a `PublishedRecord` with a schema version and a public event DTO, not a MongoDB document.
-- **Startup safety:** invalid specifications, repository layouts, and unsupported write methods fail fast instead of silently losing events.
+## Responsibilities
+
+Event Publishing has five primary responsibilities:
+
+- Define the public event contract through `PublishedEvent` and `PublishedRecord`.
+- Derive event and dead-letter topic names from the registered aggregate specifications.
+- Intercept supported repository writes and publish their changes through an outbox transaction.
+- Persist outbox rows in the tenant-scoped MongoDB `event_outbox` collection.
+- Validate configuration and repository wiring at startup so that an enabled aggregate cannot silently fail to publish.
+
+The module does not publish arbitrary MongoDB writes. Writes made directly through `MongoTemplate`, unsupported custom repository methods, or repository methods that cannot return the affected documents are outside the automatic publishing path.
 
 ## Architecture Overview
 
+The module is organized around a registry-driven contract. Aggregate specifications describe the published aggregate types, while configuration selects which registered types are active. Repository infrastructure applies the publication behavior only to repositories whose document type has a matching specification.
+
 ```mermaid
 flowchart LR
-    App["Application service"] --> Config["Spring Boot auto-configuration"]
-    App --> Repository["Spring Data repository"]
-    Repository --> Interceptor["Publishing repository interceptor"]
-    Interceptor --> Transaction["Mongo transaction runner"]
-    Transaction --> Aggregate["Aggregate document"]
-    Transaction --> Outbox["MongoDB event_outbox"]
-    Outbox --> Debezium["Outbox transport or Debezium router"]
-    Debezium --> Topics["Event topic and dead-letter topic"]
-    Topics --> Consumer["Event processing consumers"]
-    Registry["Aggregate specification registry"] --> Interceptor
-    Registry --> Catalog["Event topic catalog"]
-    Catalog --> Topics
+    Config["Events Configuration"] --> Registry["Aggregate Spec Registry"]
+    Registry --> Catalog["Event Topic Catalog"]
+    Registry --> Interceptor["Publishing Repository Interceptor"]
+    Repository["Spring Data Repository"] --> Interceptor
+    Interceptor --> Transaction["Mongo Transaction Runner"]
+    Transaction --> Document["Aggregate Document"]
+    Transaction --> Outbox["MongoDB Event Outbox"]
+    Outbox --> Debezium["Debezium Outbox Router"]
+    Debezium --> Topics["Event Topics"]
+    Topics --> Consumers["Downstream Consumers"]
+    Topics --> DeadLetter["Dead Letter Topics"]
 ```
 
-At startup, auto-configuration assembles the registry and topic catalog whenever MongoDB is enabled, and binds event properties in every application context. When publishing is enabled, repository post-processing adds the publishing interceptor and startup checks inspect the resulting repository proxies. An enabled repository write then participates in the same MongoDB transaction as its outbox insert.
+The code shown for this module establishes the repository, transaction, and outbox sides of this flow. Debezium, topic creation, and downstream processing are supplied by surrounding platform modules and runtime infrastructure.
 
-The outbox is later consumed by the transport layer. The event-publishing module does not itself implement Kafka, Debezium, or JetStream delivery. Its topic catalog and record contract are designed to be consumed by adjacent event-processing and data-integration modules.
+## Published Event Contract
 
-## Module Boundaries
+### `PublishedEvent`
 
-### Public Event Contract
+`com.openframe.publishing.api.spec.PublishedEvent` is a marker interface for an aggregate event DTO. Implementations represent only the public fields intended for consumers. They must not expose the MongoDB document itself.
 
-The public contract is intentionally small:
+This separation keeps persistence details private and allows a published event schema to remain stable even when the stored aggregate changes.
 
-- `PublishedEvent` is a marker interface for an aggregate-specific event DTO. Implementations expose only fields intended for consumers; MongoDB persistence details remain private.
-- `PublishedRecord<E>` wraps the event with `tenantId`, the aggregate `version`, a `deleted` flag, and `schemaVersion`.
-- `PublishedRecord.CURRENT_SCHEMA_VERSION` is `1`. A consumer can reject a record produced with a newer schema version rather than attempting an unsafe decode.
-- A delete record has `deleted: true` and a null event payload. This preserves the aggregate identity and versioning metadata while representing removal as a tombstone-compatible message.
+### `PublishedRecord`
 
-The source definitions are [PublishedEvent](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/spec/PublishedEvent.java) and [PublishedRecord](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/model/PublishedRecord.java).
+`com.openframe.publishing.api.model.PublishedRecord<E extends PublishedEvent>` is the envelope delivered to consumers. It contains:
 
-### Topic Catalog
+| Field | Meaning |
+| --- | --- |
+| `tenantId` | Tenant that owns the aggregate change. |
+| `version` | Aggregate version used to order changes. |
+| `deleted` | Whether the record represents deletion. |
+| `schemaVersion` | Version of the published envelope schema. |
+| `event` | Published event DTO, or `null` for a deletion. |
 
-`EventTopicCatalog` is the single naming authority for published event topics and dead-letter topics. Given a configured prefix and an aggregate type name, it produces:
+The current envelope schema is version `1`. Consumers are expected to reject a newer schema version that they do not understand. A deletion intentionally has a `null` event, allowing a tombstone-style record to communicate removal without exposing a deleted document.
 
-- an event topic formed as `topicPrefix + typeName`;
-- a dead-letter topic formed by appending `-dlt` to the event topic.
+The source contract is available in [`PublishedRecord.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/model/PublishedRecord.java) and [`PublishedEvent.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/spec/PublishedEvent.java).
 
-The catalog reads aggregate type names from `AggregateSpecRegistry`, sorts them for deterministic output, and returns both the event and dead-letter definition for every registered type. It deliberately includes topics even when a per-type switch is off. This allows a type to be enabled later without requiring topic creation order to match feature rollout order.
+## Topic Naming
 
-The source definition is [EventTopicCatalog](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/topic/EventTopicCatalog.java).
+`EventTopicCatalog` is the single naming authority for published event topics and their dead-letter topics. Given a configured prefix and an aggregate type name, it creates the event topic by concatenation:
 
-### Configuration and Feature Switches
+```text
+Event topic:       <topic-prefix><type-name>
+Dead-letter topic: <topic-prefix><type-name>-dlt
+```
 
-`EventsProperties` binds the `openframe.events` namespace:
+`findAllTopics` obtains every type from `AggregateSpecRegistry`, sorts the type names, and returns both the event topic and its dead-letter topic for each type. It includes all registered specifications regardless of feature switches. This makes topic provisioning deterministic and permits a type to be enabled later without changing the catalog's naming rules.
+
+The catalog is imported when MongoDB is enabled through `AggregateSpecAutoConfiguration`. Its source is available in [`EventTopicCatalog.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/topic/EventTopicCatalog.java).
+
+## Configuration and Feature Switches
+
+Event Publishing uses the `openframe.events` configuration prefix.
 
 ```yaml
 openframe:
@@ -70,177 +89,203 @@ openframe:
     topics:
       device:
         enabled: true
+      organization:
+        enabled: false
 ```
 
-The switches operate at two levels:
+The exact aggregate type names are determined by the registered `AggregateSpec` instances. A topic entry with `enabled: true` must name a registered type when the feature is active.
 
-1. `openframe.events.enabled` is the global publishing switch.
-2. `openframe.events.topics.<type>.enabled` controls a registered aggregate type.
+### Global Switch
 
-`EventsAutoConfiguration` binds these properties and imports the published-topic support in every service, including services that do not use MongoDB. `AggregateSpecAutoConfiguration` imports the aggregate registry and topic catalog only when `spring.data.mongodb.enabled` is true. `OutboxAutoConfiguration` activates the transaction runner, publisher, repository checks, and publishing post-processor only when both MongoDB and global event publishing are enabled.
+`openframe.events.enabled` controls the publishing feature as a whole:
 
-If global publishing is off but a per-type switch is on, `PublishingSwitchedOffAutoConfiguration` logs a warning explaining that no event is published or processed. If global publishing is on and a type is enabled without a matching aggregate specification, `PublishedAggregateStartupCheck` throws an `IllegalStateException`. Unknown but disabled names produce a warning, which helps distinguish typos from configuration written for a newer image.
+- `true` enables the outbox and repository publishing infrastructure when MongoDB is also enabled.
+- `false`, or a missing value, leaves automatic publication disabled.
+- A per-topic `enabled: true` setting cannot override a disabled global switch.
 
-The transaction runner is lazy. An application with publishing disabled does not need to create a Mongo transaction manager merely because the library is on its classpath.
+`PublishingSwitchedOffAutoConfiguration` logs a warning for each per-topic switch that is enabled while the global feature is off. This prevents a configuration mistake from appearing to work silently.
 
-The source definitions are [EventsProperties](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/config/EventsProperties.java), [EventsAutoConfiguration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/config/EventsAutoConfiguration.java), [AggregateSpecAutoConfiguration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/config/AggregateSpecAutoConfiguration.java), [OutboxAutoConfiguration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/config/OutboxAutoConfiguration.java), [OutboxIndexAutoConfiguration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/config/OutboxIndexAutoConfiguration.java), and [PublishingSwitchedOffAutoConfiguration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/config/PublishingSwitchedOffAutoConfiguration.java).
+### Per-Type Switches
 
-### MongoDB Outbox Persistence
+`EventsProperties` stores the global switch and a map of topic settings keyed by aggregate type. `PublishedAggregateStartupCheck` validates active entries against the `AggregateSpecRegistry`:
 
-`OutboxEvent` maps to the `event_outbox` MongoDB collection and contains:
+- An enabled topic without a registered aggregate specification causes startup failure.
+- An unknown but disabled topic produces a warning, which can indicate a typo or configuration from a newer image.
 
-| Field | Role |
+This validation is intentionally strict only for enabled entries because an enabled aggregate with no specification would otherwise appear healthy while publishing nothing.
+
+## Auto-Configuration Lifecycle
+
+The auto-configuration classes divide startup responsibilities so applications that do not publish events do not acquire unnecessary MongoDB behavior.
+
+### `EventsAutoConfiguration`
+
+This configuration is available independently of MongoDB. It binds `EventsProperties` and imports the published aggregate topic support used by event-aware components.
+
+### `AggregateSpecAutoConfiguration`
+
+This configuration is conditional on `spring.data.mongodb.enabled`. It imports the aggregate specification registry and `EventTopicCatalog`, allowing topic discovery and aggregate metadata to be available wherever MongoDB-backed event behavior is used.
+
+### `OutboxAutoConfiguration`
+
+This configuration is enabled only when both `spring.data.mongodb.enabled` and `openframe.events.enabled` are true. It imports:
+
+- `EventsConfiguration` for the lazy `MongoTransactionRunner` bean.
+- `PublishedAggregateStartupCheck` for type-switch validation.
+- `OutboxPublisher` and `PublishedAggregates` for publication operations and aggregate metadata.
+- `PublishingRepositoryStartupCheck` for repository safety validation.
+- A static `PublishingRepositoryPostProcessor` bean that attaches the publishing interceptor to eligible repositories.
+
+The post-processor is declared as a static bean so it can participate in repository proxy creation without waiting for the surrounding configuration class.
+
+### `OutboxIndexAutoConfiguration`
+
+This configuration has the same MongoDB and global-switch conditions as the outbox configuration, but is separate so the remaining application context can load without requiring an active MongoDB server. It imports `OutboxIndexInitializer` to create the required TTL index.
+
+### Lazy Transaction Infrastructure
+
+`EventsConfiguration` creates `MongoTransactionRunner` lazily. An application with event publishing disabled therefore does not need to instantiate the transaction runner merely because the library is on its classpath.
+
+## Repository Publication Path
+
+The module instruments supported Spring Data repository operations. `PublishedRepositoryWrites` defines the write signatures recognized by the interceptor:
+
+| Operation group | Methods |
 | --- | --- |
-| `id` | MongoDB identifier for the outbox row |
-| `aggregateType` | Registered type used to route the event |
-| `aggregateId` | Identifier of the changed aggregate |
-| `tenantId` | Tenant scope carried to consumers |
-| `occurredAt` | Event time and TTL-index field |
-| `payload` | Public event fields, or an explicitly written null for a delete |
+| Changes | `save`, `saveAll`, `insert`, and `insert` for iterables |
+| Deletions | `deleteById`, `delete`, `deleteAllById`, `deleteAll` for documents, and `deleteAll` |
 
-The payload is written even when null. This is required by the outbox router: a null payload can become a transport tombstone while still retaining the row key and routing metadata.
+Change operations are marked with `@PublishesChange`; deletion operations are marked with `@PublishesDelete`. These markers belong to the module's internal interception table and are not intended for application repository methods.
 
-`OutboxIndexInitializer` creates the `event_outbox_occurredAt_ttl` index during lifecycle phase zero. Rows expire after seven days, giving the transport pipeline time to recover from an outage without retaining already-routed events indefinitely. Index creation is explicit because Mongo auto-index creation is not assumed to be enabled.
+For a repository to publish automatically, its document must be covered by an aggregate specification. The repository must also have:
 
-The source definitions are [OutboxEvent](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/persistence/OutboxEvent.java) and [OutboxIndexInitializer](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/persistence/OutboxIndexInitializer.java).
+- A MongoDB `@Version` field, because event versions establish ordering.
+- A `PublishingRepositoryInterceptor` in its proxy.
+- No `@Update` query method that bypasses document materialization.
+- No derived delete method that returns only a count or boolean instead of the deleted documents.
+- No custom methods carrying the internal publishing annotations.
+- Coverage for every Spring Data write method recognized by the module.
 
-## Write Capture Flow
+`PublishingRepositoryStartupCheck` enforces these rules after singleton initialization. It permits a service to have no repository for a published document, because a service may consume or inspect an aggregate without writing it. It rejects multiple repositories for the same published document because that would create ambiguous publication points.
+
+Writes outside a supported repository, including direct `MongoTemplate` calls, are not automatically published. Custom writes should use the module's explicit `OutboxPublisher` API rather than attempting to annotate application repository methods with internal markers.
+
+## Transaction and Consistency Model
+
+`MongoTransactionRunner` executes the aggregate write and its corresponding outbox write through a MongoDB transaction with primary read preference and required propagation. The transaction is created only when publication is active.
 
 ```mermaid
 sequenceDiagram
-    participant Caller as "Application caller"
-    participant Repo as "Spring Data repository"
-    participant Interceptor as "Publishing interceptor"
-    participant Tx as "Mongo transaction runner"
+    participant Caller as "Application Service"
+    participant Repo as "Spring Data Repository"
+    participant Interceptor as "Publishing Interceptor"
+    participant Tx as "Mongo Transaction Runner"
     participant Mongo as "MongoDB"
-    participant Transport as "Outbox transport"
+    participant Router as "Debezium Outbox Router"
 
-    Caller->>Repo: Save or delete aggregate
-    Repo->>Interceptor: Intercept repository write
-    Interceptor->>Tx: Start required transaction
-    Tx->>Mongo: Write aggregate document
+    Caller->>Repo: Write aggregate
+    Repo->>Interceptor: Intercept supported write
+    Interceptor->>Tx: Begin required transaction
+    Tx->>Mongo: Write aggregate with new version
     Tx->>Mongo: Insert event_outbox row
-    Mongo-->>Tx: Commit result
-    Tx-->>Interceptor: Return document or result
-    Interceptor-->>Caller: Return repository result
-    Transport->>Mongo: Read committed outbox row
-    Transport->>Transport: Route by aggregate type
+    Mongo-->>Tx: Commit
+    Tx-->>Interceptor: Return write result
+    Mongo-->>Router: Observe committed outbox row
+    Router->>Router: Route event or tombstone
 ```
 
-The repository interception model covers the standard Spring Data write methods represented by the internal `PublishedRepositoryWrites` contract:
+The runner does not retry a failed transaction. A save may already have incremented the in-memory document version, so replaying the same operation could overwrite a concurrent write. Instead, it translates important MongoDB failures for callers:
 
-- `save`, `saveAll`, `insert`, and `insert(Iterable)` publish changes;
-- `deleteById`, `delete`, `deleteAllById`, `deleteAll(Iterable)`, and `deleteAll` publish deletes.
+- MongoDB write conflict code `112` becomes `OptimisticLockingFailureException`.
+- Transient transaction errors become `TransientDataAccessResourceException`.
+- Duplicate-key failures, including code `11000`, become `DuplicateKeyException`.
+- Other failures are rethrown without being disguised as availability failures.
 
-The aggregate version is essential. Published repositories must expose a Mongo `@Version` field so consumers can order changes. The interceptor and its startup checks also distinguish document writes from delete operations, allowing a delete to produce a tombstone record even though the document is no longer available after the operation.
+`requireActiveTransaction` is available to code that must assert that transaction synchronization is active before performing an outbox-dependent operation.
 
-Writes made directly through `MongoTemplate` or another path outside the recognized repository proxy are not intercepted. Custom writes should use the module's explicit publisher API rather than bypassing the repository contract.
+## Outbox Persistence
 
-## Repository Safety Checks
+`OutboxEvent` is stored in the tenant-scoped MongoDB collection `event_outbox`. Each row contains:
 
-`PublishingRepositoryStartupCheck` inspects Spring Data repository factory metadata after singleton initialization. For each repository whose document is covered by an aggregate specification, it verifies that:
+| Field | Purpose |
+| --- | --- |
+| `id` | MongoDB identifier for the outbox row. |
+| `aggregateType` | Published aggregate type. |
+| `aggregateId` | Identifier of the changed aggregate. |
+| `tenantId` | Tenant ownership boundary. |
+| `occurredAt` | Timestamp used for retention. |
+| `payload` | Published payload map. |
 
-- no document has more than one publishing repository;
-- the document has a Mongo version field;
-- the repository proxy contains `PublishingRepositoryInterceptor`;
-- no query method uses `@Update`, because it returns no changed documents to publish;
-- derived deletes do not return only a count or boolean, because the deleted documents cannot then be represented;
-- application repository methods do not misuse the library's internal publishing annotations;
-- every base write method is represented by `PublishedRepositoryWrites` and therefore cannot silently escape publication after a Spring Data upgrade.
+The payload field is written even when it is `null`. This is required by the Debezium outbox routing model: a null payload can become a tombstone, which represents deletion downstream.
 
-These checks are deliberately stricter than ordinary repository validation. A repository that is unused in a particular service may be absent, but a repository that exists for a published document must be wired in a way that makes its events observable. A service can therefore share the same aggregate specification library while publishing only the documents for which it has tenant-aware repositories.
+`OutboxIndexInitializer` explicitly creates the `event_outbox_occurredAt_ttl` index on `occurredAt`. The index has a seven-day TTL, long enough for the outbox rows to survive a Debezium outage while preventing indefinite retention. Index creation occurs at lifecycle phase `0`, after context refresh and before the application begins serving traffic.
 
-The source definitions are [PublishedRepositoryWrites](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/repository/PublishedRepositoryWrites.java) and [PublishingRepositoryStartupCheck](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/repository/PublishingRepositoryStartupCheck.java).
+The source files are available in [`OutboxEvent.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/persistence/OutboxEvent.java) and [`OutboxIndexInitializer.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/persistence/OutboxIndexInitializer.java).
 
-## Transaction Semantics and Error Translation
+## MongoDB Availability Classification
 
-`MongoTransactionRunner` creates a local `MongoTransactionManager` with primary read preference and required propagation. It is intentionally not registered as the application's general transaction manager: doing so could turn unrelated dormant `@Transactional` methods into Mongo transactions. The runner is used specifically around the aggregate and outbox writes.
+`MongoUnavailability.isMongoUnavailable` classifies failures that are useful to retry later because MongoDB cannot currently be reached. It walks the complete cause chain because Spring may wrap driver failures in `DataAccessResourceFailureException`.
 
-The runner does not retry a failed transaction. A repository save may already have incremented the in-memory version, so replaying the same action could overwrite a competing write. Instead, it translates selected Mongo failures into Spring exceptions:
+It treats the following as unavailable conditions:
 
-| Mongo condition | Translated result | Meaning |
-| --- | --- | --- |
-| Write conflict, code `112` | `OptimisticLockingFailureException` | Another writer changed the aggregate; the caller should resolve the conflict |
-| Transient transaction error label | `TransientDataAccessResourceException` | Infrastructure or failover condition that may be retried by a higher-level policy |
-| Duplicate key, including code `11000` | `DuplicateKeyException` | The operation violated a uniqueness constraint |
-| Other failure | Original failure | No broader classification is imposed |
+- `DataAccessResourceFailureException`.
+- MongoDB socket and timeout exceptions.
+- `MongoNotPrimaryException` and `MongoNodeIsRecoveringException`.
+- MongoDB exceptions carrying the transient transaction error or `RetryableWriteError` labels.
 
-The source definition is [MongoTransactionRunner](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/transaction/MongoTransactionRunner.java).
+Two cases are explicitly not classified as MongoDB unavailability:
 
-## Mongo Availability Classification
+- `OptimisticLockingFailureException`, which represents an application-level write conflict.
+- `MongoSocketReadTimeoutException`, which is treated as a slow query rather than a reason to retry indefinitely.
 
-`MongoUnavailability.isMongoUnavailable` is a shared retry classification used by processing listeners and backfill work. It walks the complete cause chain because Spring may wrap a driver exception in `DataAccessResourceFailureException`.
+This distinction allows processing and backfill callers to retry infrastructure outages without masking conflicts or query behavior as availability problems.
 
-It treats socket failures, Mongo timeouts, not-primary and recovering-node errors, data-access resource failures, transient transaction labels, and `RetryableWriteError` as Mongo unavailability. It deliberately excludes `OptimisticLockingFailureException` and `MongoSocketReadTimeoutException`: a write conflict is an application-level concurrency result, while a read timeout is treated as a slow query rather than an outage suitable for indefinite retry.
+## Operational Behavior and Failure Modes
 
-The source definition is [MongoUnavailability](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-event-publishing/src/main/java/com/openframe/publishing/api/util/MongoUnavailability.java).
+### Startup Failures
 
-## Event Lifecycle
+The application fails fast when:
 
-```mermaid
-flowchart TD
-    Start["Application starts"] --> Switch["Evaluate global and per-type switches"]
-    Switch -->|"Publishing disabled"| Plain["Keep repositories plain and log enabled-topic warnings"]
-    Switch -->|"Publishing enabled"| Specs["Load aggregate specifications"]
-    Specs --> Validate["Validate enabled types and repository proxies"]
-    Validate -->|"Invalid"| Fail["Fail startup"]
-    Validate -->|"Valid"| Index["Ensure seven-day outbox TTL index"]
-    Index --> Write["Capture versioned aggregate write"]
-    Write --> Atomic["Commit aggregate and outbox row together"]
-    Atomic --> Route["Route by catalog topic"]
-    Route --> Consume["Consume event or dead-letter record"]
-```
+- A topic is enabled without a matching aggregate specification.
+- A published document repository has no `@Version` field.
+- A repository is missing the publishing interceptor.
+- A repository has an unsupported `@Update` method.
+- A derived delete cannot return the deleted documents.
+- More than one repository publishes the same document class.
+- A repository write method is not covered by the internal write table.
 
-## Integration With the Wider Platform
+These checks protect against silent data loss in the event stream. A service that intentionally has no repository for a published aggregate is valid and is logged as publishing no writes for that aggregate.
 
-Event Publishing is the producer-side foundation for the OpenFrame event pipeline:
+### Runtime Failures
 
-- The **NATS and JetStream** libraries provide transport primitives and durable stream or consumer behavior used elsewhere in the platform; they are not implemented by this module.
-- The **Event Processing** module defines processing-side topic configuration and event topic names. Event Publishing's catalog is the producer-side naming source for aggregate topics and dead-letter topics.
-- The **Data Kafka** and **Debezium initializer** modules provide Kafka configuration and connector lifecycle support for transporting MongoDB outbox changes.
-- The **Stream Service Core** module consumes and deserializes downstream events after transport.
-- The **Event Jobs** module can use the publication contract and Mongo availability classification for reconciliation or backfill workflows.
+At runtime, aggregate and outbox writes are committed together. If the transaction fails, neither side should be treated as successfully published. Callers receive a translated exception that distinguishes optimistic conflicts, transient transaction failures, duplicate keys, and other errors.
 
-These integrations are intentionally separated. Event Publishing guarantees that a committed aggregate change has a corresponding outbox row; transport and consumers determine how that row is delivered, retried, projected, or dead-lettered.
+After commit, Debezium or equivalent outbox infrastructure is responsible for observing the row and forwarding the event. The seven-day TTL is therefore a recovery buffer, not a delivery acknowledgment mechanism.
 
-## Operational Guidance
+## Integration Boundaries
 
-### Enabling Publishing Safely
+Event Publishing is a library module used by OpenFrame services. Its main boundaries are:
 
-1. Register an aggregate specification for each type to be published.
-2. Ensure each published document has a Mongo version field.
-3. Ensure the service has at most one repository for each published document.
-4. Set `openframe.events.enabled` to `true`.
-5. Enable only the desired `openframe.events.topics.<type>.enabled` entries.
-6. Confirm startup checks pass and the outbox TTL index is created.
-7. Verify that the downstream transport has created the catalog topics and their `-dlt` companions.
+- **Aggregate specifications:** define which documents and event types can be published.
+- **Spring Data MongoDB:** supplies repository proxies, document metadata, versioning, and Mongo operations.
+- **MongoDB:** stores the aggregate and the transactional outbox row.
+- **Debezium outbox routing:** reads committed outbox rows and routes payloads to event topics.
+- **Topic management and event processing:** consume `EventTopicCatalog` naming so provisioning and processing use the same event and dead-letter topic names.
 
-### Disabling Publishing
+The module is part of the Maven artifact `com.openframe.oss:openframe-event-publishing:7.3.41`. The repository also publishes the adjacent event-processing and event-jobs artifacts, but those are separate modules with their own runtime responsibilities.
 
-Set `openframe.events.enabled` to `false`. Repository publication infrastructure is not activated, and per-type settings do not cause writes or processing. If any per-type setting remains enabled, the library emits a warning so an accidental partial disable is visible in service logs.
+## Source Component Map
 
-### Diagnosing Missing Events
+| Area | Components |
+| --- | --- |
+| Public contract | `PublishedEvent`, `PublishedRecord`, `EventTopicCatalog`, `MongoUnavailability` |
+| Configuration | `EventsAutoConfiguration`, `EventsConfiguration`, `EventsProperties`, `AggregateSpecAutoConfiguration`, `OutboxAutoConfiguration`, `OutboxIndexAutoConfiguration`, `PublishedAggregateStartupCheck`, `PublishingSwitchedOffAutoConfiguration` |
+| Persistence | `OutboxEvent`, `OutboxIndexInitializer` |
+| Repository safety | `PublishedRepositoryWrites`, `PublishingRepositoryStartupCheck` |
+| Transactions | `MongoTransactionRunner` |
 
-Check the following in order:
+## Design Summary
 
-- whether global publishing and the aggregate-specific switch are enabled;
-- whether the aggregate type exactly matches a registered specification;
-- whether the write went through a recognized Spring Data repository;
-- whether startup reported a missing interceptor, missing version field, unsupported `@Update` method, or an invalid delete return type;
-- whether the aggregate and `event_outbox` row committed in the same Mongo transaction;
-- whether the transport can read the row before its seven-day TTL expires;
-- whether the event topic or dead-letter topic exists according to `EventTopicCatalog`.
+Event Publishing uses a transactional outbox rather than attempting to publish directly from a repository method. The design keeps aggregate state and its event record in the same MongoDB transaction, makes publication opt-in at both global and aggregate levels, validates wiring before serving traffic, and gives consumers an explicit versioned envelope.
 
-A direct Mongo write will not create an outbox record, and an enabled topic without a matching specification is rejected at startup rather than producing a partially functioning publisher.
-
-## Source Map
-
-The module's principal implementation areas are:
-
-- API contract: `api/model`, `api/spec`, and `api/topic`.
-- Feature configuration: `config`.
-- Outbox persistence: `persistence`.
-- Repository interception and validation: `repository`.
-- Mongo transaction handling: `transaction`.
-
-The complete module source is available in the [OpenFrame OSS Library repository](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-event-publishing).
+The resulting guarantees depend on the surrounding Debezium and topic-processing infrastructure for delivery after commit. Within the library's scope, the critical invariant is that a supported repository write cannot be considered successfully published unless its corresponding outbox operation participates in the same MongoDB transaction.

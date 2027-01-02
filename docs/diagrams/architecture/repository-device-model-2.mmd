@@ -1,0 +1,10 @@
+classDiagram
+    class MachineIdView {
+        <<interface>>
+        +getMachineId() String
+    }
+    class MachineOrganizationView {
+        <<interface>>
+        +getOrganizationId() String
+    }
+    MachineOrganizationView --|> MachineIdView

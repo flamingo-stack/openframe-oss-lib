@@ -1,0 +1,5 @@
+flowchart LR
+    ParentFeature["Parent Feature"] -->|"title, icon, children, className"| WarningBlock["Warning Block"]
+    WarningBlock -->|"class composition"| ClassUtility["cn Utility"]
+    WarningBlock -->|"default icon"| Lucide["Lucide AlertTriangle"]
+    WarningBlock -->|"rendered markup and classes"| UserInterface["OpenFrame User Interface"]

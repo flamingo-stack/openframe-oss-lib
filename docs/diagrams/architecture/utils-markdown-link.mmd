@@ -1,8 +1,11 @@
 flowchart LR
-    StoredContent["Stored Markdown Or HTML"] --> Parser["Utils Markdown Link"]
-    Editor["Markdown Editor"] --> Parser
-    Parser --> Fields["Markdown Link Fields"]
-    Fields --> Formatter["Link Formatter"]
-    Formatter --> EditedContent["Edited Link Content"]
-    Renderer["Link Renderer"] --> RelPolicy["Rendered rel Policy"]
-    RelPolicy --> Parser
+    Editor["Markdown editor"] --> Finder["findMarkdownLinkAt"]
+    Finder --> Fields["MarkdownLinkFields"]
+    Fields --> Formatter["formatMarkdownLink"]
+    Formatter --> Stored["Stored Markdown or HTML"]
+    Stored --> Finder
+    Renderer["Link renderer"] --> RenderRel["renderedLinkRel"]
+    RenderRel --> Output["Rendered rel attribute"]
+    Tokens["Authored rel tokens"] --> Finder
+    Tokens --> Formatter
+    Tokens --> RenderRel

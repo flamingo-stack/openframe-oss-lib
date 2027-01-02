@@ -1,5 +1,9 @@
-flowchart LR
-    React["React Type Definitions"] -->|"ReactNode"| Permissions["Types Permissions"]
-    ToolModule["Tool Type Definitions"] -->|"ToolType"| Permissions
-    Permissions -->|"Permission Contracts"| Frontend["Frontend Consumers"]
-    Frontend -->|"callbacks and state"| Services["Application State or API Layer"]
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> LoadingWithCategories: categories supplied
+    Loading --> LoadingWithoutCategories: no categories supplied
+    LoadingWithCategories --> Ready: policy data available
+    LoadingWithoutCategories --> Ready: policy data available
+    Ready --> Editing: editMode enabled
+    Ready --> ReadOnly: editMode disabled
+    Editing --> Ready: editMode disabled

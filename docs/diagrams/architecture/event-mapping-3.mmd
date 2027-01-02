@@ -1,0 +1,7 @@
+flowchart LR
+    FleetIdentifier["Fleet Activity Identifier"] --> Normalizer["Event Type Mapper"]
+    FleetIdentifier --> DisplayRegistry["Fleet Activity Type Mapping"]
+    Normalizer --> Unified["Unified Event Type"]
+    DisplayRegistry --> Message["Human-Readable Message"]
+    Unified --> AuditRecord["Normalized Audit Record"]
+    Message --> AuditRecord

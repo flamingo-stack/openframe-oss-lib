@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Empty
+    Empty --> Empty : invalid file
+    Empty --> Preview : accepted file via onChange
+    Empty --> LoadingEmpty : loading
+    LoadingEmpty --> Empty : loading ends
+    Preview --> Preview : replace image
+    Preview --> Empty : remove image
+    Preview --> LoadingPreview : loading
+    LoadingPreview --> Preview : loading ends
+    Empty --> DisabledEmpty : disabled
+    Preview --> DisabledPreview : disabled

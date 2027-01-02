@@ -1,0 +1,6 @@
+flowchart LR
+    Runtime["EndpointsRuntimeContext"] --> Hook["useAccessCodeIntegration"]
+    Hook --> Client["Server-Safe Access Code Client"]
+    Direct["Direct Caller"] --> Client
+    Client --> ServerBundle["utils/index Server Bundle"]
+    Hook -.->|"React-only binding"| Runtime

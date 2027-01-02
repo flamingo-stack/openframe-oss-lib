@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Loading: "consumer joins"
+    Loading --> Ready: "valid response"
+    Loading --> Failed: "request fails"
+    Failed --> Loading: "eligible trigger"
+    Ready --> Ready: "consumer joins"
+    Ready --> Idle: "session cache cleared"
+    Ready --> Released: "last consumer leaves"
+    Released --> Ready: "consumer remounts before expiry"
+    Released --> [*]: "release delay expires"
+    Idle --> [*]: "no consumers and cleanup"

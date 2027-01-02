@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Data as Demo Data
+    participant Script as Demo Script
+    participant Frames as Stream Frame Builder
+    participant Clock as Playback Clock
+    participant Chat as Chat Surface
+    Data->>Script: Provide conversation and options
+    Script->>Script: Build ordered user and assistant messages
+    Script->>Frames: Supply thread and demo timing
+    Frames-->>Clock: Return ordered StreamFrame list
+    Clock->>Chat: Apply frame messages
+    Clock->>Chat: Apply phase and typing state
+    Clock->>Chat: Wait for frame delay
+    Clock->>Chat: Apply next frame

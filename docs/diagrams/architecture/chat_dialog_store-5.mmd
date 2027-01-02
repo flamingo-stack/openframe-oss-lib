@@ -1,0 +1,11 @@
+flowchart TD
+    Mount["Host begins rendering"] --> Get["getReducer(dialogId, side)"]
+    Get --> Create{{"Existing reducer?"}}
+    Create -->|"No"| Construct["Create reducer with per-call or default options"]
+    Create -->|"Yes"| Touch["Touch key as most-recently used"]
+    Construct --> Pending["Mark pending retain"]
+    Pending --> Return["Return reducer"]
+    Touch --> Return
+    Return --> Snapshot["Read state through getSnapshot"]
+    Snapshot --> Effect["Host retains key after commit"]
+    Effect --> Pinned["Retain count protects key"]

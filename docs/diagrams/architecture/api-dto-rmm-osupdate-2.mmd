@@ -1,13 +1,13 @@
 sequenceDiagram
     participant Client as "API Client"
-    participant Binding as "API Binding"
-    participant Input as "DTO Input Object"
-    participant Query as "RMM Query Layer"
+    participant Dgs as "DGS Input Binder"
+    participant Dto as "Api Dto Rmm Osupdate"
+    participant Fetcher as "RMM Data Fetcher"
+    participant Data as "Update or Device Data"
 
-    Client->>Binding: Submit filter arguments
-    Binding->>Input: Construct with no-args constructor
-    Binding->>Input: Populate fields through setters
-    Binding->>Query: Pass populated filter
-    Query->>Input: Read criteria through getters
-    Query-->>Binding: Return filtered result
-    Binding-->>Client: Return API response
+    Client->>Dgs: Submit filter or policy-selection arguments
+    Dgs->>Dto: Construct DTO and bind fields
+    Dto->>Fetcher: Pass structured criteria
+    Fetcher->>Data: Apply platform, status, text, or organization constraints
+    Data-->>Fetcher: Return matching records
+    Fetcher-->>Client: Return API result

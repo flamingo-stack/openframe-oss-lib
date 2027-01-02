@@ -1,0 +1,9 @@
+flowchart LR
+    Session["Chat Session"] --> Engine["One Engine Instance"]
+    Engine --> Context["Chat Engine Context"]
+    Context --> Dock["Dock Surface"]
+    Context --> History["History Surface"]
+    Context --> Phone["Phone Surface"]
+    Context --> Approvals["Approval Surface"]
+    Engine --> OneTail["One Active Tail"]
+    Engine --> OneStore["One Thread Store"]

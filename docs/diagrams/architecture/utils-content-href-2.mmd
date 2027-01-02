@@ -1,14 +1,9 @@
 flowchart TD
-    Start["Receive Content Reference"] --> Canonicalize["Canonicalize Content Type"]
-    Canonicalize --> Override{"Configured Override?"}
-    Override -->|"Yes"| OverrideRoute["Build Host Override Route"]
-    Override -->|"No"| Markdown{"Markdown With Knowledge Base?"}
-    Markdown -->|"Yes"| DocRoute["Sanitize Tree Path And Build Doc Route"]
-    Markdown -->|"No"| Detail{"Configured Detail Route?"}
-    Detail -->|"Yes"| Slug["Recover Slug Or Use Identifier"]
-    Detail -->|"No"| External["Use External URL Or Content Origin"]
-    Slug --> DetailRoute["Build Host Detail Route"]
-    OverrideRoute --> Result["Return Href And Null Target Platform"]
-    DocRoute --> Result
-    DetailRoute --> Result
-    External --> Result
+    Start["Page View Arguments"] --> Sanitize["Apply safeHref to url"]
+    Sanitize --> HasComposer{{"Composer Provided?"}}
+    HasComposer -->|"Yes"| BuildInput["Build ComposeContentUrlInput"]
+    BuildInput --> Invoke["Invoke Host Composer"]
+    Invoke --> Composed["Return ComposedContentUrl"]
+    HasComposer -->|"No"| Fallback["Use Safe URL or Empty String"]
+    Fallback --> NullPlatform["Set targetPlatform to null"]
+    NullPlatform --> Composed

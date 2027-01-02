@@ -1,0 +1,6 @@
+flowchart TD
+    SearchRequest["Osquery Schema Search Request"] --> FleetSchema["Fleet Schema Endpoint"]
+    FleetSchema --> SearchResponse["Osquery Schema Search Response"]
+    SearchResponse --> TableSchema["Osquery Table Schema"]
+    TableSchema --> ColumnSchema["Osquery Column Schema"]
+    ColumnSchema --> Consumer["SDK Consumer"]

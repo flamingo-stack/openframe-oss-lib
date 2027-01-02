@@ -1,17 +1,20 @@
 sequenceDiagram
-    participant Consumer as "API Consumer"
+    participant Client as "API Client"
     participant Fetcher as "PackageSearchDataFetcher"
-    participant Service as "PackageSearchService"
-    participant Client as "Selected Package Client"
-    participant Dto as "Api Dto Packagesearch"
+    participant Service as "Package Search Service"
+    participant ClientImpl as "Catalog Client"
 
-    Consumer->>Fetcher: searchPackages(manager, search, cursor arguments)
-    Fetcher->>Service: search(manager, query, pagination criteria)
-    Service->>Client: Search source catalog
-    Client->>Dto: Build PackageSearchResult
-    Dto-->>Consumer: Hits, total, and hasMore
-    Consumer->>Fetcher: packageDetails(manager, packageId, packageType)
-    Fetcher->>Service: findPackage(manager, packageId, packageType)
-    Service->>Client: Load and normalize package details
-    Client->>Dto: Build PackageDetails and PackageVersion values
-    Dto-->>Consumer: Expanded package response
+    Client->>Fetcher: Search package manager and query
+    Fetcher->>Fetcher: Build cursor pagination criteria
+    Fetcher->>Service: Search with query and pagination
+    Service->>ClientImpl: Query catalog
+    ClientImpl-->>Service: Matching package items
+    Service-->>Fetcher: Counted search connection
+    Fetcher-->>Client: Search page and cursor metadata
+
+    Client->>Fetcher: Request package details
+    Fetcher->>Service: Find package by manager and identifier
+    Service->>ClientImpl: Query package catalog
+    ClientImpl-->>Service: Package metadata and versions
+    Service-->>Fetcher: PackageDetails
+    Fetcher-->>Client: PackageDetails response

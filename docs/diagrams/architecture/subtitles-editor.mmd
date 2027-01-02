@@ -1,0 +1,7 @@
+flowchart LR
+    ParentFeature["Parent Video Feature"] -->|"subtitles and callback"| SubtitlesEditor["Subtitles Editor"]
+    SubtitlesEditor --> Label["Label"]
+    SubtitlesEditor --> Badge["AI Generated Badge"]
+    SubtitlesEditor --> Textarea["Textarea"]
+    Textarea -->|"edited SRT string"| ParentFeature
+    SubtitlesEditor --> Icon["Standard CC Icon"]

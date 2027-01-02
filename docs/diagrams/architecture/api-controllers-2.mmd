@@ -1,16 +1,18 @@
 sequenceDiagram
-    participant Client as "API Client"
-    participant MVC as "Spring MVC"
+    participant Client
+    participant Spring as "Spring MVC and Security"
     participant Controller as "Api Controller"
-    participant Principal as "Auth Principal"
+    participant Guard as "Permission or Scope Guard"
     participant Service as "Application Service"
-    participant Audit as "Audit Interceptor"
+    participant Store as "Data or External Store"
 
-    Client->>MVC: Request with credentials and JSON body
-    MVC->>Principal: Resolve authenticated principal
-    MVC->>Controller: Bind route and validate request
-    Controller->>Service: Invoke command with caller identity
-    Service-->>Controller: Domain result or exception
-    Controller-->>MVC: DTO and HTTP status
-    MVC-->>Client: HTTP response
-    Controller->>Audit: Record annotated security-sensitive action
+    Client->>Spring: HTTP request
+    Spring->>Spring: Authenticate principal and bind request
+    Spring->>Controller: Invoke mapped method
+    Controller->>Guard: Check permission, ownership, or customer scope
+    Guard-->>Controller: Allow or reject
+    Controller->>Service: Delegate validated operation
+    Service->>Store: Read, mutate, or dispatch work
+    Store-->>Service: Domain result
+    Service-->>Controller: DTO or service result
+    Controller-->>Client: HTTP response

@@ -1,195 +1,189 @@
 # Api Service Processor
 
-The Api Service Processor module provides the default lifecycle hooks used by the API service after selected domain operations complete. It is intentionally small and extension-oriented: the module supplies Spring beans that log successful processing events, while deployments can replace those beans with implementations that perform tenant-specific, product-specific, or integration-specific work.
+The Api Service Processor module provides the default post-processing hooks used by the OpenFrame API service after selected user, invitation, agent-registration-secret, and single-sign-on configuration operations. Its implementations are deliberately lightweight: they satisfy extension interfaces, emit structured debug-level diagnostics, and allow downstream applications to replace the defaults with domain-specific behavior.
 
-The module is part of the `com.openframe.oss:openframe-api-service-core` Maven artifact, published at version `7.3.41`. Its implementation classes are in the `com.openframe.api.service.processor` package.
+The module is part of the `openframe-api-service-core` Maven artifact, published as `com.openframe.oss:openframe-api-service-core` version `7.3.41` in the current repository snapshot.
 
 ## Purpose and Scope
 
-Api Service Processor separates post-operation behavior from the controllers, data fetchers, and domain services that initiate an operation. The supplied implementations are safe defaults for OSS deployments because they do not mutate state or call external systems. They record concise debug messages and leave the primary operation's result unchanged.
-
-The module currently covers four event families:
+Api Service Processor establishes safe default behavior for lifecycle events that may need side effects in a deployment-specific application. The four default processors cover:
 
 - Agent registration secret generation and deactivation.
 - Invitation creation and revocation.
-- SSO configuration save, deletion, and enablement toggling.
-- User deletion, retrieval, and update.
+- SSO configuration save, delete, and enablement toggles.
+- User deletion, retrieval, and update events.
 
-These hooks are extension points rather than an independent workflow engine. The interfaces they implement define the contract; the default classes provide fallback behavior when an application has not supplied another bean.
+The defaults do not persist data, send notifications, call external services, or mutate the supplied domain objects. They only record debug messages. This makes the API service usable in OSS deployments while preserving stable extension points for applications that need additional processing.
 
-## Architectural Position
+## Architecture Overview
 
-Api Service Processor sits inside the API service core between API-facing orchestration and optional side effects. Controllers, GraphQL data fetchers, or API services can invoke processor contracts after completing their primary work. Spring resolves either an application-specific implementation or the matching default implementation.
+Each default class is a Spring component implementing a processor contract from the same API service package. Spring Boot's `@ConditionalOnMissingBean` ensures that a custom implementation takes precedence when an application supplies one for the corresponding contract.
 
 ```mermaid
-flowchart LR
-    ApiEntry["API Controllers and Data Fetchers"] --> DomainFlow["API Service Operation"]
-    DomainFlow --> ProcessorContract["Processor Contract"]
-    ProcessorContract --> CustomBean["Application-Specific Processor"]
-    ProcessorContract -.-> DefaultBean["Default Processor"]
-    DefaultBean --> DebugLog["Debug Log Only"]
-    CustomBean --> SideEffects["Optional Integration or Side Effects"]
-    DomainFlow --> ApiResult["API Result"]
+flowchart TD
+    ApiOperation["API Service Operation"] --> ProcessorContract["Processor Contract"]
+    ProcessorContract --> AgentProcessor["Default Agent Registration Secret Processor"]
+    ProcessorContract --> InvitationProcessor["Default Invitation Processor"]
+    ProcessorContract --> SsoProcessor["Default SSO Config Processor"]
+    ProcessorContract --> UserProcessor["Default User Processor"]
+    AgentProcessor --> DebugLog["Debug-Level Diagnostic Log"]
+    InvitationProcessor --> DebugLog
+    SsoProcessor --> DebugLog
+    UserProcessor --> DebugLog
+    CustomBean["Application-Supplied Processor"] -.->|"Replaces default when present"| ProcessorContract
 ```
 
-The dotted edge represents conditional fallback: the default bean is selected only when no replacement implementation is available for the corresponding processor interface.
+The processor classes are fallback adapters rather than orchestration services. The API controllers and application services remain responsible for the primary operation. Once an operation reaches a post-processing point, the applicable processor receives the resulting domain object or response and performs the default diagnostic action.
 
 ## Component Responsibilities
 
 ### Default Agent Registration Secret Processor
 
-`DefaultAgentRegistrationSecretProcessor` implements the agent registration secret lifecycle hooks:
+Source: [DefaultAgentRegistrationSecretProcessor.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultAgentRegistrationSecretProcessor.java)
+
+`DefaultAgentRegistrationSecretProcessor` implements the default behavior for agent registration secret lifecycle events:
 
 - `postProcessSecretGenerated(AgentRegistrationSecret secret, String decryptedKey)` logs the generated secret identifier.
 - `postProcessSecretDeactivated(AgentRegistrationSecret secret)` logs the deactivated secret identifier.
 
-The decrypted key is accepted by the contract but is not logged or persisted by the default implementation. This is an important security property: debug logging exposes only the secret identifier, not secret material.
+The decrypted key is accepted by the contract but is not logged or otherwise processed by the default implementation. This is an important security property because secret material does not appear in the diagnostic message.
 
-The bean is registered with Spring as a component and is guarded by `@ConditionalOnMissingBean`. An application can provide another `AgentRegistrationSecretProcessor` to add delivery, auditing, notification, or provisioning behavior.
+The bean is conditional on the absence of another `AgentRegistrationSecretProcessor`, so a deployment can add delivery, auditing, provisioning, or notification behavior without changing this library.
 
 ### Default Invitation Processor
 
-`DefaultInvitationProcessor` implements invitation lifecycle hooks:
+Source: [DefaultInvitationProcessor.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultInvitationProcessor.java)
 
-- `postProcessInvitationCreated(Invitation invitation)` logs the invitation identifier and email address.
-- `postProcessInvitationRevoked(Invitation invitation)` logs the invitation identifier and email address.
+`DefaultInvitationProcessor` handles invitation lifecycle callbacks:
 
-The default behavior is observational only. It does not send mail, change invitation state, or retry failed work. Email delivery belongs to an overriding implementation or a separate notification integration.
+- `postProcessInvitationCreated(Invitation invitation)` logs the invitation identifier and recipient email.
+- `postProcessInvitationRevoked(Invitation invitation)` logs the invitation identifier and recipient email.
+
+The default processor does not send the invitation, change its status, or invoke an email provider. Those responsibilities can be added by registering an application-specific `InvitationProcessor` bean.
 
 ### Default SSO Config Processor
 
-`DefaultSSOConfigProcessor` implements SSO configuration hooks:
+Source: [DefaultSSOConfigProcessor.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultSSOConfigProcessor.java)
+
+`DefaultSSOConfigProcessor` provides callbacks for SSO configuration changes:
 
 - `postProcessConfigSaved(SSOConfig config)` logs the provider and enabled state.
 - `postProcessConfigDeleted(SSOConfig config)` logs the provider.
 - `postProcessConfigToggled(SSOConfig config)` logs the provider and resulting enabled state.
 
-The processor receives the domain `SSOConfig` object and reports state at the time of the callback. It does not validate provider settings, publish configuration changes, or initiate identity-provider operations.
+The default behavior does not contact an identity provider, validate domains, or alter authentication configuration. It provides an observable no-op implementation for API service deployments that do not require extra SSO side effects.
 
 ### Default User Processor
 
-`DefaultUserProcessor` implements user lifecycle and read hooks:
+Source: [DefaultUserProcessor.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultUserProcessor.java)
 
-- `postProcessUserDeleted(User user)` logs the deleted user's identifier.
-- `postProcessUserGet(UserPageResponse response)` logs the number of users returned in a page.
-- `postProcessUserGet(UserResponse response)` logs the retrieved user's identifier.
-- `postProcessUserUpdated(User user)` logs the updated user's identifier.
+`DefaultUserProcessor` covers user mutation and retrieval callbacks:
 
-The overloaded `postProcessUserGet` methods distinguish a paginated collection response from a single-user response. The default implementation uses the page item's size for collection telemetry and the response identifier for an individual lookup.
+- `postProcessUserDeleted(User user)` logs the deleted user identifier.
+- `postProcessUserGet(UserPageResponse response)` logs the number of users in the returned page.
+- `postProcessUserGet(UserResponse response)` logs the identifier of the returned user.
+- `postProcessUserUpdated(User user)` logs the updated user identifier.
 
-## Lifecycle Flow
+The overloaded retrieval callbacks distinguish collection responses from single-user responses. Neither method changes pagination, user data, or response contents.
 
-The processor contracts are intended to run after the owning API operation has produced the relevant domain object or response. The default implementations do not alter the result, so the normal API response path remains independent from logging.
+## Event Flow
+
+The general lifecycle is consistent across all four processors: an API operation completes, the service invokes a contract callback, and the default implementation records a diagnostic message. A custom bean can replace the final step with deployment-specific side effects.
 
 ```mermaid
 sequenceDiagram
-    participant Client as "API Client"
-    participant Entry as "API Entry Point"
-    participant Operation as "Domain Operation"
-    participant Hook as "Processor Contract"
+    participant Caller as "API Caller"
+    participant Service as "API Service Operation"
+    participant Contract as "Processor Contract"
     participant Default as "Default Processor"
     participant Log as "Debug Logger"
 
-    Client->>Entry: Request
-    Entry->>Operation: Execute primary operation
-    Operation-->>Entry: Domain object or API response
-    Entry->>Hook: Invoke post-processing hook
-    Hook->>Default: Resolve fallback bean when no override exists
-    Default->>Log: Record non-sensitive lifecycle details
-    Default-->>Entry: Return from hook
-    Entry-->>Client: API response
+    Caller->>Service: Submit operation
+    Service->>Service: Complete primary persistence or lookup
+    Service->>Contract: Invoke post-processing callback
+    Contract->>Default: Dispatch to fallback bean
+    Default->>Log: Record identifier, state, or count
+    Log-->>Service: Diagnostic event accepted
+    Service-->>Caller: Return operation result
 ```
 
-A custom processor may add side effects at the hook boundary. Such work should preserve the primary operation's error and consistency expectations established by the owning API service.
+## Spring Bean Selection
 
-## Spring Bean Selection and Customization
+All four classes use the same registration pattern:
 
-Each default processor has the same registration pattern:
-
-1. `@Component` makes the class eligible for component scanning.
-2. `@ConditionalOnMissingBean` checks whether an implementation of the corresponding processor interface already exists.
-3. The `ignored` attribute excludes the default class itself from the condition, preventing the fallback bean from disqualifying itself.
-4. If no application-specific implementation exists, Spring creates the default processor.
-
-Conceptually, bean selection works as follows:
+1. `@Component` makes the default class eligible for component scanning.
+2. `@ConditionalOnMissingBean` activates it only when the corresponding processor interface has no other implementation.
+3. The `ignored` attribute excludes the default class itself from the condition, preventing the bean from disqualifying its own registration.
+4. An application-provided implementation therefore becomes the active processor without requiring changes to the library source.
 
 ```mermaid
 flowchart TD
-    Start["API Service Starts"] --> Scan["Scan Processor Components"]
-    Scan --> Existing{{"Custom Processor Exists?"}}
-    Existing -->|"Yes"| UseCustom["Register Custom Implementation"]
-    Existing -->|"No"| UseDefault["Register Matching Default Processor"]
-    UseCustom --> Ready["Processor Contract Available"]
-    UseDefault --> Ready
+    Scan["Spring Component Scan"] --> HasCustom{{"Custom Processor Bean Present?"}}
+    HasCustom -->|"Yes"| Custom["Use Application Processor"]
+    HasCustom -->|"No"| Default["Register Default Processor"]
+    Custom --> Callback["Invoke Post-Processing Callback"]
+    Default --> Callback
+    Callback --> Outcome["Complete Callback Handling"]
 ```
 
-To customize behavior, provide a Spring bean implementing the relevant contract in the consuming application. The replacement can publish an event, invoke a notification service, write an audit record, or integrate with an external system. The custom implementation should avoid logging credentials, decrypted keys, tokens, or other sensitive values.
+## Extension Model
 
-## Data and Security Considerations
+The module is designed for replacement, not subclass-based customization. A consuming application should implement the relevant processor interface and register it as a Spring bean. The custom implementation can then add behavior such as:
 
-The default processors receive domain objects from the API service core and read only the fields needed for debug messages:
+- Publishing an audit event.
+- Sending an invitation or account notification.
+- Synchronizing user or SSO state with an external system.
+- Provisioning or revoking agent credentials.
+- Emitting metrics or integration events.
 
-| Processor | Input data used by the default implementation | Sensitive data handling |
-| --- | --- | --- |
-| Agent registration secret | Secret identifier | The decrypted key parameter is never logged |
-| Invitation | Invitation identifier and email | Email is logged only at debug level |
-| SSO configuration | Provider and enabled state | No credentials or provider secrets are logged |
-| User | User identifier or page item count | No user profile fields are logged |
+Custom implementations should preserve the callback contract and avoid logging sensitive values. In particular, the agent registration secret callback receives a decrypted key, but the default implementation intentionally ignores it in its log output.
 
-Debug logging may still be considered operational data. Production logging policies should determine whether debug output is enabled and how logs are retained.
+## Logging Behavior
 
-## Failure and Transaction Boundaries
+The implementations use Lombok's `@Slf4j` logger and emit messages at debug level. The logged fields are intentionally minimal:
 
-The supplied implementations contain no external calls, persistence operations, retries, or checked failure paths. Their practical effect is limited to debug logging. Consequently:
+| Processor | Callback information logged |
+| --- | --- |
+| Agent registration secret | Secret identifier and lifecycle event |
+| Invitation | Invitation identifier, email, and lifecycle event |
+| SSO configuration | Provider, enabled state where applicable, and lifecycle event |
+| User | User identifier or returned-page item count |
 
-- They do not provide delivery guarantees for notifications or integrations.
-- They do not replace audit persistence.
-- They do not change transaction boundaries.
-- They do not compensate for a failed primary operation.
-- They do not retry post-processing work.
+Because the messages are debug-level diagnostics, normal production logging configurations may omit them. Enabling debug logging for the processor package can help diagnose callback invocation without changing application behavior.
 
-An overriding processor that performs external work should explicitly define whether failures block the API operation, occur asynchronously, or are captured for later retry. That policy belongs to the consuming application because the default module does not prescribe it.
+## Data and Side-Effect Boundaries
 
-## Integration With the API Service Core
+Api Service Processor does not define repositories, controllers, transport endpoints, or persistence models. It consumes objects produced by the API service and observes their lifecycle transitions through processor interfaces.
 
-Api Service Processor is a focused subpackage of the API service core. It complements, rather than replaces, the surrounding API layers:
+```mermaid
+flowchart LR
+    Domain["API Domain Objects"] --> Callback["Processor Callback"]
+    Callback --> DefaultBehavior["Default Diagnostic Behavior"]
+    Callback -.-> CustomBehavior["Optional Custom Side Effects"]
+    DefaultBehavior --> NoMutation["No Persistence or Object Mutation"]
+    CustomBehavior --> AppPolicy["Application-Owned Policy"]
+```
 
-- API controllers expose HTTP-oriented operations for users, invitations, SSO configuration, agent keys, and devices.
-- GraphQL data fetchers coordinate query and mutation behavior.
-- Data loaders optimize related-entity retrieval.
-- DTOs define transport-facing request and response shapes.
-- API service implementations perform domain orchestration.
-- Api Service Processor provides post-operation extension points for selected workflows.
+This boundary keeps the library defaults predictable. The callback objects are read for identifiers, status, provider names, email addresses, or collection counts, while the default implementations do not modify them.
 
-The processor classes depend on domain documents and response DTOs supplied by the API service core and its data modules. They do not own those models, persistence repositories, or transport schemas.
+## Operational Considerations
 
-## Operational Guidance
+### Observability
 
-### Logging
+Use debug logging for troubleshooting callback execution. The default messages identify the relevant lifecycle event without exposing the decrypted agent key.
 
-The classes use Lombok's `@Slf4j` logger and emit messages at debug level. Enable debug logging only when lifecycle tracing is needed, and avoid increasing log verbosity as a substitute for durable audit records.
+### Replacement Safety
 
-### Extension Testing
+When introducing a custom processor, verify that exactly one intended implementation is available to Spring. The conditional defaults are designed to disappear when a replacement bean exists.
 
-A custom implementation should be tested at the contract boundary. Recommended checks include:
+### Failure Policy
 
-- The replacement bean is selected instead of the matching default bean.
-- Each lifecycle event is forwarded exactly once.
-- Null and partially populated domain objects are handled according to the consuming service's contract.
-- External failures follow the intended synchronous or asynchronous policy.
-- Secret material and authentication credentials never appear in logs.
+The default implementations contain no external calls or checked failure paths. A custom implementation that performs network, messaging, or persistence work should define an explicit failure policy so that post-processing failures do not unintentionally change the result of the primary API operation.
 
-### Compatibility
+### Sensitive Data
 
-The processor classes are public Spring components in the `openframe-api-service-core` artifact. Consumers should treat the processor interfaces and method signatures as integration points. Changes to those contracts can affect downstream services that provide replacement beans.
+Do not log decrypted agent keys or other credentials from custom implementations. Follow the default implementation's identifier-only logging approach unless a stricter security policy applies.
 
-## Source Components
+## Summary
 
-The four implementation classes are maintained in the OpenFrame OSS Library repository:
-
-- [`DefaultAgentRegistrationSecretProcessor`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultAgentRegistrationSecretProcessor.java)
-- [`DefaultInvitationProcessor`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultInvitationProcessor.java)
-- [`DefaultSSOConfigProcessor`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultSSOConfigProcessor.java)
-- [`DefaultUserProcessor`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/processor/DefaultUserProcessor.java)
-
-These links point to the verified source paths for the components documented here.
+Api Service Processor supplies four conditional Spring fallback beans for API lifecycle callbacks. Its implementation is intentionally narrow: it provides no-op post-processing with useful debug diagnostics, keeps secret material out of logs, and gives OSS and downstream deployments a stable replacement point for application-specific behavior.

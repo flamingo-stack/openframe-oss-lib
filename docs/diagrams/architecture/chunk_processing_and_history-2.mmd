@@ -1,0 +1,18 @@
+flowchart TD
+    Raw["Unknown raw chunk"] --> Callback["Stable processor callback"]
+    Callback --> Decode["thread.decode"]
+    Decode --> Entry["ChatStreamEntry"]
+    Entry --> Direct["Direct-message classification"]
+    Direct --> Applied["threadEntryOf"]
+    Applied --> Thread["thread.apply"]
+    Entry --> SideEffects["observeChatEntry"]
+    SideEffects --> Usage["Token usage"]
+    SideEffects --> Ticket["Ticket event"]
+    SideEffects --> Approval["Approval or offer resolution"]
+    SideEffects --> Dialog["Dialog closure or error"]
+    Entry --> Debug["Optional debug logging"]
+
+    Post["MingoGraphqlPost"] --> MessageFactory["createMingoGraphqlHistory"]
+    Post --> DialogFactory["createMingoGraphqlDialogs"]
+    MessageFactory --> Messages["Paginated message result"]
+    DialogFactory --> Dialogs["Dialog and list backend"]

@@ -1,0 +1,10 @@
+flowchart LR
+    Consumer["Page or Feature Consumer"] --> Timeline["Timeline"]
+    Consumer --> TimezoneSelect["Timezone Select"]
+    Consumer --> TitleContentBlock["Title Content Block"]
+    Consumer --> TouchFriendlyTooltip["Touch Friendly Tooltip"]
+
+    Timeline --> TimelineSupport["Hydration, Loading Scope, Avatar, Badge, Formatting"]
+    TimezoneSelect --> Autocomplete["Autocomplete"]
+    TimezoneSelect --> Intl["Runtime Intl Timezone Data"]
+    TouchFriendlyTooltip --> TooltipPrimitives["Tooltip Provider, Trigger, Content"]

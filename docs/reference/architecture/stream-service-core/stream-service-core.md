@@ -1,135 +1,100 @@
 # Stream Service Core
 
-## Overview
+## Purpose
 
-Stream Service Core is the Java library that provides OpenFrame’s event-processing pipeline for Kafka and Debezium data. Published as `com.openframe.oss:openframe-stream-service-core` version `7.3.41`, it receives tenant-cluster events, converts provider-specific payloads into normalized models, enriches them with OpenFrame context, and routes them to handlers and downstream destinations.
+Stream Service Core is the event-processing library for OpenFrame. It consumes Kafka and Debezium events, deserializes source-specific payloads, enriches records with tenant and device context, routes events to destination handlers, and coordinates audit, RMM, software-inventory, and event-mapping workflows.
 
-The module is located at:
+The module is published as `com.openframe.oss:openframe-stream-service-core` version `7.3.41`.
 
-`openframe-stream-service-core/src/main/java/com/openframe/stream`
+## Repository Structure
 
-It contains 48 indexed components organized into Kafka configuration, deserialization, enrichment, event mapping, message handling, RMM processing, software reconciliation, fleet models, and supporting utilities.
+- **Path:** `openframe-stream-service-core/src/main/java/com/openframe/stream`
+- **Components:** 51
+- **Primary package:** `com.openframe.stream`
+
+```text
+openframe-stream-service-core/
+└── src/main/java/com/openframe/stream/
+    ├── audit-handling/
+    ├── kafka-config/
+    ├── event-deserializers/
+    ├── message-handlers/
+    ├── rmm-handlers/
+    ├── software-handlers/
+    ├── kafka-listener/
+    ├── event-mapping/
+    ├── fleet-models/
+    ├── enrichment-services/
+    ├── rmm-enrichment-service/
+    └── utils/
+```
 
 ## Architecture Overview
 
+Stream Service Core uses a layered pipeline. Kafka listeners receive records, deserializers normalize source payloads, enrichment services add OpenFrame context, and handlers route the resulting events to Kafka, Loki, audit, persistence, or projection services.
+
 ```mermaid
 flowchart LR
-    Kafka[\"Kafka and Debezium Events\"] --> Listener[\"Kafka Listener\"]
-    Listener --> Deserializers[\"Event Deserializers\"]
-    Deserializers --> Enrichment[\"Enrichment Services\"]
-    Enrichment --> Mapping[\"Event Mapping\"]
-    Mapping --> Handlers[\"Message Handlers\"]
-    Handlers --> KafkaOut[\"Kafka Destinations\"]
-    Handlers --> Loki[\"Loki Event Storage\"]
-    Handlers --> Rmm[\"RMM Handlers\"]
-    Handlers --> Software[\"Software Handlers\"]
-    Models[\"Fleet Models\"] --> Deserializers
-    Models --> Enrichment
-    Config[\"Kafka Config\"] --> Listener
-    Config --> KafkaOut
-    Util[\"Util\"] --> Deserializers
-    Util --> Handlers
+    Producers["Integrated Tool Producers"] --> Kafka["Kafka Topics"]
+    Kafka --> Listener["Kafka Listener"]
+    Listener --> Deserializers["Event Deserializers"]
+    Deserializers --> Enrichment["Enrichment Services"]
+    Enrichment --> Mapping["Event Mapping"]
+    Mapping --> Handlers["Message Handlers"]
+    Handlers --> Outputs["Kafka, Loki, Audit, and Domain Outputs"]
+    Enrichment --> RmmHandlers["RMM Handlers"]
+    RmmHandlers --> RmmOutputs["RMM Repositories and Metrics"]
+    Enrichment --> SoftwareHandlers["Software Handlers"]
+    SoftwareHandlers --> SoftwareOutputs["Software Inventory and Projections"]
 ```
 
-The processing boundary is intentionally separated into stages:
+## Core Components
 
-1. **Kafka Listener** receives records and identifies their message types.
-2. **Event Deserializers** convert provider-specific payloads into `DeserializedDebeziumMessage`.
-3. **Enrichment Services** add tenant, organization, machine, host, and execution context.
-4. **Event Mapping** translates provider event names into canonical `UnifiedEventType` values.
-5. **Message Handlers** validate, transform, route, publish, and persist events.
-6. **Specialized Handlers** process RMM execution results and Fleet software changes.
+| Component | Responsibility | Documentation |
+| --- | --- | --- |
+| Audit Handling | Adapts integrated-tool events to the stream audit pipeline and provides remote-session lookup contracts. | [Audit Handling](audit-handling/audit-handling.md) |
+| Kafka Config | Configures Kafka headers, Kafka Streams, JSON serialization, and execution-outcome behavior. | [Kafka Config](kafka-config/kafka-config.md) |
+| Event Deserializers | Converts heterogeneous Kafka records into `DeserializedDebeziumMessage` instances. | [Event Deserializers](event-deserializers/event-deserializers.md) |
+| Message Handlers | Validates, maps, routes, and delivers Debezium-derived events to Kafka or Loki. | [Message Handlers](message-handlers/message-handlers.md) |
+| RMM Handlers | Processes command and script execution results and updates RMM state, audit records, and metrics. | [RMM Handlers](rmm-handlers/rmm-handlers.md) |
+| Software Handlers | Reconciles Fleet MDM software inventory changes with OpenFrame device software records. | [Software Handlers](software-handlers/software-handlers.md) |
+| Kafka Listener | Provides the Spring Kafka entry point for tenant-cluster integrated-tool events. | [Kafka Listener](kafka-listener/kafka-listener.md) |
+| Event Mapping | Normalizes source event names and Fleet activity identifiers into OpenFrame event types. | [Event Mapping](event-mapping/event-mapping.md) |
+| Fleet Models | Defines typed fleet activity, host activity, policy membership, and Debezium message models. | [Fleet Models](fleet-models/fleet-models.md) |
+| Enrichment Services | Adds tenant, organization, user, machine, host, and event context to incoming activity data. | [Enrichment Services](enrichment-services/enrichment-services.md) |
+| RMM Enrichment Service | Enriches native RMM execution results with machine, organization, execution, and tenant context. | [RMM Enrichment Service](rmm-enrichment-service/rmm-enrichment-service.md) |
+| Utils | Provides shared stream-processing helpers, including ISO 8601 timestamp conversion. | [Utils](utils/utils.md) |
 
 ## Data Flow
 
 ```mermaid
 sequenceDiagram
+    participant Producer as Event Producer
     participant Kafka as Kafka
     participant Listener as Kafka Listener
-    participant Processor as Stream Processor
-    participant Enricher as Enrichment Service
-    participant Handler as Message Handler
-    participant Destination as Event Destination
+    participant Deserialize as Event Deserializers
+    participant Enrich as Enrichment Services
+    participant Handle as Message Handlers
+    participant Output as Stream Outputs
 
-    Kafka->>Listener: Debezium record and message type
-    Listener->>Processor: CommonDebeziumMessage
-    Processor->>Processor: Select deserializer
-    Processor->>Enricher: Deserialized event
-    Enricher-->>Processor: Integrated tool context
-    Processor->>Handler: Enriched event
-    Handler->>Destination: Publish or persist result
+    Producer->>Kafka: Publish source event
+    Kafka->>Listener: Deliver record and message type
+    Listener->>Deserialize: Select deserializer
+    Deserialize-->>Listener: Return normalized event
+    Listener->>Enrich: Add tenant and domain context
+    Enrich->>Handle: Submit enriched event
+    Handle->>Output: Publish, persist, audit, or project result
 ```
 
-## Core Components Documentation
+## Integration Boundaries
 
-### Kafka Config
+- **Kafka:** Receives integrated-tool and activity events through the Kafka listener and Kafka Streams configuration.
+- **Debezium:** Supplies change-data-capture envelopes that are normalized into common stream messages.
+- **Fleet MDM:** Provides activity, host, policy, and software inventory events.
+- **RMM:** Supplies command and script execution results for downstream state reconciliation.
+- **Loki and Kafka:** Receive processed log and event outputs through destination-specific handlers.
+- **Audit Services:** Record integrated-tool activity and remote-session context when audit handling is enabled.
 
-Provides Spring configuration for Kafka Streams, JSON serializers and deserializers, Kafka header conversion, and execution-outcome classification. It supplies runtime beans used by the listener and stream-processing components rather than defining business handlers.
+## Related Documentation
 
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/config`
-
-### Kafka Listener
-
-Acts as the Kafka ingress boundary for integrated-tool Debezium events. It subscribes to configured topics, reads the message-type header, and delegates records to `GenericJsonMessageProcessor`.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/listener`
-
-### Event Deserializers
-
-Normalize Fleet MDM, RMM, operating-system update, remote-session, identity, SaaS audit, and access-change events into the shared `DeserializedDebeziumMessage` representation.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/deserializer`
-
-### Enrichment Services
-
-Add tenant, organization, machine, host, execution, and event context. The services support both Kafka Streams enrichment and synchronous enrichment of deserialized Debezium messages.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/enrichment`
-
-### RMM Enrichment Service
-
-Handles native OpenFrame RMM result events. It resolves machines and organizations from `agentId`, adds execution metadata, applies tenant context, and suppresses test-run events from selected destinations.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/enrichment/rmm`
-
-### Event Mapping
-
-Maps provider-specific event identifiers to canonical `UnifiedEventType` values and supplies human-readable Fleet activity descriptions.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/mapping`
-
-### Message Handlers
-
-Provides the common dispatch and delivery boundary for Debezium-derived events. Handlers validate messages, interpret Debezium operations, transform records, publish Kafka events, and persist tool-event logs to Loki.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/handler`
-
-### RMM Handlers
-
-Processes command and script execution results, correlates them with persisted executions, classifies outcomes, updates execution history, records metrics, and completes scheduled-run state transitions.
-
-Core components include `CommandExecutionHandler` and `ScriptExecutionHandler`.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm`
-
-### Software Handlers
-
-Reconciles Fleet host-software events into tenant- and machine-scoped `DeviceSoftware` records. `DeviceSoftwareHandler` performs filtering, deduplication, resolution, transformation, and authoritative host-level reconciliation.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/handler/software`
-
-### Fleet Models
-
-Defines typed data contracts for Fleet activity, host-activity relationships, and policy-membership records. These models are used by deserializers, enrichment services, mapping, and handlers.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/model/fleet`
-
-### Util
-
-Contains shared stream-processing utilities. `TimestampParser` defensively converts ISO 8601 timestamps from CDC events into epoch milliseconds without interrupting processing when input is malformed.
-
-Path: `openframe-stream-service-core/src/main/java/com/openframe/stream/util`
-
-## Module Boundaries
-
-Stream Service Core owns event ingestion, normalization, enrichment, routing, and specialized stream handlers. It does not own the external Kafka broker, persistence implementations, or service-specific APIs. Those concerns are supplied by surrounding OpenFrame libraries and services that consume the normalized events.
+The component pages above provide the detailed contracts, processing behavior, and architecture for each area of Stream Service Core. Start with [Kafka Listener](kafka-listener/kafka-listener.md) and [Event Deserializers](event-deserializers/event-deserializers.md) to follow the inbound path, then review [Enrichment Services](enrichment-services/enrichment-services.md) and [Message Handlers](message-handlers/message-handlers.md) for downstream processing.

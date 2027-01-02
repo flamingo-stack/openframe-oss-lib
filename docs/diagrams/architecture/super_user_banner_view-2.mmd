@@ -1,0 +1,9 @@
+flowchart TD
+    Banner["Super User Banner View"] --> Bar["Announcement Bar View"]
+    Bar --> Start["Start Slot"]
+    Bar --> Title["Title Slot"]
+    Bar --> EndSlot["End Slot"]
+    Start --> Icon["Alert Triangle Icon"]
+    Title --> Prefix["Super User Access Prefix"]
+    Title --> Tenant["Tenant Name or Loading Skeleton"]
+    EndSlot --> Environment["Environment Tag when Label Exists"]

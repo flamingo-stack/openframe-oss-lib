@@ -1,175 +1,146 @@
 # Api Service Agentkey
 
-The Api Service Agentkey module provides a uniform service boundary for reading and rotating credentials used by agents. It supports registration keys, which are used during agent enrollment, and log keys, which agents send to the logs gateway.
+## Purpose
 
-The module contains three components. `AgentKeyProvider` defines the Strategy contract, while `RegistrationAgentKeyProvider` and `LogAgentKeyProvider` adapt the corresponding key-management services to that contract.
+The Api Service Agentkey module provides a uniform service boundary for reading and rotating the credentials used by OpenFrame agents. It supports two key families:
 
-## Module Position
+- **Registration keys**, used when an agent first registers.
+- **Log keys**, used by agents when sending logs to the logs gateway.
 
-Api Service Agentkey is a child module of `api-service-core` in the `openframe-api-service-core` Maven artifact. The artifact is published as `com.openframe.oss:openframe-api-service-core` at version `7.3.41` in the repository ecosystem metadata.
+The module is part of the `com.openframe.oss:openframe-api-service-core` artifact, published at version `7.3.41`. It does not store keys directly. Instead, each provider delegates to the service responsible for its key lifecycle and converts the result into the common `AgentKeyResponse` type.
 
-The module does not own key persistence or generation. It delegates those responsibilities to domain services and exposes the common `AgentKeyResponse` model to callers.
+## Scope and Responsibilities
+
+The Api Service Agentkey module has three core components:
+
+| Component | Responsibility |
+| --- | --- |
+| `AgentKeyProvider` | Defines the common contract for identifying, reading, and rotating one key family. |
+| `LogAgentKeyProvider` | Adapts `AgentLogKeyService` for the log-agent key and records audit events for viewing and rotation. |
+| `RegistrationAgentKeyProvider` | Adapts `AgentRegistrationSecretService` for the registration key and maps registration-secret responses into `AgentKeyResponse`. |
+
+The module intentionally keeps key-specific behavior behind provider implementations. Callers can select a provider by its `AgentKeyType` without depending on the storage or rotation details of either key family.
 
 ## Architecture Overview
 
-A caller selects a provider by its `AgentKeyType`, then uses the same `current()` and `rotate()` operations for either credential family.
-
 ```mermaid
-flowchart TD
+flowchart LR
     Caller["API Service Caller"] --> Provider["AgentKeyProvider"]
-    Provider --> Registration["RegistrationAgentKeyProvider"]
-    Provider --> Log["LogAgentKeyProvider"]
-    Registration --> SecretService["AgentRegistrationSecretService"]
-    Log --> LogService["AgentLogKeyService"]
-    SecretService --> RegistrationResponse["AgentRegistrationSecretResponse"]
-    RegistrationResponse --> CommonResponse["AgentKeyResponse"]
-    LogService --> CommonResponse
-    CommonResponse --> Caller
+    Provider --> Type["AgentKeyType"]
+    Provider --> LogProvider["LogAgentKeyProvider"]
+    Provider --> RegistrationProvider["RegistrationAgentKeyProvider"]
+    LogProvider --> LogService["AgentLogKeyService"]
+    RegistrationProvider --> SecretService["AgentRegistrationSecretService"]
+    LogService --> LogResponse["AgentKeyResponse"]
+    SecretService --> SecretResponse["AgentRegistrationSecretResponse"]
+    SecretResponse --> Mapping["Response Mapping"]
+    Mapping --> RegistrationResponse["AgentKeyResponse"]
+    LogProvider --> Audit["Audit Events"]
 ```
 
-### Provider Selection
+`AgentKeyProvider` is the module's abstraction point. `LogAgentKeyProvider` and `RegistrationAgentKeyProvider` are Spring-managed components that implement the abstraction and delegate lifecycle operations to their respective services.
 
-| Provider | Key type | Delegated service | Current operation | Rotation operation |
-| --- | --- | --- | --- | --- |
-| `RegistrationAgentKeyProvider` | `REGISTRATION` | `AgentRegistrationSecretService` | Reads the active registration secret | Generates a new registration secret |
-| `LogAgentKeyProvider` | `LOG` | `AgentLogKeyService` | Reads the newest log key | Rotates the log key |
+## Provider Contract
 
-The `type()` method is the discriminator that allows higher-level code to route a request without duplicating key-specific branching.
+The `AgentKeyProvider` interface defines three operations:
+
+- `type()` identifies the key family handled by the provider.
+- `current()` returns the currently active key and its creation metadata.
+- `rotate()` creates or activates the next key and returns it.
+
+The interface documentation establishes an important lifecycle expectation: after rotation, the new key is the key agents must present, while already registered agents continue to work. The concrete key service determines how that compatibility is implemented.
+
+## Log Agent Key Provider
+
+`LogAgentKeyProvider` handles `AgentKeyType.LOG` and delegates to `AgentLogKeyService` from the `openframe-agent-key` library.
+
+### Current Key
+
+`current()` calls `AgentLogKeyService.current()`. The result is already an `AgentKeyResponse`, so the provider passes it through unchanged. The operation is annotated with the `AGENT_LOG_KEY_VIEW` audit action.
+
+### Rotation
+
+`rotate()` calls `AgentLogKeyService.rotate()` and returns the resulting `AgentKeyResponse`. The operation is annotated with `AGENT_LOG_KEY_ROTATE`. The audit annotation sets `compare = false`, which is appropriate for a rotation operation where the returned secret should not be compared or exposed through ordinary audit-diff behavior.
+
+The provider's class documentation states that the newest log key is current. Rotation therefore adds a new key and causes the logs gateway to stop accepting the previous key.
+
+## Registration Agent Key Provider
+
+`RegistrationAgentKeyProvider` handles `AgentKeyType.REGISTRATION` and delegates to `AgentRegistrationSecretService` in the Api Service Core module.
+
+### Current Key
+
+`current()` obtains the active registration secret with `secretService.getActiveSecret()`. The returned `AgentRegistrationSecretResponse` is converted to an `AgentKeyResponse` by copying:
+
+- `secret.getKey()` into the response key.
+- `secret.getCreatedAt()` into the response creation timestamp.
+
+### Rotation
+
+`rotate()` calls `secretService.generateNewSecret()` and applies the same response mapping. Delegating rotation to `AgentRegistrationSecretService` is significant because it deactivates the old key and preserves the processor hooks associated with registration-secret generation.
 
 ## Key Lifecycle Flow
 
-Both strategies return an `AgentKeyResponse`, but rotation semantics are delegated to their respective services.
-
 ```mermaid
-sequenceDiagram
-    participant Client as "API Caller"
-    participant Provider as "AgentKeyProvider"
-    participant Service as "Key Management Service"
-    participant Audit as "Audit Interceptor"
-    Client->>Provider: current()
-    Provider->>Service: Read active or current key
-    Service-->>Provider: Key data
-    Provider-->>Client: AgentKeyResponse
-    Client->>Provider: rotate()
-    Provider->>Service: Rotate or generate key
-    Service-->>Provider: New key data
-    Provider-->>Client: AgentKeyResponse
-    Provider->>Audit: Record rotation when configured
+flowchart TD
+    Start["Key Operation"] --> Select["Select Provider by Key Type"]
+    Select --> IsLog{{"Log Key?"}}
+    IsLog -->|"Yes"| LogProvider["LogAgentKeyProvider"]
+    IsLog -->|"No"| RegistrationProvider["RegistrationAgentKeyProvider"]
+    LogProvider --> LogOperation{{"Read or Rotate"}}
+    LogOperation -->|"Read"| LogCurrent["AgentLogKeyService.current()"]
+    LogOperation -->|"Rotate"| LogRotate["AgentLogKeyService.rotate()"]
+    RegistrationProvider --> RegistrationOperation{{"Read or Rotate"}}
+    RegistrationOperation -->|"Read"| RegistrationCurrent["getActiveSecret()"]
+    RegistrationOperation -->|"Rotate"| RegistrationRotate["generateNewSecret()"]
+    RegistrationCurrent --> Map["Map Secret to AgentKeyResponse"]
+    RegistrationRotate --> Map
+    LogCurrent --> Return["Return AgentKeyResponse"]
+    LogRotate --> Return
+    Map --> Return
 ```
-
-## Core Components
-
-### AgentKeyProvider
-
-`AgentKeyProvider` is the common interface for agent-key strategies. It defines:
-
-- `type()`: identifies the supported `AgentKeyType`.
-- `current()`: returns the key currently used for the provider's purpose.
-- `rotate()`: creates or activates a new key and returns it.
-
-The interface documents a compatibility rule: after rotation, the new key is the one newly connecting agents must present, while agents that are already registered continue to work. Storage, expiration, transport, and persistence remain responsibilities of the delegated service.
-
-### RegistrationAgentKeyProvider
-
-`RegistrationAgentKeyProvider` adapts `AgentRegistrationSecretService` to the common provider contract. It is a Spring `Component` with constructor injection supplied by Lombok's `RequiredArgsConstructor`.
-
-#### Current Registration Key
-
-`current()` calls `secretService.getActiveSecret()`. The returned `AgentRegistrationSecretResponse` is converted to `AgentKeyResponse` using:
-
-- `secret.getKey()` as the credential value.
-- `secret.getCreatedAt()` as the creation timestamp.
-
-This keeps callers independent of the registration-specific DTO.
-
-#### Registration Key Rotation
-
-`rotate()` calls `secretService.generateNewSecret()` and applies the same conversion. Rotation deliberately goes through `AgentRegistrationSecretService`, which the source documentation identifies as the path that deactivates the old key and allows processor hooks to run. Callers should therefore use the provider rather than creating or deactivating registration secrets directly.
-
-```mermaid
-flowchart LR
-    Provider["RegistrationAgentKeyProvider"] --> Service["AgentRegistrationSecretService"]
-    Service --> Secret["AgentRegistrationSecretResponse"]
-    Secret --> Convert["toResponse conversion"]
-    Convert --> Response["AgentKeyResponse"]
-```
-
-### LogAgentKeyProvider
-
-`LogAgentKeyProvider` adapts `AgentLogKeyService` to the common provider contract. It is a Spring `Component` with constructor injection.
-
-#### Current Log Key
-
-`current()` delegates directly to `logKeyService.current()`. The newest key is treated as the current key returned to the caller.
-
-#### Log Key Rotation
-
-`rotate()` delegates directly to `logKeyService.rotate()`. The source documentation states that rotation adds a key and causes the logs gateway to stop accepting the previous key. The returned response contains the new key that agents must use for subsequent log delivery.
-
-#### Audit Events
-
-The provider applies audit annotations to both operations:
-
-- `current()` records `AGENT_LOG_KEY_VIEW`.
-- `rotate()` records `AGENT_LOG_KEY_ROTATE` and disables comparison with `compare = false`.
-
-This makes log-key access and rotation observable without adding audit code to the provider methods themselves. No audit annotations are present on the registration provider in the supplied components; its delegated service and processor path remain responsible for registration-secret lifecycle hooks.
-
-## Operational Semantics
-
-### Reading a Key
-
-A `current()` call is a read-only delegation. The provider does not transform log-key responses and only transforms registration-secret responses into the shared response type.
-
-### Rotating a Key
-
-A `rotate()` call is not a local mutation. It delegates to the domain service so that key activation, old-key handling, and lifecycle hooks occur in one place. The caller should use the returned response as the credential for new agent activity.
-
-### Compatibility During Rotation
-
-The interface contract distinguishes newly presented credentials from already registered agents. Registration-secret rotation deactivates the previous registration secret. Log-key rotation causes the gateway to stop accepting the previous log key. The exact persistence and validation behavior is outside the three supplied provider classes.
 
 ## Dependency Boundaries
 
-The module depends on these contracts shown in the supplied source:
+The module has a small dependency surface:
 
-| Dependency | Use |
-| --- | --- |
-| `AgentKeyResponse` | Common response returned by both providers |
-| `AgentKeyType` | Provider discriminator returned by `type()` |
-| `AgentLogKeyService` | Reads and rotates log keys |
-| `AgentRegistrationSecretService` | Reads active registration secrets and generates new secrets |
-| `AgentRegistrationSecretResponse` | Registration-specific response converted to `AgentKeyResponse` |
-| Audit annotations and actions | Records log-key view and rotation events |
-| Spring and Lombok | Component registration and constructor injection |
+| Dependency | Used By | Role |
+| --- | --- | --- |
+| `AgentKeyResponse` | Both providers | Common response containing the key and creation metadata. |
+| `AgentLogKeyService` | `LogAgentKeyProvider` | Owns current-key lookup and log-key rotation. |
+| `AgentRegistrationSecretService` | `RegistrationAgentKeyProvider` | Owns active-secret lookup, new-secret generation, deactivation, and related processor hooks. |
+| `AgentRegistrationSecretResponse` | `RegistrationAgentKeyProvider` | Source DTO for registration-key response mapping. |
+| `@Audited` and `AuditAction` | `LogAgentKeyProvider` | Records log-key viewing and rotation actions. |
+| Spring `@Component` and Lombok `@RequiredArgsConstructor` | Both concrete providers | Registers providers with Spring and generates constructor injection. |
 
-This boundary is useful for testing: provider tests can verify delegation, response conversion, type discrimination, and audit metadata without reproducing the underlying key stores.
+The providers do not access repositories, persistence objects, or transport layers directly. This keeps persistence and key policy in the dedicated services and makes the provider layer suitable for use by higher-level API orchestration.
+
+## Security and Operational Considerations
+
+- Treat every returned `AgentKeyResponse` as sensitive because it contains an agent credential.
+- Registration-key rotation must continue to use `AgentRegistrationSecretService`; bypassing it could skip old-key deactivation or processor hooks.
+- Log-key reads and rotations are explicitly audited. Any new key family should define equivalent audit behavior where key access is security-sensitive.
+- Rotation changes the credential accepted by downstream agent or gateway authentication. Operators should coordinate rotation with agent rollout and recovery procedures.
+- The provider interface does not define persistence, expiration, or revocation semantics. Those behaviors belong to the delegated key services.
 
 ## Extension Guidance
 
-To add another agent-key purpose:
+To add another agent-key family:
 
-1. Add a value to `AgentKeyType`.
+1. Add the key value to `AgentKeyType`.
 2. Implement `AgentKeyProvider` in the `com.openframe.api.service.agentkey` package.
-3. Delegate reads and rotation to the domain service that owns that key lifecycle.
-4. Return `AgentKeyResponse`, converting any purpose-specific DTO at the provider boundary.
-5. Add audit coverage when the key can be viewed or rotated.
-6. Ensure provider selection handles the new type without changing existing provider semantics.
+3. Inject the service that owns the new key's lifecycle rather than accessing storage directly.
+4. Return `AgentKeyResponse` consistently, mapping any service-specific response DTO as needed.
+5. Register the implementation as a Spring component if it is selected through dependency injection.
+6. Add audit actions for viewing and rotating the key when the key is security-sensitive.
+7. Verify that the provider-selection logic recognizes the new `AgentKeyType`.
 
-The implementation should remain an adapter. Key generation, storage, revocation, and validation should stay in the delegated service rather than being duplicated in the API service layer.
+## Source Files
 
-## Testing Considerations
-
-Recommended behavior coverage includes:
-
-- Each provider returns the correct `AgentKeyType`.
-- `RegistrationAgentKeyProvider.current()` calls `getActiveSecret()` and maps key and creation time.
-- `RegistrationAgentKeyProvider.rotate()` calls `generateNewSecret()` and maps the generated response.
-- `LogAgentKeyProvider.current()` delegates to `current()` on `AgentLogKeyService`.
-- `LogAgentKeyProvider.rotate()` delegates to `rotate()` on `AgentLogKeyService`.
-- Delegated service failures are propagated according to the surrounding service-layer error policy.
-- Log-key methods retain their expected audit actions and rotation comparison setting.
+- [`AgentKeyProvider.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/agentkey/AgentKeyProvider.java)
+- [`LogAgentKeyProvider.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/agentkey/LogAgentKeyProvider.java)
+- [`RegistrationAgentKeyProvider.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/agentkey/RegistrationAgentKeyProvider.java)
 
 ## Summary
 
-Api Service Agentkey is a narrow but important orchestration boundary. It standardizes access to registration and log credentials, preserves the lifecycle rules owned by their domain services, converts registration-specific data into a shared response, and adds audit metadata for sensitive log-key operations. Its strategy-based design allows additional key types to be introduced without changing callers that depend on the `AgentKeyProvider` contract.
+The Api Service Agentkey module is a thin, explicit adapter layer for agent credential management. Its interface standardizes key lookup and rotation, while the concrete providers preserve the distinct semantics of log-key and registration-key lifecycles. Delegation keeps key storage, deactivation, processor hooks, and audit behavior in the services that own those responsibilities.

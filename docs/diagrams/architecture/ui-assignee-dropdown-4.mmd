@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant Picker as "Picker"
+    participant Host as "Host Search Adapter"
+    participant Service as "User Search Service"
+    User->>Picker: "Type query"
+    Picker->>Host: "onSearchChange(query)"
+    Host->>Service: "Fetch matching users"
+    Service-->>Host: "Return option rows"
+    Host-->>Picker: "Render updated options"
+    Picker-->>User: "Show rows and loading state"
+    User->>Picker: "Close or select"
+    Picker->>Host: "onSearchChange('')"
+    Host->>Service: "Restore first page"

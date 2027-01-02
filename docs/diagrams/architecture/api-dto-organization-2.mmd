@@ -1,17 +1,11 @@
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant API as "API Layer"
-    participant Validator as "Bean Validation"
-    participant Fetcher as "Organization Fetcher"
-    participant Service as "Organization Service"
-    participant Store as "Organization Data Store"
-
-    Client->>API: Submit organizations query
-    API->>Validator: Bind filter and sort inputs
-    Validator-->>API: Validated DTOs or validation errors
-    API->>Fetcher: Pass OrganizationFilterInput and OrganizationSortInput
-    Fetcher->>Service: Translate criteria to organization query
-    Service->>Store: Execute filtered and sorted lookup
-    Store-->>Service: Organization records
-    Service-->>Fetcher: Application results
-    Fetcher-->>Client: GraphQL response
+flowchart TD
+    Start["Organization Query"] --> Bind["Bind Query Arguments"]
+    Bind --> Validate["Validate OrganizationFilterInput"]
+    Validate --> ValidStatus{{"Status Valid?"}}
+    ValidStatus -->|"No"| Reject["Return Validation Error"]
+    ValidStatus -->|"Yes"| Build["Build Organization Query"]
+    Bind --> Sort["Read OrganizationSortInput"]
+    Sort --> SortField["Resolve OrganizationSortField"]
+    SortField --> Build
+    Build --> Execute["Execute Query"]
+    Execute --> Result["Return Organizations"]

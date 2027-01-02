@@ -1,18 +1,17 @@
 sequenceDiagram
-    participant Caller as "Encryption caller"
+    participant Service as "Encryption Service"
     participant Aes as "AesGcm"
-    participant Random as "SecureRandom"
-    participant Cipher as "JCA Cipher"
+    participant Kms as "KMS Client"
+    participant Store as "Protected Value Store"
 
-    Caller->>Aes: encrypt(key, plaintext, associated data)
-    Aes->>Random: Generate 12-byte nonce
-    Random-->>Aes: Nonce
-    Aes->>Cipher: Initialize AES-GCM with key, nonce, and AAD
-    Aes->>Cipher: Encrypt plaintext
-    Cipher-->>Aes: Ciphertext and authentication tag
-    Aes-->>Caller: Nonce followed by sealed bytes
-    Caller->>Aes: decrypt(key, serialized ciphertext, associated data)
-    Aes->>Aes: Validate minimum nonce and tag length
-    Aes->>Cipher: Initialize AES-GCM with recovered nonce and AAD
-    Aes->>Cipher: Authenticate and decrypt
-    Cipher-->>Caller: Plaintext or authentication failure
+    Service->>Aes: Generate data-encryption key
+    Service->>Aes: Encrypt plaintext with associated data
+    Aes-->>Service: Nonce, ciphertext, and tag
+    Service->>Kms: Wrap data-encryption key
+    Kms-->>Service: Wrapped key
+    Service->>Store: Persist wrapped key and encrypted value
+    Store-->>Service: Load wrapped key and encrypted value
+    Service->>Kms: Unwrap data-encryption key
+    Kms-->>Service: Data-encryption key
+    Service->>Aes: Decrypt and authenticate value
+    Aes-->>Service: Plaintext

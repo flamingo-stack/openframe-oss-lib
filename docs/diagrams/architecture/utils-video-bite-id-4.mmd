@@ -1,8 +1,11 @@
-flowchart TD
-    Begin["Compare Existing And Incoming"] --> IdCheck{"Both Ids Exist And Match?"}
-    IdCheck -->|"Yes"| Same["Match"]
-    IdCheck -->|"No"| UrlCheck{"Incoming Url Equals Existing Url?"}
-    UrlCheck -->|"Yes"| Same
-    UrlCheck -->|"No"| SourceCheck{"Incoming Url Equals Existing Source Url?"}
-    SourceCheck -->|"Yes"| Same
-    SourceCheck -->|"No"| Different["No Match"]
+sequenceDiagram
+    participant Incoming as Incoming Array
+    participant Matcher as Match Predicate
+    participant Existing as Existing Array
+    participant Writer as Array Writer
+    Incoming->>Matcher: Compare next incoming element
+    Matcher->>Existing: Search unused existing elements
+    Existing-->>Matcher: Return first matching candidate
+    Matcher-->>Writer: Bind candidate at most once
+    Writer->>Writer: Preserve or update the bound element
+    Incoming->>Matcher: Continue until all incoming elements are processed

@@ -1,4 +1,5 @@
-flowchart TD
-    SaveRequest["Ticket repository write"] --> Publishing["Ticket aggregate publishing enabled?"]
-    Publishing -->|"Yes"| PublishedPath["Proceed only, stream projection handles propagation"]
-    Publishing -->|"No"| LocalPath["Capture title, save, compare, cascade locally"]
+flowchart LR
+    PropertySource["Application Property Sources"] --> PropertyValue["openframe.timeentry.cascade.enabled"]
+    PropertyValue --> Condition["ConditionalOnProperty"]
+    Condition -->|"true or absent"| Register["Register Two Beans"]
+    Condition -->|"false or other value"| Omit["Register Neither Bean"]

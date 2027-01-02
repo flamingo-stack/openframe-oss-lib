@@ -1,0 +1,12 @@
+flowchart TD
+    Config["openframe.rmm.software.enabled"] --> Conditional["Spring Conditional Activation"]
+    Conditional --> Contract["PackageManagerHandler Contract"]
+    Contract --> Brew["BrewPackageManagerHandler"]
+    Contract --> Winget["WingetPackageManagerHandler"]
+    Action["SoftwareAction"] --> Brew
+    Action --> Winget
+    BrewType["BrewPackageType"] --> Brew
+    Brew --> BrewScript["Brew Install or Update Script"]
+    Winget --> WingetScript["WinGet Install or Update Script"]
+    Brew --> Agent["RMM Agent Execution"]
+    Winget --> Agent

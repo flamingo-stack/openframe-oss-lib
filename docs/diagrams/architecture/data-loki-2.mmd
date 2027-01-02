@@ -1,14 +1,15 @@
 sequenceDiagram
-    participant Service as "OpenFrame service"
+    participant Caller as "API or Stream Handler"
     participant Repo as "LokiLogEventRepository"
     participant Client as "LokiClient"
-    participant Loki as "Loki gateway"
+    participant Escape as "LogQl"
+    participant Gateway as "Loki Gateway"
 
-    Service->>Repo: save(event)
-    Repo->>Repo: Serialize event as JSON
-    Repo->>Repo: Split lines over 256 KiB when needed
-    Repo->>Client: push(labels, timestamp, line, metadata)
-    Client->>Loki: POST push request
-    Loki-->>Client: Success or error
-    Client-->>Repo: Return or throw translated exception
-    Repo-->>Service: Complete save
+    Caller->>Repo: Save or find tool event
+    Repo->>Escape: Escape tenant and event values
+    Escape-->>Repo: Safe LogQL literals
+    Repo->>Client: Execute query or push
+    Client->>Gateway: HTTP request with timeout and limits
+    Gateway-->>Client: Loki response
+    Client-->>Repo: Mapped log entry or result
+    Repo-->>Caller: Tool-event result

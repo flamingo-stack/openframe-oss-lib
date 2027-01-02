@@ -1,161 +1,139 @@
 # Api Dto User
 
-The Api Dto User module defines the validated request objects used by the user-facing API for deleting users, transferring ownership, updating profile names, and filtering user queries. It is a small Java DTO boundary in `openframe-api-service-core`, under the `com.openframe.api.dto.user` package.
+## Overview
 
-The module contains four mutable input models. Lombok supplies builders, getters, setters, `equals`, `hashCode`, `toString`, and both no-argument and all-argument constructors. Jakarta Bean Validation annotations express the constraints that API validation should enforce before user operations are processed.
+The Api Dto User module defines the request and filter objects used by the API service when it manages users. Its four Java DTOs provide a small boundary between incoming API data and user-oriented application services:
 
-## Module Responsibilities
+- `DeleteUserInput` identifies a user for deletion.
+- `TransferOwnershipInput` identifies the user who should receive ownership.
+- `UpdateUserInput` identifies a user and carries optional profile-name changes.
+- `UserFilterInput` expresses status, role, and identifier-exclusion criteria for user queries.
 
-- Represent the identifiers required by user mutation operations.
-- Carry optional profile fields for a user update.
-- Carry status, role, and exclusion filters for user queries.
-- Keep transport validation close to the API boundary.
-- Preserve the domain types used by filtering, including `UserStatus` and `UserRole` from the data document model.
+The classes are in the `com.openframe.api.dto.user` package. They are data carriers rather than persistence models or business services. Validation is declared on fields that must be present or have bounded lengths, while filtering uses the `UserStatus` and `UserRole` types from the user document model.
 
-This module does not implement authorization, persistence, user lifecycle rules, or query execution. Those responsibilities belong to the surrounding API controller, data fetcher, processor, service, and data-access layers.
+## Module Architecture
 
-## Architecture Overview
-
-The DTOs sit between transport adapters and application services. A controller or GraphQL data fetcher receives an input object, validation evaluates its annotated fields, and the resulting object is passed to the user processor or service. `UserFilterInput` additionally carries domain enum values and is suitable for translating API filter criteria into a user query.
+The module sits at the API input boundary. Controllers or GraphQL data-fetching code can construct these objects, validation can reject malformed command input, and downstream user-processing code can consume the resulting values.
 
 ```mermaid
 flowchart LR
-    Client["API Client"] --> Adapter["User Controller or Data Fetcher"]
-    Adapter --> Validation["Jakarta Bean Validation"]
-    Validation --> Dto["Api Dto User Inputs"]
-    Dto --> Processor["Default User Processor"]
-    Processor --> Service["User Service"]
-    Service --> Data["User Data and Repository Layer"]
-    Dto --> Filter["User Filter Criteria"]
-    Filter --> Service
+    Client["API Client"] --> Boundary["API Boundary"]
+    Boundary --> Commands["User Command Inputs"]
+    Boundary --> Filters["User Filter Input"]
+    Commands --> Validation["Jakarta Validation"]
+    Validation --> UserLogic["User Processing and Services"]
+    Filters --> UserLogic
+    UserLogic --> UserModel["User Document Model"]
 ```
 
-The module's four DTOs are grouped by operation rather than by implementation hierarchy:
+The module has no child sub-modules. The four DTOs are cohesive because they all describe user-management operations or query criteria and share the same package-level API boundary.
 
-```mermaid
-flowchart TD
-    UserInputs["Api Dto User"] --> Delete["Delete User Input"]
-    UserInputs --> Transfer["Transfer Ownership Input"]
-    UserInputs --> Update["Update User Input"]
-    UserInputs --> FilterInput["User Filter Input"]
-    Delete --> DeleteId["Required user id"]
-    Transfer --> OwnerId["Required new owner id"]
-    Update --> UpdateFields["Required id plus optional names"]
-    FilterInput --> FilterFields["Statuses, roles, and excluded ids"]
-```
+## Component Summary
 
-## Input Models
+| Component | Responsibility | Required Data | Constraints or Semantics |
+| --- | --- | --- | --- |
+| `DeleteUserInput` | Identifies the user to delete. | `id` | `id` must not be blank. |
+| `TransferOwnershipInput` | Identifies the new owner in an ownership-transfer operation. | `newOwnerId` | `newOwnerId` must not be blank. |
+| `UpdateUserInput` | Identifies a user and carries editable first and last names. | `id` | `id` must not be blank. Each name may contain at most 128 characters. |
+| `UserFilterInput` | Represents user query criteria. | None | Statuses, roles, and excluded identifiers are optional lists. The role comment defines `ADMIN` as matching owners as well. |
+
+## Command Inputs
 
 ### Delete User Input
 
-`DeleteUserInput` represents a request to delete one user.
+`DeleteUserInput` contains one field, `id`. The `@NotBlank` constraint requires a non-null, non-empty, non-whitespace identifier before the delete operation proceeds.
 
-| Field | Type | Constraint | Purpose |
-| --- | --- | --- | --- |
-| `id` | `String` | `@NotBlank` | Identifies the user to delete. |
-
-The identifier must contain non-whitespace content. The DTO does not determine whether the user exists or whether the caller is allowed to delete the user; those checks belong to downstream application logic.
+The class uses Lombok `@Data`, `@Builder`, `@NoArgsConstructor`, and `@AllArgsConstructor`. These annotations provide ordinary DTO accessors, a builder, and both no-argument and all-argument construction paths without adding operation-specific behavior.
 
 ### Transfer Ownership Input
 
-`TransferOwnershipInput` represents a request to move ownership to another user.
+`TransferOwnershipInput` contains `newOwnerId`, the identifier of the user who should receive ownership. The field is annotated with `@NotBlank`, so an ownership transfer cannot be represented with a missing or whitespace-only target identifier.
 
-| Field | Type | Constraint | Purpose |
-| --- | --- | --- | --- |
-| `newOwnerId` | `String` | `@NotBlank` | Identifies the user who will receive ownership. |
-
-The input guarantees only that an owner identifier was supplied. Validation of existence, tenant membership, current ownership, and authorization remains outside this module.
+Like the other command DTOs, it supports bean-style access, builder construction, and no-argument or all-argument construction through Lombok.
 
 ### Update User Input
 
-`UpdateUserInput` represents a partial profile update for a user.
+`UpdateUserInput` combines the target identifier with editable profile fields:
 
-| Field | Type | Constraint | Purpose |
-| --- | --- | --- | --- |
-| `id` | `String` | `@NotBlank` | Identifies the user to update. |
-| `firstName` | `String` | `@Size(max = 128)` | Optional replacement first name. |
-| `lastName` | `String` | `@Size(max = 128)` | Optional replacement last name. |
+- `id` is required and must not be blank.
+- `firstName` is optional and limited to 128 characters when supplied.
+- `lastName` is optional and limited to 128 characters when supplied.
 
-The name fields are not marked `@NotBlank`, so the DTO permits them to be absent or, subject to the behavior of the validation provider, empty. Their maximum length is 128 characters. The class does not encode whether at least one name field must change; that is an application-level rule.
+The name fields do not have a `@NotBlank` constraint. This allows callers to omit either name when only one name should change. The DTO itself does not define whether a null value means “leave unchanged” or another update semantic; that interpretation belongs to the consuming service or processor.
+
+## Filter Input
 
 ### User Filter Input
 
-`UserFilterInput` carries criteria for selecting users.
+`UserFilterInput` is a query-criteria object with three optional lists:
 
-| Field | Type | Purpose |
-| --- | --- | --- |
-| `statuses` | `List<UserStatus>` | Restricts results to selected user statuses. |
-| `roles` | `List<UserRole>` | Restricts results to selected effective roles. |
-| `excludeIds` | `List<String>` | Removes users whose identifiers are listed. |
+- `statuses` contains `UserStatus` values used to restrict users by lifecycle or availability state.
+- `roles` contains `UserRole` values used to restrict users by effective role. The source contract explicitly states that `ADMIN` also matches owners.
+- `excludeIds` contains user identifiers to omit. The source contract states that the data fetcher passes these identifiers to the service as raw IDs.
 
-The `roles` field uses effective-role semantics: the source comment specifies that `ADMIN` also matches owners. The filter object itself does not perform that expansion. The source comment for `excludeIds` also states that the data fetcher passes raw identifiers to the service, so normalization and query behavior are downstream concerns.
-
-## Validation and Construction
-
-All four classes use the same Lombok construction pattern:
-
-- `@NoArgsConstructor` supports framework binding.
-- `@AllArgsConstructor` supports direct construction of all fields.
-- `@Builder` supports readable programmatic construction.
-- `@Data` generates standard accessors and value-style utility methods for mutable fields.
-
-Validation is declarative:
-
-- `@NotBlank` protects required string identifiers.
-- `@Size(max = 128)` limits optional name values.
-- `UserFilterInput` has no field-level validation annotations in the provided source; empty or absent filter lists therefore require interpretation by the consumer.
-
-A typical processing sequence is:
+Unlike the command inputs, `UserFilterInput` declares no Jakarta validation annotations. An empty or absent criterion is therefore available to represent an unconstrained dimension, with the downstream query path responsible for interpreting the lists.
 
 ```mermaid
-sequenceDiagram
-    participant Client as "API Client"
-    participant Adapter as "User API Adapter"
-    participant Validator as "Bean Validator"
-    participant Processor as "User Processor"
-    participant Service as "User Service"
-
-    Client->>Adapter: Submit user operation input
-    Adapter->>Validator: Validate DTO fields
-    Validator-->>Adapter: Validation result
-    Adapter->>Processor: Pass valid input
-    Processor->>Service: Apply user operation or filter
-    Service-->>Adapter: Return operation result
-    Adapter-->>Client: Return API response
+flowchart TD
+    Filter["User Filter Input"] --> Statuses["Optional Statuses"]
+    Filter --> Roles["Optional Effective Roles"]
+    Filter --> Exclusions["Optional Excluded IDs"]
+    Statuses --> Query["User Query Service"]
+    Roles --> Query
+    Exclusions --> Query
+    Query --> Results["Filtered User Results"]
 ```
 
-## Integration Boundaries
+## Validation And Construction Flow
 
-The module is consumed by the broader API service core. The module tree identifies the following adjacent components as the principal user-facing integration points:
+The command DTOs are designed for framework binding and validation. A typical request flow is:
 
-- `UserController` exposes user-oriented API operations.
-- `UserDataFetcher` handles user query data-fetching concerns.
-- `DefaultUserProcessor` applies user operation workflows.
-- `UserService` provides the user service boundary.
-- The user repository and related data modules provide persistence behavior.
+1. An API boundary binds request fields to one of the command input classes.
+2. Jakarta Bean Validation evaluates `@NotBlank` and `@Size` constraints.
+3. Validated values are passed to user-processing or service code.
+4. The consuming code applies authorization, business rules, and persistence behavior.
 
-These components are not duplicated here because the Api Dto User module only defines their input contract. When changing a DTO, inspect the corresponding controller, data fetcher, processor, and service call sites for compatibility, especially when changing field names, nullability, enum values, or validation constraints.
+```mermaid
+flowchart TD
+    Request["User Management Request"] --> Bind["Bind Request Fields"]
+    Bind --> Input["Construct DTO"]
+    Input --> Check{{"Validation Passes?"}}
+    Check -->|"No"| Error["Return Validation Error"]
+    Check -->|"Yes"| Process["Process User Operation"]
+    FilterRequest["User Query Request"] --> FilterBind["Bind Filter Fields"]
+    FilterBind --> FilterInput["Construct User Filter Input"]
+    FilterInput --> FilterProcess["Execute Filtered User Query"]
+```
 
-## Compatibility and Change Guidance
+## Design Considerations
 
-The DTO classes are public API-library types inside the published `com.openframe.oss:openframe-api-service-core` artifact. The repository ecosystem records version `7.3.41` for the current publication and identifies OpenFrame OSS Tenant as a downstream Maven consumer. Treat field renames, type changes, validation tightening, and enum changes as cross-module or cross-repository compatibility changes.
+### Separation From Domain And Persistence Models
 
-When extending this module:
+These classes model API-facing input and are distinct from user documents, repositories, and services. That separation keeps transport concerns such as field validation and request shape out of the persistence layer.
 
-1. Preserve existing field names used by request binding and schema generation.
-2. Decide explicitly whether a new field is required, optional, or conditionally required.
-3. Add validation annotations only when the boundary should reject the value before service processing.
-4. Keep authorization and domain invariants in the service or processor layer.
-5. Update every request mapping and test that consumes the changed DTO.
-6. Document effective-role or filtering semantics in the DTO source when the behavior is not obvious from the field type.
+### Validation Scope
 
-## Source Components
+Validation is intentionally concentrated on command identifiers and update-name lengths. The DTOs do not perform authorization, verify that an identifier exists, enforce ownership rules, or persist changes. Those responsibilities remain with the API security and user-service layers that consume the values.
 
-The module consists of these source classes in `openframe-api-service-core`:
+### Mutability And Serialization
 
-- `com.openframe.api.dto.user.DeleteUserInput`
-- `com.openframe.api.dto.user.TransferOwnershipInput`
-- `com.openframe.api.dto.user.UpdateUserInput`
-- `com.openframe.api.dto.user.UserFilterInput`
+Lombok-generated setters and no-argument constructors make the DTOs suitable for common Java framework binding. Builders and all-argument constructors provide convenient programmatic construction, while `@Data` supplies value accessors and standard object methods.
 
-Together, they provide the input contract for user deletion, ownership transfer, profile updates, and user filtering without coupling transport objects to persistence implementations.
+## Operational Boundaries
+
+The module should be treated as a contract at the API service boundary:
+
+- Keep identifier fields aligned with the identifier format expected by the user service.
+- Preserve the 128-character maximum for first and last names unless the API contract and downstream storage rules change together.
+- Treat `UserRole` and `UserStatus` as shared model types rather than duplicating their values in this module.
+- Apply authorization and ownership-transfer policy outside the DTOs.
+- Preserve the documented effective-role behavior when implementing or changing user filtering.
+
+## Component Reference
+
+| Source File | Main Type | API Role |
+| --- | --- | --- |
+| `openframe-api-service-core/src/main/java/com/openframe/api/dto/user/DeleteUserInput.java` | `DeleteUserInput` | Delete command input |
+| `openframe-api-service-core/src/main/java/com/openframe/api/dto/user/TransferOwnershipInput.java` | `TransferOwnershipInput` | Ownership-transfer command input |
+| `openframe-api-service-core/src/main/java/com/openframe/api/dto/user/UpdateUserInput.java` | `UpdateUserInput` | User-profile update input |
+| `openframe-api-service-core/src/main/java/com/openframe/api/dto/user/UserFilterInput.java` | `UserFilterInput` | User query filter |

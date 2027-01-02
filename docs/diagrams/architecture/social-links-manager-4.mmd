@@ -1,0 +1,7 @@
+flowchart TD
+    Add["User Selects Add Social Link"] --> HasPlatform{{"Is a platform supplied?"}}
+    HasPlatform -->|"Yes"| First["Use platforms[0].name"]
+    HasPlatform -->|"No"| Website["Use website"]
+    First --> Append["Append an empty SocialLink"]
+    Website --> Append
+    Append --> Notify["Call onChange with the new array"]

@@ -1,0 +1,8 @@
+flowchart LR
+    Query["MDM Query or Mutation"] --> Permission["DEVICES_VIEW or DEVICES_MANAGE"]
+    Permission --> Events["MdmDeviceEventService"]
+    Permission --> Platforms["MdmPlatformService"]
+    Permission --> Recovery["RecoveryKeyService"]
+    Events --> Connection["Cursor Connection"]
+    Platforms --> Status["Platform Status List"]
+    Recovery --> Key["Recovery Key"]

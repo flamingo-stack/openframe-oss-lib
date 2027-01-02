@@ -1,0 +1,10 @@
+flowchart LR
+    Group["Filter Group"] --> Decision{{"Search Enabled?"}}
+    Decision -->|"Yes"| Query["Apply Group Search"]
+    Decision -->|"No"| All["Use All Options"]
+    Query --> Rows["Render Checkbox Rows"]
+    All --> Rows
+    Group --> LoadingDecision{{"Loading?"}}
+    LoadingDecision -->|"Yes"| Skeleton["Render Loading Rows"]
+    LoadingDecision -->|"No"| Rows
+    Rows --> Toggle["Report Option Toggle"]

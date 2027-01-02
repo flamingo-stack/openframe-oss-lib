@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Operation as JetStream Operation
+    participant Client as NATS Client
+    participant Server as JetStream Server
+    participant Decoder as Response Decoder
+    Operation->>Client: Send request
+    Client->>Server: Publish request over NATS
+    Server-->>Client: Return success or error reply
+    Client->>Decoder: Deserialize as Response<T>
+    Decoder-->>Operation: Return Ok(T) or Err(error)
+    Operation->>Operation: Apply operation-specific handling

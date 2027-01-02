@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Card props or loading scope"] --> Scope{{"Loading?"}}
+    Scope -->|"Yes"| StableSkeleton["Same frame and reserved slots"]
+    Scope -->|"No"| LinkDecision["Resolve href, target, and rel"]
+    LinkDecision --> Runtime{{"Chat runtime available?"}}
+    Runtime -->|"Yes"| RuntimeNav["Runtime navigation and host route"]
+    Runtime -->|"No"| BrowserNav["Embed-shim or browser navigation"]
+    StableSkeleton --> Loaded["Replace data slots without moving frame"]
+    RuntimeNav --> Loaded
+    BrowserNav --> Loaded

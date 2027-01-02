@@ -1,11 +1,11 @@
-flowchart LR
-    App["Application service"] --> TicketRepo["TicketRepository"]
-    TicketRepo --> Aspect["TimeEntryCascadeAspect"]
-    Aspect --> TicketRepo
-    Aspect --> PublishedTopics["PublishedAggregateTopics"]
-    Aspect --> CascadeService["TimeEntryCascadeService"]
+flowchart TD
+    Application["Spring Boot Application"] --> AutoConfig["TimeEntryCascadeAutoConfiguration"]
+    AutoConfig --> CascadeService["TimeEntryCascadeService"]
+    AutoConfig --> CascadeAspect["TimeEntryCascadeAspect"]
     CascadeService --> TimeEntryRepo["TimeEntryRepository"]
-    TimeEntryRepo --> TimeEntries["Time-entry records"]
-    TicketRepo --> Tickets["Ticket records"]
-    AutoConfig["TimeEntryCascadeAutoConfiguration"] --> Aspect
-    AutoConfig --> CascadeService
+    CascadeAspect --> CascadeService
+    CascadeAspect --> TicketRepo["TicketRepository"]
+    CascadeAspect --> TopicConfig["PublishedAggregateTopics"]
+    TimeEntryRepo --> MongoSync["openframe-data-mongo-sync"]
+    TicketRepo --> MongoSync
+    TopicConfig --> EventPublishing["openframe-event-publishing"]

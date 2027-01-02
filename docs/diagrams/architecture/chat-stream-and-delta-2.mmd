@@ -1,0 +1,9 @@
+flowchart TD
+    Dialog["Dialog"] --> ClientSide["Client Side Reducer"]
+    Dialog --> AdminSide["Admin Side Reducer"]
+    ClientSide --> ClientMessages["Client Messages"]
+    AdminSide --> AdminMessages["Admin Messages"]
+    ClientSide -->|"Approval resolution or tool projection"| AdminSide
+    AdminSide -->|"Approval resolution or tool projection"| ClientSide
+    ClientMessages --> Isolation["Text, thinking, and participant state stay side-local"]
+    AdminMessages --> Isolation

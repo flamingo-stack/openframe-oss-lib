@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Receive pager state"] --> FirstCheck{"First page?"}
+    FirstCheck -->|"Yes"| NoFirst["Do not render First"]
+    FirstCheck -->|"No"| PageCheck{"Page index is 2?"}
+    PageCheck -->|"Yes"| NoFirst
+    PageCheck -->|"No"| RenderFirst["Render First when onFirst exists"]
+    NoFirst --> Previous["Render Previous when onPrevious exists"]
+    RenderFirst --> Previous
+    Previous --> Next["Render Next"]
+    Next --> DisableCheck{"Loading or unavailable?"}
+    DisableCheck -->|"Yes"| Disabled["Disable controls"]
+    DisableCheck -->|"No"| Ready["Accept cursor navigation"]

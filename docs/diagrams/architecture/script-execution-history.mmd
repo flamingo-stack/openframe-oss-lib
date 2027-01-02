@@ -1,0 +1,11 @@
+flowchart TD
+    Caller["RMM service or API caller"] --> ExecutionRepository["CustomScriptExecutionRepository"]
+    Caller --> ScheduleRepository["CustomScheduleScriptExecutionRepository"]
+    ExecutionRepository --> ExecutionImpl["CustomScriptExecutionRepositoryImpl"]
+    ScheduleRepository --> ScheduleImpl["CustomScheduleScriptExecutionRepositoryImpl"]
+    ExecutionImpl --> MongoTemplate["Spring MongoTemplate"]
+    ScheduleImpl --> MongoTemplate
+    MongoTemplate --> LeafRows["ScriptExecution leaf rows"]
+    MongoTemplate --> ScheduleRows["ScheduleScriptExecution run rows"]
+    ExecutionImpl --> MachineLookup["MachineOrganizationLookup"]
+    MachineLookup --> MachineData["Machine organization data"]

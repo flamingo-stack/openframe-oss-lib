@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant View as "React View"
+    participant Query as "React Query"
+    participant Hook as "useAgentIdentities"
+    participant Host as "Embedded Host"
+    participant API as "Identity API"
+
+    View->>Query: "Subscribe with endpoint and enabled"
+    Query->>Hook: "Run query function"
+    Hook->>Host: "Observe credential source"
+    Hook->>API: "GET /api/ai-agents"
+    API-->>Hook: "Agents and icons"
+    Hook-->>Query: "Map icons by slug"
+    Query-->>View: "Shared identity map"
+    Host-->>Hook: "Report credential change"
+    Hook->>Query: "Refetch when failure is credential-related"

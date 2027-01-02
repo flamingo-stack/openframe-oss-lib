@@ -1,0 +1,12 @@
+flowchart LR
+    Protocol["Chat Protocol"] --> Layout["activity-layout"]
+    Protocol --> ToolDisplay["tool-part-display"]
+    Protocol --> ThreadDisplay["thread-display"]
+    Layout --> ToolDisplay
+    ToolDisplay --> ApprovalView["ApprovalBatchView"]
+    ToolDisplay --> Layout
+    Protocol --> TicketReceipt["ticket-receipt"]
+    Layout --> ActivityView["Activity rows"]
+    ApprovalView --> ApprovalCard["Approval cards"]
+    ThreadDisplay --> ThreadView["Chat thread"]
+    TicketReceipt --> ThreadView

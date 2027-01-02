@@ -1,18 +1,16 @@
 sequenceDiagram
     participant Browser
-    participant Filters as "Tenant and Session Filters"
-    participant Login as "Login Security Chain"
-    participant Manager as "Throttling Authentication Manager"
-    participant User as "User Service"
-    participant Session as "Redis Session"
+    participant Auth as "Authorization Service"
+    participant IdP as "OIDC Provider"
+    participant Store as "Redis and Mongo"
 
-    Browser->>Filters: GET /login with tenant
-    Filters->>Session: Resolve or create tenant session
-    Filters->>Login: Render login page and CSRF token
-    Browser->>Login: POST /login with credentials
-    Login->>Manager: Authenticate username and password
-    Manager->>User: Validate active tenant and password hash
-    User-->>Manager: Authenticated AuthUser principal
-    Manager-->>Login: Authentication success
-    Login->>Session: Save security context
-    Login-->>Browser: Continue to saved request
+    Browser->>Auth: Start login or invitation flow
+    Auth->>Store: Store session and signed flow state
+    Auth-->>Browser: Redirect to provider
+    Browser->>IdP: Authenticate
+    IdP-->>Browser: Redirect or form_post callback
+    Browser->>Auth: OIDC callback with provider response
+    Auth->>Store: Load session, flow cookie, and tenant registration
+    Auth->>Auth: Validate state, issuer, audience, trust, and account status
+    Auth->>Store: Persist principal, authorization, and audit state
+    Auth-->>Browser: Redirect to consent, continuation, or client callback

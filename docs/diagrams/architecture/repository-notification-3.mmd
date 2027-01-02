@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive recipient page request"] --> Validate["Validate cursor and derive effective direction"]
+    Validate --> ReadQuery["Query matching read-state rows"]
+    ReadQuery --> HasRows{{"Enough rows for page?"}}
+    HasRows -->|"No"| LoadNotifications["Load referenced notification documents"]
+    HasRows -->|"Not enough and more rows exist"| Refill["Increase bounded batch and query after last notification ID"]
+    Refill --> ReadQuery
+    LoadNotifications --> Preserve["Preserve read-state order and attach status"]
+    Preserve --> ReturnPage["Return page limited to requested size"]

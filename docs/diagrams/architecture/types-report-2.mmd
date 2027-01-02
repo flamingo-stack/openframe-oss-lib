@@ -1,7 +1,9 @@
 flowchart TD
-    Replacement["Replacement Entry"] --> Current["Current Vendor or Null"]
-    Replacement --> Alternative["Alternative Vendor or Null"]
-    Replacement --> Costs["Cost Structure"]
-    Costs --> CurrentTotal["Current Total"]
-    Costs --> AlternativeTotal["Alternative Total"]
-    Costs --> Savings["Total Savings"]
+    Payload["Create Margin Report Payload"] --> Current["Current Stack Map"]
+    Payload --> Manual["Manual Alternative Map"]
+    Payload --> Automated["AI Alternative Map"]
+    Current --> Category["Category Slug"]
+    Manual --> Category
+    Automated --> Category
+    Category --> Subcategory["Subcategory Slug"]
+    Subcategory --> VendorSlug["Vendor Slug or Null"]

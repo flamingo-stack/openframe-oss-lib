@@ -1,8 +1,16 @@
-flowchart LR
-    HostMedia["Host Portraits And Logos"] --> Provider["Product Demo Cast Provider"]
-    Provider --> Resolver["Resolve Product Demo Cast"]
-    Defaults["Canonical Demo People And Organizations"] --> Resolver
-    Resolver --> Person["Resolved Person"]
-    Resolver --> Organization["Resolved Organization"]
-    Person --> Fallback["Avatar Or Initials"]
-    Organization --> Fallback
+sequenceDiagram
+    participant Host as "Demo Host"
+    participant Provider as "Cast Provider"
+    participant ProductScreen as "Product Screen"
+    participant Loader as "Screen Loader"
+    participant Fixture as "Fixture Builder"
+    participant View as "Feature View"
+
+    Host->>Provider: Provide cast
+    Host->>ProductScreen: Request screen key
+    ProductScreen->>ProductScreen: Check loading scope and cast
+    ProductScreen->>Loader: Load screen module after loading
+    Loader-->>ProductScreen: Return screen component
+    ProductScreen->>Fixture: Resolve screen cast and build fixture
+    Fixture-->>View: Return feature-shaped data
+    View-->>ProductScreen: Render full or compact view

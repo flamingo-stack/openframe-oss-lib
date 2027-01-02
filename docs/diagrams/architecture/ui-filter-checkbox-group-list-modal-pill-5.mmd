@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Page as "Page"
+    participant Modal as "Filter Modal"
+    participant Host as "Filter Data Host"
+    Page->>Modal: Open with current filters
+    Modal->>Host: Request loadOnOpen groups
+    Host-->>Modal: Return options and counts
+    Page->>Modal: Toggle options or edit search
+    Modal-->>Page: Keep changes in draft
+    Page->>Modal: Select Apply Filters
+    Modal->>Page: onFilterChange and related callbacks
+    Page->>Host: Refresh filtered data

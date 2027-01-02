@@ -1,255 +1,250 @@
 # Api Support
 
-Api Support is a small authentication boundary inside the Api Service Core module. It provides null-safe, reusable accessors for the authenticated principal supplied to GraphQL data fetchers. The support class converts missing or unusable authentication claims into a consistent `UnauthorizedException`, allowing callers to obtain the tenant or user identity without repeating authorization checks.
+The Api Support module provides null-safe authorization helpers for API and GraphQL code that receives the current authenticated principal. It centralizes the checks needed to obtain a tenant identifier, a user identifier, or a human-only user identifier from an `AuthPrincipal`.
 
-The module contains one public utility class:
+The module contains one utility class, `CurrentPrincipalSupport`. Its methods convert a possibly absent or incomplete principal into a validated identifier, or fail immediately with `UnauthorizedException`.
 
-- `CurrentPrincipalSupport` in `com.openframe.api.support`
+## Purpose and Scope
 
-Source: [CurrentPrincipalSupport.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/support/CurrentPrincipalSupport.java)
+Api Support addresses a narrow but important boundary in the API service:
 
-## Purpose And Scope
+- It accepts the `AuthPrincipal` resolved for the current request.
+- It validates the claims required by downstream operations.
+- It distinguishes human users from agent or machine principals when an operation is user-only.
+- It provides consistent unauthorized error messages.
+- It keeps individual GraphQL data fetchers from duplicating null, blank-value, and actor-type checks.
 
-Api Support sits between request authentication and application operations that need an authenticated identity. It does not authenticate requests, parse tokens, load users, or apply organization-level permissions. Instead, it validates the minimum principal claims required by a caller and returns the validated identifier.
+The module does not authenticate requests, create principals, load users, or authorize access to a particular resource. Those responsibilities remain with the surrounding API, security, and service layers. Api Support only extracts and validates the identity information already present in the principal.
 
-Its responsibilities are:
+## Module Structure
 
-- Safely handling a `null` `AuthPrincipal`.
-- Rejecting missing or blank tenant identifiers.
-- Rejecting missing or blank user identifiers.
-- Preventing machine principals from being treated as human users.
-- Raising the shared `UnauthorizedException` with an operation-specific message.
-- Returning the validated identifier so downstream services can use it directly.
+Api Support has a deliberately small surface area:
 
-Its non-responsibilities are equally important:
+| Component | Responsibility |
+| --- | --- |
+| `CurrentPrincipalSupport` | Static, null-safe accessors for tenant and user identity claims |
 
-- It does not create or modify an `AuthPrincipal`.
-- It does not distinguish authentication from authorization beyond the human-versus-agent check.
-- It does not query tenant, user, or agent repositories.
-- It does not perform token refresh, session management, or permission evaluation.
+The implementation is located at `openframe-api-service-core/src/main/java/com/openframe/api/support/CurrentPrincipalSupport.java`.
 
-## Position In The Api Service Core
+## Architecture Overview
 
-Api Support is consumed by request-facing code in Api Service Core, particularly GraphQL data fetchers and service operations that receive an authentication principal. The principal is injected upstream through the security integration, while Api Support provides a common validation point before identity-dependent work begins.
+The class sits between request authentication and API business logic. GraphQL data fetchers receive the principal through the authentication-principal mechanism, then call the appropriate helper before passing an identifier to a service or repository.
 
 ```mermaid
 flowchart LR
-    Request["Authenticated Request"] --> Security["Security Authentication"]
+    Request["Authenticated API Request"] --> Security["Authentication Layer"]
     Security --> Principal["AuthPrincipal"]
     Principal --> Fetcher["GraphQL Data Fetcher"]
     Fetcher --> Support["CurrentPrincipalSupport"]
-    Support --> Identity["Validated Tenant Or User Identity"]
-    Identity --> Service["Domain Service Or Repository"]
-    Support --> Unauthorized["UnauthorizedException"]
+    Support --> Identity["Validated Tenant or User Identifier"]
+    Support --> Failure["UnauthorizedException"]
+    Identity --> Service["API Service or Data Access"]
 ```
 
-The surrounding Api Service Core module contains controllers, data fetchers, data loaders, DTOs, relay support, and domain services. Api Support is intentionally narrower than those areas: it provides identity preconditions that those components can share without duplicating null and blank-value handling.
+### Dependency Relationships
 
-## Component Inventory
+Api Support has two direct code dependencies:
 
-### CurrentPrincipalSupport
+| Dependency | Use in Api Support |
+| --- | --- |
+| `AuthPrincipal` | Supplies the tenant identifier, user identifier, and actor type |
+| `ActorType` | Identifies agent principals so human-only operations can reject them |
+| `UnauthorizedException` | Signals that a required identity claim is absent, blank, or not permitted |
 
-`CurrentPrincipalSupport` is a `final` class with a private constructor and static methods. This design makes it a stateless utility rather than an injectable service. It has no fields, no lifecycle, and no external configuration.
-
-| Method | Input | Successful result | Failure condition |
-| --- | --- | --- | --- |
-| `requireTenantId` | `AuthPrincipal`, possibly `null` | Non-blank tenant identifier | Principal is absent, or tenant identifier is absent or blank |
-| `requireUserId` | `AuthPrincipal`, possibly `null` | Non-blank user identifier | Principal is absent, or user identifier is absent or blank |
-| `requireHumanUserId` | `AuthPrincipal`, possibly `null` | Non-blank user identifier for a non-agent | Principal is an agent, absent, or has no usable user identifier |
-
-The class imports three shared concepts:
-
-- `AuthPrincipal`, which carries the authenticated identity and claims.
-- `ActorType`, which identifies whether the principal represents an agent or another actor category.
-- `UnauthorizedException`, which communicates an authentication failure to the caller.
-
-## Authentication Contract
-
-Api Support assumes that authentication has already produced an `AuthPrincipal` or supplied `null` when no principal is available. It treats the following values as invalid:
-
-- A `null` principal.
-- A `null` tenant identifier.
-- An empty tenant identifier.
-- A whitespace-only tenant identifier.
-- A `null` user identifier.
-- An empty user identifier.
-- A whitespace-only user identifier.
-
-The implementation uses `String.isBlank()`, so whitespace is rejected as well as an empty string. It returns the original non-blank value rather than normalizing or transforming it.
+`AuthPrincipal` and `ActorType` are provided by the security authentication layer. `UnauthorizedException` is provided by the core exception layer. Api Support does not depend on a database, messaging system, network client, or mutable application state.
 
 ```mermaid
 flowchart TD
-    Start["Principal Received"] --> TenantCheck{"Tenant Required?"}
-    TenantCheck -->|"Yes"| TenantValue["Read tenantId"]
-    TenantValue --> TenantValid{"Non-Blank?"}
-    TenantValid -->|"Yes"| TenantReturn["Return tenantId"]
-    TenantValid -->|"No"| TenantError["Throw UnauthorizedException"]
-    TenantCheck -->|"No"| UserCheck{"User Required?"}
-    UserCheck --> UserValue["Read userId"]
-    UserValue --> UserValid{"Non-Blank?"}
-    UserValid -->|"Yes"| UserReturn["Return userId"]
-    UserValid -->|"No"| UserError["Throw UnauthorizedException"]
+    AuthPrincipal["AuthPrincipal"] --> CurrentPrincipalSupport["CurrentPrincipalSupport"]
+    ActorType["ActorType"] --> CurrentPrincipalSupport
+    UnauthorizedException["UnauthorizedException"] --> CurrentPrincipalSupport
+    CurrentPrincipalSupport --> ApiFetchers["API Data Fetchers"]
 ```
 
-## Method Behavior
+## `CurrentPrincipalSupport`
 
-### Requiring A Tenant Identifier
+`CurrentPrincipalSupport` is a `final` utility class with a private constructor. All behavior is exposed through static methods, so callers do not create or inject an instance.
 
-`requireTenantId(AuthPrincipal principal)` reads the tenant claim only when the principal is non-null. It throws `UnauthorizedException` with the message `No authenticated tenant in the request` when no usable tenant claim is present.
+The class provides three accessors:
 
-A successful call establishes that the caller supplied a tenant-scoped identity. It does not establish that the tenant exists, that the caller belongs to the tenant, or that the caller has permission to perform a particular operation. Those checks remain the responsibility of downstream services and authorization components.
+1. `requireTenantId(AuthPrincipal principal)`
+2. `requireUserId(AuthPrincipal principal)`
+3. `requireHumanUserId(AuthPrincipal principal)`
 
-### Requiring A User Identifier
+Each method returns a non-blank `String` when validation succeeds. Each method throws `UnauthorizedException` when the request cannot provide the identity required by the operation.
 
-`requireUserId(AuthPrincipal principal)` reads the principal identifier only when the principal is non-null. It throws `UnauthorizedException` with the message `No authenticated user in the request` when the principal or its identifier is unusable.
+### `requireTenantId`
 
-The method treats `AuthPrincipal.getId()` as the current actor identifier. For a machine principal, that identifier may represent a machine rather than a human, which is why human-only operations should use `requireHumanUserId` instead.
+`requireTenantId` obtains the tenant claim from `AuthPrincipal.getTenantId()`.
 
-### Requiring A Human User Identifier
+Validation behavior:
 
-`requireHumanUserId(AuthPrincipal principal)` first checks whether the principal has actor type `ActorType.AGENT`. If so, it immediately throws `UnauthorizedException` with the message `This operation is available to users only, not agents`.
+- A `null` principal is rejected.
+- A `null` tenant identifier is rejected.
+- A blank tenant identifier is rejected.
+- A non-blank tenant identifier is returned unchanged.
 
-For every other actor type, including a `null` principal, it delegates to `requireUserId`. This preserves the standard missing-user validation and avoids maintaining two implementations of the user-identifier rule.
+Failure message:
+
+```text
+No authenticated tenant in the request
+```
+
+This method is appropriate when a service operation must be scoped to the current tenant and should never continue without that scope.
+
+### `requireUserId`
+
+`requireUserId` obtains the user identifier from `AuthPrincipal.getId()`.
+
+Validation behavior:
+
+- A `null` principal is rejected.
+- A `null` user identifier is rejected.
+- A blank user identifier is rejected.
+- A non-blank user identifier is returned unchanged.
+
+Failure message:
+
+```text
+No authenticated user in the request
+```
+
+The method validates that an identifier exists, but it does not inspect the actor type. An agent principal can therefore satisfy `requireUserId` if its identifier is present. Use `requireHumanUserId` when the operation must be performed by a person.
+
+### `requireHumanUserId`
+
+`requireHumanUserId` protects operations that require a human user rather than an automated agent.
+
+Its behavior is ordered as follows:
+
+1. If a principal exists and its actor type is `ActorType.AGENT`, throw `UnauthorizedException`.
+2. Otherwise, delegate to `requireUserId`.
+3. Return the non-blank user identifier when the delegated validation succeeds.
+
+Failure message for an agent principal:
+
+```text
+This operation is available to users only, not agents
+```
+
+A `null` principal or a principal without an identifier is handled by the delegated `requireUserId` validation. This keeps missing-user behavior consistent across both user accessors.
+
+## Validation Flow
+
+The accessors use a fail-fast strategy. They do not return `null`, optional values, or sentinel values to callers. This allows downstream code to use the returned identifier directly after the helper returns.
+
+```mermaid
+flowchart TD
+    Start["Receive AuthPrincipal"] --> TenantOrUser{{"Which identity is required?"}}
+    TenantOrUser -->|"Tenant"| TenantClaim["Read tenant identifier"]
+    TenantOrUser -->|"User"| UserClaim["Read principal identifier"]
+    TenantOrUser -->|"Human user"| ActorCheck{{"Is actor type AGENT?"}}
+    ActorCheck -->|"Yes"| AgentFailure["Throw UnauthorizedException"]
+    ActorCheck -->|"No"| UserClaim
+    TenantClaim --> TenantValid{{"Identifier is non-blank?"}}
+    UserClaim --> UserValid{{"Identifier is non-blank?"}}
+    TenantValid -->|"Yes"| TenantReturn["Return tenant identifier"]
+    TenantValid -->|"No"| TenantFailure["Throw UnauthorizedException"]
+    UserValid -->|"Yes"| UserReturn["Return user identifier"]
+    UserValid -->|"No"| UserFailure["Throw UnauthorizedException"]
+```
+
+## Request Interaction
+
+The intended interaction is simple: a data fetcher receives the current principal, selects the narrowest identity requirement for its operation, and passes the returned identifier to the next layer.
 
 ```mermaid
 sequenceDiagram
+    participant Request as API Request
     participant Fetcher as GraphQL Data Fetcher
     participant Support as CurrentPrincipalSupport
-    participant Principal as AuthPrincipal
-    participant Service as Domain Service
+    participant Service as API Service
 
-    Fetcher->>Support: requireHumanUserId(principal)
-    alt principal is an agent
-        Support->>Principal: getActorType()
-        Principal-->>Support: AGENT
-        Support-->>Fetcher: UnauthorizedException
-    else principal is not an agent
-        Support->>Support: requireUserId(principal)
-        Support->>Principal: getId()
-        Principal-->>Support: non-blank userId
-        Support-->>Fetcher: userId
-        Fetcher->>Service: perform operation for userId
+    Request->>Fetcher: Inject AuthPrincipal
+    Fetcher->>Support: Call required identity accessor
+    alt Principal claim is valid
+        Support-->>Fetcher: Return validated identifier
+        Fetcher->>Service: Pass identifier to operation
+        Service-->>Fetcher: Return operation result
+        Fetcher-->>Request: Return API response
+    else Principal is absent or invalid
+        Support-->>Fetcher: Throw UnauthorizedException
+        Fetcher-->>Request: Return unauthorized failure
     end
 ```
 
-## Failure And Success Paths
+## Choosing an Accessor
 
-The methods are deliberately fail-fast. They do not return `null`, an optional value, or a fallback identity. A caller that receives a return value can therefore pass it to an identity-dependent operation without adding another missing-value branch.
-
-| Scenario | `requireTenantId` | `requireUserId` | `requireHumanUserId` |
+| Operation requirement | Accessor | Agent principal allowed? | Missing identity behavior |
 | --- | --- | --- | --- |
-| `principal == null` | Throws missing-tenant error | Throws missing-user error | Throws missing-user error through delegation |
-| Missing tenant claim | Throws missing-tenant error | Not evaluated | Not evaluated |
-| Missing user identifier | Not evaluated | Throws missing-user error | Throws missing-user error through delegation |
-| Blank claim | Throws the corresponding missing-claim error | Throws the corresponding missing-claim error | Throws the missing-user error when the user identifier is blank |
-| Actor type is `AGENT` | Returns tenant if valid | Returns identifier if valid | Throws human-only error |
-| Non-agent with valid claim | Returns tenant if valid | Returns identifier if valid | Returns user identifier |
+| Tenant-scoped operation | `requireTenantId` | Not evaluated by this helper | Throws `UnauthorizedException` |
+| Any principal with an identifier | `requireUserId` | Yes, if the identifier is present | Throws `UnauthorizedException` |
+| Human-only operation | `requireHumanUserId` | No | Throws `UnauthorizedException` |
 
-The exception type is the common contract for callers and the surrounding API error handling. Since the support class only raises `UnauthorizedException`, it does not decide how the API transport serializes the error or which HTTP or GraphQL response shape is ultimately returned.
+Use the most restrictive accessor that matches the operation:
 
-## Data Flow
+- Choose `requireTenantId` for tenant scoping.
+- Choose `requireUserId` when the operation needs the principal identifier but does not impose a human-only restriction.
+- Choose `requireHumanUserId` for actions where an agent identifier must not be treated as a person identifier, such as user-owned or user-device operations.
 
-The typical identity flow is:
+## Error Semantics
 
-1. Authentication infrastructure establishes an `AuthPrincipal`.
-2. A GraphQL data fetcher receives the principal through the authentication-principal injection mechanism.
-3. The fetcher calls the accessor matching the operation's identity requirement.
-4. Api Support validates presence, non-blank content, and, where required, actor type.
-5. The accessor returns a tenant or user identifier to the caller.
-6. The caller uses that identifier to scope a service operation, repository lookup, or audit action.
-7. If validation fails, `UnauthorizedException` stops the operation before identity-dependent work begins.
+Api Support represents all failed identity requirements as `UnauthorizedException`. There are three distinct failure cases:
 
-```mermaid
-flowchart TD
-    Auth["Authentication Infrastructure"] --> Inject["Injected AuthPrincipal"]
-    Inject --> Caller["Fetcher Or Service Caller"]
-    Caller --> TenantMethod["requireTenantId"]
-    Caller --> UserMethod["requireUserId"]
-    Caller --> HumanMethod["requireHumanUserId"]
-    TenantMethod --> TenantId["Tenant Scope"]
-    UserMethod --> UserId["Actor Scope"]
-    HumanMethod --> HumanId["Human User Scope"]
-    TenantId --> Operation["Identity-Dependent Operation"]
-    UserId --> Operation
-    HumanId --> Operation
-    TenantMethod --> Failure["UnauthorizedException"]
-    UserMethod --> Failure
-    HumanMethod --> Failure
-```
+| Condition | Method or methods | Message |
+| --- | --- | --- |
+| Principal is absent or has no tenant claim | `requireTenantId` | `No authenticated tenant in the request` |
+| Principal is absent or has no user identifier | `requireUserId`, `requireHumanUserId` | `No authenticated user in the request` |
+| Principal represents an agent during a human-only operation | `requireHumanUserId` | `This operation is available to users only, not agents` |
 
-## Design Characteristics
+The implementation treats both `null` and blank strings as missing identity claims. It does not trim or transform a non-blank identifier before returning it.
 
-### Stateless And Deterministic
+## Security Considerations
 
-The class has no mutable state and depends only on the supplied principal. The same principal produces the same result or exception, which makes the behavior straightforward to test and safe to use from concurrent request handling.
+Api Support is a claim-validation boundary, not a complete authorization mechanism.
 
-### Null-Safe Boundary
+### What It Guarantees
 
-The caller does not need to dereference the principal before invoking the helper. Each accessor checks for a `null` principal before reading claims, preventing a `NullPointerException` from obscuring the authentication failure.
+- A successful tenant lookup returns a non-blank tenant claim.
+- A successful user lookup returns a non-blank principal identifier.
+- A successful human-user lookup excludes principals whose actor type is `AGENT`.
+- Missing identity information fails before the caller proceeds with the operation.
 
-### Explicit Identity Semantics
+### What It Does Not Guarantee
 
-The separate human-user method makes the distinction between an actor identifier and a person identifier visible at the call site. This is important for operations such as push-device management where an agent identifier represents a machine, not a human account.
+- The principal was authenticated by Api Support.
+- The caller has permission to access a particular resource.
+- The user belongs to the tenant in the way required by a business rule beyond the supplied claims.
+- The identifier refers to an existing database record.
+- An operation is safe for every non-agent actor type.
 
-### Delegated Validation
+Callers must continue to apply resource-level access checks and business authorization after obtaining the identifier. Api Support should not be used as a replacement for the API security layer or domain authorization rules.
 
-`requireHumanUserId` delegates ordinary user validation to `requireUserId` after applying the actor-type restriction. This keeps missing-user behavior consistent and limits the special-case logic to the rule that is unique to human-only operations.
+## Operational Characteristics
 
-### No Authorization Overreach
+`CurrentPrincipalSupport` is stateless and deterministic:
 
-A valid claim is necessary but not sufficient for access. Callers must still apply domain authorization, ownership, tenant membership, role checks, or resource existence checks as appropriate. Api Support should not be used as a replacement for those policies.
+- It performs only in-memory claim reads and comparisons.
+- It has no external I/O.
+- It does not cache identity data.
+- It is safe to call from concurrent request handling because it stores no mutable state.
+- Its methods fail immediately when the required identity is unavailable.
 
-## Usage Guidance
+These characteristics make the class suitable for use in high-frequency data-fetcher paths without introducing a service or repository lookup.
 
-Use the accessor that matches the minimum identity needed by the operation:
+## Maintenance Guidance
 
-- Use `requireTenantId` when the operation must be scoped to a tenant.
-- Use `requireUserId` when any authenticated actor identifier is acceptable.
-- Use `requireHumanUserId` when the operation is explicitly for a person and must reject agent principals.
+When extending Api Support:
 
-Call the accessor near the beginning of the operation, before loading or mutating tenant-owned data. Pass the returned value downstream rather than passing an unchecked principal or re-reading the claim in multiple places.
+1. Keep accessors focused on identity presence and actor classification.
+2. Preserve fail-fast behavior for required claims.
+3. Use `UnauthorizedException` for missing or disallowed request identity.
+4. Avoid adding database or network access to this utility class.
+5. Add a distinct accessor only when a recurring identity requirement cannot be expressed clearly with the existing methods.
+6. Keep human-only checks explicit so callers do not accidentally accept agent principals for user operations.
 
-```java
-String tenantId = CurrentPrincipalSupport.requireTenantId(principal);
-String userId = CurrentPrincipalSupport.requireHumanUserId(principal);
-return service.performOperation(tenantId, userId);
-```
-
-The example illustrates the intended pattern: resolve identity once, then pass validated values to the domain operation. The exact service and operation names depend on the caller and are not defined by Api Support.
-
-## Testing Considerations
-
-Tests for Api Support should cover both the claim validation rules and the actor distinction. The important cases are:
-
-- A `null` principal for each accessor.
-- A principal with a `null` tenant identifier.
-- A principal with an empty or whitespace-only tenant identifier.
-- A principal with a `null` user identifier.
-- A principal with an empty or whitespace-only user identifier.
-- A valid tenant identifier returned unchanged.
-- A valid user identifier returned unchanged.
-- An agent principal rejected by `requireHumanUserId`.
-- A non-agent principal accepted by `requireHumanUserId` when its identifier is valid.
-- The exact `UnauthorizedException` category and message for each failure path.
-
-Because the class is static and has no infrastructure dependencies, these tests can remain focused unit tests. They do not require a database, GraphQL runtime, web server, or authentication provider.
-
-## Operational And Security Notes
-
-Api Support provides a security boundary for missing identity claims, but it cannot validate claims that are already incorrect or malicious. Trust in the principal, token signature validation, claim construction, and actor classification must be established by the authentication and security layers before this module is called.
-
-The methods return identifiers for use by downstream code. Callers should preserve tenant scoping when accessing data and should avoid logging raw authentication data or sensitive tokens. The exception messages are intentionally concise and identify the missing authentication requirement without exposing token contents.
-
-## Package And Delivery Context
-
-Api Support is part of the `openframe-api-service-core` library published by OpenFrame OSS Library. The repository publishes this Maven artifact at version `7.3.41` in the documented ecosystem snapshot. The module is therefore library code: applications consume its behavior through the Api Service Core dependency rather than starting Api Support independently.
-
-Its runtime collaborators are supplied by the broader platform:
-
-- The security layer supplies `AuthPrincipal` and `ActorType`.
-- The shared exception layer supplies `UnauthorizedException`.
-- Api Service Core callers supply the operation context and enforce domain-specific authorization.
+When changing an error message or actor-type rule, review all API data-fetcher call sites that use the affected accessor because the helper defines their shared failure behavior.
 
 ## Summary
 
-Api Support centralizes three small but important identity checks: tenant presence, user presence, and human-only access. `CurrentPrincipalSupport` is stateless, null-safe, and fail-fast. It ensures that downstream Api Service Core code receives a usable identity or a consistent unauthorized failure, while leaving authentication, authorization policy, persistence, and transport error mapping to their respective layers.
+Api Support is the API service's small identity-access boundary. `CurrentPrincipalSupport` turns an injected `AuthPrincipal` into a validated tenant or user identifier and consistently rejects missing claims. Its human-only accessor additionally prevents agent principals from entering operations that require a real user. The class is intentionally stateless and leaves authentication, resource authorization, persistence, and business rules to the surrounding layers.

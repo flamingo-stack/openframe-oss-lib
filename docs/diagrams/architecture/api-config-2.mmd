@@ -1,13 +1,14 @@
 sequenceDiagram
     participant Client as "API Client"
-    participant Gateway as "Gateway Security"
-    participant Context as "Security Context"
-    participant Resolver as "MVC or DGS Resolver"
-    participant Handler as "Controller or Data Fetcher"
+    participant Spring as "Spring Security"
+    participant Dgs as "DGS Request Pipeline"
+    participant Resolver as "DGS Principal Resolver"
+    participant Fetcher as "GraphQL Data Fetcher"
 
-    Client->>Gateway: Send request with bearer token
-    Gateway->>Context: Store JWT authentication
-    Context->>Resolver: Resolve authenticated parameter
+    Client->>Spring: Send authenticated request
+    Spring->>Dgs: Continue with JWT authentication
+    Dgs->>Resolver: Contribute GraphQL context
     Resolver->>Resolver: Convert JWT to AuthPrincipal
-    Resolver->>Handler: Supply AuthPrincipal or null
-    Handler->>Client: Return API response
+    Resolver-->>Dgs: Store principal in context
+    Dgs->>Fetcher: Resolve annotated principal argument
+    Fetcher-->>Client: Return authorized GraphQL result

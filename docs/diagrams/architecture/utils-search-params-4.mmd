@@ -1,10 +1,11 @@
 sequenceDiagram
-    participant Caller
-    participant Reader as parseSchemaParams
-    participant Input as ParamInput
-    participant Schema as ParamSchema
-    Caller->>Reader: Provide schema and URL input
-    Reader->>Input: Read first scalar or all array values
-    Reader->>Schema: Apply type, default, and bounds
-    Schema-->>Reader: Normalized field values
-    Reader-->>Caller: InferParsedParams result
+    participant Browser
+    participant Reader as Schema Reader
+    participant App as Application State
+    participant Writer as Schema Writer
+    Browser->>Reader: URL input
+    Reader->>Reader: Read values and coerce types
+    Reader-->>App: Typed parameters
+    App->>Writer: Updated parameter values
+    Writer->>Writer: Apply omission and default rules
+    Writer-->>Browser: Canonical query string

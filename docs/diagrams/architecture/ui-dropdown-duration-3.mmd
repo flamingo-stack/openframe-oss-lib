@@ -1,0 +1,12 @@
+flowchart TD
+    Focus["Focus a duration segment"] --> Select["Select current segment"]
+    Select --> Type["Type numeric characters"]
+    Type --> Digits{{"Two valid digits or high leading digit?"}}
+    Digits -->|"Yes"| Commit["Clamp, compose, and emit value"]
+    Digits -->|"No"| Update["Update current segment and emit value"]
+    Commit --> Advance["Move to next segment when applicable"]
+    Update --> Continue["Keep focus in current segment"]
+    Focus --> Arrow["Press arrow, colon, or Backspace"]
+    Arrow --> Navigate["Increment, decrement, or move between segments"]
+    Navigate --> Commit
+    Blur["Blur a segment"] --> Pad["Pad segment to two characters"]

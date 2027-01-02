@@ -1,0 +1,6 @@
+flowchart LR
+    Caller["Feature hook"] --> ToastAPI["toast options"]
+    ToastAPI --> Normalize["Normalize variant"]
+    Normalize --> Show["showToast"]
+    Show --> UI["Application toaster"]
+    ToastAPI --> Sonner["Sonner dismissal and promises"]

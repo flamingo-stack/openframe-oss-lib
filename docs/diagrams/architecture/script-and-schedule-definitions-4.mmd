@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Client as "List client"
+    participant Service as "RMM service or API"
+    participant Repo as "Repository implementation"
+    participant Mongo as "MongoDB"
+
+    Client->>Service: "Request filters, search, sort, and cursor"
+    Service->>Repo: "Tenant-scoped page query"
+    Repo->>Mongo: "Apply predicate, keyset, sort, and limit"
+    Mongo-->>Repo: "Page rows"
+    Repo-->>Service: "Rows and boundary data"
+    Service->>Repo: "Optional count and facet queries"
+    Repo->>Mongo: "Aggregate or count without pagination"
+    Mongo-->>Repo: "Counts and facet maps"
+    Repo-->>Service: "Connection metadata"
+    Service-->>Client: "Items, cursors, totals, and filters"

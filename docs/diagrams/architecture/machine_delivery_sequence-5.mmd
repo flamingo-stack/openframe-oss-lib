@@ -1,0 +1,5 @@
+flowchart TD
+    TenantContext["Current tenant context"] --> TenantId["tenantId()"]
+    TenantId --> Query["Query _id equals tenant identifier"]
+    Query --> CounterDoc["One counter document per tenant"]
+    CounterDoc --> Increment["Increment only that tenant counter"]

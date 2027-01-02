@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Parent Content Editor"] -->|"media and callbacks"| Manager["MediaGalleryManager"]
+    Manager --> Intake["useMediaIntake"]
+    Manager --> UploadArea["MediaUploadArea"]
+    Manager --> Tiles["Gallery Tiles"]
+    Intake -->|"file picker or drop"| Validation["Type and Duplicate Checks"]
+    Validation -->|"accepted files"| Upload["Sequential onUpload Calls"]
+    Upload -->|"stored URL"| Append["Create MediaItem"]
+    Append -->|"onChange"| Consumer
+    Tiles -->|"edit, remove, reorder"| Consumer
+    Tiles --> Preview["Image or Video Preview"]

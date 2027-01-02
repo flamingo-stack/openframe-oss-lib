@@ -1,8 +1,8 @@
 flowchart TD
-    Values["ShellTypeValues constant"] --> Union["ShellType union"]
-    Values --> Catalog["SHELL_TYPES catalog"]
-    Union --> Labels["shellLabels map"]
-    Catalog --> Icons["Brand icon components"]
-    Union --> Consumers["Typed frontend consumers"]
-    Labels --> Consumers
-    Catalog --> Consumers
+    Values["ShellTypeValues"] --> Union["ShellType union"]
+    Values --> Registry["SHELL_TYPES registry"]
+    Values --> Labels["shellLabels lookup"]
+    Registry --> Definitions["ShellTypeDefinition records"]
+    Definitions --> Icons["Brand logo icon components"]
+    Registry --> Selectors["Shell selectors and script forms"]
+    Labels --> Badges["Labels, badges, and summaries"]

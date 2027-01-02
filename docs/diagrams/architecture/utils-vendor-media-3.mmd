@@ -1,0 +1,7 @@
+flowchart LR
+    MediaArray["vendor_media Array"] --> LogoGroup["Filter Logo Items"]
+    MediaArray --> ImageGroup["Classify Image Items"]
+    MediaArray --> VideoGroup["Classify Video Items"]
+    LogoGroup --> Grouped["Grouped Media Result"]
+    ImageGroup --> Grouped
+    VideoGroup --> Grouped

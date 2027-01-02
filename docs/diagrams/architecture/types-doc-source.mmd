@@ -1,9 +1,11 @@
 flowchart LR
-    SourceAdapter["Document Source Adapter"] -->|"DocSourceDal"| Viewer["Document Viewer"]
-    Viewer -->|"DocNode tree"| Navigation["Tree Navigation"]
-    Viewer -->|"DocContent"| Renderer["Content Renderer"]
-    Renderer -->|"DocRenderHandlers"| Navigation
-    Renderer -->|"onResolveLink"| Resolver["Resolve-Link Endpoint"]
-    Resolver -->|"ResolveLinkResult"| Renderer
-    SourceAdapter -->|"DataSync metadata"| Content["Document Content"]
+    SourceRecords["Document Source Records"] -->|"adapt"| SourceDal["DocSourceDal<Client>"]
+    SourceDal -->|"getStructure"| DocTree["DocNode Tree"]
+    SourceDal -->|"getContent"| Content["DocContent"]
+    DocTree --> Viewer["Document Viewer"]
     Content --> Viewer
+    Viewer -->|"provide context"| RenderHandlers["DocRenderHandlers"]
+    RenderHandlers --> Renderer["Markdown or Rich Renderer"]
+    Renderer -->|"resolve href"| LinkEndpoint["Resolve Link Endpoint"]
+    LinkEndpoint --> ResolveResult["ResolveLinkResult"]
+    ResolveResult --> Renderer

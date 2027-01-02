@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive Faq Record"] --> State["Check is_active"]
+    State -->|"Inactive"| Hidden["Keep Out Of Public Surface"]
+    State -->|"Active"| Placement["Resolve section And topics"]
+    Placement --> Sequence["Apply display_order"]
+    Sequence --> Question["Display question"]
+    Question --> Answer["Render Markdown answer"]
+    Answer --> Complete["FAQ Entry Ready"]

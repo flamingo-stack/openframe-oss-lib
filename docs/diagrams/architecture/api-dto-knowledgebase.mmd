@@ -1,7 +1,9 @@
-flowchart LR
-    Client["API Client"] --> ApiLayer["API Controllers or Data Fetchers"]
-    ApiLayer --> Validation["Jakarta Bean Validation"]
-    Validation --> KnowledgeDto["Api Dto Knowledgebase"]
-    KnowledgeDto --> Service["Knowledge-Base Application Services"]
-    Service --> DataLayer["Knowledge-Base Data and Repository Layer"]
-    Service --> Related["Organizations, Devices, Tickets, Tags"]
+flowchart TD
+    Client["API Client"] --> ApiBoundary["GraphQL or API Boundary"]
+    ApiBoundary --> Dto["Api Dto Knowledgebase"]
+    Dto --> Validation["Jakarta Validation"]
+    Dto --> Domain["Knowledge Base Domain Types"]
+    Validation --> Service["Knowledge Base Service Layer"]
+    Domain --> Service
+    Service --> Storage["Knowledge Base Persistence"]
+    Service --> Files["Attachment Storage"]

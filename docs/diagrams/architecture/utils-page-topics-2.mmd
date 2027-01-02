@@ -1,6 +1,10 @@
-flowchart LR
-    Browser["Browser or server request"] --> Page["Page pathname"]
-    Page --> TopicResolver["Utils Page Topics"]
-    TopicResolver --> Query["Topic candidates"]
-    Query --> Content["FAQs, assistant cards, or quick actions"]
-    Content --> Surface["Rendered page surface"]
+flowchart TD
+    Input["Pathname Or Topic"] --> Normalize["Normalize Path Or Topic"]
+    Normalize --> Page["Page Topic"]
+    Normalize --> SectionCheck{"Section Anchor Present?"}
+    SectionCheck -->|"No"| Page
+    SectionCheck -->|"Yes"| Section["Section Topic"]
+    Page --> Candidate["Generate Parent Candidates"]
+    Section --> Candidate
+    Candidate --> Select["Select Deepest Matching Tag"]
+    Select --> Surface["FAQ, Assistant, Or Quick Actions"]

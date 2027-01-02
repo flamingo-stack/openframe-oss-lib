@@ -1,11 +1,10 @@
-flowchart LR
-    Host["Embedded React host"] --> Provider["AssistantRuntimeProvider"]
-    Provider --> Identity["useAssistantIdentity"]
-    Identity --> EmptyState["useEmptyStateConfig"]
-    EmptyState --> Content["Content proxy"]
-    Identity --> AgentQuery["React Query fallback"]
-    AgentQuery --> AgentApi["Admin AI-agent endpoint"]
-    Identity --> Runtime["AssistantRuntimeContext"]
-    Runtime --> AskSurfaces["Shared ask surfaces"]
-    Runtime --> EmbedOpener["openEmbedChat"]
-    EmbedOpener --> HostChat["Embed chat shell"]
+flowchart TD
+    Platform["Platform Configuration"] --> EmptyState["/api/chat/empty-state"]
+    Platform --> Agents["/api/ai-agents"]
+    EmptyState --> Identity["useAssistantIdentity"]
+    Agents --> Identity
+    Identity --> Runtime["AssistantRuntimeProvider"]
+    Runtime --> Context["AssistantRuntimeContext"]
+    Context --> AskSurfaces["Shared Ask Surfaces"]
+    Runtime --> Prompts["/content Proxy for Ask Prompts"]
+    Runtime --> Opener["Embed Chat Opener"]

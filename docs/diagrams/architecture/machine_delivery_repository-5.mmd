@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Scheduler as Delivery Scheduler
+    participant Repository as Machine Delivery Repository
+    participant Mongo as MongoDB Primary
+    participant Machine as Managed Machine
+
+    Scheduler->>Repository: Find due deliveries
+    Repository->>Mongo: Query by status and dueAt
+    Mongo-->>Repository: Oldest eligible records
+    Repository-->>Scheduler: Delivery records
+    Scheduler->>Repository: Mark republished
+    Repository->>Mongo: Conditional attempt update
+    Scheduler->>Machine: Send dispatch
+    Machine-->>Scheduler: Acknowledge or result
+    Scheduler->>Repository: Mark acknowledged or terminal result
+    Repository->>Mongo: Conditional state update
+    Mongo-->>Repository: Match or no match
+    Repository-->>Scheduler: Boolean or updated record

@@ -1,0 +1,9 @@
+flowchart LR
+    LinkInput["Scheduling Link Input"] --> SlugRules["Slug Normalization And Validation"]
+    LinkInput --> NameParser["Scheduling Link Name Parser"]
+    NameParser --> ListingRule["Directory Listing Rule"]
+    NameParser --> AudienceKey["Audience Grouping Key"]
+    SlugRules --> PathLookup["Safe Path Lookup Input"]
+    ListingRule --> DirectoryRow["Directory Inclusion"]
+    AudienceKey --> DirectoryGroup["Audience Grouping"]
+    NameParser --> BookingCopy["Title And Description Copy"]

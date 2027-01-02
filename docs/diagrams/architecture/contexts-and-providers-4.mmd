@@ -1,0 +1,9 @@
+flowchart TD
+    Consumer["Chat Consumer"] --> ReadRuntime["useChatRuntime or Required Hook"]
+    ReadRuntime --> RuntimeValue["Chat Runtime Value"]
+    RuntimeValue --> EndpointChoice["Choose Host or Proxy Endpoint"]
+    RuntimeValue --> NavigationChoice["Choose Host or Embed Navigation"]
+    RuntimeValue --> IdentityRequest["Resolve Server Identity"]
+    EndpointChoice --> Request["Chat, Search, Ticket, or Attachment Request"]
+    NavigationChoice --> LinkAction["Same-Tab Host Route or External Tab"]
+    IdentityRequest --> AuthorizedUI["Identity-Aware Chat UI"]

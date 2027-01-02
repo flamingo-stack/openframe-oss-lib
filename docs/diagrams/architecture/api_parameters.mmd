@@ -1,0 +1,8 @@
+flowchart TD
+    Consumer["REST Consumer"] --> Hook["Api Parameters Hook"]
+    Hook --> Navigation["Navigation Shim"]
+    Hook --> SearchUtils["Search Parameter Utilities"]
+    Hook --> Schema["Manual Parameter Schema"]
+    Hook --> Request["Fetch or Axios Request"]
+    Navigation --> BrowserUrl["Browser URL"]
+    BrowserUrl --> Hook

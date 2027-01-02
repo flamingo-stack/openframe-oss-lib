@@ -1,10 +1,15 @@
 flowchart TD
-    Consumers["Frontend Consumers"] --> Temporal["Temporal Formatters"]
-    Consumers --> Numeric["Numeric Formatters"]
-    Consumers --> Identity["Identity And Text Formatters"]
-    Consumers --> Display["Display Policy Helpers"]
-    Temporal --> Intl["Intl Date And Number APIs"]
-    Temporal --> Cache["Formatter Cache"]
-    Temporal --> Program["ProgramInstant"]
-    Identity --> Vendor["Vendor Classification Copy"]
-    Cache --> Intl
+    Caller["OpenFrame UI Caller"] --> DatePolicy["Date And Time Policy"]
+    Caller --> NumericPolicy["Number And Metric Policy"]
+    Caller --> TextPolicy["Text And Label Policy"]
+    Caller --> MediaPolicy["Duration And Media Policy"]
+    DatePolicy --> IntlLayer["Intl DateTimeFormat Cache"]
+    DatePolicy --> ProgramPolicy["Program And Webinar Composition"]
+    NumericPolicy --> IntlNumber["Intl NumberFormat"]
+    TextPolicy --> VendorCopy["Vendor Classification Copy"]
+    ProgramPolicy --> ProgramInstant["ProgramInstant"]
+    IntlLayer --> DisplayString["Stable Display String"]
+    IntlNumber --> DisplayString
+    VendorCopy --> DisplayString
+    ProgramInstant --> DisplayString
+    MediaPolicy --> DisplayString

@@ -1,0 +1,6 @@
+flowchart TD
+    ScheduleRequest["Schedule Eligibility Request"] --> Filter["Tenant and Device Filters"]
+    Filter --> Bucket["Compute Assignment and Connectivity Bucket"]
+    Bucket --> Cursor["Apply Bucket and Identifier Cursor"]
+    Cursor --> Sort["Sort by Bucket then Identifier"]
+    Sort --> Page["Return Limited Machine Page"]

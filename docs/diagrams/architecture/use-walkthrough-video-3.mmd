@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Video returned"] --> HasCaption{{"Has captions URL?"}}
+    HasCaption -->|"No"| Keep["Return video unchanged"]
+    HasCaption -->|"Yes"| Relative{{"URL starts with slash?"}}
+    Relative -->|"No"| RuntimeBase["Rebase with useCaptions runtime"]
+    Relative -->|"Yes"| Override{{"Explicit transform supplied?"}}
+    Override -->|"Yes"| Transform["Apply transformCaptionsUrl"]
+    Override -->|"No"| RuntimeBase
+    RuntimeBase --> SameOrigin{{"URL changed?"}}
+    SameOrigin -->|"No"| Keep
+    SameOrigin -->|"Yes"| Rebased["Return copied video with rebased URL"]
+    Transform --> Rewritten["Return copied video with transformed URL"]

@@ -1,0 +1,9 @@
+flowchart TD
+    Render["Render 44px announcement strip"] --> Viewport{{"Viewport below md?"}}
+    Viewport -->|"Yes"| Mobile["Content row is the tap target"]
+    Mobile --> ActionMobile["CTA is focus-revealed"]
+    Mobile --> ContentClick["onContentClick may run"]
+    Viewport -->|"No"| Desktop["Inline CTA is visible"]
+    Desktop --> ActionDesktop["CTA owns the interaction"]
+    Desktop --> NoContentClick["Content-row handler does not run"]
+    Render --> Trailing["Trailing adornment stays outside the tap target"]

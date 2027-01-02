@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User as User
+    participant Section as Highlight Video Section
+    participant Parent as Parent feature
+    participant Service as Generation service
+
+    User->>Section: Select target duration
+    Section->>Parent: onTargetDurationChange(seconds)
+    User->>Section: Select Generate Highlight
+    Section->>Parent: onGenerateHighlight()
+    Parent->>Service: Start generation
+    Service-->>Parent: Progress and status
+    Parent-->>Section: isGenerating, generationProgress, generationStatusMessage
+    Section-->>User: Updated generation state
+    Service-->>Parent: Video URL and metadata
+    Parent-->>Section: highlightVideoUrl and related props
+    Section-->>User: Preview generated highlight

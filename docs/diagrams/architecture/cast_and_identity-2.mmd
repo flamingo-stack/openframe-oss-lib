@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Host as Host Page
+    participant Provider as Provider
+    participant Screen as Product Screen
+    participant Resolver as Cast Resolver
+    Host->>Provider: Supply stable company list
+    Screen->>Provider: Request screen cast
+    Provider-->>Screen: Cast or null
+    Screen->>Resolver: Resolve seats and devices
+    Resolver-->>Screen: Organizations, people, and devices

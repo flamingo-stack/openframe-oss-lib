@@ -1,0 +1,6 @@
+flowchart LR
+    RequestA["Concurrent request A"] --> Atomic["MongoDB atomic findAndModify"]
+    RequestB["Concurrent request B"] --> Atomic
+    RequestC["Concurrent request C"] --> Atomic
+    Atomic --> ValueA["Distinct returned counter values"]
+    Atomic --> Stored["Persisted tenant counter"]

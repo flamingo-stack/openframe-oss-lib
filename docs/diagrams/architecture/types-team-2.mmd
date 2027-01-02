@@ -1,7 +1,32 @@
-flowchart TD
-    TeamData["Team Data"] --> Founder["Founder: Team Member or null"]
-    TeamData --> SectionList["Sections: Team Section array"]
-    SectionList --> Section["Team Section"]
-    Section --> SectionIdentity["Key, title, department"]
-    Section --> Ordering["Display order"]
-    Section --> SectionMembers["Members: Team Member array"]
+classDiagram
+    class TeamMember {
+        +string id
+        +string employee_id
+        +string first_name
+        +string last_name
+        +string employment_status
+        +boolean is_public
+        +boolean is_manager
+        +string created_at
+        +string updated_at
+    }
+    class TeamSection {
+        +string key
+        +string title
+        +string department
+        +string department_id
+        +number display_order
+        +string description
+        +TeamMember[] members
+    }
+    class TeamData {
+        +TeamMember founder
+        +TeamSection[] sections
+    }
+    class GetTeamOptions {
+        +boolean includeInactive
+        +string departmentId
+    }
+    TeamSection "1" o-- "0..*" TeamMember : contains
+    TeamData "1" o-- "0..1" TeamMember : founder
+    TeamData "1" o-- "0..*" TeamSection : sections

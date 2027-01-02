@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User
+    participant Surface as File Manager Surface
+    participant Host as Host Application
+    participant Provider as File Provider
+    User->>Surface: Opens a folder or selects a breadcrumb
+    Surface->>Host: onFolderOpen or onBreadcrumbClick with path
+    Host->>Provider: Reads the requested path
+    Provider-->>Host: Returns FileItem values
+    Host-->>Surface: Updates currentPath and files
+    Surface-->>User: Renders the directory contents

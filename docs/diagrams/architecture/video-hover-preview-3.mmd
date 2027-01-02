@@ -1,0 +1,12 @@
+flowchart TD
+    Media["Media Gate Open"] --> Poster{{"Poster Resolved?"}}
+    Poster -->|"Yes"| Image["Poster Image"]
+    Poster -->|"No"| NoNetwork{{"preload none and No Poster?"}}
+    NoNetwork -->|"Yes"| Flat["Flat Card Surface"]
+    NoNetwork -->|"No"| Frame["First Frame Facade"]
+    Image --> Badge["Optional Play Badge"]
+    Flat --> Badge
+    Frame --> Badge
+    Badge --> Active{{"Player Eligible?"}}
+    Active -->|"Yes"| Player["Chromeless Hover or Continuation Player"]
+    Active -->|"No"| Done["Poster or Facade Only"]

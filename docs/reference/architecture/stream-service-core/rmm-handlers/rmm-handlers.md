@@ -1,286 +1,216 @@
 # Rmm Handlers
 
-The Rmm Handlers module is the result-processing boundary for remote management and monitoring (RMM) executions in the stream service. It consumes deserialized Debezium result events, correlates each event with a persisted command or script execution, classifies the agent outcome, stores terminal execution data, records metrics, and performs the additional state transitions required by scheduled script runs.
+## Overview
 
-The module contains two Spring components:
+The Rmm Handlers module applies device execution results to persisted Remote Monitoring and Management (RMM) records. It belongs to the stream-processing layer and consumes deserialized Debezium messages representing agent results. The module contains two Spring components:
 
-- `CommandExecutionHandler` processes command result events and updates batch command history.
-- `ScriptExecutionHandler` processes script result events, updates script history, aggregates scheduled runs, and closes device-online dispatch records.
+- `CommandExecutionHandler` settles tracked ad-hoc command executions.
+- `ScriptExecutionHandler` settles saved script executions, aggregates scheduled runs, and completes device-online dispatch bookkeeping.
 
-Both handlers implement `MessageHandler<DeserializedDebeziumMessage, IntegratedToolEnrichedData>` and therefore participate in the stream-service message-handler pipeline rather than exposing an HTTP endpoint.
+Both handlers correlate an incoming result with a persisted execution, classify the result into a domain status, store bounded output, record an audit event, and publish completion metrics. They deliberately ignore malformed, unmatched, or already-final records so that out-of-order delivery and duplicate events do not overwrite established state.
 
-## Module Location
+## Architectural Context
 
-The implementation is in the `openframe-stream-service-core` artifact:
-
-- `openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm/CommandExecutionHandler.java`
-- `openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm/ScriptExecutionHandler.java`
-
-Source files: [CommandExecutionHandler.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm/CommandExecutionHandler.java) and [ScriptExecutionHandler.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm/ScriptExecutionHandler.java).
-
-## Purpose and Responsibilities
-
-Rmm Handlers turn agent result payloads into durable execution outcomes. Their responsibilities are deliberately narrow:
-
-1. Read the `after` record from a deserialized Debezium message.
-2. Validate the correlation fields required to find the persisted execution.
-3. Load the corresponding command or script execution through an RMM repository.
-4. Reject duplicate or stale results that would overwrite a final outcome.
-5. Classify exit code, timeout, and error information with `ExecutionOutcomeClassifier`.
-6. Persist status, timestamps, output, failure reason, and execution metadata.
-7. Record completion metrics through `RmmExecutionMetrics`.
-8. Apply workflow-specific follow-up transitions for scheduled scripts.
-
-The handlers do not dispatch commands, deserialize Kafka payloads, or define the execution-status policy. Those concerns belong to adjacent stream-service components and are injected into this module through repositories and services.
-
-## Architecture Overview
+Rmm Handlers sits between the stream message and the RMM persistence and observability services. The enclosing stream service supplies the `MessageHandler` contract and the deserialized Debezium payload. RMM repositories provide correlation and persistence, while shared outcome, audit, and metrics services perform consistent post-processing.
 
 ```mermaid
 flowchart LR
-    Agent["RMM Agent"] --> ResultEvent["RMM Result Event"]
-    ResultEvent --> Deserializer["Result Deserializer"]
-    Deserializer --> Message["Deserialized Debezium Message"]
-    Message --> Router["Message Handler Router"]
-    Router --> CommandHandler["Command Execution Handler"]
-    Router --> ScriptHandler["Script Execution Handler"]
-    CommandHandler --> CommandRepo["Command Execution Repository"]
-    ScriptHandler --> ScriptRepo["Script Execution Repository"]
-    CommandHandler --> Classifier["Execution Outcome Classifier"]
-    ScriptHandler --> Classifier
-    CommandHandler --> Metrics["RMM Execution Metrics"]
-    ScriptHandler --> Metrics
-    ScriptHandler --> Aggregator["Schedule Script Execution Aggregator"]
-    ScriptHandler --> DispatchRepo["Device Online Dispatch Repository"]
+    Debezium["Deserialized Debezium Message"] --> Handler{"RMM Result Handler"}
+    Handler --> Command["Command Execution Handler"]
+    Handler --> Script["Script Execution Handler"]
+    Command --> CommandRepo["Command Execution Repository"]
+    Script --> ScriptRepo["Script Execution Repository"]
+    Script --> DispatchRepo["Device Online Dispatch Repository"]
+    Script --> Aggregator["Schedule Script Execution Aggregator"]
+    Command --> Classifier["Execution Outcome Classifier"]
+    Script --> Classifier
+    Command --> Audit["Stream Audit"]
+    Script --> Audit
+    Command --> Metrics["RMM Execution Metrics"]
+    Script --> Metrics
 ```
 
-The deserializer and router select a handler using the handler's destination. The command and script paths share outcome classification, output handling, persistence, and metrics concepts, but use different repositories and correlation keys.
+The handlers expose the common event-handler type and route results to different Mongo destinations:
 
-## Handler Registration
-
-Both components are Spring `@Component` beans created with Lombok `@RequiredArgsConstructor` and instrumented with `@Slf4j`. They return the following routing metadata:
-
-| Handler | Event handler type | Destination | Primary persisted record |
+| Handler | Event handler type | Destination | Correlation key |
 | --- | --- | --- | --- |
-| `CommandExecutionHandler` | `EventHandlerType.COMMON_TYPE` | `Destination.MONGO_COMMAND_HISTORY` | `CommandExecution` |
-| `ScriptExecutionHandler` | `EventHandlerType.COMMON_TYPE` | `Destination.MONGO_HISTORY` | `ScriptExecution` |
+| `CommandExecutionHandler` | `COMMON_TYPE` | `MONGO_COMMAND_HISTORY` | `machineId` plus `executionId` |
+| `ScriptExecutionHandler` | `COMMON_TYPE` | `MONGO_HISTORY` | `machineId` plus `executionId` plus `scriptId` |
 
-The destination separates command history from general RMM script history. Both handlers accept `IntegratedToolEnrichedData` as the extra parameter, although the current result-update logic primarily uses the Debezium message payload.
+## Result Processing Lifecycle
 
-## Common Result Processing
-
-Each handler follows the same defensive processing sequence:
-
-1. Obtain `message.getPayload().getAfter()` when the message and payload are present.
-2. Log and return when `after` is absent.
-3. Read scalar fields through null-safe helper methods.
-4. Validate the identifiers needed for repository lookup.
-5. Find the persisted execution.
-6. Log and return when the row is missing, which can occur when a result arrives before dispatch persistence or when the event is not tracked history.
-7. Refuse to overwrite a final result.
-8. Build an `AgentResultReport` and classify it.
-9. Update and save the execution row.
-10. Record completion metrics.
-
-Missing fields are treated as an unprocessable result rather than as a failed execution. This prevents an incomplete event from corrupting execution history.
-
-## Command Execution Handler
-
-`CommandExecutionHandler` is the command counterpart of the script result handler. It updates a persisted `CommandExecution` row after a command result event is received.
-
-### Correlation Strategy
-
-The handler reads:
-
-- `executionId`
-- `machineId`
-
-It looks up the row with `findByMachineIdAndExecutionId(machineId, executionId)`. The lookup intentionally does not include a tenant identifier. Command results are processed before tenant enrichment, and the lookup mirrors the command-result deserialization pipeline.
-
-The handler requires both identifiers to be non-null and non-blank. If either is missing, it logs a warning and stops without changing persistence.
-
-### Result Fields
-
-The handler copies these values from the event's `after` object:
-
-| Event field | Stored meaning |
-| --- | --- |
-| `exitCode` | Agent process exit code |
-| `executionTimeMs` | Agent-reported execution duration |
-| `timedOut` | Whether the agent timed out |
-| `stdout` | Standard output, subject to byte truncation |
-| `stderr` | Standard error, subject to byte truncation |
-| `error` | Error detail |
-| `failureReason` | Agent-provided failure reason used during classification |
-
-It sets the new status and failure reason from `ExecutionOutcome`, updates `statusChangedAt` and `finishedAt` to the current time, and stores all available execution metadata.
-
-### Terminal-State Protection
-
-The command handler accepts a row when its status is `RUNNING`. It also permits a non-final terminal status, allowing a watchdog or an intermediate state to be replaced by the authoritative agent result. A status that is already final is protected from overwrite. This makes duplicate result delivery and watchdog races safe: the first final result wins.
-
-### Output Truncation
-
-Command output is encoded as UTF-8 and limited to `CommandExecution.MAX_OUTPUT_BYTES`. The handler stores both the retained value and a Boolean truncation marker for standard output and standard error. Values within the limit are retained unchanged and marked `false`; null values remain null with a null marker.
-
-The implementation slices the UTF-8 byte array before decoding, so the resulting string can contain a replacement character if a multibyte sequence ends at the limit. The persisted byte bound is prioritized over preserving the final Unicode code point.
-
-### Completion Metrics
-
-After saving, the handler calls `recordCommandCompleted` with the classified outcome, dispatch time, and completion time. Metrics are therefore emitted only after the execution row has been updated successfully.
-
-## Script Execution Handler
-
-`ScriptExecutionHandler` updates a `ScriptExecution` row for an RMM script result. In addition to recording the result, it coordinates schedule-level aggregation and device-online dispatch completion.
-
-### Correlation Strategy
-
-The handler requires three identifiers:
-
-- `executionId`
-- `machineId`
-- `scriptId`
-
-It calls `findByMachineIdAndExecutionIdAndScriptId(machineId, executionId, scriptId)`. The script identifier is essential because one scheduled run can share an execution identifier across multiple scripts. Using only execution and machine identifiers could select more than one row.
-
-### Result Persistence
-
-The script handler stores the same result fields as the command handler and applies the same UTF-8 output limit, but uses `ScriptExecution.MAX_OUTPUT_BYTES`. It calls `recordScriptCompleted` with additional script context:
-
-- The classified outcome
-- The execution source
-- The package manager
-- The dispatch timestamp
-- The completion timestamp
-
-### System-Owned Execution Classification
-
-Before classifying the result, the handler determines whether the execution is system-owned. An execution is treated as system-owned when its source reports `isSystemOwned()` or when it has a software action. That Boolean is passed to `ExecutionOutcomeClassifier`, allowing system-managed scripts to follow the classifier's system-specific policy.
-
-### Schedule Aggregation
-
-After a matching script row is found and processed, the handler checks `scheduleId`. When present, it calls `ScheduleScriptExecutionAggregator.aggregate(tenantId, executionId)`. This consolidates the results of scripts belonging to the same scheduled run after an individual script result has been persisted.
-
-A script without a schedule identifier does not trigger aggregation.
-
-### Device-Online Dispatch Completion
-
-The handler also checks whether the script belongs to a device-online dispatch. When `scheduleId` is present, it searches for a matching record by tenant, machine, and schedule:
-
-`findByTenantIdAndMachineIdAndScheduleId(tenantId, machineId, scheduleId)`
-
-If the record exists and is `DISPATCHED`, it changes the status to `PROCESSED` and saves it. Other statuses are left unchanged, and a missing record is treated as a no-op. This preserves idempotency and prevents a late result from moving an already-advanced dispatch backward.
-
-## Script Result Flow
+The processing sequence is intentionally defensive. A result must contain the fields required for correlation before repository access occurs. Once a row is found, the handler rejects final state, classifies the agent report, writes the terminal data, and emits audit and metric side effects.
 
 ```mermaid
 flowchart TD
-    Start["Receive Script Result"] --> Payload{"Payload after present?"}
-    Payload -->|"No"| Ignore["Log and ignore"]
-    Payload -->|"Yes"| Keys["Read executionId, machineId, scriptId"]
-    Keys --> Valid{"All correlation keys valid?"}
-    Valid -->|"No"| Ignore
-    Valid -->|"Yes"| Find["Find ScriptExecution row"]
-    Find --> Exists{"Matching row found?"}
-    Exists -->|"No"| Missing["Log missing row"]
-    Exists -->|"Yes"| Final{"Already final?"}
-    Final -->|"Yes"| Protected["Refuse overwrite"]
-    Final -->|"No"| Classify["Classify agent result"]
-    Classify --> Save["Persist terminal result"]
-    Save --> Metrics["Record script completion metrics"]
-    Metrics --> Schedule{"Has scheduleId?"}
-    Schedule -->|"No"| Done["Complete"]
-    Schedule -->|"Yes"| Aggregate["Aggregate scheduled run"]
-    Aggregate --> Dispatch["Mark dispatched device-online row processed"]
-    Dispatch --> Done
+    Start["Receive Debezium Result"] --> After{"Payload After Present?"}
+    After -->|"No"| Drop["Log Warning and Stop"]
+    After -->|"Yes"| Keys["Read Correlation Fields"]
+    Keys --> Valid{"Required Keys Present?"}
+    Valid -->|"No"| Invalid["Log Warning and Stop"]
+    Valid -->|"Yes"| Find["Find Persisted Execution"]
+    Find --> Found{"Matching Row Found?"}
+    Found -->|"No"| Unmatched["Log Warning and Stop"]
+    Found -->|"Yes"| Final{"Row Already Final?"}
+    Final -->|"Yes"| Duplicate["Refuse Overwrite"]
+    Final -->|"No"| Classify["Classify Agent Result"]
+    Classify --> Store["Store Status, Metadata, and Bounded Output"]
+    Store --> SideEffects["Record Audit and Completion Metrics"]
+    SideEffects --> End["Processing Complete"]
 ```
 
-## Command Result Flow
+## Shared Processing Semantics
+
+### Payload Validation
+
+Both handlers read `payload.after` from the deserialized Debezium message. A missing `after` node is treated as an unusable result and does not trigger a repository update. Required identifiers are read as nullable values and rejected when missing or blank.
+
+`CommandExecutionHandler` requires `executionId` and `machineId`. `ScriptExecutionHandler` additionally requires `scriptId`. The extra script identifier is important because one scheduled run may reuse an `executionId` across multiple scripts; the three-part key prevents one script result from settling another script row.
+
+### Outcome Classification
+
+The handlers create an `AgentResultReport` from the result fields:
+
+- `exitCode`
+- `timedOut`
+- `error`
+- `failureReason`
+- `cancelled`
+
+The shared `ExecutionOutcomeClassifier` converts that report into an `ExecutionOutcome`, including the resulting `ExecutionStatus` and normalized failure reason. Script executions also pass whether the row is system-owned. A script is considered system-owned when its source is system-owned or when it has a software action attached. Command executions are classified as non-system-owned.
+
+### Terminal State Protection
+
+The handlers are safe against duplicate and late events:
+
+- Command rows may be updated while `QUEUED` or `RUNNING`, and may also be updated for a non-final terminal state according to `ExecutionStatus.isFinal` and its failure reason.
+- Script rows are rejected whenever `ExecutionStatus.isFinal` returns true.
+- A rejected result is logged and produces no persistence, audit, or completion metric side effect.
+
+This prevents a watchdog, cancellation path, or earlier duplicate frame from being overwritten by a later device result.
+
+### Output Bounding
+
+Standard output and standard error are converted to UTF-8 bytes and bounded by the maximum output size defined by the target document (`CommandExecution.MAX_OUTPUT_BYTES` or `ScriptExecution.MAX_OUTPUT_BYTES`). The stored value is accompanied by a boolean truncation marker. Null output remains null with a null marker, while output within the limit is stored unchanged and marked as not truncated.
+
+The byte-oriented limit protects persistence from oversized agent responses. Decoding the bounded bytes with UTF-8 preserves valid leading code points and applies the runtime decoder's replacement behavior if a multi-byte sequence is cut at the boundary.
+
+### Completion Side Effects
+
+After saving the updated row, each handler:
+
+1. Records the run end through `StreamAudit`.
+2. Records a completion metric through `RmmExecutionMetrics`.
+3. Logs the state transition and key result metadata.
+
+The metric dimensions differ by execution kind. Commands report the classified outcome and dispatch time. Scripts additionally report execution source and package manager.
+
+## Command Execution Handler
+
+`CommandExecutionHandler` applies a device result to an ad-hoc `CommandExecution` record. It looks up the row with `CommandExecutionRepository.findByMachineIdAndExecutionId`, then updates the status, failure reason, timestamps, exit information, timeout flag, error, and bounded standard streams.
+
+The handler uses `Destination.MONGO_COMMAND_HISTORY`, which identifies command history as the intended downstream destination. If no matching row exists, the result is logged as either an early result that arrived before dispatch persistence or an untracked batch command; it is not inserted speculatively.
+
+### Command State Transition
 
 ```mermaid
-sequenceDiagram
-    participant Event as "Result Event"
-    participant Handler as "Command Execution Handler"
-    participant Repo as "Command Execution Repository"
-    participant Classifier as "Outcome Classifier"
-    participant Metrics as "RMM Execution Metrics"
-
-    Event->>Handler: Result with executionId and machineId
-    Handler->>Repo: Find command history row
-    Repo-->>Handler: Matching CommandExecution
-    Handler->>Handler: Reject final row or read result fields
-    Handler->>Classifier: Classify AgentResultReport
-    Classifier-->>Handler: ExecutionOutcome
-    Handler->>Repo: Save terminal result and output
-    Handler->>Metrics: Record command completion
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running
+    Queued --> Terminal: "Agent result"
+    Running --> Terminal: "Agent result"
+    Terminal --> Terminal: "Duplicate or late result rejected"
+    Queued --> Terminal: "Watchdog or cancellation"
+    Running --> Terminal: "Watchdog or cancellation"
 ```
 
-## Error Handling and Idempotency
+The handler sets `statusChangedAt` and `finishedAt` to the current instant when it accepts a result. It preserves the repository row as the source of dispatch metadata, including `dispatchedAt`, which is passed to completion metrics.
 
-The handlers use logging and early returns for malformed or uncorrelated events. They do not throw for the expected absence cases below:
+## Script Execution Handler
 
-- No Debezium `after` payload
-- Missing correlation identifiers
-- No matching persisted execution
-- A result that arrives before dispatch persistence
-- A duplicate result for an already-final execution
-- A missing device-online dispatch record
+`ScriptExecutionHandler` applies a device result to a `ScriptExecution` record. It uses the exact compound lookup `machineId`, `executionId`, and `scriptId` through `ScriptExecutionRepository.findByMachineIdAndExecutionIdAndScriptId`.
 
-State protection is handled at the row level. Script executions reject rows for which `ExecutionStatus.isFinal(failureReason)` is true. Command executions use `isOpen` so that a non-final intermediate state can still be replaced by an authoritative result while a final state remains immutable.
+After accepting and saving the result, the handler performs two script-specific operations:
 
-The application should still provide the appropriate repository transaction and concurrency guarantees. The handler's checks prevent ordinary duplicate overwrites, but concurrent consumers should rely on the persistence layer's update semantics when multiple result or watchdog operations race.
+1. If the execution has a `scheduleId`, it invokes `ScheduleScriptExecutionAggregator.aggregate` with the tenant and execution identifiers. This allows a schedule-level result to be recomputed after an individual script completes.
+2. It checks `DeviceOnlineDispatchRepository` for the matching tenant, machine, and schedule. When the dispatch is currently `DISPATCHED`, it changes it to `PROCESSED`. Missing rows and rows in another state are left unchanged.
 
-## Dependencies and Collaborating Components
+A script without a schedule identifier is not treated as a device-online dispatch. This keeps ad-hoc and non-scheduled script executions from changing dispatch bookkeeping.
 
-| Collaborator | Used by | Role |
+```mermaid
+flowchart TD
+    ScriptResult["Script Result"] --> ScriptLookup["Find by Machine, Execution, and Script"]
+    ScriptLookup --> Apply["Apply Classified Outcome"]
+    Apply --> Save["Save Script Execution"]
+    Save --> Scheduled{"Schedule Identifier Present?"}
+    Scheduled -->|"Yes"| Aggregate["Aggregate Scheduled Run"]
+    Scheduled -->|"No"| DispatchCheck["Skip Device Online Dispatch Update"]
+    Aggregate --> DispatchCheck
+    DispatchCheck --> DispatchFound{"Dispatch Is DISPATCHED?"}
+    DispatchFound -->|"Yes"| Processed["Mark Dispatch PROCESSED"]
+    DispatchFound -->|"No"| Preserve["Leave Dispatch Unchanged"]
+    Processed --> Complete["Audit and Metrics"]
+    Preserve --> Complete
+    Complete --> End["Complete"]
+```
+
+## Data Contract
+
+The handlers consume result fields from `payload.after`. Fields are optional at the parsing layer unless they are required for correlation.
+
+| Field | Type | Use |
 | --- | --- | --- |
-| `CommandExecutionRepository` | Command handler | Finds and saves command history rows |
-| `ScriptExecutionRepository` | Script handler | Finds and saves script execution rows |
-| `DeviceOnlineDispatchRepository` | Script handler | Advances eligible device-online dispatches to `PROCESSED` |
-| `ExecutionOutcomeClassifier` | Both handlers | Converts agent result data into status and failure reason |
-| `RmmExecutionMetrics` | Both handlers | Records completed command or script executions |
-| `ScheduleScriptExecutionAggregator` | Script handler | Aggregates script results for a scheduled run |
-| `MessageHandler` | Both handlers | Defines the stream message-handler contract |
-| `DeserializedDebeziumMessage` | Both handlers | Supplies the change-event payload |
-| `IntegratedToolEnrichedData` | Both handlers | Supplies the handler's enrichment context type |
-| `CommandExecution`, `ScriptExecution` | Respective handlers | Persistence models and output-size limits |
-| `ExecutionStatus` | Both handlers | Represents lifecycle and terminal-state rules |
-| `AgentResultReport` and `ExecutionOutcome` | Both handlers | Classifier input and result representation |
+| `executionId` | String | Identifies the execution instance. Required by both handlers. |
+| `machineId` | String | Identifies the device that ran the work. Required by both handlers. |
+| `scriptId` | String | Identifies a script within a scheduled execution. Required by the script handler. |
+| `exitCode` | Integer | Agent process exit code used in classification and history. |
+| `executionTimeMs` | Long | Device-reported execution duration. |
+| `timedOut` | Boolean | Indicates timeout and contributes to outcome classification. |
+| `cancelled` | Boolean | Indicates cancellation and contributes to outcome classification. |
+| `stdout` | String | Standard output, stored subject to the document byte limit. |
+| `stderr` | String | Standard error, stored subject to the document byte limit. |
+| `error` | String | Error detail supplied by the agent or transport. |
+| `failureReason` | String | Agent-provided failure reason used by outcome classification. |
 
-These collaborators are supplied by the broader `openframe-stream-service-core` and its data/repository dependencies. Rmm Handlers coordinates them but does not own their schemas, routing, deserialization, or status-classification policy.
+Absent optional values remain null in the persisted row. The `cancelled` flag is read with a false default when the JSON field is absent, while the other optional fields use nullable conversion helpers.
 
-## Operational Considerations
+## Dependencies and Responsibilities
 
-### Observability
+| Dependency | Responsibility in Rmm Handlers |
+| --- | --- |
+| `MessageHandler` | Defines the stream handler contract and handler metadata methods. |
+| `DeserializedDebeziumMessage` | Provides the Debezium payload and its `after` document. |
+| `IntegratedToolEnrichedData` | Carries the common enrichment parameter accepted by the handler contract. |
+| Command or script repository | Finds the correlated row and persists the accepted terminal result. |
+| `ExecutionOutcomeClassifier` | Normalizes agent result fields into an execution outcome. |
+| `StreamAudit` | Records completion of the execution in the stream audit trail. |
+| `RmmExecutionMetrics` | Records command or script completion telemetry. |
+| `ScheduleScriptExecutionAggregator` | Recomputes scheduled-run state after a script result. |
+| Device-online dispatch repository | Marks a completed scheduled device-online dispatch as processed. |
 
-Logs include execution and machine identifiers where available, the old and new status during transitions, failure reason, exit code, and timeout state. Missing-row warnings distinguish an event-ordering or tracking issue from a malformed result.
+The handlers do not create missing execution rows, infer identifiers, or retry repository operations locally. Those concerns remain with dispatch persistence, stream delivery, and the surrounding service infrastructure.
 
-Completion metrics are emitted after persistence. Consumers should therefore treat the metric as evidence that the handler completed its save path, not merely that an event was received.
+## Operational Behavior
 
-### Event Ordering
+### Expected Logs
 
-A result can arrive before its dispatch row has been persisted. In that case the handler logs a warning and does not retry within the component. Reliable processing therefore depends on the surrounding event pipeline, persistence ordering, or an external replay mechanism.
+Useful warning logs identify malformed payloads, missing correlation fields, unmatched rows, and attempted overwrites of final state. Informational logs identify accepted result events and state transitions. Script processing also logs schedule aggregation and successful device-online dispatch completion.
 
-### Payload Size
+### Ordering and Idempotency
 
-Standard output and standard error are bounded independently. The original full output is not retained by these handlers after truncation. The corresponding truncation flags must be inspected by callers that need to distinguish complete output from a bounded diagnostic excerpt.
+Result events can arrive before their dispatch record is committed, or more than once. An unmatched result is therefore logged and discarded rather than treated as a new execution. A final-state guard provides idempotent behavior for duplicate or late events once the first result has been persisted.
 
-### Tenant Context
+The script handler's aggregation and device-online update occur after the script row is saved. The dispatch update is conditional on the current `DISPATCHED` state, preventing repeated results from repeatedly changing an already processed dispatch.
 
-Script correlation and device-online dispatch updates use tenant context from the persisted script row. Command correlation deliberately omits tenant context because the command result path is processed before tenant enrichment. This distinction is part of the current event contract and should be preserved when modifying lookup keys.
+### Data Safety
 
-## Extension Guidelines
+The output limits prevent unbounded agent output from being written to Mongo history documents. The truncation flags make loss of output explicit to downstream readers. Terminal-state checks protect historical status and failure information from stale device events.
 
-When adding another RMM result handler or changing an existing one:
+## Source Components
 
-1. Preserve destination-based routing and return the correct `EventHandlerType`.
-2. Validate every field required for an unambiguous repository lookup.
-3. Define explicit behavior for missing rows and duplicate results.
-4. Reuse `ExecutionOutcomeClassifier` rather than duplicating status policy.
-5. Apply the execution model's output-size limit and persist truncation metadata.
-6. Save the execution before recording completion metrics.
-7. Keep schedule and dispatch side effects idempotent.
-8. Add tests for malformed payloads, missing rows, duplicate results, output truncation, timeout classification, and concurrent terminal-state races.
+- [`CommandExecutionHandler.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm/CommandExecutionHandler.java)
+- [`ScriptExecutionHandler.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/handler/rmm/ScriptExecutionHandler.java)
 
 ## Summary
 
-Rmm Handlers provide the durable completion path for RMM commands and scripts. `CommandExecutionHandler` updates batch command history using machine and execution identifiers. `ScriptExecutionHandler` uses the more specific machine, execution, and script key, then coordinates schedule aggregation and device-online dispatch completion. Shared classification, bounded output persistence, terminal-state protection, and metrics make both paths consistent while preserving the different lifecycle rules of commands and scripts.
+Rmm Handlers is the result-application boundary for RMM command and script execution events. It combines strict correlation, shared outcome classification, terminal-state protection, bounded output persistence, audit recording, metrics, scheduled-run aggregation, and device-online dispatch completion. Together, these behaviors make the stream consumer resilient to malformed messages, duplicate delivery, late results, and oversized agent output while keeping command and script history consistent.

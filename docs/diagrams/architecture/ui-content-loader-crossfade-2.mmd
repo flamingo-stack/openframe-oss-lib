@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Screen as "Screen"
+    participant Loader as "Content Loader"
+    participant Region as "Loading Region"
+    participant Skeleton as "Skeleton primitives"
+
+    Screen->>Loader: Render with variant and loading options
+    Loader->>Region: Provide label and announcement behavior
+    Loader->>Skeleton: Compose title, fields, rows, and content blocks
+    Skeleton-->>Region: Return themed placeholder tree
+    Region-->>Screen: Expose loading UI and status semantics
+    Screen->>Loader: Replace with loaded content

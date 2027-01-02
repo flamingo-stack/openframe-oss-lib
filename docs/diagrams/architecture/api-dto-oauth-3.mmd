@@ -1,0 +1,6 @@
+flowchart TD
+    Config["API Configuration"] --> ApiLayer["API Controllers and Services"]
+    ApiLayer --> OAuthDtos["Api Dto Oauth"]
+    OAuthDtos --> Wire["JSON OAuth Contract"]
+    ApiLayer --> Security["Authentication and Security Services"]
+    Security --> OAuthDtos

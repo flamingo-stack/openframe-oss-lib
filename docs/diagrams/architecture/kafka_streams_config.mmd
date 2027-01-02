@@ -1,0 +1,7 @@
+flowchart TD
+    Mapper["Application JsonMapper"] --> Activity["ActivityMessage Serde"]
+    Mapper --> Host["HostActivityMessage Serde"]
+    Mapper --> Outgoing["Outgoing ActivityMessage Serde"]
+    Activity --> Topology["Stream Processing Topology"]
+    Host --> Topology
+    Outgoing --> Kafka["Kafka Output Records"]

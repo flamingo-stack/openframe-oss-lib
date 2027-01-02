@@ -1,0 +1,15 @@
+flowchart TD
+    Consumer["Video-aware consumer"] --> Warmup["useVideoWarmup"]
+    Consumer --> OriginOnly["useVideoOriginPreconnect"]
+    Warmup --> Runtime["Chat runtime endpoints"]
+    Warmup --> Viewport["Near-viewport observer"]
+    Warmup --> Preconnect["React DOM preconnect"]
+    Warmup --> Gate["Preload eligibility gate"]
+    OriginOnly --> Runtime
+    OriginOnly --> Preconnect
+    Runtime --> Origin["Supabase Storage origin"]
+    Preconnect --> MuxStream["Mux Stream origin"]
+    Preconnect --> MuxImage["Mux Image origin"]
+    Preconnect --> Origin
+    Gate -->|"eligible Supabase MP4"| Link["Low-priority video preload link"]
+    Gate -->|"Mux, YouTube, Save-Data, or invalid input"| Skip["No preload"]

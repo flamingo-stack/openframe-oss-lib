@@ -1,0 +1,11 @@
+flowchart TD
+    ApiConfig["Api Config"] --> Controllers["API Controllers"]
+    ApiConfig --> Fetchers["GraphQL Data Fetchers"]
+    ApiConfig --> Services["API Services"]
+    Controllers --> AuthPrincipal["Authenticated Principal"]
+    Fetchers --> AuthPrincipal
+    Services --> OAuthState["OAuth Client State"]
+    ApiConfig --> SharedSecurity["Shared Security Libraries"]
+    ApiConfig --> SharedData["Shared Data Repositories"]
+    ApiConfig --> Dgs["Netflix DGS"]
+    ApiConfig --> Spring["Spring Framework"]

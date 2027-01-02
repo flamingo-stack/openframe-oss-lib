@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Consumer as Feature Consumer
+    participant MoreAbout as More About Button
+    participant Button as Shared Button
+    participant Browser as Browser
+    Consumer->>MoreAbout: Render with optional href and className
+    MoreAbout->>MoreAbout: Apply defaults and compose props
+    MoreAbout->>Button: Render Learn more with ArrowRight
+    Button-->>Browser: Navigate to href in a new tab when href is truthy

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as Card Host
+    participant Surface as Video Hover Preview
+    participant Gate as Mount Gate
+    participant Fallback as Cover Fallback
+    participant Video as Shared Video Player
+    Host->>Surface: Pass url, posterUrl, active, and options
+    Surface->>Surface: Create rendition capped preview URL
+    Surface->>Fallback: Resolve poster source
+    Host->>Gate: Provide playerMounted or omit it
+    Gate-->>Surface: Permit media when controlled or near viewport
+    Surface-->>Host: Render poster, facade, or flat surface
+    Host->>Surface: Set active to true on hover
+    Surface->>Video: Mount with playWhenHovered
+    Video-->>Surface: Report muted fallback or ended state
+    Surface-->>Host: Forward callbacks and handle state

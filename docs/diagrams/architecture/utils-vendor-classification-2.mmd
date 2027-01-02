@@ -1,24 +1,10 @@
-classDiagram
-    class VendorClassificationCopy {
-        +string label
-        +string description
-        +VendorClassificationGroup group
-        +string word
-        +VendorClassificationIconConfig icon
-    }
-    class VendorClassificationIconConfig {
-        +string name
-        +IconTone tone
-    }
-    class VendorClassificationValue {
-        <<type>>
-        string
-    }
-    class VendorClassificationGroup {
-        <<union>>
-        license
-        lifecycle
-        openframe
-    }
-    VendorClassificationCopy --> VendorClassificationIconConfig : optional icon
-    VendorClassificationCopy --> VendorClassificationGroup : assigns group
+flowchart TD
+    Input["Classification Input"] --> Present{{"Value Present?"}}
+    Present -->|"No"| NoCopy["Return Undefined"]
+    Present -->|"Yes"| Known{{"Catalog Entry Exists?"}}
+    Known -->|"No"| NoCopy
+    Known -->|"Yes"| Enriched["Return Vendor Classification Copy"]
+    Enriched --> GroupLookup["Read Group"]
+    GroupLookup --> OpenFrame{{"Group Is OpenFrame?"}}
+    OpenFrame -->|"Yes"| Marked["Render OpenFrame Mark and Word"]
+    OpenFrame -->|"No"| Standard["Render Standard Classification"]

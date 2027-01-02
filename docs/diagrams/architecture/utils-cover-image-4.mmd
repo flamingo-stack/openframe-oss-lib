@@ -1,0 +1,11 @@
+flowchart TD
+    EndpointConfig["Chat runtime endpoint configuration"] --> CoverUtility["Utils Cover Image"]
+    RecordData["Record title and site identity"] --> CoverUtility
+    CoverUtility --> GeneratedUrl["Generated cover URL"]
+    GeneratedUrl --> Card["Record card"]
+    GeneratedUrl --> Page["Record page"]
+    Card --> ImageService["Hub generated-image service"]
+    Page --> ImageService
+    ImageService --> Branding["Site logo, name, and colours"]
+    Card --> Failure["onError fallback"]
+    Page --> Failure

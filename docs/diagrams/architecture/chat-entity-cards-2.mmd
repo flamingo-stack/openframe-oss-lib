@@ -1,14 +1,22 @@
 sequenceDiagram
-    participant Message as Chat message
-    participant Loader as ChatCardLoader
-    participant Runtime as Chat runtime
-    participant API as Card API
-    participant Card as Card renderer
+    participant Message as "Chat message"
+    participant Dispatch as "Entity card dispatch"
+    participant Runtime as "Chat runtime"
+    participant API as "Card API"
+    participant Card as "Card renderer"
 
-    Message->>Loader: Provide ChatRef
-    Loader->>Runtime: Resolve destination and tab policy
-    Loader->>API: Fetch by content reference and id
-    API-->>Loader: Return row, loading state, or failure
-    Loader->>Card: Render skeleton or mapped card
-    Card-->>Runtime: Route primary anchor click
-    Runtime-->>Message: Navigate or close chat panel
+    Message->>Dispatch: record://type/id
+    Dispatch->>Runtime: resolve destination and tab policy
+    Dispatch->>API: fetch full item by type and id
+    API-->>Dispatch: item or failure state
+    alt item is loading
+        Dispatch-->>Card: type skeleton and reserved footer
+    else item is available
+        Dispatch->>Card: render compact card
+        Card-->>Runtime: primary navigation and menu actions
+        opt record carries video
+            Card-->>Card: keep disclosure closed until requested
+        end
+    else item is unavailable
+        Dispatch-->>Card: source chip or visible failure card
+    end

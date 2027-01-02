@@ -1,0 +1,9 @@
+flowchart TD
+    HooksModule["Hooks Nats Platform"] --> NatsClientHook["useNatsClient"]
+    HooksModule --> PlatformConfigHook["usePlatformConfig"]
+    NatsClientHook --> NatsModule["src/nats: NatsClient and createNatsClient"]
+    PlatformConfigHook --> PlatformTypes["src/types/platform: PlatformConfig and PlatformOption"]
+    PlatformConfigHook --> FeatureTypes["src/components/features: SelectableOption"]
+    PlatformConfigHook --> PlatformUtils["src/utils/platform-config: option transforms"]
+    NatsModule --> NatsWebSocket["NATS WebSocket transport"]
+    PlatformConfigHook --> PlatformEndpoint["/api/config/platforms"]

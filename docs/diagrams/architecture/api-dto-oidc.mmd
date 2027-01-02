@@ -1,8 +1,7 @@
 flowchart LR
-    Client["OIDC Client"] --> Api["API Service"]
-    Api --> Config["OpenIDConfiguration"]
-    Api --> Request["UserInfoRequest"]
-    Request --> Identity["Identity Resolution"]
-    Identity --> Info["UserInfo"]
-    Config --> Client
-    Info --> Client
+    OidcProvider["OIDC Provider"] -->|"discovery JSON"| Configuration["OpenIDConfiguration"]
+    OidcProvider -->|"UserInfo JSON"| UserInfoModel["UserInfo"]
+    ApiService["API Service"] -->|"identity input"| UserRequest["UserInfoRequest"]
+    Configuration -->|"provider metadata"| OidcIntegration["OIDC Integration"]
+    UserInfoModel -->|"claims or error"| OidcIntegration
+    UserRequest -->|"user lookup or mapping"| OidcIntegration

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant Editor
+    participant Command
+    participant Dialog
+    participant TextApi
+
+    User->>Editor: Select text or place caret
+    User->>Command: Click link or press Ctrl/Cmd+L
+    Command->>TextApi: Find Markdown or HTML link at selection
+    Command->>Dialog: Open with text, URL, and rel fields
+    User->>Dialog: Submit Follow, Nofollow, Sponsored, or UGC
+    Dialog->>TextApi: Replace selected range as one edit
+    TextApi-->>Editor: Update value and preserve undo history

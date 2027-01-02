@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Resolved Table Configuration"] --> Hash["Compute Reload-Sensitive SHA-256 Hash"]
+    Hash --> Compare["Compare With Stored Metadata Hash"]
+    Schema["Compare Schema Columns"] --> Decision{"Reload On Change Enabled?"}
+    Compare --> Decision
+    Decision -->|"No"| Reload["Reload Segments"]
+    Decision -->|"Yes, Schema Changed"| Reload
+    Decision -->|"Yes, Hash Changed"| Reload
+    Decision -->|"Yes, Both Unchanged"| NoReload["Skip Segment Reload"]
+    Reload --> Unstamped["Deploy Config Without Hash"]
+    Unstamped --> Trigger["Trigger Reload Job"]
+    Trigger --> Complete{"Reload Complete Without Failures?"}
+    Complete -->|"Yes"| Stamp["Stamp Hash"]
+    Complete -->|"No or Timeout"| RetryNext["Leave Hash Unstamped for Next Startup"]

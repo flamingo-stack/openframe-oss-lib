@@ -1,0 +1,5 @@
+flowchart LR
+    Token["Incoming token"] --> OtherTenant["Remove matching records where tenant differs"]
+    Token --> CurrentTenant["Upsert within current tenant scope"]
+    OtherTenant --> Collection["PushDevice records"]
+    CurrentTenant --> Collection

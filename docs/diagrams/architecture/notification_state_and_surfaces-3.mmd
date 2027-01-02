@@ -1,0 +1,10 @@
+flowchart TD
+    Incoming["Incoming notification"] --> Existing{{"Matching id exists?"}}
+    Existing -->|"No"| Insert["Insert at collection front"]
+    Existing -->|"Yes"| Merge["Merge defined fields"]
+    Merge --> PreserveRead["Preserve read when either value is true"]
+    PreserveRead --> PreserveSettled["Preserve settled when either value is true"]
+    PreserveSettled --> Update["Update existing position"]
+    Insert --> Limit["Apply maxNotifications"]
+    Update --> Done["Updated collection"]
+    Limit --> Done

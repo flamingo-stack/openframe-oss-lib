@@ -1,0 +1,7 @@
+flowchart TD
+    Scope["Loading Scope Active"] --> CardLoading["Dashboard Card Uses Skeleton State"]
+    Scope --> AttributionLoading["Data Attribution Uses Skeleton State"]
+    Scope --> SyncLoading["Stated Data Sync Line Holds Its Row"]
+    NoScope["No Loading Scope"] --> CardLoaded["Dashboard Card Uses Explicit Loading Flag"]
+    NoScope --> AttributionLoaded["Data Attribution Uses Supplied Values"]
+    NoScope --> SyncLoaded["Data Sync Line Uses Sync Record"]

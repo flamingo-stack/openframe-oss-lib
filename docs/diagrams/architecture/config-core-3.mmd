@@ -1,16 +1,11 @@
 sequenceDiagram
-    participant Client as "Configuration Client"
-    participant Controller as "LoggingConfigController"
-    participant Classpath as "Classpath Resource"
+    participant Service as "Config Client Service"
+    participant Controller as "Logging Config Controller"
+    participant Classpath as "Classpath logging resources"
 
-    Client->>Controller: GET /logging/{filename}
-    Controller->>Controller: Validate filename pattern
-    Controller->>Classpath: Check logging/{filename}
-    alt Invalid name or missing resource
-        Classpath-->>Controller: Not available
-        Controller-->>Client: 404 Not Found
-    else Valid XML resource
-        Classpath-->>Controller: UTF-8 content
-        Controller->>Controller: Rewrite nested include URLs
-        Controller-->>Client: 200 application/xml
-    end
+    Service->>Controller: GET /logging/{filename}
+    Controller->>Controller: Validate filename allow-list
+    Controller->>Classpath: Resolve logging/{filename}
+    Classpath-->>Controller: XML content
+    Controller->>Controller: Rewrite classpath include URLs
+    Controller-->>Service: XML response or 404

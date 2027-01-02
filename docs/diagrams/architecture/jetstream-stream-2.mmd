@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant App as OpenFrame Client
+    participant Ctx as JetStream Context
+    participant Str as Jetstream Stream
+    participant JS as JetStream Server
+    App->>Ctx: Get or create stream
+    Ctx->>JS: STREAM.INFO or STREAM.CREATE
+    JS-->>Ctx: Stream Info
+    Ctx-->>App: Stream handle
+    App->>Str: info
+    Str->>JS: STREAM.INFO
+    JS-->>Str: Updated Info and State
+    Str-->>App: Refreshed stream metadata

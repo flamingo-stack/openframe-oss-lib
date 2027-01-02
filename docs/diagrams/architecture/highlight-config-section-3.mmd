@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User
+    participant Section as Highlight Config Section
+    participant Select as Select Primitive
+    participant Parent as Parent Screen
+    User->>Select: Select a duration option
+    Select->>Section: Return selected string value
+    Section->>Section: Parse value as integer seconds
+    Section->>Parent: Invoke onTargetDurationChange(seconds)
+    Parent->>Section: Render with updated targetDurationSeconds
+    Section->>Select: Provide updated string value

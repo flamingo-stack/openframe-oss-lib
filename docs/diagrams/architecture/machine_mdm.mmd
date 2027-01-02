@@ -1,0 +1,8 @@
+flowchart TD
+    Machine["Machine"] --> MdmField["Machine.mdm"]
+    MdmField --> PlatformCheck["Is MDM Platform?"]
+    PlatformCheck -->|"No"| Empty["No MDM Projection"]
+    PlatformCheck -->|"Yes"| Response["DeviceMdmResponse"]
+    Response --> Context["GraphQL Local Context: Machine"]
+    Context --> Profiles["DeviceMdm.profiles"]
+    Profiles --> Dashboard["Windows MDM Profile Dashboard Service"]

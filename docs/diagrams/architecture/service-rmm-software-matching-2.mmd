@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Installed program"] --> Source["Select PackageMatcher"]
+    Source --> ManagerId{{"Manager ID available"}}
+    ManagerId -->|"Yes"| Direct["Load catalog entry by manager ID"]
+    ManagerId -->|"No"| Correlate["Correlate program keys and normalized names"]
+    Correlate --> Narrow["Narrow versions, variants, architectures, and editions"]
+    Direct --> Count{{"Exactly one usable candidate"}}
+    Narrow --> Count
+    Count -->|"Yes"| Match["Return PackageMatch.of"]
+    Count -->|"No candidate"| None["Return PackageMatch.noPackage"]
+    Count -->|"Several candidates"| Ambiguous["Return PackageMatch.ambiguous"]

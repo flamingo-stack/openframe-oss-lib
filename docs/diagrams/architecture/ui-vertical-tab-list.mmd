@@ -1,0 +1,12 @@
+flowchart TD
+    Caller["Embedding Feature"] --> Props["VerticalTabListProps"]
+    Props --> State["Active Tab and Run State"]
+    Props --> Loading["Loading Decision"]
+    Loading --> Skeleton["Vertical Tab List Skeleton"]
+    State --> Responsive["Responsive Renderer"]
+    Responsive --> Links["Link Rows for Narrow Layouts"]
+    Responsive --> Tabs["ARIA Tab Rows for Wide Layouts"]
+    Links --> Row["Row Content"]
+    Tabs --> Row
+    Row --> Visuals["Icon or Avatar, Label, Accent, Progress"]
+    Tabs --> Panel["Caller-Owned Tab Panel"]

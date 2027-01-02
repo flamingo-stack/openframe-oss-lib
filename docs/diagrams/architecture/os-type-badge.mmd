@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Raw OS string"] --> Badge["OSTypeBadge"]
+    Badge --> Loading["useLoadingScope"]
+    Badge --> Normalize["normalizeOSType"]
+    Normalize --> Label["getOSLabel"]
+    Normalize --> Icon["getOSIcon"]
+    Loading --> Skeleton["Loading skeletons"]
+    Label --> Output["Icon and label output"]
+    Icon --> Output
+    Skeleton --> Output

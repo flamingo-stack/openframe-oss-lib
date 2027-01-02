@@ -1,11 +1,12 @@
 flowchart LR
-    Client["External API Client"] --> Auth["API Key Authentication"]
-    Auth --> Controllers["REST Controllers"]
-    Controllers --> Validation["Cursor, Sort, And Request Validation"]
-    Controllers --> Services["Shared Domain Services"]
-    Services --> Data["Mongo, Pinot, Redis, And Other Data Services"]
-    Controllers --> DTOs["External Response DTOs"]
-    DTOs --> Client
-    Controllers --> Proxy["Rest Proxy Service"]
-    Proxy --> Tool["Enabled Integrated Tool"]
-    Config["OpenAPI And HTTP Configuration"] --> Controllers
+    Client["External Integration"] --> Gateway["Kubernetes Gateway"]
+    Gateway --> Security["API Key Security"]
+    Security --> Rest["Versioned REST Controllers"]
+    Security --> Proxy["Integration Proxy"]
+    Rest --> Domain["Shared OpenFrame Domain Services"]
+    Domain --> Data["Mongo and Analytics Data Services"]
+    Proxy --> Policy["Tool Proxy Policy and Tenant Guard"]
+    Policy --> Http["Pooled Outbound HTTP Client"]
+    Http --> Tool["Approved Integrated Tool"]
+    Rest --> Dto["External Response DTOs and Mappers"]
+    Dto --> Gateway

@@ -1,0 +1,10 @@
+flowchart LR
+    PolicyCommand["Policy Command"] --> Enable["Enable Or Update Policy"]
+    Enable --> DeviceExecution["Package Update Execution"]
+    DeviceExecution --> InProgress["Device State In Progress"]
+    InProgress --> Result["Package Result"]
+    Result --> Finish["finishInProgress"]
+    Finish --> Terminal["Terminal Device State"]
+    PolicyCommand --> Cleanup["Disable Competing Policies"]
+    Cleanup --> PolicyStore["Policy Documents"]
+    Enable --> PolicyStore

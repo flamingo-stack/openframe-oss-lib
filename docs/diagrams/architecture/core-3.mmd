@@ -1,0 +1,10 @@
+flowchart TD
+    Email["Submitted Email"] --> Canonical["Canonicalize Address and Domain"]
+    Canonical --> AddressSource["Blocked Address Sources"]
+    AddressSource --> DomainSource["Blocked Domain Sources"]
+    DomainSource --> Configured["Configured Domain Blocklist"]
+    Configured --> Disposable["Disposable Domain Checker"]
+    Disposable --> Decision{{"Blocked?"}}
+    Decision -->|"No"| Allow["Allow Registration or Invitation"]
+    Decision -->|"Yes"| Reject["Reject Address"]
+    Disposable -->|"External Failure"| Allow

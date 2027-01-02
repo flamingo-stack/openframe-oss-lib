@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Boot as "Spring Boot"
+    participant Config as "Reactive Audit Auto-Configuration"
+    participant Resolver as "Default Audit Topic Resolver"
+    participant Pipeline as "Audit Publishing Pipeline"
+    participant Kafka as "Kafka"
+
+    Boot->>Config: Evaluate auto-configuration
+    Config->>Config: Check for reactive web application
+    Config->>Resolver: Discover component in reactive package
+    Boot->>Resolver: Inject openframe.audit.kafka.topic
+    Pipeline->>Resolver: topicOf(requestContext)
+    Resolver-->>Pipeline: Return configured topic
+    Pipeline->>Kafka: Publish audit event to topic

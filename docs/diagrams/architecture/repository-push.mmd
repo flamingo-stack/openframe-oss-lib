@@ -1,0 +1,9 @@
+flowchart LR
+    Service["Application Service"] --> Repository["PushDeviceRepository"]
+    Repository --> Custom["CustomPushDeviceRepository"]
+    Repository --> SpringData["Spring Data Repository Contract"]
+    Custom --> Implementation["Custom Repository Implementation"]
+    SpringData --> Document["PushDevice Document"]
+    Implementation --> Mongo["MongoDB Push Device Collection"]
+    Document --> Mongo
+    Tenant["Tenant Context"] -.-> Repository

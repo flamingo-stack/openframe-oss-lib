@@ -1,0 +1,14 @@
+flowchart TD
+    service_layer["Service or API Layer"] --> custom_repositories["Custom Repository Implementations"]
+    custom_repositories --> support["TenantAwareRepositorySupport"]
+    support --> tenant_template["TenantAwareMongoTemplate"]
+    tenant_template --> mongo["MongoDB"]
+    service_layer --> cursor["CursorBase64"]
+    cursor --> invalid_cursor["InvalidCursorException"]
+    service_layer --> sequence_contract["SequenceRepository"]
+    sequence_contract --> isolation{{"Tenant isolation enabled?"}}
+    isolation -->|"true"| tenant_sequence["SequenceRepositoryImpl"]
+    isolation -->|"false or missing"| default_sequence["DefaultSequenceRepository"]
+    tenant_sequence --> tenant_template
+    default_sequence --> raw_template["MongoTemplate"]
+    raw_template --> mongo

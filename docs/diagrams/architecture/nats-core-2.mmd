@@ -1,20 +1,14 @@
-sequenceDiagram
-    participant App as "Application"
-    participant Client as "Client API"
-    participant Connector as "Connector"
-    participant Server as "NATS Server"
-    participant Handler as "Connection Handler"
-
-    App->>Client: connect with server addresses and options
-    Client->>Connector: parse pool and validate TLS configuration
-    Connector->>Server: resolve and open transport
-    Server-->>Connector: INFO
-    Connector->>Server: CONNECT and PING
-    Server-->>Connector: PONG
-    Connector-->>Handler: connected connection and server info
-    Handler-->>Client: publish client handle and state watchers
-    App->>Client: publish, subscribe, or request
-    Client->>Handler: enqueue command
-    Handler->>Server: serialize PUB, SUB, or request
-    Server-->>Handler: MSG or HMSG
-    Handler-->>App: deliver message or request response
+flowchart TD
+    Start["Create connection options"] --> Parse["Parse server addresses"]
+    Parse --> Validate["Validate TLS and transport configuration"]
+    Validate --> Dial["Resolve and dial a server"]
+    Dial --> Info["Read server INFO"]
+    Info --> Auth["Build CONNECT authentication"]
+    Auth --> Handshake["Send CONNECT and PING"]
+    Handshake --> Ready["Receive PONG and mark connected"]
+    Ready --> Run["Process commands and server operations"]
+    Run --> Failure{{"Connection failure?"}}
+    Failure -->|"No"| Run
+    Failure -->|"Yes"| Reconnect["Select server and reconnect"]
+    Reconnect --> Restore["Restore subscriptions and request multiplexer"]
+    Restore --> Run

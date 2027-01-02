@@ -1,16 +1,14 @@
 flowchart TD
-    Request["Scroll request"] --> Safe["Window available and target present?"]
-    Safe -->|"No"| NoOp["Return without side effects"]
-    Safe -->|"Yes"| Resolve["Resolve scroller and read options"]
-    Resolve --> CancelPrevious["Cancel active animation"]
-    CancelPrevious --> Reduced{{"Instant, auto, or reduced motion?"}}
-    Reduced -->|"Yes"| ComputeInstant["Compute and clamp live target"]
-    ComputeInstant --> WriteInstant["Write once"]
-    Reduced -->|"No"| Listen["Register wheel and touch cancellation"]
-    Listen --> Frame["Schedule animation frame"]
-    Frame --> ComputeFrame["Recompute target and bounds"]
-    ComputeFrame --> WriteFrame["Write eased position"]
-    WriteFrame --> Complete{["Duration complete?"]}
-    Complete -->|"No"| Frame
-    Complete -->|"Yes"| FinalWrite["Write exact final target and teardown"]
-    Gesture["User wheel or touch"] --> CancelPrevious
+    Options["ScrollElementIntoViewOptions"] --> Resolution["Container And Offset Resolution"]
+    Target["HTMLElement Target"] --> Resolution
+    Resolution --> Compute["computeTarget"]
+    Compute --> Geometry["Bounding Client Rect"]
+    Compute --> Margin["CSS Scroll Margin"]
+    Compute --> Adjustment["Optional adjustTargetY"]
+    Compute --> Clamp["Clamp To Live Maximum"]
+    Clamp --> Instant["Synchronous Write"]
+    Clamp --> Frame["Animation Frame Write"]
+    Frame --> Recompute["Recompute On Next Frame"]
+    Recompute --> Compute
+    Gesture["Wheel Or Touchmove"] --> Teardown["cancelActiveScroll"]
+    Teardown --> Frame

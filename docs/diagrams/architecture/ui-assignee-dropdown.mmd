@@ -1,0 +1,12 @@
+flowchart TD
+    Host["Host Application"] -->|"props and callbacks"| AssigneeDropdown["AssigneeDropdown"]
+    AssigneeDropdown -->|"variant default"| DefaultView["Default Assignee Dropdown"]
+    AssigneeDropdown -->|"variant compact"| CompactView["Compact Assignee Dropdown"]
+    DefaultView --> Autocomplete["Autocomplete"]
+    CompactView --> SearchableSelect["Searchable Select"]
+    DefaultView --> AvatarParts["Avatar and Deleted User UI"]
+    CompactView --> AvatarParts
+    Autocomplete -->|"onAssign"| Host
+    SearchableSelect -->|"onAssign"| Host
+    Host -->|"options and loading state"| Autocomplete
+    Host -->|"options and loading state"| SearchableSelect

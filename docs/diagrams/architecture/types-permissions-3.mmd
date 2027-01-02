@@ -1,15 +1,11 @@
 sequenceDiagram
-    participant Host as Host Application
-    participant Panel as Policy Configuration Panel
-    participant Store as Policy State or API Adapter
+    participant Host as Feature Host
+    participant Panel as Policy Panel
+    participant Policy as Permission Policy
 
-    Host->>Panel: Pass categories, editMode, and loading state
-    Panel->>Panel: Render category rows and policy controls
+    Host->>Panel: Provide categories and editMode
+    Panel->>Policy: Display current approvalLevel
+    Panel->>Panel: User selects a new ApprovalLevel
     Panel-->>Host: onPolicyPermissionChange(categoryId, policyId, level)
-    Host->>Store: Validate and persist one policy update
-    Store-->>Host: Return updated policy data
-    Host->>Panel: Pass refreshed categories
-    Panel-->>Host: onCategoryPermissionChange(categoryId, level)
-    Host->>Store: Apply level to every policy in category
-    Store-->>Host: Return refreshed category data
-    Host->>Panel: Pass refreshed categories
+    Host->>Host: Update source state or persist change
+    Host-->>Panel: Provide updated categories

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Engine as Chat Engine
+    participant Tail as JetStream Tail
+    participant History as Dialog History
+    participant NATS as JetStream
+    Engine->>History: Read history and last sequence
+    History-->>Engine: Return fromSeq
+    Engine->>Tail: Enable tail with fromSeq
+    Tail->>NATS: Start consumer after fromSeq
+    NATS-->>Tail: Replay retained events
+    Tail-->>Engine: Deliver gated events
+    Tail-->>Engine: Report replay complete
+    Engine->>History: Refetch after resync
+    History-->>Engine: Return authoritative history

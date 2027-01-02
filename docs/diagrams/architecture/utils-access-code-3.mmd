@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Validation Requested"] --> Request["POST validateUrl"]
+    Request --> HttpCheck{{"HTTP Response OK?"}}
+    HttpCheck -->|"Yes"| ParseSuccess["Parse Validation JSON"]
+    ParseSuccess --> ReturnSuccess["Return AccessCodeValidationResponse"]
+    HttpCheck -->|"No"| ParseFailure["Parse Error JSON When Available"]
+    ParseFailure --> Message["Build Error Message with apiErrorMessage"]
+    Message --> ReturnFailure["Return valid false and message"]
+    Request --> NetworkError["Network or Parsing Error"]
+    NetworkError --> ReturnFailure

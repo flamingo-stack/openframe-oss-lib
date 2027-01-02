@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Host as Host Player
+    participant Hover as Hover Playback
+    participant Sound as Playback Sound
+    participant Media as Media Element
+
+    Host->>Hover: Hover starts
+    Hover->>Media: Set volume to 0.5
+    Hover->>Sound: Request sound-first or muted playback
+    Sound->>Media: Call play()
+    alt Sound is refused
+        Sound->>Media: Retry muted
+        Sound-->>Hover: Muted fallback active
+    else Playback is interrupted
+        Sound-->>Hover: Interrupted
+        Hover->>Media: Retry while hover remains active
+    else Playback starts
+        Sound-->>Hover: Playing
+    end
+    Host->>Hover: Hover ends
+    Hover->>Media: Pause
+    Hover->>Sound: End fallback and remove waiters

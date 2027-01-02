@@ -1,0 +1,9 @@
+flowchart LR
+    Event["Email Service Operation"] --> Resolve["Resolve Template ID"]
+    Resolve --> Properties["Build Custom Properties"]
+    Properties --> Message["Build Message Metadata"]
+    Message --> Payload["Build Single-Send Payload"]
+    Payload --> Request["POST Authenticated JSON Request"]
+    Request --> Result{{"HTTP Response 2xx?"}}
+    Result -->|"Yes"| Success["Log Sent and Release Body"]
+    Result -->|"No"| Failure["Read Response Body and Raise Error"]

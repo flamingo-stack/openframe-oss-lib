@@ -1,0 +1,6 @@
+flowchart LR
+    Parent["Parent Value Array"] --> Range["Native Range Input"]
+    Range --> Change["Native Change Event"]
+    Change --> NumberValue["Convert To Number"]
+    NumberValue --> Callback["onValueChange One Element Array"]
+    Callback --> Parent

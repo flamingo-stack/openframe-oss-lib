@@ -1,13 +1,11 @@
-flowchart TD
-    Enable["openframe.events.enabled"] --> Configure["Load Job Configurations"]
-    Configure --> CheckMongo{{"MongoDB Enabled?"}}
-    CheckMongo -->|"Yes"| BackfillReady["Enable Backfill"]
-    CheckMongo -->|"No"| OtherJobs["Keep Reconciliation and Projection Configuration"]
-    BackfillReady --> Registry["Inspect Aggregate and Projection Registry"]
-    OtherJobs --> Registry
-    Registry --> LockWork["Acquire ShedLock-backed Job Lock"]
-    LockWork --> Batch["Process One Resumable Batch"]
-    Batch --> Persist["Persist Cursor, Status, and Failure Count"]
-    Persist --> More{{"More Work?"}}
-    More -->|"Yes"| Batch
-    More -->|"No"| Complete["Complete Run"]
+flowchart LR
+    Registry["Aggregate Specification Registry"] --> Types["Aggregate Types"]
+    Topics["Published Aggregate Topics"] --> Filter["Enabled Type Filter"]
+    Types --> Filter
+    Filter --> Projections["Enabled Projections"]
+    Projections --> Runner["Reconciliation Runner"]
+    Runner --> Repository["Projected Item Repository"]
+    Runner --> Published["Published Aggregates"]
+    Runner --> Metrics["Reconciliation Metrics"]
+    Job["Reconciliation Job"] --> Runner
+    Lock["Event Job Lock"] --> Job

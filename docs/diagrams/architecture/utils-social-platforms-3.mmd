@@ -1,14 +1,11 @@
-sequenceDiagram
-    participant Caller
-    participant Config as channel_platforms
-    participant Utils as Utils Social Platforms
-    participant Consumer
-    Caller->>Config: Load platform rows
-    Config-->>Caller: Return name and URL configuration
-    Caller->>Utils: classifySocialHost(url, rows)
-    Utils->>Utils: Extract hostname
-    Utils->>Utils: Check primary and alternate hosts
-    Utils-->>Caller: Return platform name or website
-    Caller->>Utils: pickSocialLink(links, platform)
-    Utils->>Utils: Normalize requested and candidate names
-    Utils-->>Consumer: Return first matching link
+flowchart TD
+    Input["Links and requested platform"] --> Target["Normalize requested platform"]
+    Target --> Usable{{"Target exists and links exist?"}}
+    Usable -->|"No"| Missing["Return undefined"]
+    Usable -->|"Yes"| Scan["Scan links in array order"]
+    Scan --> Normalize["Normalize link.platform"]
+    Normalize --> Equal{{"Names equal?"}}
+    Equal -->|"Yes"| Found["Return first matching link"]
+    Equal -->|"No"| Remaining{{"More links?"}}
+    Remaining -->|"Yes"| Scan
+    Remaining -->|"No"| Missing

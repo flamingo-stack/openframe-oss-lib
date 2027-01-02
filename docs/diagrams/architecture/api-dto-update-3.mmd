@@ -1,15 +1,15 @@
 sequenceDiagram
-    participant Caller as "API Client"
-    participant Api as "API Service"
-    participant Dto as "Update Request DTO"
-    participant Service as "Update Consumer"
-    participant Agent as "Client or Tool Agent"
+    participant Client as "API Client"
+    participant API as "API Boundary"
+    participant DTO as "Update Request DTO"
+    participant Handler as "Update Handler"
+    participant Executor as "Update Executor"
 
-    Caller->>Api: Submit update request
-    Api->>Dto: Bind request fields
-    Api->>Service: Pass identifiers from DTO
-    Service->>Service: Validate scope and authorization
-    Service->>Agent: Dispatch update operation
-    Agent-->>Service: Return operation result
-    Service-->>Api: Return application result
-    Api-->>Caller: Return API response
+    Client->>API: Send update payload
+    API->>DTO: Bind payload to request type
+    API->>Handler: Pass typed request
+    Handler->>Handler: Check access and resolve scope
+    Handler->>Executor: Dispatch update operation
+    Executor-->>Handler: Return operation result
+    Handler-->>API: Return API response
+    API-->>Client: Return update outcome

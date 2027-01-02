@@ -1,0 +1,10 @@
+flowchart TD
+    Input["ToolFilterInput"] --> Enabled["enabled"]
+    Input --> Type["type"]
+    Input --> Category["category"]
+    Input --> PlatformCategory["platformCategory"]
+    Enabled --> Criteria["Consumer-Defined Criteria"]
+    Type --> Criteria
+    Category --> Criteria
+    PlatformCategory --> Criteria
+    Criteria --> Query["Tool Query"]

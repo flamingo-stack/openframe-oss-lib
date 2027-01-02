@@ -14,7 +14,7 @@ For how we protect customer data, our controls and our compliance status, see th
 
 ## 2. Reporting a Vulnerability
 
-Email **security@flamingo.run**.
+Email **security@flamingo.run**. Use it only for security reports: vulnerabilities, suspected breaches, accounts used without permission and phishing that uses our name. For anything else, including help with the product, billing, privacy or data requests, write to support@flamingo.run.
 
 Do not open a public GitHub issue, pull request or discussion for a security problem, and do not post it in a community channel. A public report puts every user at risk before a fix exists.
 
@@ -41,6 +41,12 @@ We rate severity with the Common Vulnerability Scoring System (CVSS) and fix the
 ## 4. Coordinated Disclosure
 
 Give us a reasonable time to fix an issue before you make it public. We aim to fix confirmed vulnerabilities within 90 days of the report and ask you not to publish before the fix is released or that period has ended, whichever comes first. If we need longer, we will tell you why and agree a date with you.
+
+### CVE IDs
+
+Flamingo AI assigns CVE IDs to confirmed vulnerabilities in its own products. To request one, or to dispute or correct a CVE Record, email **security@flamingo.run**. We publish an advisory on GitHub when a vulnerability is disclosed, and the CVE Record within 24 hours of making its CVE ID public.
+
+Vulnerabilities in third-party projects are referred to the project or its CVE Numbering Authority.
 
 
 ## 5. Authorization

@@ -1,5 +1,11 @@
-flowchart LR
-    Seed["String seed"] --> Fnv["FNV-1a 32-bit hash"]
-    Fnv --> State["Unsigned generator state"]
-    State --> Transition["Mulberry32 state transition"]
-    Transition --> RandomValue["Random value in [0, 1)"]
+flowchart TD
+    Start["Receive seed and options"] --> Defaults["Apply option defaults"]
+    Defaults --> Random["Create seeded random generator"]
+    Random --> Span["Calculate starting span"]
+    Span --> First["Select first minute"]
+    First --> More{{"More turns?"}}
+    More -->|"Yes"| Gap["Select whole-minute gap"]
+    Gap --> Advance["Advance accumulated minutes"]
+    Advance --> More
+    More -->|"No"| Format["Format each minute"]
+    Format --> Result["Return ordered string array"]

@@ -1,0 +1,5 @@
+flowchart TD
+    MongoDataAccess["Synchronous MongoDB Data Access"] --> ToolRepository["Tool Repository"]
+    ToolRepository --> ToolModel["Repository Tool Model"]
+    ToolModel --> ApplicationCaller["Application Caller"]
+    ToolModel -->|"machineId and agentToolId"| ApplicationCaller

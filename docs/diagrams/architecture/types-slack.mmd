@@ -1,11 +1,9 @@
-flowchart TD
-    CommunityState["SlackCommunityData"] --> Stats["SlackCommunityStats"]
-    CommunityState --> Channels["SlackChannel[]"]
-    CommunityState --> Messages["SlackMessage[]"]
-    CommunityState --> Users["SlackUser[]"]
-    Messages --> Reactions["Inline reaction summaries"]
-    Messages --> Threads["Inline thread summary"]
-    SendRequest["SlackMessageSendRequest"] --> Attachments["SlackAttachment[]"]
-    ApiEnvelope["SlackApiResponse"] --> CommunityState
-    HookContract["UseSlackCommunityReturn"] --> CommunityState
-    HookContract --> SendRequest
+flowchart LR
+    Source["Slack Adapter or API"] --> Response["SlackApiResponse"]
+    Response --> Snapshot["SlackCommunityData"]
+    Snapshot --> Hook["UseSlackCommunityReturn"]
+    Hook --> Views["Community Views"]
+    Views --> Request["SlackMessageSendRequest"]
+    Request --> Source
+    Snapshot --> Entities["Users, Channels, and Messages"]
+    Entities --> Views

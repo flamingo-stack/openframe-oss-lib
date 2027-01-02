@@ -1,0 +1,8 @@
+flowchart LR
+    ReleaseEntry["ChangelogEntry Type"] --> Props["ChangelogSectionsManagerProps"]
+    Props --> Component["Changelog Sections Manager"]
+    Child["ChangelogManager"] --> Component
+    Component --> FeatureManager["Features Added Manager"]
+    Component --> BugManager["Bugs Fixed Manager"]
+    Component --> ImprovementManager["Improvements Manager"]
+    Component --> BreakingManager["Breaking Changes Manager"]

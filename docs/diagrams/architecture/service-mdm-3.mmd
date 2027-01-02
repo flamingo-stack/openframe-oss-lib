@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Machine"] --> Windows{{"Windows OS?"}}
+    Windows -->|"No"| Unsupported["NOT_SUPPORTED"]
+    Windows -->|"Yes"| Wiped{{"Wiped?"}}
+    Wiped -->|"Yes"| WipedStatus["WIPED"]
+    Wiped -->|"No"| WipePending{{"Wipe pending?"}}
+    WipePending -->|"Yes"| WipePendingStatus["WIPE_PENDING"]
+    WipePending -->|"No"| LockPending{{"Lock pending?"}}
+    LockPending -->|"Yes"| LockPendingStatus["LOCK_PENDING"]
+    LockPending -->|"No"| Locked{{"Locked?"}}
+    Locked -->|"Yes"| LockedStatus["LOCKED"]
+    Locked -->|"No"| Enrollment["Evaluate enrollment state"]
+    Enrollment --> Managed{{"MANAGED?"}}
+    Managed -->|"Yes"| Enrolled["ENROLLED"]
+    Managed -->|"No"| Other["PENDING, OTHER_MDM, NOT_SUPPORTED, or ENROLLMENT_FAILED"]

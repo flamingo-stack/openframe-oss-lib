@@ -1,0 +1,10 @@
+flowchart LR
+    Declaration["Table Declaration"] --> Name["name"]
+    Declaration --> Schema["schemaFile"]
+    Declaration --> Realtime["tableRealtimeConfigFile"]
+    Declaration --> OptionalOffline["tableOfflineConfigFile"]
+    Name --> Config["PinotConfig"]
+    Schema --> Config
+    Realtime --> Config
+    OptionalOffline --> Config
+    Config --> Runtime["Pinot Runtime Setup"]

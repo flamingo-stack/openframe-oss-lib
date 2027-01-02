@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Spring as Spring Container
+    participant Service as Hubspot Api Provider
+    participant Client as WebClient
+    Spring->>Service: Evaluate provider property
+    Spring->>Service: Inject configuration values
+    Spring->>Service: Invoke post construction
+    Service->>Client: Build client with configured base URL
+    Service-->>Spring: Provider ready

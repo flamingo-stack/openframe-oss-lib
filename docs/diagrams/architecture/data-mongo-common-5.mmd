@@ -1,0 +1,6 @@
+flowchart TD
+    Agent["Agent Reports Update"] --> Pending["Device OS Pending Update"]
+    Agent --> History["Device OS Update History"]
+    Pending --> Enrichment["Build and Stability Enrichment"]
+    History --> Enrichment
+    Enrichment --> Report["Tenant and Customer Reports"]

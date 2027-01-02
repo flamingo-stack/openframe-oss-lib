@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Unsorted
+    Unsorted --> Ascending: click
+    Ascending --> Descending: click
+    Descending --> Unsorted: click with onClear
+    Descending --> Ascending: click without onClear

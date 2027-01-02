@@ -1,8 +1,12 @@
-stateDiagram-v2
-    [*] --> Loading
-    Loading --> Ready: Data loaded
-    Loading --> Failed: Request failed
-    Ready --> Loading: Refetch requested
-    Failed --> Loading: Refetch requested
-    Ready --> [*]
-    Failed --> [*]
+sequenceDiagram
+    participant View as "TMCG View"
+    participant Hook as "TMCG Hook"
+    participant Source as "Data Source"
+    participant Types as "Types Tmcg"
+    View->>Hook: request member collection
+    Hook->>Types: expose UseTMCGMembersResult
+    Hook->>Source: fetch member data
+    Source-->>Hook: TMCGMembersResponse
+    Hook-->>View: members, loading, error, refetch
+    View->>Types: pass TMCGMembersGridProps
+    View->>Types: pass TMCGSocialLinksProps

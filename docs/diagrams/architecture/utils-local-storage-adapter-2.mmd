@@ -1,7 +1,14 @@
-flowchart LR
-    Call["load, save, or clear"] --> Namespace["Evaluate namespace()"]
-    Namespace --> HasNamespace{{"Namespace available?"}}
-    HasNamespace -->|"Yes"| Combined["namespace.key"]
-    HasNamespace -->|"No"| Base["key"]
-    Combined --> StorageOp["Use resolved key"]
-    Base --> StorageOp
+flowchart TD
+    Start["Adapter Operation"] --> Environment{{"Browser window available?"}}
+    Environment -->|"No"| SafeReturn["Return safely"]
+    Environment -->|"Yes"| Access["Access selected storage backend"]
+    Access --> StorageCheck{{"Storage access succeeds?"}}
+    StorageCheck -->|"No"| SafeReturn
+    StorageCheck -->|"Yes"| Key["Resolve namespace and base key"]
+    Key --> Operation{{"Load, save, or clear?"}}
+    Operation --> Load["Read and parse JSON"]
+    Operation --> Save["Serialize and write JSON"]
+    Operation --> Clear["Remove item"]
+    Load --> Result["Return value or null"]
+    Save --> Result
+    Clear --> Result

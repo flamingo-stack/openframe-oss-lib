@@ -1,0 +1,6 @@
+flowchart LR
+    SourceDocuments["People, Invitations, or Keys"] --> AddRole["ADD_EFFECTIVE_ROLE"]
+    AddRole --> MatchRoles["MATCH_ASKED_ROLES"]
+    MatchRoles --> GroupRoles["GROUP_BY_ROLE"]
+    GroupRoles --> CountRows["RoleHolderCount Rows"]
+    CountRows --> Consumers["Repository or Service Consumer"]

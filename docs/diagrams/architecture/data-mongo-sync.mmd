@@ -1,11 +1,12 @@
 flowchart TD
-    Application[\"OpenFrame Application Services\"] --> Contracts[\"Repository Contracts\"]
-    Contracts --> Repositories[\"Domain Repository Implementations\"]
-    Repositories --> Support[\"Repository Support\"]
-    Support --> Config[\"Mongo Config\"]
-    Config --> Template[\"MongoTemplate or TenantAwareMongoTemplate\"]
-    Template --> MongoDB[(\"MongoDB\")]
-    Repositories --> Aggregations[\"Queries, Updates, and Aggregations\"]
-    Aggregations --> MongoDB
-    Config --> Conversions[\"Custom Conversions and Mapping\"]
-    Config --> Indexes[\"Indexes, Migrations, and TTL Maintenance\"]
+    Application[\"OpenFrame Services and API\"] --> Repositories[\"Domain Repositories\"]
+    Application --> Services[\"Mongo-backed Domain Services\"]
+    Repositories --> RepositoryCore[\"Repository Core\"]
+    Services --> RepositoryCore
+    RepositoryCore --> TenantSupport[\"Tenant-aware Repository Support\"]
+    TenantSupport --> MongoTemplate[\"Tenant-aware MongoTemplate\"]
+    Config[\"Mongo Config\"] --> MongoTemplate
+    Config --> Repositories
+    MongoTemplate --> MongoDB[\"MongoDB Collections\"]
+    Retry[\"Retry Listener\"] --> Repositories
+    Audit[\"Audit Logger\"] --> MongoDB

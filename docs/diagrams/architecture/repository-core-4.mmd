@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant caller as "Repository Consumer"
+    participant contract as "SequenceRepository"
+    participant impl as "Active Sequence Implementation"
+    participant mongo as "MongoDB"
+
+    caller->>contract: getNextValue(sequenceName)
+    contract->>impl: Select active bean
+    impl->>mongo: findAndModify name, increment value, upsert
+    mongo-->>impl: Updated TenantSequence
+    impl-->>caller: New integer value

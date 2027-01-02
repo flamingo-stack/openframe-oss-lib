@@ -1,0 +1,14 @@
+flowchart TD
+    Consumer["Feature or Page Consumer"] --> Contracts["Typed Component Contracts"]
+    Contracts --> Components["Ui Components"]
+    Components --> SharedUI["Shared UI Primitives"]
+    Components --> Hooks["Hooks and State Helpers"]
+    Components --> Contexts["Contexts and Providers"]
+    Components --> Types["Shared Types and Schemas"]
+    Components --> Utilities["Formatting and Interaction Utilities"]
+    SharedUI --> Presentation["Responsive and Accessible Presentation"]
+    Hooks --> Presentation
+    Contexts --> Presentation
+    Types --> Contracts
+    Utilities --> Presentation
+    Presentation --> Consumer

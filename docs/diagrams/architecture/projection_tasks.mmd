@@ -1,0 +1,19 @@
+flowchart LR
+    Registry["Aggregate Spec Registry"] --> Envelopes["Projection Task Envelopes"]
+    Registry --> Metrics["Projection Task Metrics"]
+    Registry --> Runner["Projection Task Runner"]
+    Registry --> Job["Projection Task Job"]
+    Properties["Projection Task Properties"] --> Runner
+    Properties --> Job
+    Repository["Projection Task Repository"] --> Service["Projection Task Service"]
+    Envelopes --> Service
+    Service --> Runner
+    Envelopes --> Runner
+    Ticker["Event Job Ticker"] --> Runner
+    Shutdown["Event Job Shutdown"] --> Ticker
+    Lock["Event Job Lock"] --> Job
+    Service --> Job
+    Runner --> Job
+    MeterRegistry["Meter Registry"] --> Metrics
+    Mongo["Mongo Operations"] --> IndexInitializer["Projection Task Index Initializer"]
+    IndexInitializer --> TaskCollection["Projection Task Collection"]

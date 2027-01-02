@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Component
+    participant Shim as "Navigation Shim"
+    participant History as "Browser History"
+    participant Hooks as "URL Hooks"
+
+    Component->>Shim: router.push(href)
+    Shim->>History: pushState(href)
+    Shim->>Hooks: Dispatch synthetic popstate
+    Hooks->>Hooks: Re-read pathname and search
+    Hooks-->>Component: Re-render with updated URL state

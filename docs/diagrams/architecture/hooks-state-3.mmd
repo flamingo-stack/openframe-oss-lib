@@ -1,0 +1,13 @@
+flowchart TD
+    Start["useQueryParams Called"] --> Parse["Extract Variables from AST"]
+    Parse --> CacheCheck{{"Introspection Needed?"}}
+    CacheCheck -->|"No"| Flatten["Flatten with Available Schema"]
+    CacheCheck -->|"Yes"| Fetch["Load Cached or Remote Schema"]
+    Fetch --> FetchResult{{"Fetch Successful?"}}
+    FetchResult -->|"Yes"| Flatten
+    FetchResult -->|"No"| Fallback["Continue Without Nested Flattening"]
+    Fallback --> Flatten
+    Flatten --> Mapping["Apply Parameter Mapping"]
+    Mapping --> Defaults["Merge Default Values"]
+    Defaults --> Validate["Validate URL Names"]
+    Validate --> Ready["Expose Ready GraphQL Variables"]

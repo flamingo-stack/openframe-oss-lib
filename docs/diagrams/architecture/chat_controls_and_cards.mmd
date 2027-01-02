@@ -1,0 +1,14 @@
+flowchart TD
+    Host["Chat Host"] --> Header["MingoChatHeader"]
+    Host --> Dialogs["ChatDialogModals"]
+    Host --> Info["MingoInfoCard"]
+    Host --> Onboarding["MingoOnboardingCard"]
+    Host --> Edge["MingoEdgeLight"]
+    Header --> SharedHeader["Buttons, Menus, Avatars"]
+    Dialogs --> SharedDialogs["Modal, Label, Button"]
+    Info --> SharedInfo["Links, Menus, Loading, Tags"]
+    Onboarding --> SharedOnboarding["Buttons, Loading Scope"]
+    Edge --> ChatStyles["Chat Animation Styles"]
+    Host --> ChatState["Chat State and Actions"]
+    ChatState --> Header
+    ChatState --> Dialogs

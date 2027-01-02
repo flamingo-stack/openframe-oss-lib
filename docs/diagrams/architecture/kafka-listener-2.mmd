@@ -1,7 +1,11 @@
-flowchart TD
-    Start["Application Startup"] --> Mode{"Tenant Mode?"}
-    Mode -->|"Yes or property missing"| Create["Create JsonKafkaListener"]
-    Mode -->|"No"| Skip["Do Not Create Tenant Listener"]
-    Create --> Resolve["Resolve Tenant Topic and Group Properties"]
-    Resolve --> Subscribe["Subscribe to Kafka Topics"]
-    Skip --> Shared["Use Deployment-Specific Shared Listener"]
+sequenceDiagram
+    participant Kafka as Kafka Broker
+    participant Listener as JsonKafkaListener
+    participant Processor as GenericJsonMessageProcessor
+    participant Pipeline as Stream Processing Pipeline
+
+    Kafka->>Listener: Payload and message type header
+    Listener->>Processor: process(debeziumMessage, messageType)
+    Processor->>Pipeline: Select deserializer and handler
+    Pipeline-->>Processor: Processing result or failure
+    Processor-->>Listener: Return from delegation

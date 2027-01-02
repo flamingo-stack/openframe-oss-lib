@@ -1,0 +1,10 @@
+flowchart LR
+    ReleaseData["Release or Update Data"] --> ParentState["Parent Controlled State"]
+    ParentState --> Props["entries prop"]
+    Props --> Manager["ChangelogManager"]
+    Manager --> UserAction["User Interaction"]
+    UserAction --> UpdatedArray["New Entry Array"]
+    UpdatedArray --> OnChange["onChange callback"]
+    OnChange --> ParentState
+    Manager --> UI["Button, Input, Label, Select, Textarea, StatusBadge"]
+    Manager --> Icons["Lucide Icons"]

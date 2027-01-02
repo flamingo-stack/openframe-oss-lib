@@ -1,237 +1,280 @@
 # Data Nats
 
-The Data Nats module is the OpenFrame messaging adapter for NATS and NATS JetStream. It provides Spring Boot integration, lazy connection startup, durable JetStream listeners, machine-scoped RMM messaging, package and tool delivery contracts, and delivery routing for current and legacy OpenFrame agents.
+The Data Nats module is OpenFrame's NATS integration layer for machine messaging. It supplies lazy NATS connection setup, delivery specifications, subject routing, JetStream consumers, and wire models for agent lifecycle events, tool management, package management, OS updates, notifications, and RMM execution.
 
-The module is published as `com.openframe.oss:openframe-data-nats:7.3.41`. Its NATS client implementation is supplied by the pinned `async_nats` dependency at version `0.53.1` in the NATS Rust Client repository. The Java code in this module uses the NATS Java client and Spring NATS auto-configuration at runtime.
+The module is published as `com.openframe.oss:openframe-data-nats` at version `7.3.41`. It is a Spring-oriented Java module and is enabled selectively through application properties rather than being an independently running service.
 
-## Responsibilities
+## Purpose and Scope
 
-Data Nats has five primary responsibilities:
+Data Nats provides the boundary between OpenFrame's domain and delivery abstractions and the NATS protocols used by OpenFrame agents.
 
-- Establish NATS connections without forcing an application to connect during bean construction.
-- Convert OpenFrame delivery seeds into typed wire payloads and machine-specific subjects.
-- Route commands through the current delivery engine or the legacy core-NATS path.
-- Consume durable JetStream messages with explicit acknowledgement and retry limits.
-- Define stable message contracts for agents, package management, notifications, OS updates, and RMM execution.
+Its responsibilities are:
 
-It is a transport and wire-contract module rather than a business workflow engine. Scheduling, persistence, tenant selection, and delivery orchestration are supplied by adjacent OpenFrame modules; Data Nats supplies the NATS-facing implementation of those concerns.
+- Create a NATS connection lazily while preserving the standard `nats.spring.*` configuration and listener behavior.
+- Register delivery specifications that convert domain delivery seeds into typed wire payloads and machine-specific subjects.
+- Route current delivery traffic through the delivery engine and retain a legacy route for script schedules.
+- Publish core NATS messages and consume durable JetStream push messages.
+- Define stable message models, stream names, subject filters, result states, and compatibility behavior for evolving agents.
+- Reveal encrypted script environment variables only at the wire boundary.
+- Normalize scheduled-script arguments before they are sent to an agent.
+
+The module does not own the delivery database, rollout scheduling, agent version-floor policy, or the generic dispatcher. Those concerns are supplied by adjacent OpenFrame libraries and are composed here through interfaces such as `DeliverySpec`, `DeliveryDispatcher`, `DeliverySeed`, and `DeliveryPayload`.
 
 ## Architecture Overview
 
+Data Nats has four cooperating areas: connection configuration, delivery, inbound listeners and models, and RMM helpers.
+
 ```mermaid
 flowchart LR
-    Producer["OpenFrame service or delivery scheduler"] --> Registry["DeliverySpec registry"]
-    Registry --> Engine["Engine delivery route"]
-    Registry --> Legacy["Legacy delivery route"]
-    Engine --> Dispatcher["Delivery dispatcher"]
-    Dispatcher --> Publisher["NATS message publisher"]
-    Legacy --> Publisher
-    Publisher --> Core["Core NATS subjects"]
-    Publisher --> Streams["JetStream streams"]
-    Streams --> Listener["Durable push listener"]
-    Listener --> Handler["Message handler"]
-    Core --> Agent["OpenFrame agent"]
-    Streams --> Agent
-    Agent --> Results["Status and execution results"]
-    Results --> Streams
+    Domain["OpenFrame domain and delivery seeds"] --> Specs["Delivery specifications"]
+    Specs --> Routes["Delivery routes"]
+    Routes --> Publisher["NATS message publisher"]
+    Publisher --> NATS["NATS and JetStream"]
+    NATS --> Listener["Durable JetStream push listeners"]
+    Listener --> Models["Inbound wire models"]
+    Models --> Processing["OpenFrame result and event processing"]
+    Config["Spring NATS properties"] --> Connection["Lazy NATS connection"]
+    Connection --> Publisher
+    Connection --> Listener
+    Crypto["Tenant encryption service"] --> Specs
 ```
 
-The current route is generation 1 and delegates to the shared delivery dispatcher. The legacy route is generation 0 and is retained for contracts that older agents consume directly. A caller can select the highest-generation route that can reach the target agent and delivery type.
+### Main Component Groups
 
-## Module Areas
+| Group | Primary components | Responsibility |
+| --- | --- | --- |
+| Connection | `LazyNatsConnectionAutoConfiguration`, `NatsAuthTokenSupplier`, `OnNatsAutoConfigurationNotExcluded` | Replaces eager NATS connection creation with a lazy, conditionally enabled connection while retaining Spring NATS options and listeners. |
+| Delivery specifications | `ClientUpdateDeliverySpec`, `ToolInstallationDeliverySpec`, `OsUpdateInstallDeliverySpec`, `PackageUpdateDeliverySpec`, and related specifications | Map delivery seeds to `DeliveryRequest` objects, payload classes, subjects, rollout behavior, and offline behavior. |
+| Delivery routes | `EngineDeliveryRoute`, `LegacyDeliveryRoute`, `DeliveryRoute` | Select the current engine or compatibility route and define generation, reachability, persistence, and batch behavior. |
+| Publisher adapter | `NatsDeliveryPublisher`, `AbstractMachineNatsPublisher` | Adapt OpenFrame delivery publishing to the NATS publisher and expand machine subject templates. |
+| JetStream listener base | `AbstractJetStreamPushListener` | Create or update durable push consumers, dispatch messages, apply explicit acknowledgement settings supplied by subclasses, and clean up on shutdown. |
+| Wire models | `ClientConnectionEvent`, agent messages, delivery result messages, package status messages, and RMM messages | Define JSON-compatible inbound and outbound contracts, including forward-compatible unknown-value handling. |
+| RMM helpers | `ScriptArgsTokenizer`, `ScriptScheduleBatch`, `PackageUpdateWire` | Prepare command, script, package, and update payloads for agent-facing subjects. |
 
-### Connection Management
+## Connection Lifecycle
 
-`LazyNatsConnectionAutoConfiguration` replaces the eager NATS connection bean supplied by `NatsAutoConfiguration`. When `nats.spring.server` is absent, no connection is created. When a server is configured, the module creates a lazy connection using the same Spring NATS properties and optional `ConnectionListener` and `ErrorListener` beans.
+`LazyNatsConnectionAutoConfiguration` is ordered before the NATS Spring Boot auto-configuration and exposes a primary `Connection` bean. It returns no connection when `nats.spring.server` is empty, matching the existing no-server behavior. When a server is configured, it creates a lazy connection whose options are built only when the connection is first needed.
 
-`OnNatsAutoConfigurationNotExcluded` prevents the replacement from activating when an application explicitly excludes Spring NATS auto-configuration. This preserves the application’s opt-out decision and avoids creating a second connection path.
+The configuration copies the NATS Spring properties into an `Options.Builder`, then attaches an available `ConnectionListener` and `ErrorListener`. `NatsAuthTokenSupplier` is a functional seam for token-based authentication and is injected into the token-login properties used by the connection setup.
 
-The connection starter is registered alongside the lazy connection so applications can trigger startup at the appropriate lifecycle point. Invalid NATS options are surfaced as an `IllegalStateException` while the connection factory is being prepared.
-
-### Delivery Specifications
-
-Delivery specifications implement the shared `DeliverySpec` contract. Each specification defines:
-
-- The `DeliveryType` it owns.
-- The Java payload class serialized onto NATS.
-- How a seed becomes a `DeliveryRequest`.
-- The subject template for a machine.
-- Whether the command can be rolled out to every machine.
-- Any target status, operating-system, timeout, offline, or encryption policy.
-
-All delivery specifications are conditional on `spring.cloud.stream.enabled`. This keeps the NATS delivery engine disabled in applications that do not enable the stream-backed delivery path.
-
-| Delivery type | Subject pattern | Important behavior |
-|---|---|---|
-| Client feature flags | `machine.{machineId}.feature-flags` | Same flag set can be rolled out to every machine. |
-| Client update | `machine.{machineId}.client-update.v2` | Uses a mapper and is a rollout-capable command. |
-| Client uninstall | `machine.{machineId}.client-uninstall.v2` | Available to managed, online, offline, pending, and pending-deletion devices. |
-| Package adopt | `machine.{machineId}.package-adopt` | Uses an 1,800-second result timeout for reinstall-sized operations. |
-| Package update | `machine.{machineId}.package-update` | Carries source, package reference, mode, countdown, and deadline. |
-| Script schedule | `machine.{machineId}.script-schedule-execution` | Core-NATS subject shared by current and legacy paths. |
-| Tool installation | `machine.{machineId}.tool-installation.v2` | Maps tool-agent metadata, assets, download configuration, and commands. |
-| Tool uninstall | `machine.{machineId}.tool-uninstall.v2` | Carries tool-agent identity and tool type. |
-| Tool update | `machine.{machineId}.tool-update.v2` | Rollout-capable and filtered by minimum supported operating-system version. |
-
-`OpenFrameClientTarget.ID` supplies the shared target identifier `openframe-client` for client update, uninstall, and feature-flag operations.
-
-### Delivery Routing
-
-`DeliveryRoute` abstracts one way to carry a delivery type to an agent. It exposes reachability by agent version, rollout support, offline retention, and send operations.
-
-`EngineDeliveryRoute` is generation 1. It obtains delivery types from `DeliverySpecRegistry`, checks the type’s `DeliveryProperties` toggle, and applies an `AgentVersionFloor`. It holds commands for offline machines and delegates both individual and rollout dispatches to `DeliveryDispatcher`. Rollouts are permitted only when the registered specification reports `canDeliverToEveryMachine()`.
-
-`LegacyDeliveryRoute` is generation 0. Its current compatibility map contains the script-schedule contract. It publishes the same script-schedule subject used by agents that predate the delivery engine. Legacy publication omits the delivery block, applies the specification’s wire transformation, and uses either transient or persistent NATS publication according to the route definition.
+`OnNatsAutoConfigurationNotExcluded` prevents the replacement from activating when an application explicitly excludes the standard NATS auto-configuration. This preserves an application's opt-out decision instead of silently restoring a connection through the replacement configuration.
 
 ```mermaid
 flowchart TD
-    Seed["Delivery seed"] --> Select["Select highest reachable route"]
-    Select --> NewRoute["Generation 1 engine route"]
-    Select --> OldRoute["Generation 0 legacy route"]
-    NewRoute --> Enabled["Type enabled and agent floor admits version"]
-    Enabled --> Dispatch["Shared delivery dispatcher"]
-    OldRoute --> LegacySubject["Compatibility subject"]
-    Dispatch --> CurrentAgent["Current agent contract"]
-    LegacySubject --> LegacyAgent["Legacy agent contract"]
+    Start["Application starts"] --> Selected["Spring selects auto-configurations"]
+    Selected --> Excluded{{"NATS auto-configuration excluded?"}}
+    Excluded -->|"Yes"| Disabled["Data Nats replacement is disabled"]
+    Excluded -->|"No"| Server{{"nats.spring.server configured?"}}
+    Server -->|"No"| NoConnection["No NATS connection bean is created"]
+    Server -->|"Yes"| Lazy["Create lazy primary Connection"]
+    Lazy --> FirstUse["First publisher or listener use"]
+    FirstUse --> Options["Build options and attach listeners"]
+    Options --> Connected["Connect to NATS"]
 ```
 
-The `.v2` suffix on client, tool-installation, tool-uninstall, and tool-update subjects separates the newer per-machine contract from older stream filters. This prevents an agent listening to both paths from processing a command twice.
+## Delivery Specifications
 
-### JetStream Listening
+All delivery specification components are conditional on `spring.cloud.stream.enabled`. Each specification implements the common `DeliverySpec` contract and supplies:
 
-`AbstractJetStreamPushListener` is the base class for durable push consumers. A subclass supplies the stream, filter subject, durable consumer name, delivery group, delivery subject, and message handler.
+- A `DeliveryType`.
+- The payload class used for serialization.
+- A conversion from a delivery seed to a `DeliveryRequest`.
+- A machine subject template.
+- Optional rollout support, deliverable device statuses, result timeout, offline behavior, or wire transformation.
 
-On `ApplicationReadyEvent`, the listener:
+### Subject and Delivery Matrix
 
-1. Creates a dispatcher managed by the NATS connection.
-2. Reads the existing consumer configuration or creates the consumer when it does not exist.
-3. Applies explicit acknowledgements, `DeliverPolicy.All`, a 30-second default acknowledgement wait, and a maximum of 50 deliveries.
-4. Subscribes to the filtered subject with the durable push configuration.
-5. Delegates each message to `handleMessage`.
+| Delivery type | Subject pattern | Key behavior |
+| --- | --- | --- |
+| Client feature flags | `machine.{machineId}.feature-flags` | A common flag set can be rolled out to every machine. |
+| Client update | `machine.{machineId}.client-update.v2` | Uses a mapped client configuration and supports rollout delivery. |
+| Client uninstall | `machine.{machineId}.client-uninstall.v2` | Permits managed, online, offline, pending, and pending-deletion devices. Adds an issuance timestamp. |
+| OS update install | `machine.{machineId}.os-update-install` | Sends update identifiers and restart scheduling fields for one device and request. |
+| OS update policy state | `machine.{machineId}.os-update-policy-state` | Sends durable state; the agent keeps the highest sequence in the wider delivery protocol. |
+| OS update restart | `machine.{machineId}.os-update-restart` | Carries restart mode, countdown, validity, offline behavior, and reconnect window. |
+| OS update scan | `machine.{machineId}.os-update-scan` | Requests an immediate OS update report. |
+| Package adopt | `machine.{machineId}.package-adopt` | Uses an extended 1,800-second result timeout for reinstall-like work. |
+| Package update | `machine.{machineId}.package-update` | Carries source, package reference, update mode, countdown, and deadline. |
+| Script schedule | `machine.{machineId}.script-schedule-execution` | Uses core NATS and decrypts encrypted environment variables at send time. |
+| Tool installation | `machine.{machineId}.tool-installation.v2` | Sends tool metadata, assets, download configuration, command arguments, and reinstall state. |
+| Tool uninstall | `machine.{machineId}.tool-uninstall.v2` | Sends tool agent identity and tool type. |
+| Tool update | `machine.{machineId}.tool-update.v2` | Uses a mapped tool-agent update and supports rollout delivery. |
 
-On shutdown, the listener unsubscribes and drains the dispatcher for up to five seconds. `isLastAttempt` identifies the final delivery attempt so subclasses can finalize failure handling before JetStream stops retrying.
+The `.v2` subjects intentionally avoid legacy stream filters. This prevents an agent that listens to both the old and current paths from receiving the same command twice.
+
+### Rollout and Target Semantics
+
+`OpenFrameClientTarget.ID` is `openframe-client`. Client update, client feature flag, and tool update specifications mark their payloads as deliverable to every machine because one release or configuration is shared across the rollout. Per-machine commands instead carry a request target and machine ID.
+
+`ClientUninstallDeliverySpec` broadens the allowed statuses because uninstall is the remaining command a device pending deletion may still need to receive. `PackageAdoptDeliverySpec` increases the result timeout to 1,800 seconds because adoption or reinstallation can outlive the normal delivery timeout.
+
+### Wire Transformation and Secret Handling
+
+`ScriptScheduleDeliverySpec` keeps encrypted environment variables in stored schedule data and invokes `wireForm` immediately before publication. It creates a tenant-scoped `EncryptionContext` using `SecretPurpose.SCRIPT_ENV_VAR`, then reveals the variables through the configured `EncryptionService`.
+
+The encryption service is obtained through an `ObjectProvider`, allowing applications that never send scheduled scripts to start without encryption configuration. A failure to prepare a legacy message is logged and isolated to that message by `LegacyDeliveryRoute`; it does not prevent other machine messages from being attempted.
+
+## Delivery Routes
+
+`DeliveryRoute` defines a generation-aware transport abstraction. A route states which delivery types it supports, whether an agent version is reachable, whether all machines can be reached, whether offline commands are held, and how individual or bulk sends are performed.
+
+### Engine Delivery Route
+
+`EngineDeliveryRoute` is generation 1 and is the preferred route when Spring Cloud Stream delivery is enabled. It delegates to:
+
+1. `DeliverySpecRegistry` for supported types and payload construction.
+2. `DeliveryProperties` for per-type enablement.
+3. `AgentVersionFloorResolver` for agent compatibility floors.
+4. `DeliveryDispatcher` for dispatch, bulk dispatch, and rollout dispatch.
+
+The route holds commands for offline machines and admits an agent only when the type is enabled and the agent version satisfies the type's floor. Rollouts are allowed only when the corresponding delivery specification reports `canDeliverToEveryMachine()`.
+
+### Legacy Delivery Route
+
+`LegacyDeliveryRoute` is generation 0 and currently defines the script-schedule compatibility subject. It publishes the wire-form payload directly to `machine.{machineId}.script-schedule-execution` using core NATS. The route does not hold messages for offline machines because a plain publish is transient.
+
+The legacy route publishes one seed at a time. It obtains the registered specification, builds the request, transforms the payload, and publishes it. This path intentionally omits the delivery block when the payload contract leaves it null, matching the older agent contract.
+
+```mermaid
+flowchart TD
+    Seed["Delivery seed"] --> Select["Select highest reachable route generation"]
+    Select --> Engine{{"Engine route available?"}}
+    Engine -->|"Yes"| Enabled["Check type enablement and agent version floor"]
+    Enabled --> Dispatch["DeliveryDispatcher"]
+    Dispatch --> Stream["Current NATS delivery subject"]
+    Engine -->|"No"| Legacy{{"Legacy subject exists?"}}
+    Legacy -->|"Yes"| Wire["Build and wire-form payload"]
+    Wire --> Core["Core NATS publish"]
+    Legacy -->|"No"| Reject["No route for delivery type"]
+```
+
+## JetStream Consumption
+
+`AbstractJetStreamPushListener` is the base for durable push consumers. At `ApplicationReadyEvent`, it obtains a JetStream context, creates a dispatcher, builds consumer configuration, and subscribes to the configured stream and subject.
+
+Consumer configuration defaults are explicit:
+
+- Explicit acknowledgement policy.
+- Deliver all messages.
+- Thirty-second acknowledgement wait.
+- A maximum of fifty deliveries.
+- Durable consumer name and delivery group supplied by the subclass.
+- A filtered subject and delivery subject supplied by the subclass.
+
+Existing consumers are updated in place. A 404 from JetStream management causes the durable consumer to be created. Other API failures are wrapped in `NatsException`. Messages are handed to `handleMessage` on a dispatcher-managed thread through `SystemJob.run`, making the listener's system work context explicit.
+
+On shutdown, the subscription is unsubscribed and the dispatcher is drained for up to five seconds. The `isLastAttempt` helper lets subclasses distinguish the final delivery attempt at the configured maximum.
+
+## Wire Models and Message Contracts
+
+### Agent and Machine Events
+
+The model package contains small event payloads for client connection, installed-agent, hostname, timezone, tool connection, user-installed-agent, and notification events. These classes are intentionally simple JavaBeans because their primary responsibility is stable JSON serialization and deserialization at the NATS boundary.
+
+### Delivery Results
+
+`DeliveryResultMessage` listens to stream `DELIVERY_RESULT` with subject filter `machine.*.delivery.result`. It carries the original `DeliveryRef`, a tolerant `DeliveryResult` enum, and an optional error. Unknown result enum values deserialize as null, allowing a newer agent to communicate with an older backend without rejecting the entire message.
+
+### Package Status
+
+`PackageAdoptStatusMessage` uses stream `PACKAGE_ADOPT_STATUS` and filter `machine.*.package-adopt.status`. It represents `DONE` and `FAILED` states and includes adoption outcomes such as `ADOPTED_IN_PLACE`, `REINSTALLED`, and `ALREADY_MANAGED`.
+
+`PackageUpdateStatusMessage` uses stream `PACKAGE_UPDATE_STATUS` and filter `machine.*.package-update.status`. Its state model separates `WAITING`, `DONE`, and `FAILED` details. Waiting messages describe blockers and phases, successful messages describe upgrade results and reboot or relaunch requirements, and failed messages preserve agent-specific failure reasons and exit codes.
+
+### OS Update Status and Reports
+
+The OS update models distinguish commands from reports:
+
+- `OsUpdateInstallMessage`, `OsUpdateRestartMessage`, `OsUpdateScanMessage`, and `OsUpdatePolicyStateMessage` are outbound delivery payloads.
+- `OsUpdateInstallResultMessage` is an inbound per-update result on `OS_UPDATE_INSTALL_RESULT` with filter `machine.*.os-update.install-result`.
+- `MachineOsUpdatesMessage` is an inbound report on `MACHINE_OS_UPDATES` with filter `machine.*.os-updates`.
+
+The report deliberately keeps agent-added enum-like values as strings and ignores unknown JSON properties. This is a forward-compatibility choice: a report should remain consumable when the agent learns a new state before the backend does.
+
+### RMM Execution
+
+`CommandMessage` and `ScriptMessage` are core NATS outbound payloads for ad-hoc and saved-script execution. Their corresponding result types share the sealed `RmmResultMessage` base. `CommandResultMessage` and `ScriptResultMessage` are distinct Java types, so downstream processing can distinguish command and saved-script results without an in-payload discriminator.
+
+The result base maps the agent's snake_case JSON fields to camelCase Java properties and preserves execution metadata such as output, exit code, duration, timeout, cancellation, and failure reason. `ScriptExecutionAcknowledgeMessage` represents acknowledgement of scheduled script execution.
+
+## RMM and Package Helpers
+
+### Script Argument Tokenization
+
+`ScriptArgsTokenizer` converts each user-supplied argument string into positional argv tokens and flattens the results. Quoted spans remain a single token, whitespace separates unquoted tokens, and null or blank elements contribute nothing. A null input remains null to preserve the distinction between no arguments and an empty token list.
+
+This is important because the agent passes the resulting values positionally to interpreters such as PowerShell or `sh`; the server does not send one shell command line for the agent to reinterpret.
+
+### Scheduled Script Batches
+
+`ScriptScheduleBatch` creates one `ScriptScheduleExecutionItem` per script in a schedule. Schedule-specific arguments and environment variables override the script defaults, while code, shell, privilege level, and timeout come from the script. Arguments are tokenized before being placed on the wire. The resulting batch is later processed by `ScriptScheduleDeliverySpec`, which reveals encrypted environment variables.
+
+### Package Update Wire Conversion
+
+`PackageUpdateWire` converts domain package update requests into NATS delivery seeds. It maps source origins to wire values, creates manager-specific package references, and derives countdown and deadline fields from the selected update mode. It also provides separate builders for deadline-forced and user-approved force operations; user approval produces a zero countdown and an explicit user origin.
+
+## End-to-End Message Flow
 
 ```mermaid
 sequenceDiagram
-    participant App as "Spring application"
-    participant Listener as "JetStream listener"
-    participant Nats as "NATS JetStream"
-    participant Handler as "Message handler"
+    participant Domain as "OpenFrame delivery logic"
+    participant Spec as "Delivery specification"
+    participant Route as "Engine or legacy route"
+    participant Publisher as "NATS publisher"
+    participant Agent as "OpenFrame agent"
+    participant Result as "JetStream result consumer"
 
-    App->>Listener: ApplicationReadyEvent
-    Listener->>Nats: Get durable consumer
-    Nats-->>Listener: Existing consumer or not found
-    Listener->>Nats: Create or update consumer
-    Listener->>Nats: Subscribe with explicit acknowledgements
-    Nats-->>Handler: Push message
-    Handler->>Nats: Ack or allow retry
-    App->>Listener: Shutdown
-    Listener->>Nats: Unsubscribe and drain dispatcher
+    Domain->>Spec: Create delivery request from seed
+    Spec->>Spec: Build payload and subject
+    Spec->>Route: Return typed DeliveryRequest
+    Route->>Publisher: Publish on machine subject
+    Publisher->>Agent: Deliver command or state
+    Agent-->>Publisher: Publish result or status
+    Publisher-->>Result: Store in JetStream stream
+    Result->>Result: Dispatch and acknowledge message
 ```
 
-### Wire Models and Result Streams
+## Configuration and Operational Behavior
 
-The model packages define JSON-compatible contracts shared with OpenFrame agents. Most inbound status models use `@JsonIgnoreProperties(ignoreUnknown = true)` so agents can add fields without breaking older backend versions. Enum fields that may evolve are configured to become `null` when an unknown value is received.
+### Activation Conditions
 
-#### Machine and Client Events
+- The lazy connection configuration requires the NATS client and NATS Spring auto-configuration classes.
+- It remains inactive when the standard NATS auto-configuration is explicitly excluded.
+- Delivery specifications, routes, and `NatsDeliveryPublisher` require `spring.cloud.stream.enabled` to be true.
+- A NATS server must be present in `nats.spring.server` for the lazy connection to connect.
 
-The basic event models represent agent and tool state changes:
+### Reliability Boundaries
 
-- `ClientConnectionEvent` records a timestamp and client name.
-- `InstalledAgentMessage` identifies a machine, agent type, and version.
-- `UserInstalledAgentMessage` records the agent type and version for a user installation.
-- `MachineHostnameMessage` reports a hostname.
-- `MachineTimezoneMessage` reports a timezone.
-- `ToolConnectionMessage` identifies a tool type and agent tool ID.
-- `NotificationMessage` carries severity, category, event type, text, timestamps, attributes, and notification IDs.
+The current engine route delegates offline retention and result handling to the delivery engine and its policies. The legacy script-schedule route uses core NATS and therefore does not retain a message for an agent that is not subscribed at publication time. Durable JetStream listeners retry according to explicit acknowledgement, acknowledgement wait, and maximum delivery settings supplied by `AbstractJetStreamPushListener`.
 
-#### Delivery Results
+### Compatibility Rules
 
-`DeliveryResultMessage` is consumed from stream `DELIVERY_RESULT` with the filter `machine.*.delivery.result`. It carries the original `DeliveryRef`, a tolerant `DeliveryResult` enum, and an optional error string.
+- `.v2` command subjects isolate current delivery traffic from legacy stream filters.
+- Legacy script schedules retain their original core NATS subject.
+- Unknown enum values are frequently read as null in inbound status models.
+- Unknown JSON properties are ignored in agent-owned reports and status messages.
+- `DeliveryRef` is included where the current delivery protocol needs correlation, while older legacy payloads may omit it.
+- OS update installation results are per update, not per install command; delivery acknowledgement only indicates that the command was written down.
 
-`PackageAdoptStatusMessage` uses stream `PACKAGE_ADOPT_STATUS` and filter `machine.*.package-adopt.status`. It reports completion or failure, adoption outcome, restart requirements, and agent-owned failure reasons.
+## Dependencies and Ecosystem Position
 
-`PackageUpdateStatusMessage` uses stream `PACKAGE_UPDATE_STATUS` and filter `machine.*.package-update.status`. Its state model distinguishes waiting, done, and failed phases. Waiting data explains blockers such as a running application or busy package manager; done data reports upgrade or already-latest results; failed data reports manager, timeout, support, or supersession failures.
+Data Nats is one artifact in the OpenFrame OSS Library publication. It composes with the library's delivery, data-document, crypto, and core abstractions and uses the NATS client stack at runtime.
 
-`MachinePackageManagersMessage` uses stream `MACHINE_PACKAGE_MANAGERS` and filter `machine.*.package-managers`. It reports package-manager states and dependency states.
+The repository also consumes `async_nats` version `0.53.1` from the [NATS Rust Client](https://github.com/flamingo-stack/nats.rs) as an ecosystem dependency. That Rust dependency is separate from the Java NATS connection classes described here; the Data Nats module's supplied source uses the Java `io.nats.client` APIs.
 
-`MachineOsUpdatesMessage` uses stream `MACHINE_OS_UPDATES` and filter `machine.*.os-updates`. It preserves agent-provided strings for manageability, patch, scan, reboot, and update states. Its nested structures represent platform updates, Windows metadata, CVEs, KB identifiers, download state, reboot behavior, and installation history.
+The library publishes `com.openframe.oss:openframe-data-nats` version `7.3.41`. The broader repository is consumed by OpenFrame OSS Tenant and other OpenFrame applications through its published artifacts, but this module's runtime behavior remains the NATS transport and message-contract boundary described above.
 
-### RMM Command and Script Contracts
+## Design Guidance for Maintainers
 
-The RMM models cover ad-hoc commands, saved scripts, scheduled script batches, acknowledgements, cancellation, and results.
+When adding a delivery type:
 
-- `CommandMessage` is sent on `machine.{machineId}.command-execution` and includes execution ID, code, shell, privilege level, and timeout.
-- `ScriptMessage` is sent on `machine.{machineId}.script-execution` and adds script and schedule identifiers, arguments, environment variables, and timeout seconds.
-- `CancelMessage` carries the execution ID needed to abort an in-flight operation.
-- `ScriptExecutionAcknowledgeMessage` confirms an execution and identifies the schedule and script IDs involved.
-- `CommandResultMessage` and `ScriptResultMessage` are distinct concrete types even though they share the fields in sealed `RmmResultMessage`. This lets downstream routing distinguish command execution from saved-script execution without an in-payload discriminator.
+1. Add a seed that contains the fields needed to build the agent payload.
+2. Add a `DeliverySpec` implementation with a unique `DeliveryType`, payload class, subject template, and explicit rollout or offline semantics.
+3. Decide whether the subject must be versioned to avoid legacy stream overlap.
+4. Register any required mappings or message models with the surrounding delivery configuration.
+5. Add inbound status models with tolerant deserialization when the agent may evolve independently.
+6. Keep secret decryption in `wireForm`, immediately before publication, and use the tenant-specific encryption context.
 
-`RmmResultMessage` maps the agent’s snake-case JSON to Java camel-case fields and captures output, error, exit code, execution time, timeout state, and failure reason.
+When adding a JetStream listener, provide stream, filter subject, durable consumer, delivery group, delivery subject, and message handling semantics through a subclass of `AbstractJetStreamPushListener`. Preserve explicit acknowledgement and shutdown cleanup behavior.
 
-`ScriptArgsTokenizer` converts user-supplied argument strings into positional tokens. Whitespace separates tokens, quoted spans preserve embedded spaces, and null or blank elements contribute no token. A null input remains null so the wire contract can distinguish no arguments from an empty list.
-
-`ScriptScheduleBatch` builds schedule items from stored scripts and optional per-schedule overrides. Custom arguments and environment variables take precedence over script defaults. The resulting items retain the script body, shell, privilege level, default timeout, and tokenized arguments.
-
-`ScriptScheduleExecutionItem.revealed` decrypts environment-variable values through a supplied function. `ScriptScheduleDeliverySpec` uses the tenant-scoped encryption service with `SecretPurpose.SCRIPT_ENV_VAR`; secrets are stored encrypted and revealed only in the wire form sent to the agent.
-
-### Tool and Package Payload Construction
-
-`ToolInstallationDeliverySpec` converts an `IntegratedToolAgent` and `IntegratedTool` into a `ToolInstallationMessage`. The resulting payload includes tool identity, version, session type, command arguments, reinstall state, download configurations, and nested assets. Asset sources are restricted to the wire values `TOOL_API` and `GITHUB`.
-
-`ToolUpdateDeliverySpec` uses `ToolAgentUpdateMessageMapper` and admits a machine only when its operating-system version meets the matching download configuration’s minimum version. Missing download configurations or missing operating-system minimums do not reject the machine.
-
-`PackageUpdateWire` translates backend package-update requests into wire-level source and package-reference structures. It supports automatic, administrator, and user origins, package-manager-specific references, wait and force modes, deadline-force transitions, and user-approved force transitions. A user-approved force update uses a zero countdown.
-
-`PackageAdoptDeliverySpec` copies the request ID, package reference, and bundle ID into a package-adopt message. Its longer result timeout accounts for reinstall operations that download a complete application. `PackageUpdateDeliverySpec` carries source, package reference, mode, countdown, and deadline values without embedding backend persistence types in the wire payload.
-
-## Subject and Stream Conventions
-
-Machine-scoped subjects use the form `machine.{machineId}.<operation>`. Stream filters use `machine.*` so one durable consumer can receive events for all machines while retaining the machine identifier in the payload or subject.
-
-The main conventions are:
-
-- Commands use operation names such as `command-execution`, `script-execution`, `package-update`, and `tool-installation`.
-- Command results append `.result` to the command subject.
-- Status events append `.status` to package operations.
-- Durable event streams have explicit names such as `DELIVERY_RESULT`, `PACKAGE_UPDATE_STATUS`, and `MACHINE_OS_UPDATES`.
-- Newer delivery-engine subjects use `.v2` where an older stream filter would otherwise overlap.
-
-## Configuration and Lifecycle
-
-### Connection Configuration
-
-The lazy connection honors the Spring NATS property set exposed by `NatsProperties`, including the configured server and connection options. Connection and error listeners are injected when present. Excluding `NatsAutoConfiguration` also excludes the lazy replacement.
-
-### Delivery Configuration
-
-The delivery specifications, routes, and `NatsDeliveryPublisher` activate only when `spring.cloud.stream.enabled` is true. Delivery type enablement and agent version floors are evaluated by the engine route through the shared delivery configuration and version-floor resolver.
-
-### Startup and Shutdown
-
-Connection creation is deferred until the application actually starts the NATS connection. Durable JetStream consumers subscribe after the application emits `ApplicationReadyEvent`. During shutdown, listeners unsubscribe and drain their dispatchers to reduce in-flight message loss.
-
-## Operational Considerations
-
-- Configure a NATS server before expecting a connection bean; no server value intentionally produces no connection.
-- Keep durable consumer names and stream/filter coordinates stable. They define message replay and retry behavior.
-- Treat subject changes as agent-contract changes. The `.v2` conventions exist to avoid duplicate delivery across old and new consumers.
-- Preserve unknown fields in inbound models and avoid making evolving agent enum values fatal.
-- Validate agent version floors before enabling a delivery type for broad rollout.
-- Keep script environment variables encrypted at rest and use the delivery specification’s wire transformation before publication.
-- Monitor the final JetStream delivery attempt. The listener allows subclasses to perform terminal failure handling at `maxDeliver`.
-- Remember that legacy core-NATS publication does not retain messages for offline machines. The caller must retain or retry work when using a non-stream route.
-
-## Source Components
-
-The primary implementation is in the `openframe-data-nats` module of the repository:
-
-- [LazyNatsConnectionAutoConfiguration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-nats/src/main/java/com/openframe/data/nats/connection/LazyNatsConnectionAutoConfiguration.java)
-- [OnNatsAutoConfigurationNotExcluded](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-nats/src/main/java/com/openframe/data/nats/connection/OnNatsAutoConfigurationNotExcluded.java)
-- [Delivery specifications](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-nats/src/main/java/com/openframe/data/nats/delivery)
-- [Delivery routes](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-nats/src/main/java/com/openframe/data/nats/delivery/route)
-- [JetStream listener base](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-nats/src/main/java/com/openframe/data/nats/listener/AbstractJetStreamPushListener.java)
-- [NATS wire models](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-nats/src/main/java/com/openframe/data/nats/model)
-- [RMM wire models](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-nats/src/main/java/com/openframe/data/nats/rmm/model)
-
-These links point to paths represented by the supplied module tree and core-component headers. No unverified sibling documentation links are included.
+When changing a public wire model, treat subject names, stream names, JSON field names, enum values, null semantics, and retry behavior as compatibility surfaces. Agent versions may not upgrade at the same time as the backend.

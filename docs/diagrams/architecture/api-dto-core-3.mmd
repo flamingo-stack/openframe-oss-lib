@@ -1,0 +1,10 @@
+flowchart TD
+    Admin["Administrator"] --> Configure["Submit SSO Configuration"]
+    Configure --> Credentials{{"Credentials valid?"}}
+    Credentials -->|"No"| Error["Validation error"]
+    Credentials -->|"Yes"| Provisioning{{"Auto-provision enabled?"}}
+    Provisioning -->|"No"| Existing["Allow existing users"]
+    Provisioning -->|"Yes"| DomainCheck["Check allowed email domains"]
+    DomainCheck --> SsoService["SSO Configuration Service"]
+    Existing --> SsoService
+    SsoService --> Stored["Persist provider configuration"]

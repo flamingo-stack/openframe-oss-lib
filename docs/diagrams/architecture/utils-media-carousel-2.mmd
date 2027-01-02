@@ -1,0 +1,8 @@
+flowchart TD
+    Item["MediaItem"] --> TypeCheck{"Media type?"}
+    TypeCheck -->|"image"| Image["Render image from src"]
+    TypeCheck -->|"video"| Video["Render video from src"]
+    TypeCheck -->|"youtube"| YouTube["Render YouTube surface from src"]
+    Video --> PosterCheck{"Poster available?"}
+    PosterCheck -->|"yes"| Poster["Use poster preview"]
+    PosterCheck -->|"no"| NoPoster["Use renderer default preview"]

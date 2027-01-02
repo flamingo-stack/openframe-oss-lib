@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Host Page"
+    participant Query as "Device Query"
+    participant View as "Devices Panel View"
+    participant Filter as "Filter Controls"
+    participant List as "Table Or Grid"
+
+    Host->>Query: Request rows and server facets
+    Query-->>Host: Device rows, facets, total count
+    Host->>View: Pass rows, filters, loading, and callbacks
+    View->>List: Render table or cards
+    Filter->>Host: Report search and filter narrowing
+    Host->>Query: Re-run query with narrowing
+    Query-->>Host: New rows and scoped facets
+    Host->>View: Update controlled view

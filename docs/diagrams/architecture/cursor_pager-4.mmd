@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Filter as "Filter State"
+    participant Pager as "Cursor Pager"
+    participant URL as "URL Parameters"
+    participant Query as "Data Query"
+    Filter->>Pager: "resetOn changes"
+    Pager->>Pager: "Mark unchanged cursor as foreign"
+    Pager->>Query: "Expose cursor null"
+    Query-->>Pager: "First-page response"
+    Pager->>URL: "Replace and clear cursor, page, dir"

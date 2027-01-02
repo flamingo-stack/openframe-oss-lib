@@ -1,0 +1,12 @@
+flowchart TD
+    Typed["Typed Argument"] --> DisplayCheck["Command supports display?"]
+    DisplayCheck -->|"Yes"| DisplayParse["Read display value"]
+    DisplayCheck -->|"No"| TextParse["Use complete text"]
+    DisplayParse --> QuoteCheck["Outer quoted value?"]
+    TextParse --> QuoteCheck
+    QuoteCheck -->|"Yes"| FindForm["form = find"]
+    QuoteCheck -->|"No"| WordsForm["form = words"]
+    FindForm --> Normalized["CommandArgument"]
+    WordsForm --> Normalized
+    DisplayParse --> DisplayForm["form = display"]
+    DisplayForm --> Normalized

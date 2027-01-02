@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Request recipient page"] --> Validate["Validate cursor and direction"]
+    Validate --> ReadStates["Query tenant-scoped read states"]
+    ReadStates --> LoadNotifications["Load matching notifications by identifier"]
+    LoadNotifications --> Preserve["Restore read-state order"]
+    Preserve --> Enough{{"Requested page filled?"}}
+    Enough -->|"Yes"| ReturnPage["Return limited page"]
+    Enough -->|"No"| More{{"More rows and refill budget?"}}
+    More -->|"Yes"| ReadStates
+    More -->|"No"| Warn["Log short-page warning"]
+    Warn --> ReturnPage

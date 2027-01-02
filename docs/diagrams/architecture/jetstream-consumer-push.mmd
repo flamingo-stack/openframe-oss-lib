@@ -1,0 +1,13 @@
+flowchart LR
+    Application["OpenFrame Application"] -->|"Stream next()"| PushStream["Push Consumer Stream"]
+    PushStream --> Messages["Messages"]
+    PushStream --> Ordered["Ordered"]
+    Messages --> Subscriber["NATS Subscriber"]
+    Ordered --> Subscriber
+    Subscriber --> DeliverySubject["Consumer Delivery Subject"]
+    DeliverySubject --> JetStream["JetStream Server"]
+    JetStream --> Stream["JetStream Stream"]
+    JetStream --> Consumer["Push Consumer"]
+    Consumer --> DeliverySubject
+    PushStream --> JetstreamMessage["JetStream Message"]
+    JetstreamMessage --> Acknowledgement["Application Acknowledgement"]

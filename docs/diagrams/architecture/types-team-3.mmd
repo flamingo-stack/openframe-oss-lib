@@ -1,9 +1,8 @@
-sequenceDiagram
-    participant UI as Team Directory UI
-    participant Client as Team Data Client
-    participant Source as Team Data Source
-    UI->>Client: Request team data with optional filters
-    Client->>Source: Apply includeInactive and departmentId
-    Source-->>Client: Return TeamData-shaped response
-    Client-->>UI: Provide founder and grouped sections
-    UI->>UI: Render members using stable section keys
+flowchart TD
+    Response["TeamData response"] --> FounderCheck{{"Founder available?"}}
+    FounderCheck -->|"Yes"| FounderView["Render founder TeamMember"]
+    FounderCheck -->|"No"| NoFounder["Render without founder"]
+    Response --> SectionList["Iterate sections"]
+    SectionList --> Order["Use display_order for ordering"]
+    Order --> SectionView["Render title, description, and members"]
+    SectionView --> MemberView["Render TeamMember fields"]

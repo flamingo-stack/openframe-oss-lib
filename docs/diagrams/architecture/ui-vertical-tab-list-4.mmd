@@ -1,0 +1,11 @@
+flowchart TD
+    ExternalState["Caller-Owned activeTab"] --> Render["VerticalTabList Render"]
+    Render --> Entry["Keyboard Entry Row"]
+    Render --> Open["Open Row Styling"]
+    Render --> Run["Per-Row Run Counter"]
+    Input["Click or Keyboard Event"] --> Callback["onTabChange"]
+    Callback --> ExternalState
+    Auto["autoAdvance.playing and durationMs"] --> Progress["Active Row Progress Line"]
+    Run --> Progress
+    LoadingScope["Loading Scope or loading Prop"] --> LoadingGate["Effective Loading"]
+    LoadingGate --> Skeleton["Responsive Skeleton Rows"]

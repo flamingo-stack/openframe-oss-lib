@@ -1,0 +1,8 @@
+flowchart TD
+    Program["Program item"] --> AuthorCheck{"Internal author has a name?"}
+    AuthorCheck -->|"Yes"| AuthorAdapter["toStripProfile(author)"]
+    AuthorCheck -->|"No"| HostCheck{"First host has a name?"}
+    HostCheck -->|"Yes"| HostAdapter["toStripProfile(host)"]
+    HostCheck -->|"No"| NoProfile["Return null"]
+    AuthorAdapter --> Profile["VideoBiteStripProfile"]
+    HostAdapter --> Profile

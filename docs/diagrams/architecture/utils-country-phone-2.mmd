@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Build country data"] --> Display["Create English region display names"]
+    Display --> Codes["Read supported country codes"]
+    Codes --> Priority["Map US, CA, GB, and AU"]
+    Codes --> Filter["Remove priority codes"]
+    Filter --> Map["Map remaining codes"]
+    Map --> Sort["Sort remaining records by name"]
+    Priority --> Result["Return priority and others"]
+    Sort --> Result

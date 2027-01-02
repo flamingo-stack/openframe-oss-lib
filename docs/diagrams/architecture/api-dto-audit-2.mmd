@@ -1,19 +1,13 @@
 flowchart TD
-    subgraph transport["API Transport Boundary"]
-        Filter["LogFilterInput"]
-        Sort["LogSortInput"]
-    end
-
-    subgraph query["Audit Query Assembly"]
-        Criteria["Filter and Sort Criteria"]
-        Execution["Log Query Execution"]
-    end
-
-    subgraph output["API Response Boundary"]
-        LogResults["Audit Log Results"]
-    end
-
-    Filter --> Criteria
-    Sort --> Criteria
-    Criteria --> Execution
-    Execution --> LogResults
+    Start["Client Sends Audit or Log Query"] --> Parse["GraphQL Parses Input"]
+    Parse --> Select["Select DTO by Query Type"]
+    Select --> AuditChoice{{"Audit Event Query?"}}
+    AuditChoice -->|"Yes"| AuditInput["Build AuditEventFilterInput"]
+    AuditChoice -->|"No"| LogInput["Build LogFilterInput"]
+    LogInput --> SortChoice{{"Sort Requested?"}}
+    SortChoice -->|"Yes"| SortInput["Build LogSortInput"]
+    SortChoice -->|"No"| Fetch["Invoke Data Fetcher"]
+    SortInput --> Fetch
+    AuditInput --> Fetch
+    Fetch --> Apply["Apply Scope, Filters, and Sorting"]
+    Apply --> Results["Return API Results"]

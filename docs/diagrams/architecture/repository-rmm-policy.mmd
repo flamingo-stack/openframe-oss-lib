@@ -1,0 +1,11 @@
+flowchart TD
+    ApiLayer["API and service layer"] --> RepositoryContracts["RMM repository contracts"]
+    RepositoryContracts --> PolicyStore["Package policy writes"]
+    RepositoryContracts --> ExecutionStore["Script and schedule execution queries"]
+    RepositoryContracts --> DefinitionStore["Script and schedule queries"]
+    RepositoryContracts --> ActionStore["Software action aggregation"]
+    PolicyStore --> Mongo["MongoDB collections"]
+    ExecutionStore --> Mongo
+    DefinitionStore --> Mongo
+    ActionStore --> Mongo
+    ActionStore --> ExecutionStore

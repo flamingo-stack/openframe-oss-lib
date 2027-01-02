@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Consumer
+    participant FeatureList
+    participant Loading as "Loading scope"
+    participant Step as "Numbered step"
+    participant Field as "Field wrapper"
+
+    Consumer->>FeatureList: Provide items and presentation props
+    FeatureList->>Loading: Read loading state
+    alt items are empty while loading
+        Loading-->>FeatureList: Loading scope is active
+        FeatureList-->>Consumer: Render matching skeleton rows
+    else items are available
+        FeatureList-->>Consumer: Render boxed rows or numbered steps
+        opt selectable numbered list
+            Consumer->>Step: Activate a step
+            Step-->>FeatureList: Invoke onSelect with zero-based index
+        end
+    end
+    Consumer->>Field: Provide label, control, and status props
+    Field-->>Consumer: Render control chrome and accessibility metadata

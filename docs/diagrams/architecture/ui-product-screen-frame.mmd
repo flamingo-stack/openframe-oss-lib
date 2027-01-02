@@ -1,0 +1,12 @@
+flowchart TD
+    Consumer["Marketing page or product showcase"] --> Frame["ProductScreenFrame"]
+    Frame --> Measure["ResizeObserver and fit calculation"]
+    Frame --> Layer["ScreenLayer"]
+    Layer --> Loading["LoadingWhen"]
+    Layer --> Picture["PagePicture"]
+    Layer --> Portal["PortalContainerContext"]
+    Frame --> Collision["CollisionBoundaryContext"]
+    Layer --> Product["Real product screen with fixture data"]
+    Product --> Overlay["Menus and other portaled overlays"]
+    Portal --> Overlay
+    Collision --> Overlay

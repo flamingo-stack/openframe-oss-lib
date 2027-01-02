@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as Table host
+    participant Pager as TablePagination
+    participant Scope as Loading scope
+    participant Backend as Page backend
+
+    Host->>Pager: Render pending state with loading
+    Pager->>Scope: Read scoped loading state
+    Scope-->>Pager: Loading is true
+    Pager-->>Host: Render disabled controls
+    Host->>Pager: Render resolved pager state
+    Pager->>Host: User selects Next
+    Pager->>Pager: Check hasNextPage and endCursor
+    Pager->>Host: Invoke onNext(endCursor)
+    Host->>Backend: Request next cursor window
+    Backend-->>Host: Return rows and pageInfo
+    Host->>Pager: Render updated pager state

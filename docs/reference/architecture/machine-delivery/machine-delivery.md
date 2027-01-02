@@ -1,200 +1,286 @@
 # Machine Delivery
 
-## Purpose
+The Machine Delivery module coordinates the reliable delivery of commands and other device-directed work to OpenFrame machines. It provides the shared policy model, delivery identity rules, scheduling entry points, Kafka hand-off message, rollout processing hook, and audit-event construction used by services that create or execute deliveries.
 
-The Machine Delivery module coordinates reliable delivery of machine-scoped work to OpenFrame clients. It provides the configuration, scheduling, identity, and extension points needed to create delivery records, publish dispatches, retry work, detect stalled acknowledgements, and advance multi-machine rollouts.
+The module is a Spring Boot library published as `com.openframe.oss:openframe-machine-delivery` at version `7.3.41`. It is designed to be embedded in OpenFrame services rather than run as a standalone application.
 
-The module is published as `com.openframe.oss:openframe-machine-delivery` at version `7.3.41`. It is a Spring Boot library rather than a standalone service: applications include it to add delivery orchestration to their runtime. The module consumes tenant Kafka infrastructure when a local delivery sink is not supplied.
+## Purpose and Scope
+
+Machine Delivery separates delivery orchestration from the service that owns a particular delivery type. A delivery seed identifies the work, configuration resolves retry and offline behavior, schedulers advance pending work, and a sink forwards the resulting command to a client-facing delivery service when the application does not provide a local sink.
+
+The module is responsible for:
+
+- Defining the stable identity of a machine delivery, rollout, and deduplicated payload.
+- Accepting delivery seeds for one machine or an audience of machines.
+- Resolving global defaults and per-delivery-type policy overrides.
+- Running retry, fast-retry, watchdog, offline-close, and rollout passes.
+- Handing dispatches to Kafka through the tenant Kafka producer when configured.
+- Preserving scheduling metadata such as due time, offline behavior, reconnect windows, and event lineage.
+- Producing an audit entry when delivery processing ends.
+- Recording scheduler timing and isolating failures by pass through `DeliveryMetrics`.
+
+The module does not define the command-specific payload format. A `DeliverySeed` identifies the work, while the command payload is produced by the delivery implementation that consumes the seed.
 
 ## Architectural Overview
 
-Machine Delivery sits between delivery producers, persistence and scheduling services, and the transport-specific dispatch layer. The module deliberately separates orchestration from transport. A producer supplies a `DeliverySeed`; configuration resolves the policy; scheduled services manage retries, rollouts, and watchdog work; and a `DeliverySink` implementation publishes the resulting dispatch.
+Machine Delivery sits between delivery producers and the client-side execution path. Delivery persistence and service implementations are supplied by the surrounding OpenFrame libraries, while this module supplies the orchestration contract and scheduler wiring.
 
 ```mermaid
 flowchart LR
-    Producer["Delivery producer"] --> Seed["DeliverySeed"]
-    Seed --> Orchestrator["Delivery orchestration"]
-    Config["DeliveryProperties"] --> Orchestrator
-    Orchestrator --> Persistence["Delivery persistence and sequencing"]
-    Orchestrator --> Sink["DeliverySink"]
-    Sink --> Transport["Local or Kafka transport"]
-    Transport --> Client["OpenFrame client"]
-    Client --> Results["Delivery results and acknowledgements"]
-    Results --> Persistence
-    Retry["Retry and watchdog schedulers"] --> Orchestrator
-    Rollout["Rollout scheduler"] --> Orchestrator
+    Producer["Delivery Producer"] --> Seed["Delivery Seed"]
+    Seed --> Policy["Policy Resolution"]
+    Policy --> Store["Delivery Persistence"]
+    Store --> Sweep["Retry and Watchdog Sweeps"]
+    Store --> Rollout["Rollout Scheduler"]
+    Sweep --> Dispatch["Delivery Dispatch"]
+    Rollout --> Dispatch
+    Dispatch --> Sink["Delivery Sink"]
+    Sink --> Kafka["Tenant Kafka"]
+    Sink --> Client["Client Delivery Service"]
+    Client --> Machine["OpenFrame Machine"]
+    Sweep --> Audit["Delivery Audit Entry"]
+    Dispatch --> Metrics["Delivery Metrics"]
+    Rollout --> Metrics
 ```
 
-### Runtime Assembly
+### Main Collaborators
 
-`DeliveryAutoConfiguration` component-scans `com.openframe.delivery` and is ordered after tenant Kafka auto-configuration. When the tenant Kafka producer and the required dispatch properties are available, it creates a `KafkaDeliverySink` unless another `DeliverySink` already exists. This permits client-oriented applications to provide a local sink while other services hand work to client-service over Kafka.
-
-```mermaid
-flowchart TD
-    Start["Application starts"] --> Scan["Scan delivery components"]
-    Scan --> KafkaClass{{"Tenant Kafka producer present?"}}
-    KafkaClass -->|"No"| Existing["Use another configured sink"]
-    KafkaClass -->|"Yes"| Properties{{"Dispatch topic and Kafka enabled?"}}
-    Properties -->|"No"| Existing
-    Properties -->|"Yes"| SinkBean{{"DeliverySink already present?"}}
-    SinkBean -->|"Yes"| Existing
-    SinkBean -->|"No"| Producer["Choose dual-write producer or tenant producer"]
-    Producer --> KafkaSink["Create KafkaDeliverySink"]
-```
-
-## Core Responsibilities
-
-| Area | Responsibility |
+| Collaborator | Responsibility in the delivery flow |
 | --- | --- |
-| Configuration | Binds and validates sweep timing, retry policy, backoff, offline behavior, result timeout, TTL, reruns, and minimum client version. |
-| Delivery identity | Builds stable identifiers for machine deliveries, tenant-scoped rollouts, and content-addressed payloads. |
-| Delivery seeding | Defines the minimum target, machine, and audience information needed to create delivery work. |
-| Retry processing | Runs regular and fast retry passes for pending deliveries. |
-| Watchdog processing | Reclaims or handles deliveries whose acknowledgement state requires attention. |
-| Rollouts | Advances a target across an audience, with a dedicated scheduler and lock. |
-| Transport hand-off | Publishes dispatches through a local sink or Kafka-backed sink selected by the host application. |
-| Observability | Times each scheduler pass and records failures without preventing later passes from running. |
+| `DeliverySeed` | Identifies a delivery type, target, and machine audience. |
+| `DeliveryProperties` | Supplies validated sweep settings and type-specific delivery policy. |
+| `DeliverySweepScheduler` | Starts retry, watchdog, fast-retry, and offline passes. |
+| `DeliveryRolloutScheduler` | Advances rollout work independently from retry and watchdog work. |
+| `DeliveryDispatchMessage` | Carries a serialized command and delivery metadata to the client-facing service. |
+| `DeliveryAutoConfiguration` | Registers delivery components and selects Kafka hand-off when the required producer is present. |
+| `DeliveryId` | Creates deterministic keys for machine rows, rollouts, and payloads. |
+| `DeliveryAuditEntries` | Builds the terminal audit record for a delivery attempt or request. |
+| `DeliveryMetrics` | Times scheduler passes and supports operational measurement. |
 
 ## Delivery Lifecycle
 
-A typical delivery begins as a seed describing a delivery type, target, and machine. The surrounding delivery services persist or sequence that work, resolve the applicable policy, and publish it through the selected sink. Acknowledgements and results update the delivery state. If the acknowledgement threshold, result timeout, or TTL is reached, a later sweep evaluates whether to retry, rerun, expire, or hand the item to watchdog processing.
+A typical delivery begins with a type-specific seed and ends when the client reports a result, the request expires, or policy determines that it should be closed. The concrete persistence and sweep services are injected into the schedulers by the surrounding delivery implementation.
 
 ```mermaid
 sequenceDiagram
-    participant Producer as "Producer"
-    participant Delivery as "Delivery orchestration"
-    participant Store as "Delivery store"
-    participant Sink as "Delivery sink"
-    participant Agent as "OpenFrame client"
-    participant Sweep as "Sweep scheduler"
+    participant Producer as "Delivery Producer"
+    participant Delivery as "Machine Delivery"
+    participant Store as "Delivery Store"
+    participant Kafka as "Tenant Kafka"
+    participant Client as "Client Service"
+    participant Machine as "OpenFrame Machine"
 
-    Producer->>Delivery: Provide DeliverySeed
-    Delivery->>Delivery: Resolve type policy
-    Delivery->>Store: Create or sequence delivery
-    Delivery->>Sink: Publish dispatch
-    Sink->>Agent: Deliver target work
-    Agent-->>Store: Acknowledgement or result
-    Sweep->>Store: Find pending or stalled work
-    Sweep->>Delivery: Retry or watchdog eligible work
-    Delivery->>Sink: Republish dispatch when allowed
+    Producer->>Delivery: Create delivery seed
+    Delivery->>Store: Persist delivery state
+    Delivery->>Kafka: Publish dispatch when due
+    Kafka->>Client: Deliver dispatch message
+    Client->>Machine: Send command
+    Machine-->>Client: Return delivery result
+    Client-->>Store: Record acknowledgement or result
+    Delivery->>Store: Retry, close, or rerun according to policy
 ```
 
-## Scheduling Model
+The dispatch message can include `dueAt`, allowing a newer client service to delay publication until the requested time. It can also carry request-level offline and reconnect settings. Older clients may ignore these optional fields, so deployments that depend on scheduled dispatch or request-level offline behavior must account for client compatibility.
 
-The module has separate scheduled responsibilities so a large rollout does not delay retry or watchdog processing.
+## Core Components
 
-### Regular Sweep
+### Delivery Auto-Configuration
 
-`DeliverySweepScheduler` runs only when `openframe.delivery.sweep.enabled` is `true`. Its regular tick uses the `deliverySweep` ShedLock lock and executes two independently measured passes:
+`DeliveryAutoConfiguration` is the Spring Boot entry point. It scans `com.openframe.delivery` and runs after tenant Kafka auto-configuration by name. The module intentionally selects the delivery sink using configuration properties rather than only bean presence. This prevents startup ordering from producing a service with no sink when Kafka auto-configuration has not yet registered its producer.
 
-1. A retry pass that invokes `DeliverySweepService.retryPending`.
-2. A watchdog pass that invokes `DeliveryWatchdogService.reapAcked`.
+The nested `KafkaHandOff` configuration is active when `OssTenantKafkaProducer` is on the classpath. It creates a `KafkaDeliverySink` only when both of these properties are configured:
 
-Each pass catches and logs its own exception. A failure in one pass therefore does not prevent the other pass from being attempted on that tick.
+- `openframe.delivery.dispatch-topic`
+- `spring.oss-tenant.kafka.enabled`
 
-### Fast Sweep
+The sink is conditional on the absence of another `DeliverySink`, allowing a client-oriented application to provide a local sink. If a `DualWriteKafkaProducer` exists, it is preferred; otherwise the standard `OssTenantKafkaProducer` is used. The selected producer, object mapper, metrics component, and dispatch topic are passed to the Kafka sink.
 
-The same scheduler exposes a separate `fastTick` clock and `deliveryFastSweep` lock. It invokes `retryPendingFast` for enabled delivery types whose resolved policy has `fastSweep` enabled. The fast lock intentionally has no minimum duration, allowing a subsequent tick rather than being skipped because of lock-at-least timing.
+### Delivery Properties and Policy
 
-### Rollout Scheduler
+`DeliveryProperties` binds configuration under `openframe.delivery`. It contains four operational areas:
 
-`DeliveryRolloutScheduler` has its own `deliveryRollout` lock and invokes `DeliveryRolloutService.advance`. It is independently timed and measured as the `rollout` pass. This isolates rollout failures and rollout batch duration from retry and watchdog passes.
+- `sweep`: interval and batch size for sweep work.
+- `defaults`: the baseline policy for enabled delivery types.
+- `types`: sparse per-type overrides merged over the defaults.
+- `enabled`: an explicit per-type enablement map. Types not listed are disabled.
+- `dispatchTopic`: the Kafka topic read by the client-facing service.
 
-```mermaid
-flowchart LR
-    Clock["Scheduled clocks"] --> Regular["Regular sweep"]
-    Clock --> Fast["Fast sweep"]
-    Clock --> Rollout["Rollout pass"]
-    Regular --> Retry["Retry pending"]
-    Regular --> Watchdog["Reap acknowledged or stalled work"]
-    Fast --> FastRetry["Retry fast-sweep types"]
-    Rollout --> Advance["Advance rollout"]
-    Retry --> Metrics["Delivery metrics"]
-    Watchdog --> Metrics
-    FastRetry --> Metrics
-    Advance --> Metrics
-```
+A type-specific policy is resolved by copying the default policy and replacing only non-null override values. Backoff is merged field by field as well. This allows a delivery type to change only, for example, its acknowledgement threshold without duplicating the complete default configuration.
 
-## Configuration
+#### Policy Fields
 
-`DeliveryProperties` is bound under the `openframe.delivery` prefix and is validated at startup.
+| Field | Meaning |
+| --- | --- |
+| `ackThresholdSeconds` | Wait before an unacknowledged dispatch becomes eligible for retry. |
+| `maxAttempts` | Maximum delivery attempts governed by the normal retry policy. |
+| `backoff` | Multiplier, maximum interval, and jitter for retry timing. |
+| `offlineBehavior` | Action when the target machine is offline. |
+| `reconnectWindowSeconds` | Time allowed for a machine to reconnect under the offline policy. |
+| `resultTimeoutSeconds` | Time allowed for a dispatched command to produce a result. |
+| `ttlSeconds` | Lifetime of the delivery request. |
+| `fastSweep` | Marks the type for the separate fast retry pass. |
+| `maxRuns` | Maximum number of runs, including reruns after terminal run outcomes. |
+| `rerunAfterSeconds` | Delay between the end of one run and publication of the next run. |
+| `minAgentVersion` | Minimum client version for the current delivery subject; older or unknown clients use the legacy route. |
 
-### Required Top-Level Settings
+`hasRunsLeft(int reruns)` treats the initial run as run one and reports whether another run may be created. Backoff waits are based on the acknowledgement threshold multiplied by the configured multiplier for each attempt, capped by `maxIntervalSeconds`, then randomized by the configured jitter.
 
-- `sweep` is required and contains a positive `interval` and `batchSize`.
-- `defaults` is required and supplies the base `Policy`.
-- `types` optionally supplies per-`DeliveryType` overrides.
-- `enabled` controls which delivery types are active. Types absent from this map are disabled.
-- `dispatchTopic` identifies the Kafka topic used by the hand-off sink and its consumer.
+All required sweep and default policy values are validated. Positive constraints protect intervals, limits, and timeouts, while backoff multiplier and jitter constraints prevent invalid retry behavior.
 
-### Policy Resolution
+### Delivery Seeds
 
-`resolve(type)` returns the default policy when no override exists. When an override exists, only non-null fields replace the default. Nested backoff values are merged field by field rather than replacing the entire backoff object. This makes a type-specific configuration additive and prevents omitted settings from becoming null.
+`DeliverySeed` is the input contract for creating a delivery. Implementations provide:
 
-A type is eligible for the fast pass only when it is enabled and its resolved policy has `fastSweep` set to `true`; `fastTypes()` computes that set.
+- `getType()`: the `DeliveryType` being delivered.
+- `getTargetId()`: the request or target identifier.
+- `getMachineId()`: the target machine identifier.
+- `getAudience()`: the audience, defaulting to `DeliveryAudience.MACHINE`.
 
-### Retry and Execution Controls
+A machine audience carries one machine by default. A seed targeting every machine leaves the machine identifier absent and uses the audience to describe the broader target.
 
-A policy contains:
+### Dispatch Messages
 
-- `ackThresholdSeconds`, `maxAttempts`, and `backoff` for acknowledgement retries.
-- `offlineBehavior` and `reconnectWindowSeconds` for clients that are offline.
-- `resultTimeoutSeconds` and `ttlSeconds` for execution and overall validity limits.
-- `fastSweep` for short-cycle retry handling.
-- `maxRuns` and `rerunAfterSeconds` for rerunning failed or exhausted executions.
-- `minAgentVersion` for selecting the engine subject for sufficiently new clients while retaining a legacy route for older or unknown clients.
-Backoff waits are bounded by `maxIntervalSeconds` and use a multiplier and jitter. The documented model is `ack-threshold × multiplier^attempt`, capped at the maximum interval and then spread by the configured jitter. `hasRunsLeft(reruns)` treats the first run as run zero and returns true while another run remains within `maxRuns`.
+`DeliveryDispatchMessage` is a Kafka message containing the command and the context needed by the client service. Its fields are:
 
-## Delivery Contracts and Identity
+- `audience`: whether the dispatch targets one machine or a broader audience.
+- `machineId`: the machine identifier for a machine-specific dispatch; absent for an all-machine audience.
+- `payload`: the JSON command as the agent receives it. The payload's delivery block carries the type, target identifier, and dispatch identifier.
+- `dueAt`: optional time at which the command should reach the machine.
+- `offlineBehavior`: optional request-level override of the type policy.
+- `reconnectWindowSeconds`: optional request-level reconnect window.
+- `parentEventId` and `rootEventId`: event lineage fields for tracing related work.
 
-`DeliverySeed` is the module's producer-facing contract. Implementations provide a `DeliveryType`, `targetId`, and `machineId`. The default audience is `MACHINE`, representing one machine. A seed that targets every machine for a delivery type can override the audience and omit a machine identifier according to the broader delivery contract.
+The class implements `KafkaMessage`, so it can be serialized by the shared Kafka infrastructure. Optional fields support rolling upgrades: older client services can ignore fields they do not understand and continue with their type-level behavior.
 
-`DeliveryId` centralizes deterministic identifiers:
+### Scheduling
 
-| Identifier | Shape | Scope |
+`DeliverySweepScheduler` is enabled only when `openframe.delivery.sweep.enabled` is `true`. It defines three independently scheduled methods:
+
+1. `tick()` runs the regular retry pass and the acknowledgement watchdog under the `deliverySweep` lock.
+2. `fastTick()` runs fast retry work under the separate `deliveryFastSweep` lock.
+3. `offlineTick()` closes rows selected by offline policy under the `deliveryOfflineSweep` lock. Its interval defaults to five minutes when no explicit offline interval is supplied.
+
+Each pass is timed through `DeliveryMetrics`. Exceptions are caught per pass and logged, so a failed retry pass does not prevent the watchdog or a later scheduled pass from running.
+
+`DeliveryRolloutScheduler` is a separate scheduled job and lock. It advances rollout work under the `deliveryRollout` lock and records the pass as `rollout`. Keeping rollout processing separate prevents a large machine batch from delaying retry and watchdog processing and makes rollout failures operationally distinct.
+
+The schedulers use ShedLock annotations so multiple service instances do not process the same scheduled pass concurrently. `lockAtMostFor` protects against abandoned locks, while the regular sweep also uses `lockAtLeastFor` to control pass cadence.
+
+### Delivery Identity
+
+`DeliveryId` creates deterministic, colon-separated identifiers:
+
+| Method | Format | Uniqueness boundary |
 | --- | --- | --- |
-| Machine delivery | `TYPE:targetId:machineId` | A delivery row for a machine. |
-| Rollout | `tenantId:TYPE:targetId` | A target rollout within a tenant. |
-| Payload | `tenantId:TYPE:hash` | A body identified by content within a tenant and type. |
+| `of(type, targetId, machineId)` | `TYPE:targetId:machineId` | A delivery row for one machine. |
+| `rollout(tenantId, type, targetId)` | `tenantId:TYPE:targetId` | A rollout of one target within a tenant. |
+| `payload(tenantId, type, hash)` | `tenantId:TYPE:hash` | A payload body by content within a tenant and delivery type. |
 
-The colon separator is part of the identity format. Tenant information is included where the shared database requires tenant isolation, while the machine delivery identifier is intended for the machine-specific row key.
+The tenant prefix is important because multiple tenants share one database. Payload identity uses a content hash supplied by the caller, allowing identical bodies to be recognized within the relevant tenant and type.
 
-## Sub-Modules
+### Delivery Audit Entries
 
-The Machine Delivery implementation is split into focused areas:
+`DeliveryAuditEntries.endOf` creates an `AuditEntry` with the `DEVICE_DELIVERY_END` action. It records the outcome, reason, tenant, and machine target. Its details map contains:
 
-- [Delivery Configuration](machine-delivery/delivery_configuration/delivery_configuration.md) covers validated properties, policy merging, enablement, and Kafka sink auto-configuration.
-- [Delivery Scheduling](machine-delivery/delivery_scheduling/delivery_scheduling.md) covers regular, fast, rollout, and watchdog scheduler entry points.
-- [Delivery Contracts](machine-delivery/delivery_contracts/delivery_contracts.md) covers `DeliverySeed` and deterministic delivery, rollout, and payload identifiers.
+- `DELIVERY_TYPE`: the delivery type.
+- `REQUEST_ID`: the target or request identifier supplied to the method.
 
-## Failure Isolation and Observability
+This gives audit consumers a consistent terminal event regardless of which delivery type produced the request.
 
-All scheduler entry points measure work through `DeliveryMetrics`. The regular scheduler measures retry and watchdog separately, the fast scheduler measures fast retry, and the rollout scheduler measures rollout. Exceptions are logged at the scheduler boundary rather than propagated to the scheduling framework, allowing future ticks to continue.
+## Configuration Model
 
-ShedLock annotations coordinate execution across application instances. The regular, fast, and rollout jobs use distinct lock names and independently configurable maximum lock durations. Operators should size lock limits for the configured batch size and keep the rollout lock separate from sweep locks.
+The following example illustrates the shape of the module configuration. Values are illustrative and should be selected for the deployment's delivery latency and reliability requirements.
+
+```yaml
+openframe:
+  delivery:
+    sweep:
+      enabled: true
+      interval: 30000
+      batch-size: 100
+      fast-interval: 5000
+      offline-interval: 300000
+      lock-at-most-for: PT2M
+      lock-at-least-for: PT5S
+      fast-lock-at-most-for: PT30S
+    defaults:
+      ack-threshold-seconds: 30
+      max-attempts: 3
+      offline-behavior: CLOSE
+      reconnect-window-seconds: 300
+      result-timeout-seconds: 900
+      ttl-seconds: 3600
+      fast-sweep: false
+      max-runs: 1
+      rerun-after-seconds: 60
+      min-agent-version: ""
+      backoff:
+        multiplier: 1.0
+        max-interval-seconds: 300
+        jitter: 0.2
+    enabled: {}
+    types: {}
+    dispatch-topic: openframe.machine.delivery.dispatch
+spring:
+  oss-tenant:
+    kafka:
+      enabled: true
+```
+
+The exact property names for scheduler lock durations are consumed by the scheduler annotations and should be defined in the service configuration used by the deployment. The default policy and sweep objects are required by validation. A delivery type must be explicitly enabled before it participates in the fast-type calculation or normal delivery processing.
 
 ## Integration Boundaries
 
-The module is designed to be assembled with other OpenFrame OSS artifacts:
+### Kafka And Client Delivery
 
-- `openframe-data-mongo-common` supplies delivery document types such as `MachineDeliveryRollout` and delivery policy enums.
-- `openframe-data-mongo-sync` supplies delivery repositories, payload replacement, rerun publication, and sequencing implementations.
-- `openframe-data-nats` supplies delivery specifications, routes, publishers, and result messages for NATS-facing client delivery.
-- `openframe-data-kafka` supplies tenant Kafka producers used by the optional Kafka hand-off.
-- `openframe-client-core` supplies client-side delivery listeners and result handling when the client runtime is present.
+In services with the tenant Kafka producer, the module can hand dispatches to a configured Kafka topic. The client-facing service reads `DeliveryDispatchMessage`, routes the command to the appropriate machine, and reports the result through the surrounding client and delivery infrastructure.
 
-These are integration boundaries rather than links to local documentation files; their implementation details belong to the respective library modules.
+The module also supports an application-provided `DeliverySink`. This is the extension point for a service that already has a local client delivery path, such as a client-oriented service that includes local delivery components.
 
-## Published Artifact and Consumers
+### Persistence
 
-The module is published in the Maven artifact `com.openframe.oss:openframe-machine-delivery` at version `7.3.41`. The repository ecosystem records OpenFrame OSS Tenant as a downstream Maven consumer. Because this module contributes public contracts and configuration properties, changes to `DeliverySeed`, `DeliveryId`, policy fields, or auto-configuration behavior should be treated as cross-repository changes.
+The module's schedulers depend on delivery persistence and service implementations supplied by the broader OpenFrame libraries. The repository's Mongo support includes delivery repository components such as `CustomMachineDeliveryRepository`, payload replacement, rerun publication, and machine-delivery sequence implementations. Those persistence components are outside this module's ten core classes but provide the state that the sweep and rollout services advance.
 
-## Operational Checklist
+### Event And Audit Infrastructure
 
-- Enable `openframe.delivery.sweep.enabled` only in applications intended to run delivery scheduling.
-- Configure positive sweep intervals, batch sizes, lock durations, and all required policy values.
-- Enable each `DeliveryType` explicitly; an omitted type is off.
-- Set `dispatchTopic` and tenant Kafka enablement when using the Kafka hand-off.
-- Provide a custom `DeliverySink` when the host needs local delivery instead of Kafka.
-- Validate per-type overrides, especially nested backoff values and client-version routing.
-- Monitor the retry, fast-retry, watchdog, and rollout metric pass names independently.
+Delivery audit records use shared audit document types and can be emitted through the repository's audit and Kafka infrastructure. Event lineage fields on dispatch messages allow delivery work to remain associated with a parent event and its root event when a command is created as part of a larger workflow.
+
+### Repository Ecosystem
+
+The library publishes `com.openframe.oss:openframe-machine-delivery` version `7.3.41`. The repository is consumed by OpenFrame service repositories through the broader OpenFrame OSS library artifact set. The generated ecosystem snapshot identifies OpenFrame OSS Tenant as a Maven consumer of several library modules; consumers should pin compatible library versions because delivery message fields and policy semantics participate in cross-service rollout behavior.
+
+## Operational Behavior
+
+### Concurrency And Isolation
+
+- Regular sweep, fast sweep, offline sweep, and rollout each have independent ShedLock names.
+- Each scheduler catches and logs its own pass failures.
+- Rollout processing is isolated so a large batch does not delay retry or watchdog work.
+- A custom sink prevents the Kafka sink from being registered when the application owns local delivery.
+- The Kafka sink is selected using property conditions to avoid Spring bean-registration ordering problems.
+
+### Retry And Rerun Semantics
+
+Retry attempts and reruns are separate concepts. `maxAttempts` controls attempts under the delivery policy. `maxRuns` controls whether a completed or failed run may be published again as a new dispatch. A rerun waits for `rerunAfterSeconds`; offline behavior can close a request without consuming a rerun. Backoff is bounded and jittered to avoid synchronized retry bursts.
+
+### Compatibility Considerations
+
+The dispatch message is intentionally forward-compatible. A client service older than the version that understands `dueAt` may publish immediately. A client service older than the version that understands request-level offline fields may use the delivery type's policy instead. Therefore, services should deploy client support before enabling scheduling or request-level policy features that depend on those fields.
+
+## Extension Guidance
+
+To add a new delivery type:
+
+1. Define the type in the shared delivery model used by `DeliveryType`.
+2. Implement a `DeliverySeed` for the type and provide its target and audience semantics.
+3. Add the type to service configuration only when the delivery path is ready.
+4. Resolve a type-specific policy only for fields that differ from the defaults.
+5. Ensure the client service understands the payload and delivery block.
+6. Add audit and metrics coverage through the shared delivery flow.
+7. Validate retry, offline, reconnect, timeout, TTL, and rerun behavior under both machine-online and machine-offline conditions.
+
+When changing `DeliveryDispatchMessage`, preserve optional-field behavior so mixed-version deployments remain safe. When changing `DeliveryId`, treat the change as a persistence migration because existing delivery rows, rollout records, or payload deduplication keys may no longer match.
+
+## Summary
+
+Machine Delivery is the orchestration layer for dependable, observable machine command delivery. Its policy resolver determines how each type behaves, its schedulers advance pending work without cross-pass interference, its dispatch message bridges service boundaries, and its deterministic identifiers protect persistence and deduplication. The module remains intentionally extensible: applications can provide a local sink, while Kafka-enabled services receive a default hand-off through the shared tenant messaging infrastructure.

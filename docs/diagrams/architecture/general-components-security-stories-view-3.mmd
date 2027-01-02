@@ -1,0 +1,13 @@
+flowchart TD
+    CveData["Security Story CVE Data"] --> Severity["CVSS Severity"]
+    CveData --> Exploited["Exploitation Listings"]
+    CveData --> Epss["EPSS Probability and Rank"]
+    CveData --> Affected["Affected and Fixed Versions"]
+    CveData --> Stories["Related Stories"]
+    CveData --> Technical["Technical Record"]
+    Severity --> Tiles["Severity Tiles"]
+    Exploited --> Tiles
+    Epss --> Tiles
+    Affected --> AffectSection["Who This Affects"]
+    Stories --> StorySection["Stories About It"]
+    Technical --> Facts["Technical Facts"]

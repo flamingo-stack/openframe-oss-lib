@@ -1,19 +1,20 @@
 sequenceDiagram
-    participant Consumer
-    participant Controller
-    participant Browser
-    participant Geometry
+    participant User as "User"
+    participant Consumer as "Surface consumer"
+    participant Controller as "FullscreenSwitchController"
+    participant Browser as "Browser Fullscreen API"
+    participant Layout as "Geometry callback"
 
-    Consumer->>Controller: attach()
+    User->>Consumer: Activate fullscreen control
     Consumer->>Controller: toggle()
-    Controller->>Controller: Add switching mask
-    Controller->>Browser: requestFullscreen() or exitFullscreen()
-    Browser-->>Controller: resize events during viewport swap
-    Controller->>Geometry: onGeometryPulse()
+    Controller->>Controller: Add switching class and start cap timer
+    Controller->>Browser: requestFullscreen or exitFullscreen
+    Browser-->>Controller: Resize events during viewport swap
+    Controller->>Layout: onGeometryPulse for each resize
     Browser-->>Controller: fullscreenchange
-    Controller->>Controller: Derive isFullscreen from active element
+    Controller->>Controller: Derive state from fullscreen element
     Controller->>Consumer: onFullscreenChange(state)
-    Controller->>Geometry: requestAnimationFrame geometry pulse
-    Controller->>Controller: Wait for quiet resize or hard cap
-    Controller->>Geometry: Final geometry pulse
-    Controller->>Controller: Remove switching mask
+    Controller->>Layout: Schedule animation-frame pulse
+    Controller->>Controller: Wait for quietMs or capMs
+    Controller->>Layout: Final onGeometryPulse
+    Controller->>Controller: Remove switching class

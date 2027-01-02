@@ -1,19 +1,24 @@
 flowchart TD
-    Properties["Job Properties"] --> AutoConfig["Event Jobs Auto-Configuration"]
-    AutoConfig --> Lock["Distributed Event Job Lock"]
+    Properties["Job Properties"] --> AutoConfig["Event Jobs Auto Configuration"]
+    AutoConfig --> Lock["Event Job Lock"]
+    AutoConfig --> Service["Event Job Service"]
     AutoConfig --> Ticker["Event Job Ticker"]
+    AutoConfig --> Shutdown["Event Job Shutdown"]
     AutoConfig --> Backfill["Backfill Configuration"]
-    AutoConfig --> Reconcile["Reconciliation Configuration"]
-    AutoConfig --> Projection["Projection Task Configuration"]
-    Backfill --> BackfillJob["Event Backfill Job"]
-    Reconcile --> ReconcileJob["Reconciliation Job"]
-    Projection --> ProjectionJob["Projection Task Job"]
-    BackfillJob --> EventService["Event Job Service"]
-    ReconcileJob --> EventService
-    ProjectionJob --> TaskService["Projection Task Service"]
-    EventService --> EventRuns[("Event Job Runs")]
-    TaskService --> ProjectionRuns[("Projection Task Runs")]
-    BackfillJob --> Publisher["Published Aggregate Publisher"]
-    ReconcileJob --> Registry["Aggregate Spec Registry"]
-    ProjectionJob --> Registry
-    Publisher --> Outbox[("Publishing Outbox")]
+    AutoConfig --> Reconciliation["Reconciliation Configuration"]
+    AutoConfig --> ProjectionTasks["Projection Task Configuration"]
+    Lock --> BackfillJob["Backfill Job"]
+    Lock --> ReconciliationJob["Reconciliation Job"]
+    Lock --> ProjectionTaskJob["Projection Task Job"]
+    Service --> Ticker
+    Shutdown --> Ticker
+    Backfill --> BackfillJob
+    Reconciliation --> ReconciliationJob
+    ProjectionTasks --> ProjectionTaskJob
+    Registry["Aggregate Specification Registry"] --> Backfill
+    Registry --> Reconciliation
+    Registry --> ProjectionTasks
+    Topics["Published Aggregate Topics"] --> Backfill
+    Topics --> Reconciliation
+    Mongo["MongoDB Job State"] --> Service
+    Mongo --> Indexes["Startup Index Initializers"]

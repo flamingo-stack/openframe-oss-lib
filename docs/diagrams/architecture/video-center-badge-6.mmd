@@ -1,0 +1,6 @@
+flowchart LR
+    Props["Size and Class Props"] --> Render["Deterministic Render"]
+    Ancestor["Host Hover or Focus State"] --> Render
+    Render --> Output["Glyph and Layout Classes"]
+    Output --> Host["Host Interaction and Media State"]
+    Host -.->|"No state flows back"| Render

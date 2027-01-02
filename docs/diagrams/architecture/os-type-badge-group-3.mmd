@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant Consumer as Consumer
+    participant Group as OSTypeBadgeGroup
+    participant Scope as LoadingScope
+    participant Badge as OSTypeBadge
+    participant Skeleton as MediaSkeleton
+
+    Consumer->>Group: Render with osTypes and options
+    Group->>Scope: Read loading scope
+    alt Loading is active
+        Group->>Skeleton: Render one icon skeleton
+        Skeleton-->>Group: Placeholder element
+    else Loading is inactive
+        Group->>Group: Check for empty input
+        alt Input is empty
+            Group-->>Consumer: Render nothing
+        else Input has values
+            Group->>Group: Apply maxDisplay policy
+            loop For each visible OS type
+                Group->>Badge: Render icon-only badge
+                Badge-->>Group: OS icon
+            end
+            opt Values were hidden
+                Group->>Group: Render +N more summary
+            end
+            Group-->>Consumer: Render flex-wrapped group
+        end
+    end

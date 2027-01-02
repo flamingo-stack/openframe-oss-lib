@@ -1,0 +1,15 @@
+flowchart TD
+    Consumers["Chat, Docs, Knowledge Base, Releases"] --> Simple["Simple Markdown Renderer"]
+    Consumers --> Rich["Rich Markdown Renderer"]
+    Authoring["Content Authoring"] --> Editor["Markdown Editor"]
+    Editor --> LinkCommand["Markdown Link Command"]
+    Simple --> Engine["Markdown Engine"]
+    Rich --> Runtime["Rich Markdown Runtime"]
+    Runtime --> Engine
+    Engine --> Preprocess["Preprocess And Streaming Completion"]
+    Preprocess --> Sanitize["Raw HTML And Media Sanitization"]
+    Sanitize --> Parse["remark And rehype Pipeline"]
+    Parse --> Components["Standard Components"]
+    Rich --> Embeds["Rich Embed Overrides"]
+    Embeds --> Components
+    Components --> Output["Themed Markdown UI"]

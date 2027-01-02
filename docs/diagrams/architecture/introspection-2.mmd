@@ -1,0 +1,19 @@
+flowchart TD
+    Start["fetchSchema called"] --> Skip{{"skipCache enabled?"}}
+    Skip -->|"No"| Load["Read localStorage cache"]
+    Skip -->|"Yes"| Request["POST introspection query"]
+    Load --> Valid{{"Version and age valid?"}}
+    Valid -->|"Yes"| Rebuild["Build schema from cached result"]
+    Valid -->|"No"| Request
+    Rebuild --> RebuildOk{{"Schema rebuild succeeds?"}}
+    RebuildOk -->|"Yes"| Ready["Schema available"]
+    RebuildOk -->|"No"| Request
+    Request --> Http{{"HTTP response successful?"}}
+    Http -->|"No"| Failure["Throw HTTP error"]
+    Http -->|"Yes"| GraphqlResult["Parse data and errors"]
+    GraphqlResult --> GraphqlErrors{{"GraphQL errors present?"}}
+    GraphqlErrors -->|"Yes"| Failure
+    GraphqlErrors -->|"No"| Data{{"Introspection data present?"}}
+    Data -->|"No"| Failure
+    Data -->|"Yes"| Build["Build and save schema"]
+    Build --> Ready

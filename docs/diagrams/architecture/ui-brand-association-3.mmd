@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Parent as "Parent feature"
+    participant Grid as "BrandAssociationGrid"
+    participant Card as "BrandAssociationCard"
+    participant Button as "Shared Button"
+    participant Runtime as "Navigation runtime"
+
+    Parent->>Grid: Provide items and layout options
+    Grid->>Grid: Calculate rows and border classes
+    Grid->>Card: Render each item with row border classes
+    Card->>Card: Normalize icon element or component
+    alt named platform
+        Card->>Runtime: Request runtime link properties
+        Runtime-->>Card: Return navigation properties
+        Card->>Button: Render outline button with linkProps
+    else external destination
+        Card->>Button: Render outline button with href and new-tab behavior
+    end
+    Button-->>Parent: Render browse action

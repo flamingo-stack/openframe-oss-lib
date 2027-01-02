@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Domain Change or Sensitive Response"] --> InputKind{{"Which Input?"}}
+    InputKind -->|"Domain Change"| Lookup["Find Target Descriptor"]
+    Lookup --> ScopeValues["Resolve Scope and Identifier"]
+    ScopeValues --> ApplyPolicy["Apply Ignore and Mask Policies"]
+    ApplyPolicy --> TargetAudit["Target Audit Record"]
+    InputKind -->|"Machine Cleanup"| ScheduleEntries["Build Schedule Removal Entries"]
+    InputKind -->|"Tool Credentials"| CredentialEntries["Build Credential View Entries"]
+    ScheduleEntries --> SupplementalAudit["Supplemental Audit Records"]
+    CredentialEntries --> SupplementalAudit

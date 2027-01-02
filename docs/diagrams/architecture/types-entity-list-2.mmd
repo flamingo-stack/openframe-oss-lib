@@ -1,0 +1,9 @@
+flowchart TD
+    Source["Content Source"] --> References["ContentRef Records"]
+    References --> Projection["Select List Fields"]
+    Projection --> Items["EntityListItem Array"]
+    Items --> Grouping["Assign Group Type and Label"]
+    Grouping --> Counts["Attach Total Count"]
+    Counts --> GroupData["EntityListGroupData"]
+    GroupData --> Consumer["List Consumer"]
+    Consumer --> Navigation["Open Item URL"]

@@ -1,0 +1,10 @@
+flowchart LR
+    Props["Caller Props"] --> CardLogic["Strip Card Logic"]
+    LoadingContext["Loading Scope Context"] --> CardLogic
+    CardLogic --> DensityClasses["Density Classes"]
+    CardLogic --> LoadedTree["Loaded Card Tree"]
+    CardLogic --> SkeletonTree["Skeleton Card Tree"]
+    DensityClasses --> LoadedTree
+    DensityClasses --> SkeletonTree
+    LoadedTree --> Browser["Rendered UI"]
+    SkeletonTree --> Browser

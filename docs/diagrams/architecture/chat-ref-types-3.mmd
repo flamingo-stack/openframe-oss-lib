@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Message as Chat Message
+    participant Resolver as Host Resolver
+    participant Ref as ChatRef Value
+    participant Renderer as Host Renderer
+    participant UI as Chat Card or Chip
+    Message->>Resolver: Read record-link URI
+    Resolver->>Resolver: Match source part with the same URI
+    Resolver->>Resolver: Resolve row and host-specific fields
+    Resolver->>Ref: Build ChatRef
+    Ref->>Renderer: Provide opaque reference data
+    alt Renderer supports the entity type
+        Renderer->>UI: Render entity-specific view
+    else Renderer returns null
+        Renderer->>UI: Render title fallback
+    end

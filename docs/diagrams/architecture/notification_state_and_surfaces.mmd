@@ -1,0 +1,12 @@
+flowchart TD
+    Host["Host Application"] --> Provider["NotificationsProvider"]
+    Provider --> State["Reducer State"]
+    Provider --> Context["Notifications Context"]
+    Context --> Drawer["Notification Drawer"]
+    Context --> Popups["Notification Popups"]
+    Context --> Tile["Default Notification Tile"]
+    Context --> Custom["Custom Tile Renderer"]
+    Provider --> Persistence["Optional Persistence Callbacks"]
+    Provider --> Pagination["Optional Pagination Callback"]
+    Types["Notification Types and Approval Mapping"] --> Provider
+    Types --> Tile

@@ -1,0 +1,8 @@
+flowchart TD
+    Loading["Loading State"] --> SelectSize["Select Skeleton Geometry By Size"]
+    SelectSize --> LabelMode{{"Show Label?"}}
+    LabelMode -->|"Yes"| LabelWidth["Use Representative Label Width"]
+    LabelMode -->|"No"| IconWidth["Use Icon-Only Width"]
+    LabelWidth --> Unified["Render UnifiedSkeleton As Span"]
+    IconWidth --> Unified
+    Unified --> Stable["Preserve Badge Shape And Height"]

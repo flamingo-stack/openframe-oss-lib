@@ -1,0 +1,10 @@
+flowchart TD
+    Host["Frontend Host"] --> Notification["Notification Stack"]
+    Host --> Steps["Numbered Step"]
+    Host --> Surface["Overlay Surface"]
+    Surface --> Provider["Overlay Open Registry Provider"]
+    Provider --> Overlay["Overlay Components"]
+    Notification --> Motion["Framer Motion"]
+    Notification --> Styling["cn Utility and ODS Tokens"]
+    Steps --> Styling
+    Steps --> Skeleton["Unified Skeleton"]

@@ -1,0 +1,10 @@
+flowchart LR
+    Host["Feature host"] --> Strip["VideoBitesStrip"]
+    Strip --> Normalize["Filter and sort bites"]
+    Strip --> Warmup["useVideoWarmup"]
+    Strip --> Engine["CardsStrip"]
+    Engine --> Card["VideoBiteCard"]
+    Card --> Surface["VideoHoverPreviewSurface"]
+    Card --> Profile["UserDisplay"]
+    Card --> Hit["CardHitLayer"]
+    Engine --> Mount["Near viewport mount gate"]

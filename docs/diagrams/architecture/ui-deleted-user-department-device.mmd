@@ -1,0 +1,23 @@
+flowchart TD
+    Consumer["Feature or page consumer"] --> Identity["Identity primitives"]
+    Consumer --> DeviceViews["Device presentation primitives"]
+
+    subgraph identity["Identity Components"]
+        DeletedUser["Deleted user avatar"]
+        Department["Department badge"]
+    end
+
+    subgraph devices["Device Components"]
+        Compact["Compact device card"]
+        Full["Full device card"]
+    end
+
+    Identity --> DeletedUser
+    Identity --> Department
+    DeviceViews --> Compact
+    DeviceViews --> Full
+
+    Department --> Palette["Palette badge"]
+    Full --> Status["Device status display"]
+    Full --> Connectivity["Connectivity icon"]
+    Full --> SharedUI["Tags, icons, skeletons, loading scope"]

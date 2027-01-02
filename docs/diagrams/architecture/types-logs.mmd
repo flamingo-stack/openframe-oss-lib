@@ -1,9 +1,11 @@
 flowchart LR
-    Producer["Log Data Producer"] --> Normalized["LogEntry"]
-    Normalized --> ListProps["LogsListProps"]
-    ListProps --> LogList["Logs List Component"]
-    LogList --> SeverityDot["Severity Dot"]
-    SeverityDot --> DotProps["LogSeverityDotProps"]
-    DotProps --> ColorMap["LOG_SEVERITY_COLORS"]
-    DotProps --> LabelMap["LOG_SEVERITY_LABELS"]
-    LogList --> Consumer["User Interaction Consumer"]
+    Producer["Log Producer"] --> Entry["LogEntry"]
+    Tool["ToolType"] --> Entry
+    Entry --> List["LogsListProps"]
+    List --> View["Log List View"]
+    Severity["LogSeverity"] --> Entry
+    Severity --> Colors["Severity Colors"]
+    Severity --> Labels["Severity Labels"]
+    Colors --> View
+    Labels --> View
+    View --> Handler["Optional Log Click Handler"]

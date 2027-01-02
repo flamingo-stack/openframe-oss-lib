@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller
+    participant Extractor as "Variable extractor"
+    participant Parser as "Type parser"
+    participant Mapper as "Type mapper"
+    Caller->>Extractor: DocumentNode
+    Extractor->>Parser: Variable TypeNode
+    Parser-->>Extractor: typeName, isNonNull, isList
+    Extractor->>Mapper: typeName
+    Mapper-->>Extractor: JSType
+    Extractor-->>Caller: Record of VariableDefinition values

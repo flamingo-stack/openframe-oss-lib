@@ -1,9 +1,12 @@
-flowchart LR
-    URL["Browser URL"] --> Reader["parseSchemaParams"]
-    Schema["ParamSchema"] --> Reader
-    Reader --> Typed["Typed parameter object"]
-    Values["Application values"] --> Serializer["serializeSchemaParams"]
-    Schema --> Serializer
-    Serializer --> Query["Query string"]
-    Query --> Path["withQuery"]
-    Path --> URL
+flowchart TD
+    Schema["Parameter Schema"] --> Reader["Schema Reader"]
+    Input["URLSearchParams or Record Input"] --> Reader
+    Reader --> Coercion["Scalar and Array Coercion"]
+    Coercion --> Parsed["Typed Parsed Parameters"]
+    Parsed --> Application["Client Hooks or Server Code"]
+    Application --> Values["Parameter Value Record"]
+    Schema --> Writer["Schema Serializer"]
+    Values --> Writer
+    Writer --> Omission["Omission Rule"]
+    Omission --> Search["URLSearchParams"]
+    Search --> Query["Canonical Query String"]

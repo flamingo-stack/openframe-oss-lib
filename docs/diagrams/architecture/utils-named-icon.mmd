@@ -1,11 +1,14 @@
-flowchart LR
-    Caller["Server Image Renderer or MCP Producer"] --> NamedIcon["Utils Named Icon"]
-    NamedIcon --> RefResolver["iconRefFor"]
-    NamedIcon --> EntityValue["EntityIconValue"]
-    RefResolver --> Generated["Generated Icon Loaders"]
-    RefResolver --> Lucide["Lucide Dynamic Icon Imports"]
-    NamedIcon --> ImageMetadata["StandardIcon Records"]
+flowchart TD
+    Caller["Server renderer or MCP result"] --> NamedIcon["Utils Named Icon"]
+    NamedIcon --> IconRef["iconRefFor mapping"]
+    IconRef --> Generated["Generated icon loaders"]
+    IconRef --> Lucide["Lucide dynamic icon imports"]
     Generated --> Loaded["LoadedNamedIcon"]
-    Lucide --> Loaded
-    ImageMetadata --> Mcp["MCP Icon Consumers"]
-    Loaded --> Renderer["Server-Side Image Renderer"]
+    Lucide --> HostTree["hostTree SVG expansion"]
+    HostTree --> Loaded
+    NamedIcon --> EntityValue["EntityIconValue"]
+    EntityValue --> Upload["Uploaded image URL"]
+    EntityValue --> Library["Library icon name"]
+    Upload --> Standard["StandardIcon records"]
+    Library --> Url["Theme-aware icon endpoint URLs"]
+    Url --> Standard

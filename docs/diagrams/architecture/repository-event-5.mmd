@@ -1,0 +1,7 @@
+flowchart TD
+    EventInput["Event or Lookup Parameters"] --> RepositoryContract["Repository Contract"]
+    RepositoryContract --> QueryTranslation["Spring Data Query Translation"]
+    QueryTranslation --> MongoOperation["MongoDB Operation"]
+    MongoOperation --> StoredData["Stored Event Documents"]
+    StoredData --> Mapping["Document Mapping"]
+    Mapping --> EventOutput["ExternalApplicationEvent Results"]

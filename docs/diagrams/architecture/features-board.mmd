@@ -1,0 +1,15 @@
+flowchart TD
+    Host["Host Application"] --> Board["Board"]
+    Board --> InputMode{{"Drag And Drop Enabled?"}}
+    InputMode -->|"Pointer And Hover"| DragBoard["Drag Board"]
+    InputMode -->|"Touch Or Unknown"| TouchBoard["Touch Board Or Shell"]
+    DragBoard --> Columns["Board Columns"]
+    TouchBoard --> Columns
+    Columns --> Column["Board Column"]
+    Column --> Header["Board Column Header"]
+    Column --> Cards["Ticket Cards"]
+    Cards --> Approval["Board Ticket Approval"]
+    DragBoard --> Aim["Canonical Drop Aim"]
+    Aim --> Change["Board Change"]
+    Change --> Host
+    Host -->|"Updated Columns"| Board

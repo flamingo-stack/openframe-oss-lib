@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Server as Server
+    participant Parts as Chat Parts
+    participant Policy as Approval Rules
+    participant View as Approval Card
+    Server->>Parts: Stream tool and approval states
+    Parts->>Policy: Read approval tier and batch identity
+    Policy-->>Parts: Inline or another-tier decision
+    Parts->>View: Group visible rows into one batch
+    View->>View: Derive executions and aggregate status
+    View-->>Server: Submit answer for approval request
+    Server-->>Parts: Approved, refused, failed, or unknown outcome
+    Parts->>View: Refresh card state

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Service as "Application Service"
+    participant Repo as "PushDeviceRepository"
+    participant Store as "Tenant Scoped Store"
+
+    Service->>Repo: findByUserId(userId)
+    Repo->>Store: Query devices for current tenant and user
+    Store-->>Repo: PushDevice records
+    Repo-->>Service: List of devices
+    Service->>Repo: deleteByUserIdAndToken(userId, token)
+    Repo->>Store: Delete matching tenant, user, and token
+    Store-->>Repo: Deleted row count
+    Repo-->>Service: 0 or 1

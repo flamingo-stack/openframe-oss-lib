@@ -1,9 +1,7 @@
 flowchart TD
-    Caller["Attachment Upload Caller"] --> Options["PutFileOptions"]
+    Caller["Attachment Uploader or Other Caller"] --> Contract["PutFileOptions"]
     Caller --> Upload["putFileWithProgress"]
-    Options --> Upload
-    Upload --> Xhr["XMLHttpRequest PUT"]
-    Xhr --> SignedUrl["Signed Upload URL"]
-    Xhr --> Progress["Progress Callback"]
-    Xhr --> Promise["Promise<void>"]
-    AbortSignal["AbortSignal"] --> Xhr
+    Upload --> Browser["Browser XMLHttpRequest"]
+    Browser --> Storage["Signed Storage URL"]
+    Browser --> Progress["Upload Progress Callback"]
+    Browser --> Errors["Promise Resolution or Rejection"]

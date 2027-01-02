@@ -1,14 +1,11 @@
 flowchart LR
-    Client["Customer Interview UI"] --> Request["AI Processing Request"]
-    Request --> Orchestrator["Video AI Orchestrator"]
-    Orchestrator --> Assembly["AssemblyAI Transcription"]
-    Orchestrator --> Twelve["Twelve Labs Clip Search"]
-    Assembly --> Results["Normalized Processing Results"]
-    Twelve --> Results
-    Assembly --> AssemblyHook["AssemblyAI Webhook"]
-    Twelve --> TwelveHook["Twelve Labs Webhook"]
-    AssemblyHook --> Status["AI Status Response"]
-    TwelveHook --> Status
-    Results --> Transcript["Transcript Viewer"]
-    Results --> Clips["Video Clip Cards"]
-    Status --> Progress["Processing Status Display"]
+    Input["Interview Video"] --> Orchestrator["Processing Orchestrator"]
+    Orchestrator --> Transcription["Transcription And Summary"]
+    Orchestrator --> Clips["Semantic Clip Extraction"]
+    Transcription --> AssemblyAI["AssemblyAI"]
+    Clips --> TwelveLabs["Twelve Labs"]
+    AssemblyAI --> Results["Application Results"]
+    TwelveLabs --> Results
+    Results --> Status["Processing Status"]
+    Results --> TranscriptUI["Transcript Viewer"]
+    Results --> ClipUI["Video Clip Cards"]

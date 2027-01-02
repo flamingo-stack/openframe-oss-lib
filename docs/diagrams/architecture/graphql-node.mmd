@@ -1,0 +1,18 @@
+flowchart TD
+    Application["Spring Boot Application"] --> AutoConfig["NodeAutoConfiguration"]
+    Application --> Loaders["NodeLoader Beans"]
+    Loaders --> Registry["NodeLoaderRegistry"]
+    AutoConfig --> Registry
+    Registry --> TypeResolver["NodeTypeResolver"]
+    Registry --> EntityFinder["NodeEntityFinder"]
+    Registry --> RelayFinder["RelayNodeFinder"]
+    Relay["Graphql Relay Module"] --> Codec["RelayIdCodec"]
+    Codec --> EntityFinder
+    Codec --> RelayFinder
+    StubDetector["EntityStubDetector"] --> RelayFinder
+    Authorizer["EntityCallerAuthorizer"] --> Federation["NodeFederationResolver"]
+    TypeResolver --> InterfaceWiring["NodeInterfaceWiring"]
+    EntityFinder --> Federation
+    TypeResolver --> Federation
+    InterfaceWiring --> GraphQL["DGS GraphQL Runtime"]
+    Federation --> GraphQL

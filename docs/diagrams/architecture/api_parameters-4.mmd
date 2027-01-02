@@ -1,0 +1,14 @@
+flowchart TD
+    Caller["Caller Invokes Setter"] --> Validate["Validate Schema Keys"]
+    Validate --> Include["Apply Inclusion Rule"]
+    Include --> Merge["Merge With Latest Issued URL"]
+    Merge --> Reset["Clear Reset Keys If Needed"]
+    Reset --> NoOp{{"URL Changed?"}}
+    NoOp -->|"No"| Stop["Do Nothing"]
+    NoOp -->|"Yes"| Queue["Append Pending URL"]
+    Queue --> History{{"History Mode"}}
+    History -->|"push"| Push["Router Push"]
+    History -->|"replace"| Replace["Router Replace"]
+    Push --> Commit["Observe URL Commit"]
+    Replace --> Commit
+    Commit --> Drain["Drain Pending Queue"]

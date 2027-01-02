@@ -1,7 +1,10 @@
 flowchart LR
-    Pick["File Picked"] --> Sniff["Magic Byte Validation"]
-    Sniff --> Uploading["Mint URL and Upload Bytes"]
-    Uploading --> Ready["Ready Attachment"]
-    Sniff --> Error["Error"]
-    Uploading --> Error
-    Uploading --> Removed["Removed or Aborted"]
+    Engine["Shared Chat Engine"] --> SseAdapter["SSE Adapter"]
+    Engine --> NatsAdapter["NATS Adapter"]
+    SseAdapter --> SseTransport["Stream Transport"]
+    SseAdapter --> HubHistory["Hub History API"]
+    NatsAdapter --> NatsTail["NATS WebSocket Tail"]
+    NatsAdapter --> CallbackPorts["Host Callback Ports"]
+    SseTransport --> Hub["Chat Stream Backend"]
+    NatsTail --> Nats["NATS Server"]
+    CallbackPorts --> HostBackend["Host Backend"]

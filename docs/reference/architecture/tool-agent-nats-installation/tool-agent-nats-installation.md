@@ -1,225 +1,200 @@
 # Tool Agent Nats Installation
 
-The Tool Agent Nats Installation module provides the secret-retrieval boundary used when an OpenFrame tool agent must be registered with Fleet MDM. Its current implementation locates the configured Fleet MDM integration, constructs a Fleet MDM SDK client, and retrieves the enrollment secret needed by the agent-installation flow.
+The Tool Agent Nats Installation module supplies the registration-secret abstraction used when an integrated tool must enroll an OpenFrame tool agent. Its current implementation retrieves a Fleet MDM enrollment secret from the configured Fleet MDM integration and presents it through a small, tool-agnostic interface.
 
-The module is intentionally small. It defines one provider contract and one conditional Spring component for Fleet MDM. NATS transport, JetStream subjects, delivery messages, and installation orchestration are supplied by surrounding OpenFrame services and libraries rather than implemented here.
+The module is published as `com.openframe.oss:openframe-tool-agent-nats-installation` at version `7.3.41`. Although the module participates in the tool-agent installation path, the two components documented here do not create a NATS connection or publish messages themselves. They resolve the secret that a higher-level installation or agent-registration workflow can consume.
 
 ## Purpose and Scope
 
 The module has two responsibilities:
 
-1. Define a provider interface for obtaining a tool identifier and its registration secret.
-2. Retrieve a Fleet MDM enrollment secret from the configured `fleetmdm-server` integration when tool integration is enabled.
+- Define the `ToolAgentRegistrationSecretRetriever` contract for obtaining a tool identifier and its registration secret.
+- Implement that contract for Fleet MDM through `FleetMdmAgentRegistrationSecretRetriever`.
 
-It does not persist secrets, expose an HTTP endpoint, publish a NATS message, or manage the lifecycle of an agent installation. The returned secret is an in-memory result for the caller that coordinates the broader tool-agent installation process.
+The implementation is enabled only when the `openframe.integration.tool.enabled` property is set to `true`. When enabled, it validates tenant configuration during Spring startup and performs the Fleet MDM lookup when `getSecret()` is called.
 
 ## Architecture Overview
 
+The module is intentionally small and follows a ports-and-adapter shape. The interface is the port consumed by installation code, while the Fleet MDM retriever is the adapter that translates OpenFrame integration configuration into a Fleet MDM API call.
+
 ```mermaid
 flowchart LR
-    Caller["Tool agent installation caller"] --> Contract["ToolAgentRegistrationSecretRetriever"]
-    Contract --> Retriever["FleetMdmAgentRegistrationSecretRetriever"]
-    Retriever --> ToolService["IntegratedToolService"]
-    Retriever --> UrlService["ToolUrlService"]
-    ToolService --> ToolConfig["IntegratedTool configuration"]
-    UrlService --> ApiUrl["Fleet MDM API URL"]
-    Retriever --> FleetClient["FleetMdmClient"]
-    FleetClient --> FleetMdm["Fleet MDM"]
-    FleetMdm --> Secret["Enrollment secret"]
-    Secret --> Caller
+    InstallationFlow["Tool Agent Installation Flow"] --> Retriever["ToolAgentRegistrationSecretRetriever"]
+    Retriever --> FleetRetriever["FleetMdmAgentRegistrationSecretRetriever"]
+    FleetRetriever --> IntegratedToolService["IntegratedToolService"]
+    FleetRetriever --> ToolUrlService["ToolUrlService"]
+    FleetRetriever --> FleetClient["FleetMdmClient"]
+    FleetClient --> FleetMdm["Fleet MDM API"]
+    FleetRetriever --> Secret["Enrollment Secret"]
+    Secret --> InstallationFlow
 ```
 
-At runtime, the component sits between OpenFrame's tool configuration services and the Fleet MDM SDK. The component does not depend directly on the NATS client API. NATS and JetStream are part of the larger agent-installation ecosystem, while this module supplies the Fleet MDM credential required by that ecosystem.
+### Component Responsibilities
 
-## Module Structure
-
-The module contains the following source files:
-
-| File | Role |
+| Component | Responsibility |
 | --- | --- |
-| `ToolAgentRegistrationSecretRetriever.java` | Stable extension contract for tool-specific secret retrieval. |
-| `FleetMdmAgentRegistrationSecretRetriever.java` | Conditional Fleet MDM implementation of the contract. |
+| `ToolAgentRegistrationSecretRetriever` | Defines the `getToolId()` and `getSecret()` operations required by a registration-secret provider. |
+| `FleetMdmAgentRegistrationSecretRetriever` | Resolves the Fleet MDM integration, constructs a Fleet MDM client, retrieves the enrollment secret, and converts failures into the module's internal error type. |
+| `IntegratedToolService` | Supplies the configured integrated tool identified by `fleetmdm-server`. |
+| `ToolUrlService` | Supplies the API URL associated with the integrated tool. |
+| `FleetMdmClient` | Performs the Fleet MDM API operation that returns the enrollment secret. |
+| `FleetTenantHeader` | Validates the relationship between multi-tenancy configuration and the tenant identifier before use. |
 
-The implementation is published in the Maven artifact `com.openframe.oss:openframe-tool-agent-nats-installation` at version `7.3.41` according to the repository ecosystem metadata.
+`IntegratedToolService`, `ToolUrlService`, `FleetMdmClient`, and `FleetTenantHeader` are supplied by other OpenFrame library modules. This module depends on their contracts but does not duplicate their persistence, HTTP, or tenant-header behavior.
 
-## Component Responsibilities
+## Runtime Lifecycle
 
-### Tool Agent Registration Secret Retriever
-
-`ToolAgentRegistrationSecretRetriever` is the module's provider interface. It exposes two operations:
-
-- `getToolId()` identifies the integration handled by an implementation.
-- `getSecret()` retrieves the registration secret for that integration.
-
-This contract allows the surrounding installation flow to select a provider by tool identifier without coupling that flow to Fleet MDM-specific configuration or SDK calls. Additional tool integrations can implement the same interface while keeping their discovery and authentication details isolated.
-
-Source: [ToolAgentRegistrationSecretRetriever.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-tool-agent-nats-installation/src/main/java/com/openframe/data/service/secretretriver/ToolAgentRegistrationSecretRetriever.java)
-
-### Fleet MDM Agent Registration Secret Retriever
-
-`FleetMdmAgentRegistrationSecretRetriever` is a Spring `@Component` that implements the provider contract for Fleet MDM.
-
-Its principal behaviors are:
-
-- Uses the fixed integration identifier `fleetmdm-server`.
-- Loads the component only when `openframe.integration.tool.enabled=true`.
-- Reads `TENANT_ID`, defaulting to an empty value when the property is absent.
-- Reads `openframe.fleet.multi-tenancy.enabled`, defaulting to `false`.
-- Validates the tenant configuration during bean initialization.
-- Resolves the integrated tool through `IntegratedToolService`.
-- Resolves the tool's API URL through `ToolUrlService`.
-- Combines the URL and configured port into the Fleet MDM API address.
-- Reads the Fleet MDM API key from the integrated tool credentials.
-- Creates `FleetMdmClient` with the API URL, API key, and tenant identifier.
-- Calls `getEnrollSecret()` and returns the resulting enrollment secret.
-- Converts retrieval failures into an `InternalException` with `ErrorCode.INTERNAL_ERROR`.
-
-Source: [FleetMdmAgentRegistrationSecretRetriever.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-tool-agent-nats-installation/src/main/java/com/openframe/data/service/secretretriver/FleetMdmAgentRegistrationSecretRetriever.java)
-
-## Configuration and Activation
-
-The implementation is conditional rather than unconditional. A Spring context creates it only when the following property is enabled:
-
-```yaml
-openframe:
-  integration:
-    tool:
-      enabled: true
-```
-
-The component reads these additional values:
-
-| Property | Default | Meaning |
-| --- | --- | --- |
-| `TENANT_ID` | Empty string | Tenant identifier passed to Fleet MDM and tenant validation. |
-| `openframe.fleet.multi-tenancy.enabled` | `false` | Selects whether Fleet MDM requests must use multi-tenant behavior. |
-
-`FleetTenantHeader.validate` is invoked in a `@PostConstruct` method. Consequently, invalid combinations of the multi-tenancy flag and tenant identifier fail during application startup rather than waiting for the first secret request.
-
-The implementation expects the integrated-tool data to contain:
-
-- An integration with key `fleetmdm-server`.
-- An API-type URL for that integration.
-- Credentials containing an API key.
-- A URL and port that can be combined into the Fleet MDM endpoint.
-
-## Secret Retrieval Flow
+The retriever is a Spring component with constructor injection. Spring creates it only when the integration feature is enabled. After construction, the `@PostConstruct` method validates tenant settings. Secret retrieval remains lazy: the Fleet MDM integration and API are contacted only when the installation flow calls `getSecret()`.
 
 ```mermaid
 sequenceDiagram
-    participant Spring as "Spring container"
-    participant Retriever as "Fleet MDM retriever"
-    participant Tools as "IntegratedToolService"
-    participant URLs as "ToolUrlService"
-    participant Fleet as "FleetMdmClient"
-    participant MDM as "Fleet MDM API"
+    participant Spring
+    participant Retriever as "Fleet MDM Retriever"
+    participant ToolService as "Integrated Tool Service"
+    participant UrlService as "Tool URL Service"
+    participant FleetClient as "Fleet MDM Client"
+    participant FleetApi as "Fleet MDM API"
+    participant Caller as "Installation Flow"
 
-    Spring->>Retriever: Create conditional component
-    Retriever->>Retriever: Validate tenant configuration
-    Retriever->>Tools: Find fleetmdm-server integration
-    Tools-->>Retriever: IntegratedTool
-    Retriever->>URLs: Find API URL
-    URLs-->>Retriever: ToolUrl
-    Retriever->>Fleet: Construct client with URL, API key, tenant
-    Fleet->>MDM: Request enrollment secret
-    MDM-->>Fleet: Enrollment secret
-    Fleet-->>Retriever: Return enrollment secret
-    Retriever-->>Retriever: Log successful retrieval
+    Spring->>Retriever: Create component when integration is enabled
+    Retriever->>Retriever: Validate tenant and multi-tenancy settings
+    Caller->>Retriever: getToolId()
+    Retriever-->>Caller: fleetmdm-server
+    Caller->>Retriever: getSecret()
+    Retriever->>ToolService: Find integrated tool by key
+    ToolService-->>Retriever: IntegratedTool or missing result
+    Retriever->>UrlService: Find API URL for tool
+    UrlService-->>Retriever: ToolUrl or missing result
+    Retriever->>FleetClient: Construct with URL, API key, tenant ID
+    FleetClient->>FleetApi: Request enrollment secret
+    FleetApi-->>FleetClient: Enrollment secret
+    FleetClient-->>Retriever: Enrollment secret
+    Retriever-->>Caller: Enrollment secret
 ```
 
-The retrieval method treats the integrated-tool record and the API URL as required configuration. If either is missing, it raises an `IllegalStateException` internally, which is then wrapped in the module's standardized internal error.
+## Configuration and Tenant Validation
+
+The implementation reads the following configuration values:
+
+| Property or environment variable | Default | Meaning |
+| --- | --- | --- |
+| `openframe.integration.tool.enabled` | No default in the component condition | Controls whether Spring registers the retriever. The component is active only for the value `true`. |
+| `TENANT_ID` | Empty string | Tenant identifier passed to `FleetMdmClient` and checked by `FleetTenantHeader`. |
+| `openframe.fleet.multi-tenancy.enabled` | `false` | Indicates whether Fleet MDM multi-tenancy behavior is enabled. |
+
+`FleetTenantHeader.validate(fleetMultiTenancyEnabled, tenantId)` runs during initialization. Therefore, invalid tenant configuration can prevent the application from starting rather than failing later during a secret lookup. The exact validation rules belong to `FleetTenantHeader`.
+
+The Fleet MDM implementation uses the fixed tool key `fleetmdm-server`. The integrated tool must provide both:
+
+1. An integrated-tool record under that key.
+2. An API `ToolUrl` containing a URL and port.
+
+The API endpoint passed to the client is assembled as `ToolUrl.url + ":" + ToolUrl.port`. The API token is read from the integrated tool's API-key credentials.
+
+## Secret Retrieval Flow
+
+`getSecret()` performs the following steps:
+
+1. Look up the integrated tool using the `fleetmdm-server` key.
+2. Fail if no matching integrated tool exists.
+3. Look up the tool's URL with type `API`.
+4. Fail if no API URL exists.
+5. Build the endpoint by appending the configured port to the URL.
+6. Read the API key from the integrated tool credentials.
+7. Construct `FleetMdmClient` with the endpoint, API token, and tenant ID.
+8. Call `getEnrollSecret()` on the client.
+9. Log successful retrieval and return the enrollment secret.
+
+```mermaid
+flowchart TD
+    Start["getSecret called"] --> FindTool["Find fleetmdm-server integration"]
+    FindTool --> ToolFound{{"Tool found?"}}
+    ToolFound -->|"No"| Fail["Wrap failure as INTERNAL_ERROR"]
+    ToolFound -->|"Yes"| FindUrl["Find API ToolUrl"]
+    FindUrl --> UrlFound{{"API URL found?"}}
+    UrlFound -->|"No"| Fail
+    UrlFound -->|"Yes"| BuildClient["Build FleetMdmClient"]
+    BuildClient --> RequestSecret["Request enrollment secret"]
+    RequestSecret --> RequestSucceeded{{"Request succeeded?"}}
+    RequestSucceeded -->|"No"| Fail
+    RequestSucceeded -->|"Yes"| ReturnSecret["Log and return secret"]
+```
 
 ## Error Handling
 
-All exceptions raised while resolving configuration, constructing the client, or requesting the secret are caught by `getSecret()` and wrapped as:
+All exceptions raised during `getSecret()` are caught and wrapped in `InternalException` with `ErrorCode.INTERNAL_ERROR` and the message `Failed to retrieve Fleet MDM enroll secret`. The original exception is retained as the cause.
 
-- Error code: `INTERNAL_ERROR`
-- Message: `Failed to retrieve Fleet MDM enroll secret`
-- Cause: the original exception
+This includes failures such as:
 
-This preserves the original cause for diagnostics while preventing callers from depending on implementation-specific exception types. The two missing-configuration cases have explicit messages:
+- No integrated tool with the `fleetmdm-server` key.
+- No API URL for the integrated tool.
+- Missing or unusable credentials.
+- Fleet MDM client construction failures.
+- Fleet MDM API or network failures.
+- Failures while parsing the enrollment-secret response.
 
-- `Found no tool with id fleetmdm-server`
-- `Found no api url for tool with idfleetmdm-server`
+The component logs a success message after the client returns the enrollment secret. It does not log the secret value. The implementation does not retry the Fleet MDM call; retry behavior, if required, must be supplied by the caller or by the underlying client and infrastructure.
 
-The second message is produced by the current implementation without a space before the tool identifier. Consumers should rely on the standardized `InternalException` contract rather than matching that internal text.
+## Public Contract
+
+### `ToolAgentRegistrationSecretRetriever`
+
+This interface is the module's extension point:
+
+- `String getToolId()` returns the stable identifier of the tool represented by the implementation.
+- `String getSecret()` returns the registration secret required by the tool-agent installation flow.
+
+An additional tool-specific retriever can implement this interface without changing the caller's dependency on the abstraction. The current module contains one implementation for Fleet MDM.
+
+### `FleetMdmAgentRegistrationSecretRetriever`
+
+The Fleet MDM implementation exposes the tool identifier `fleetmdm-server`. Its secret operation is backed by the configured integrated-tool record and Fleet MDM API credentials rather than by a hard-coded enrollment secret.
+
+The source files are:
+
+- [`ToolAgentRegistrationSecretRetriever.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-tool-agent-nats-installation/src/main/java/com/openframe/data/service/secretretriver/ToolAgentRegistrationSecretRetriever.java)
+- [`FleetMdmAgentRegistrationSecretRetriever.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-tool-agent-nats-installation/src/main/java/com/openframe/data/service/secretretriver/FleetMdmAgentRegistrationSecretRetriever.java)
 
 ## Dependency Boundaries
 
-The module assembles behavior from existing OpenFrame and Fleet MDM components:
+The module sits between OpenFrame's integrated-tool configuration and the Fleet MDM SDK:
 
-- `IntegratedToolService` supplies the configured integration record.
-- `ToolUrlService` supplies the API URL of the selected tool.
-- `IntegratedTool`, `ToolUrl`, and `ToolUrlType.API` model the integration and endpoint configuration.
-- `FleetMdmClient` performs the Fleet MDM API operation.
-- `FleetTenantHeader` validates tenant-related configuration and supports tenant-aware Fleet MDM access.
-- `InternalException` and `ErrorCode` provide the repository's standardized error representation.
+```mermaid
+flowchart TD
+    Config["Integrated Tool Configuration"] --> ToolService["IntegratedToolService"]
+    Config --> UrlService["ToolUrlService"]
+    ToolService --> Retriever["Fleet MDM Secret Retriever"]
+    UrlService --> Retriever
+    Retriever --> Sdk["FleetMdmClient from Fleet MDM SDK"]
+    Sdk --> ExternalApi["Fleet MDM API"]
+    Retriever --> ErrorModel["OpenFrame InternalException and ErrorCode"]
+```
 
-The repository ecosystem identifies `async_nats` version `0.53.1` as an upstream dependency of the broader OpenFrame OSS Library. That dependency is not directly referenced by either source file in this module; NATS operations belong to neighboring data and agent-installation layers.
+The retriever owns orchestration and error translation. It does not own tool configuration storage, URL resolution persistence, HTTP transport implementation, tenant-policy validation, or agent installation sequencing.
 
-## Security Considerations
+## Operational Considerations
 
-The implementation handles two sensitive values: the Fleet MDM API key and the returned enrollment secret.
-
-- API credentials are read from the configured integrated-tool record and are not included in the success log.
-- The enrollment secret is returned to the caller but is not logged.
-- Exceptions are wrapped with a generic operation-level message, while the original cause remains attached for server-side diagnostics.
-- Tenant validation occurs before normal use of the component, reducing the chance of issuing a request with an invalid tenant context.
-- The component should run only in deployments where `openframe.integration.tool.enabled` is deliberately enabled.
-
-Callers should avoid logging the return value of `getSecret()` and should treat it as sensitive material throughout the installation workflow.
-
-## Operational Behavior
-
-### Startup
-
-When tool integration is disabled, no Fleet MDM secret-retriever bean is registered. When it is enabled, Spring constructs the component and immediately validates tenant configuration.
-
-### On-Demand Retrieval
-
-The Fleet MDM client is created inside `getSecret()`. The implementation therefore performs fresh client construction and secret retrieval for each invocation rather than retaining a client or enrollment secret as component state.
-
-### Failure Diagnosis
-
-For a retrieval failure, inspect the following in order:
-
-1. Confirm `openframe.integration.tool.enabled=true`.
-2. Confirm the tenant configuration satisfies Fleet MDM's tenant validation rules.
-3. Confirm an integrated tool keyed by `fleetmdm-server` exists.
-4. Confirm that tool has an API-type URL and a valid port.
-5. Confirm the tool credentials contain an API key.
-6. Confirm the Fleet MDM API is reachable and accepts the configured tenant and credentials.
-
-## Extension Model
-
-To support another tool-agent backend, add another implementation of `ToolAgentRegistrationSecretRetriever` that:
-
-1. Returns a distinct tool identifier from `getToolId()`.
-2. Resolves its own integration configuration.
-3. Retrieves its registration secret without exposing credentials in logs.
-4. Uses an appropriate activation condition if the backend is optional.
-5. Converts backend-specific failures into the repository's error model where required.
-
-The surrounding selector or installation flow can then choose the implementation by `getToolId()`. No change to the interface is necessary for a backend that can be represented by a string identifier and a secret.
+- **Enablement:** Verify `openframe.integration.tool.enabled=true` before expecting the component to be available.
+- **Tenant setup:** Configure `TENANT_ID` consistently with `openframe.fleet.multi-tenancy.enabled`; validation occurs during application initialization.
+- **Integrated tool setup:** Ensure the `fleetmdm-server` tool exists, has an API URL, and has API-key credentials.
+- **Endpoint format:** Confirm that the stored URL and port produce a valid endpoint when concatenated with a colon.
+- **Credential handling:** Treat the integrated-tool API key and returned enrollment secret as sensitive values. The component returns the secret to its caller and does not include it in the success log.
+- **Failure diagnosis:** An `InternalException` with `ErrorCode.INTERNAL_ERROR` indicates that the lookup, client call, or response processing failed. The wrapped cause is needed to identify the underlying problem.
 
 ## Testing Guidance
 
-Tests for this module should cover:
+Tests for this module should focus on the contract and the adapter boundary:
 
-- Bean activation when `openframe.integration.tool.enabled` is true.
-- Bean absence when the property is false or missing.
-- Successful tenant validation for single-tenant and supported multi-tenant configurations.
-- Startup failure for invalid tenant configuration.
-- Successful lookup of the `fleetmdm-server` integration.
-- Failure when the integrated tool is absent.
-- Failure when the API URL is absent.
-- Construction of the Fleet MDM client with the expected URL, API key, and tenant identifier.
-- Successful return of the enrollment secret.
-- Wrapping of client and service failures as `InternalException` with `INTERNAL_ERROR`.
-- Verification that API keys and enrollment secrets are not written to logs.
+- Verify that `getToolId()` returns `fleetmdm-server`.
+- Verify that a valid integrated tool, API URL, API key, and tenant ID result in a call to Fleet MDM and return its enrollment secret.
+- Verify that a missing integrated tool becomes an `InternalException` with `ErrorCode.INTERNAL_ERROR`.
+- Verify that a missing API URL becomes the same internal error shape.
+- Verify that exceptions from the Fleet MDM client are wrapped while retaining the original cause.
+- Verify that tenant validation runs during component initialization for both single-tenant and multi-tenant configurations.
+- Verify that the component is not registered when `openframe.integration.tool.enabled` is not `true`.
 
-Because the current implementation constructs `FleetMdmClient` directly, tests may need an integration-oriented test seam or a controlled SDK boundary if strict unit isolation is required.
+These tests should mock `IntegratedToolService`, `ToolUrlService`, and the Fleet MDM client boundary so they do not require a live Fleet MDM service or real credentials.
 
 ## Summary
 
-Tool Agent Nats Installation is a focused adapter between OpenFrame's integrated-tool configuration and Fleet MDM agent enrollment. `ToolAgentRegistrationSecretRetriever` defines the reusable contract, while `FleetMdmAgentRegistrationSecretRetriever` supplies a conditionally enabled Fleet MDM implementation that validates tenant configuration, resolves credentials and endpoint data, requests an enrollment secret, and normalizes failures for its callers.
+Tool Agent Nats Installation is a focused integration module that makes Fleet MDM enrollment-secret retrieval available through a stable OpenFrame interface. Spring feature gating controls whether the adapter is present, startup validation protects tenant configuration, and lazy retrieval resolves the integrated tool and calls Fleet MDM only when needed. Errors are normalized into the OpenFrame internal-error model so the surrounding installation workflow can handle failures consistently.

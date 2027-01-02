@@ -1,0 +1,7 @@
+flowchart TD
+    Data["List Data"] --> ContentLayer["Text Content"]
+    IconOptions["Bullet Color, Icon, and Size"] --> IconLayer["Bullet Presentation"]
+    ClassOptions["Container, Item, and Text Classes"] --> LayoutLayer["Layout and Typography"]
+    ContentLayer --> Result["Rendered Ui Bullet List"]
+    IconLayer --> Result
+    LayoutLayer --> Result

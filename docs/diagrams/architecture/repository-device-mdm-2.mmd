@@ -1,0 +1,5 @@
+flowchart TD
+    Tenant["Tenant identifier"] --> ProjectionId["Projection identity"]
+    Profile["Profile UUID"] --> ProjectionId
+    FleetHost["Fleet host ID"] --> ProjectionId
+    ProjectionId --> Key["tenantId:profileUuid:fleetHostId"]

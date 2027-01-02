@@ -1,0 +1,7 @@
+flowchart LR
+    Caller["Caller"] --> Inputs["User ID and Time Bounds"]
+    Inputs --> DerivedQuery["Derived MongoDB Query"]
+    DerivedQuery --> UserFilter["userId Match"]
+    DerivedQuery --> TimeFilter["timestamp Between Bounds"]
+    UserFilter --> Results["Event List"]
+    TimeFilter --> Results

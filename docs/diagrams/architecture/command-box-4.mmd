@@ -1,0 +1,15 @@
+flowchart LR
+    DataSource["Command-producing feature"] --> HostState["Host state"]
+    HostState --> CommandProp["command"]
+    HostState --> LoadingProp["loading"]
+    HostState --> ActionProps["Action callbacks and labels"]
+    CommandProp --> Box["Command Box"]
+    LoadingProp --> Box
+    ActionProps --> Box
+    Box --> Display["Command preview"]
+    Box --> CopyCallback["onCopy callback"]
+    Box --> PrimaryCallback["Primary action callback"]
+    Box --> SecondaryCallback["Secondary action callback"]
+    CopyCallback --> HostState
+    PrimaryCallback --> HostState
+    SecondaryCallback --> HostState

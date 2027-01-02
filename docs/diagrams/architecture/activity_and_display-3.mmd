@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Read next chat part"] --> PlanCheck{{"Is it a playbook plan?"}}
+    PlanCheck -->|"Yes"| Register["Register plan index"]
+    PlanCheck -->|"No"| ReasoningCheck{{"Is it reasoning?"}}
+    ReasoningCheck -->|"Yes"| Hold["Hold reasoning index"]
+    ReasoningCheck -->|"No"| StepCheck{{"Does a tool call match a known step?"}}
+    StepCheck -->|"Yes"| PlaceStep["Place under playbook step"]
+    StepCheck -->|"No"| FoldCheck{{"Can completed activity form a fold?"}}
+    FoldCheck -->|"Yes"| AddRun["Add to candidate run"]
+    FoldCheck -->|"No"| Close["Close current run"]
+    Register --> Next["Continue"]
+    Hold --> Next
+    PlaceStep --> Next
+    AddRun --> Next
+    Close --> Next

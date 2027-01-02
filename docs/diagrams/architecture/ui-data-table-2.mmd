@@ -1,5 +1,18 @@
-flowchart LR
-    Select["Selection column"] --> First["First data column"]
-    First --> Data["Scrollable data columns"]
-    Data --> Actions["Pinned action columns"]
-    Settings["Optional settings gear"] --> Actions
+sequenceDiagram
+    participant Screen
+    participant Hook as useDataTable
+    participant Root as DataTable Root
+    participant Header
+    participant Body
+    participant Backend
+
+    Screen->>Hook: Provide data, columns, and table state
+    Hook->>Root: Return a reactive table handle
+    Root->>Header: Provide table context
+    Root->>Body: Provide table and load-more contexts
+    Header->>Body: Share column metadata and layout rules
+    Body-->>Screen: Render rows, skeletons, or empty state
+    Screen->>Backend: Request sort, filter, or next page
+    Backend-->>Screen: Return updated data and state
+    Screen->>Hook: Publish stable state references
+    Hook-->>Body: Rebuild visible row model

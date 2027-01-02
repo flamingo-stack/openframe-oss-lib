@@ -1,0 +1,15 @@
+flowchart TD
+    Parent["Release Editor Parent"] --> Props["ChangelogSectionsManagerProps"]
+    Props --> Sections["Changelog Sections Manager"]
+    Sections --> Features["Changelog Manager: Features Added"]
+    Sections --> Bugs["Changelog Manager: Bugs Fixed"]
+    Sections --> Improvements["Changelog Manager: Improvements"]
+    Sections --> Breaking["Changelog Manager: Breaking Changes"]
+    Features --> FeaturesChange["onFeaturesAddedChange"]
+    Bugs --> BugsChange["onBugsFixedChange"]
+    Improvements --> ImprovementsChange["onImprovementsChange"]
+    Breaking --> BreakingChange["onBreakingChangesChange"]
+    FeaturesChange --> Parent
+    BugsChange --> Parent
+    ImprovementsChange --> Parent
+    BreakingChange --> Parent

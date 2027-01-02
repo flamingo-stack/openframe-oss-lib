@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Receive Text and Options"] --> Scope["Read Loading Scope"]
+    Scope --> LoadingDecision{{"Loading Requested?"}}
+    LoadingDecision -->|"Yes"| Skeleton["Render Type-Aware Text Skeleton"]
+    LoadingDecision -->|"No"| Measure["Measure Rendered Text"]
+    Measure --> OverflowDecision{{"Content Overflows?"}}
+    OverflowDecision -->|"Yes"| EnabledTooltip["Enable Floating Tooltip"]
+    OverflowDecision -->|"No"| DisabledTooltip["Keep Tooltip Disabled"]
+    EnabledTooltip --> Clamp["Apply Ellipsis or Line Clamp"]
+    DisabledTooltip --> Clamp
+    Clamp --> Result["Render ODS Text"]

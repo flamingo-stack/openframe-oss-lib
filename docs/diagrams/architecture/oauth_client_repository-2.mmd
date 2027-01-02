@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Caller as Application Service
+    participant Repo as ReactiveOAuthClientRepository
+    participant Proxy as Spring Data Proxy
+    participant Mongo as MongoDB
+
+    Caller->>Repo: findByClientId(clientId)
+    Repo->>Proxy: Return Mono<OAuthClient>
+    Caller->>Proxy: Subscribe
+    Proxy->>Mongo: Query oauth_clients by clientId
+    alt Matching document exists
+        Mongo-->>Proxy: OAuthClient document
+        Proxy-->>Caller: Emit OAuthClient and complete
+    else No matching document
+        Mongo-->>Proxy: Empty result
+        Proxy-->>Caller: Complete without a value
+    end

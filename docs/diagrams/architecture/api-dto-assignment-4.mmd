@@ -1,4 +1,7 @@
 flowchart TD
-    Lombok["Lombok annotations"] --> AssignedItemCount["AssignedItemCount"]
-    AssignmentType["AssignmentTargetType"] --> AssignedItemCount
-    AssignedItemCount --> ApiContracts["API data contract"]
+    Records["Assignment Results"] --> Group["Group by AssignmentTargetType"]
+    Group --> Entry["Create One DTO per Group"]
+    Entry --> Type["Set targetType"]
+    Entry --> Count["Set count"]
+    Type --> Result["AssignedItemCount Result"]
+    Count --> Result

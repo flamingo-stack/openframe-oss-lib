@@ -1,7 +1,7 @@
 # Flamingo AI Privacy Policy
 
-**Version:** 2.4  
-**Effective date:** December 1, 2026  
+**Version:** 2.5  
+**Effective date:** December 15, 2026  
 **Applies to:** All Flamingo AI products, including OpenFrame, OpenFrame SaaS, OpenMSP, and the Flamingo Website
 
 
@@ -35,7 +35,8 @@ This Privacy Policy explains how Flamingo AI, Inc. (“Flamingo AI”) collects,
 - **Analytics and advertising measurement.** The Website loads Google Tag Manager when you open a page. It loads Google Analytics, PostHog, HubSpot tracking, the Meta pixel, the Reddit pixel, the LinkedIn Insight tag, Ahrefs Analytics and Snitcher. They collect IP address, device and browser data, the pages you view, your clicks and scrolling, the referring page and campaign parameters, and they set cookies or similar identifiers (section 16). A booked meeting is also reported to Google Ads.  
 - **Session recording.** PostHog records visits to the Website: pages, mouse movement, clicks, what is shown on the screen, and messages in the browser console. It also builds heatmaps.  
 - **Company identification.** Snitcher (on flamingo.run) and Leadsy (on openmsp.ai) use your IP address to identify the company you are visiting from.  
-- **Person identification.** On flamingo.run we use GetLeads, which works with its data partners, to identify some visitors from the United States as individuals. The GetLeads script loads only for visitors from the United States. It records the pages you view, your clicks, including the text of what you click, and the contents of forms you submit on the Website, except passwords, payment details and similar fields. When a visitor is identified, we receive their work email address and professional profile URL. We use this information to contact business visitors about our products. GetLeads and its partners may also use this data for their own purposes (section 15).  
+- **Person identification.** From December 1 to December 15, 2026, we used GetLeads, which works with its data partners, to identify some visitors to flamingo.run from the United States as individuals, and we still hold the records it produced. The GetLeads script loaded only for visitors from the United States. It recorded the pages you view, your clicks, including the text of what you click, and the contents of forms you submit on the Website, except passwords, payment details and similar fields. When a visitor was identified, we received their work email address and professional profile URL. We use this information to contact business visitors about our products. GetLeads and its partners may also use this data for their own purposes (section 15).  
+- **Person identification with RB2B.** On flamingo.run we use RB2B (Retention.com) to identify some visitors from the United States as individuals. The RB2B script loads only for visitors from the United States. It does not record your clicks, form entries or keystrokes. For each page you view, it sends RB2B the page address, the page title and the page you came from. From your IP address, RB2B works out your approximate location (country, region, city, postal code and coordinates) and your internet provider. RB2B sets its own cookies, which last about a year, and reads cookies set on the Website by HubSpot (hubspotutk) and Meta (_fbp, _fbc). The RB2B script also loads a script from LiveIntent, one of RB2B's data partners. LiveIntent may set its own cookies and may supply an encoded (hashed) form of your email address, which RB2B uses to match your visit to a professional profile. When a visitor is identified, we may receive their name, job title, work email address, company, professional profile URL and the pages they viewed on the Website. We use this information to contact business visitors about our products. RB2B, LiveIntent and RB2B's other partners may also use this data for their own purposes (section 15). You can opt out of identification by RB2B at https://app.retention.com/optout and of LiveIntent's data collection at https://privacy.liveintent.com.  
 - **Sign-up pages.** When you type an email address on a sign-up or sign-in page, we link it to your earlier visits in PostHog, including when you do not submit the form.  
 - **Identifiers passed between our sites.** When you follow a link from one of our sites to another, we pass analytics and advertising identifiers in the link so that the visit is counted as one.  
 - **Forms.** When you submit a form (contact, demo or meeting booking, waitlist, community sign-up) we collect what you enter: typically name, work email, company, job title, company size, LinkedIn URL, phone number if you give one, and your message. We also record your IP address, country, browser user agent, the referring page, campaign parameters and advertising click identifiers. We store the submission, share it with our team and may send it to HubSpot, our customer relationship system.  
@@ -103,7 +104,7 @@ Flamingo AI records AI requests and responses in its operational logs for up to 
 
 **How we protect it.** Google user data is encrypted in transit between Google and OpenFrame. The OAuth refresh token issued for a connected tenant is encrypted with Google Cloud Key Management Service under a key created for the OpenFrame customer that owns the connection, and is stored only in encrypted form.
 
-**How long we keep it, and how it is deleted.** Directory data is retained for as long as the connection exists. A connection can be disconnected or deleted. When it is disconnected, we delete the stored refresh token and keep the synchronized directory data. When it is deleted, we delete the stored refresh token and the directory data synchronized through it. Audit events already received remain in our logs for up to 90 days. In neither case do we revoke the grant at Google: to end OpenFrame's access, remove it in the Google Admin console or in your Google Account's third-party access settings. Conversations with the AI assistant, facts derived from them and review findings are kept until the customer's data is deleted (section 10). You can request deletion by contacting privacy@flamingo.run. Copies remain in backups for the periods in section 10.
+**How long we keep it, and how it is deleted.** Directory data is retained for as long as the connection exists. A connection can be disconnected or deleted. When it is disconnected, we delete the stored refresh token and keep the synchronized directory data. When it is deleted, we delete the stored refresh token and the directory data synchronized through it. Audit events already received remain in our logs for up to 90 days. In neither case do we revoke the grant at Google: to end OpenFrame's access, remove it in the Google Admin console or in your Google Account's third-party access settings. Conversations with the AI assistant, facts derived from them and review findings are kept until the customer's data is deleted (section 10). You can request deletion by contacting support@flamingo.run. Copies remain in backups for the periods in section 10.
 
 **Limited Use.** OpenFrame's use of information received from Google Workspace APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy) and the [Google Workspace API User Data and Developer Policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy), including the Limited Use requirements. Data received from Google Workspace APIs is not used to develop, improve, or train non-personalized artificial intelligence or machine learning models, whether by Flamingo AI or by any third party.
 
@@ -158,7 +159,7 @@ Depending on your location (EU/UK under GDPR, California under CCPA, or similar 
 - Opt out of sale or sharing of personal data (CCPA).  
 - Lodge a complaint with a supervisory authority (for EU/UK residents).  
 
-Requests can be submitted to **privacy@flamingo.run**. To object to being identified or contacted after visiting the Website, email privacy@flamingo.run. We will stop contacting you, delete the identification record and ask GetLeads to remove you from its database.  
+Requests can be submitted to **support@flamingo.run**. To object to being identified or contacted after visiting the Website, email support@flamingo.run. We will stop contacting you, delete the identification record and ask GetLeads or RB2B, whichever identified you, to remove you from its database. You can also opt out of identification by RB2B at https://app.retention.com/optout, and of LiveIntent's data collection at https://privacy.liveintent.com.  
 
 An OpenFrame SaaS user can delete their own account in Settings. We then remove the user's name, email address, password, profile picture and sign-in links from the account. Tickets, conversations and activity records the user created remain with the customer's workspace, and the user's contact record remains in HubSpot until you ask us to delete it.
 
@@ -223,7 +224,9 @@ We use service providers that process personal data on our behalf, each under a 
 | Tag management | Google |
 | Advertising measurement | Google Ads, Meta, Reddit, LinkedIn |
 | Identifying the company a Website visitor comes from | Snitcher, Leadsy |
-| Identifying some US Website visitors as individuals, and recording their clicks and form entries on the Website | GetLeads and its data partners |
+| Identifying some US Website visitors as individuals, and recording their clicks and form entries on the Website (December 1 to 15, 2026) | GetLeads and its data partners |
+| Identifying some US Website visitors as individuals, and recording the pages they view and their approximate location | RB2B (Retention.com) and its data partners |
+| Matching US Website visitors to an encoded (hashed) email address for RB2B | LiveIntent |
 | Internal notifications; community | Slack |
 | Security and compliance monitoring | Vanta |
 | Event and webinar registration | Luma, Livestorm |
@@ -237,7 +240,7 @@ The current list of subprocessors is published in our [Trust Center](https://www
 ## 16. Cookies
 
 - **Necessary cookies** keep you signed in, hold the random identifier for the Website chat described in section 3.1, and remember a meeting you booked. The chat cookie is not readable by scripts and expires after one year. On the OpenFrame SaaS pages described under Bot protection in section 4, Google reCAPTCHA sets a cookie and uses your browser's storage to tell people from automated traffic.  
-- **Analytics and advertising cookies** are set by PostHog, HubSpot, Google, Meta, Reddit, LinkedIn, Ahrefs, Snitcher, Leadsy, and GetLeads and its partners, as described in section 3.1. The Website also keeps advertising attribution data in your browser's local storage and in a first-party cookie for 90 days.  
+- **Analytics and advertising cookies** are set by PostHog, HubSpot, Google, Meta, Reddit, LinkedIn, Ahrefs, Snitcher, Leadsy, RB2B and LiveIntent, and until December 15, 2026 by GetLeads and its partners, as described in section 3.1. RB2B's cookies last about a year, and RB2B also reads the HubSpot and Meta cookies named in section 3.1. The Website also keeps advertising attribution data in your browser's local storage and in a first-party cookie for 90 days.  
 
 Analytics and advertising cookies are set when you open the Website. You can block or delete cookies in your browser settings or through the opt-out tools each provider offers. Blocking necessary cookies may stop sign-in or chat history from working.
 
@@ -249,8 +252,8 @@ The version and effective date of this Privacy Policy are stated at the top. Whe
 
 ## 18. Contact Information
 
-**Privacy Inquiries:** privacy@flamingo.run  
-**General Information:** hello@flamingo.run  
+**Support:** support@flamingo.run, for everything except security reports, including help with the Services, billing, privacy and data requests, data processing agreements and legal notices  
+**Security:** security@flamingo.run, only for vulnerabilities, suspected breaches, accounts used without permission and phishing that uses our name  
 
 ---
 

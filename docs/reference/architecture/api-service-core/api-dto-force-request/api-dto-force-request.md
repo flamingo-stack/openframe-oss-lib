@@ -1,186 +1,208 @@
 # Api Dto Force Request
 
-The Api Dto Force Request module defines the Java request objects used to carry force-operation inputs through the OpenFrame API service. The module is part of the `com.openframe.api.dto.force.request` package in `openframe-api-service-core` and contains six Lombok-backed data-transfer objects.
+## Overview
 
-The requests cover two operation families:
+The Api Dto Force Request module defines the request payloads used to initiate forced client and tool-agent operations. It belongs to the API service core DTO layer and provides small, serialization-friendly Java objects for identifying the target machines, the target tool agent, or both.
 
-- **Client operations** target one or more machines by machine identifier.
-- **Tool operations** target a tool agent and, for some operations, a selected set of machines.
+The module contains six Lombok-backed request classes:
 
-These classes are transport models only. They declare request data and Lombok-generated accessors, but do not perform validation, authorization, machine lookup, installation, update, or uninstallation themselves.
+- `ForceClientFeatureFlagsRequest` targets one or more machines for a client feature-flag operation.
+- `ForceClientUninstallRequest` targets one or more machines for client uninstallation.
+- `ForceClientUpdateRequest` targets one or more machines for a client update.
+- `ForceToolInstallationAllRequest` identifies a tool agent for an installation-all operation.
+- `ForceToolReinstallationRequest` identifies both machines and a tool agent for tool reinstallation.
+- `ForceToolUpdateRequest` identifies both machines and a tool agent for a tool update.
 
-## Integration Context
+The classes are located in the Java package `com.openframe.api.dto.force.request` and are part of the `openframe-api-service-core` artifact.
 
-Api Dto Force Request is a child area of the `api-service-core` module. The enclosing library is published as the Maven artifact `com.openframe.oss:openframe-api-service-core` at version `7.3.41`. The OpenFrame OSS Tenant repository is listed as a downstream consumer of this artifact family, so changes to these request types should be treated as shared API-contract changes.
+## Module Responsibilities
 
-The module tree places these DTOs alongside API configuration, controllers, data fetchers, data loaders, and other DTO families. That placement reflects a boundary role: force requests describe input, while controllers, GraphQL data fetchers, and service components are responsible for binding, authorization, validation, and execution.
+Api Dto Force Request is deliberately limited to transport modeling. The classes do not contain business logic, persistence behavior, authorization checks, validation annotations, or operation dispatch. Their responsibilities are to:
 
-## Module Location
+1. Define the fields expected by force-operation callers.
+2. Provide mutable JavaBean-style accessors and mutators through Lombok.
+3. Represent machine and tool-agent identifiers in request payloads.
+4. Give controllers or other API entry points distinct types for different force-operation workflows.
 
-The source files are located under `openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/`:
-
-- [ForceClientFeatureFlagsRequest](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceClientFeatureFlagsRequest.java)
-- [ForceClientUninstallRequest](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceClientUninstallRequest.java)
-- [ForceClientUpdateRequest](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceClientUpdateRequest.java)
-- [ForceToolInstallationAllRequest](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceToolInstallationAllRequest.java)
-- [ForceToolReinstallationRequest](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceToolReinstallationRequest.java)
-- [ForceToolUpdateRequest](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceToolUpdateRequest.java)
+Validation, authorization, target resolution, command creation, and execution remain responsibilities of the API and service layers that consume these DTOs.
 
 ## Architecture Overview
 
-Api Dto Force Request sits at the boundary between API transport and force-operation orchestration. A controller or GraphQL resolver can bind incoming request data to one of these DTOs, then pass the populated object to application logic that applies the requested operation.
+Api Dto Force Request sits between an external API caller and the force-operation orchestration code. The DTO classes carry identifiers into the application boundary; downstream components decide whether the request is valid and how the requested operation is executed.
 
 ```mermaid
 flowchart LR
-    Client["API Client"] --> Transport["API Transport Binding"]
-    Transport --> Request["Api Dto Force Request"]
-    Request --> Orchestration["Force Operation Orchestration"]
-    Orchestration --> Targeting["Machine And Tool Targeting"]
-    Targeting --> Execution["Client Or Tool Execution"]
+    Caller["API Caller"] --> Boundary["API Boundary"]
+    Boundary --> Requests["Api Dto Force Request"]
+    Requests --> Validation["Validation and Authorization"]
+    Validation --> Orchestration["Force Operation Orchestration"]
+    Orchestration --> Target["Machines or Tool Agents"]
 ```
 
-The module does not define the transport route or execution workflow. Its responsibility is to provide a stable, typed shape for the operation-specific input fields.
-
-## Request Families
+The module is organized around two target-selection patterns:
 
 ```mermaid
-classDiagram
-    class ForceClientFeatureFlagsRequest {
-        +List~String~ machineIds
-    }
-    class ForceClientUninstallRequest {
-        +List~String~ machineIds
-    }
-    class ForceClientUpdateRequest {
-        +List~String~ machineIds
-    }
-    class ForceToolInstallationAllRequest {
-        +String toolAgentId
-    }
-    class ForceToolReinstallationRequest {
-        +List~String~ machineIds
-        +String toolAgentId
-    }
-    class ForceToolUpdateRequest {
-        +List~String~ machineIds
-        +String toolAgentId
-    }
+flowchart TD
+    ClientRequests["Client Force Requests"] --> MachineIds["machineIds: List of String"]
+    ToolAllRequest["Tool Installation All Request"] --> ToolAgentId["toolAgentId: String"]
+    ToolTargetedRequests["Targeted Tool Requests"] --> MachineIds
+    ToolTargetedRequests --> ToolAgentId
 ```
 
-The classes are intentionally separate rather than using one polymorphic request. Each operation has a distinct Java type, which keeps operation-specific input contracts explicit at the API boundary.
+## Request Model Summary
 
-## Client Request Models
+| Request type | Machine targets | Tool-agent target | Intended operation |
+| --- | --- | --- | --- |
+| `ForceClientFeatureFlagsRequest` | `List<String> machineIds` | Not present | Force a client feature-flag operation for selected machines |
+| `ForceClientUninstallRequest` | `List<String> machineIds` | Not present | Force client uninstallation for selected machines |
+| `ForceClientUpdateRequest` | `List<String> machineIds` | Not present | Force a client update for selected machines |
+| `ForceToolInstallationAllRequest` | Not present | `String toolAgentId` | Request installation across the scope associated with a tool agent |
+| `ForceToolReinstallationRequest` | `List<String> machineIds` | `String toolAgentId` | Reinstall a tool for selected machines |
+| `ForceToolUpdateRequest` | `List<String> machineIds` | `String toolAgentId` | Update a tool for selected machines |
 
-### Force Client Feature Flags Request
+The exact interpretation of an empty or missing identifier collection is determined by the consuming API operation. The DTOs themselves do not impose non-null, non-empty, uniqueness, or format constraints.
 
-`ForceClientFeatureFlagsRequest` contains a `List<String>` named `machineIds`. It identifies the machines for which a client feature-flag operation should be forced.
+## Data Contract
 
-The class does not include a feature flag name, desired value, or execution option. Those details, if required by the operation, must be supplied by the surrounding API or service contract rather than this DTO.
+### Machine-Targeted Requests
 
-### Force Client Uninstall Request
+`ForceClientFeatureFlagsRequest`, `ForceClientUninstallRequest`, and `ForceClientUpdateRequest` each expose one property:
 
-`ForceClientUninstallRequest` contains a `List<String>` named `machineIds`. It represents a request to force client uninstallation for the selected machines.
+- `machineIds`: a list of machine identifier strings.
 
-The DTO does not encode uninstall status, retry behavior, or a response result. Those concerns belong to the operation processor and its response model.
+These classes have the same shape because each operation acts on a selected set of machines. Separate types preserve operation intent at the API boundary even though their field structures are identical.
 
-### Force Client Update Request
+### Tool-Agent-Scoped Installation Request
 
-`ForceClientUpdateRequest` contains a `List<String>` named `machineIds`. It identifies the machines that should receive a forced client update.
+`ForceToolInstallationAllRequest` exposes:
 
-The request carries no version field. Version selection and update policy are therefore outside the class itself and must be resolved by the downstream force-update workflow.
+- `toolAgentId`: the identifier of the tool agent whose installation operation should be initiated.
 
-## Tool Request Models
+This request has no machine list. The consuming operation is expected to derive its effective target scope from the tool agent and the surrounding application context.
 
-### Force Tool Installation All Request
+### Targeted Tool Requests
 
-`ForceToolInstallationAllRequest` contains a single `String` named `toolAgentId`. It identifies the tool agent whose installation operation should be forced across the applicable target scope.
+`ForceToolReinstallationRequest` and `ForceToolUpdateRequest` expose:
 
-Unlike the other tool requests in this module, it does not contain `machineIds`. The meaning of “all” and the target scope are determined by the consuming operation, not by this data class.
+- `machineIds`: the selected machine identifiers.
+- `toolAgentId`: the tool-agent identifier associated with the requested tool operation.
 
-### Force Tool Reinstallation Request
+The combination allows downstream logic to identify both the machines and the tool-agent context needed to perform a targeted reinstallation or update.
 
-`ForceToolReinstallationRequest` contains:
+## Serialization and Lombok Behavior
 
-- `toolAgentId`, identifying the tool agent to reinstall.
-- `machineIds`, identifying the machines on which the reinstallation should occur.
+Every class is annotated with Lombok `@Data`. At compile time, this generates the standard data-object methods expected by Java frameworks and callers, including:
 
-This model supports a tool-specific operation with explicit machine targeting.
+- Getters for each field.
+- Setters for each field.
+- `toString()`.
+- `equals(Object)` and `hashCode()`.
+- Constructor behavior compatible with the classes' current field declarations, which have no final or `@NonNull` fields and therefore retain an implicit no-argument constructor.
 
-### Force Tool Update Request
+The fields are ordinary Java fields with no explicit JSON, GraphQL, validation, or schema annotations in the module source. The active API framework configuration therefore determines how these JavaBean properties are bound to incoming requests.
 
-`ForceToolUpdateRequest` contains:
+## Operation Flow
 
-- `toolAgentId`, identifying the tool agent to update.
-- `machineIds`, identifying the machines that should receive the update.
-
-As with the client update request, no target version is represented in this DTO. Version and rollout behavior are responsibilities of downstream application logic.
-
-## Field Contract
-
-| Request class | `machineIds` | `toolAgentId` | Intended operation shape |
-|---|---|---|---|
-| `ForceClientFeatureFlagsRequest` | `List<String>` | Not present | Apply a client feature-flag operation to selected machines |
-| `ForceClientUninstallRequest` | `List<String>` | Not present | Force client uninstallation on selected machines |
-| `ForceClientUpdateRequest` | `List<String>` | Not present | Force a client update on selected machines |
-| `ForceToolInstallationAllRequest` | Not present | `String` | Force tool installation for the operation-defined broad scope |
-| `ForceToolReinstallationRequest` | `List<String>` | `String` | Reinstall one tool on selected machines |
-| `ForceToolUpdateRequest` | `List<String>` | `String` | Update one tool on selected machines |
-
-`machineIds` is represented as a list in all machine-scoped requests, allowing one request object to express a batch operation. `toolAgentId` is singular because each tool-scoped request selects one tool agent definition at a time.
-
-## Data Flow
+A typical request flow uses one of the DTOs as an input boundary object. The DTO does not execute the operation itself.
 
 ```mermaid
 sequenceDiagram
     participant Caller as "API Caller"
-    participant Binding as "Request Binding"
+    participant Boundary as "API Boundary"
     participant DTO as "Force Request DTO"
     participant Service as "Force Operation Service"
-    participant Target as "Machine Or Tool Target"
+    participant Target as "Target System"
 
-    Caller->>Binding: Submit operation input
-    Binding->>DTO: Populate typed request object
-    DTO->>Service: Provide operation fields
-    Service->>Target: Resolve selected machines or tool scope
-    Target-->>Service: Return target context
-    Service-->>Caller: Return operation outcome
+    Caller->>Boundary: Submit force-operation payload
+    Boundary->>DTO: Bind machineIds or toolAgentId
+    Boundary->>Service: Pass populated request object
+    Service->>Service: Validate scope and permissions
+    Service->>Target: Dispatch requested operation
+    Target-->>Service: Return operation result
+    Service-->>Boundary: Return outcome
+    Boundary-->>Caller: Return API response
 ```
 
-The DTO is created or populated during request handling and then passed onward. The source code does not add validation annotations or business methods, so callers should not infer that identifiers are non-null, non-empty, unique, or already authorized solely from these classes.
+## Component Details
 
-## Lombok Behavior
+### Force Client Feature Flags Request
 
-Every request class is annotated with Lombok `@Data`. At compile time, this supplies the usual data-object methods for the declared fields, including:
+`ForceClientFeatureFlagsRequest` models a feature-flag force operation for selected machines. Its only field is `machineIds`, represented as `List<String>`.
 
-- Getters and setters.
-- `equals` and `hashCode` implementations based on the fields.
-- A `toString` implementation.
-- Required constructor behavior for the declared field state according to Lombok's `@Data` semantics.
+Source: [ForceClientFeatureFlagsRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceClientFeatureFlagsRequest.java)
 
-The classes do not declare custom constructors, methods, annotations for validation, or field-level serialization aliases. Their public shape is therefore driven by the field names and Java types shown in the source.
+### Force Client Uninstall Request
 
-## Validation And Security Boundaries
+`ForceClientUninstallRequest` models a client-uninstall request for selected machines. Its only field is `machineIds`, represented as `List<String>`.
 
-Api Dto Force Request does not enforce any of the following:
+Source: [ForceClientUninstallRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceClientUninstallRequest.java)
 
-- Whether `machineIds` is present or contains at least one value.
-- Whether an identifier has the expected format.
-- Whether identifiers are duplicated.
-- Whether `toolAgentId` is present or valid.
-- Whether the caller may operate on the selected machines or tool.
-- Whether an operation is safe to repeat.
+### Force Client Update Request
 
-Those checks must be implemented by the API boundary, authorization layer, or force-operation service that consumes the DTO. Keeping these responsibilities outside the DTO prevents transport objects from becoming coupled to persistence or execution policies.
+`ForceClientUpdateRequest` models a client-update request for selected machines. Its only field is `machineIds`, represented as `List<String>`.
 
-## Extension Guidance
+Source: [ForceClientUpdateRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceClientUpdateRequest.java)
 
-When adding a new force operation, prefer a dedicated request class when the operation has a distinct input contract. Follow the existing conventions:
+### Force Tool Installation All Request
 
-1. Place the class in `com.openframe.api.dto.force.request`.
-2. Use a descriptive operation-oriented name ending in `Request`.
-3. Keep identifiers typed as `String` or `List<String>` to match the existing request family unless the surrounding API contract requires another type.
-4. Apply Lombok `@Data` if the class remains a simple mutable transport object.
-5. Add validation or authorization at the established API and service boundaries rather than assuming the DTO performs those checks.
-6. Update the consuming API contract and tests together with the DTO.
+`ForceToolInstallationAllRequest` models an installation-all request using a single `toolAgentId`. It does not expose machine-level targeting.
 
-Because these request types are public API-library surface, changing a field name, type, or class name can affect serialized clients and downstream consumers. Treat such changes as contract changes and verify all request binders and callers before merging.
+Source: [ForceToolInstallationAllRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceToolInstallationAllRequest.java)
+
+### Force Tool Reinstallation Request
+
+`ForceToolReinstallationRequest` models a targeted tool reinstallation. It combines `machineIds` with `toolAgentId` so a consumer can identify both the machine scope and the tool context.
+
+Source: [ForceToolReinstallationRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceToolReinstallationRequest.java)
+
+### Force Tool Update Request
+
+`ForceToolUpdateRequest` models a targeted tool update. It combines `machineIds` with `toolAgentId` using the same targeting shape as the reinstallation request.
+
+Source: [ForceToolUpdateRequest.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/force/request/ForceToolUpdateRequest.java)
+
+## Design Characteristics
+
+### Explicit Operation Types
+
+Although three client request classes and two targeted tool request classes share field shapes, each operation has a dedicated Java type. This keeps operation intent explicit for controller signatures, generated API metadata, and service dispatch code.
+
+### Identifier-Only Payloads
+
+The request classes carry identifiers rather than full machine or tool-agent entities. This keeps the transport contract small and avoids coupling request binding to persistence models.
+
+### No Embedded Business Rules
+
+The module does not decide whether an identifier exists, whether a caller can act on it, or whether an operation is safe to repeat. Those checks must be performed by the consuming application services.
+
+### Mutable Binding Model
+
+The Lombok-generated setters support common request-binding mechanisms that instantiate a DTO and populate its properties after deserialization. Callers should treat the resulting object as an input command rather than as an immutable value object.
+
+## Integration Considerations
+
+Consumers of Api Dto Force Request should apply the following safeguards at the API or service boundary:
+
+- Reject missing or empty machine lists when an operation requires explicit machine targeting.
+- Validate the format and ownership of every machine identifier.
+- Validate that `toolAgentId` exists and is usable for the requested operation.
+- Enforce tenant, organization, and caller authorization before dispatch.
+- Define behavior for duplicate machine identifiers.
+- Avoid logging identifiers or request payloads in contexts where they may disclose sensitive operational scope.
+- Return operation-specific results through the corresponding response or API contract rather than treating the request DTO as an outcome model.
+
+## Relationship to the Wider API Service Core
+
+Api Dto Force Request is one DTO group within `openframe-api-service-core`. It provides input models for force operations while neighboring API layers provide the boundary, authorization, service, and persistence integrations. The module tree also contains a separate force-response DTO group, but this module should remain focused on request inputs and should not duplicate response semantics.
+
+## Maintenance Notes
+
+When changing one of these classes, consider the compatibility impact on:
+
+1. API request binding and generated schemas.
+2. Controllers or data fetchers that accept the request type.
+3. Service implementations that read its fields.
+4. Clients that construct the serialized payload.
+5. Downstream consumers of the published `com.openframe.oss:openframe-api-service-core` artifact.
+
+Adding a field changes the request contract. Renaming a field can break serialized clients and framework binding. Reusing a request class for a different operation can obscure authorization and dispatch intent, so a new operation should generally receive a dedicated request type.

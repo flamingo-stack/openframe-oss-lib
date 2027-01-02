@@ -1,177 +1,183 @@
 # Api Dto Update
 
-The Api Dto Update module defines request DTOs for initiating forced updates in the OpenFrame API service. It is located in the `com.openframe.api.dto.update` package and contains three small, mutable Java data objects used to carry update targets and tool-agent identity information across the API boundary.
+## Overview
 
-The module is intentionally limited to transport data. It does not perform update orchestration, validate machines, select software versions, or dispatch commands. Those responsibilities belong to the API controllers, data fetchers, service layer, and downstream client or agent integrations that consume these request objects.
+The Api Dto Update module defines request data-transfer objects for update operations initiated through the OpenFrame API. It packages the identifiers needed to force updates for client machines and tool agents while keeping transport concerns separate from controllers, services, and update execution logic.
 
-## Purpose and Scope
+The module contains three Lombok-backed Java request classes in the `com.openframe.api.dto.update` package:
 
-Api Dto Update supports two update-targeting modes:
+- `ForceClientUpdateRequest` targets one or more client machines.
+- `ForceToolAgentUpdateAllRequest` targets a single tool agent update operation.
+- `ForceToolAgentUpdateRequest` targets a tool agent on one or more machines.
 
-- **Client update targeting**: identifies one or more machines through `ForceClientUpdateRequest`.
-- **Tool-agent update targeting**: identifies a tool agent and, optionally, the machines associated with the request through `ForceToolAgentUpdateRequest` or `ForceToolAgentUpdateAllRequest`.
+These classes are data carriers only. They do not perform authorization, validate identifier values, resolve machines, select an update version, or dispatch an update command. Those responsibilities remain with the API layer and the services that consume the request objects.
 
-The DTOs use Lombok's `@Data` annotation. At compile time, Lombok supplies the usual accessor, mutator, equality, hash-code, and string-representation methods for the declared fields. The source files therefore remain focused on the request payload shape rather than boilerplate methods.
+## Module Scope
 
-## Module Location
-
-| Item | Value |
-| --- | --- |
-| Java package | `com.openframe.api.dto.update` |
-| Service module | `openframe-api-service-core` |
-| DTO count | 3 |
-| Primary concern | Forced client and tool-agent update request payloads |
-| State model | Mutable request objects |
-
-The source files are available in the [OpenFrame OSS Library repository](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/update).
-
-## Architecture Overview
-
-Api Dto Update sits at the boundary between API input handling and update execution. A controller or other API entry point can deserialize an incoming request into one of the DTOs, after which application logic can use the identifiers to locate machines or tool agents and initiate the appropriate operation.
+Api Dto Update is a boundary module within the API service. Its public contract is the shape of the request payloads accepted by update-related API operations.
 
 ```mermaid
 flowchart LR
-    Client["API Client"] --> Boundary["API Input Boundary"]
-    Boundary --> ClientUpdate["ForceClientUpdateRequest"]
-    Boundary --> AgentUpdate["ForceToolAgentUpdateRequest"]
-    Boundary --> AgentUpdateAll["ForceToolAgentUpdateAllRequest"]
-    ClientUpdate --> MachineSelection["Machine Selection"]
-    AgentUpdate --> MachineSelection
-    AgentUpdateAll --> AgentSelection["Tool Agent Selection"]
-    MachineSelection --> UpdateFlow["Update Orchestration"]
-    AgentSelection --> UpdateFlow
+    Client["API Client"] --> Transport["API Transport Layer"]
+    Transport --> Requests["Api Dto Update Requests"]
+    Requests --> Controller["Update Controller or Resolver"]
+    Controller --> Service["Update Service"]
+    Service --> Execution["Agent or Machine Update Execution"]
 ```
 
-The module does not define the `API Input Boundary`, `Machine Selection`, or `Update Orchestration` components shown in the diagram. They represent consumers in the wider service architecture and are included to clarify the DTOs' position in the request flow.
+The module is intentionally narrow:
 
-## Request Models
+- **Input modeling:** Represents machine and tool-agent identifiers.
+- **Transport binding:** Provides JavaBean-style properties for request deserialization and serialization frameworks.
+- **Contract reuse:** Gives API handlers a stable, typed boundary instead of passing unstructured maps.
+- **No workflow behavior:** Leaves update orchestration, access checks, persistence, and delivery to downstream components.
+
+## Request Types
 
 ### Force Client Update Request
 
-`ForceClientUpdateRequest` represents a forced client update request aimed at a list of machines.
+`ForceClientUpdateRequest` represents a request to force an update for a collection of client machines.
 
-| Field | Java type | Meaning |
+| Property | Type | Meaning |
 | --- | --- | --- |
-| `machineId` | `List<String>` | Machine identifiers included in the forced client update request |
+| `machineId` | `List<String>` | Identifiers of machines whose client software should receive the forced update. |
 
-The field is singularly named `machineId` even though its type is a list. Consumers should preserve that public property name when binding or serializing the request. The class does not enforce non-null, non-empty, uniqueness, or identifier-format constraints in its source definition.
+The property name is singular even though its type is a list. Consumers should use the exact serialized field name expected by the API contract: `machineId`.
 
-Source: [`ForceClientUpdateRequest.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/update/ForceClientUpdateRequest.java)
-
-### Force Tool Agent Update Request
-
-`ForceToolAgentUpdateRequest` carries both the tool-agent identifier and an explicit list of machines for a targeted tool-agent update.
-
-| Field | Java type | Meaning |
-| --- | --- | --- |
-| `machineIds` | `List<String>` | Machine identifiers to which the request applies |
-| `toolAgentId` | `String` | Identifier of the tool agent being updated |
-
-This DTO supports a scoped operation where the caller supplies both the tool agent and the machines involved. The class itself does not determine whether the machines belong to the tool agent or whether the list is valid; those checks must occur in consuming application logic.
-
-Source: [`ForceToolAgentUpdateRequest.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/update/ForceToolAgentUpdateRequest.java)
+The class is annotated with Lombok `@Data`, which supplies generated getters, setters, equality, hash-code, and string-representation methods. There are no explicit nullability or collection-size annotations in the class.
 
 ### Force Tool Agent Update All Request
 
-`ForceToolAgentUpdateAllRequest` carries a tool-agent identifier without a machine list.
+`ForceToolAgentUpdateAllRequest` represents a tool-agent update request identified by one tool-agent identifier.
 
-| Field | Java type | Meaning |
+| Property | Type | Meaning |
 | --- | --- | --- |
-| `toolAgentId` | `String` | Identifier of the tool agent for the broad update request |
+| `toolAgentId` | `String` | Identifier of the tool agent to update. |
 
-The absence of a machine collection distinguishes this model from `ForceToolAgentUpdateRequest`. The name indicates an all-target operation, but the DTO only transports the tool-agent identifier; the definition of “all” and the selection of eligible machines are determined by the consuming service.
+Despite the class name containing `All`, the DTO itself carries only a single `toolAgentId`. Any interpretation of “all” targets, scope expansion, or bulk behavior is implemented by the downstream handler rather than by this request object.
 
-Source: [`ForceToolAgentUpdateAllRequest.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/update/ForceToolAgentUpdateAllRequest.java)
+### Force Tool Agent Update Request
 
-## Request Shape Comparison
+`ForceToolAgentUpdateRequest` represents a tool-agent update request scoped to one or more machines.
+
+| Property | Type | Meaning |
+| --- | --- | --- |
+| `machineIds` | `List<String>` | Identifiers of machines associated with the requested update. |
+| `toolAgentId` | `String` | Identifier of the tool agent to update. |
+
+This request combines the target tool agent with an explicit machine scope. The plural `machineIds` field differs from the singular `machineId` field in `ForceClientUpdateRequest`; handlers and clients must preserve these names when mapping payloads.
+
+## Request Selection
+
+The three request types express two related update dimensions: the software target and the machine scope.
+
+```mermaid
+flowchart TD
+    Start["Update Request"] --> Target{{"Which update target?"}}
+    Target -->|"Client software"| ClientRequest["ForceClientUpdateRequest"]
+    Target -->|"Tool agent"| AgentScope{{"What scope is supplied?"}}
+    AgentScope -->|"Tool agent identifier"| AgentAllRequest["ForceToolAgentUpdateAllRequest"]
+    AgentScope -->|"Tool agent and machines"| AgentRequest["ForceToolAgentUpdateRequest"]
+    ClientRequest --> MachineList["machineId list"]
+    AgentAllRequest --> ToolId["toolAgentId"]
+    AgentRequest --> Combined["machineIds list plus toolAgentId"]
+```
+
+## Data Flow
+
+A typical request lifecycle is as follows:
+
+1. An API client sends an update request containing identifiers.
+2. The API transport layer binds the payload to the matching request class.
+3. A controller or resolver receives the typed DTO.
+4. The application layer validates access, verifies that the identifiers are usable, and determines the update scope.
+5. An update service dispatches the resulting operation to the appropriate agent or machine workflow.
+6. The operation outcome is returned through the API layer.
+
+```mermaid
+sequenceDiagram
+    participant Client as "API Client"
+    participant API as "API Boundary"
+    participant DTO as "Update Request DTO"
+    participant Handler as "Update Handler"
+    participant Executor as "Update Executor"
+
+    Client->>API: Send update payload
+    API->>DTO: Bind payload to request type
+    API->>Handler: Pass typed request
+    Handler->>Handler: Check access and resolve scope
+    Handler->>Executor: Dispatch update operation
+    Executor-->>Handler: Return operation result
+    Handler-->>API: Return API response
+    API-->>Client: Return update outcome
+```
+
+## Serialization and Binding Considerations
+
+The DTOs use private fields and Lombok-generated accessors. Framework binding therefore depends on the generated JavaBean-style methods rather than on public fields.
+
+Important contract details include:
+
+- `ForceClientUpdateRequest` uses `machineId`, not `machineIds`.
+- `ForceToolAgentUpdateRequest` uses `machineIds` and `toolAgentId`.
+- `ForceToolAgentUpdateAllRequest` uses only `toolAgentId`.
+- Identifier values are represented as strings, so format and existence checks are outside this module.
+- The list fields do not declare default values, immutability, null handling, or size constraints.
+- The classes expose mutable properties through generated setters, which is appropriate for deserialization but means consumers should avoid treating instances as immutable value objects.
+
+## Validation and Security Boundaries
+
+No validation or security logic is defined in Api Dto Update. A consuming API operation should determine how to handle the following conditions:
+
+- A missing request body.
+- A null identifier or identifier collection.
+- An empty collection.
+- Duplicate machine identifiers.
+- An unknown machine or tool-agent identifier.
+- A caller that lacks permission to update the requested targets.
+- A request that mixes targets across an unauthorized tenant or organization scope.
+
+The DTOs should therefore be viewed as syntactic input models, not as evidence that an update is valid or authorized. Authorization and tenant scoping must occur before update execution.
+
+## Component Relationships
+
+The relationships between the classes are structural rather than inheritance-based. Each class is independent and selected according to the update operation’s payload shape.
 
 ```mermaid
 classDiagram
     class ForceClientUpdateRequest {
         +List~String~ machineId
     }
+    class ForceToolAgentUpdateAllRequest {
+        +String toolAgentId
+    }
     class ForceToolAgentUpdateRequest {
         +List~String~ machineIds
         +String toolAgentId
     }
-    class ForceToolAgentUpdateAllRequest {
-        +String toolAgentId
+    class UpdateHandler {
+        +handleClientUpdate()
+        +handleToolAgentUpdate()
     }
+    UpdateHandler ..> ForceClientUpdateRequest : consumes
+    UpdateHandler ..> ForceToolAgentUpdateAllRequest : consumes
+    UpdateHandler ..> ForceToolAgentUpdateRequest : consumes
 ```
 
-The models intentionally share the `toolAgentId` concept only in the two tool-agent request types. Client updates are machine-oriented, while tool-agent updates can be either explicitly scoped to machines or broad enough for the consuming service to resolve all applicable targets.
+## Compatibility Guidance
 
-## Data Flow
+Because these classes define request payload shapes, changes can affect API clients and handlers even when the Java implementation remains simple.
 
-A typical conceptual flow is:
+When changing a field:
 
-1. An API client submits a request payload.
-2. The API layer binds the payload to the appropriate DTO.
-3. The consuming service reads the identifiers from the DTO.
-4. Application logic validates authorization, identifier format, target existence, and any ownership relationship.
-5. The update operation is dispatched to the relevant client or tool-agent workflow.
-6. The operation result is returned through the API layer.
+1. Confirm the API operation that binds the DTO.
+2. Check all callers for the exact serialized field name.
+3. Preserve compatibility when possible by adding fields rather than renaming existing ones.
+4. Move normalization, deduplication, and identifier validation into the consuming application layer unless the API contract explicitly requires DTO-level validation.
+5. Consider whether a field is part of a published API schema before removing it.
 
-```mermaid
-sequenceDiagram
-    participant Caller as "API Client"
-    participant Api as "API Service"
-    participant Dto as "Update Request DTO"
-    participant Service as "Update Consumer"
-    participant Agent as "Client or Tool Agent"
-
-    Caller->>Api: Submit update request
-    Api->>Dto: Bind request fields
-    Api->>Service: Pass identifiers from DTO
-    Service->>Service: Validate scope and authorization
-    Service->>Agent: Dispatch update operation
-    Agent-->>Service: Return operation result
-    Service-->>Api: Return application result
-    Api-->>Caller: Return API response
-```
-
-This sequence describes the DTO's boundary role, not a concrete endpoint contract. The provided DTO definitions do not declare routes, validation annotations, response types, or dispatch behavior.
-
-## Validation and Error Handling
-
-No validation annotations or custom methods are declared in the three source files. In particular, the DTO definitions do not specify:
-
-- Whether `machineId`, `machineIds`, or `toolAgentId` is required.
-- Whether collections may be empty or contain duplicate values.
-- Whether an identifier must match a particular format.
-- Whether a tool agent must be associated with every requested machine.
-- Which exception or API error should be returned for invalid input.
-
-These concerns should be handled by the layer that owns the relevant business rule. Keeping them outside the DTOs allows the same transport shapes to be reused by different API flows, but it also means consumers must not treat successful deserialization as successful validation.
-
-## Serialization and Compatibility Considerations
-
-The DTOs expose their fields through Lombok-generated accessors and mutators. When changing these classes, maintainers should consider both Java callers and serialized API payloads.
-
-- Preserve existing property names unless a coordinated API change is intended.
-- Treat `machineId` and `machineIds` as distinct public properties; changing either name can break clients or binding configuration.
-- Additive fields may still affect generated schemas, clients, and validation behavior.
-- Changing a field from a scalar to a collection, or changing collection semantics, is a contract change.
-- Keep identifier fields as strings unless the wider API contract has a deliberate migration plan.
-
-## Component Responsibilities
-
-| Component | Responsibility | Deliberately not responsible for |
-| --- | --- | --- |
-| `ForceClientUpdateRequest` | Carries machine identifiers for a client update | Selecting machines, validating access, dispatching updates |
-| `ForceToolAgentUpdateRequest` | Carries a tool-agent identifier and explicit machine identifiers | Resolving agent ownership, validating machines, dispatching updates |
-| `ForceToolAgentUpdateAllRequest` | Carries a tool-agent identifier for a broad update request | Defining “all,” resolving targets, validating access, dispatching updates |
-
-## Maintenance Guidance
-
-When extending Api Dto Update:
-
-1. Confirm whether the new request is machine-scoped, tool-agent-scoped, or both.
-2. Choose field names that match the existing public payload conventions.
-3. Add validation where the owning API or service layer can apply the correct business context.
-4. Check consumers before renaming or removing a field because these DTOs are part of the published `openframe-api-service-core` library surface.
-5. Update API schema or client documentation in the owning service when the serialized request shape changes.
+The distinction between `machineId` and `machineIds` is especially important. They represent similar concepts but are different contract fields and should not be normalized implicitly without checking their consumers.
 
 ## Summary
 
-Api Dto Update is a compact transport layer for forced update operations. Its three Lombok-backed Java DTOs distinguish machine-targeted client updates, explicitly scoped tool-agent updates, and broad tool-agent updates. The classes intentionally contain no business logic, so validation, authorization, target resolution, and dispatch remain responsibilities of the surrounding API and service architecture.
+Api Dto Update provides three focused request models for forced client and tool-agent updates. `ForceClientUpdateRequest` carries machine targets, `ForceToolAgentUpdateAllRequest` carries a tool-agent target, and `ForceToolAgentUpdateRequest` combines a tool-agent target with machine targets. Lombok supplies the data-access methods, while validation, authorization, target resolution, and update execution remain outside the module.

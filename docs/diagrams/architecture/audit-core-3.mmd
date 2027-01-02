@@ -1,10 +1,8 @@
-flowchart TD
-    Request["Servlet Request"] --> Security["Spring Security Authorization"]
-    Security --> Decision{{"Access Granted?"}}
-    Decision -->|"Yes"| Controller["Controller or Service"]
-    Decision -->|"No"| Denied["AccessDeniedException"]
-    Denied --> Duplicate{{"Already Recorded?"}}
-    Duplicate -->|"Yes"| Stop["Stop"]
-    Duplicate -->|"No"| Endpoint["Resolve HTTP Method and Route Pattern"]
-    Endpoint --> Refusal["Build Refused Audit Entry"]
-    Refusal --> Record["Record Once"]
+flowchart LR
+    AuditCore["Audit Core"] --> DataModel["Audit data model and repositories"]
+    AuditCore --> Spring["Spring AOP and servlet context"]
+    AuditCore --> KafkaApi["Spring Kafka"]
+    AuditCore --> Security["Gateway access-denied observer"]
+    AuditCore --> Caffeine["Caffeine failure cache"]
+    DataModel --> Storage["Mongo-backed unsent event storage"]
+    KafkaApi --> Kafka["Kafka audit topic"]

@@ -1,6 +1,16 @@
-flowchart TD
-    Spring["Spring Web Request Context"] --> RequestContext["RequestContextHolder"]
-    RequestContext --> ServletAttributes["ServletRequestAttributes"]
-    ServletAttributes --> Provider["GatewayTenantDomainProvider"]
-    Provider --> Interface["RequestTenantDomainProvider"]
-    Interface --> Consumers["Tenant Resolution Consumers"]
+sequenceDiagram
+    participant Client as HTTP Client
+    participant Gateway as Shared Gateway
+    participant Api as API Service
+    participant Provider as GatewayTenantDomainProvider
+    participant Service as Tenant Domain Service
+    Client->>Gateway: Send request with Host
+    Gateway->>Gateway: Resolve Host to tenant domain
+    Gateway->>Gateway: Remove inbound X-Tenant-Domain
+    Gateway->>Api: Forward request with gateway header
+    Api->>Provider: Request currentTenantDomain
+    Provider->>Provider: Read servlet request context
+    Provider->>Provider: Read X-Tenant-Domain
+    Provider-->>Service: Optional tenant domain
+    Service-->>Api: Continue tenant-aware processing
+    Api-->>Client: Return API response

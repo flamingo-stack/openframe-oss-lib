@@ -1,309 +1,365 @@
 # Jetstream Context
 
-The Jetstream Context module is the operational gateway for JetStream features in the `async_nats` Rust client. It binds a NATS client to a JetStream API prefix, applies request and acknowledgement policies, and exposes asynchronous APIs for publishing, streams, consumers, account inspection, key-value buckets, and object stores.
+The Jetstream Context module is the operational gateway for JetStream in the `async_nats` Rust client. It binds a NATS client to a JetStream API prefix, applies request and acknowledgment policies, and exposes asynchronous operations for publishing, streams, consumers, account inspection, key-value buckets, and object-store buckets.
 
-The module is supplied by the `async_nats` artifact from the [Flamingo Stack NATS Rust client](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/jetstream/context.rs). In OpenFrame OSS Library, it is part of the JetStream integration consumed at runtime by OpenFrame clients. The repository ecosystem records `async_nats` 0.53.1 as the upstream Cargo dependency.
+In OpenFrame, this functionality is supplied by the `async_nats` artifact from the Flamingo Stack NATS Rust Client and is consumed by clients such as OpenFrame client code. The repository ecosystem records `async_nats` version `0.53.1` as the pinned Cargo dependency. The implementation documented here is maintained in the [upstream context source](https://github.com/flamingo-stack/nats.rs/blob/54d884cad95605a101fd094c89fdea6916a12f28/async-nats/src/jetstream/context.rs).
 
 ## Purpose and Scope
 
-Jetstream Context centralizes the state required to communicate with a JetStream-enabled NATS server:
+Jetstream Context centralizes the common mechanics required by higher-level JetStream APIs:
 
-- The underlying NATS `Client` used for transport.
-- The JetStream API prefix, normally `$JS.API` or a domain-specific equivalent.
-- Optional request, publish acknowledgement, and recovery timeouts.
-- A bounded semaphore for pending publish acknowledgements.
-- A background acknowledgement task that releases permits after acknowledgements arrive or expire.
-- Convenience operations for managing streams, consumers, key-value stores, and object stores.
-- Low-level request methods for JetStream APIs not covered by higher-level handles.
+- Builds and stores the API subject prefix, including custom prefixes and domains.
+- Sends JSON requests to the JetStream management API and deserializes typed responses.
+- Publishes messages and manages asynchronous publish acknowledgments.
+- Applies validation before sending stream, consumer, and bucket operations.
+- Provides handles and paginated asynchronous streams for JetStream resources.
+- Adapts JetStream streams into key-value and object-store abstractions when the corresponding Cargo features are enabled.
+- Translates transport, timeout, server, and validation failures into typed error categories.
 
-The context does not implement storage itself. It translates typed Rust operations into JetStream request subjects and JSON payloads, then maps server responses into typed handles, acknowledgements, and error values.
+The module is a context and orchestration layer rather than a storage implementation. Stream, consumer, message, key-value, and object-store models remain defined by their respective JetStream modules; the context connects those models to the NATS server API.
 
-## Position in the JetStream Client
+## Position in the JetStream Architecture
 
-The Jetstream Context module sits between the base NATS client and resource-specific JetStream modules. Stream and consumer handles retain a cloned context so subsequent operations reuse the same connection, API prefix, and timeout behavior.
+The context sits between the base NATS client and resource-specific JetStream modules. The initialization layer creates a context, then resource APIs use the context to issue management requests or publish data.
 
 ```mermaid
 flowchart TD
-    App["OpenFrame Client or Rust Application"] --> Init["JetStream Initialization"]
+    Client["NATS Client"] --> Init["JetStream Initialization"]
     Init --> Context["Jetstream Context"]
-    Context --> Client["NATS Client Transport"]
-    Context --> Stream["Stream Management"]
-    Context --> Consumer["Consumer Management"]
-    Context --> Publish["Publish and Acknowledgement"]
-    Context --> KV["Key-Value Store"]
+    Context --> Api["JetStream JSON API"]
+    Context --> Publish["Publish Acknowledgment Path"]
+    Context --> Stream["Stream Handles"]
+    Context --> Consumer["Consumer Handles"]
+    Context --> KeyValue["Key-Value Store"]
     Context --> ObjectStore["Object Store"]
-    Stream --> Server["JetStream Server API"]
-    Consumer --> Server
-    Publish --> Server
-    KV --> Server
-    ObjectStore --> Server
+    Stream --> Consumer
+    KeyValue --> Stream
+    ObjectStore --> Stream
 ```
 
-The initialization module creates a context with the standard prefix, a custom prefix, or a domain-aware prefix. Resource-specific modules then use the context for their requests and preserve it in returned handles.
+The context source belongs to the Flamingo Stack NATS Rust Client rather than to an OpenFrame service module. OpenFrame modules that use JetStream receive the behavior through the client library and should treat the context's public methods and error types as library contracts.
 
 ## Core Types
 
 ### Context
 
-`Context` is a cloneable handle containing the client and JetStream-scoped runtime configuration. Its public responsibilities include:
+`Context` is a cloneable handle containing:
 
-- Publishing payloads and structured messages.
-- Sending typed or raw JetStream API requests.
-- Creating, retrieving, updating, listing, and deleting streams.
-- Looking up streams by subject.
-- Creating, retrieving, updating, and deleting consumers without first obtaining a stream handle.
-- Managing key-value and object-store buckets when their Cargo features are enabled.
-- Exposing the underlying client and waiting for pending publish acknowledgements.
+- The underlying NATS `Client`.
+- The JetStream API prefix, normally `$JS.API`.
+- An optional context timeout.
+- A semaphore limiting pending publish acknowledgments.
+- A channel used by dropped acknowledgment futures and the background acknowledgment handler.
+- Backpressure and semaphore-capacity settings.
 
-Because the context is cloneable, a stream, consumer, or storage handle can continue using the same configuration without owning a separate connection.
+Cloning a context copies the handle and configuration references; it does not establish a separate NATS connection or a separate JetStream namespace.
 
-### ContextBuilder
+### Context Builder
 
-`ContextBuilder` provides typed configuration before a context is built. Its type-state marker distinguishes a builder with an assigned API prefix from one that still uses the default prefix.
+`ContextBuilder` provides a typed construction path for `Context`. Its type-state parameter distinguishes a builder that still has the default prefix from one with an explicitly assigned prefix or domain. The builder supports:
 
-| Builder Option | Behavior | Default |
-|---|---|---|
-| `api_prefix` | Sets the complete JetStream API subject prefix | `$JS.API` |
-| `domain` | Builds `$JS.<domain>.API` | Not set |
-| `timeout` | Bounds JetStream API requests and awaited publish acknowledgements | Follows connection timeout for API requests |
-| `ack_timeout` | Bounds background recovery of dropped acknowledgement futures | 30 seconds |
-| `max_ack_inflight` | Limits pending publish acknowledgements | 5,000 |
-| `backpressure_on_inflight` | Waits for a permit instead of failing when the acknowledgement limit is reached | Enabled by the default builder implementation |
-| `concurrency_limit` | Limits concurrent background acknowledgement waits | Unbounded |
+- `api_prefix`: use an explicit API subject prefix.
+- `domain`: derive `$JS.<domain>.API` for a JetStream domain.
+- `timeout`: bound JetStream API requests, publish acknowledgment waits, and double acknowledgments.
+- `ack_timeout`: bound background waiting for an acknowledgment future that was dropped.
+- `max_ack_inflight`: set the maximum number of publish acknowledgments held concurrently.
+- `backpressure_on_inflight`: choose whether publishing waits for a permit or fails when the limit is reached.
+- `concurrency_limit`: limit concurrent work in the background acknowledgment task.
+- `build`: create the context and start the acknowledgment handler.
 
-The builder creates the acknowledgement channel and starts the background acker during `build`.
+The default builder configuration uses `$JS.API`, a 5,000-permit acknowledgment semaphore, a 30-second background acknowledgment timeout, enabled backpressure according to the implementation defaults, and no explicit acknowledgment-handler concurrency limit. Consumers should configure these values for their workload rather than relying on defaults when publishing at high volume.
 
-### PublishAckFuture
+### Publish Ack Future
 
-`PublishAckFuture` represents the server acknowledgement for a publish. Sending a message and awaiting its acknowledgement are separate operations:
+`PublishAckFuture` represents the server acknowledgment for a publish. Publishing sends the request without waiting for the final JetStream acknowledgment, allowing callers to pipeline messages. Awaiting the future parses the server response into `PublishAck` and maps server conditions such as a missing stream or optimistic-concurrency conflict into `PublishError` variants.
 
-1. `publish`, `publish_with_headers`, or `send_publish` validates the subject and payload.
-2. The context reserves an acknowledgement permit.
-3. The NATS command is sent with a reply inbox.
-4. The method returns `PublishAckFuture`.
-5. Awaiting the future parses the JetStream response and releases the permit.
-6. Dropping the future transfers the subscription and permit to the background acker.
+If the future is dropped, its subscription and semaphore permit are transferred to the background acker. This prevents abandoned futures from permanently consuming acknowledgment capacity. The background task waits up to `ack_timeout`, then releases the permit.
 
-This design permits batching publishes while retaining bounded resource usage.
+### Stream Names and Streams
 
-### StreamNames and Streams
+`StreamNames` and `Streams` implement `futures_util::Stream` and page through server responses:
 
-`StreamNames` and `Streams` implement `futures_util::Stream` for paginated server results:
+- `StreamNames` yields stream names, optionally filtered by a subject.
+- `Streams` yields full stream information records.
 
-- `StreamNames` yields stream names and optionally filters by subject.
-- `Streams` yields complete stream information records.
+Both retain an offset, fetch another page only when the current page is exhausted, and finish when the server-reported total has been reached or the response contains no further entries.
 
-Both types request successive pages using an offset and stop when the server-reported total is reached.
+## Context Construction and Configuration
 
-## Context Construction
-
-The JetStream initialization layer exposes constructors equivalent to `new`, `with_prefix`, and `with_domain`. The standard path uses the default builder configuration.
+A typical construction sequence connects to NATS, creates a JetStream context, and optionally overrides policies.
 
 ```rust
 use async_nats::jetstream::context::ContextBuilder;
 use std::time::Duration;
 
-let context = ContextBuilder::new()
-    .domain("tenant")
-    .timeout(Duration::from_secs(20))
+let client = async_nats::connect("localhost:4222").await?;
+let jetstream = ContextBuilder::new()
+    .domain("OPENFRAME")
+    .timeout(Duration::from_secs(30))
     .max_ack_inflight(1_000)
     .backpressure_on_inflight(true)
     .build(client);
 ```
 
-The resulting context addresses the domain-specific API at `$JS.tenant.API`. A complete custom prefix can be supplied with `api_prefix` when the server topology requires a nonstandard subject layout.
+The standard initialization helpers in the parent JetStream module create equivalent contexts with the default prefix, an explicit prefix, or a domain. The context itself also exposes `set_timeout` for changing the timeout applied to the context and handles created from it afterward.
 
-## Request and Timeout Model
+### API Prefix Resolution
 
-`request` is the main typed request path. It serializes a payload as JSON, prefixes the subject, sends the request through the NATS client, deserializes the reply, and maps transport or server errors into `RequestError`.
+All high-level context requests receive a relative JetStream subject such as `STREAM.INFO.events`. `request` and `send_request` prepend the configured prefix:
 
-`send_request` is the lower-level, non-waiting path. It prefixes a subject and publishes a request with a reply inbox, allowing extension code to manage streaming or custom response handling itself.
+```text
+Configured prefix: $JS.API
+Relative subject:  STREAM.INFO.events
+Published subject: $JS.API.STREAM.INFO.events
+```
+
+A domain changes the prefix to `$JS.<domain>.API`. A custom prefix is used verbatim and is appropriate for deployments with a nonstandard JetStream API subject layout.
+
+### Timeout Resolution
+
+Timeout selection follows this precedence:
+
+1. A timeout explicitly attached to a raw request.
+2. The context timeout configured with `ContextBuilder::timeout` or `set_timeout`.
+3. The underlying connection request timeout for API requests.
+4. The library default for publish acknowledgment waits when no context timeout is configured.
+
+The source defines a five-second default for publish and double acknowledgment waits. Background recovery operations use a ten-second fallback when neither the context nor the connection has a timeout, preventing recovery requests from waiting indefinitely. Pull requests are governed by their own expiration settings rather than the context timeout.
+
+## Publishing Workflow
+
+The `publish`, `publish_with_headers`, and `send_publish` methods implement the publish path. The first two construct a `PublishMessage`; `send_publish` handles validation, capacity control, transport, and acknowledgment creation.
 
 ```mermaid
 sequenceDiagram
-    participant Caller
-    participant Context
-    participant Client
-    participant JetStream
-    Caller->>Context: request(subject, payload)
-    Context->>Context: Serialize payload as JSON
-    Context->>Client: Apply context timeout
-    Client->>JetStream: Publish prefixed API request
-    JetStream-->>Client: Reply message
-    Client-->>Context: Reply payload
-    Context->>Context: Deserialize Response<T>
-    Context-->>Caller: Typed result or RequestError
+    participant App as Application
+    participant Ctx as Jetstream Context
+    participant Nats as NATS Client
+    participant Js as JetStream Server
+    participant Ack as Publish Ack Future
+
+    App->>Ctx: publish subject and payload
+    Ctx->>Ctx: Validate subject and payload size
+    Ctx->>Ctx: Acquire acknowledgment permit
+    Ctx->>Nats: Send request with reply inbox
+    Nats->>Js: Publish to stream subject
+    Nats-->>Ctx: Return acknowledgment receiver
+    Ctx-->>App: Return Publish Ack Future
+    Js-->>Nats: Publish acknowledgment
+    Nats-->>Ack: Deliver acknowledgment message
+    App->>Ack: Await future
+    Ack->>Ack: Parse response and release permit
 ```
 
-Timeout precedence is:
+### Validation and Capacity Control
 
-1. A timeout explicitly placed on a raw request.
-2. The context timeout configured through `ContextBuilder::timeout` or `set_timeout`.
-3. The connection request timeout for API requests.
-4. The default connection behavior when no connection timeout is configured.
+Before acquiring a permit, `send_publish` validates the subject and checks the payload plus headers against the client's maximum payload size. This ordering avoids sending a message that cannot receive a valid acknowledgment and avoids consuming capacity for a request that is rejected locally.
 
-Awaited publish acknowledgements use the context timeout when configured, otherwise a five-second default. Background recovery requests use a ten-second fallback when neither the context nor connection has a timeout, preventing recovery operations from waiting indefinitely.
+The acknowledgment semaphore then enforces `max_ack_inflight`:
 
-Pull consumer fetches have their own `expires` behavior and are not generally bounded by the context timeout.
+- With backpressure enabled, publishing waits asynchronously for a permit.
+- With backpressure disabled, publishing immediately returns `PublishErrorKind::MaxAckPending` when no permit is available.
 
-## Publish Flow and Backpressure
+The send operation itself is bounded by the context's acknowledgment timeout. The returned future is independently bounded when awaited.
 
-Publishing validates the subject and checks the payload plus headers against the NATS maximum payload before reserving a permit. This ordering prevents a publish that cannot be accepted from consuming an acknowledgement slot.
+### Publish Errors
 
-```mermaid
-flowchart TD
-    Start["Publish Request"] --> Validate["Validate Subject"]
-    Validate --> Size["Check Payload and Header Size"]
-    Size --> Permit{"Ack Permit Available?"}
-    Permit -->|"No, backpressure enabled"| Wait["Wait for Permit"]
-    Permit -->|"No, backpressure disabled"| Reject["Return MaxAckPending"]
-    Permit -->|"Yes"| Send["Send Request with Reply Inbox"]
-    Wait --> Send
-    Send --> Future["Return PublishAckFuture"]
-    Future --> Await{"Future Awaited?"}
-    Await -->|"Yes"| Parse["Parse PublishAck"]
-    Await -->|"No, Future Dropped"| Background["Background Acker Waits"]
-    Parse --> Release["Release Permit"]
-    Background --> Release
-```
+Important `PublishErrorKind` values include:
 
-Important publish error categories include:
+- `StreamNotFound`: no stream handles the subject or the server reports no responders.
+- `WrongLastMessageId` and `WrongLastSequence`: a publish expectation failed.
+- `TimedOut`: the send or acknowledgment exceeded its timeout.
+- `MaxAckPending`: the non-backpressured inflight limit was exhausted.
+- `MaxPayloadExceeded`: the payload and headers exceed the client's server limit.
+- `BrokenPipe`: the acknowledgment receiver closed unexpectedly.
+- `Other`: an unclassified transport or response failure.
 
-- `StreamNotFound` when the server reports no responder for the target subject.
-- `WrongLastMessageId` and `WrongLastSequence` for optimistic-concurrency publish constraints.
-- `TimedOut` when an acknowledgement is not received in time.
-- `MaxAckPending` when the inflight limit is reached and backpressure is disabled.
-- `MaxPayloadExceeded` when the message is larger than the server accepts.
-- `BrokenPipe` or `Other` for transport and response parsing failures.
+## JetStream Management Operations
 
-`wait_for_acks` acquires all acknowledgement permits and therefore waits until the currently pending acknowledgement set has drained. It is mainly useful for tests and controlled batching; it can also include publishes started after the call begins.
+### Request and Send Request
 
-## Stream Management
+`request` is the typed management primitive. It serializes a payload as JSON, applies timeout policy, publishes to the prefixed API subject, waits for a reply, and deserializes the reply into the requested type. It is suitable for ordinary request-response APIs.
 
-The context provides the lifecycle operations needed to manage a JetStream stream:
+`send_request` is the lower-level non-waiting variant. It prefixes the subject and publishes using the request's reply inbox, but leaves response subscription and response processing to the caller. This supports extension APIs and streaming responses that cannot be represented as one JSON reply.
 
-| Operation | Context Method | Server API Pattern |
-|---|---|---|
-| Create | `create_stream` | `STREAM.CREATE.<name>` |
-| Get with metadata | `get_stream` | `STREAM.INFO.<name>` |
-| Get a handle without metadata | `get_stream_no_info` | No immediate server request |
-| Get or create | `get_or_create_stream` | Information lookup, then create on 404 |
-| Update | `update_stream` | `STREAM.UPDATE.<name>` |
-| Create or update | `create_or_update_stream` | Update, then create when not found |
-| Delete | `delete_stream` | `STREAM.DELETE.<name>` |
-| Find by subject | `stream_by_subject` | Paginated `STREAM.NAMES` request |
-| List names | `stream_names` | Paginated `STREAM.NAMES` requests |
-| List metadata | `streams` | Paginated `STREAM.LIST` requests |
+The context also implements request, request-sender, publisher, client-provider, and timeout-provider traits so generic extension code can work with a context without depending on its concrete type.
 
-Stream names are validated before requests are sent. Creation also translates mirror and source domains into external API configuration and rejects configurations that specify both a domain and an explicit external definition.
+### Account Inspection
 
-`get_stream_no_info` is optimized for workflows that already know a valid stream name and will perform only one operation. `get_stream` is preferable when multiple operations will use the stream because it obtains metadata once and returns a populated stream handle.
+`query_account` sends the `INFO` API request and returns JetStream account limits and usage information. It distinguishes a JetStream-unavailable condition from timeout and other failures through `AccountError`.
 
-## Consumer Management
+### Stream Lifecycle
 
-The context supports direct consumer operations without first binding to a `Stream` handle. This saves an interaction when a caller needs only one consumer operation:
+The context manages stream creation, lookup, update, deletion, and enumeration:
 
-- `get_consumer_from_stream` retrieves consumer information and converts the server configuration into the requested consumer type.
-- `create_consumer_on_stream` creates or updates a consumer.
-- `create_consumer_strict_on_stream` creates only when absent or exactly compatible, with strict behavior available under `server_2_10`.
-- `update_consumer_on_stream` updates an existing consumer under `server_2_10`.
-- `delete_consumer_from_stream` removes a consumer directly.
+| Operation | Behavior |
+|---|---|
+| `create_stream` | Validates and creates a stream, returning a stream handle with server information. |
+| `get_stream` | Validates the name, fetches `STREAM.INFO`, and returns a populated handle. |
+| `get_stream_no_info` | Validates the name and returns a lightweight handle without an info request. |
+| `get_or_create_stream` | Reads existing stream information and creates only when the server reports not found. |
+| `update_stream` | Updates an existing stream and returns its new information. |
+| `create_or_update_stream` | Attempts an update first, then creates when the stream is absent. |
+| `delete_stream` | Deletes a named stream and returns the server delete status. |
+| `stream_by_subject` | Uses paged `STREAM.NAMES` results to find the first stream matching a subject. |
+| `stream_names` | Returns a paged asynchronous stream of names. |
+| `streams` | Returns a paged asynchronous stream of full stream information. |
 
-The consumer configuration determines the request subject. Durable names, explicit names, and filter subjects are incorporated into the `CONSUMER.CREATE` subject where applicable. Returned consumer handles retain the context for subsequent pull or push operations.
+Stream names are validated before API requests. Creation also normalizes mirror and source domains into external API prefixes and rejects configurations that specify both a domain and an external reference.
 
 ```mermaid
 flowchart LR
-    Context["Jetstream Context"] --> Lookup["Consumer Lookup"]
-    Context --> Create["Create or Update Consumer"]
-    Context --> Strict["Strict Create"]
-    Context --> Update["Strict Update"]
-    Context --> Delete["Delete Consumer"]
-    Lookup --> ConsumerHandle["Typed Consumer Handle"]
-    Create --> ConsumerHandle
-    Strict --> ConsumerHandle
-    Update --> ConsumerHandle
-    ConsumerHandle --> Pull["Pull Consumer Operations"]
-    ConsumerHandle --> Push["Push Consumer Operations"]
+    Config["Stream Configuration"] --> Validate["Validate Name and Relationships"]
+    Validate --> Existing["Query Stream Information"]
+    Existing -->|"Not Found"| Create["STREAM.CREATE"]
+    Existing -->|"Found"| Update["STREAM.UPDATE or Return Handle"]
+    Create --> Handle["Stream Handle"]
+    Update --> Handle
+    Handle --> Manage["Consumers and Stream Operations"]
 ```
 
-## Key-Value Store Integration
+`get_or_create_stream` is intentionally existence-oriented: when a stream already exists, it returns the existing server configuration and does not compare it with the requested configuration. Use `create_or_update_stream` when the configuration should be applied.
 
-When the `kv` feature is enabled, the context maps a key-value configuration onto a JetStream stream:
+### Consumer Lifecycle
 
-- A bucket named `bucket` uses the stream name `KV_bucket`.
-- Ordinary bucket subjects use `$KV.bucket.>`.
-- History becomes `max_messages_per_subject`.
-- Replication, storage, age, byte, value-size, compression, mirroring, and sourcing settings are transferred to the stream configuration.
-- Key-value streams use rollup and direct access settings required by the KV implementation.
+The context can operate directly on a stream and consumer name, avoiding an intermediate stream lookup when only one consumer is needed:
 
-The context exposes `get_key_value`, `create_key_value`, `update_key_value`, `create_or_update_key_value`, and `delete_key_value`. Bucket names are validated, account information is queried when a configuration must be translated, and unsupported history or limit-marker settings become typed errors.
+- `get_consumer_from_stream` fetches consumer information and converts it into the requested consumer type.
+- `create_consumer_on_stream` creates or updates a consumer.
+- `update_consumer_on_stream` updates an existing consumer when the server-version feature is enabled.
+- `create_consumer_strict_on_stream` creates only when absent or exactly compatible when the server-version feature is enabled.
+- `delete_consumer_from_stream` removes a named consumer.
 
-For mirrored buckets, the context adjusts prefixes and external API routing so reads and writes target the correct JetStream domain.
+Consumer configuration types are converted through `IntoConsumerConfig`, and returned server configurations are converted through `FromConsumer`. Invalid stream or consumer names are rejected before requests are sent. Pull and push behavior is implemented by the consumer modules that consume these handles; the context supplies the common management transport.
 
-## Object Store Integration
+## Key-Value and Object-Store Integration
 
-When the `object-store` feature is enabled, object buckets are also represented by streams:
+These operations are conditionally compiled and are available only with their respective Cargo features.
 
-- A bucket named `bucket` uses the stream name `OBJ_bucket`.
-- Chunk subjects use `$O.bucket.C.>`.
-- Metadata subjects use `$O.bucket.M.>`.
-- The stream is configured for new-message discard, rollup, direct access, and the requested storage and retention limits.
+### Key-Value Store
 
-The context exposes `create_object_store`, `get_object_store`, and `delete_object_store`. The returned object-store handle uses the underlying stream for object metadata, chunks, links, watches, and lifecycle operations.
+With the `kv` feature, the context provides:
 
-## Low-Level API Subject Construction
+- `get_key_value`
+- `create_key_value`
+- `update_key_value`
+- `create_or_update_key_value`
+- `delete_key_value`
 
-The context automatically prefixes all JetStream API subjects. For a default context, a request such as `STREAM.INFO.events` is sent to `$JS.API.STREAM.INFO.events`. For a domain context, the equivalent prefix is `$JS.<domain>.API`.
+A key-value bucket is represented internally by a JetStream stream named `KV_<bucket>`. The conversion helper maps key-value configuration to stream configuration, including history, replicas, retention, storage, mirroring, sources, compression, and optional message TTL settings. The normal subject layout is `$KV.<bucket>.>`.
 
-```text
-Application operation     Context request subject       Default wire subject
-get_stream("events")      STREAM.INFO.events            $JS.API.STREAM.INFO.events
-create_stream("events")   STREAM.CREATE.events          $JS.API.STREAM.CREATE.events
-list streams               STREAM.LIST                   $JS.API.STREAM.LIST
+Creation and update query account information first so account capability checks can be applied. History is constrained by the library's maximum supported history, and invalid bucket names or unsupported limit-marker settings become typed key-value errors. Mirrored buckets can retain a source domain and use an external API prefix when required.
+
+```mermaid
+flowchart TD
+    KvConfig["Key-Value Configuration"] --> Map["Map to Stream Configuration"]
+    Map --> KvStream["KV_<bucket> Stream"]
+    KvStream --> Store["Key-Value Store Handle"]
+    Store --> Put["Put, Update, Delete, Watch"]
+    Store --> History["History and Revision Reads"]
 ```
 
-Callers using `request` should provide the subject without the API prefix. Callers using the raw client request traits must follow the trait contract: the context-specific JetStream requester adds the prefix, while the base client requester sends a subject as supplied.
+Deleting a bucket deletes its backing stream. Applications should therefore treat bucket deletion as a destructive operation for the entire key-value namespace.
+
+### Object Store
+
+With the `object-store` feature, the context provides:
+
+- `create_object_store`
+- `get_object_store`
+- `delete_object_store`
+
+An object-store bucket is represented by a stream named `OBJ_<bucket>`. The context creates chunk and metadata subjects under `$O.<bucket>.C.>` and `$O.<bucket>.M.>`, enables direct access and rollups, applies storage and retention configuration, and optionally enables server-supported compression.
+
+```mermaid
+flowchart TD
+    ObjectConfig["Object-Store Configuration"] --> ObjectStream["OBJ_<bucket> Stream"]
+    ObjectStream --> Chunk["Chunk Subjects"]
+    ObjectStream --> Metadata["Metadata Subjects"]
+    Chunk --> ObjectHandle["Object Store Handle"]
+    Metadata --> ObjectHandle
+```
+
+As with key-value buckets, deleting an object-store bucket deletes the backing stream. Bucket names are validated before management requests are issued.
 
 ## Error Model
 
-Errors are strongly typed by operation. The module distinguishes invalid local input, transport failures, timeouts, missing responders, JetStream server errors, and response parsing problems.
+The module uses typed aliases over a common error type. Error kinds preserve the distinction between local validation, transport, timeout, missing resources, and server-side JetStream errors.
 
-| Area | Representative Error Kinds |
-|---|---|
-| Requests | `NoResponders`, `TimedOut`, `InvalidSubject`, `Other` |
-| Publishing | `StreamNotFound`, `MaxAckPending`, `MaxPayloadExceeded`, `WrongLastSequence`, `TimedOut` |
-| Streams | Empty or invalid names, unavailable JetStream, not found, invalid response, server error |
-| Consumers | Invalid names, offline consumers, missing streams or consumers, request failures |
-| Key-value | Invalid bucket, bucket creation or update failure, unsupported history, not found |
-| Object store | Invalid bucket, inability to retrieve or create the store |
-| Account query | JetStream unavailable, timeout, server error, other request failure |
+Common categories include:
 
-The conversion implementations preserve the underlying error as a source where useful while exposing a stable operation-specific kind for matching and recovery.
+- Request failures: invalid subjects, no responders, timeouts, serialization, and deserialization problems.
+- Stream failures: empty or invalid names, unavailable JetStream, not found, invalid domain/external combinations, and server errors.
+- Consumer failures: invalid names, missing streams or consumers, offline consumers, and conversion failures.
+- Bucket failures: invalid names, unsupported history or marker settings, and backing-stream failures.
+- Publish failures: acknowledgment timeout, stream routing failure, optimistic-concurrency conflicts, payload-size rejection, and inflight-capacity exhaustion.
 
-## Feature Flags and Compatibility
+The conversion implementations map low-level NATS and JetStream error codes into these categories. Callers should match on the specific error kind when recovery differs—for example, creating a missing stream is appropriate for `NotFound`, but not for an invalid name or a timeout.
 
-Some functionality is conditionally compiled:
+## Operational Considerations
 
-- `kv` enables key-value bucket operations and related configuration mapping.
-- `object-store` enables object-store operations.
-- `server_2_10` enables strict consumer creation and updates plus selected stream configuration fields.
-- `server_2_11` enables message TTL and subject delete-marker support in key-value configuration mapping.
+### Backpressure and Throughput
 
-Consumers of the published `async_nats` library should select features that match the JetStream server capabilities they intend to use. Methods unavailable under a feature flag are not part of that build's API surface.
+A publish acknowledgment permit remains occupied until its acknowledgment is awaited or the background acker's timeout expires. High-throughput callers should either await acknowledgment futures in bounded batches or configure sufficient inflight capacity. `wait_for_acks` is primarily useful for tests and batching barriers; it waits for all permits to become available and can include acknowledgments created after the call begins.
 
-## Operational Guidance
+### Timeouts and Recovery
 
-- Prefer one shared, cloneable context per NATS client and pass clones to resource workflows.
-- Set an explicit context timeout for services that need a predictable upper bound across API requests and awaited publish acknowledgements.
-- Size `max_ack_inflight` for the expected publishing concurrency and memory budget.
-- Enable backpressure when slowing producers is preferable to failing publishes at the acknowledgement limit.
-- Use `get_stream_no_info` only when avoiding an initial lookup is more important than validating existence.
-- Use `get_or_create_stream` when an existing stream should be reused without reconciling its configuration; use `create_or_update_stream` when the configuration should be applied.
-- Treat `request` and `send_request` as extension points rather than replacing the higher-level stream, consumer, KV, or object-store APIs unnecessarily.
-- Monitor timeout, no-responder, and acknowledgement-limit errors separately because they imply different remediation paths.
+Use a context timeout when JetStream operations need a policy independent of the connection's general request timeout. Keep recovery operations bounded, especially for ordered consumer recreation and deployments where connection request timeouts may be disabled.
 
-## Source Reference
+### Resource Naming
 
-The implementation documented here is the `context.rs` file from the Flamingo Stack NATS Rust client at commit `6945aea2c52311ab0049bb83a5b07e79924ec94e`:
+Validate and normalize names at application boundaries. Stream names cannot be empty and must satisfy the library's JetStream name rules. Subject filters must satisfy NATS subject validation. Key-value and object-store bucket names have their own validators.
 
-[View the Jetstream Context source](https://github.com/flamingo-stack/nats.rs/blob/6945aea2c52311ab0049bb83a5b07e79924ec94e/async-nats/src/jetstream/context.rs)
+### Feature Flags and Server Compatibility
+
+Key-value and object-store methods are compiled only when enabled. Strict consumer creation and consumer update methods additionally depend on server-version feature flags. Configuration fields such as compression and message TTL are emitted only when the corresponding server support is enabled. Applications should align Cargo features with the minimum JetStream server version deployed in each environment.
+
+## End-to-End Request Flow
+
+The following summarizes a management operation from application code to the server and back:
+
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant Context as Jetstream Context
+    participant Client as NATS Client
+    participant Server as JetStream Server
+    participant Model as Resource Model
+
+    App->>Context: Call resource operation
+    Context->>Context: Validate names and configuration
+    Context->>Context: Serialize JSON and apply timeout
+    Context->>Client: Publish prefixed API request
+    Client->>Server: Request
+    Server-->>Client: JSON response
+    Client-->>Context: Reply message
+    Context->>Context: Deserialize and map errors
+    Context-->>Model: Build handle or return typed result
+    Model-->>App: Resource handle or error
+```
+
+## Public API Summary
+
+The module's principal public surface is grouped as follows:
+
+- Construction and configuration: `ContextBuilder`, `Context`, `set_timeout`, `client`, and `wait_for_acks`.
+- Publishing: `publish`, `publish_with_headers`, `send_publish`, and `PublishAckFuture`.
+- Low-level API access: `request` and `send_request`.
+- Account access: `query_account`.
+- Streams: create, get, get-or-create, update, create-or-update, delete, subject lookup, names, and paged information.
+- Consumers: get, create-or-update, strict create, update, and delete directly against a stream.
+- Key-value stores: get, create, update, create-or-update, and delete when `kv` is enabled.
+- Object stores: create, get, and delete when `object-store` is enabled.
+- Generic integration traits: requester, request sender, publisher, client provider, and timeout provider implementations.
+
+## Maintenance Notes
+
+Changes to this module can affect every JetStream feature because stream, consumer, key-value, object-store, and publish paths share its request and timeout behavior. In particular:
+
+1. Preserve API-prefix construction for default, custom, and domain-based deployments.
+2. Keep local validation before network calls and before acquiring publish permits where possible.
+3. Preserve acknowledgment permit release when futures are awaited, dropped, timed out, or the connection closes.
+4. Maintain typed error mappings so callers can distinguish retryable transport failures from invalid configuration.
+5. Treat changes to public context methods, traits, and error kinds as cross-library compatibility changes.
+
+The implementation source and its documentation comments remain the authoritative reference for signatures and feature-gated details: [Jetstream Context source](https://github.com/flamingo-stack/nats.rs/blob/54d884cad95605a101fd094c89fdea6916a12f28/async-nats/src/jetstream/context.rs).

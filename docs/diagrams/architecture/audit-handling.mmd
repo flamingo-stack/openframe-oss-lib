@@ -1,0 +1,9 @@
+flowchart LR
+    Debezium["Deserialized Debezium Message"] --> Handler["Tool Event Audit Handler"]
+    Enriched["Integrated Tool Enriched Data"] --> Handler
+    Handler --> StreamAudit["Stream Audit"]
+    StreamAudit --> ToolEvents["Fleet or Mesh Audit Event Builder"]
+    ToolEvents --> Recorder["Audit Recorder"]
+    Recorder --> AuditDestination["Audit Destination"]
+    SessionConsumer["Remote Session Consumer"] --> SessionLookup["Remote Session Lookup"]
+    SessionLookup --> SessionIdentifiers["Remote Session Audit Identifiers"]

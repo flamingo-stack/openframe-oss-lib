@@ -2,147 +2,143 @@
 
 ## Purpose
 
-Data Mongo Sync is the synchronous MongoDB persistence module for OpenFrame. It provides Spring Data MongoDB infrastructure, tenant-aware access patterns, repository implementations, domain-specific queries, aggregation pipelines, lifecycle updates, and supporting services.
+Data Mongo Sync is the synchronous MongoDB persistence module in the OpenFrame OSS Library. It provides Spring Data MongoDB configuration, tenant-aware repository infrastructure, domain-specific repositories, persistence services, retry observability, and MongoDB lifecycle listeners.
 
-The module is published as `com.openframe.oss:openframe-data-mongo-sync` version `7.3.41` and is located at:
+The module is published as:
 
-`openframe-data-mongo-sync/src/main/java/com/openframe/data`
+- **Maven artifact:** `com.openframe.oss:openframe-data-mongo-sync`
+- **Version:** `7.3.41`
+- **Source path:** `openframe-data-mongo-sync/src/main/java/com/openframe/data`
+- **Core components:** 144
 
-The module contains 115 indexed components. It supports both shared-database deployments and tenant-isolated deployments through conditional MongoDB configuration and tenant-aware repository infrastructure.
+Data Mongo Sync supports both tenant-isolated and non-tenant-isolated deployments. It centralizes MongoDB conventions such as custom conversions, repository activation, tenant scoping, cursor pagination, atomic sequences, index management, retry handling, and targeted document updates.
 
 ## Architecture Overview
 
-Data Mongo Sync separates MongoDB configuration and shared repository support from domain-specific repositories. Application and service layers depend on repository contracts, while the module translates those contracts into Spring Data MongoDB queries, updates, and aggregations.
+Data Mongo Sync is organized around a configuration layer, shared repository primitives, domain repositories, and supporting services.
 
 ```mermaid
 flowchart TD
-    Application[\"OpenFrame Application Services\"] --> Contracts[\"Repository Contracts\"]
-    Contracts --> Repositories[\"Domain Repository Implementations\"]
-    Repositories --> Support[\"Repository Support\"]
-    Support --> Config[\"Mongo Config\"]
-    Config --> Template[\"MongoTemplate or TenantAwareMongoTemplate\"]
-    Template --> MongoDB[(\"MongoDB\")]
-    Repositories --> Aggregations[\"Queries, Updates, and Aggregations\"]
-    Aggregations --> MongoDB
-    Config --> Conversions[\"Custom Conversions and Mapping\"]
-    Config --> Indexes[\"Indexes, Migrations, and TTL Maintenance\"]
+    Application[\"OpenFrame Services and API\"] --> Repositories[\"Domain Repositories\"]
+    Application --> Services[\"Mongo-backed Domain Services\"]
+    Repositories --> RepositoryCore[\"Repository Core\"]
+    Services --> RepositoryCore
+    RepositoryCore --> TenantSupport[\"Tenant-aware Repository Support\"]
+    TenantSupport --> MongoTemplate[\"Tenant-aware MongoTemplate\"]
+    Config[\"Mongo Config\"] --> MongoTemplate
+    Config --> Repositories
+    MongoTemplate --> MongoDB[\"MongoDB Collections\"]
+    Retry[\"Retry Listener\"] --> Repositories
+    Audit[\"Audit Logger\"] --> MongoDB
 ```
 
-Tenant isolation is selected through application configuration. Shared repositories use standard MongoDB infrastructure, while tenant-aware repositories add tenant criteria and use `TenantAwareMongoTemplate`.
+### Configuration and Infrastructure
+
+The `mongo-config` components assemble the Spring Data MongoDB infrastructure:
+
+- Enable MongoDB auditing and mapping conversion.
+- Register shared custom conversions.
+- Convert `LocalDate` values using UTC midnight.
+- Persist `BigDecimal` values as MongoDB Decimal128 values.
+- Select tenant-aware or non-tenant-aware repository configuration.
+- Create a tenant-aware primary `MongoTemplate` when tenant isolation is enabled.
+- Create or reconcile required indexes.
+- Enable Spring Retry for retryable persistence operations.
+
+### Repository and Service Layers
+
+The repository layer contains domain-focused components for:
+
+- Access roles and assignments.
+- Authentication users and OAuth tokens.
+- Devices, MDM state, and device publishing.
+- Machine delivery and delivery sequences.
+- Email blocking policies.
+- Events, installers, knowledge-base items, notifications, and onboarding.
+- Organizations, tenants, users, and user publishing.
+- Push devices and notification settings.
+- RMM policies, software, operating-system updates, and package matching.
+- Tickets, ticket publishing, and time tracking.
+- Tools and integrated-tool projections.
+
+Supporting service components provide machine field updates, MDM state management, RMM software behavior, and software matching.
+
+## Data Flow
+
+A typical tenant-isolated persistence operation flows through the repository contract and shared tenant infrastructure before reaching MongoDB.
 
 ```mermaid
-flowchart LR
-    Properties[\"MongoDB and Tenant Properties\"] --> Mode{{\"Tenant Isolation Enabled?\"}}
-    Mode -->|\"No\"| Shared[\"Shared MongoDB Configuration\"]
-    Mode -->|\"Yes\"| Tenant[\"Tenant-Aware MongoDB Configuration\"]
-    Shared --> Repository[\"Synchronous Repositories\"]
-    Tenant --> Repository
-    Repository --> Collections[\"Tenant-Scoped or Shared Collections\"]
+sequenceDiagram
+    participant Caller as Application Caller
+    participant Contract as Repository Contract
+    participant Impl as Repository Implementation
+    participant Support as Tenant-aware Support
+    participant Template as Tenant-aware MongoTemplate
+    participant Mongo as MongoDB
+
+    Caller->>Contract: Request query or update
+    Contract->>Impl: Invoke persistence operation
+    Impl->>Support: Build tenant-scoped criteria
+    Support->>Template: Execute query or update
+    Template->>Mongo: Read or write tenant-scoped document
+    Mongo-->>Template: Persistence result
+    Template-->>Impl: Map result
+    Impl-->>Caller: Return domain result
 ```
 
 ## Repository Structure
 
-| Area | Path | Components | Role |
-| --- | --- | ---: | --- |
-| Data Mongo Sync | `openframe-data-mongo-sync/src/main/java/com/openframe/data` | 115 | Synchronous MongoDB configuration, repositories, services, and persistence support |
-| Mongo Config | `.../mongo-config` | 9 | MongoDB infrastructure, conversions, auditing, indexes, migrations, and tenant-aware configuration |
-| Repository Support | `.../repository-support` | 2 | Tenant-aware repository helpers and cursor decoding |
-| Repository Packages | `.../repository` | 8 shared components plus domain repositories | Shared repository infrastructure and domain-specific persistence boundaries |
-| Services and Utilities | `.../service` and related packages | Included in total | Machine, RMM, software-matching, retry, and audit support |
+The module is located at:
 
-## Core Component Documentation
+`openframe-data-mongo-sync/src/main/java/com/openframe/data`
 
-### Mongo Config
+Its principal areas are:
 
-Mongo Config establishes the synchronous MongoDB infrastructure used by the module. It provides:
-
-- Conditional MongoDB and repository activation.
-- Shared custom conversions.
-- UTC-stable `LocalDate` persistence.
-- Decimal128 persistence for `BigDecimal`.
-- Mongo auditing and `MappingMongoConverter` configuration.
-- Startup index creation, migration cleanup, and TTL maintenance.
-- Optional tenant-aware Mongo operations.
-- Spring Retry enablement.
-
-Source area: `openframe-data-mongo-sync/src/main/java/com/openframe/data/mongo-config`
-
-### Repository Support
-
-Repository Support provides reusable primitives for custom repositories:
-
-- `TenantAwareRepositorySupport` exposes tenant-aware MongoDB access and tenant criteria.
-- `CursorBase64` decodes Base64 pagination cursors and reports malformed values through `InvalidCursorException`.
-
-Source area: `openframe-data-mongo-sync/src/main/java/com/openframe/data/repository`
-
-### Domain Repository Components
-
-The domain repositories provide focused persistence boundaries for OpenFrame features.
-
-| Repository Area | Primary Responsibilities |
+| Area | Responsibility |
 | --- | --- |
-| Assignment Repository | Tenant-aware assignment queries, counts, grouping, target lookups, sorting, and keyset pagination |
-| Auth User Repository | Targeted updates for user login timestamps and profile image URLs |
-| Delivery Repository | Machine-delivery selection, lifecycle transitions, reruns, payload replacement, and tenant-local sequencing |
-| Device Repository | Device inventory search, facets, pagination, lifecycle updates, wipe coordination, and software reservations |
-| Email Repository | Blocked email-address and email-domain policy lookups with fail-open behavior |
-| Event Repository | CRUD and filtered retrieval of external application events |
-| Knowledgebase Repository | Folder and article queries, cursor pagination, counts, archived access, and subtree relationships |
-| Notification Repository | Notification reads, recipient read-state updates, and notification preference persistence |
-| Oauth Repository | OAuth token persistence and access-token or refresh-token lookup |
-| Onboarding Repository | Tenant-level and user-level onboarding progress persistence |
-| Organization Repository | Organization filtering, pagination, counts, sorting, and aggregate publication metadata |
-| Push Device Repository | Tenant-aware mobile push-token registration, lookup, and deletion |
-| Rmm Policy Repository | RMM policies, scripts, schedules, executions, software actions, and device state |
-| Osupdate Repository | Operating-system update catalog queries, pending updates, summaries, and update history |
-| Software Repository | Software-title search and device-software or CVE aggregation |
-| Sequence Repository | Atomic MongoDB-backed counters for shared and tenant-isolated deployments |
-| Tenant Repository | Tenant lookup, domain checks, profile updates, projections, and counts |
-| Ticket Repository | Tenant-aware ticket queries, keyset pagination, statistics, transitions, and publication metadata |
-| Timetracking Repository | Tenant-scoped time-entry queries, pagination, sorting, and reporting |
-| Tool Repository | Integrated-tool filtering, text search, sorting, and facet discovery |
-| User Repository | Tenant-scoped user and invitation queries, pagination, and user-derived ticket projections |
+| `mongo-config` | MongoDB configuration, conversions, repository activation, tenant isolation, indexes, and retry setup |
+| `repository-core` | Tenant-aware repository support, cursor decoding, identifier filtering, and sequence primitives |
+| `repository-access` | Role aggregation and role indexes |
+| `repository-device` | Device inventory queries, updates, scheduling, and organization lookups |
+| `repository-delivery` | Machine-delivery repository contracts and lifecycle operations |
+| `repository-delivery-impl` | Tenant-aware delivery persistence and sequence allocation |
+| `repository-ticket` | Ticket queries, updates, attachments, pagination, and projections |
+| `repository-user` | User and invitation queries, pagination, and scoped organization updates |
+| `repository-rmm-*` | RMM software, policy, script, schedule, vulnerability, and operating-system update persistence |
+| `service-machine` | Machine field descriptors and agent-version comparison |
+| `service-mdm` | MDM state recording, status derivation, request tracking, and wiped-device retirement |
+| `service-rmm-software` | Homebrew and WinGet package-manager behavior |
+| `service-rmm-software-matching` | Matching Fleet-reported software to package catalogs |
+| `retry-listener` | Retry-attempt, recovery, and exhausted-retry logging |
+| `audit-logger` | MongoDB save lifecycle logging for integrated tool agents |
 
-## Supporting Services
+## Core Components Documentation
 
-Data Mongo Sync also contains supporting components that keep persistence behavior consistent across services:
+The following component documentation describes the principal parts of Data Mongo Sync:
 
-- **Retry Support** observes optimistic-locking and transient data-access retries without changing retry behavior.
-- **Machine Service** centralizes machine field metadata and agent-version compatibility checks.
-- **RMM Service** records device-wipe outcomes and triggers cleanup after successful wipes.
-- **Software Matching Service** maps package-manager actions to scripts and command arguments for Brew and Winget.
-- **Software Matching Helpers** correlate Fleet-reported software with package-manager catalogs while preserving ambiguous matches.
-- **Audit Dto** logs selected `IntegratedToolAgent` save lifecycle information.
+- [Mongo Config](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/mongo/config) — configuration, conversions, tenant-aware templates, indexes, and retry enablement.
+- [Repository Core](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository) — shared repository support, cursor handling, tenant criteria, and sequence access.
+- [Repository Access](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/access) — effective-role aggregation and role indexes.
+- [Repository Device](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data/repository/device) — device inventory persistence and device-oriented projections.
+- [Repository Delivery](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data/repository/delivery) — machine-delivery contracts and lifecycle state transitions.
+- [Repository Notification](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data/repository/notification) — notification retrieval, read states, settings, and customer visibility.
+- [Repository RMM Policy](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/rmm/policy) — software policies, scripts, schedules, executions, and action summaries.
+- [Repository RMM OSUpdate](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/repository/rmm/osupdate) — operating-system state, updates, device status, and update history.
+- [Repository RMM Software](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data/repository/rmm/software) — software inventory, title aggregation, and vulnerability persistence.
+- [Repository Ticket](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data/repository/ticket) — ticket operations, attachment upserts, pagination, and projection support.
+- [Repository User](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data/repository/user) — user search, invitation queries, pagination, and organization scope updates.
+- [Service MDM](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/service/mdm) — device MDM state and lifecycle services.
+- [Service RMM Software](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/service/rmm/software) — package-manager-specific script and argument handling.
+- [Service RMM Software Matching](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/service/rmm/software/matching) — conservative software-to-package matching strategies.
+- [Retry Listener](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/retry) — retry lifecycle observability.
+- [Audit Logger](https://github.com/flamingo-stack/openframe-oss-lib/tree/main/openframe-data-mongo-sync/src/main/java/com/openframe/data/audit) — MongoDB save-event logging.
 
-## Data Flow
+## Design Characteristics
 
-A typical request enters through an application service, uses a repository contract, and is translated into a tenant-aware query or update. Mongo Config supplies conversions, mapping, indexing, and the selected MongoDB template.
-
-```mermaid
-sequenceDiagram
-    participant Service as Application Service
-    participant Repo as Repository Contract
-    participant Impl as Repository Implementation
-    participant Support as Repository Support
-    participant Mongo as MongoDB
-
-    Service->>Repo: Submit query or persistence operation
-    Repo->>Impl: Invoke repository implementation
-    Impl->>Support: Apply tenant and cursor support
-    Support->>Mongo: Execute query, update, or aggregation
-    Mongo-->>Support: Return documents or write result
-    Support-->>Impl: Return mapped result
-    Impl-->>Repo: Return domain result
-    Repo-->>Service: Return application response
-```
-
-## Core References
-
-The module's core implementation areas are:
-
-- MongoDB configuration: `openframe-data-mongo-sync/src/main/java/com/openframe/data/mongo-config`
-- Repository contracts and implementations: `openframe-data-mongo-sync/src/main/java/com/openframe/data/repository`
-- Machine and RMM services: `openframe-data-mongo-sync/src/main/java/com/openframe/data/service`
-- Module artifact: `com.openframe.oss:openframe-data-mongo-sync`
-- Repository: [OpenFrame OSS Library](https://github.com/flamingo-stack/openframe-oss-lib)
+- **Tenant isolation:** Tenant-aware repositories and templates scope persistence operations to the active tenant when enabled.
+- **Explicit repository behavior:** Complex filtering, aggregation, pagination, and updates use custom repository implementations rather than leaking MongoDB details to callers.
+- **Stable pagination:** Many repositories use keyset cursors and deterministic sorting for repeatable result pages.
+- **Atomic updates:** Sequence allocation, token registration, state transitions, and selected field updates use MongoDB atomic operations.
+- **Shared conversion policy:** MongoDB conversion behavior is centralized to keep persisted values consistent across repositories.
+- **Operational resilience:** Retry configuration and retry listeners provide controlled handling and observability for optimistic-locking and transient data-access failures.
+- **Projection support:** Publishing components reconcile denormalized ticket, time-entry, and other read-model fields after domain changes.

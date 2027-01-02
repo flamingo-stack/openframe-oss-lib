@@ -1,0 +1,8 @@
+flowchart TD
+    Start["flush or dispose"] --> Cancel["Cancel Animation Frame and Timer"]
+    Cancel --> HasPending{"Pending Entries?"}
+    HasPending -->|"No"| Done["Return"]
+    HasPending -->|"Yes"| Capture["Capture Batch and Routing Key"]
+    Capture --> Apply["Apply Each DeltaEntry"]
+    Apply --> Notify["Call onFlushed with Applied Count"]
+    Notify --> Done

@@ -1,10 +1,17 @@
-flowchart LR
-    Options["Get Announcements Options"] --> Platform["Platform Or All"]
-    Options --> State["Active State"]
-    Options --> Paging["Page And Page Size"]
-    Options --> Ordering["Sort Field And Direction"]
-    Platform --> Query["Announcement Query"]
-    State --> Query
-    Paging --> Query
-    Ordering --> Query
-    Query --> ListResult["Announcement List Response"]
+sequenceDiagram
+    participant Host as Host Shell
+    participant Bar as Announcement Bar
+    participant API as Announcement API
+    participant Store as Dismissal Storage
+    Host->>Bar: Render with optional initialAnnouncement and surface
+    alt SSR seed is present
+        Bar->>Bar: Use seeded announcement
+    else Client-only mode
+        Bar->>API: Request active announcement
+        API-->>Bar: AnnouncementResponse
+    end
+    Bar->>Bar: Check active state, surface, and excluded path
+    Bar->>Store: Read dismissal state when not in preview mode
+    Store-->>Bar: Dismissed or not dismissed
+    Bar-->>Host: onExpandedChange(expanded)
+    Host-->>Bar: Render content, CTA, icon, or nothing

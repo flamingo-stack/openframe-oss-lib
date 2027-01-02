@@ -1,0 +1,7 @@
+flowchart TD
+    GraphQLClient["GraphQL Client"] --> AccessCommands["Role And Access Commands"]
+    AccessCommands --> Validation["Jakarta Bean Validation"]
+    Validation --> Resolver["API Resolver Or Command Handler"]
+    Resolver --> Authorization["Authorization And Access Services"]
+    Authorization --> Persistence["Access Persistence"]
+    AccessCommands -.-> AccessLevels["Access Level Inputs"]

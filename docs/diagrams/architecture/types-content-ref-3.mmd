@@ -1,10 +1,10 @@
 sequenceDiagram
-    participant Producer as Content Producer
     participant Store as JSONB Store
-    participant Loader as Entity Loader
+    participant Service as Suggestion Service
+    participant Types as Types Content Ref
     participant Rail as Related Content Rail
-    Producer->>Store: Persist content reference
-    Store-->>Loader: Return stored reference
-    Loader-->>Rail: Provide ordered references
-    Rail->>Rail: Apply visibility context and presentation rules
-    Rail-->>Producer: Render or link to selected content
+    Store->>Types: Provide base content fields
+    Service->>Types: Provide content fields and reason
+    Types-->>Rail: Expose ContentRef-compatible data
+    Rail->>Rail: Apply visibility and display order
+    Rail-->>Rail: Render title, summary, media, and URL

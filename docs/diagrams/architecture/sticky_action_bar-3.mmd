@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Hidden
+    Hidden --> Visible: "visible becomes true"
+    Visible --> Hidden: "visible becomes false"
+    Hidden: "Translated below viewport"
+    Hidden: "Pointer input disabled"
+    Hidden: "Assistive technology hidden"
+    Visible: "Translated to bottom edge"
+    Visible: "Action content available"

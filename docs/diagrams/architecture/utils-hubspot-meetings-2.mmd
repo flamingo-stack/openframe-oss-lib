@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Receive Link Name"] --> Split["Split On Pipe Characters"]
+    Split --> HasPipe{{"Has A Pipe"}}
+    HasPipe -->|"No"| WholeTitle["Use Trimmed Name As Title"]
+    HasPipe -->|"Yes"| ReadSegments["Read First Two Segments"]
+    ReadSegments --> JoinAudience["Join Remaining Segments As Audience"]
+    WholeTitle --> NullMetadata["Set Description And Audience To Null"]
+    JoinAudience --> NormalizeEmpty["Convert Empty Segments To Null"]
+    NullMetadata --> Parsed["Parsed Scheduling Link Name"]
+    NormalizeEmpty --> Parsed

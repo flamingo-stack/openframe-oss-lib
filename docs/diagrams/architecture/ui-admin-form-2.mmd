@@ -1,0 +1,15 @@
+flowchart TD
+    Root["Drawer"] --> Content["DrawerContent: right side"]
+    Content --> DrawerHeaderNode["DrawerHeader"]
+    DrawerHeaderNode --> DrawerTitleNode["DrawerTitle"]
+    DrawerHeaderNode --> DrawerDescriptionNode["Optional subtitle"]
+    Content --> DrawerBodyNode["DrawerBody"]
+    DrawerBodyNode --> FormNode["Form"]
+    FormNode --> BodyState{{"Loading?"}}
+    BodyState -->|"Yes"| Skeletons["LoadingRegion with six skeleton rows"]
+    BodyState -->|"No"| Children["Consumer-provided children"]
+    Content --> ErrorNode["Optional alert error"]
+    Content --> FooterNode["Footer"]
+    FooterNode --> Confirming{{"Confirming discard?"}}
+    Confirming -->|"Yes"| ConfirmFooter["Keep editing and Discard"]
+    Confirming -->|"No"| ActionFooter["Extras, status, dirty chip, actions, Cancel, Save"]

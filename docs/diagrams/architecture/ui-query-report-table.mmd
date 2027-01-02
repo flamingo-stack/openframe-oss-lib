@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Report Consumer"] --> ReportProps["QueryReportTableProps"]
+    ReportProps --> ResultRows["QueryResultRow[]"]
+    ResultRows --> ColumnDerivation["Column Derivation and Ordering"]
+    ColumnDerivation --> GridProps["QueryReportTableGridProps"]
+    GridProps --> ColumnDefs["TanStack Column Definitions"]
+    ColumnDefs --> UseDataTable["useDataTable"]
+    UseDataTable --> DataTable["Shared DataTable"]
+    DataTable --> Header["DataTable.Header"]
+    DataTable --> Body["DataTable.Body"]
+    Body --> GridRows["One-Line Grid Rows"]

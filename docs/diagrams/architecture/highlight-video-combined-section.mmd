@@ -1,0 +1,14 @@
+flowchart TD
+    Parent["Parent Modal or Feature"] --> Combined["Highlight Video Combined Section"]
+    Combined --> Config["Highlight Config Section"]
+    Combined --> Enrich["AI Enrich Section"]
+    Combined --> Preview["Video Preview Renderer"]
+    Combined --> Subtitles["Subtitles Editor"]
+    Enrich --> Generate["onGenerateHighlight Callback"]
+    Preview --> Upload["onUpload Callback"]
+    Preview --> Delete["onDelete Callback"]
+    Subtitles --> SubtitleChange["onSubtitlesChange Callback"]
+    Generate --> Parent
+    Upload --> Parent
+    Delete --> Parent
+    SubtitleChange --> Parent

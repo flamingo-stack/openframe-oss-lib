@@ -1,4 +1,4 @@
 flowchart LR
-    AssignmentDomain["Assignment Data Model"] -->|"AssignmentTargetType"| AssignedItemCount["AssignedItemCount DTO"]
-    AssignedItemCount --> ApiService["API Service Layer"]
-    ApiService --> ApiConsumer["API Consumer"]
+    AssignmentLogic["Assignment Logic"] -->|"target type and count"| AssignedItemCount["AssignedItemCount DTO"]
+    AssignmentTargetType["AssignmentTargetType Enum"] -->|"targetType field"| AssignedItemCount
+    AssignedItemCount -->|"API payload"| ApiConsumer["API Consumer"]

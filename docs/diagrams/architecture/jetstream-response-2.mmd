@@ -1,0 +1,10 @@
+flowchart TD
+    Start["JetStream Reply Arrives"] --> Decode["Attempt Serde Deserialization"]
+    Decode --> ErrorShape{"Matches Error Shape?"}
+    ErrorShape -->|"Yes"| ErrorVariant["Create Err { error }"]
+    ErrorShape -->|"No"| PayloadShape{"Matches T Payload?"}
+    PayloadShape -->|"Yes"| SuccessVariant["Create Ok(T)"]
+    PayloadShape -->|"No"| DecodeFailure["Return Deserialization Failure"]
+    ErrorVariant --> Caller["Operation Handles Response"]
+    SuccessVariant --> Caller
+    DecodeFailure --> Caller

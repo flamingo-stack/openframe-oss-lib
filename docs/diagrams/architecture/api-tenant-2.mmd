@@ -1,14 +1,22 @@
-sequenceDiagram
-    participant Client as HTTP Client
-    participant Gateway as Shared Gateway
-    participant Request as API Request Context
-    participant Provider as GatewayTenantDomainProvider
-    participant Service as Tenant Domain Service
-
-    Client->>Gateway: Send request with host
-    Gateway->>Gateway: Resolve host to tenant domain
-    Gateway->>Request: Inject X-Tenant-Domain
-    Request->>Provider: currentTenantDomain()
-    Provider->>Request: Read servlet request attributes
-    Request-->>Provider: Header value or missing value
-    Provider-->>Service: Optional tenant domain
+classDiagram
+    class RequestTenantDomainProvider {
+        <<interface>>
+        +currentTenantDomain() Optional~String~
+    }
+    class GatewayTenantDomainProvider {
+        -TENANT_DOMAIN_HEADER String
+        +currentTenantDomain() Optional~String~
+    }
+    class RequestContextHolder {
+        +getRequestAttributes() RequestAttributes
+    }
+    class ServletRequestAttributes {
+        +getRequest() HttpServletRequest
+    }
+    class HttpServletRequest {
+        +getHeader(name) String
+    }
+    GatewayTenantDomainProvider ..|> RequestTenantDomainProvider
+    GatewayTenantDomainProvider ..> RequestContextHolder
+    GatewayTenantDomainProvider ..> ServletRequestAttributes
+    ServletRequestAttributes --> HttpServletRequest

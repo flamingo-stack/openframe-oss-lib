@@ -1,0 +1,5 @@
+flowchart TD
+    StartLogin["Receive email, tenant ID, and login time"] --> BuildLoginQuery["Match email and tenant ID"]
+    BuildLoginQuery --> BuildLoginUpdate["Set lastLogin and increment version by zero"]
+    BuildLoginUpdate --> ExecuteLoginUpdate["Call updateFirst for AuthUser"]
+    ExecuteLoginUpdate --> LoginComplete["Return from void operation"]

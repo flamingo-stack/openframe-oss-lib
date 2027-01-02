@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Receive Timestamp String"] --> Parse["Call Instant.parse"]
+    Parse --> Decision{{"Valid ISO 8601 Instant?"}}
+    Decision -->|"Yes"| Convert["Call toEpochMilli"]
+    Convert --> Present["Return Optional.of Long"]
+    Decision -->|"No"| Log["Log Warning With Timestamp"]
+    Log --> Empty["Return Optional.empty"]

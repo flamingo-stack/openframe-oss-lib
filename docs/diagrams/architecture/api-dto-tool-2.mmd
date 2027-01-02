@@ -1,9 +1,6 @@
 flowchart TD
-    Start["Incoming Tool Filter Criteria"] --> Bind["Bind Request Values"]
-    Bind --> Dto["Create ToolFilterInput"]
-    Dto --> Check["API Logic Interprets Present Fields"]
-    Check --> Enabled["Apply Enabled Criterion"]
-    Check --> Text["Apply Type, Category, and Platform Criteria"]
-    Enabled --> Combine["Combine Applicable Criteria"]
-    Text --> Combine
-    Combine --> Response["Return Tool Results"]
+    Request["Incoming API Request"] --> Deserialize["Deserialize Filter Values"]
+    Deserialize --> Input["ToolFilterInput"]
+    Input --> Apply["Apply Tool Criteria"]
+    Apply --> Results["Matching Tool Results"]
+    Results --> Response["API Response"]

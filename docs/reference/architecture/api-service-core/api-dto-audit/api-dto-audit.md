@@ -1,186 +1,155 @@
 # Api Dto Audit
 
-The Api Dto Audit module defines the GraphQL input models used to filter and sort audit-log operations in the API service. It is a small boundary module with two immutable-by-convention request types:
+The Api Dto Audit module defines the GraphQL-facing input objects used to filter audit events and operational logs, together with the sort descriptor used by log queries. It belongs to the `openframe-api-service-core` artifact and provides a small, strongly typed boundary between API clients and the audit and logging data-access layers.
 
-- `LogFilterInput` describes the date, timestamp, classification, tenancy, and device constraints for log queries.
-- `LogSortInput` describes the field and direction used to order log results.
+The module contains three DTOs:
 
-The classes live in the `com.openframe.api.dto.audit` package and are consumed by the API service layer wherever audit-log query arguments are assembled or resolved.
+- `AuditEventFilterInput` describes filters for audit-event searches.
+- `LogFilterInput` describes date, timestamp, classification, tenant, and device filters for log searches.
+- `LogSortInput` describes the requested log sort field and direction.
 
-## Module Role
+These classes are transport objects rather than persistence models. They carry client-supplied query criteria into API data fetchers and downstream services, where the criteria can be translated into repository or analytics queries.
 
-Api Dto Audit belongs to the API service core's DTO layer. It does not query storage, enforce authorization, or perform audit-log processing. Instead, it provides a typed transport contract between GraphQL clients and the API's log-query implementation.
+## Module Location
 
-```mermaid
-flowchart LR
-    Client["GraphQL Client"] --> Api["API Service"]
-    Api --> Filter["LogFilterInput"]
-    Api --> Sort["LogSortInput"]
-    Filter --> Query["Audit Log Query"]
-    Sort --> Query
-    Query --> Results["Ordered Audit Log Results"]
-```
+The Java package is `com.openframe.api.dto.audit` within the `openframe-api-service-core` module.
 
-The DTOs keep request-shaping concerns separate from query execution. This lets controllers or data fetchers translate client arguments into repository or service-specific criteria without exposing persistence models directly at the API boundary.
+The source files are:
+
+- [`AuditEventFilterInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/audit/AuditEventFilterInput.java)
+- [`LogFilterInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/audit/LogFilterInput.java)
+- [`LogSortInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/audit/LogSortInput.java)
 
 ## Architecture Overview
 
-```mermaid
-flowchart TD
-    subgraph transport["API Transport Boundary"]
-        Filter["LogFilterInput"]
-        Sort["LogSortInput"]
-    end
-
-    subgraph query["Audit Query Assembly"]
-        Criteria["Filter and Sort Criteria"]
-        Execution["Log Query Execution"]
-    end
-
-    subgraph output["API Response Boundary"]
-        LogResults["Audit Log Results"]
-    end
-
-    Filter --> Criteria
-    Sort --> Criteria
-    Criteria --> Execution
-    Execution --> LogResults
-```
-
-The module is intentionally declarative. Its classes hold input values and expose no query methods or business workflows. Validation, authorization, conversion to persistence criteria, and execution remain responsibilities of the surrounding API service components.
-
-## Core Components
-
-### LogFilterInput
-
-`LogFilterInput` is the filter object for log operations. It is documented as a GraphQL-oriented input model and supports both calendar-based and precise time-based filtering.
-
-Source: [LogFilterInput.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/audit/LogFilterInput.java)
-
-| Field | Type | Purpose |
-| --- | --- | --- |
-| `startDate` | `LocalDate` | Lower calendar-date boundary for a log search. |
-| `endDate` | `LocalDate` | Upper calendar-date boundary for a log search. |
-| `timestampFrom` | `Instant` | Lower precise timestamp boundary. |
-| `timestampTo` | `Instant` | Upper precise timestamp boundary. |
-| `eventTypes` | `List<String>` | Restricts results to selected event types. |
-| `toolTypes` | `List<String>` | Restricts results to selected tool categories. |
-| `severities` | `List<String>` | Restricts results to selected severity values. |
-| `organizationIds` | `List<String>` | Restricts results to one or more organizations. |
-| `deviceId` | `String` | Restricts results to a particular device. |
-
-#### Construction And Data Access
-
-Lombok generates the ordinary DTO mechanics:
-
-- `@Data` supplies accessors and value-oriented utility methods.
-- `@Builder` supports programmatic construction when assembling criteria in Java code or tests.
-- `@NoArgsConstructor` supports framework deserialization.
-- `@AllArgsConstructor` supports complete positional construction.
-
-The class does not define default values, normalization, validation annotations, or cross-field checks. For example, the model itself does not establish whether `startDate` must precede `endDate`, whether timestamp and date ranges may be combined, or whether the supplied identifiers exist. Those rules must be applied by the consuming API or service layer.
-
-### LogSortInput
-
-`LogSortInput` is the ordering object for log operations.
-
-Source: [LogSortInput.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/audit/LogSortInput.java)
-
-| Field | Type | Purpose |
-| --- | --- | --- |
-| `field` | `LogSortField` | Identifies the audit-log property used for ordering. The enum is referenced by this DTO but is not defined in the provided module components. |
-| `direction` | `SortDirection` | Selects the requested ordering direction. The shared API DTO type is imported from `com.openframe.api.dto.shared`. |
-
-Like `LogFilterInput`, `LogSortInput` uses Lombok's `@Data`, `@Builder`, `@NoArgsConstructor`, and `@AllArgsConstructor` annotations. It does not apply a default sort field or direction, so consumers must decide how absent values are handled.
-
-## Request Processing Flow
-
-The following flow describes how these DTOs participate in a typical audit-log request. The exact controller, data fetcher, or service entry point is outside the provided module components.
-
-```mermaid
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant API as "API Service"
-    participant DTO as "Audit DTOs"
-    participant Query as "Audit Query Layer"
-    participant Store as "Audit Data Store"
-
-    Client->>API: Submit log query arguments
-    API->>DTO: Bind filter and sort inputs
-    DTO-->>API: Provide typed request values
-    API->>Query: Translate criteria
-    Query->>Store: Execute filtered and ordered query
-    Store-->>Query: Return matching log records
-    Query-->>API: Return audit results
-    API-->>Client: Return GraphQL response
-```
-
-## Filtering Semantics
-
-The filter model exposes two kinds of temporal constraints:
-
-1. **Calendar ranges** use `startDate` and `endDate`. These are appropriate when a client expresses a human-oriented date window.
-2. **Instant ranges** use `timestampFrom` and `timestampTo`. These provide precise, timezone-aware boundaries through Java's `Instant` type.
-
-Because both pairs are present, the consuming query implementation must define precedence or combination behavior. The DTO only carries the values; it does not resolve conflicts. Implementations should document whether date fields are converted to a tenant or system timezone, whether timestamp fields take precedence, and whether boundaries are inclusive.
-
-The list fields allow multi-value filtering for event type, tool type, severity, and organization. An absent list is distinct from a populated list at the Java object level, while the meaning of an empty list is determined by the GraphQL binding and downstream query implementation. Consumers should normalize these cases consistently before creating a database query.
-
-`deviceId` provides a focused device-level constraint. It is singular, unlike `organizationIds`, which supports multiple organization scopes.
-
-## Sorting Semantics
-
-`LogSortInput` separates the sort key from its direction:
+Api Dto Audit sits at the API boundary. GraphQL requests populate these input objects, API data fetchers consume them, and the service or repository layer applies the criteria to audit-event or log queries.
 
 ```mermaid
 flowchart LR
-    Input["LogSortInput"] --> Field["LogSortField"]
-    Input --> Direction["SortDirection"]
-    Field --> Order["Ordering Criteria"]
-    Direction --> Order
-    Order --> Query["Audit Log Query"]
+    Client["GraphQL Client"] --> ApiSchema["GraphQL API Schema"]
+    ApiSchema --> AuditInputs["Api Dto Audit Inputs"]
+    AuditInputs --> Fetchers["Audit and Log Data Fetchers"]
+    Fetchers --> Services["Application Services"]
+    Services --> Stores["Audit and Log Data Stores"]
+
+    AuditInputs --> AuditFilter["AuditEventFilterInput"]
+    AuditInputs --> LogFilter["LogFilterInput"]
+    AuditInputs --> LogSort["LogSortInput"]
 ```
 
-The use of an enum for `field` constrains callers to supported sort properties rather than arbitrary client-provided field names. The shared `SortDirection` type similarly centralizes the representation of ascending and descending ordering across API DTOs.
+The DTOs are intentionally independent of query execution. They do not fetch data, enforce authorization, or perform persistence operations. Those responsibilities remain with the API service, security, data-fetcher, and repository layers that consume the inputs.
 
-The DTO does not specify fallback behavior when `field` or `direction` is null. A caller should either supply both values or apply a documented service-level default before executing the query.
+## Component Responsibilities
 
-## Integration Boundaries
+### AuditEventFilterInput
 
-Api Dto Audit is designed to integrate with the following categories of components:
+`AuditEventFilterInput` represents a multi-dimensional audit-event filter. Its fields allow callers to constrain events by:
 
-- **GraphQL argument binding:** maps incoming query arguments into `LogFilterInput` and `LogSortInput` instances.
-- **API data-fetching or service logic:** validates and translates the DTO values into an internal query representation.
-- **Audit persistence access:** applies temporal, classification, organization, and device constraints and then orders the result set.
-- **Shared DTO definitions:** supplies the `SortDirection` contract and the referenced `LogSortField` type.
+- Time range through `occurredFrom` and `occurredTo`.
+- Actor classification and identity through `actorTypes` and `actorIds`.
+- Action names through `actions`.
+- Result status through `outcomes`.
+- Target classification and identity through `targetTypes` and `targetIds`.
+- Organization scope through `organizationIds` and `withoutOrganization`.
+- Related devices through `deviceIds`.
+- Event relationships through `correlationId`, `parentEventId`, and `rootEventId`.
+- Remote-session association through `remoteSessionIds`.
+- Event hierarchy through `topLevelOnly`.
 
-No persistence, transport client, or configuration dependency is implemented in this module.
+The actor and outcome lists use the domain types `AuditActorType` and `AuditOutcome` from the audit data model. This keeps those filter values aligned with the domain vocabulary instead of accepting arbitrary strings.
 
-## Validation And Error Handling
+The event relationship fields support tracing a single operation across related audit records. For example, a caller can search by a correlation identifier, select a specific parent event, or restrict results to top-level events.
 
-Neither DTO declares Bean Validation annotations or custom validation methods. The surrounding API layer should consider validating:
+### LogFilterInput
 
-- Date and timestamp range ordering.
-- Whether date and timestamp ranges may be supplied together.
-- Whether list values are supported and non-empty when required.
-- Whether organization and device identifiers are authorized for the current principal.
-- Whether the selected sort field is valid for the target query implementation.
-- Whether missing sort values should trigger an error or use a default.
+`LogFilterInput` is the GraphQL input filter for log operations. It supports both calendar-based and timestamp-based constraints:
 
-Authorization is especially important for `organizationIds` and `deviceId`: the presence of these fields does not grant access to the referenced resources.
+- `startDate` and `endDate` provide `LocalDate` boundaries for date-oriented searches.
+- `timestampFrom` and `timestampTo` provide `Instant` boundaries for precise time filtering.
+- `eventTypes`, `toolTypes`, and `severities` classify the log records to return.
+- `organizationIds` limits results to selected organizations.
+- `deviceId` limits results to a single device.
 
-## Compatibility Considerations
+The DTO contains both date and timestamp ranges because log consumers may need either user-facing calendar filtering or precise event-time filtering. The implementation that consumes this object is responsible for defining how overlapping date and timestamp criteria are combined.
 
-These classes are API-facing input contracts. Changes to field names, Java types, nullability expectations, or enum values can affect GraphQL schema generation and clients that submit audit-log queries.
+`LogFilterInput` uses Lombok `@Builder`, `@NoArgsConstructor`, and `@AllArgsConstructor` in addition to `@Data`. As a result, it supports GraphQL or framework construction as well as convenient programmatic construction in tests and service code.
 
-When extending the module:
+### LogSortInput
 
-1. Prefer additive fields when the GraphQL contract permits them.
-2. Preserve the meaning of existing temporal fields and document boundary behavior.
-3. Keep sort fields constrained to supported, explicitly modeled values.
-4. Apply authorization independently of client-provided organization or device filters.
-5. Update downstream query translation and tests together with any DTO change.
+`LogSortInput` carries the ordering requested for a log query:
+
+- `field` identifies the `LogSortField` member on which results should be ordered.
+- `direction` identifies ascending or descending behavior through the shared `SortDirection` type.
+
+The class does not contain sorting logic. Consumers translate this descriptor into the sort representation required by the underlying data source. Keeping the field and direction separate gives the API a structured alternative to accepting a raw sort expression.
+
+Like `LogFilterInput`, `LogSortInput` provides Lombok-generated accessors, constructors, and a builder.
+
+## Data Flow
+
+The usual request path is:
+
+```mermaid
+flowchart TD
+    Start["Client Sends Audit or Log Query"] --> Parse["GraphQL Parses Input"]
+    Parse --> Select["Select DTO by Query Type"]
+    Select --> AuditChoice{{"Audit Event Query?"}}
+    AuditChoice -->|"Yes"| AuditInput["Build AuditEventFilterInput"]
+    AuditChoice -->|"No"| LogInput["Build LogFilterInput"]
+    LogInput --> SortChoice{{"Sort Requested?"}}
+    SortChoice -->|"Yes"| SortInput["Build LogSortInput"]
+    SortChoice -->|"No"| Fetch["Invoke Data Fetcher"]
+    SortInput --> Fetch
+    AuditInput --> Fetch
+    Fetch --> Apply["Apply Scope, Filters, and Sorting"]
+    Apply --> Results["Return API Results"]
+```
+
+## Type and Boundary Semantics
+
+### Temporal Values
+
+`AuditEventFilterInput` uses `Instant` for event occurrence boundaries. `LogFilterInput` combines `LocalDate` for calendar boundaries with `Instant` for exact timestamps. API clients should provide values that match the GraphQL scalar configuration used by the host service.
+
+### Collections
+
+Actor, action, outcome, target, organization, device, session, event-type, tool-type, and severity criteria are represented as lists where multiple values are meaningful. The DTOs do not specify whether a list is interpreted as an inclusive match, exclusive match, or another predicate; that behavior belongs to the consuming query implementation.
+
+### Nullable Criteria
+
+All fields are nullable reference types in Java. An omitted field therefore represents an unspecified criterion at the DTO level. Consumers must decide whether a null value means no restriction and must validate any combinations that are not supported by the underlying query.
+
+### Domain Enums and Shared Types
+
+The audit filter uses the audit domain enums `AuditActorType` and `AuditOutcome`. The log sort descriptor uses `LogSortField` and the shared API `SortDirection` type. These typed fields prevent clients from bypassing the API's declared vocabulary with arbitrary values.
+
+## Lombok and Construction Model
+
+`AuditEventFilterInput` uses Lombok `@Data`, which supplies getters, setters, equality, hashing, and a string representation. `LogFilterInput` and `LogSortInput` add builder and constructor annotations to support both framework binding and explicit object creation.
+
+The generated methods are part of the DTO contract at compile time. Changes to field names or types can therefore affect GraphQL binding, generated schema behavior, client queries, tests, and any service code that constructs these objects.
+
+## Integration Considerations
+
+When extending this module:
+
+1. Add a field only when the consuming API and query implementation can apply it consistently.
+2. Prefer existing domain enums or shared API types for constrained values.
+3. Preserve the distinction between calendar dates and absolute timestamps.
+4. Document how multiple criteria combine, especially when date and timestamp ranges are both supplied.
+5. Keep authorization and tenant enforcement outside the DTO. A filter object describes requested criteria; it does not grant access to the requested data.
+6. Treat field renames and type changes as API contract changes because these classes are exposed through GraphQL input binding.
+
+## Relationship to the Host Service
+
+Api Dto Audit is a focused DTO slice of `openframe-api-service-core`. It complements the host service's API configuration, data-fetcher, security, and persistence integrations, but does not replace them. In a running service, the DTOs are most useful as the stable input contract that lets those layers evolve independently while retaining a consistent audit and log query vocabulary.
 
 ## Summary
 
-Api Dto Audit provides the typed request vocabulary for audit-log filtering and ordering. `LogFilterInput` captures temporal, classification, organization, and device constraints, while `LogSortInput` combines a supported log field with a shared sort direction. Both classes are lightweight Lombok-backed transport models; query semantics, validation, authorization, and persistence behavior belong to the API layers that consume them.
+Api Dto Audit provides three concise API boundary types:
+
+- `AuditEventFilterInput` supports detailed audit-event discovery and event-trace filtering.
+- `LogFilterInput` supports broad log filtering by time, classification, organization, and device.
+- `LogSortInput` provides structured log ordering.
+
+Together, they convert client query criteria into typed Java objects that can be validated, scoped, and translated by the surrounding API service without coupling clients directly to storage-specific query syntax.

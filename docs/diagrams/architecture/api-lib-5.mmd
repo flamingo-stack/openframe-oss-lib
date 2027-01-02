@@ -1,0 +1,8 @@
+flowchart TD
+    Input["Validated API input"] --> Scope["Resolve tenant and caller scope"]
+    Scope --> Domain["Api Lib domain service"]
+    Domain --> Query["Repository or external SDK call"]
+    Query --> Rules["Apply visibility and domain rules"]
+    Rules --> Mapping["Map domain result to DTO"]
+    Mapping --> Cursor["Encode cursor or facets"]
+    Cursor --> Output["Transport response"]

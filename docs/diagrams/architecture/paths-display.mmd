@@ -1,0 +1,10 @@
+flowchart TD
+    ParentFeature["Parent Feature"] -->|"paths and options"| PathsDisplay["Paths Display"]
+    ParentFeature -->|"copy implementation"| CopyCallback["onCopyPath Callback"]
+    PathsDisplay -->|"empty paths in loading scope"| LoadingScope["Loading Scope"]
+    LoadingScope --> PathsSkeleton["Paths Display Skeleton"]
+    PathsDisplay -->|"non-empty paths"| PathFrame["Path List Frame"]
+    PathsDisplay -->|"copy action"| CopyButton["Copy Button"]
+    CopyButton --> CopyCallback
+    PathsDisplay --> Styling["cn and Button Primitives"]
+    PathsSkeleton --> SkeletonPrimitives["LoadingItems and TextLineSkeleton"]

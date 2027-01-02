@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer
+    participant Badge as OSTypeBadge
+    participant Utils as OS utilities
+    participant View as Rendered view
+    Consumer->>Badge: Pass osType and display options
+    Badge->>Utils: normalizeOSType(osType)
+    Utils-->>Badge: Canonical OS id or undefined
+    Badge->>Utils: getOSLabel(osType)
+    Utils-->>Badge: Display label
+    Badge->>Utils: getOSIcon(osType)
+    Utils-->>Badge: Icon component or undefined
+    Badge->>View: Render icon, label, skeleton, or empty output

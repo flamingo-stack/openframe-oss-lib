@@ -1,12 +1,14 @@
-sequenceDiagram
-    participant Host as Download page host
-    participant Route as Public downloads route
-    participant Types as Types Downloads contract
-    participant Visitor as Visitor
-    Host->>Route: Request /api/downloads
-    Route-->>Host: DownloadsPublic
-    Host->>Types: Interpret desktop and mobile fields
-    Types-->>Host: Shared labels and discriminants
-    Visitor->>Host: Select installer or copy command
-    Host-->>Types: Create DownloadActionEvent shape
-    Host-->>Visitor: Start download or copy command
+flowchart TD
+    Request["Request downloads page"] --> Fetch["Fetch public projection"]
+    Fetch --> Response["Read DownloadsPublic"]
+    Response --> DesktopRows["Iterate ordered desktop rows"]
+    DesktopRows --> Kind{{"Binary or command?"}}
+    Kind -->|"binary"| Binary["Render installer action"]
+    Kind -->|"command"| Command["Render copyable command"]
+    Binary --> Event["Emit installer action event"]
+    Command --> Event
+    Response --> Mobile["Read mobile links"]
+    Mobile --> Stores["Render non-null store links"]
+    Mobile --> Install{{"Install payload present?"}}
+    Install -->|"yes"| QR["Render server-provided QR path"]
+    Install -->|"no"| NoQR["Do not draw QR code"]

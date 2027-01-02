@@ -1,8 +1,11 @@
 flowchart TD
-    Input["External OS value"] --> Normalize["Compare against aliases"]
-    Normalize --> Match{"Alias matches?"}
-    Match -->|"Yes"| Definition["Select OSTypeDefinition"]
-    Match -->|"No"| Unknown["Handle unknown value in caller"]
-    Definition --> Canonical["Use id and value"]
-    Definition --> Platform["Use platformId for platform logic"]
-    Definition --> Presentation["Use label and icon for UI"]
+    Input["External value such as win64"] --> Match["Consumer checks catalog aliases"]
+    Match --> Definition["Matching OSTypeDefinition"]
+    Definition --> Id["Canonical OSType"]
+    Definition --> Label["Display label"]
+    Definition --> Platform["Platform ID"]
+    Definition --> Icon["Icon component"]
+    Id --> Filter["Filtering and business logic"]
+    Label --> Text["OS text in the interface"]
+    Platform --> PlatformLogic["Platform-specific utilities"]
+    Icon --> Visual["OS badge or device row"]

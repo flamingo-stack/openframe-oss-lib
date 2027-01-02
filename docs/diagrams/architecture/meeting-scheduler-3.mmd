@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Visitor
+    participant Scheduler as "Meeting Scheduler"
+    participant Proxy as "Host Proxy"
+    participant Provider as "Scheduling Provider"
+
+    Visitor->>Scheduler: Open directory or booking link
+    Scheduler->>Proxy: GET meetings or availability
+    Proxy->>Provider: Read links or availability
+    Provider-->>Proxy: Scheduling data
+    Proxy-->>Scheduler: Normalized availability
+    Scheduler-->>Visitor: Calendar, duration, timezone, and form
+    Visitor->>Scheduler: Submit details or choose a slot
+    Scheduler->>Proxy: POST booking payload
+    Proxy->>Provider: Create booking
+    Provider-->>Proxy: Confirmation or booking error
+    Proxy-->>Scheduler: Result
+    Scheduler-->>Visitor: Confirmation, retry state, or toast

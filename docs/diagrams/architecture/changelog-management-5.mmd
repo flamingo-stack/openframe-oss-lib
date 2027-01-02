@@ -1,0 +1,7 @@
+flowchart TD
+    Click["Visibility Button Clicked"] --> Current["Read Current Visibility"]
+    Current --> PublicCheck{{"Current value is public?"}}
+    PublicCheck -->|"Yes"| Internal["Set visibility to internal"]
+    PublicCheck -->|"No or missing"| Public["Set visibility to public"]
+    Internal --> Notify["Call onChange"]
+    Public --> Notify

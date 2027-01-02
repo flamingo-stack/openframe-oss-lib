@@ -1,0 +1,10 @@
+flowchart LR
+    HostForm["Host Form"] --> Selector["Video Source Selector"]
+    Selector --> SourceToggle["Source Type Toggle"]
+    Selector --> YoutubeInput["YouTube URL Input"]
+    Selector --> UploadControl["Upload Control"]
+    UploadControl --> UploadService["Host Upload Handler"]
+    UploadService --> StoredVideo["Uploaded Video URL"]
+    StoredVideo --> Preview["Video Preview"]
+    Selector --> SharedVideo["Shared Video Component"]
+    Selector --> UiPrimitives["Button, Input, Label"]

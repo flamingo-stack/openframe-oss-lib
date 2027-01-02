@@ -1,0 +1,12 @@
+flowchart LR
+    Panel["Panel Variant"] --> Toggle["Optional List Toggle"]
+    Toggle --> Identity["Title, Subtitle, Avatar"]
+    Identity --> Restore["Optional Unarchive"]
+    Restore --> Menu["Chat Actions Menu"]
+    Menu --> Actions["Host Action Cells"]
+    Actions --> Collapse["Optional Collapse"]
+    Collapse --> Close["Optional Close"]
+    Page["Page Variant"] --> PageIdentity["Title and Metadata"]
+    PageIdentity --> PageRestore["Optional Unarchive"]
+    PageRestore --> PageMenu["Chat Actions Menu"]
+    PageMenu --> PageActions["Host Action Cells"]

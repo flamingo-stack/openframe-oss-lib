@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Application Context Starts"] --> Search["Search For Forwarded Headers Contributor"]
+    Search --> Existing{{"Custom Contributor Present?"}}
+    Existing -->|"Yes"| UseCustom["Use Application Contributor"]
+    Existing -->|"No"| RegisterDefault["Register Noop Contributor"]
+    RegisterDefault --> UseDefault["Outbound Headers Remain Unchanged"]
+    UseCustom --> ApplyPolicy["Apply Deployment-Specific Header Policy"]

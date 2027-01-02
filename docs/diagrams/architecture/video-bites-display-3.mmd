@@ -1,0 +1,5 @@
+flowchart LR
+    Legacy["Legacy Four-Prop Consumer"] --> Wrapper["Video Bites Display Compatibility Shim"]
+    Wrapper --> Unified["Video Bites Strip"]
+    Migrated["Migrated Consumer"] --> Unified
+    Unified --> Removal["Remove Wrapper After Consumer Migration"]

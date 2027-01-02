@@ -1,0 +1,16 @@
+flowchart TD
+    Request["Time-entry request"] --> Filter["TimeEntryQueryFilter"]
+    Filter --> Build["buildTimeEntryQuery"]
+    Build --> TenantQuery["Tenant-scoped Mongo query"]
+    TenantQuery --> Page["Cursor page retrieval"]
+    Page --> SortChoice{{"Date sort?"}}
+    SortChoice -->|"Yes"| DatePipeline["UTC day aggregation and compound keyset sort"]
+    SortChoice -->|"No"| FieldSort["Field sort with _id tie-breaker"]
+    DatePipeline --> Entries["TimeEntry page"]
+    FieldSort --> Entries
+    Entries --> CursorOut["Keyset cursor for next page"]
+    TenantQuery --> Metrics["Completed-entry aggregations"]
+    Metrics --> Duration["Duration total"]
+    Metrics --> Count["Completed count"]
+    Metrics --> Days["Distinct active days"]
+    Metrics --> TicketTotals["Per-ticket duration totals"]

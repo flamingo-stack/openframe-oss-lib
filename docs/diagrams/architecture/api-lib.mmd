@@ -1,0 +1,10 @@
+flowchart LR
+    Transport["GraphQL and REST adapters"] --> ApiLib["Api Lib"]
+    ApiLib --> Dto["DTOs and input contracts"]
+    ApiLib --> Services["Domain services and helpers"]
+    ApiLib --> Validation["Validation and pagination"]
+    Services --> Data["Mongo repositories and data documents"]
+    Services --> Security["Tenant and caller authorization"]
+    Services --> Audit["Audit services"]
+    Services --> Fleet["Fleet MDM SDK"]
+    ApiLib --> ApiCore["Api Service Core"]

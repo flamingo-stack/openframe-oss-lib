@@ -1,0 +1,8 @@
+flowchart TD
+    Explicit["Explicit supabaseStorageOrigin"] --> Decision{{"Explicit origin set?"}}
+    Runtime["Chat runtime endpoint"] --> Decision
+    Missing["No Supabase origin"]
+    Decision -->|"Yes"| Resolved["Resolved Supabase origin"]
+    Decision -->|"No"| RuntimeValue["Runtime endpoint value"]
+    RuntimeValue -->|"Present"| Resolved
+    RuntimeValue -->|"Absent"| Missing

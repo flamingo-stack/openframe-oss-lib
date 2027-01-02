@@ -1,0 +1,10 @@
+flowchart TD
+    LinkData["MobileAppInstallLink"] --> Url["url"]
+    LinkData --> ViewBox["qrViewBoxSize"]
+    LinkData --> PathData["qrPath"]
+    Url --> Label["Accessible QR Label"]
+    ViewBox --> Svg["SVG viewBox"]
+    PathData --> Path["Filled SVG Path"]
+    Label --> Svg
+    Path --> Svg
+    Svg --> Camera["Phone Camera or Visual Reader"]

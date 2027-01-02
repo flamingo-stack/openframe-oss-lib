@@ -1,95 +1,108 @@
-#  Introduction
+
+
+
+
+# Introduction
 
 ## What Is OpenFrame OSS Library
 
-`openframe-oss-lib` is the shared library foundation behind [OpenFrame](https://openframe.ai), the unified, AI-driven MSP platform built by [Flamingo](https://flamingo.run). It is not an application you run on its own: it is a multi-ecosystem collection of libraries — Java/Maven modules, a TypeScript/npm frontend design-system package, and Rust/Cargo agent libraries — that the rest of the OpenFrame stack is built on top of.
+`openframe-oss-lib` is the shared library repository that underpins the OpenFrame platform, the unified, AI-driven MSP (Managed Service Provider) tooling built by [Flamingo](https://flamingo.run). OpenFrame ([openframe.ai](https://openframe.ai), [flamingo.run/openframe](https://www.flamingo.run/openframe)) integrates multiple MSP tools — RMM, MDM, ticketing, monitoring, and chat — into a single interface automated by Mingo, Flamingo's AI for technicians, and Fae, its AI for clients.
 
-Where [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) assembles the running platform (API, gateway, authorization server, and the rest of the backend services) and the [OpenFrame CLI](https://github.com/flamingo-stack/openframe-cli) drives self-hosted deployment, this repository is where the reusable building blocks live: API contracts and domain services, MongoDB/Redis/Kafka/NATS/Loki/Pinot integrations, event publishing and processing, audit, security, notification, machine-delivery, Fleet MDM SDK bindings, the frontend component library, and the Rust agent code that runs on managed endpoints.
+This repository does not ship a deployable application. It is a **library**: a Maven multi-module parent POM, an npm design-system package, and a pair of Rust crates that are published as versioned artifacts and consumed by other OpenFrame services and applications. If you are looking for the deployable OpenFrame platform itself, see the external **OpenFrame OSS Tenant** repository (`flamingo-stack/openframe-oss-tenant`); if you are looking for the CLI used for self-hosted deployment, see the external **OpenFrame CLI** repository (`flamingo-stack/openframe-cli`).
 
-If you are integrating OpenFrame, extending a tenant service, building against the frontend design system, or working on the agent client, this is the repository whose published artifacts you are pulling in.
+## Elevator Pitch
+
+Think of `openframe-oss-lib` as the common foundation every OpenFrame service and client is built on. Instead of every tenant-facing API, gateway, agent, or frontend reimplementing authentication, tenant-scoped persistence, Kafka/NATS messaging, auditing, GraphQL plumbing, and UI components, they all depend on the same set of versioned modules published from this repository. A change here — say, to how access scopes are resolved, or how audit entries mask sensitive fields — flows consistently into every consumer instead of being duplicated and drifting apart.
 
 ## Key Features And Benefits
 
-- **Shared API and domain contracts** — `openframe-api-lib` and `openframe-api-service-core` define the DTOs, validation, mappers, and services for devices, tickets, RMM, software, knowledge base, and time tracking, used consistently by every consumer of the API.
-- **Data and messaging integrations** — dedicated modules for MongoDB (`openframe-data-mongo-common`, `-sync`, `-reactive`), Redis, Kafka, NATS, Loki, and Apache Pinot keep persistence and messaging conventions consistent across services.
-- **Security, authorization, and audit** — `openframe-security-core`, `openframe-security-oauth`, `openframe-authorization-service-core`, and `openframe-audit` provide JWT, OAuth2/OIDC, PKCE, and method/authorization auditing shared by every tenant service.
-- **Event-driven architecture** — `openframe-event-publishing`, `openframe-event-processing`, `openframe-event-jobs`, and `openframe-debezium-initializer` implement a transactional outbox, Kafka projections, retries, and resumable backfills.
-- **Machine delivery and agent integration** — `openframe-machine-delivery`, `openframe-client-core`, and `openframe-tool-agent-nats-installation` connect backend workflows to OpenFrame agents over NATS.
-- **Frontend design system** — `@flamingo-stack/openframe-frontend-core` ships chat protocol, UI components, hooks, contexts, and shared types consumed by OpenFrame frontends.
-- **Rust agent libraries** — `openframe_agent_lib` and `openframe_common` under `clients/` provide the system-management agent and code shared with desktop apps, including NATS connectivity, notifications, and platform-specific execution.
-- **Fleet MDM SDK** — `sdk/fleetmdm` gives typed access to Fleet MDM's REST API for inventory, policies, software, and vulnerabilities.
-
-Because every module is versioned together under one Maven `revision` property (currently `7.3.41`), consuming services upgrade the whole library family in lockstep rather than tracking dozens of independent versions.
+- **Layered Java/Spring Boot modules** — over 40 Maven artifacts under the `com.openframe.oss` group, from low-level foundations (`openframe-core`, `openframe-core-crypto`, `openframe-exception`) through security (`openframe-security-core`, `openframe-security-oauth`, `openframe-access`, `openframe-authorization-service-core`), persistence (`openframe-data-mongo-sync`, `openframe-data-mongo-reactive`, `openframe-data-redis`, `openframe-data-pinot`, `openframe-data-loki`), messaging (`openframe-data-kafka`, `openframe-data-nats`), events (`openframe-event-publishing`, `openframe-event-processing`, `openframe-event-jobs`), to full service-core boundaries (`openframe-api-service-core`, `openframe-gateway-service-core`, `openframe-management-service-core`).
+- **Unified versioning** — every Maven module shares one revision (currently `7.3.41`) via the Maven CI-friendly `${revision}` property and the `flatten-maven-plugin`, so consumers pin one coherent set of library versions rather than juggling independent module versions.
+- **Shared frontend design system** — the npm package `@flamingo-stack/openframe-frontend-core` (`0.0.108`) ships React/TypeScript components, chat infrastructure, hooks, contexts, navigation, and design tokens used across Flamingo-family frontends.
+- **Rust agent foundations** — the Cargo crates `openframe_agent_lib` (built from `clients/openframe-client`) and `openframe_common` (`clients/openframe-common`) provide the OpenFrame device agent's core library code, including NATS connectivity built on `async_nats` (pinned at `0.53.1` from the external NATS Rust Client fork).
+- **Auditing, security, and tenant-isolation by default** — modules like `openframe-audit`, `openframe-audit-reactive`, and `openframe-access` give every consuming service consistent, tenant-aware audit trails and RBAC access resolution out of the box.
+- **Fleet MDM SDK** — the `sdk/fleetmdm` module, published as `com.openframe.oss:fleetmdm`, provides a typed client for Fleet MDM device, policy, script, and software operations.
+- **One reference integration example** — `react-embedding-example` demonstrates embedding the frontend-core chat and content surfaces inside a standalone React SPA behind a `/content` reverse proxy, mirroring the production Spring Boot proxy setup.
 
 ## Target Audience
 
-This repository is for:
+This repository is primarily for:
 
-- **Backend engineers** building or maintaining OpenFrame tenant services (API, gateway, authorization, management, stream processing) who depend on these Maven modules.
-- **Frontend engineers** building OpenFrame-based UIs who consume `@flamingo-stack/openframe-frontend-core` for chat, device, ticket, and knowledge-base components.
-- **Agent/client developers** working on the Rust-based OpenFrame client (`clients/openframe-client`) and shared client code (`clients/openframe-common`).
-- **Platform contributors** adding new shared capabilities (a new data integration, a new audit target, a new DTO) that must be consistent across every OpenFrame service.
+- **Engineers building or maintaining OpenFrame services** (API, gateway, management, stream-processing) who need to add or consume shared Java modules such as security, persistence, messaging, or event-processing building blocks.
+- **Frontend engineers** building Flamingo-family or OpenFrame-embedded web experiences who consume `@flamingo-stack/openframe-frontend-core` for chat UI, navigation, hooks, and design tokens.
+- **Agent/Rust engineers** working on the OpenFrame device agent, who build on `openframe_agent_lib` and `openframe_common`.
+- **Contributors** who want to understand, extend, or fix shared platform behavior (for example audit masking rules, access resolution, or GraphQL relay plumbing) in one place rather than in each downstream service.
 
-It is less relevant to someone only deploying OpenFrame for end use; for that, the [OpenFrame CLI](https://github.com/flamingo-stack/openframe-cli) and [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) repositories are the starting points.
+It is less likely to be the right starting point if you simply want to *run* OpenFrame — for that, start with the OpenFrame OSS Tenant or OpenFrame CLI repositories instead.
 
-## Quick Overview
+## How This Repository Fits The Ecosystem
 
-The library sits beneath the OpenFrame applications that consume it. Frontend applications pull in the npm package, the tenant platform pulls in the Maven modules, and the Rust client pulls in the agent crates, which in turn depend on an external NATS Rust client fork maintained by Flamingo.
+`openframe-oss-lib` sits at the center of the OpenFrame dependency graph: it publishes artifacts that other repositories pin, and it pins one upstream dependency of its own.
+
+- **OpenFrame OSS Tenant** (`flamingo-stack/openframe-oss-tenant`) is the main OpenFrame platform code repository. It pins this repository's Maven artifacts (for example `openframe-api-lib`, `openframe-api-service-core`, `openframe-security-core`, `openframe-gateway-service-core`, `fleetmdm`, and many others) as well as the Rust `openframe_agent_lib` crate.
+- **OpenFrame OSS Frontend** pins both the npm package `@flamingo-stack/openframe-frontend-core` and the `openframe_common` Rust crate published here.
+- **NATS Rust Client** (`flamingo-stack/nats.rs`) is the upstream this repository depends on for Rust NATS connectivity (`async_nats` `0.53.1`); note the ecosystem graph currently marks that upstream repository's index as stale.
+
+Index coverage for this ecosystem view is **partial** — several related repositories (including OpenFrame CLI, MeshCentral, MeshAgent, osquery, and the NATS Rust Client) have no fresh graph snapshot, so an absence of a listed consumer there is not evidence that nothing depends on this library; it only means that relationship has not been indexed recently.
 
 ```mermaid
 flowchart LR
-    Frontend["OpenFrame OSS Frontend"] -->|"npm @flamingo-stack/openframe-frontend-core"| Lib["OpenFrame OSS Library"]
-    Tenant["OpenFrame OSS Tenant"] -->|"maven com.openframe.oss:*"| Lib
-    Lib -->|"cargo async_nats"| Nats["NATS Rust Client"]
-    Frontend -->|"cargo"| Nats
-    CLI["OpenFrame CLI"] -.->|"deploys"| Tenant
-    Lib --> Agent["Rust Agent Client and Common Libraries"]
+    nats["NATS Rust Client"]
+    frontend["OpenFrame OSS Frontend"]
+    lib["OpenFrame OSS Library (this repo)"]
+    tenant["OpenFrame OSS Tenant"]
+
+    lib -->|"cargo async_nats 0.53.1"| nats
+    frontend -->|"npm frontend-core"| lib
+    frontend -->|"cargo openframe_common"| nats
+    tenant -->|"maven, multiple artifacts"| lib
 ```
 
-Inside the library, modules are grouped by concern: API and edge, data and messaging infrastructure, events and delivery, cross-cutting domain concerns (audit, notification, security), and frontend components.
+## Repository Layout At A Glance
 
 ```mermaid
 flowchart TD
-    Api["API Lib Core and API Service Core"] --> Data["Mongo, Redis, Kafka, NATS, Pinot, Loki Modules"]
-    Api --> Security["Security Core, Security OAuth, Authorization Service Core"]
-    Api --> Audit["Audit Core"]
-    Data --> Events["Event Publishing, Processing, Jobs, Debezium Initializer"]
-    Events --> Delivery["Machine Delivery and Client Core"]
-    Delivery --> AgentLib["Rust Agent Libraries (clients/)"]
-    Api --> Frontend["Frontend Core Components and Chat Protocol"]
-    Api --> FleetSdk["Fleet MDM SDK"]
+    Parent["pom.xml — Maven parent POM, revision 7.3.41"] --> Foundation["Foundation: openframe-core, openframe-core-crypto, openframe-config-core"]
+    Parent --> Security["Security: openframe-security-core, openframe-security-oauth, openframe-access, openframe-authorization-service-core"]
+    Parent --> Data["Data: openframe-data-mongo-sync, openframe-data-mongo-reactive, openframe-data-redis, openframe-data-pinot, openframe-data-loki"]
+    Parent --> Messaging["Messaging: openframe-data-kafka, openframe-data-nats"]
+    Parent --> Events["Events: openframe-event-publishing, openframe-event-processing, openframe-event-jobs"]
+    Parent --> Api["API: openframe-api-lib, openframe-api-service-core, openframe-external-api-service-core, openframe-gateway-service-core"]
+    Parent --> Ops["Operations: openframe-client-core, openframe-machine-delivery, openframe-management-service-core, openframe-debezium-initializer"]
+    Parent --> Audit["Audit and Notifications: openframe-audit, openframe-audit-reactive, openframe-notification-core, openframe-notification-mail"]
+    Parent --> Sdk["sdk/fleetmdm — Fleet MDM SDK"]
+
+    FrontendCore["openframe-frontend-core — npm @flamingo-stack/openframe-frontend-core"] --> ReactExample["react-embedding-example — reference embedding"]
+    RustAgent["clients/openframe-client — Cargo openframe_agent_lib"] --> RustCommon["clients/openframe-common — Cargo openframe_common"]
 ```
 
-## Published Artifacts
+## Technology Stack
 
-The repository publishes artifacts across three ecosystems, listed in full in [the ecosystem reference](../reference/architecture/ecosystem.md):
+- **Java 25** on **Spring Boot 4.1.1** (via `spring-boot-starter-parent`), with Spring Cloud `2025.1.3`, MapStruct, Lombok, and the Netflix DGS GraphQL framework for modules that expose GraphQL.
+- **TypeScript/React** for `openframe-frontend-core` and the `react-embedding-example` reference app (React 19, Vite, Tailwind CSS, TanStack Query).
+- **Rust** (edition 2021) for the agent libraries in `clients/openframe-client` and `clients/openframe-common`, using `async_nats`, `tokio`, and platform-specific Windows/macOS/Unix dependencies.
+- **Messaging and data infrastructure** referenced by library modules: Kafka, NATS/JetStream, MongoDB, Redis, and Apache Pinot.
 
-| Ecosystem | Examples | Version |
-|---|---|---|
-| Maven (`com.openframe.oss`) | `openframe-api-lib`, `openframe-core`, `openframe-security-core`, `openframe-data-mongo-sync`, `fleetmdm`, and 35+ more modules | `7.3.41` |
-| npm | `@flamingo-stack/openframe-frontend-core` | `0.0.108` |
-| Cargo | `openframe_agent_lib`, `openframe_common` | `0.1.0` |
+## Getting Started From Here
 
-The Maven parent POM at `pom.xml` lists every module under `<modules>`, and each module has its own `pom.xml` (for example `openframe-api-lib/pom.xml`, `openframe-audit/pom.xml`, `openframe-api-service-core/pom.xml`). The frontend package manifest is `openframe-frontend-core/package.json`. The Rust crates are defined in `clients/openframe-client/Cargo.toml` (`openframe_agent_lib`, name `openframe` for the library target) and `clients/openframe-common/Cargo.toml` (`openframe_common`).
+This Introduction is the entry point. To actually set up a working copy, check prerequisites, and make your first change, continue with:
 
-## Where To Go Next
-
-- [Prerequisites](./prerequisites.md) — what you need installed before building this repository.
+- [Prerequisites](./prerequisites.md) — tooling and accounts you need before building this repository.
 - [Quick Start](./quick-start.md) — the fastest path to a working build.
-- [First Steps](./first-steps.md) — a guided first task in the codebase.
-- [Development Environment Setup](../development/setup/environment.md) and [Local Development](../development/setup/local-development.md) — fuller setup instructions.
-- [Architecture Overview](../development/architecture/README.md) and the [Reference Architecture](../reference/architecture/README.md) — a deep dive into every module, including [API Lib Core](../reference/architecture/api-lib-core/api-lib-core.md), [Audit Core](../reference/architecture/audit-core/audit-core.md), and the [frontend chat protocol](../reference/architecture/frontend-core-chat-protocol/frontend-core-chat-protocol.md).
-- [Testing](../development/testing/README.md), [Security](../development/security/README.md), and [Contributing Guidelines](../development/contributing/guidelines.md).
+- [First Steps](./first-steps.md) — what to try right after setup.
 
-## External Repositories
+For deeper technical material once you are set up:
 
-This repository is one part of the broader OpenFrame platform:
+- [Development Overview](../development/README.md) and [Environment Setup](../development/setup/environment.md) / [Local Development](../development/setup/local-development.md)
+- [Testing](../development/testing/README.md), [Security](../development/security/README.md), and [Contributing Guidelines](../development/contributing/guidelines.md)
+- [Architecture Reference](../reference/architecture/README.md) and the generated [Ecosystem Map](../reference/architecture/ecosystem.md), which documents every published artifact and downstream consumer in detail.
 
-- [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) — the main OpenFrame platform repository, which pins and runs the Maven modules and the Rust agent library published here.
-- [OpenFrame CLI](https://github.com/flamingo-stack/openframe-cli) — the CLI used for self-hosted OpenFrame deployment.
+## Community And Support
 
-For community support and discussion, OpenFrame uses the [OpenMSP Slack community](https://www.openmsp.ai/) rather than GitHub Issues or Discussions.
+This project does not use GitHub Issues or GitHub Discussions for community support. Discussion, questions, and support happen on the OpenMSP Slack community: see [openmsp.ai](https://www.openmsp.ai/) or [join directly on Slack](https://join.slack.com/t/openmsp/shared_invite/zt-36bl7mx0h-3~U2nFH6nqHqoTPXMaHEHA).
 
 ## License
 
-This repository is licensed under **The Flamingo AI Unified License v1.0** (© 2025 Flamingo AI, Inc.), as defined in `LICENSE.md`. The license is a copyleft license covering Flamingo AI's own contributions: it permits use, modification, self-hosting, and redistribution under the same license, requires contribution-back of published modifications, and restricts offering the software as a competing commercial managed service without a separate commercial license from Flamingo AI. Several upstream components referenced by OpenFrame (Fleet, Osquery, MeshCentral Agent) remain under their own original licenses as noted in the license's appendix; those licenses apply only to those upstream components, not to this repository's own code.
+This repository is distributed under **The Flamingo AI Unified License v1.1**, as defined in `LICENSE.md`. The license covers the Flamingo AI contributions in this repository (Java, TypeScript, and Rust source code) and requires that forks, modifications, and redistributions — including via network use — remain under the same license and be contributed back under its terms. It does not permit offering this software as a competing commercial managed service without a separate commercial license from Flamingo AI, and it does not govern the hosted OpenFrame service, OpenMSP, or the Flamingo website, which are covered by Flamingo's Terms of Service instead.
+
+Some components bundled elsewhere in the broader OpenFrame platform (such as Fleet, Osquery, and the MeshCentral Agent) remain under their own original upstream licenses (MIT, Apache-2.0/GPL-2.0, and Apache-2.0 respectively) as noted in the license's appendix; those terms apply in addition to, not instead of, the Flamingo AI Unified License v1.1 for this repository's own code.

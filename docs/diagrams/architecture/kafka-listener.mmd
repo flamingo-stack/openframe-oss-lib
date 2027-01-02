@@ -1,11 +1,8 @@
 flowchart LR
-    Kafka["Tenant Kafka Cluster"] --> Topics["Configured Inbound Topics"]
+    Producer["Integrated Tool Producers"] --> Topics["Tenant Kafka Inbound Topics"]
     Topics --> Listener["JsonKafkaListener"]
-    Listener --> Header["MessageType Header"]
-    Listener --> Envelope["CommonDebeziumMessage Payload"]
-    Header --> Processor["GenericJsonMessageProcessor"]
-    Envelope --> Processor
-    Processor --> Deserialize["Typed Event Deserializer"]
-    Deserialize --> Enrich["Data Enrichment Service"]
-    Enrich --> Route["Message Handler Routing"]
-    Route --> Destinations["Configured Destinations"]
+    Headers["Message Type Header"] --> Listener
+    Listener --> Processor["GenericJsonMessageProcessor"]
+    Processor --> Deserializers["Event Deserializers"]
+    Deserializers --> Handlers["Message Handlers"]
+    Handlers --> Outputs["Stream Service Outputs"]

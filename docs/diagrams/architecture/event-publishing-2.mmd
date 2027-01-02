@@ -1,18 +1,17 @@
 sequenceDiagram
-    participant Caller as "Application caller"
-    participant Repo as "Spring Data repository"
-    participant Interceptor as "Publishing interceptor"
-    participant Tx as "Mongo transaction runner"
+    participant Caller as "Application Service"
+    participant Repo as "Spring Data Repository"
+    participant Interceptor as "Publishing Interceptor"
+    participant Tx as "Mongo Transaction Runner"
     participant Mongo as "MongoDB"
-    participant Transport as "Outbox transport"
+    participant Router as "Debezium Outbox Router"
 
-    Caller->>Repo: Save or delete aggregate
-    Repo->>Interceptor: Intercept repository write
-    Interceptor->>Tx: Start required transaction
-    Tx->>Mongo: Write aggregate document
+    Caller->>Repo: Write aggregate
+    Repo->>Interceptor: Intercept supported write
+    Interceptor->>Tx: Begin required transaction
+    Tx->>Mongo: Write aggregate with new version
     Tx->>Mongo: Insert event_outbox row
-    Mongo-->>Tx: Commit result
-    Tx-->>Interceptor: Return document or result
-    Interceptor-->>Caller: Return repository result
-    Transport->>Mongo: Read committed outbox row
-    Transport->>Transport: Route by aggregate type
+    Mongo-->>Tx: Commit
+    Tx-->>Interceptor: Return write result
+    Mongo-->>Router: Observe committed outbox row
+    Router->>Router: Route event or tombstone

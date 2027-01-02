@@ -1,67 +1,82 @@
 # Core Crypto
 
-## Purpose
+## Overview
 
-The Core Crypto module provides application-level encryption for tenant secrets and other sensitive values. It combines a Spring configuration layer with an internal AES-256-GCM implementation and optional Google Cloud KMS envelope encryption.
+The Core Crypto module provides the encryption foundation for OpenFrame services. It combines Spring configuration, AES-256-GCM authenticated encryption, and Cloud KMS integration points to protect tenant secrets and other sensitive values.
 
-The module is published as the Maven artifact `com.openframe.oss:openframe-core-crypto` at version `7.3.41`. Its design supports three operating modes:
+The module publishes the Maven artifact `com.openframe.oss:openframe-core-crypto` at version `7.3.41`. Its primary responsibilities are:
 
-- **Legacy mode** for existing deployments that use a configured password and salt.
-- **KMS-backed mode** for new envelope-encryption writes, with a tenant KMS key selected through a configured key template.
-- **Local and test mode** using an in-memory fake KMS client.
+- Constructing the application `EncryptionService` from Spring properties.
+- Supporting per-tenant envelope encryption through a Cloud KMS key template.
+- Preserving a legacy password-and-salt mode for compatibility and controlled migration.
+- Providing AES-256-GCM primitives with random nonces and authenticated associated data.
+- Supplying deterministic, in-memory KMS behavior for local tests and key-rotation tests.
 
-The module does not expose controllers or persistence. It creates an `EncryptionService` bean that other Spring services can inject and use.
+The supplied Core Crypto component set contains three implementation areas:
+
+- `EncryptionConfiguration` in the configuration package.
+- `AesGcm` in the internal package.
+- `FakeVersionedKms` in the KMS package.
+
+`EncryptionService`, `DekWrapper`, `GcpDekWrapper`, and the non-versioned fake KMS client are referenced by the supplied configuration and test implementation, but their source definitions were not part of the supplied component set. This document therefore describes those types only at the integration boundary visible from the provided code.
 
 ## Architecture Overview
 
+Core Crypto separates policy selection, cryptographic primitives, and key-management behavior. Spring configuration selects the operating mode, the AES helper performs authenticated encryption, and a KMS implementation wraps or unwraps data-encryption keys when envelope encryption is enabled.
+
 ```mermaid
-flowchart LR
-    App["Spring application"] --> Config["EncryptionConfiguration"]
-    Config --> Decision{{"KMS template configured?"}}
-    Decision -->|"No"| Legacy["Legacy EncryptionService"]
-    Decision -->|"Yes"| KmsChoice{{"Fake KMS enabled?"}}
-    KmsChoice -->|"Yes"| Fake["In-memory FakeKmsClient"]
-    KmsChoice -->|"No"| Gcp["Google Cloud KMS client"]
-    Fake --> Service["EncryptionService"]
-    Gcp --> Service
-    Legacy --> Service
-    Service --> Aes["AesGcm"]
-    Aes --> Cipher["AES-256-GCM"]
+flowchart TD
+    Application["OpenFrame Service"] --> Configuration["EncryptionConfiguration"]
+    Configuration --> Mode{"KMS key template configured?"}
+    Mode -->|"No"| Legacy["Legacy EncryptionService"]
+    Mode -->|"Yes"| Envelope["KMS-backed EncryptionService"]
+    Configuration --> KmsSelection{"Fake KMS enabled?"}
+    KmsSelection -->|"Yes"| Fake["In-memory KMS"]
+    KmsSelection -->|"No"| Gcp["Google Cloud KMS client"]
+    Envelope --> KmsSelection
+    Envelope --> Aes["AesGcm"]
+    Fake --> Aes
+    Versioned["FakeVersionedKms"] --> Aes
 ```
 
-`EncryptionConfiguration` owns startup-time policy validation and dependency selection. The resulting `EncryptionService` owns the higher-level encryption workflow, including KMS integration. `AesGcm` is the low-level authenticated-encryption primitive used for local data encryption.
+The module does not expose controllers or persistence. It is a library consumed by application modules that need a consistent encryption policy and key-management abstraction.
 
-## Components
+## Component Responsibilities
 
 ### Encryption Configuration
 
-`EncryptionConfiguration` is a Spring `@Configuration` class that exposes the module's `EncryptionService` bean. Its implementation is available in [EncryptionConfiguration.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-core-crypto/src/main/java/com/openframe/core/crypto/config/EncryptionConfiguration.java).
+`com.openframe.core.crypto.config.EncryptionConfiguration` is a Spring `@Configuration` class that creates the module's encryption beans.
 
-The configuration reads these properties:
+Its `encryptionService` bean evaluates the following properties:
 
 | Property | Default | Purpose |
-| --- | --- | --- |
-| `security.encryption.kms-key-template` | Empty | Enables per-tenant KMS-backed encryption when present. |
-| `security.encryption.fake-kms.enabled` | `false` | Uses an in-memory KMS implementation for local runs and tests. |
+|---|---:|---|
+| `security.encryption.kms-key-template` | Empty | Selects the Cloud KMS envelope-encryption mode when populated. |
+| `security.encryption.fake-kms.enabled` | `false` | Replaces Cloud KMS with an in-memory implementation for local and test runs. |
 | `security.encryption.required` | `false` | Requires a KMS key template and rejects fake KMS. |
-| `security.encryption.tink-write.enabled` | `false` | Enables envelope-encryption writes through the KMS path. |
-| `security.encryption.legacy-read.enabled` | `true` | Allows reading values protected by the legacy password and salt. |
-| `security.encryption.password` | Empty | Legacy encryption password. |
-| `security.encryption.salt` | Empty | Legacy encryption salt. |
+| `security.encryption.tink-write.enabled` | `false` | Enables envelope-encryption writes when a KMS template is configured. |
+| `security.encryption.legacy-read.enabled` | `true` | Allows reads using the legacy password and salt while migration is in progress. |
+| `security.encryption.password` | Empty | Legacy encryption password, used only when legacy reads remain enabled. |
+| `security.encryption.salt` | Empty | Legacy encryption salt, used only when legacy reads remain enabled. |
 
-The configuration converts blank legacy password and salt values to `null` when legacy reads are disabled. This prevents inactive legacy settings from being passed into the KMS-backed service.
+The configuration has two main paths:
+
+1. **Legacy mode.** When the KMS key template is blank, the bean creates an `EncryptionService` with the legacy password and salt. It logs a warning because no Cloud KMS key template is configured.
+2. **KMS-backed mode.** When the template is present, the bean chooses either the in-memory fake KMS or a `KmsClient` supplied by Spring. If no client is available, it constructs a GCP KMS client using default credentials. It then creates an `EncryptionService` through its KMS-aware factory.
+
+The configuration also creates a lazy `DekWrapper` bean. It uses an in-memory fake wrapper when fake KMS is enabled and otherwise obtains a GCP-backed wrapper through default credentials.
 
 ### AES-GCM Primitive
 
-`AesGcm` is a final, non-instantiable utility class for authenticated encryption. Its implementation is available in [AesGcm.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-core-crypto/src/main/java/com/openframe/core/crypto/internal/AesGcm.java).
+`com.openframe.core.crypto.internal.AesGcm` is a final utility class that implements the module's low-level authenticated encryption format.
 
-Its cryptographic parameters are fixed:
+Its fixed cryptographic parameters are:
 
-- 256-bit AES keys, represented by exactly 32 raw bytes.
-- `AES/GCM/NoPadding` as the JCA transformation.
-- A randomly generated 96-bit nonce for every encryption operation.
-- A 128-bit authentication tag.
-- Optional associated data authenticated with the ciphertext but not encrypted.
+- AES-256 keys, exactly 32 bytes.
+- AES/GCM/NoPadding transformation.
+- Random 96-bit nonces.
+- 128-bit authentication tags.
+- Optional associated data authenticated by GCM but not included in the ciphertext body.
 
 The serialized ciphertext format is:
 
@@ -69,130 +84,173 @@ The serialized ciphertext format is:
 [12-byte random nonce][AES-GCM ciphertext and 16-byte authentication tag]
 ```
 
-The nonce is stored at the beginning of the output so the decrypt operation can recover it without external metadata. The nonce is not secret, but it must not be reused with the same key; `AesGcm` generates it with a JVM `SecureRandom` instance for every call.
+`newKey` creates a cryptographically random 32-byte key. `key` validates raw key length and creates an AES `SecretKey`. `encrypt` generates a fresh nonce for every operation, authenticates the associated data, and prefixes the nonce to the sealed output. `decrypt` extracts the nonce, validates the minimum ciphertext length, authenticates the associated data, and returns the plaintext.
 
-## Encryption Modes
+Invalid key lengths fail with `IllegalArgumentException`. JCA failures during encryption become `EncryptionException` values with `ENCRYPTION_FAILED`; failures during decryption, including authentication failures, become `EncryptionException` values with `DECRYPTION_FAILED`.
 
-### Legacy Mode
+### Versioned Fake KMS
 
-Legacy mode is selected when `security.encryption.kms-key-template` is absent and neither strict KMS nor Tink writes are enabled. The configuration logs a warning and constructs `EncryptionService` with the configured legacy password and salt.
+`com.openframe.core.crypto.kms.FakeVersionedKms` implements both Tink's `KmsClient` and the module's `DekWrapper` abstraction. It is intended for tests of rewrapping and key rotation rather than production use.
 
-This mode exists for compatibility with existing deployments. It should not be selected accidentally in environments that require KMS protection, because the module only rejects it when `security.encryption.required=true` or when Tink writes are explicitly enabled.
+The implementation maintains:
 
-### KMS-Backed Mode
+- A primary key version, initially version `1`.
+- A set of disabled key versions.
+- Counters for wrap and unwrap calls.
+- A failure switch that simulates an unavailable KMS service.
 
-When a key template is configured, the module selects a KMS client and calls `EncryptionService.withKms(...)`. By default, the client is obtained from an available Spring `KmsClient`; if none is available, the configuration creates a `GcpKmsClient` using default Google Cloud credentials.
+Every wrapped value starts with one byte containing the key version. The remaining bytes are an AES-GCM ciphertext. A version-specific AES key is derived deterministically from the key URI and version using HMAC-SHA-256 over a fixed test seed. This makes the fake repeatable while keeping each key URI and version logically separate.
 
-The `tink-write.enabled` and `legacy-read.enabled` flags allow staged migration:
+`rotate` increments the primary version. New wraps use the new primary version, while existing values can still be opened until their version is disabled. `disable` prevents further use of a selected version. `failing(true)` simulates a service outage and causes KMS operations to report an unavailable condition.
 
-- Keep legacy reads enabled while introducing KMS-backed writes.
-- Disable legacy reads only after all stored values have been migrated.
-- Do not disable legacy reads without enabling Tink writes; the configuration rejects that combination.
+The fake exposes `wrapCalls` and `unwrapCalls` so tests can assert that a rewrap workflow actually contacted KMS and did not silently bypass key management.
 
-The key template is intended to support per-tenant key selection. The higher-level `EncryptionService` uses that template and the tenant context to perform envelope-encryption operations.
+## Configuration State Machine
 
-### Fake KMS Mode
-
-When `security.encryption.fake-kms.enabled=true`, the configuration supplies an in-memory `FakeKmsClient`. This mode is intended for local development and tests. It is rejected when `security.encryption.required=true`, preventing a deployment that claims to require KMS from silently using an in-memory substitute.
-
-## Configuration Validation
-
-Validation occurs while the Spring bean is created, so invalid security settings fail application startup rather than surfacing later during an encryption request.
+The configuration intentionally rejects unsafe or contradictory combinations instead of silently selecting a fallback.
 
 ```mermaid
 flowchart TD
-    Start["Create EncryptionService bean"] --> Template{{"Key template has text?"}}
-    Template -->|"No"| Required{{"KMS required?"}}
-    Required -->|"Yes"| FailRequired["Fail startup"]
-    Required -->|"No"| TinkWithoutTemplate{{"Tink writes enabled?"}}
-    TinkWithoutTemplate -->|"Yes"| FailTink["Fail startup"]
-    TinkWithoutTemplate -->|"No"| LegacyMode["Use legacy mode"]
-    Template -->|"Yes"| FakeRequired{{"Fake KMS and required?"}}
-    FakeRequired -->|"Yes"| FailFake["Fail startup"]
-    FakeRequired -->|"No"| LegacyPolicy{{"Legacy reads disabled and Tink writes disabled?"}}
-    LegacyPolicy -->|"Yes"| FailMigration["Fail startup"]
-    LegacyPolicy -->|"No"| SelectClient["Select fake or Google KMS client"]
-    SelectClient --> KmsMode["Use KMS-backed mode"]
+    Start["Read encryption properties"] --> Template{"KMS key template has text?"}
+    Template -->|"No"| Required{"Encryption required?"}
+    Required -->|"Yes"| FailRequired["Fail startup: template is required"]
+    Required -->|"No"| TinkWithoutTemplate{"Tink writes enabled?"}
+    TinkWithoutTemplate -->|"Yes"| FailTink["Fail startup: Tink writes need a template"]
+    TinkWithoutTemplate -->|"No"| Legacy["Create legacy EncryptionService"]
+    Template -->|"Yes"| FakeAndRequired{"Fake KMS and required?"}
+    FakeAndRequired -->|"Yes"| FailFake["Fail startup: fake KMS is not allowed"]
+    FakeAndRequired -->|"No"| LegacyRead{"Legacy reads disabled and Tink writes disabled?"}
+    LegacyRead -->|"Yes"| FailMigration["Fail startup: migration settings are incomplete"]
+    LegacyRead -->|"No"| Client["Select fake or GCP KMS client"]
+    Client --> Service["Create KMS-backed EncryptionService"]
 ```
 
-The following combinations are explicitly rejected:
+### Invalid Combinations
 
-1. No key template with `security.encryption.required=true`.
-2. No key template with `security.encryption.tink-write.enabled=true`.
-3. A key template with both `security.encryption.fake-kms.enabled=true` and `security.encryption.required=true`.
-4. A key template with `security.encryption.legacy-read.enabled=false` while `security.encryption.tink-write.enabled=false`.
-5. Invalid settings rejected by `EncryptionService.withKms(...)`, which are wrapped as an `IllegalStateException`.
+The following conditions cause startup failure:
 
-## AES-GCM Data Flow
+- `security.encryption.required=true` without `security.encryption.kms-key-template`.
+- `security.encryption.tink-write.enabled=true` without a KMS key template.
+- `security.encryption.fake-kms.enabled=true` together with `security.encryption.required=true`.
+- `security.encryption.legacy-read.enabled=false` while `security.encryption.tink-write.enabled=false`.
+- Invalid KMS-aware encryption settings rejected by the `EncryptionService` factory.
+- Failure to construct the GCP KMS client using default credentials.
+
+Blank legacy password and salt values are normalized to `null` when legacy reads are disabled. This prevents disabled legacy-read mode from retaining unused legacy credentials in the constructed service.
+
+## Envelope Encryption Flow
+
+The visible configuration and fake KMS implementation imply a conventional envelope-encryption flow. The application-level encryption service owns the data-encryption key, while KMS protects that key under the configured tenant key URI.
 
 ```mermaid
 sequenceDiagram
-    participant Caller as "Encryption caller"
+    participant Service as "Encryption Service"
     participant Aes as "AesGcm"
-    participant Random as "SecureRandom"
-    participant Cipher as "JCA Cipher"
+    participant Kms as "KMS Client"
+    participant Store as "Protected Value Store"
 
-    Caller->>Aes: encrypt(key, plaintext, associated data)
-    Aes->>Random: Generate 12-byte nonce
-    Random-->>Aes: Nonce
-    Aes->>Cipher: Initialize AES-GCM with key, nonce, and AAD
-    Aes->>Cipher: Encrypt plaintext
-    Cipher-->>Aes: Ciphertext and authentication tag
-    Aes-->>Caller: Nonce followed by sealed bytes
-    Caller->>Aes: decrypt(key, serialized ciphertext, associated data)
-    Aes->>Aes: Validate minimum nonce and tag length
-    Aes->>Cipher: Initialize AES-GCM with recovered nonce and AAD
-    Aes->>Cipher: Authenticate and decrypt
-    Cipher-->>Caller: Plaintext or authentication failure
+    Service->>Aes: Generate data-encryption key
+    Service->>Aes: Encrypt plaintext with associated data
+    Aes-->>Service: Nonce, ciphertext, and tag
+    Service->>Kms: Wrap data-encryption key
+    Kms-->>Service: Wrapped key
+    Service->>Store: Persist wrapped key and encrypted value
+    Store-->>Service: Load wrapped key and encrypted value
+    Service->>Kms: Unwrap data-encryption key
+    Kms-->>Service: Data-encryption key
+    Service->>Aes: Decrypt and authenticate value
+    Aes-->>Service: Plaintext
 ```
 
-`decrypt` requires at least 12 nonce bytes plus 16 tag bytes. Short inputs produce an `EncryptionException` with `DECRYPTION_FAILED`. JCA failures during encryption or decryption are also translated into unchecked `EncryptionException` values with the corresponding error code.
+The exact persisted envelope format and tenant-associated data are owned by `EncryptionService`, which was not included in the supplied source. Callers should therefore use that service abstraction rather than construct the envelope format themselves.
 
-## Error Handling
+## Security Properties
 
-The low-level primitive distinguishes failures by operation:
+### Confidentiality and Integrity
 
-- Encryption failures use `ErrorCode.ENCRYPTION_FAILED` and the message `AES-GCM encryption failed`.
-- Decryption failures use `ErrorCode.DECRYPTION_FAILED` and the message `AES-GCM decryption failed`.
-- Ciphertexts that are too short use `ErrorCode.DECRYPTION_FAILED` with `Ciphertext too short`.
-- Invalid raw AES key lengths throw `IllegalArgumentException`; only 32-byte keys are accepted.
+AES-GCM provides confidentiality and integrity for the plaintext. The authentication tag covers both the ciphertext and the associated data. A caller that supplies different associated data during decryption will receive an authentication failure rather than plaintext.
 
-The configuration layer uses `IllegalStateException` for deployment errors such as missing required properties, incompatible migration flags, unavailable default credentials, or invalid KMS settings.
+### Nonce Handling
 
-## Security Considerations
+`AesGcm` generates a fresh 12-byte nonce with `SecureRandom` for every encryption call and stores it at the beginning of the ciphertext. Decryption does not regenerate or guess the nonce; it reads the prefixed value.
 
-- Use KMS-backed mode for production deployments that require tenant-scoped key management.
-- Keep the KMS key template and legacy password or salt out of source control.
-- Treat `security.encryption.fake-kms.enabled=true` as a local or test-only setting.
-- Set `security.encryption.required=true` in environments where falling back to legacy mode is unacceptable.
-- Use associated data to bind encrypted values to relevant context when the caller's encryption contract supports it. Authentication failures then detect changes to both ciphertext and associated data.
-- Do not reuse AES-GCM nonces with the same key. `AesGcm` generates a fresh nonce per encryption call; callers should not replace or replay that generation strategy.
-- Do not modify the serialized nonce-plus-sealed-bytes format without coordinating a migration strategy with the higher-level `EncryptionService`.
+### Key Validation
 
-## Runtime Dependencies
+Only 32-byte raw keys are accepted. This prevents accidental use of AES-128 or AES-192 material through this helper and makes the intended AES-256 profile explicit.
 
-The module integrates with the following runtime abstractions visible in its configuration and implementation:
+### Failure Semantics
 
-- Spring Framework for bean creation, property injection, and optional `KmsClient` lookup.
-- Google Tink's `KmsClient` abstraction and GCP KMS integration.
-- Google Cloud default credentials for the default `GcpKmsClient` path.
-- Java Cryptography Architecture for AES-GCM and secure random generation.
-- OpenFrame's exception model through `EncryptionException` and `ErrorCode`.
+The module uses unchecked `EncryptionException` failures so callers do not need to propagate checked JCA exceptions through application boundaries. The error code distinguishes encryption failure, decryption or authentication failure, and unavailable encryption-key material.
 
-The module consumes the `async_nats` Rust dependency indirectly through the repository's broader ecosystem, but that dependency is unrelated to the Core Crypto implementation itself.
+The fake versioned KMS maps an unavailable service to `ENCRYPTION_KEY_UNAVAILABLE`. A ciphertext authenticated with the wrong key URI is reported as a decryption failure, while disabled or unavailable key versions surface as KMS availability or general-security failures translated by the wrapper.
 
-## Extension and Maintenance Guidance
+## Key Rotation and Rewrapping
 
-When changing this module:
+The versioned fake models a rotation lifecycle:
 
-1. Preserve the startup validation invariants, particularly the constraints around required KMS, fake KMS, Tink writes, and legacy reads.
-2. Treat `AesGcm.KEY_BYTES`, nonce size, tag size, and output layout as compatibility-sensitive values.
-3. Add migration handling before changing how existing ciphertext is interpreted.
-4. Keep cryptographic failures mapped to the existing unchecked exception and error-code model.
-5. Verify both Spring bean creation paths: an explicitly provided KMS client and the default GCP client fallback.
-6. Keep fake KMS behavior isolated to local and test profiles.
+1. Version `1` is primary and receives new wraps.
+2. `rotate` creates the next primary version.
+3. New values use the new version.
+4. Existing values remain readable through their embedded version.
+5. A rewrap job can unwrap an old value and wrap the same key with the current primary version.
+6. `disable` prevents use of a retired version after migration is complete.
 
-## Source Files
+```mermaid
+flowchart LR
+    Old["Ciphertext tagged with version 1"] --> Unwrap["Unwrap with version 1"]
+    Rotate["Rotate primary to version 2"] --> Wrap["Wrap with version 2"]
+    Unwrap --> Wrap
+    Wrap --> New["Ciphertext tagged with version 2"]
+    New --> Disable["Disable version 1 after migration"]
+```
 
-- [EncryptionConfiguration.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-core-crypto/src/main/java/com/openframe/core/crypto/config/EncryptionConfiguration.java)
-- [AesGcm.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-core-crypto/src/main/java/com/openframe/core/crypto/internal/AesGcm.java)
+The `wrapCalls` and `unwrapCalls` counters make this lifecycle observable in tests. They can verify that a rewrap operation performs one or more expected KMS interactions and that failures are handled without falsely marking a value as migrated.
+
+## Operational Guidance
+
+### Production Configuration
+
+Use a real KMS key template and real GCP credentials in production. Set `security.encryption.required=true` to prevent accidental fallback to legacy mode. Enable Tink or envelope writes according to the migration plan, and disable legacy reads only after all legacy values have been migrated and verified.
+
+Do not enable `security.encryption.fake-kms.enabled` in a required production configuration. The configuration rejects that combination deliberately.
+
+### Local Development and Tests
+
+For local runs and tests, the fake KMS option avoids a dependency on Google Cloud credentials. The configuration logs a warning when the fake is selected. `FakeVersionedKms` is especially useful for tests that need explicit key rotation, version disabling, simulated outages, and KMS call assertions.
+
+### Migration Strategy
+
+A safe migration normally keeps legacy reads enabled while new envelope writes are introduced:
+
+1. Configure a KMS key template.
+2. Keep `security.encryption.legacy-read.enabled=true`.
+3. Enable `security.encryption.tink-write.enabled=true`.
+4. Rewrap or rewrite existing legacy values through the owning service workflow.
+5. Verify that no legacy values remain.
+6. Set `security.encryption.legacy-read.enabled=false`.
+
+The configuration prevents the final step unless envelope writes are enabled, avoiding a deployment that can neither read legacy data nor produce replacement ciphertext.
+
+## Testing Considerations
+
+Tests around this module should cover:
+
+- Random nonce generation and successful round trips.
+- Rejection of raw keys that are not 32 bytes.
+- Rejection of truncated ciphertext.
+- Authentication failure when ciphertext or associated data changes.
+- Legacy-mode startup when no KMS template is configured.
+- Startup failure for each invalid property combination.
+- Selection of fake versus GCP-backed KMS behavior.
+- Rotation from one fake KMS version to another.
+- Disabled-version behavior.
+- Simulated KMS unavailability.
+- Verification of wrap and unwrap call counts.
+
+The fake implementations should remain confined to local and test environments. They provide deterministic behavior for assertions but do not represent the security boundary or availability characteristics of Cloud KMS.
+
+## Module Boundaries
+
+Core Crypto is a lower-level library. It supplies encryption configuration and primitives, while application modules decide which domain values require protection and how encrypted values are persisted. The supplied tree identifies `openframe-core-crypto` as a standalone module; no child sub-modules were provided for this documentation run.
+
+For deployment and service-specific usage, refer to the consuming service's configuration documentation and the `EncryptionService` contract available in the dependency set used by that service.

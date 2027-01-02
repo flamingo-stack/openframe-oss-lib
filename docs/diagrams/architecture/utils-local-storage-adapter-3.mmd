@@ -1,13 +1,14 @@
-flowchart TD
-    Start["load()"] --> Select["Select configured backend"]
-    Select --> Available{{"Storage available?"}}
-    Available -->|"No"| Empty["Return null"]
-    Available -->|"Yes"| Read["Read resolved key"]
-    Read --> Present{{"Stored value present?"}}
-    Present -->|"No"| Empty
-    Present -->|"Yes"| Parse["Parse JSON"]
-    Parse --> Parsed{{"Parse succeeds?"}}
-    Parsed -->|"No"| Warn["Warn and return null"]
-    Parsed -->|"Yes"| Validate{{"Validator accepts value?"}}
-    Validate -->|"No"| Empty
-    Validate -->|"Yes"| Value["Return typed value"]
+sequenceDiagram
+    participant Caller as "Feature Consumer"
+    participant Adapter as "LocalStorageAdapter"
+    participant Browser as "Web Storage"
+    participant Validator as "Runtime Validator"
+    Caller->>Adapter: load()
+    Adapter->>Adapter: getStorage(backend)
+    Adapter->>Adapter: resolveKey()
+    Adapter->>Browser: getItem(resolved key)
+    Browser-->>Adapter: JSON string or null
+    Adapter->>Adapter: JSON.parse(raw value)
+    Adapter->>Validator: validate(parsed value)
+    Validator-->>Adapter: true or false
+    Adapter-->>Caller: T or null

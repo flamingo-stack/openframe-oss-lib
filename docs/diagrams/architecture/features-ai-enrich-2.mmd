@@ -1,12 +1,10 @@
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Blocked: prerequisites missing
-    Blocked --> Idle: required values supplied
     Idle --> Loading: onEnrich
-    Loading --> Success: request completed
+    Loading --> Success: result accepted
     Loading --> Error: request failed
-    Loading --> Idle: cancelled and reset
+    Loading --> Idle: cancelled or reset
     Success --> Idle: clear results
     Error --> Idle: clear results
-    Success --> Loading: start again
+    Success --> Loading: enrich again
     Error --> Loading: retry

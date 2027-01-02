@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Receive PlatformBadge Props"] --> Explicit{{"Explicit Loading?"}}
+    Explicit -->|"Yes"| Skeleton["Render PlatformBadgeSkeleton"]
+    Explicit -->|"No"| Scoped{{"Loading Scope Active And No Platform?"}}
+    Scoped -->|"Yes"| Skeleton
+    Scoped -->|"No"| Present{{"Platform Provided?"}}
+    Present -->|"No"| Empty["Return Null"]
+    Present -->|"Yes"| Resolve["Resolve Size And Brand Classes"]
+    Resolve --> Custom{{"Custom Mark Provided?"}}
+    Custom -->|"Yes"| CustomMark["Render Caller Mark"]
+    Custom -->|"No"| DefaultMark["Render PlatformMark"]
+    CustomMark --> Label{{"Show Label?"}}
+    DefaultMark --> Label
+    Label -->|"Yes"| Text["Render Display Name Or Platform Name"]
+    Label -->|"No"| Frame["Render Badge Frame"]
+    Text --> Frame

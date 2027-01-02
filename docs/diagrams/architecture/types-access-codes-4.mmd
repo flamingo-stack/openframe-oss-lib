@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Visitor as Visitor
+    participant Feature as Frontend Feature
+    participant Service as Access-Code Service
+    participant Store as Cohort And Code Store
+    Visitor->>Feature: Submit email and code
+    Feature->>Service: AccessCodeValidation
+    Service->>Store: Find matching code and cohort
+    Store-->>Service: Code and cohort records
+    Service-->>Feature: AccessCodeValidationResponse
+    Feature->>Service: Request code consumption
+    Service->>Store: Mark code used and update membership
+    Store-->>Service: Operation result
+    Service-->>Feature: AccessCodeConsumptionResponse
+    Feature-->>Visitor: Show access or failure message

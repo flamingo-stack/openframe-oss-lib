@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Parent
+    participant Modal
+    participant Document
+    participant Body
+
+    Parent->>Modal: Set isOpen to true
+    Modal->>Document: Register Escape listener
+    Modal->>Body: Resolve document.body
+    Modal->>Body: Create portal
+    Modal->>Document: Enable ref-counted scroll prevention
+    Document-->>Modal: Escape or backdrop click
+    Modal->>Parent: Call onClose()
+    Parent->>Modal: Set isOpen to false
+    Modal->>Document: Remove Escape listener
+    Modal->>Document: Restore prior scroll styles

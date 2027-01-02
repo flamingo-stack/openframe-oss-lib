@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as "Feature consumer"
+    participant Dropdown as "DropdownButton"
+    participant Menu as "ActionsMenuDropdown"
+    participant Duration as "DurationInput"
+
+    Consumer->>Dropdown: Provide label, items, and state
+    Consumer->>Duration: Provide value and onChange
+    Dropdown->>Menu: Open with groups and placement
+    Menu-->>Dropdown: Report open or close state
+    Menu-->>Consumer: Invoke selected action
+    Duration-->>Consumer: Emit composed HH:MM:SS value
+    Consumer->>Duration: Update value after form state changes

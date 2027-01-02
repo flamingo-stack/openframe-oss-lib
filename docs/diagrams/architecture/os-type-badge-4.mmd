@@ -1,0 +1,9 @@
+flowchart LR
+    Utilities["OS utility registry"] --> Badge["OSTypeBadge"]
+    Badge --> IconVariant["OSTypeIcon"]
+    Badge --> LabelVariant["OSTypeLabel"]
+    Badge --> Group["OSTypeBadgeGroup"]
+    Badge --> DeviceSelector["Device selector"]
+    Badge --> DeviceTables["Device tables"]
+    IconVariant --> DeviceViews["Device and software views"]
+    LabelVariant --> TextViews["Text-only views"]

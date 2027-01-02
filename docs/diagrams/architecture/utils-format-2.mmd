@@ -1,12 +1,12 @@
-flowchart TD
-    Input["Date Input"] --> Parse["Parse Date"]
-    Parse -->|"Invalid Or Missing"| Empty["Return Empty String"]
-    Parse -->|"Valid"| Zone["Resolve Explicit Zone"]
-    Zone -->|"Viewer Zone"| Runtime["Use Runtime Timezone"]
-    Zone -->|"No Zone"| UTC["Use UTC"]
-    Zone -->|"IANA Zone"| Named["Use Named Zone"]
-    Zone -->|"Unresolvable"| UTC
-    Runtime --> Formatter["Cached Intl Formatter"]
-    UTC --> Formatter
-    Named --> Formatter
-    Formatter --> Result["Formatted Date"]
+flowchart LR
+    DateInput["Date Input"] --> ValidDate["Validate And Normalize"]
+    ValidDate --> ZoneRule["Resolve Explicit Zone"]
+    ZoneRule --> FormatterCache["Reuse Intl Formatter"]
+    FormatterCache --> DateOutput["Date Or Time Output"]
+    ProgramInput["ProgramInstant Input"] --> ProgramDate["Program Date"]
+    ProgramInput --> ProgramClock["Program Time Range"]
+    ProgramClock --> WebinarMeta["Webinar Time Metadata"]
+    RangeInput["Start And End"] --> OrderedRange["Require Forward Range"]
+    OrderedRange --> DurationOutput["Duration Output"]
+    NameInput["Name Input"] --> NamePolicy["Select Initial Letters"]
+    NamePolicy --> AvatarOutput["Avatar Or Person Output"]

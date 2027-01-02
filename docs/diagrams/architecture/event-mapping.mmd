@@ -1,10 +1,9 @@
 flowchart LR
-    SourceEvent["Integrated Tool Event"] --> Provider["IntegratedToolType"]
-    SourceEvent --> Identifier["Source Event Identifier"]
-    Provider --> Mapper["EventTypeMapper"]
-    Identifier --> Mapper
-    Mapper --> Unified["UnifiedEventType"]
-    Identifier --> FleetText["FleetActivityTypeMapping"]
-    FleetText --> Message["Human-readable Activity Message"]
-    Mapper --> Consumer["Stream Handlers and Enrichment"]
-    Unified --> Consumer
+    SourceEvent["Source Event"] --> Deserializer["Source Deserializer"]
+    Deserializer --> Handler["Stream Message Handler"]
+    Handler --> Mapper["Event Type Mapper"]
+    Mapper --> UnifiedType["Unified Event Type"]
+    UnifiedType --> Enrichment["Enrichment and Audit Processing"]
+    Enrichment --> Storage["Event Storage or Publication"]
+    FleetActivity["Fleet Activity Identifier"] --> FleetMessage["Fleet Activity Message Mapping"]
+    FleetMessage --> AuditView["Human-Readable Audit Message"]

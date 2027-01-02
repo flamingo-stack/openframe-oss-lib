@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as "Notification caller"
+    participant Repo as "Repository implementation"
+    participant Template as "Tenant-aware Mongo template"
+    participant Mongo as "MongoDB"
+
+    Caller->>Repo: Request recipient notifications
+    Repo->>Repo: Build tenant and recipient criteria
+    Repo->>Template: Find read-state rows
+    Template->>Mongo: Query read-state collection
+    Mongo-->>Template: Ordered identifiers and statuses
+    Template-->>Repo: Read-state rows
+    Repo->>Template: Find notification documents by identifiers
+    Template->>Mongo: Query notification collection
+    Mongo-->>Template: Notification documents
+    Template-->>Repo: Notification documents
+    Repo->>Repo: Restore read-state order and pair status
+    Repo-->>Caller: Notification page

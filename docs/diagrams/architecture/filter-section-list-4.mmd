@@ -1,0 +1,28 @@
+classDiagram
+    class FilterSectionList {
+        +sections: FilterSection[]
+        +selected: Record~string, string[]~
+        +queries: Record~string, string~
+        +onQueryChange(sectionId, query)
+        +onPick(sectionId, change)
+        +render()
+    }
+    class FilterSectionBlock {
+        +section: FilterSection
+        +index: number
+        +picks: string[]
+        +query: string
+        +onQueryChange(query)
+        +onPick(change)
+    }
+    class FilterSection {
+        +id: string
+        +title: string
+        +type: checkbox | radio | select
+        +options: FilterOption[]
+        +allowSelectAll: boolean
+        +loading: boolean
+        +search: FilterSearch
+    }
+    FilterSectionList --> "1..*" FilterSectionBlock : renders
+    FilterSectionBlock --> "1" FilterSection : consumes

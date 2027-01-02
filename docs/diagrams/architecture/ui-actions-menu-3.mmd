@@ -1,0 +1,5 @@
+flowchart LR
+    Root["Root Menu"] -->|"Select submenu"| Child["Child Menu Page"]
+    Child -->|"Back"| Root
+    Child -->|"Select nested submenu"| Grandchild["Nested Menu Page"]
+    Grandchild -->|"Arrow Left Or Back"| Child

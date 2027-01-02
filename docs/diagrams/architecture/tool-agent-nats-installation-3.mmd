@@ -1,0 +1,12 @@
+flowchart TD
+    Start["getSecret called"] --> FindTool["Find fleetmdm-server integration"]
+    FindTool --> ToolFound{{"Tool found?"}}
+    ToolFound -->|"No"| Fail["Wrap failure as INTERNAL_ERROR"]
+    ToolFound -->|"Yes"| FindUrl["Find API ToolUrl"]
+    FindUrl --> UrlFound{{"API URL found?"}}
+    UrlFound -->|"No"| Fail
+    UrlFound -->|"Yes"| BuildClient["Build FleetMdmClient"]
+    BuildClient --> RequestSecret["Request enrollment secret"]
+    RequestSecret --> RequestSucceeded{{"Request succeeded?"}}
+    RequestSucceeded -->|"No"| Fail
+    RequestSucceeded -->|"Yes"| ReturnSecret["Log and return secret"]

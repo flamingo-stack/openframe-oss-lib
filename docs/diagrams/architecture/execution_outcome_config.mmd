@@ -1,0 +1,7 @@
+flowchart TD
+    Properties["Application Properties"] --> Flag["Script Error Status Flag"]
+    Flag --> Decision{{"Flag is true?"}}
+    Decision -->|"Yes"| NewMode["Create New Classifier Mode"]
+    Decision -->|"No or absent"| LegacyMode["Create Legacy Classifier Mode"]
+    NewMode --> Rmm["RMM Execution Handling"]
+    LegacyMode --> Rmm

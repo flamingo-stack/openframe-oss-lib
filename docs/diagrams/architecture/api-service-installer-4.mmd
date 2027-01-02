@@ -1,0 +1,14 @@
+flowchart TD
+    Request["Installer Link Request"] --> Metadata["Organization and User Metadata"]
+    Request --> Token["Link Token"]
+    Metadata --> NewLink["NewInstallerLink"]
+    Token --> NewLink
+    Token --> Derive["InstallerLinkCode.of"]
+    Derive --> Code["Derived Installer Code"]
+    NewLink --> Storage["Application Storage"]
+    Code --> Storage
+    Storage --> DownloadData["InstallerDownload Metadata"]
+    Binary["Installer Binary"] --> DownloadData
+    DownloadData --> Delivery["File Delivery"]
+    NewLink -.->|"token excluded from toString"| Diagnostics["Diagnostics"]
+    DownloadData -.->|"content excluded from toString"| Diagnostics

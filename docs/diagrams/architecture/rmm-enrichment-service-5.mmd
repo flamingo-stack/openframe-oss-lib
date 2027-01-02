@@ -1,8 +1,18 @@
 flowchart TD
-    TenantStart["Start Tenant Enrichment"] --> ResolverAvailable{{"Cluster Resolver Available?"}}
-    ResolverAvailable -->|"Yes"| ResolveCluster["Resolve From Message Tenant"]
-    ResolverAvailable -->|"No"| ResolveCurrent["Read Tenant Provider Context"]
-    ResolveCluster --> SetTenant["Set Enriched Tenant Id"]
-    ResolveCurrent --> SetTenant
-    SetTenant --> CopyMessage["Copy Tenant Id To Message"]
-    CopyMessage --> TenantDone["Tenant Enrichment Complete"]
+    Payload["Read payload.after"] --> Fields["Read tenantId and executionId"]
+    Fields --> Identifiers{{"Both identifiers present?"}}
+    Identifiers -->|"No"| Stop["Skip repository enrichment"]
+    Identifiers -->|"Yes"| ExecutionLookup["Find ScriptExecution"]
+    ExecutionLookup --> Found{{"ScriptExecution found?"}}
+    Found -->|"Yes"| Stamp["Set userId and executionSource"]
+    Found -->|"No"| TestFallback["Check CommandExecution"]
+    Stamp --> TestCheck["Determine test-run status"]
+    TestFallback --> TestCheck
+    TestCheck --> Hidden{{"Test run?"}}
+    Hidden -->|"Yes"| Exclude["Exclude Loki event log and Kafka Pinot"]
+    Hidden -->|"No"| ScriptId["Resolve scriptId"]
+    Exclude --> ScriptId
+    ScriptId --> ScriptFound{{"scriptId available?"}}
+    ScriptFound -->|"No"| Done["Finish execution enrichment"]
+    ScriptFound -->|"Yes"| ScriptLookup["Find Script and copy creation source"]
+    ScriptLookup --> Done

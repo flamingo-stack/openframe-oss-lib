@@ -1,0 +1,9 @@
+flowchart TD
+    ApplicationName["spring.application.name"] --> BuildId["Build Streams Application ID"]
+    ClusterId["openframe.cluster-id"] --> BuildId
+    BuildId --> MissingCluster["Missing Or Blank Cluster ID"]
+    BuildId --> PresentCluster["Non-Blank Cluster ID"]
+    MissingCluster --> BaseId["applicationName"]
+    PresentCluster --> ScopedId["applicationName + Cluster Suffix"]
+    BaseId --> ApplicationId["Streams application.id"]
+    ScopedId --> ApplicationId

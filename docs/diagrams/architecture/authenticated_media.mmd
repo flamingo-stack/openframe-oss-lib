@@ -1,0 +1,12 @@
+flowchart LR
+    Consumer["React Consumer"] --> Decision["Resolve Asset And Select Load Mode"]
+    Decision --> Native["Native Browser Request"]
+    Decision --> Store["Authenticated Asset Store"]
+    Store --> Fetch["Authenticated Fetch"]
+    Fetch --> Blob["Blob Object URL"]
+    Blob --> Consumer
+    Native --> Consumer
+    Identities["AI Agent Identity Query"] --> Fetch
+    Fallback["Image Fallback Hook"] --> Consumer
+    Host["Embedded Host Adapter"] --> Decision
+    Host --> Store

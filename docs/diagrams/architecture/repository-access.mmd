@@ -1,0 +1,9 @@
+flowchart TD
+    RepositoryAccess["Repository Access"] --> EffectiveRoleStage["Effective Role Stage"]
+    RepositoryAccess --> RoleHolderCount["Role Holder Count"]
+    RepositoryAccess --> RoleIndexes["Role Indexes"]
+    EffectiveRoleStage --> MongoAggregation["MongoDB Aggregation"]
+    MongoAggregation --> RoleHolderCount
+    RoleIndexes --> RolesCollection["Roles Collection"]
+    RolesCollection --> TenantNameIndex["Tenant and Name Unique Index"]
+    RolesCollection --> TenantOverridesIndex["Tenant and Overrides Partial Unique Index"]

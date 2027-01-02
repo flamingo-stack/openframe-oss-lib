@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Notification caller"] --> Contracts["Notification repository contracts"]
+    Contracts --> Impl["Repository Notification Impl"]
+    Impl --> Scope["TenantAwareRepositorySupport"]
+    Scope --> Mongo["TenantAwareMongoTemplate"]
+    Mongo --> Notification["Notification documents"]
+    Mongo --> ReadState["Notification read-state documents"]
+    Mongo --> Settings["Notification settings documents"]

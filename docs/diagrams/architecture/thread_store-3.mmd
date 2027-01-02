@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Source as Chat Transport
+    participant Store as Thread Store
+    participant Batch as Delta Batcher
+    participant Dialog as Dialog Store
+    participant Reducer as Stream Reducer
+    participant View as Chat View
+    Source->>Store: raw chunk for key
+    Store->>Store: decode with key decoder
+    Store->>Batch: push decoded entry
+    alt delta entry
+        Batch->>Batch: coalesce and schedule flush
+        Batch->>Dialog: apply queued delta
+    else non-delta entry
+        Store->>Batch: flush pending deltas
+        Store->>Dialog: apply non-delta entry
+    end
+    Dialog->>Reducer: update reducer state
+    Store->>Store: compare reducer-state identity
+    Store-->>View: changed snapshot notification

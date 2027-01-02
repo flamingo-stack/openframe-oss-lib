@@ -1,0 +1,9 @@
+flowchart TD
+    Request["Chat Request"] --> Parse["parseWireCommandOverride"]
+    Parse --> Valid{{"Valid field present?"}}
+    Valid -->|"No"| Reject["Return null"]
+    Valid -->|"Yes"| Override["Validated WireCommandOverride"]
+    Override --> Trusted["Server resolves trusted row values"]
+    Trusted --> Addendum["buildDiscussAddendum"]
+    Addendum --> Context["CommandOverride in Chat Context"]
+    Override --> Context

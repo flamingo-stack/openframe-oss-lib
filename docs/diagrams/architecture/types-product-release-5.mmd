@@ -1,7 +1,15 @@
 sequenceDiagram
-    Editor->>ReleaseForm: Provide video source and release metadata
-    ReleaseForm->>ProductRelease: Store main video fields
-    ProductRelease->>VideoProcessor: Supply main video URL
-    VideoProcessor-->>ProductRelease: Return transcript and confidence
-    VideoProcessor-->>ProductRelease: Return summary and video bites
-    ProductRelease->>ReleasePage: Expose media and enrichment fields
+    participant Editor
+    participant Form
+    participant Service
+    participant List
+    participant Visitor
+    Editor->>Form: Enter release metadata and changelog
+    Form->>Form: Validate version and required fields
+    Form->>Service: Submit CreateProductReleaseData
+    Service-->>Form: Return ProductRelease
+    Service-->>List: Make release available by status
+    Editor->>Service: Add media, links, tasks, or video results
+    Service-->>List: Return ProductReleaseListResponse
+    Visitor->>List: Apply ProductReleaseFilters
+    List-->>Visitor: Render release summaries and content

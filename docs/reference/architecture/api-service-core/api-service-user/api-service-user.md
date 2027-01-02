@@ -1,295 +1,266 @@
 # Api Service User
 
-The Api Service User module provides the application service for reading and managing tenant users in the OpenFrame API service. It is implemented by `com.openframe.api.service.user.UserService` and coordinates persistence, response mapping, post-processing, audit recording, SSO cleanup, ownership changes, and account-notification email delivery.
+The Api Service User module provides the application-service boundary for user lookup, listing, filtering, profile updates, account deletion, and tenant ownership transfer. It is implemented by `UserService` in the `api-service-core` artifact and coordinates persistence, response mapping, post-processing, access changes, audit events, API-key revocation, SSO cleanup, and email notifications.
 
-The module is intentionally service-oriented: it does not define an HTTP route or GraphQL schema itself. API controllers, GraphQL data fetchers, and processors can call the service to apply the same user-management rules regardless of the transport used.
+The module is deliberately small at the service boundary, but it is a critical coordination point: user mutations affect authentication, tenant administration, access assignments, API credentials, federated identity links, and audit history.
 
-## Module Scope
+## Source And Scope
 
-Api Service User is a child module of Api Service Core. Its single documented core component is `UserService`, a Spring `@Service` with constructor-injected collaborators.
+- **Implementation:** [`UserService.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/user/UserService.java)
+- **Artifact:** `com.openframe.oss:openframe-api-service-core:7.3.41`
+- **Package:** `com.openframe.api.service.user`
+- **Primary component:** `UserService`
+- **Runtime role:** Spring service used by the API layer and related processors
 
-The service supports four broad responsibilities:
+The module tree identifies `UserService` as the only core component in this module. Its collaborators are supplied by neighboring API, data, security, audit, and notification modules.
 
-- Look up users by email, identifier, or a collection of identifiers.
-- List and query users using either bounded REST-style pages or cursor-based query pages.
-- Update active users and perform post-update processing.
-- Delete accounts, anonymize self-deleted accounts, transfer ownership, and record the associated audit activity.
+## Responsibilities
 
-The implementation also centralizes important invariants:
+`UserService` exposes the following functional areas:
 
-- Only active users can be edited.
-- Owner accounts cannot be deleted directly.
-- Only the current owner can transfer ownership.
-- Ownership can be transferred only to an active user.
-- Self-deletion anonymizes personal and credential data.
-- Cleanup and notification failures are logged without undoing a completed deletion or ownership transfer.
+1. **User lookup** by email, identifier, or a collection of identifiers.
+2. **REST-style pagination** with a bounded page size and deterministic ordering.
+3. **Cursor-based querying** with search, status, role, and exclusion filters.
+4. **Filter facet counts** for every user status and role.
+5. **User updates** for active users, including audit details and post-processing.
+6. **Administrative deletion** using a deleted status, with owner protection.
+7. **Self-deletion** using anonymization and a separate self-deleted status.
+8. **Ownership transfer** between active users in the same tenant.
+9. **Side-effect coordination** for access assignments, API keys, SSO identities, tenant ownership, audit records, and email notifications.
 
-## Position in Api Service Core
+## Architecture Overview
 
-Api Service Core contains the transport-facing and application-facing pieces around this service, including controllers, data fetchers, data loaders, DTOs, processors, and support services. Api Service User supplies the user-management behavior that those layers can reuse.
-
-```mermaid
-flowchart TD
-    Consumer["API Controller or Data Fetcher"] --> UserService["UserService"]
-    UserService --> Repository["UserRepository"]
-    UserService --> Mapper["UserMapper"]
-    UserService --> Processor["UserProcessor"]
-    UserService --> Audit["Audit Recorder and Runner"]
-    UserService --> Sso["SsoIdentityRepository"]
-    UserService --> Email["EmailService"]
-    UserService --> Models["User and AuthUser Models"]
-```
-
-The module tree identifies `UserController`, `UserDataFetcher`, `UserDataLoader`, and `DefaultUserProcessor` as neighboring Api Service Core components. Their implementations are outside the supplied component code, so this document describes their relationship at the service boundary rather than assigning specific routes or schema fields to them.
-
-## Collaborators and Responsibilities
-
-| Collaborator | Role in Api Service User |
-| --- | --- |
-| `UserRepository` | Loads, counts, pages, saves, and deletes-related user state through repository operations. |
-| `SsoIdentityRepository` | Removes federated identity links after account deletion. |
-| `UserMapper` | Converts persistence users into `UserResponse` values. |
-| `UserProcessor` | Performs post-processing for reads, updates, and deletions. The implementation comment specifically calls out SaaS avatar enrichment. |
-| `EmailService` | Sends account-deletion and ownership-transfer notifications. |
-| `AuditedMethodRunner` | Executes manually constructed audit calls, including the self-deletion flow. |
-| `AuditRecorder` | Provides audit context and records ownership-transfer changes. |
-| `User`, `AuthUser`, `UserRole`, and `UserStatus` | Represent user identity, credentials, roles, and lifecycle status. |
-| `UserListFilter` and `UserPageCursor` | Adapt API filtering and cursor pagination to repository queries. |
-| `CursorPage`, `PageInfo`, and `CursorCodec` | Assemble cursor responses and encode stable user cursors. |
-
-## Read Operations
-
-### Email Lookups
-
-`getUserByEmail` returns an `Optional<User>` directly from the repository. This is useful for internal callers that need the persistence model. `existsActiveUserByEmail` performs an existence check constrained to `UserStatus.ACTIVE`, allowing callers to distinguish an available active identity from a deleted or self-deleted record.
-
-### Identifier Lookups
-
-`findUserById` returns an optional response and is suitable when absence is an expected result. `getUserById` has stricter semantics: it throws `UserNotFoundException` when the identifier is unknown. Both response-oriented paths map through `UserMapper`; response collection paths also pass through `UserProcessor` so shared enrichment is applied consistently.
-
-`getUsersByIds` treats a null or empty collection as an empty result and otherwise retrieves all matching users. It does not manufacture missing entries for identifiers that the repository cannot find.
-
-### Bounded Page Listing
-
-`listUsers` exposes a page-number-based listing for REST-style consumers. Its behavior is deliberately bounded and deterministic:
-
-- Negative page numbers are normalized to zero.
-- Page size is clamped to the inclusive range from one to `MAX_REST_PAGE_SIZE`.
-- `MAX_REST_PAGE_SIZE` is currently `1000`.
-- Results are sorted by ascending email and then ascending `_id`.
-- The response includes items, page number, page size, total elements, total pages, and a next-page flag.
-- The result is passed to `UserProcessor.postProcessUserGet` before returning.
-
-The secondary `_id` sort makes the order stable when two users have the same email. The same conceptual ordering is also used by cursor pagination.
-
-### Cursor-Based Queries
-
-`queryUsers` supports filtered and searched user queries. It normalizes the supplied `CursorPaginationCriteria`, converts the API filter into a `UserListFilter`, and then performs two repository operations:
-
-1. Count users matching the filter and search text.
-2. Fetch one more item than the requested limit so `CursorPage` can determine whether another page exists.
-
-The returned `CountedGenericQueryResult<UserResponse>` contains mapped items, a `PageInfo` object, and the filtered count. Start and end cursors are encoded from the response email and identifier using `UserPageCursor` and `CursorCodec`.
+The service sits between API-facing components and several persistence and cross-cutting services. It does not directly expose an HTTP or GraphQL route in the supplied source; controllers and data fetchers in `api-service-core` can use this service as their application-level user operation boundary.
 
 ```mermaid
 flowchart LR
-    Query["Filter, Search, and Cursor"] --> Normalize["Normalize Pagination"]
-    Normalize --> Convert["Build UserListFilter"]
-    Convert --> Count["Count Matching Users"]
-    Convert --> Fetch["Fetch Limit Plus One"]
-    Fetch --> Assemble["Assemble CursorPage"]
-    Assemble --> Map["Map to UserResponse"]
-    Map --> Result["Items, PageInfo, and Filtered Count"]
-    Count --> Result
+    ApiEntry["API Controllers And Data Fetchers"] --> UserService["UserService"]
+    UserService --> UserRepository["User Repository"]
+    UserService --> SsoRepository["SSO Identity Repository"]
+    UserService --> ApiKeyRepository["API Key Repository"]
+    UserService --> TenantRepository["Tenant Repository"]
+    UserService --> UserMapper["User Mapper"]
+    UserService --> UserProcessor["User Processor"]
+    UserService --> AccessEffects["Access Change Effects"]
+    UserService --> Audit["API Service Audit And Audited Events"]
+    UserService --> Email["Email Service"]
+    UserRepository --> UserDocument["User And AuthUser Documents"]
 ```
+
+### Collaborator Roles
+
+| Collaborator | Role in Api Service User |
+| --- | --- |
+| `UserRepository` | Reads, counts, pages, and saves user documents. |
+| `UserMapper` | Converts persisted `User` objects into `UserResponse` values. |
+| `UserProcessor` | Performs post-processing after reads and mutations, including SaaS avatar enrichment described in the source. |
+| `SsoIdentityRepository` | Removes federated identity links when an account is deleted. |
+| `ApiKeyRepository` | Disables all API keys owned by a deleted user within the tenant. |
+| `TenantRepository` | Moves the tenant `ownerId` during ownership transfer. |
+| `AccessChangeEffects` | Applies and publishes access-assignment changes for the new and former owner. |
+| `ApiServiceAudit` | Records self-deletion and owner-demotion audit information. |
+| `EmailService` | Sends deletion and ownership-transfer notifications. |
+
+## Read Operations
+
+### Direct Lookup
+
+- `getUserByEmail(String email)` returns an `Optional<User>` from the repository.
+- `existsActiveUserByEmail(String email)` checks whether an email belongs to an active user.
+- `findUserById(String id)` returns an optional mapped response.
+- `getUserById(String id)` requires the user to exist and throws `UserNotFoundException` otherwise. It also runs read post-processing.
+- `getUsersByIds(Collection<String> ids)` returns an empty list for a null or empty input and otherwise maps all matching users.
+
+The response-oriented operations use `UserMapper` and route collections through `UserProcessor` so that response enrichment is consistent across single-user and multi-user reads.
+
+### REST-Style Pagination
+
+`listUsers(int page, int size)` creates a `PageRequest` with these rules:
+
+- Negative page numbers are normalized to zero.
+- Page size is clamped to the inclusive range from 1 through `MAX_REST_PAGE_SIZE`.
+- `MAX_REST_PAGE_SIZE` is currently 1,000.
+- Results are ordered by ascending email and then ascending `_id`.
+
+The method converts the Spring Data `Page<User>` into `UserPageResponse`, preserving the current page, effective size, total elements, total pages, and next-page flag. The resulting page is passed to `UserProcessor.postProcessUserGet` before it is returned.
+
+The stable email-plus-identifier order is important because the same order is used by the cursor representation for GraphQL-style connections.
+
+### Cursor-Based Queries
+
+`queryUsers(UserFilterInput filter, String search, CursorPaginationCriteria pagination)` performs a connection-style query:
+
+1. Normalize the supplied pagination criteria.
+2. Convert the API filter and search text into a repository `UserListFilter`.
+3. Count matching users.
+4. Fetch one more item than the requested limit so the cursor page can determine whether another page exists.
+5. Assemble the forward or backward `CursorPage`.
+6. Map the page items to `UserResponse` values.
+7. Return items, page information, cursors, and the filtered count.
+
+The start and end cursors are encoded from the response email and identifier through `CursorCodec` and `UserPageCursor`. Empty result sets return null start and end cursors.
+
+Supported filter inputs are:
+
+- User statuses.
+- User roles, converted through `UserRole.grantedFor` so role filters reflect granted roles.
+- Excluded user identifiers.
+- Search text.
 
 ### Filter Facets
 
-`userFilters` calculates status and role facet counts under the current search, exclusions, and the other facet's selections. Each facet intentionally excludes its own current selection when calculating its counts. This keeps all values in a facet available while the user is refining that facet. The method includes zero-count values by iterating over every `UserStatus` and `UserRole` enum value.
+`userFilters` returns counts for every `UserStatus` and every `UserRole`. Counts are calculated with the current search, exclusions, and the other filter funnel's selections, while omitting the facet's own selected values. This keeps all values in a facet available for multi-select interfaces and includes zero-count options.
 
-The conversion from `UserFilterInput` to `UserListFilter` also expands requested roles through `grantedFor`, preserving the application's role-granting semantics rather than treating role values as unrelated labels.
+## Mutation Operations
 
-## Update Behavior
+### Updating A User
 
-`updateUser` loads the target user and fails with `UserNotFoundException` when it does not exist. A user whose status is not `ACTIVE` cannot be edited; the service throws `OperationNotAllowedException` rather than restoring or re-identifying a deleted account.
+`updateUser(String id, UpdateUserRequest request)` updates only active users. The operation:
 
-The method applies only non-null first-name and last-name fields, saves the user, invokes `postProcessUserUpdated`, and returns the processed response. The operation is marked with the `USER_UPDATE` audit action, with changed name details derived from the request when the audit expression indicates an update was performed.
+1. Loads the user or throws `UserNotFoundException`.
+2. Rejects non-active users with `OperationNotAllowedException`.
+3. Applies non-null first-name and last-name fields.
+4. Saves the user.
+5. Calls `UserProcessor.postProcessUserUpdated`.
+6. Maps and post-processes the saved response.
 
-```mermaid
-sequenceDiagram
-    participant Caller
-    participant Service as UserService
-    participant Repo as UserRepository
-    participant Processor as UserProcessor
-    participant Mapper as UserMapper
-    participant Audit as Audit Layer
-    Caller->>Service: updateUser(id, request)
-    Service->>Repo: findById(id)
-    Repo-->>Service: User or not found
-    Service->>Service: Require ACTIVE status
-    Service->>Repo: save(updated user)
-    Repo-->>Service: Saved user
-    Service->>Processor: postProcessUserUpdated(user)
-    Service->>Mapper: Map user response
-    Mapper-->>Service: UserResponse
-    Service-->>Caller: UserResponse
-    Audit-->>Service: Record USER_UPDATE
-```
-
-## Deletion and Account Erasure
-
-Api Service User has two distinct deletion modes.
+The method is annotated with `@Audited` for `USER_UPDATE`. First and last names are captured as audit details only when the operation does not produce a result according to the annotation configuration.
 
 ### Administrative Deletion
 
-`deleteUser` is audited as `USER_DELETE`. It first calls `requireDeletable`, which loads the user and rejects owner accounts with `OwnerDeleteNotAllowedException`. For a non-owner active user, it changes the status to `DELETED` and calls `completeDeletion`.
+`deleteUser(String id)` uses a soft-delete workflow:
 
-If the user is already non-active, the method returns without making another change. This makes repeated administrative deletion idempotent after the target has left the active state.
+1. Load the user and validate that it is deletable.
+2. Reject owner accounts with `OwnerDeleteNotAllowedException`.
+3. Return without further work if the user is already non-active.
+4. Set the status to `DELETED`.
+5. Complete deletion side effects.
 
-### Self-Deletion
+`completeDeletion` saves the user, disables all API keys for the tenant and user, attempts to remove SSO identity links, invokes deletion post-processing, and sends an account-deleted email. API-key disabling, SSO cleanup, and notification are intentionally handled so that their failures do not turn an already committed user deletion into a failed operation. SSO cleanup and email failures are logged.
 
-`deleteOwnAccount` creates an explicit audit call using `USER_OWN_ACCOUNT_DELETE`. It suppresses actor name and email in the audit context, avoids comparison-based audit details, and records the `SELF_DELETED` status only when the operation actually deletes an active account. The actual work runs through `anonymizeAndDelete`.
+The operation is audited with `USER_DELETE`.
 
-Self-deletion differs from administrative deletion because it anonymizes the user before saving:
+### Self-Deletion And Anonymization
 
-- Email becomes a user-specific `deleted-<id>@deleted.invalid` tombstone.
-- First name becomes `Deleted`.
-- Last name becomes `Account`.
-- For an `AuthUser`, password hash, external user identifier, and image URL are cleared.
-- The original email is retained only long enough to send the deletion notification.
+`deleteOwnAccount(String id)` delegates through `ApiServiceAudit.deleteOwnAccount`, which supplies the audited execution boundary. The deletion callback:
 
-The user-specific tombstone preserves uniqueness for the tenant-and-email index while freeing the original email for a future registration. Owner accounts remain protected in this path because both deletion modes use `requireDeletable`.
+1. Loads and validates the user.
+2. Returns false when the account is already non-active.
+3. Captures the original email for notification.
+4. Sets status to `SELF_DELETED`.
+5. Anonymizes personal and credential data.
+6. Runs the common deletion completion workflow.
 
-### Completion and Failure Isolation
+Anonymization changes the email to a unique `deleted-{userId}@deleted.invalid` tombstone, replaces the name with `Deleted Account`, and clears password, external identity, and image fields when the runtime object is an `AuthUser`. The unique tombstone preserves the tenant-email uniqueness constraint while freeing the original email for a future registration.
 
-`completeDeletion` saves the status and then performs cleanup in separate best-effort steps:
+Self-deletion is distinct from administrative deletion: it records `SELF_DELETED` and removes personal data, while administrative deletion records `DELETED` without the anonymization step.
 
-1. Save the changed user.
-2. Delete SSO identity links by user identifier.
-3. Notify `UserProcessor` that the user was deleted.
-4. Send an account-deleted email to the captured address.
+### Ownership Transfer
 
-SSO cleanup failures are logged as warnings, and email failures are logged as errors. Neither failure is allowed to make an already committed deletion appear unsuccessful.
+`transferOwnership(String newOwnerId, String requesterUserId)` transfers tenant ownership only when the requester is the current owner:
 
-```mermaid
-flowchart TD
-    Start["Delete Request"] --> Load["Load User"]
-    Load --> OwnerCheck{{"Owner Account?"}}
-    OwnerCheck -->|"Yes"| Reject["Reject Deletion"]
-    OwnerCheck -->|"No"| Mode{{"Self Deletion?"}}
-    Mode -->|"Yes"| Anonymize["Anonymize Identity and Credentials"]
-    Mode -->|"No"| MarkDeleted["Set Status to DELETED"]
-    Anonymize --> MarkSelf["Set Status to SELF_DELETED"]
-    MarkSelf --> Save["Save User"]
-    MarkDeleted --> Save
-    Save --> SsoCleanup["Best-Effort SSO Cleanup"]
-    SsoCleanup --> PostProcess["Post-Process Deleted User"]
-    PostProcess --> Notify["Best-Effort Email Notification"]
-    Notify --> Complete["Deletion Complete"]
-```
+1. Load the requester or fail with `UserNotFoundException`.
+2. Reject requesters without the `OWNER` role.
+3. Treat a request to transfer to the same user as a no-op.
+4. Load the target and ensure it belongs to the requester's tenant.
+5. Require the target to be active.
+6. Assign the target the built-in `OWNER` role for all customers and save it.
+7. Point the tenant's `ownerId` to the saved target.
+8. Assign the requester the built-in `ADMIN` role for all customers and save it.
+9. Record the demotion and send the new owner's notification email.
 
-## Ownership Transfer
+The order is intentional. Granting the new owner before demoting the requester means an intermediate failure can leave two owners rather than leave the tenant with no owner. A later transfer can recover the two-owner state.
 
-`transferOwnership` transfers the `OWNER` role from the requesting user to another active user.
-
-The service enforces the following sequence and rules:
-
-1. The requester must exist.
-2. The requester must have the `OWNER` role.
-3. Requesting transfer to the same user is a no-op.
-4. The target must exist and have `ACTIVE` status.
-5. The target is granted the `OWNER` role and saved first.
-6. The requester is then assigned the `ADMIN` role and saved.
-7. The role change is recorded as a successful `USER_OWNERSHIP_TRANSFER` audit entry.
-8. The new owner receives an ownership-transfer email.
-
-Granting the new owner first is deliberate. If the second save fails, the system retains two owners rather than leaving the tenant without an owner. The documented recovery path is a subsequent transfer that demotes the former owner.
-
-The notification is outside the success-critical state transition. An email failure is logged but does not fail the completed transfer.
+The transfer is audited with `USER_OWNERSHIP_TRANSFER`. Email failure is logged and does not fail the completed ownership transfer.
 
 ```mermaid
 sequenceDiagram
-    participant Owner as Current Owner
+    participant Caller as API Caller
     participant Service as UserService
-    participant Repo as UserRepository
-    participant Audit as Audit Recorder
-    participant Email as EmailService
-    Owner->>Service: transferOwnership(newOwnerId, requesterId)
+    participant Repo as User Repository
+    participant Access as Access Change Effects
+    participant Tenant as Tenant Repository
+    participant Audit as Audit Service
+    participant Mail as Email Service
+    Caller->>Service: Request ownership transfer
     Service->>Repo: Load requester and target
-    Repo-->>Service: Active owner and active target
-    Service->>Repo: Save target with OWNER role
-    Repo-->>Service: Saved new owner
-    Service->>Repo: Save requester with ADMIN role
-    Repo-->>Service: Saved requester
-    Service->>Audit: Record successful role change
-    Service->>Email: Send ownership transfer email
-    Email-->>Service: Delivery result or logged failure
-    Service-->>Owner: Transfer complete
+    Service->>Access: Assign OWNER to target
+    Service->>Repo: Save target
+    Service->>Tenant: Update tenant ownerId
+    Service->>Access: Assign ADMIN to requester
+    Service->>Repo: Save requester
+    Service->>Audit: Record owner demotion
+    Service->>Mail: Notify new owner
+    Service-->>Caller: Complete transfer
 ```
 
-## Audit Model
-
-The service uses two complementary audit styles:
-
-- Declarative `@Audited` annotations identify ordinary update, delete, and ownership-transfer operations and their target identifiers.
-- Explicit `AuditCall`, `AuditContext`, `AuditedMethodRunner`, and `AuditRecorder` usage handles self-deletion, where the actor's identifying fields must be removed and the result determines whether an audit record should be stored.
-
-Ownership transfer additionally creates an `AuditEntry` with a successful outcome and a `roles` change containing the requester's previous role names and resulting role names. This makes the demotion visible even though the annotated target is the new owner.
-
-## State and Permission Rules
+## Deletion Flow
 
 ```mermaid
-stateDiagram-v2
-    [*] --> ACTIVE
-    ACTIVE --> DELETED: Administrative deletion
-    ACTIVE --> SELF_DELETED: Self deletion
-    ACTIVE --> ACTIVE: Profile update
-    ACTIVE --> OWNER: Ownership granted
-    OWNER --> ADMIN: Ownership transferred
-    DELETED --> [*]
-    SELF_DELETED --> [*]
+flowchart TD
+    Start["Deletion Requested"] --> Load["Load User"]
+    Load --> OwnerCheck{"Owner Account?"}
+    OwnerCheck -->|"Yes"| Reject["Reject Deletion"]
+    OwnerCheck -->|"No"| SelfCheck{"Self-Deletion?"}
+    SelfCheck -->|"Yes"| Anonymize["Anonymize Personal And Credential Data"]
+    SelfCheck -->|"No"| MarkDeleted["Set Status To DELETED"]
+    Anonymize --> Save["Save User"]
+    MarkDeleted --> Save
+    Save --> Keys["Disable User API Keys"]
+    Keys --> Sso["Remove SSO Identity Links"]
+    Sso --> Process["Run User Deletion Post-Processing"]
+    Process --> Notify["Send Deletion Email"]
+    Notify --> Complete["Deletion Complete"]
 ```
 
-The state diagram summarizes the transitions implemented by this service, not every possible transition in the wider identity system. In particular, the service does not reactivate deleted records, and it refuses to edit non-active users.
+## Error And Idempotency Behavior
 
-| Rule | Enforcement |
+| Condition | Behavior |
 | --- | --- |
-| Active-only editing | `updateUser` checks `UserStatus.ACTIVE`. |
-| Owner deletion protection | `requireDeletable` rejects users with the `OWNER` role. |
-| Owner-only transfer | `transferOwnership` checks the requester roles. |
-| Active target for transfer | The new owner must have `ACTIVE` status. |
-| Self-deletion privacy | `anonymize` clears identifying and credential fields. |
-| Stable paging | REST sorting uses email plus `_id`; cursor values use email plus user ID. |
-| Notification isolation | Email exceptions are caught and logged after state persistence. |
+| User identifier does not exist | `UserNotFoundException` for required operations. |
+| Update targets a non-active user | `OperationNotAllowedException`. |
+| Delete targets an owner | `OwnerDeleteNotAllowedException`; ownership must be transferred first. |
+| Delete targets an already non-active user | No-op for administrative deletion; false callback result for self-deletion. |
+| Transfer requester is not an owner | `OperationNotAllowedException`. |
+| Transfer target is outside the requester's tenant | `UserNotFoundException`, intentionally avoiding a cross-tenant target distinction. |
+| Transfer target is not active | `OperationNotAllowedException`. |
+| Transfer target equals requester | No-op. |
+| API-key, SSO, or email side effect fails after save | The primary mutation remains complete; the failure is logged. |
 
-## Error Behavior
+## Security And Tenant Boundaries
 
-The principal domain exceptions are:
+The service enforces several domain boundaries directly:
 
-- `UserNotFoundException`: the requested user identifier does not resolve.
-- `OperationNotAllowedException`: the requested mutation violates an active-user, owner, or transfer rule.
-- `OwnerDeleteNotAllowedException`: an owner account is explicitly targeted for deletion.
+- Owner accounts cannot be deleted through either deletion path.
+- Only an owner can transfer ownership.
+- Ownership can move only to an active user in the same tenant.
+- API keys are disabled using both tenant and user identifiers.
+- SSO links are removed by user identifier after deletion.
+- Ownership access assignments are scoped to all customers through `ScopeAssignment.allCustomers()`.
+- User role transitions are applied through `AccessChangeEffects`, allowing downstream access projections or caches to observe the change.
 
-Read methods intentionally differ in absence semantics. Optional lookup methods return an empty `Optional`, collection lookup returns an empty list for null or empty input, and strict single-user access throws a domain exception.
+The supplied class does not itself show authentication token parsing or controller authorization annotations. Those concerns belong to the surrounding API security and API entry-point components; this service still applies the user-domain invariants needed even when invoked from different API surfaces.
+
+## Data And Response Model
+
+The service works across three representations:
+
+1. **Persistence documents:** `User` and, at runtime for authentication-backed users, `AuthUser`.
+2. **Repository query structures:** `UserListFilter`, `UserPageCursor`, and pagination criteria.
+3. **API responses:** `UserResponse`, `UserPageResponse`, `UserFilters`, and `CountedGenericQueryResult<UserResponse>`.
+
+`UserMapper` is the boundary between persistence objects and API response objects. `UserProcessor` is applied after mapping or saving so response enrichment and mutation hooks remain centralized rather than duplicated in each operation.
 
 ## Operational Considerations
 
-- Repository writes occur before SSO cleanup and email delivery, so downstream failures do not roll back the primary user mutation.
-- Logs identify failed SSO cleanup and notification attempts, which should be monitored separately from transaction failures.
-- Self-deletion preserves a unique tombstone email per user and clears authentication-related fields on polymorphic `AuthUser` instances.
-- Cursor clients should treat returned cursors as opaque values. The service owns their encoding through `CursorCodec`.
-- REST consumers should not request more than the service's maximum page size; oversized values are clamped rather than rejected.
-- Ownership transfer can transiently result in two owners only if the second persistence operation fails. This is a deliberate safer failure mode and is recoverable through another ownership transfer.
+- Keep the email-plus-identifier ordering stable when changing pagination code; cursor encoding depends on those fields.
+- Preserve the extra-item fetch in cursor queries because it is how next and previous page availability is determined.
+- Do not remove API-key disabling from deletion. Deleted credentials must remain unusable even if an account is later restored by another workflow.
+- Treat SSO cleanup and deletion email as best-effort follow-up work, not as prerequisites for the saved deletion state.
+- Preserve the ownership-transfer ordering. Demoting the requester before granting the replacement can create a tenant with no owner.
+- Keep self-deletion anonymization compatible with the unique tenant-and-email constraint and with polymorphic `AuthUser` persistence.
+- When adding mutable user fields, decide explicitly whether they belong in update auditing, anonymization, response mapping, or post-processing.
 
-## Extension Guidance
+## Related Runtime Areas
 
-Changes to Api Service User should preserve the separation between primary state changes and best-effort side effects. New user mutations should also decide explicitly:
-
-1. Whether the operation requires an active user.
-2. Whether owner accounts need protection.
-3. Which audit action and target should be recorded.
-4. Whether response post-processing is required.
-5. Whether external cleanup or email delivery must be allowed to fail independently.
-6. Whether the operation needs optional or exception-based not-found behavior.
-
-The service's single implementation, `UserService`, is the authoritative coordination point for these rules within Api Service Core.
+The module is part of `openframe-api-service-core`. The surrounding module tree contains API controllers, user data fetchers, user DTOs, API security helpers, access services, processors, and Mongo user repositories. They provide the transport, input types, authorization context, and persistence implementation around this service. This document focuses on the service-level behavior represented by `UserService` and avoids duplicating those neighboring module responsibilities.

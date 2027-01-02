@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> RenameOpen: rename target selected
+    Closed --> ArchiveOpen: archive target selected
+    Closed --> RestoreOpen: restore target selected
+    RenameOpen --> Closed: cancel or save
+    ArchiveOpen --> Closed: cancel or confirm
+    RestoreOpen --> Closed: cancel or confirm

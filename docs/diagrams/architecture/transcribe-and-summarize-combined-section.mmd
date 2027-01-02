@@ -1,0 +1,9 @@
+flowchart TD
+    ParentFlow["Customer Interview or Product Release Flow"] --> Combined["Transcribe And Summarize Combined Section"]
+    Combined --> Enrich["AI Enrich Section"]
+    Combined --> Editor["Transcript Summary Editor"]
+    ParentFlow --> State["Processing, Status, and Content State"]
+    State --> Enrich
+    State --> Editor
+    Enrich -->|"onTranscribe and onCancel"| ParentFlow
+    Editor -->|"Content change callbacks"| ParentFlow

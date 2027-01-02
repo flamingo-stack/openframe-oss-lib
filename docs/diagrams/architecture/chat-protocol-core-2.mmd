@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as "Chat Host"
+    participant Transport as "Transport"
+    participant Decoder as "Protocol Decoder"
+    participant Reducer as "Chunk Reducer"
+    participant View as "Chat View"
+    participant Store as "History Store"
+    Host->>Transport: Send message or subscribe
+    Transport->>Decoder: Raw SSE, NATS, or GraphQL data
+    Decoder->>Reducer: Validated UiChunk values
+    Reducer->>View: Immutable ChatMessage updates
+    Reducer->>Store: Storable parts on completion
+    Store-->>Decoder: Persisted rows on reload
+    Decoder-->>View: Reconstructed ChatMessage history

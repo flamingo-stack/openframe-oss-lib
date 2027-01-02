@@ -1,248 +1,225 @@
 # Data Device Aspect
 
-The Data Device Aspect module keeps device projections synchronized with the device and tag data stored by OpenFrame. It observes repository writes for machines, tags, and device tag assignments, assembles a complete `MachinePinotMessage`, and publishes that representation to the tenant Kafka devices topic.
+## Overview
 
-The module is intentionally event-oriented rather than query-oriented. It does not expose an HTTP endpoint or own a database. Instead, it attaches to existing Spring Data repository and writer operations and emits a device snapshot after relevant changes. Downstream consumers can therefore rebuild or update device indexes, including Pinot-backed views, without each write path having to implement its own publication logic.
+The Data Device Aspect module keeps the device-oriented analytical view synchronized with changes made to machines, tags, and device tag assignments. It uses Spring AOP to observe repository and writer operations, delegates change handling to a service, rebuilds a complete `MachinePinotMessage`, and publishes that message to the tenant Kafka devices topic.
 
-The module is published as the Maven artifact `com.openframe.oss:openframe-data-device-aspect` at version `7.3.41`.
+The module is intentionally event-oriented rather than a primary persistence layer. Machine, tag, and tag-assignment repositories remain the source of truth. The module reacts after successful writes where possible, resolves the current device state, and emits a denormalized device record suitable for downstream indexing and querying.
 
-## Purpose and Scope
+## Module Responsibilities
 
-Data Device Aspect provides four related capabilities:
+The Data Device Aspect module provides the following capabilities:
 
-- Detect successful machine writes and publish the resulting machine state.
-- Detect machine field updates made through `MachineWriter`, using the post-update document returned by the writer.
-- Detect device tag-assignment and tag changes and republish affected machines with current tag metadata.
-- Handle tag-assignment deletion by reconstructing the machine snapshot without the removed tag.
-
-The module depends on shared device and tag documents, repositories, tenant context, and Kafka infrastructure supplied by other OpenFrame library modules. The aspect and service are enabled by default and can be disabled with `openframe.device.aspect.enabled=false`.
+- Observes machine saves, field-scoped machine writes, tag saves, and device tag-assignment saves.
+- Observes tag-assignment deletion before the repository operation completes so the affected machine can be re-synchronized without the removed assignment.
+- Resolves the machine, its device tag assignments, and the corresponding tag documents.
+- Converts machine state and tag information into a `MachinePinotMessage`.
+- Adds tenant context and derived device facets such as MDM status and disk-encryption state.
+- Publishes device change messages to the configured tenant Kafka topic.
+- Isolates event-processing failures from the original repository operation for save and delete advice, while allowing failures in tag save advice to propagate after logging.
 
 ## Architecture Overview
 
+The module has two core components:
+
+| Component | Responsibility |
+| --- | --- |
+| `MachineTagEventAspect` | Defines AOP pointcuts for machine, tag, and tag-assignment repository or writer operations. It invokes the event service at the appropriate point in each operation. |
+| `MachineTagEventServiceImpl` | Resolves related data, builds the denormalized `MachinePinotMessage`, and publishes it through the tenant-aware retrying Kafka producer. |
+
+The service depends on device documents and repositories supplied by the data layer, tenant context supplied by `TenantIdProvider`, device-state derivations supplied by MDM services, and Kafka transport supplied by the data Kafka module.
+
 ```mermaid
 flowchart LR
-    MachineRepo["Machine Repository"] --> MachineAspect["Machine Tag Event Aspect"]
-    MachineWriter["Machine Writer"] --> MachineAspect
-    AssignmentRepo["Tag Assignment Repository"] --> AssignmentAspect["Machine Tag Event Aspect"]
-    TagRepo["Tag Repository"] --> TagAspect["Machine Tag Event Aspect"]
-    MachineAspect --> EventService["Machine Tag Event Service"]
-    AssignmentAspect --> EventService
-    TagAspect --> EventService
-    EventService --> MachineRepo
-    EventService --> AssignmentRepo
-    EventService --> TagRepo
-    EventService --> Snapshot["Machine Pinot Message"]
-    Snapshot --> Kafka["Tenant Kafka Producer"]
-    Kafka --> DevicesTopic["Outbound Devices Topic"]
-    DevicesTopic --> Pinot["Device Projection Consumers"]
+    MachineRepo["Machine Repository"] --> Aspect["Machine Tag Event Aspect"]
+    MachineWriter["Machine Writer"] --> Aspect
+    TagRepo["Tag Repository"] --> Aspect
+    AssignmentRepo["Tag Assignment Repository"] --> Aspect
+    Aspect --> Service["Machine Tag Event Service"]
+    Service --> MachineRepo
+    Service --> AssignmentRepo
+    Service --> TagRepo
+    Service --> Message["Machine Pinot Message"]
+    Service --> Producer["Tenant Retrying Kafka Producer"]
+    Producer --> Topic["Configured Devices Topic"]
 ```
 
-`MachineTagEventAspect` is the interception layer. `MachineTagEventServiceImpl` contains the business rules for resolving related entities and creating the outbound snapshot. The Kafka producer supplies tenant-aware publication and retry behavior. The `MachinePinotMessage` model is defined by the data Kafka module and represents the projection payload.
-
-## Components
+## Component Details
 
 ### Machine Tag Event Aspect
 
-Source: [`MachineTagEventAspect.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-device-aspect/src/main/java/com/openframe/data/aspect/MachineTagEventAspect.java)
+`MachineTagEventAspect` is a Spring component annotated with `@Aspect`. It is enabled by default and can be disabled with the `openframe.device.aspect.enabled` property.
 
-`MachineTagEventAspect` is a Spring AOP aspect and component. Its conditional configuration is:
+The aspect does not construct messages itself. Its role is to identify writes and select the correct timing and service operation:
 
-```yaml
-openframe:
-  device:
-    aspect:
-      enabled: true
-```
+- Machine saves use `@AfterReturning`, ensuring the machine save returned successfully before the event is sent.
+- Field-scoped `MachineWriter.update(..)` operations use `@AfterReturning`. If the result contains a `MachineWriteResult`, the aspect publishes the `after()` machine image. Empty or unrelated results produce no event.
+- Tag-assignment saves use `@AfterReturning` and forward the saved assignment or assignments.
+- Tag-assignment deletes use `@Around` advice. The service is called before `proceed()` so the deleted association can be excluded from the outgoing projection.
+- Tag saves use `@Around` advice. The repository operation runs first, and the service processes the resulting tag state after a successful save.
 
-The property defaults to enabled when absent. The aspect delegates all domain processing to `MachineTagEventService`; it is responsible for identifying write operations, selecting the appropriate advice type, and protecting the original repository operation from publication errors.
-
-#### Intercepted Machine Operations
-
-- `MachineRepository.save(..)` uses `@AfterReturning` and publishes the saved `Machine`.
-- `MachineWriter.update(..)` uses `@AfterReturning`. When the result is an `Optional<MachineWriteResult>`, the aspect publishes `MachineWriteResult.after()`, ensuring the projection receives post-update values. Empty or unrelated results produce no event.
-- `MachineRepository.saveAll(..)` uses `@AfterReturning` and publishes each supplied machine.
-
-#### Intercepted Tag-Assignment Operations
-
-- `TagAssignmentRepository.save(..)` publishes the affected device when the assignment entity type is `DEVICE`.
-- `TagAssignmentRepository.saveAll(..)` processes only `DEVICE` assignments and de-duplicates entity IDs within the batch.
-- `TagAssignmentRepository.deleteByEntityIdAndTagIdAndEntityType(..)` uses `@Around` advice. Before proceeding with the delete, it reconstructs the affected machine without the removed assignment.
-- `TagAssignmentRepository.deleteByTagId(..)` uses `@Around` advice to identify all affected devices and publish each pre-delete projection without the deleted tag.
-
-The delete advice runs before `joinPoint.proceed()`. This is important because the repository state may no longer contain enough information to identify the removed assignment after the delete completes.
-
-#### Intercepted Tag Operations
-
-- `TagRepository.save(..)` uses `@Around` advice and publishes affected machines after the repository save succeeds.
-- `TagRepository.saveAll(..)` captures existing IDs, proceeds with the batch save, then publishes the returned tag entities whose IDs were present in the captured input.
-
-Tag changes are propagated to every machine currently assigned that tag. This allows a tag key change to update the denormalized tag fields of all affected device projections.
+Advice catches and logs processing errors for machine and tag-assignment save/delete handlers. The tag save handlers rethrow caught exceptions after logging, preserving the failure semantics of those around advices.
 
 ### Machine Tag Event Service Implementation
 
-Source: [`MachineTagEventServiceImpl.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-device-aspect/src/main/java/com/openframe/data/service/impl/MachineTagEventServiceImpl.java)
+`MachineTagEventServiceImpl` contains the event-processing and projection logic. It is a Spring `@Service` with the same `openframe.device.aspect.enabled` condition as the aspect.
 
-`MachineTagEventServiceImpl` implements `MachineTagEventService` and owns the event-processing workflow. It depends on:
+Its injected collaborators are:
 
-- `MachineRepository` to resolve a machine by `machineId`.
-- `TagAssignmentRepository` to resolve device assignments and affected machines.
-- `TagRepository` to resolve tag documents by ID.
-- `OssTenantRetryingKafkaProducer` to publish tenant-scoped messages with retry handling.
-- `TenantIdProvider` to add the current tenant to every message.
+- `MachineRepository` for loading machines by `machineId`.
+- `TagAssignmentRepository` for finding device assignments and affected machines.
+- `TagRepository` for resolving tag documents from assignment tag IDs.
+- `OssTenantRetryingKafkaProducer` for publishing tenant-scoped device events.
+- `TenantIdProvider` for adding the current tenant identifier to each message.
 
-The destination is injected from configuration:
+The outbound topic is read from `openframe.oss-tenant.kafka.topics.outbound.devices-topic`.
 
-```yaml
-openframe:
-  oss-tenant:
-    kafka:
-      topics:
-        outbound:
-          devices-topic: <configured-topic-name>
+## Event Triggers
+
+### Machine Save
+
+A single machine save calls `processMachineSave`. The service loads all device tag assignments for the machine, resolves their tags, builds a complete `MachinePinotMessage`, and publishes it using the machine ID as the Kafka key.
+
+`MachineRepository.saveAll(..)` follows the same pattern for each input machine. Each machine receives its own message; the operation is not combined into one batch message by this module.
+
+### Machine Writer Update
+
+`MachineWriter.update(..)` can return an `Optional<MachineWriteResult>`. When a result is present and has the expected type, the aspect uses the post-update machine image from `MachineWriteResult.after()` and sends the same complete machine projection used by a normal machine save. An empty result is treated as a write that changed no device and produces no event.
+
+This post-update behavior is important for field-scoped writes because downstream consumers must see the values after the write, not the values that existed before it.
+
+### Device Tag-Assignment Save
+
+A tag assignment is processed only when its entity type is `DEVICE`. For a device assignment, the service:
+
+1. Loads the associated machine.
+2. Loads all device tags assigned to that machine.
+3. Builds a complete machine projection with tag keys and assignment values.
+4. Publishes the projection using the machine ID as the message key.
+
+For `saveAll`, non-device assignments are skipped. The implementation limits processing to one event per affected machine ID so multiple assignments for the same machine do not create duplicate projections within the input collection.
+
+### Device Tag-Assignment Delete
+
+The aspect intercepts `deleteByEntityIdAndTagIdAndEntityType(..)` before the repository deletion proceeds. For `DEVICE` deletions, the service loads the machine and current assignments, removes the target tag ID from the in-memory projection, resolves the remaining tags, and publishes the projected post-delete state.
+
+The `deleteByTagId(..)` advice handles bulk removal of one tag from every affected machine. It first finds device assignments containing the tag, then publishes one projection per affected machine with that tag excluded. A failure for one machine is logged without preventing processing of the remaining machines.
+
+The delete handlers intentionally publish before the repository delete executes. This lets the module construct a projection that represents the expected post-delete state while the deleted association is still queryable.
+
+### Tag Save
+
+A tag save can affect every machine assigned to that tag, especially when a tag key changes. The service finds all device assignments for the tag, loads each affected machine, reloads its complete tag set, and publishes a fresh machine projection for each machine.
+
+`TagRepository.saveAll(..)` processes each returned tag and applies the same affected-machine fan-out. Tags without an ID in the captured input state are not treated as updates by the around advice.
+
+## Message Construction
+
+The service builds a `MachinePinotMessage` from a machine, its resolved tags, and its device assignments. The projection includes the following categories of data:
+
+| Message field | Source or derivation |
+| --- | --- |
+| `tenantId` | Current value from `TenantIdProvider`. |
+| `machineId` | Machine `machineId`, also used as the Kafka key. |
+| `organizationId` | Machine organization identifier. |
+| `deviceType` | Machine type converted to a string when present. |
+| `status` | Machine status converted to a string when present. |
+| `connectivity` | Machine telemetry status name when present. |
+| `agentVersionKey` | Machine agent version key. |
+| `osType` | Machine operating-system type name when present. |
+| `tags` | Tag keys resolved from the machine's device tag assignments. |
+| `tagKeyValues` | Assignment values encoded as `tagKey:value` strings. |
+| `directorySources` | Directory source enum names, or an empty list when absent. |
+| `directoryUserLink` | Directory user-link enum name, or `NONE` when absent. |
+| `mdmStatus` | Derived by `DeviceMdmStatuses.of(machine)`. |
+| `diskEncryptionState` | Derived by `DiskEncryptionStates.of(machine)`. |
+| `ingestionTime` | Current system time in milliseconds at message construction. |
+
+Tag keys are added when non-null. Assignment values are added only when the assignment has a non-empty value collection. The service maps assignments by tag ID, preserving the association between a resolved tag key and its per-device values. Duplicate assignment IDs are resolved by retaining the first assignment encountered.
+
+## Data Flow
+
+```mermaid
+flowchart TD
+    Write["Successful or intercepted device write"] --> Trigger["Aspect Advice"]
+    Trigger --> ResolveMachine["Resolve Machine"]
+    Trigger --> ResolveAssignments["Resolve Device Tag Assignments"]
+    ResolveAssignments --> ResolveTags["Resolve Tag Documents"]
+    ResolveMachine --> Projection["Build Complete Machine Projection"]
+    ResolveTags --> Projection
+    ResolveAssignments --> Projection
+    Projection --> Derive["Derive Device Facets"]
+    Derive --> Publish["Publish Machine Pinot Message"]
+    Publish --> Kafka["Tenant Devices Kafka Topic"]
 ```
 
-The actual topic name is deployment-specific and is not hard-coded by the module.
-
-## Event Processing Flows
-
-### Machine Save Flow
+## Tag Deletion Flow
 
 ```mermaid
 sequenceDiagram
     participant Caller
-    participant Repository as "Machine Repository"
     participant Aspect as "Machine Tag Event Aspect"
     participant Service as "Machine Tag Event Service"
-    participant Tags as "Tag Repositories"
+    participant Repositories as "Device Repositories"
     participant Kafka as "Tenant Kafka Producer"
 
-    Caller->>Repository: Save machine
-    Repository-->>Aspect: Return saved machine
-    Aspect->>Service: Process machine save
-    Service->>Tags: Resolve device assignments and tags
-    Tags-->>Service: Return current tag state
-    Service->>Service: Build complete machine snapshot
-    Service->>Kafka: Publish to devices topic
-    Kafka-->>Service: Accept publication
+    Caller->>Aspect: Delete device tag assignment
+    Aspect->>Service: Resolve expected post-delete state
+    Service->>Repositories: Load machine and current assignments
+    Service->>Repositories: Load remaining tag documents
+    Service->>Kafka: Publish projection without removed tag
+    Aspect->>Caller: Proceed with repository deletion
 ```
 
-A machine save publishes the machine together with its current tag keys, tag values, directory information, organization, status, connectivity, operating-system type, and agent version.
+## Configuration
 
-### Tag-Assignment Save Flow
+The module is controlled by two configuration properties:
 
-For a single assignment, the service first checks that the assignment targets a device. It then resolves the machine and all current device tags, rather than publishing only the changed assignment. For a batch, non-device assignments are ignored and only one publication is made per affected machine ID.
+| Property | Purpose | Behavior |
+| --- | --- | --- |
+| `openframe.device.aspect.enabled` | Enables the aspect and its service implementation. | Must be `true` to activate the beans. Defaults to enabled when absent. |
+| `openframe.oss-tenant.kafka.topics.outbound.devices-topic` | Names the outbound Kafka topic for machine projections. | Required by the service for publication. |
 
-```mermaid
-flowchart TD
-    Start["Tag Assignment Write"] --> DeviceCheck{{"Entity Type Is Device?"}}
-    DeviceCheck -->|"No"| Ignore["Ignore Assignment"]
-    DeviceCheck -->|"Yes"| ResolveMachine["Resolve Machine"]
-    ResolveMachine --> Found{{"Machine Found?"}}
-    Found -->|"No"| Stop["Log Warning And Stop"]
-    Found -->|"Yes"| ResolveTags["Resolve Current Device Tags"]
-    ResolveTags --> Build["Build Machine Pinot Message"]
-    Build --> Publish["Publish Snapshot"]
-```
+The module does not define a separate persistence store. Its output depends on the current tenant context and the machine, tag, and tag-assignment repositories available in the hosting application.
 
-### Tag Save Flow
+## Failure Handling and Consistency
 
-A tag save is treated as a potentially broad denormalization change. The service finds every device assignment referencing the tag, resolves each affected machine, fetches that machine's complete tag set, and publishes one snapshot per machine. A tag with no ID does not identify existing assignments and therefore does not result in affected-machine publication.
+The module favors preserving the originating repository operation over guaranteeing immediate publication:
 
-### Tag-Assignment Delete Flow
+- Machine and tag-assignment event methods catch processing exceptions and log them.
+- A missing machine causes the related assignment event to be skipped with a warning.
+- Repository lookup failures return an empty or null result where the helper method defines that fallback, allowing the caller to log and stop that event path.
+- Bulk tag deletion isolates each machine's processing so one failed machine does not stop the remaining machines.
+- Kafka publication is delegated to `OssTenantRetryingKafkaProducer`, which supplies the producer's retry behavior.
+- Delete projections are generated before deletion and therefore represent the intended post-delete state. If the deletion later fails, the emitted projection may not match the persisted state and requires the surrounding event or reconciliation mechanisms to correct it.
+- Save-triggered projections are built from repository-resolved related data, so a message contains a complete device view rather than only the changed field.
 
-Deletion uses a pre-delete reconstruction strategy:
+## Integration Boundaries
 
-1. Identify the machine or machines affected by the deletion.
-2. Load the machine and its current device assignments.
-3. Remove the deleted tag ID from the in-memory assignment set.
-4. Resolve the remaining tag documents.
-5. Build a message from the machine, remaining tags, and remaining assignments.
-6. Publish the reconstructed snapshot before the repository delete proceeds.
+The Data Device Aspect module participates in a wider data and event pipeline:
 
-This prevents the deleted tag from remaining in the downstream projection even though the event is emitted before persistence completes.
+- Device document and repository types come from the Mongo data modules.
+- `MachinePinotMessage` and the tenant-aware Kafka producer come from the Kafka data module.
+- The published devices topic is consumed by downstream indexing or analytical components, including the device view represented in Pinot.
+- MDM and disk-encryption status derivation comes from device service logic.
+- Tenant identity is supplied by the host application's tenant context.
 
-## Outbound Message Model
+Because the module publishes a denormalized record, changes to machine fields, tag definitions, or device tag assignments can all result in a refreshed machine projection. Consumers should treat the machine ID as the stable record key and should not expect tag changes to arrive as tag-only payloads.
 
-The service creates one `MachinePinotMessage` per affected machine. The message contains the following projection-oriented fields:
+## Operational Considerations
 
-| Field | Source or Meaning |
-| --- | --- |
-| `tenantId` | Current value from `TenantIdProvider` |
-| `machineId` | Machine identifier used as the Kafka message key |
-| `organizationId` | Machine organization |
-| `deviceType` | String form of the machine type |
-| `status` | String form of the machine status |
-| `connectivity` | Machine telemetry status name |
-| `agentVersionKey` | Machine agent version key |
-| `osType` | Operating-system type name |
-| `tags` | Tag keys associated with the device |
-| `tagKeyValues` | Flattened `key:value` values from tag assignments |
-| `directorySources` | Directory source enum names |
-| `directoryUserLink` | Directory user-link name, or `NONE` when absent |
-| `ingestionTime` | Current epoch time in milliseconds |
+When diagnosing missing or stale device projections, inspect the following in order:
 
-The tag arrays are deliberately denormalized. `tags` supports key-oriented filtering, while `tagKeyValues` preserves assignment values for indexing and filtering. When a tag has a null key, the key is omitted from `tags`; assignment values are still formatted using the available key value according to the builder logic.
+1. Confirm `openframe.device.aspect.enabled` is enabled or omitted.
+2. Confirm the devices topic property resolves to the expected topic.
+3. Check aspect debug logs for the intercepted operation.
+4. Check service error logs for repository lookup or message-construction failures.
+5. Check the tenant context used by `TenantIdProvider`.
+6. Check the retrying Kafka producer and the downstream topic consumer.
+7. For tag-related changes, verify that assignments use entity type `DEVICE` and that the referenced machine and tag documents still exist.
 
-The service preserves a machine without a directory user link by sending `DirectoryUserLink.NONE` rather than null. This allows downstream user facets to count such machines instead of dropping them as missing data.
+The module emits one complete machine projection for each relevant machine rather than a minimal delta. This simplifies downstream indexing but means high-cardinality tag changes can fan out to many machine messages, particularly when a shared tag is renamed or removed.
 
-## Data Resolution and Consistency
+## Summary
 
-The service always resolves the current relationship graph before building a normal machine snapshot:
-
-```mermaid
-flowchart LR
-    Machine["Machine"] --> Assignments["Device Tag Assignments"]
-    Assignments --> TagIds["Tag IDs"]
-    TagIds --> Tags["Tag Documents"]
-    Machine --> Message["Machine Pinot Message"]
-    Assignments --> Message
-    Tags --> Message
-    Tenant["Tenant ID Provider"] --> Message
-```
-
-The implementation uses repository lookups rather than trusting only the entity supplied to the intercepted write. This ensures that a machine event includes related tag data and that an assignment event reflects all current assignments. Delete handlers are the exception: they explicitly remove the soon-to-be-deleted assignment from the in-memory state before constructing the message.
-
-## Failure Handling
-
-The aspect and service use defensive error handling suited to asynchronous projection updates:
-
-- Advice methods catch and log processing failures so a projection problem does not normally abort the original repository operation.
-- Tag-save `@Around` advice rethrows exceptions from the repository operation, preserving the repository's failure semantics.
-- Machine and tag lookup failures are logged. A missing machine causes the related event to be skipped.
-- Batch tag deletion isolates each machine in its own try/catch so one failed machine does not prevent other affected machines from being republished.
-- Kafka publication is delegated to `OssTenantRetryingKafkaProducer`, which provides the configured retry behavior.
-
-Because publication is not described as part of the same transaction as the repository write, consumers should treat messages as projection updates and should be prepared for retries or repeated snapshots.
-
-## Module Relationships
-
-The Data Device Aspect module assembles capabilities from these modules named in the module tree:
-
-- **Data Mongo Common** supplies the `Machine`, `Tag`, `TagAssignment`, and tag-entity concepts used to construct and filter the device projection.
-- **Data Mongo Repository** supplies machine and tag repository abstractions used by the service and intercepted by the aspect.
-- **Data Kafka** supplies `MachinePinotMessage` and the tenant-aware retrying Kafka producer used for outbound publication.
-- **Core Foundation** contributes shared application conventions such as tenant-aware infrastructure through the broader OpenFrame library ecosystem.
-- **NATS Core** and **JetStream Core** are not directly invoked by the two Data Device Aspect components shown here. They belong to the wider library graph and should not be treated as direct dependencies of this module's publication path.
-
-The module is consumed by OpenFrame services that use the published Maven artifact, including the OpenFrame OSS Tenant repository according to the repository ecosystem metadata.
-
-## Operational Configuration
-
-At minimum, deployments embedding the module should verify:
-
-1. `openframe.device.aspect.enabled` is enabled unless projection publication is intentionally disabled.
-2. `openframe.oss-tenant.kafka.topics.outbound.devices-topic` resolves to the device-event topic consumed by the deployment's projection pipeline.
-3. Tenant context is available through `TenantIdProvider` when repository writes occur.
-4. The machine, tag, and tag-assignment repositories are Spring beans visible to the AOP proxying configuration.
-5. Kafka producer retry and serialization settings are configured by the Data Kafka module.
-
-No HTTP route, public controller, or standalone command-line entry point is defined by the module components documented here.
-
-## Source Components
-
-The module's core implementation consists of:
-
-- `MachineTagEventAspect`, which intercepts repository and writer operations.
-- `MachineTagEventServiceImpl`, which resolves related data, constructs snapshots, and publishes them.
-
-The module has only these two core implementation components in the supplied module tree, so no additional sub-module documentation is required.
+The Data Device Aspect module is a synchronization bridge between device persistence and the tenant Kafka device stream. `MachineTagEventAspect` detects writes at repository boundaries, while `MachineTagEventServiceImpl` resolves the affected device state and publishes a complete, tenant-aware `MachinePinotMessage`. Its handling of saves, updates, tag changes, and pre-delete projections keeps downstream device indexing aligned with the machine and tag state maintained by the data layer.

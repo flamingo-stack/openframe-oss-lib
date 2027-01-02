@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Receive Props"] --> Validate["Use Supported Item Shapes"]
+    Validate --> Normalize["Normalize Strings and Objects"]
+    Normalize --> SelectSpacing["Select Spacing Class"]
+    SelectSpacing --> MapRows["Map Normalized Items"]
+    MapRows --> SelectIcon["Select Default or Custom Icon"]
+    SelectIcon --> RenderRow["Render Icon and Text Row"]
+    RenderRow --> MoreItems{{"More Items?"}}
+    MoreItems -->|"Yes"| MapRows
+    MoreItems -->|"No"| Complete["Return Rendered Container"]

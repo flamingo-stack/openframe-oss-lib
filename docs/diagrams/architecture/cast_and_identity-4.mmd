@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as Host Page
+    participant Provider as ProductDemoCastProvider
+    participant Hook as useProductDemoCast
+    participant Resolver as resolveProductDemoCast
+    participant Screen as Product Demo Screen
+    Host->>Provider: Supply cast and children
+    Screen->>Hook: Request cast for screen key
+    Hook->>Provider: Read context
+    Provider-->>Hook: Cast or null
+    alt Cast has enough companies
+        Hook->>Resolver: Resolve screen seating
+        Resolver-->>Hook: DemoCast operations
+        Hook-->>Screen: Organization, people, and devices
+    else Cast is absent or too small
+        Hook-->>Screen: Throw missing-cast error
+    end

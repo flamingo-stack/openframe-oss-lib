@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Caller"] --> Props["Props Resolution"]
+    Props --> Content["Learn more Label"]
+    Props --> Destination["href and New Tab Flag"]
+    Props --> Classes["Base and Caller Classes"]
+    Content --> Shared["Shared Button"]
+    Destination --> Shared
+    Classes --> Shared
+    Shared --> Action["Interactive Navigation Action"]

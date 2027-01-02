@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant DGS as "DGS Data Fetcher"
+    participant Security as "Security Layer"
+    participant Service as "MDM Service"
+    participant Loader as "DataLoader"
+
+    Client->>DGS: Query or mutation
+    DGS->>Security: Check feature flag, identity, and permission
+    Security-->>DGS: Authorized request
+    DGS->>Service: Invoke application service
+    Service-->>DGS: Domain result
+    DGS->>Loader: Resolve related actor or entity when requested
+    Loader-->>DGS: Batched related records
+    DGS-->>Client: GraphQL response

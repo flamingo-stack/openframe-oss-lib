@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Notification Request"] --> Read["Read State"]
+    Start --> Categories["Categories"]
+    Start --> Types["Types"]
+    Start --> Severities["Severities"]
+    Start --> Entity["Entity Type and Identifier"]
+    Read --> Compose["Compose Service Filter"]
+    Categories --> Compose
+    Types --> Compose
+    Severities --> Compose
+    Entity --> Validate["Validate Entity Identifier"]
+    Validate --> Compose
+    Compose --> Query["Notification Service Query"]

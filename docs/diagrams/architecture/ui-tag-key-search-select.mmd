@@ -1,0 +1,17 @@
+flowchart TD
+    Consumer["Feature or Form"] --> TagSearch["TagSearchInput"]
+    Consumer --> KeyFilter["TagKeyValueFilter"]
+    Consumer --> SelectDropdown["TagSelectDropdown"]
+    Consumer --> TagsManager["TagsManager"]
+    TagSearch --> Tag["Tag"]
+    TagsManager --> Tag
+    KeyFilter --> FilterItem["FilterCheckboxItem"]
+    SelectDropdown --> Popover["Radix Popover"]
+    TagsManager --> Popover
+    TagSearch --> Overflow["Auto Tag Limit and Hidden Tags Popup"]
+    SelectDropdown --> Input["Shared Input and Button"]
+    TagsManager --> Input
+    TagsManager --> Field["Field Wrapper and Label"]
+    Tag --> Design["OpenFrame Design Tokens"]
+    Popover --> Design
+    Input --> Design

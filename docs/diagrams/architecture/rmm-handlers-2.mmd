@@ -1,19 +1,15 @@
 flowchart TD
-    Start["Receive Script Result"] --> Payload{"Payload after present?"}
-    Payload -->|"No"| Ignore["Log and ignore"]
-    Payload -->|"Yes"| Keys["Read executionId, machineId, scriptId"]
-    Keys --> Valid{"All correlation keys valid?"}
-    Valid -->|"No"| Ignore
-    Valid -->|"Yes"| Find["Find ScriptExecution row"]
-    Find --> Exists{"Matching row found?"}
-    Exists -->|"No"| Missing["Log missing row"]
-    Exists -->|"Yes"| Final{"Already final?"}
-    Final -->|"Yes"| Protected["Refuse overwrite"]
-    Final -->|"No"| Classify["Classify agent result"]
-    Classify --> Save["Persist terminal result"]
-    Save --> Metrics["Record script completion metrics"]
-    Metrics --> Schedule{"Has scheduleId?"}
-    Schedule -->|"No"| Done["Complete"]
-    Schedule -->|"Yes"| Aggregate["Aggregate scheduled run"]
-    Aggregate --> Dispatch["Mark dispatched device-online row processed"]
-    Dispatch --> Done
+    Start["Receive Debezium Result"] --> After{"Payload After Present?"}
+    After -->|"No"| Drop["Log Warning and Stop"]
+    After -->|"Yes"| Keys["Read Correlation Fields"]
+    Keys --> Valid{"Required Keys Present?"}
+    Valid -->|"No"| Invalid["Log Warning and Stop"]
+    Valid -->|"Yes"| Find["Find Persisted Execution"]
+    Find --> Found{"Matching Row Found?"}
+    Found -->|"No"| Unmatched["Log Warning and Stop"]
+    Found -->|"Yes"| Final{"Row Already Final?"}
+    Final -->|"Yes"| Duplicate["Refuse Overwrite"]
+    Final -->|"No"| Classify["Classify Agent Result"]
+    Classify --> Store["Store Status, Metadata, and Bounded Output"]
+    Store --> SideEffects["Record Audit and Completion Metrics"]
+    SideEffects --> End["Processing Complete"]

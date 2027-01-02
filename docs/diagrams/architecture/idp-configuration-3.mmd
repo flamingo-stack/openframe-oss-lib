@@ -1,15 +1,11 @@
 flowchart TD
-    Start["Startup initialization"] --> Lookup["Find client by configured ID"]
-    Lookup --> Exists{{"Client exists?"}}
-    Exists -->|"No"| Create["Create complete client registration"]
-    Create --> Encode["Encode configured secret"]
-    Encode --> SaveNew["Save new registration"]
-    Exists -->|"Yes"| Grants["Add missing custom grants"]
-    Grants --> Methods["Synchronize authentication methods"]
-    Methods --> Secret["Compare and rotate secret hash"]
-    Secret --> Changed{{"Any setting changed?"}}
-    Changed -->|"No"| Noop["Log that registration is current"]
-    Changed -->|"Yes"| SaveExisting["Save reconciled registration"]
-    SaveNew --> Complete["Initialization complete"]
-    Noop --> Complete
-    SaveExisting --> Complete
+    Gateway["Gateway OAuth Request"] --> AuthMethod{"Client Authentication"}
+    AuthMethod -->|"client_secret_basic"| GrantCheck["Validate Requested Grant"]
+    AuthMethod -->|"none or unsupported"| RejectClient["Reject Client Authentication"]
+    GrantCheck --> Standard["Authorization Code or Refresh Token"]
+    GrantCheck --> Apple["Apple Native Grant"]
+    GrantCheck --> Signup["Signup Ticket Grant"]
+    Standard --> Proof["Apply Proof-Key and Client Policy"]
+    Apple --> Proof
+    Signup --> Proof
+    Proof --> Token["Issue or Refresh Token"]

@@ -1,0 +1,9 @@
+flowchart TD
+    ParentForm["Parent Form"] -->|"links and platforms"| Manager["Social Links Manager"]
+    ParentForm -->|"errorOf and loading"| Manager
+    Manager -->|"onChange(updated links)"| ParentForm
+    Manager --> UI["Shared UI Primitives"]
+    Manager --> Icons["Social Icon Resolution"]
+    Icons --> PlatformUtils["normalizeSocialPlatform"]
+    UI --> Loading["LoadingWhen"]
+    UI --> Controls["Select, Input, and Button"]

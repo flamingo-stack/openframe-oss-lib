@@ -1,0 +1,9 @@
+flowchart TD
+    Fire["Schedule fire"] --> LeafCount["Count queued, running, failed, and script-error leaves"]
+    LeafCount --> InProgress{{"In-progress count greater than zero?"}}
+    InProgress -->|"Yes"| Open["Keep header open"]
+    InProgress -->|"No"| Failed{{"Any failed leaves?"}}
+    Failed -->|"Yes"| FailedResult["Settled status: FAILED"]
+    Failed -->|"No"| Errors{{"Any script errors?"}}
+    Errors -->|"Yes"| ErrorResult["Settled status: SCRIPT_ERROR"]
+    Errors -->|"No"| Success["Settled status: SUCCESS"]

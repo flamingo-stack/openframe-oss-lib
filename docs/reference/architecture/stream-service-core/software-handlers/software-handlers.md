@@ -1,244 +1,235 @@
 # Software Handlers
 
-The Software Handlers module consumes Fleet host-software change events from the Debezium stream and reconciles them into the device-software projection used by OpenFrame. It belongs to the `openframe-stream-service-core` library and contains two components:
+The Software Handlers module consumes Fleet MDM software inventory change events and maintains the device-level software inventory used by OpenFrame. It is part of the stream processing layer and is implemented by `DeviceSoftwareHandler` and the package-private `FleetRowFields` utility.
 
-| Component | Responsibility |
-| --- | --- |
-| `DeviceSoftwareHandler` | Filters, deduplicates, resolves, transforms, and persists host software changes for Fleet-managed machines. |
-| `FleetRowFields` | Provides package-private helpers for interpreting Debezium row fields, operation codes, timestamps, booleans, and vulnerability severity. |
+The handler is enabled only when `openframe.fleet.software-cdc.enabled` is set to `true`. For each eligible Debezium change, it resolves the Fleet host, retrieves the authoritative software inventory, reconciles MongoDB rows, and triggers downstream title and vulnerability projections.
 
-The handler is enabled only when `openframe.fleet.software-cdc.enabled` is set to `true`.
+Source files:
 
-## Purpose and Scope
+- [`DeviceSoftwareHandler.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/handler/software/DeviceSoftwareHandler.java)
+- [`FleetRowFields.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-stream-service-core/src/main/java/com/openframe/stream/handler/software/FleetRowFields.java)
 
-Fleet reports installed software as host-level titles with one or more installed versions. The Software Handlers module converts that representation into tenant- and machine-scoped `DeviceSoftware` records. Its reconciliation model is authoritative for the host: each successful reconciliation compares the complete Fleet software list with the existing projection, updates changed titles, and removes titles no longer reported.
+## Purpose and Responsibilities
 
-The module also protects the projection from common stream-processing problems:
+The Software Handlers module has five primary responsibilities:
 
-- Debezium snapshots and repeated change events can overlap.
-- A host can be referenced before its Fleet identity is resolvable.
-- CDC rows may change only bookkeeping columns that do not affect software content.
-- Multiple events can represent the same source commit.
-- A host may no longer belong to the Fleet machine set when a delayed event arrives.
+1. Filter malformed, irrelevant, duplicate, and intentionally skipped CDC events.
+2. Resolve a Fleet host to an OpenFrame tenant and machine.
+3. Fetch the current software inventory for the host and normalize it into `DeviceSoftware` documents.
+4. Upsert changed software rows and remove stale rows when the source response is complete.
+5. Notify projection services about affected software titles and CVEs.
 
-It does not itself consume Kafka records or deserialize event payloads. Those responsibilities are provided by the surrounding stream listener, Debezium message handler, deserializer, and enrichment pipeline.
+The module reports `EventHandlerType.COMMON_TYPE` and writes to the `MONGO_DEVICE_SOFTWARE` destination through the stream handler contract.
 
 ## Architecture Overview
 
 ```mermaid
 flowchart LR
-    Source["Fleet host software CDC"] --> Debezium["Deserialized Debezium message"]
-    Debezium --> Handler["Device Software Handler"]
+    Debezium["Debezium software CDC"] --> Listener["Stream listener"]
+    Listener --> Message["Deserialized Debezium message"]
+    Message --> Handler["DeviceSoftwareHandler"]
+    Handler --> Fields["FleetRowFields"]
     Handler --> Resolver["Fleet host resolver"]
     Handler --> Membership["Machine Fleet membership"]
     Handler --> Cache["Fleet host software cache"]
-    Cache --> Handler
+    Cache --> Fleet["Fleet MDM inventory"]
     Handler --> Repository["Device software repository"]
-    Repository --> Projection["Software projection trigger"]
-    Handler --> RowFields["Fleet row field helpers"]
+    Handler --> Machines["Machine repository"]
+    Repository --> Mongo["MongoDB device software"]
+    Handler --> Projection["Software projection trigger"]
+    Projection --> Projections["Title and CVE projections"]
 ```
 
-At runtime, `DeviceSoftwareHandler` implements `MessageHandler<DeserializedDebeziumMessage, IntegratedToolEnrichedData>`. Its handler type is `COMMON_TYPE`, and its destination is `MONGO_DEVICE_SOFTWARE`. The `IntegratedToolEnrichedData` parameter is accepted as part of the common message-handler contract; software reconciliation derives its source data from the Debezium payload and the Fleet host software cache.
+The handler does not treat the changed CDC row as the complete inventory. Instead, the row identifies a host whose current inventory must be refreshed. This design allows one event to reconcile additions, modifications, and removals consistently.
 
 ## Event Processing Flow
 
 ```mermaid
-sequenceDiagram
-    participant CDC as "Debezium CDC"
-    participant Handler as "Device Software Handler"
-    participant Resolver as "Fleet Host Resolver"
-    participant Membership as "Fleet Membership"
-    participant Fleet as "Fleet Software Cache"
-    participant Mongo as "Device Software Repository"
-    participant Projection as "Projection Trigger"
-
-    CDC->>Handler: Deliver host_software row event
-    Handler->>Handler: Select before row for delete, otherwise after row
-    Handler->>Handler: Apply host, snapshot, commit, and refresh guards
-    Handler->>Resolver: Check host resolvability
-    Resolver-->>Handler: Fleet host reference
-    Handler->>Membership: Check current machine membership
-    Membership-->>Handler: In Fleet or out of Fleet
-    Handler->>Fleet: Load complete host software titles
-    Fleet-->>Handler: Host software snapshot
-    Handler->>Mongo: Load projected software for tenant and machine
-    Handler->>Mongo: Save changed rows and delete stale rows
-    Handler->>Projection: Notify changed titles and CVEs
-```
-
-## Component Responsibilities
-
-### Device Software Handler
-
-`DeviceSoftwareHandler` is the orchestration component. It is a Spring `Component`, uses constructor injection through Lombok, and is conditional on the software CDC feature flag. Its responsibilities are divided into four stages:
-
-1. **Admission control**: reject malformed, irrelevant, duplicate, or intentionally skipped events.
-2. **Host resolution**: map the Fleet host identifier to a tenant and machine, then verify current Fleet membership.
-3. **Authoritative reconciliation**: read the complete software state and compare it with MongoDB.
-4. **Projection notification**: publish title and CVE changes after persistence.
-
-### Fleet Row Fields
-
-`FleetRowFields` is a non-instantiable package-private utility class. It centralizes low-level JSON interpretation so the handler can express stream decisions without duplicating Debezium parsing rules.
-
-It provides:
-
-- Operation checks for delete (`d`), update (`u`), and snapshot read (`r`) events.
-- Comparison of two JSON objects while ignoring selected fields.
-- Nullable string, integer, long, double, and boolean extraction.
-- Boolean conversion from either JSON booleans or numeric flags.
-- Timestamp conversion from epoch values, ISO instants, and offset date-times.
-- CVSS-to-severity mapping from `NONE` through `CRITICAL`.
-
-The current `DeviceSoftwareHandler` uses the operation checks, ignored-column comparison, and nullable long extraction directly. The remaining helpers are shared package-level parsing capabilities for related stream handlers.
-
-## Admission Control and Deduplication
-
-The handler returns without writing when any of the following applies:
-
-- The Debezium payload is absent.
-- The selected row is absent. Deletes use `before`; all other operations use `after`.
-- `host_id` is missing.
-- The host is listed in `openframe.fleet.software-cdc.skipped-hosts`.
-- The update changes only `last_opened_at` or `updated_at` and the host was recently reconciled or is unresolved.
-- The event is a snapshot read and the host was already reconciled during the snapshot window.
-- A non-snapshot event has a commit identifier already reconciled for the same host.
-- Fleet cannot resolve the host identifier.
-- The resolved machine is not currently a member of the Fleet.
-
-The in-memory Caffeine caches provide process-local suppression rather than durable stream state:
-
-| Cache | Key | Expiration or capacity | Purpose |
-| --- | --- | --- | --- |
-| `snapshotReconciledHosts` | Host ID | 24 hours | Prevent repeated snapshot reconciliation for one host. |
-| `unresolvedHosts` | Host ID | 5 minutes | Avoid repeatedly processing snapshot or bookkeeping events for an unresolved host. |
-| `reconciledCommits` | Host ID and commit | 1 hour, up to 100,000 entries | Suppress duplicate non-snapshot commits. |
-| `recentlyReconciledHosts` | Host ID | 6 hours, up to 100,000 entries | Suppress redundant refreshes after reconciliation. |
-
-The commit identifier is selected in this order: Debezium GTID, source timestamp, emitted payload timestamp, or the sentinel value `0`. Snapshot reads and events without a meaningful commit do not enter the host-commit cache.
-
-If a host cannot be resolved during a snapshot or bookkeeping-only update, it is placed in the unresolved cache and the event is skipped. A later event can be processed after the five-minute expiration window.
-
-## Reconciliation Model
-
-When a host is resolvable and belongs to Fleet, the handler calls `reconcile` with the resolved tenant ID, machine ID, host ID, and commit identifier.
-
-The reconciliation algorithm is authoritative and title-based:
-
-1. Load all `HostSoftwareTitle` records for the host from `FleetHostSoftwareCache`.
-2. Load all existing `DeviceSoftware` rows for the tenant and machine.
-3. Index existing rows by `softwareTitleId`.
-4. Convert every reported title into a `DeviceSoftware` row.
-5. For an existing title, retain its database ID and compare content before saving.
-6. Mark changed titles and their old and new vulnerabilities as affected.
-7. Treat remaining existing rows as stale and delete them.
-8. Save changed rows and delete stale rows.
-9. Notify `SoftwareProjectionTrigger` of affected title IDs and CVE identifiers.
-
-A title with identical content is not rewritten. This reduces database traffic and avoids unnecessary downstream projection work. A title that changes keeps its existing row identity. A title that disappears is deleted from the device projection.
-
-```mermaid
 flowchart TD
-    Start["Reconciliation starts"] --> LoadFleet["Load complete Fleet title list"]
-    LoadFleet --> LoadExisting["Load existing device software rows"]
-    LoadExisting --> Compare["Compare by software title ID"]
-    Compare --> Changed["Collect changed or new rows"]
-    Compare --> Stale["Collect unreported rows for deletion"]
-    Changed --> Persist["Save changed rows"]
-    Stale --> Persist
-    Persist --> Notify["Notify affected titles and CVEs"]
-    Notify --> Finish["Reconciliation complete"]
+    Start["Receive Debezium event"] --> Payload{"Payload present?"}
+    Payload -->|"No"| Ignore["Ignore event"]
+    Payload -->|"Yes"| SelectRow["Select before row for delete, otherwise after row"]
+    SelectRow --> Host["Read host identifier"]
+    Host --> Eligible{"Host eligible?"}
+    Eligible -->|"No"| Ignore
+    Eligible -->|"Yes"| Duplicate{"Duplicate or ignorable update?"}
+    Duplicate -->|"Yes"| Ignore
+    Duplicate -->|"No"| Resolve{"Fleet host resolvable?"}
+    Resolve -->|"No"| Unresolved["Record temporary unresolved state"]
+    Resolve -->|"Yes"| InFleet{"Machine belongs to Fleet?"}
+    InFleet -->|"No"| Ignore
+    InFleet -->|"Yes"| Reconcile["Reconcile complete host inventory"]
+    Reconcile --> Persist["Upsert changes and delete stale rows"]
+    Persist --> Notify["Trigger title and CVE projections"]
+    Notify --> Mark["Record reconciliation caches"]
 ```
 
-## Software Field Mapping
+## Device Software Handler
 
-`reportedRow` maps Fleet data into the device projection as follows:
+`DeviceSoftwareHandler` implements `MessageHandler<DeserializedDebeziumMessage, IntegratedToolEnrichedData>`. Its behavior is controlled by the `openframe.fleet.software-cdc.enabled` property and the injected `openframe.fleet.software-cdc.skipped-hosts` set.
 
-| Fleet input | Device software field | Transformation |
+### Event Eligibility
+
+The handler applies the following checks in order:
+
+- A null payload is ignored.
+- Deletes use the Debezium `before` row. Creates, updates, and snapshot reads use the `after` row.
+- Rows without `host_id` are ignored.
+- Hosts in the configured skipped-host set are ignored.
+- Updates that change only `last_opened_at` or `updated_at` can be ignored when the host was recently reconciled or is temporarily unresolved.
+- Snapshot reads are suppressed after a host has already been reconciled during the snapshot window.
+- Non-snapshot events are deduplicated by host and source commit identifier.
+
+The commit identifier prefers the Debezium GTID, then the source timestamp, then the emitted payload timestamp. If no timestamp is available, the handler uses the sentinel value `0` and does not create a commit-level deduplication key.
+
+### Host Resolution and Membership
+
+The numeric Fleet `host_id` is converted to a string for `FleetHostResolver`. If the resolver cannot map the host, snapshot and untracked-only events are remembered as unresolved for five minutes. This prevents repeated work while allowing a later event to retry resolution.
+
+A resolved host supplies:
+
+- The OpenFrame tenant identifier.
+- The OpenFrame machine identifier.
+- The Fleet host reference used to retrieve software inventory.
+
+The handler reconciles only when `MachineFleetMembership` confirms that the machine is currently in Fleet. Events for machines outside the Fleet are logged and skipped.
+
+### Reconciliation Algorithm
+
+The reconciliation operation performs these steps:
+
+1. Retrieve the host software snapshot from `FleetHostSoftwareCache` using tenant, host, and commit context.
+2. Load existing `DeviceSoftware` rows for the tenant and machine.
+3. Resolve the machine's current organization assignment.
+4. Index existing rows by software title identifier.
+5. Convert each Fleet software title into a normalized `DeviceSoftware` row.
+6. Compare the normalized row with the stored row.
+7. Upsert changed rows and restamp rows that moved to another organization.
+8. Delete rows absent from a complete Fleet response.
+9. Notify the projection trigger about affected titles and CVEs.
+
+Rows are keyed for reconciliation by `softwareTitleId`. Existing document identifiers are preserved when content changes, so updates remain updates rather than delete-and-insert operations.
+
+A stale row is deleted only when the Fleet cache marks the inventory as complete. Incomplete source responses never cause destructive cleanup.
+
+### Organization Handling
+
+The inventory follows the device's current organization when one is available. If the machine has no current organization, an existing row retains its stored organization assignment. A row is therefore not unintentionally cleared merely because a device temporarily has no customer.
+
+When the same software content is encountered under a different current organization, the handler updates only the organization stamp. It does not mark the title or its CVEs as changed because the software content itself is unchanged.
+
+### Normalized Software Fields
+
+The handler maps Fleet title and installed-version data into these `DeviceSoftware` attributes:
+
+| Field group | Normalization behavior |
+| --- | --- |
+| Identity | Tenant, machine, organization, and software title identifiers are assigned from the resolved host and title. |
+| Display | The reported title is passed through `SoftwareNames.displayable`. |
+| Versions | Null versions are removed and duplicates are eliminated. Homebrew sources keep only the newest version according to `SoftwareVersions.compare`. |
+| Installer metadata | Upgrade code, vendor, ARP keys, package family names, installer types, and Winget ID are collected from installed versions. |
+| System classification | `systemComponent` is null when no version reports a value, otherwise it is true only when every reporting version marks it as a system component. |
+| macOS application data | Application paths, bundle identifier, application file names, top-level application status, and user-Applications-only status are derived for `APPS` sources. |
+| Security | Vulnerability identifiers are flattened, filtered, and deduplicated across installed versions. |
+| Connectivity | Reconciled rows are marked as machine-connected. |
+
+Application file names are extracted from paths ending in `.app`. Top-level application detection recognizes paths under `/Applications` and `/Users/<user>/Applications`. If Fleet sends no application paths, the related Boolean fields remain unknown rather than being interpreted as false.
+
+### Projection Notifications
+
+The handler collects affected software title identifiers and CVE identifiers from both previous and reported rows. This ensures that a changed or removed vulnerability invalidates projections as well as a newly reported vulnerability.
+
+After persistence, it calls:
+
+- `SoftwareProjectionTrigger.titlesChanged(tenantId, affectedTitles)`
+- `SoftwareProjectionTrigger.cvesChanged(tenantId, affectedCves)`
+
+Notifications occur even when the affected set is empty, preserving a consistent reconciliation boundary for downstream implementations.
+
+## Fleet Row Fields
+
+`FleetRowFields` centralizes Debezium operation and JSON conversion logic used by stream handlers. It is package-private and has no instance state.
+
+### Debezium Operation Helpers
+
+The utility recognizes these operation codes:
+
+| Code | Meaning |
+| --- | --- |
+| `d` | Delete |
+| `u` | Update |
+| `r` | Snapshot read |
+
+`differsOnlyIn` compares the union of fields in the before and after JSON objects while excluding a supplied set. It returns false for missing or non-object values, avoiding a false claim that an incomplete event changed only ignored fields.
+
+### JSON Conversion Helpers
+
+The utility provides null-safe accessors for strings, integers, longs, doubles, and Booleans. Boolean conversion accepts native JSON Booleans and numeric values, treating zero as false and nonzero values as true.
+
+`instantOrNull` accepts numeric timestamps and ISO-8601 or offset date-time strings. Large numeric values are interpreted as microseconds and converted to milliseconds; smaller values are interpreted directly as milliseconds. Invalid date values return null.
+
+`severityOf` maps CVSS scores to `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, or `NONE` using thresholds of 9.0, 7.0, 4.0, and greater than 0.0. A null score produces null.
+
+## Caching and Idempotency
+
+The handler uses Caffeine caches to reduce repeated reads and protect against duplicate CDC delivery:
+
+| Cache | Lifetime or capacity | Purpose |
 | --- | --- | --- |
-| Host reference | `tenantId`, `machineId` | Taken from the resolved Fleet host. |
-| Title ID | `softwareTitleId` | Required identity; titles without an ID are ignored. |
-| Title name | `name` | Normalized through `SoftwareNames.displayable`. |
-| Title source | `source` | Preserved from Fleet. |
-| Installed versions | `versions` | Null versions are removed and values are deduplicated. Homebrew retains only the newest version according to `SoftwareVersions.compare`. |
-| Upgrade code | `upgradeCode` | Preserved from the title. |
-| Installed version metadata | `vendor` | First nonblank vendor. |
-| Installed version metadata | `arpKeys`, `packageFamilyNames`, `installerTypes` | Distinct, nonblank values across installed versions. |
-| System-component flags | `systemComponent` | Null when no version reports a flag; otherwise true only when every reported flag is true. |
-| Installed version metadata | `wingetId` | First nonblank value. |
-| Application paths | `appFileNames` | Extracted from paths ending in `.app`, deduplicated, and sorted. |
-| Application paths | `topLevelApp` | True when at least one path matches a top-level Applications path; null when no path is supplied. |
-| Application paths | `userApplicationsOnly` | True only when all detected top-level application paths are under a user Applications directory. |
-| Installed version vulnerabilities | `vulnerabilities` | Flattened, nonblank, and deduplicated CVE identifiers. |
-| Source classification | `bundleIdentifier` and application paths | Populated only for `FleetSource.APPS`. |
-| Reconciliation state | `machineConnected` | Set to true for every reported row. |
+| Snapshot-reconciled hosts | 24 hours | Prevents repeated snapshot reconciliation for a host. |
+| Unresolved hosts | 5 minutes | Suppresses repeated work for hosts that cannot yet be resolved. |
+| Reconciled host commits | 1 hour, maximum 100,000 entries | Deduplicates non-snapshot events by host and source commit. |
+| Recently reconciled hosts | 6 hours, maximum 100,000 entries | Suppresses updates that affect only untracked columns. |
 
-Application path parsing is intentionally conservative. The handler recognizes `.app` paths case-insensitively and distinguishes top-level application paths from nested paths. When Fleet sends no installation path, the application-location booleans remain unknown rather than being interpreted as false.
+These caches are process-local. They improve idempotency within one running consumer instance but do not replace durable event ordering, repository uniqueness, or source-level replay handling.
 
-## Delete, Snapshot, and Update Semantics
+## Data Consistency Rules
 
-The handler treats a delete event as a signal to reconcile using the row in `before`. It does not directly delete one projection row because the cache supplies the complete current host software state. This keeps the projection consistent when multiple source rows contribute to one software title.
+The module follows several deliberate consistency rules:
 
-Snapshot reads use the `after` row and are subject to a per-host 24-hour snapshot guard. Updates that differ only in `last_opened_at` and `updated_at` are treated as untracked changes. Such updates can be skipped after a recent reconciliation because they cannot change the projected software content.
+- The source inventory is authoritative only when the cache marks it complete.
+- A partial source response cannot delete existing software rows.
+- Existing document IDs are retained for changed software titles.
+- Previous and new CVEs are both included in projection invalidation.
+- A device organization change can restamp an unchanged row without reprojecting software content.
+- Homebrew historical Cellar versions are reduced to the newest installed version.
+- Unknown application-path facts remain null instead of being coerced to false.
 
-The handler does not require the Debezium operation to be create, update, delete, or snapshot before extracting the row. Any non-delete operation selects `after`; the operation-specific guards only apply where their semantics are known.
+## Dependencies and Integration Points
 
-## Projection Notifications
+The module depends on surrounding OpenFrame components for responsibilities outside this package:
 
-After persistence, the handler calls `SoftwareProjectionTrigger` twice:
+- The stream listener and message model deliver deserialized Debezium events.
+- `FleetHostResolver` maps Fleet host identifiers to tenant and machine references.
+- `MachineFleetMembership` validates current Fleet membership.
+- `FleetHostSoftwareCache` retrieves the Fleet software snapshot and reports whether it is complete.
+- `DeviceSoftwareRepository` reads, upserts, and deletes MongoDB software documents.
+- `MachineRepository` resolves the current organization for a machine.
+- `SoftwareProjectionTrigger` starts downstream title and vulnerability projections.
+- Fleet SDK models provide software titles and installed-version metadata.
+- Core software utilities provide display-name and semantic-version normalization.
 
-- `titlesChanged(tenantId, affectedTitles)` for every new, changed, or removed software title.
-- `cvesChanged(tenantId, affectedCves)` for vulnerabilities associated with old rows, new rows, or stale rows.
+## Operational Considerations
 
-Including vulnerabilities from both the previous and reported state is important. A CVE can disappear from a changed title or from a deleted title, and downstream projections must be able to invalidate both the old and new associations.
+Enable the handler only when the Fleet software CDC stream and its dependent repositories are configured. Monitor debug messages containing `[software-cdc]` for unresolved hosts and machines outside the Fleet membership set.
 
-Notifications are issued even when the changed-title or stale-row collections are empty. The trigger implementation determines how empty change sets are handled.
+When diagnosing missing rows, check the following in order:
 
-## Configuration and Operational Considerations
+1. Confirm `openframe.fleet.software-cdc.enabled` is enabled.
+2. Confirm the host is not in `openframe.fleet.software-cdc.skipped-hosts`.
+3. Check whether the host resolves to a tenant and machine.
+4. Check current Fleet membership for the machine.
+5. Check whether the Fleet software response is complete.
+6. Check repository upsert and stale-row deletion results.
+7. Check projection-trigger activity for affected titles and CVEs.
 
-The module relies on the following configuration values and collaborators:
+Because deduplication state is held in memory, restarting a consumer clears these caches. A replay after restart can therefore perform a fresh reconciliation, which is safe when repository operations and source snapshots remain authoritative.
 
-- `openframe.fleet.software-cdc.enabled`: enables or disables the Spring component.
-- `openframe.fleet.software-cdc.skipped-hosts`: host IDs excluded from processing.
-- `FleetHostResolver`: resolves a Fleet host ID to tenant and machine identity.
-- `MachineFleetMembership`: verifies that the machine remains in Fleet.
-- `FleetHostSoftwareCache`: supplies the complete host software title set.
-- `DeviceSoftwareRepository`: reads and writes the MongoDB device-software projection.
-- `SoftwareProjectionTrigger`: propagates title and vulnerability changes.
+## Summary
 
-Because deduplication caches are local to the process, a restart clears them. The reconciliation algorithm remains safe after a restart because it compares the complete Fleet state with the persisted projection and skips writes for identical content.
+Software Handlers turns Fleet host software CDC notifications into a consistent device software inventory. `DeviceSoftwareHandler` provides event filtering, host resolution, inventory reconciliation, normalization, persistence, and projection invalidation. `FleetRowFields` supplies the defensive Debezium and JSON parsing primitives that keep those decisions predictable across malformed, partial, snapshot, update, and delete events.
 
-The cache capacities and durations are constants in the handler. They bound memory usage for commit and host refresh suppression but do not provide a cross-instance coordination mechanism. Deployments that run multiple stream-service instances should therefore rely on the surrounding event-delivery and persistence design for broader delivery guarantees.
 
-## Failure and Edge-Case Behavior
+## Detailed Component Documentation
 
-- **Null payload**: ignored without logging or persistence.
-- **Missing selected row**: ignored.
-- **Missing host ID**: ignored.
-- **Skipped host**: ignored by configuration.
-- **Unresolvable host**: skipped; snapshot and bookkeeping-only events are temporarily remembered as unresolved.
-- **Host outside Fleet**: skipped after resolution.
-- **Null title ID**: title is ignored while other titles continue processing.
-- **Null installed-version list**: treated as an empty list.
-- **Null vulnerability list**: treated as empty.
-- **Missing application paths**: application-location booleans remain null.
-- **Identical reported and persisted content**: no save for that title.
-- **Stale persisted title**: deleted during reconciliation.
-
-The code shown does not define retry, transaction, or exception policy around repository and cache calls. Those concerns are expected to be supplied by the stream-processing and persistence layers that invoke this handler.
-
-## Related Stream Context
-
-The Software Handlers module operates inside the stream-service pipeline alongside the Kafka listener, event deserializers, generic message handlers, event mapping, Fleet models, and enrichment services. The RMM handlers provide a neighboring pattern for command and script events, while the data Mongo modules provide the repository and software-domain types consumed here. These neighboring modules are part of the same library but are not duplicated in this document.
-
-## Maintenance Guidance
-
-When changing this module:
-
-1. Preserve the distinction between snapshot, bookkeeping-only, and content-changing events.
-2. Update `sameContent` whenever a persisted projection field is added to the mapping.
-3. Include both old and new vulnerability sets when changing deletion or replacement behavior.
-4. Keep title identity based on `softwareTitleId`; names and versions are mutable content.
-5. Treat unresolved-host and refresh caches as performance guards, not as durable correctness state.
-6. Recheck the repository and projection contracts when changing field normalization or application-path rules.
-7. Validate changes with representative create, update, delete, snapshot, duplicate, unresolved-host, out-of-Fleet, and stale-title scenarios.
+The generated component-level reference is available in [Software Handlers Component Details](software_handlers.md). It expands the handler contract, collaborator roles, event admission rules, normalization behavior, and reconciliation semantics.

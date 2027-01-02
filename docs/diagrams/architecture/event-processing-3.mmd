@@ -1,10 +1,8 @@
 flowchart TD
-    Record["Kafka Record"] --> Process["Process Projection"]
-    Process --> Result{{"Processing Result"}}
-    Result -->|"Success"| Commit["Commit Offset"]
-    Result -->|"Mongo Unavailable"| Retry["Exponential Retry"]
-    Result -->|"Projection Conflict"| Retry
-    Retry --> Process
-    Result -->|"Permanent Failure"| Dead["Dead Letter Topic"]
-    Retry -->|"Retries Exhausted"| Dead
-    Dead --> Preserve["Preserve Key and Value Bytes"]
+    Record["Kafka Event Record"] --> Process["Run Projection"]
+    Process --> Success["Commit Processing"]
+    Process --> Failure{{"Failure Type?"}}
+    Failure -->|"Mongo Unavailable or Projection Conflict"| Backoff["Exponential Backoff"]
+    Backoff --> Process
+    Failure -->|"Processing Wrapper or Other Failure"| Recover["Log Recovery and Publish"]
+    Recover --> DLT["Dead-Letter Topic"]

@@ -1,0 +1,6 @@
+flowchart LR
+    ActionResult["Software action result"] --> Join["Tenant and execution ID lookup"]
+    ExecutionLeaves["Script execution leaves"] --> Join
+    Join --> Counts["Distinct responded and waiting machines"]
+    Counts --> Status["Derived action status"]
+    Status --> Summary["Software action summary"]

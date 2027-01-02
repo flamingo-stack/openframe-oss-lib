@@ -1,10 +1,7 @@
 flowchart LR
-    ProductRelease["Product Release Aggregate"] --> Changelog["Changelog Entries"]
-    ProductRelease --> Relations["External And Content Relations"]
-    ProductRelease --> Video["Video And Transcript Data"]
-    ProductRelease --> Organization["Platform And Tag Associations"]
-    ProductRelease --> Author["Entity Author"]
-    ProductRelease --> Platform["Platform Record"]
-    ProductRelease --> Tags["Blog Tag And Tag Association"]
-    ProductReleaseList["Product Release List Response"] --> DataSync["Data Sync"]
-    ProductReleaseList --> ProductRelease
+    SharedTypes["Shared Type Domains"] --> ProductRelease["Types Product Release"]
+    ProductRelease --> Admin["Release Administration"]
+    ProductRelease --> PublicPages["Release Listing and Detail Pages"]
+    ProductRelease --> Marketing["Marketing and HubSpot Workflows"]
+    ProductRelease --> Media["Video and Media Experiences"]
+    ProductRelease --> Sync["Data Synchronization Indicators"]

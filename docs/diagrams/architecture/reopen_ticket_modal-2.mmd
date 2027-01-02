@@ -1,0 +1,6 @@
+flowchart LR
+    Header["Reopen Ticket header"] --> Message["Ticket explanation"]
+    Message --> Fields["Status and Assigned fields"]
+    Fields --> Reason["Optional reason"]
+    Reason --> Footer["Responsive footer"]
+    Footer --> Reopen["Reopen Ticket action"]

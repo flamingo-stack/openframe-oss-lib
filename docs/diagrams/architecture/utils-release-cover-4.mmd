@@ -1,8 +1,7 @@
-flowchart TD
-    ReleaseData["Product Release Data"] --> Input["ReleaseCoverSource"]
-    Input --> Resolve["resolveReleaseCover"]
-    Resolve --> Cover["cover"]
-    Resolve --> VideoFlag["hasVideoCover"]
-    Cover --> Image["Card Image"]
-    Cover --> Fallback["Entity Placeholder when null"]
-    VideoFlag --> Overlay["Play Overlay when true"]
+flowchart LR
+    Sources["Optional release image fields"] --> Truthiness["Empty values fall through"]
+    Truthiness --> Priority["Apply fixed priority"]
+    Priority --> Cover["Selected cover or null"]
+    Priority --> MediaKind["Still or video classification"]
+    Cover --> Presentation["Card image presentation"]
+    MediaKind --> Presentation

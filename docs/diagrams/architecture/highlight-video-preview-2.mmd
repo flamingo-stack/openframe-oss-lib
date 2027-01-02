@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Preview as Highlight Video Preview
+    participant Browser as Browser File Picker
+    participant Caller as Parent Integration
+    participant Storage as Upload Service
+
+    User->>Preview: Selects Upload Highlight
+    Preview->>Browser: Opens video file picker
+    Browser-->>Preview: Returns selected File
+    Preview->>Caller: Calls onUpload with File
+    Caller->>Storage: Uploads file
+    Storage-->>Caller: Returns uploaded URL
+    Caller-->>Preview: Updates URL and upload state
+    Preview-->>User: Shows preview and refreshed metadata

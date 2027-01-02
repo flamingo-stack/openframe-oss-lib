@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Component
+    participant Hook as "Hooks Ui Hook"
+    participant Storage as "Local Storage Adapter"
+    participant Browser as "Browser Event"
+
+    Component->>Hook: Update value
+    Hook->>Storage: Validate and save
+    Browser-->>Hook: storage or localStorageUpdate
+    Hook->>Storage: Reload and validate
+    Storage-->>Hook: Canonical value
+    Hook-->>Component: Re-render

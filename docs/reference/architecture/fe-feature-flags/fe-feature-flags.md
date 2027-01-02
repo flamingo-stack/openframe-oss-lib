@@ -1,166 +1,153 @@
 # Fe Feature Flags
 
-The Fe Feature Flags module provides tenant-aware feature flag evaluation for the OpenFrame frontend. It combines flags declared in application configuration with optional per-tenant MongoDB overrides, then exposes the effective values through a Netflix DGS GraphQL query.
+The Fe Feature Flags module exposes effective frontend feature flags through a public GraphQL query. It is packaged as `com.openframe.oss:openframe-fe-feature-flags` at version `7.3.41` and is designed to be auto-configured by Spring Boot applications that use Netflix DGS.
 
-The module is published as `com.openframe.oss:openframe-fe-feature-flags` at version `7.3.41`.
+The module keeps the transport contract small: callers may request all effective flags or a selected set of names, and each result contains a flag name and an enabled state. The module does not require tenant data for this operation.
 
-## Purpose and Scope
+## Purpose And Scope
 
-Fe Feature Flags is a small Spring Boot auto-configuration module with three primary responsibilities:
+Fe Feature Flags provides the server-side boundary between frontend capability checks and the feature-flag service that calculates effective values. Its responsibilities are:
 
-- Represent a frontend feature flag as a name and Boolean state.
-- Load default flags from the `openframe.fe-feature-flag` configuration namespace.
-- Resolve tenant-specific overrides and expose the resulting map through the `feFeatureFlags` GraphQL query.
+- Representing a frontend flag as a name and Boolean state.
+- Registering the feature-flag configuration when the host application includes Netflix DGS.
+- Publishing the `feFeatureFlags` GraphQL query.
+- Supporting both bulk retrieval and name-filtered retrieval.
+- Returning `false` for requested names that are not present in the effective flag map.
 
-The module does not define a flag-management API or mutate persisted flags. Persistence and tenant scoping are supplied by the data modules consumed by the library.
+The effective-value calculation itself belongs to `FeFeatureFlagService`, which is injected into the data fetcher. That service and `FeFeatureFlagProperties` are referenced by the supplied source but are not included among the supplied core component definitions, so their persistence and configuration details are outside this document's verified scope.
 
 ## Architecture Overview
 
-```mermaid
-flowchart LR
-    App["Spring Boot Application"] --> Auto["Fe Feature Flag Auto-Configuration"]
-    Auto --> Props["Configuration Properties"]
-    Auto --> Fetcher["GraphQL Data Fetcher"]
-    Fetcher --> Service["Feature Flag Service"]
-    Service --> Props
-    Service --> Tenant["Tenant ID Provider"]
-    Service --> Repo["Tenant-Scoped Mongo Repository"]
-    Repo --> Mongo[("MongoDB")]
-    Fetcher --> Result["List of Fe Feature Flag Values"]
-```
-
-`FeFeatureFlagAutoConfiguration` activates only when the Netflix DGS component is available. It enables `FeFeatureFlagProperties` and component-scans the module package so that the service and data fetcher become Spring-managed components.
-
-## Runtime Flow
+The module has three verified core components and one injected service boundary:
 
 ```mermaid
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant Fetcher as "Fe Feature Flag Data Fetcher"
-    participant Service as "Fe Feature Flag Service"
-    participant Cache as "Tenant Override Cache"
-    participant Repo as "Fe Feature Flags Repository"
-    participant Mongo as "MongoDB"
-
-    Client->>Fetcher: Query feFeatureFlags with optional names
-    Fetcher->>Service: Get effective flags
-    Service->>Cache: Look up current tenant overrides
-    alt Cache miss
-        Cache->>Repo: Find tenant feature flag document
-        Repo->>Mongo: Read fe_feature_flags
-        Mongo-->>Repo: Flags or no document
-        Repo-->>Cache: Override map
-    else Cache hit
-        Cache-->>Service: Cached override map
-    end
-    Service-->>Fetcher: Defaults merged with overrides
-    Fetcher-->>Client: Requested flags with false for unknown names
+flowchart TD
+    HostApp["Spring Boot Host Application"] --> AutoConfig["FeFeatureFlagAutoConfiguration"]
+    AutoConfig --> DgsCheck{{"Netflix DGS Present?"}}
+    DgsCheck -->|"yes"| Registration["Enable Properties and Component Scan"]
+    Registration --> Fetcher["FeFeatureFlagDataFetcher"]
+    Fetcher --> Service["FeFeatureFlagService"]
+    Service --> EffectiveFlags["Effective Flag Map"]
+    Fetcher --> Model["FeFeatureFlag"]
+    Model --> GraphQL["feFeatureFlags GraphQL Result"]
 ```
 
-## Components
+`FeFeatureFlagAutoConfiguration` is conditional on `DgsComponent`. When DGS is available, it enables `FeFeatureFlagProperties` and component-scans the feature-flag package. The scan discovers `FeFeatureFlagDataFetcher`, which delegates value resolution to `FeFeatureFlagService`.
+
+## Component Responsibilities
 
 ### Fe Feature Flag
 
-`FeFeatureFlag` is the response model returned by the GraphQL data fetcher. It contains:
+`FeFeatureFlag` is the response model for one frontend flag. It has two fields:
 
-- `name`: the flag key.
-- `enabled`: the effective Boolean value.
+- `name`: the requested or returned flag key.
+- `enabled`: whether the effective value is enabled.
 
-The class uses Lombok data, builder, no-argument constructor, and all-argument constructor annotations. See the [FeFeatureFlag source](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-fe-feature-flags/src/main/java/com/openframe/featureflags/FeFeatureFlag.java).
+Lombok annotations provide a builder, getters and setters, no-argument construction, and an all-arguments constructor. The model is intentionally independent of GraphQL and can be used as the data fetcher's return value for schema mapping.
 
-### Fe Feature Flag Properties
+Source: [FeFeatureFlag.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-fe-feature-flags/src/main/java/com/openframe/featureflags/FeFeatureFlag.java)
 
-`FeFeatureFlagProperties` binds configuration using the `openframe` prefix. Its `feFeatureFlag` map contains the application-level defaults and is initialized as an insertion-ordered map.
+### Fe Feature Flag Auto Configuration
 
-The service preserves this default insertion order. Override-only keys are appended after the configured defaults. This makes the response deterministic for clients that request all flags.
+`FeFeatureFlagAutoConfiguration` integrates the module with Spring Boot:
 
-### Fe Feature Flag Service
+- `@AutoConfiguration` makes the class eligible for Spring Boot auto-configuration.
+- `@ConditionalOnClass(DgsComponent.class)` prevents activation when Netflix DGS is unavailable.
+- `@EnableConfigurationProperties(FeFeatureFlagProperties.class)` binds the module's configuration properties.
+- `@ComponentScan(basePackageClasses = FeFeatureFlagAutoConfiguration.class)` discovers components in the `com.openframe.featureflags` package.
 
-`FeFeatureFlagService` calculates effective values as follows:
+The class contains no runtime methods. Its function is to assemble the module only when its GraphQL integration dependency is present.
 
-1. Read the configured defaults from `FeFeatureFlagProperties`.
-2. Resolve the current tenant using `TenantIdProvider`.
-3. Load the tenant's persisted override document through `FeFeatureFlagsRepository`.
-4. Merge overrides into the defaults, with persisted values taking precedence for matching names.
-5. Append override-only names after the configured names.
-
-Tenant override maps are cached with Caffeine for five minutes using the tenant ID as the cache key. A repository exception is logged and treated as an empty override map, allowing configured defaults to remain available when the persistence layer is unavailable.
-
-The service and repository are implementation details of the module rather than GraphQL-facing types.
+Source: [FeFeatureFlagAutoConfiguration.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-fe-feature-flags/src/main/java/com/openframe/featureflags/FeFeatureFlagAutoConfiguration.java)
 
 ### Fe Feature Flag Data Fetcher
 
-`FeFeatureFlagDataFetcher` is a Netflix DGS component that registers the `feFeatureFlags` GraphQL query. It accepts an optional list of flag names:
+`FeFeatureFlagDataFetcher` is a Netflix DGS component exposing the `feFeatureFlags` query. It is also marked as a `@PublicOperation` with the reason `UI feature flags, no tenant data`, indicating that this query is intentionally available without tenant-scoped data authorization.
 
-- When `names` is null or empty, it returns every effective flag.
-- When `names` contains values, it returns the values in the caller-provided order.
-- A requested name absent from both defaults and overrides is returned with `enabled: false`.
+The fetcher follows this algorithm:
 
-The fetcher maps the service's Boolean map to `FeFeatureFlag` response objects and returns an immutable list produced by the stream terminal operation. See the [FeFeatureFlagDataFetcher source](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-fe-feature-flags/src/main/java/com/openframe/featureflags/FeFeatureFlagDataFetcher.java).
+1. Ask `FeFeatureFlagService` for the effective flag map.
+2. If `names` is null or empty, select every key in that map.
+3. Otherwise, use the supplied names as the result key set.
+4. Build one `FeFeatureFlag` for each selected name.
+5. Read each enabled value from the map, defaulting missing names to `false`.
+6. Return the resulting list.
 
-### Fe Feature Flag Auto-Configuration
+The data fetcher does not mutate the effective map, persist flags, or calculate precedence. Those concerns remain behind the injected service.
 
-`FeFeatureFlagAutoConfiguration` is a Spring Boot `@AutoConfiguration` that:
+Source: [FeFeatureFlagDataFetcher.java](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-fe-feature-flags/src/main/java/com/openframe/featureflags/FeFeatureFlagDataFetcher.java)
 
-- Requires `DgsComponent` on the classpath through `@ConditionalOnClass`.
-- Enables binding for `FeFeatureFlagProperties`.
-- Component-scans from the auto-configuration package.
+## GraphQL Query Behavior
 
-This conditional design allows applications without Netflix DGS to include the library without activating the GraphQL integration. See the [FeFeatureFlagAutoConfiguration source](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-fe-feature-flags/src/main/java/com/openframe/featureflags/FeFeatureFlagAutoConfiguration.java).
+The exposed query has the following Java-level shape:
 
-## Data and Tenant Boundaries
-
-The persisted override model is `FeFeatureFlags` from the data Mongo common module. It is stored in the `fe_feature_flags` collection and contains:
-
-- A document identifier.
-- A `flags` map of names to Boolean values.
-- Created and updated timestamps.
-- A tenant identifier used for tenant scoping.
-
-The feature flag module therefore depends on the data layer for persistence and tenant isolation, while keeping configuration defaults local to the consuming Spring Boot application. The document model is defined in the [data Mongo common source](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-common/src/main/java/com/openframe/data/document/featureflags/FeFeatureFlags.java).
-
-## Flag Resolution Semantics
-
-For configured defaults `A=false` and `B=true`, with tenant overrides `B=false` and `C=true`, the effective ordered map is:
-
-```text
-A=false
-B=false
-C=true
+```java
+List<FeFeatureFlag> feFeatureFlags(List<String> names)
 ```
 
-The override for `B` replaces the configured value. `C` is appended because it exists only in persistence. If the caller asks for `D`, which is not configured or persisted, the result is `D=false`.
+The `names` argument is optional in the implementation:
 
-The service returns the defaults map directly when no overrides exist. Consumers should treat the result as read-only and should not rely on mutating it.
+| Input | Result |
+|---|---|
+| `null` | One result for every effective flag key. |
+| Empty list | One result for every effective flag key. |
+| Non-empty list | One result for each supplied name, in stream iteration order. |
+| Unknown name | A result with that name and `enabled: false`. |
 
-## Integration Requirements
+The implementation uses `Map#getOrDefault`, so an unknown requested name is represented explicitly rather than omitted. If the input contains duplicate names, the stream maps each occurrence independently; callers should therefore avoid duplicates when they require unique response entries.
 
-A consuming application needs the following capabilities for the complete integration:
+A conceptual request flow is:
 
-- Spring Boot auto-configuration discovery.
-- Netflix DGS on the classpath, so the conditional auto-configuration activates.
-- The configuration properties binding infrastructure.
-- The tenant context provider used by the data layer.
-- The Mongo repository and document support required to read tenant overrides.
+```mermaid
+sequenceDiagram
+    participant Client as "Frontend Client"
+    participant Dgs as "Netflix DGS"
+    participant Fetcher as "Fe Feature Flag Data Fetcher"
+    participant Service as "Fe Feature Flag Service"
 
-If DGS is absent, the GraphQL data fetcher is not activated. If persisted overrides cannot be read, configured defaults still resolve because repository failures fall back to an empty override map.
+    Client->>Dgs: Query feFeatureFlags with optional names
+    Dgs->>Fetcher: Invoke query resolver
+    Fetcher->>Service: getEffectiveFlags()
+    Service-->>Fetcher: Effective flag map
+    Fetcher-->>Dgs: Build FeFeatureFlag list
+    Dgs-->>Client: GraphQL response
+```
 
-## Operational Considerations
+## Configuration And Activation
 
-### Cache Freshness
+The module is activated through Spring Boot auto-configuration. A host application must provide Netflix DGS on the classpath for the conditional configuration to apply. Once active, the configuration enables `FeFeatureFlagProperties` and scans the feature-flag package.
 
-Tenant overrides are cached for five minutes after write. A changed persisted value may therefore not be visible immediately to a process that has already loaded that tenant's map. Applications requiring faster propagation should provide an explicit cache invalidation strategy or restart the relevant process; this module does not expose one.
+The supplied component source does not show the property prefix, individual property names, default values, or the service's source of effective flags. Consumers should consult the host application's configuration contract or the implementation of those referenced types before defining deployment settings.
 
-### Unknown Names
+## Security And Data Boundaries
 
-The query intentionally returns a Boolean value for every requested name. Unknown names are disabled rather than omitted, which gives clients a safe default and keeps the response aligned with the request.
+The query is annotated with `@PublicOperation(reason = "UI feature flags, no tenant data")`. This documents an intentional boundary: frontend flag retrieval is treated as non-tenant data. The annotation does not itself describe transport-level authentication, rate limits, or schema exposure policy; those remain responsibilities of the host application's broader GraphQL and security configuration.
 
-### Failure Behavior
+Because the query can return all effective flags when no names are supplied, flag names and their enabled states should be treated as client-visible configuration. Sensitive values, secrets, tenant identifiers, and authorization decisions should not be encoded as frontend flags.
 
-Persistence failures do not fail the GraphQL query in the service's load path. The failure is logged at warning level and the service evaluates the configured defaults. This favors availability but means callers may temporarily receive defaults instead of current tenant overrides.
+## Error And Default Semantics
 
-## Ecosystem Placement
+The verified implementation has a conservative default for lookup misses: `false`. This applies when a caller explicitly requests a name that is absent from the effective map. The source does not define exception translation or behavior when `FeFeatureFlagService.getEffectiveFlags()` fails; those outcomes depend on the service and the host application's GraphQL error handling.
 
-The library publishes the Maven artifact `com.openframe.oss:openframe-fe-feature-flags` version `7.3.41`. It is part of the OpenFrame OSS Library's collection of reusable backend modules. The module is consumed by applications that need frontend flag evaluation, while its Mongo document and tenant repository support come from the library's data modules.
+## Integration Considerations
 
-For release and dependency information, consult the repository's build manifests and the generated ecosystem metadata.
+- Add the Maven artifact `com.openframe.oss:openframe-fe-feature-flags:7.3.41` to a compatible Spring Boot application.
+- Ensure Netflix DGS is available when the feature-flag GraphQL query is required.
+- Treat the `names` argument as an optimization and response-shaping mechanism, not as an authorization filter.
+- Keep frontend flag identifiers stable because clients typically compile or persist those names.
+- Test both the unfiltered query and explicit unknown names to preserve the documented `false` fallback.
+- Verify the host application's generated GraphQL schema before relying on exact field nullability or argument naming, because the supplied Java sources do not include the schema definition.
+
+## Module Relationships
+
+Within the supplied module tree, Fe Feature Flags is closely related to frontend-facing client configuration and feature-flag persistence:
+
+- `openframe-client-core` contains `ClientFeatureFlagsDataFetcher`, which is a separate client-oriented feature-flag integration point.
+- `data-mongo-common` contains the `FeFeatureFlags` document type, which indicates a persistence model associated with frontend flags.
+- `management-service-core` contains `OpenFrameClientFeatureFlagsInitializer`, which indicates an initialization path for client feature flags.
+
+These related components are not part of the three verified core files for Fe Feature Flags, so this document does not assert their call graph or persistence workflow. The relationship is included to clarify where a host application may connect the module to broader platform configuration.
+
+## Operational Summary
+
+At runtime, a DGS-enabled Spring Boot host loads the auto-configuration, discovers the data fetcher, and exposes `feFeatureFlags`. Each invocation obtains a current effective map from the injected service. A caller can request the complete map or a selected list of names, and the fetcher converts the values into simple `FeFeatureFlag` response objects with a deterministic disabled fallback for missing keys.

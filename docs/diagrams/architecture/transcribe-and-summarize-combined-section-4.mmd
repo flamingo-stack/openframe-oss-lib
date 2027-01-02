@@ -1,0 +1,25 @@
+classDiagram
+    class TranscribeAndSummarizeCombinedSection {
+        +onTranscribe()
+        +onVideoSummaryChange(value)
+        +onTranscriptChange(value)
+        +onSubtitlesChange(value)
+        +render()
+    }
+    class AIEnrichSection {
+        +onEnrich()
+        +loading
+        +canEnrich
+        +status
+        +onCancel()
+    }
+    class TranscriptSummaryEditor {
+        +videoSummary
+        +transcript
+        +subtitles
+        +onVideoSummaryChange(value)
+        +onTranscriptChange(value)
+        +onSubtitlesChange(value)
+    }
+    TranscribeAndSummarizeCombinedSection --> AIEnrichSection : composes
+    TranscribeAndSummarizeCombinedSection --> TranscriptSummaryEditor : composes

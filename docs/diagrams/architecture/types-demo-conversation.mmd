@@ -1,0 +1,7 @@
+flowchart LR
+    ScenarioAuthor["Scenario Author"] --> Contract["Demo Conversation Contracts"]
+    Contract --> Runner["Conversation Runner"]
+    Contract --> Chat["Product Chat Presentation"]
+    Contract --> Test["Demo Conversation Tests"]
+    Runner --> Chat
+    Runner --> Outcome["Outcome Presentation"]

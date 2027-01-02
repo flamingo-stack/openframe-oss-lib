@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Page as Page
+    participant Hook as Hash Navigation Hook
+    participant DOM as Document
+    participant Scroll as Scroll Utility
+
+    Page->>Hook: Mount or ready dependency changes
+    Hook->>Hook: Check hash and synced-hash guard
+    Hook->>DOM: Look up raw or decoded target
+    alt Target exists
+        DOM-->>Hook: Target element
+        Hook->>Scroll: Scroll with header offset
+    else Target is not mounted
+        Hook->>Hook: Poll with requestAnimationFrame
+        Hook->>DOM: Retry lookup for up to 60 frames
+    end
+    Page->>Hook: hashchange event
+    Hook->>DOM: Resolve the new target

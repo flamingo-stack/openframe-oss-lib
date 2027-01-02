@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Receive File Player Props"] --> Configure["Configure Mux Player"]
+    Configure --> CaptionCheck{{"Authenticated Captions URL?"}}
+    CaptionCheck -->|"Yes"| AddTrack["Add Default English VTT Track"]
+    CaptionCheck -->|"No"| NoTrack["Render Without Track"]
+    AddTrack --> OverlayCheck["Evaluate Overlay And Pointer Needs"]
+    NoTrack --> OverlayCheck
+    OverlayCheck -->|"No wrapper needed"| Bare["Return Bare Player"]
+    OverlayCheck -->|"Wrapper needed"| Boxed["Render Relative Full-Size Wrapper"]
+    Boxed --> MutedCheck{{"Muted Fallback Active?"}}
+    MutedCheck -->|"Yes and badge visible"| Unmute["Render Unmute Button"]
+    MutedCheck -->|"No or hidden"| FailureCheck["Check Playback Failure"]
+    Unmute --> FailureCheck
+    FailureCheck -->|"Failed"| Retry["Render Retry Overlay"]
+    FailureCheck -->|"Healthy"| Complete["Render Player"]
+    Retry --> Complete
+    Bare --> Complete

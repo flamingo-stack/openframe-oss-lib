@@ -1,14 +1,16 @@
-sequenceDiagram
-    participant Client as "API Caller"
-    participant Provider as "AgentKeyProvider"
-    participant Service as "Key Management Service"
-    participant Audit as "Audit Interceptor"
-    Client->>Provider: current()
-    Provider->>Service: Read active or current key
-    Service-->>Provider: Key data
-    Provider-->>Client: AgentKeyResponse
-    Client->>Provider: rotate()
-    Provider->>Service: Rotate or generate key
-    Service-->>Provider: New key data
-    Provider-->>Client: AgentKeyResponse
-    Provider->>Audit: Record rotation when configured
+flowchart TD
+    Start["Key Operation"] --> Select["Select Provider by Key Type"]
+    Select --> IsLog{{"Log Key?"}}
+    IsLog -->|"Yes"| LogProvider["LogAgentKeyProvider"]
+    IsLog -->|"No"| RegistrationProvider["RegistrationAgentKeyProvider"]
+    LogProvider --> LogOperation{{"Read or Rotate"}}
+    LogOperation -->|"Read"| LogCurrent["AgentLogKeyService.current()"]
+    LogOperation -->|"Rotate"| LogRotate["AgentLogKeyService.rotate()"]
+    RegistrationProvider --> RegistrationOperation{{"Read or Rotate"}}
+    RegistrationOperation -->|"Read"| RegistrationCurrent["getActiveSecret()"]
+    RegistrationOperation -->|"Rotate"| RegistrationRotate["generateNewSecret()"]
+    RegistrationCurrent --> Map["Map Secret to AgentKeyResponse"]
+    RegistrationRotate --> Map
+    LogCurrent --> Return["Return AgentKeyResponse"]
+    LogRotate --> Return
+    Map --> Return

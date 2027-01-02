@@ -1,0 +1,5 @@
+flowchart LR
+    Environment["NEXT_PUBLIC_FIGMA_* Values"] --> Resolve["Resolve Current Mode"]
+    Config["Viewer Configuration"] --> Resolve
+    Defaults["Built-In Defaults"] --> Resolve
+    Resolve --> Runtime["File Key, Starting Node, or Dimensions"]

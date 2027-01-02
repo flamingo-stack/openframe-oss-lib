@@ -1,0 +1,6 @@
+flowchart LR
+    Service["OAuth-Aware Application Service"] -->|"Reactive CRUD or findByClientId"| Repository["ReactiveOAuthClientRepository"]
+    Repository -->|"Spring Data Reactive Repository Proxy"| Mongo["Reactive MongoDB Driver"]
+    Mongo -->|"Reads and writes"| Collection["oauth_clients Collection"]
+    Model["OAuthClient Document"] -->|"Entity Mapping"| Collection
+    Config["MongoReactiveConfig"] -->|"Enables Repository Scanning"| Repository

@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Product Demo Host"] --> ProductScreen["ProductScreen"]
+    ProductScreen --> Cast["Product Demo Cast Provider"]
+    ProductScreen --> Scope["Loading Scope"]
+    ProductScreen --> Registry["Product Screen Registry"]
+    ProductScreen --> Frame["Product Screen Frame"]
+    Registry --> Loaded["Loaded Screen Component"]
+    Frame --> Loading["Screen Loading View"]
+    Frame --> Screen["Product Screen View"]
+    Screen --> Fixture["Demo Fixture Data"]
+    Screen --> Feature["Product Feature Components"]

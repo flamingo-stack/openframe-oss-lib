@@ -1,11 +1,8 @@
 flowchart TD
-    Start["Capability Explorer receives props"] --> ScopeCheck{{"Loading scope or loading prop?"}}
-    ScopeCheck -->|"Yes"| Loading["Render loading skeleton"]
-    ScopeCheck -->|"No"| EmptyCheck{{"No capability items?"}}
-    EmptyCheck -->|"Yes"| Null["Render nothing"]
-    EmptyCheck -->|"No"| Breakpoint["Read content-large breakpoint"]
-    Breakpoint --> UnknownCheck{{"Breakpoint unknown?"}}
-    UnknownCheck -->|"Yes"| MeasuredSkeleton["Render skeleton using item count"]
-    UnknownCheck -->|"No"| LayoutCheck{{"Content-large screen?"}}
-    LayoutCheck -->|"Yes"| TabPanel["Render vertical tab list and detail panel"]
-    LayoutCheck -->|"No"| Carousel["Render snap carousel cards"]
+    Large["Large content width"] --> TabList["Vertical tab list"]
+    TabList --> Selected["Selected capability"]
+    Selected --> Top["Title, intro, highlights, and example"]
+    Selected --> Product["Full product screen"]
+    Selected --> Footer["Optional footer"]
+    TabList -->|"Arrow keys, Home, End, or click"| Change["onActiveChange"]
+    Change --> Selected

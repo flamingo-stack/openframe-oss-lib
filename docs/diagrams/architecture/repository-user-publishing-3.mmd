@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Projected Ticket Batch"] --> Filter["Keep Tickets With Assigned Or Resolving User"]
+    Filter --> Empty{{"Any User References?"}}
+    Empty -->|"No"| Match["Return All Match"]
+    Empty -->|"Yes"| Collect["Collect Tenant And User Identifiers"]
+    Collect --> Load["Load Users By Tenant And Identifier"]
+    Load --> Names["Build Tenant Scoped Name Map"]
+    Names --> Compare["Compare Assigned Copy Then Resolving Copy"]
+    Compare --> SourceMissing{{"Source User Missing?"}}
+    SourceMissing -->|"Yes"| Ignore["Ignore Retained Copy"]
+    SourceMissing -->|"No"| Same{{"Names Match Or Source Name Empty?"}}
+    Same -->|"Yes"| Ignore
+    Same -->|"No"| Report["Report Name Mismatch"]
+    Ignore --> Result["Return Reconciliation Result"]
+    Report --> Result

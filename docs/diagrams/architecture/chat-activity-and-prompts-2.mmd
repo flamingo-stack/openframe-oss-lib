@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Approving: "Approve selected"
+    Pending --> Rejected: "Reject selected"
+    Approving --> Approved: "Server confirms"
+    Approving --> Failed: "Execution fails"
+    Approving --> Unknown: "Outcome is unknown"
+    Approved --> [*]
+    Rejected --> [*]
+    Failed --> [*]
+    Unknown --> [*]

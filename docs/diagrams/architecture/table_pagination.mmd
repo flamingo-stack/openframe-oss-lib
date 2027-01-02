@@ -1,0 +1,10 @@
+flowchart LR
+    HostTable["Table host"] --> PagerState["TablePagerState"]
+    HostTable --> Pagination["TablePagination"]
+    Pagination --> LoadingScope["useLoadingScope"]
+    Pagination --> RowsMenu["TableRowsPerPage"]
+    Pagination --> Button["Button"]
+    RowsMenu --> Dropdown["DropdownButton"]
+    Pagination --> Icons["Chevron icons"]
+    Pagination --> CursorCallbacks["Cursor callbacks"]
+    CursorCallbacks --> HostTable

@@ -1,13 +1,8 @@
 flowchart TD
-    Post["BlogPost"] --> Author["BlogAuthor"]
-    Post --> Category["BlogCategory"]
-    Post --> Tag["BlogTag"]
-    Post --> Platform["BlogPostPlatform"]
-    Post --> Media["BlogMediaAsset"]
-    Post --> Associations["Hydrated association fields"]
-    Associations --> CategoryAssoc["BlogPostCategory"]
-    Associations --> TagAssoc["TagAssoc"]
-    Platform --> Shared["EntityPlatformAssoc"]
-    Post --> Stats["BlogPostStats"]
-    Post --> Summary["BlogPostSummary"]
-    Summary --> Pagination["BlogPagination"]
+    EditForm["Blog Editor Form"] --> CreateOrUpdate{{"Create Or Update?"}}
+    CreateOrUpdate -->|"Create"| CreatePayload["Create Blog Post Data"]
+    CreateOrUpdate -->|"Update"| UpdatePayload["Update Blog Post Data"]
+    CreatePayload --> RelationshipInput["Platforms, Categories, And Tags"]
+    UpdatePayload --> RelationshipInput
+    RelationshipInput --> BlogApi["Blog API Adapter"]
+    BlogApi --> BlogPost["Blog Post Read Model"]

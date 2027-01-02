@@ -1,257 +1,213 @@
 # Management Service Core
 
-## Purpose
+## Overview
 
-The Management Service Core module is the startup, administration, synchronization, and maintenance layer for an OpenFrame tenant-management deployment. It is published as `com.openframe.oss:openframe-management-service-core:7.3.41` and is consumed by the OpenFrame OSS Tenant application.
+The Management Service Core module is the Spring Boot management-plane library for OpenFrame. It assembles application configuration, administrative REST endpoints, startup reconciliation, scheduled maintenance, agent and client configuration seeding, NATS JetStream setup, package-catalog synchronization, and Windows OS-update enrichment.
 
-The module does not own the primary device, tool, configuration, or update repositories. Instead, it coordinates services supplied by the data, audit, NATS, Redis, Debezium, and client-configuration libraries. Its responsibilities are to:
+The module is published as `com.openframe.oss:openframe-management-service-core` at version `7.3.41`. It is consumed by the OpenFrame OSS Tenant service, where it runs alongside the shared data, security, audit, NATS, Redis, and event infrastructure.
 
-- bootstrap management data and messaging infrastructure when the application starts;
-- expose administrative REST endpoints for integrated tools, device-index repair, and backward compatibility;
-- schedule tenant-aware synchronization and maintenance jobs;
-- keep agent and client versions, feature flags, and publish state aligned with deployment configuration;
-- enrich Windows operating-system update records from vendor and government security feeds;
-- synchronize Homebrew and WinGet package catalogues;
-- provide extension points for post-save tool processing.
+The module is intentionally orchestration-oriented. Domain documents and persistence abstractions come from the data modules, while this module coordinates them at startup or on scheduled intervals. Most operations are retryable: failures are logged, state is retained where possible, and a later application start or scheduler tick can try again.
 
-## Architectural Position
+## Architectural Role
 
-Management Service Core sits above shared persistence and messaging services. Controllers and scheduled jobs delegate domain work to services from the surrounding OpenFrame libraries, while Redis and NATS provide coordination and delivery infrastructure.
+Management Service Core sits between HTTP or scheduled triggers and the shared OpenFrame services. Its principal boundaries are:
+
+- **Configuration and security:** component scanning, password encoding, scheduling, and distributed locking.
+- **Management APIs:** integrated-tool administration, device-index resynchronization, and a temporary compatibility endpoint.
+- **Startup initialization:** agent secrets, agent configurations, client configuration, versions, feature flags, and NATS streams.
+- **Operational maintenance:** publication retries, API-key statistics, device heartbeat detection, Fleet MDM maintenance, and package synchronization.
+- **Enrichment:** vendor-backed Windows update metadata from MSRC and CISA KEV data.
 
 ```mermaid
 flowchart LR
-    App["Management Application"] --> Config["Management Configuration"]
-    App --> Startup["Startup Initializers"]
-    App --> Jobs["Scheduled Maintenance"]
-    App --> Rest["Administrative REST API"]
-    Startup --> Mongo["Mongo Services"]
-    Startup --> Nats["NATS and JetStream"]
-    Startup --> Client["Client and Agent Configuration"]
-    Jobs --> Redis["Redis and ShedLock"]
-    Jobs --> External["MSRC, CISA, Brew, WinGet"]
-    Rest --> Tools["Integrated Tool Services"]
-    Rest --> Devices["Device and Pinot Services"]
-    Tools --> Debezium["Debezium Connectors"]
-    Tools --> Audit["Audit Recording"]
+    HttpClients["Management API Clients"] --> Controllers["Management Controllers"]
+    Schedulers["Scheduled Jobs"] --> Services["Management Services"]
+    Startup["Application Startup"] --> Initializers["Startup Initializers"]
+    Controllers --> Services
+    Initializers --> Services
+    Services --> Mongo["MongoDB and Data Repositories"]
+    Services --> Redis["Redis and Distributed Locks"]
+    Services --> Nats["NATS and JetStream"]
+    Services --> Kafka["Kafka and Debezium"]
+    Services --> Vendors["External Vendor Feeds"]
+    Services --> Audit["Audit Infrastructure"]
 ```
 
-### Runtime Boundaries
+## Bootstrap Lifecycle
 
-| Boundary | Management Service Core Responsibility | Collaborating Capability |
-| --- | --- | --- |
-| Application startup | Run ordered initialization tasks and tolerate retryable setup failures where appropriate | Spring Boot `ApplicationRunner` |
-| Tenant administration | Read and save integrated-tool configuration using the current tenant context | Integrated-tool and tenant services |
-| Device indexing | Replay all machines into the Pinot-facing machine-tag event path | Machine repository and machine-tag event service |
-| Messaging | Create, update, and remove tenant NATS streams | NATS stream management service and JetStream |
-| Scheduling | Prevent duplicate work across management instances | Redis-backed ShedLock |
-| Agent delivery | Initialize versions and retry unpublished client or tool-agent updates | NATS publishers and publish-state documents |
-| Security data | Enrich Windows update records with CVEs, severity, and exploitation status | MSRC CVRF and CISA KEV clients |
-| Package discovery | Replace Homebrew and WinGet catalogue snapshots | Package catalogue fetchers and writer |
+`ManagementConfiguration` scans the `com.openframe` package and contributes a BCrypt `PasswordEncoder`. `ShedLockConfig` enables scheduling and scheduler locks with a default maximum lock duration of ten minutes. Its Redis lock key prefix is tenant-scoped through `OpenframeRedisKeyBuilder`, preventing scheduled work for one tenant from colliding with another tenant's work.
 
-## Configuration And Scheduling
+Application runners then establish or reconcile management state. The explicit orders create the following important dependencies:
 
-`ManagementConfiguration` enables component scanning for `com.openframe` and registers a BCrypt `PasswordEncoder`. `ShedLockConfig` enables Spring scheduling and scheduler locks with a default maximum lock duration of ten minutes. Its Redis key prefix is tenant-scoped, so scheduled work belonging to different tenants does not collide.
+1. `IntegratedToolAgentInitializer` loads configured agent JSON resources and updates agent fields.
+2. `OpenFrameClientConfigurationInitializer` loads `agent-configurations/client-configuration.json`.
+3. `OpenFrameClientVersionInitializer` applies the configured client version and propagates release versions to applicable tool agents.
+4. `OpenFrameClientFeatureFlagsInitializer` applies configured client feature flags after the client configuration exists.
+5. `AgentLogKeyInitializer` creates the agent log key if absent.
+6. `AgentRegistrationSecretInitializer` creates the initial agent-registration secret if absent.
+7. `NatsStreamConfigurationInitializer` reconciles required JetStream streams and removes obsolete streams.
 
-Package-catalogue synchronization uses a separate global Redis lock because the catalogue is shared rather than tenant-specific. OS-update enrichment, agent publishing, API-key statistics, and other scheduled jobs use explicit lock names and configurable lock durations.
+The two unnumbered secret initializers are deliberately failure-tolerant. An initialization error is logged and the application continues, allowing a later restart to retry. Agent configuration loading is also per-resource tolerant: a missing or malformed resource is logged without preventing other resources from being processed. In contrast, no configured agent resource causes `IntegratedToolAgentInitializer` to fail fast because the service cannot establish a valid agent catalog.
 
 ```mermaid
 flowchart TD
-    Trigger["Scheduled Trigger"] --> Enabled{{"Feature Enabled?"}}
-    Enabled -->|"No"| Skip["No Scheduled Bean"]
-    Enabled -->|"Yes"| Lock["Acquire Redis ShedLock"]
-    Lock --> Acquired{{"Lock Acquired?"}}
-    Acquired -->|"No"| Wait["Another Instance Runs"]
-    Acquired -->|"Yes"| Work["Execute Service Operation"]
-    Work --> Success["Record Success"]
-    Work --> Failure["Log Failure and Retry Later"]
+    Start["Application Starts"] --> Scan["Component Scan and Core Beans"]
+    Scan --> AgentConfig["Load Integrated Tool Agent Configurations"]
+    AgentConfig --> ClientConfig["Load OpenFrame Client Configuration"]
+    ClientConfig --> ClientVersion["Apply Client Version and Release Versions"]
+    ClientVersion --> FeatureFlags["Apply Client Feature Flags"]
+    FeatureFlags --> Secrets["Ensure Agent Keys and Registration Secret"]
+    Secrets --> Streams["Reconcile NATS Streams"]
+    Streams --> Ready["Management Ready"]
 ```
 
-Most jobs are guarded by `@ConditionalOnProperty`. This keeps optional capabilities disabled unless their deployment configuration explicitly enables them. A job generally catches operational failures, logs the failure, and allows the next scheduled execution to retry instead of stopping the management application.
+## Management APIs
 
-## Startup Initialization
+### Integrated Tool Administration
 
-Spring Boot runners establish the baseline configuration needed by the rest of the platform. Explicit order values are used where one initializer depends on documents created by another.
+`IntegratedToolController` exposes `/v1/tools` for tenant-scoped integrated-tool management.
 
-| Runner | Order | Startup Responsibility |
-| --- | ---: | --- |
-| `AgentLogKeyInitializer` | Default | Creates the agent log key if it is missing. A failure is logged and retried at a later startup. |
-| `AgentRegistrationSecretInitializer` | Default | Creates the initial agent-registration secret through `AgentRegistrationSecretManagementService`. |
-| `IntegratedToolAgentInitializer` | 20 | Loads classpath agent JSON files, applies configured versions, minimum operating-system versions, and extra run arguments, then updates stored agent configurations. |
-| `OpenFrameClientConfigurationInitializer` | 30 | Loads `agent-configurations/client-configuration.json` and updates the OpenFrame client configuration document. |
-| `OpenFrameClientVersionInitializer` | 40 | Applies the configured OpenFrame client release and propagates it to release-managed tool agents. |
-| `OpenFrameClientFeatureFlagsInitializer` | 50 | Applies configured client feature flags after the client configuration document exists. |
-| `NatsStreamConfigurationInitializer` | Default | Saves required JetStream stream definitions, applies additional definitions, and removes obsolete streams. |
+| Operation | Behavior |
+|---|---|
+| `GET /v1/tools` | Returns all tools and records credential-view audit entries. |
+| `GET /v1/tools/{id}` | Returns one tool when found and audits credential viewing. |
+| `POST /v1/tools/{key}` | Saves or updates a tool addressed by its tenant-scoped key. |
 
-The agent initializer treats a missing configured resource as skippable, while an empty agent-configuration list is a startup configuration error. The NATS initializer similarly treats failed deletion of an obsolete stream as retryable and does not prevent management startup.
+The POST path treats the path variable as the stable tool key, not the MongoDB document identifier. For an existing tool, the implementation preserves the existing document ID and preserves an existing API key when the incoming payload omits it. For a new tool, it clears the ID so persistence can generate a fresh one. It then assigns the current tenant, enables the tool, and avoids a write when the resulting configuration is unchanged.
 
-### Version Propagation
-
-Agent versions are resolved by agent identifier. MeshCentral receives the configured mesh version. Fleet MDM receives the configured Fleet version, and its nested `osqueryd` asset receives the configured osquery version. Agents without an override retain the version declared in their JSON configuration.
-
-The OpenFrame client version initializer runs after the tool-agent and client-configuration initializers. Its delegated processing updates the client configuration and marks release-managed tool agents for republishing. The fallback scheduler later retries unpublished entities, subject to the configured maximum attempt count.
-
-```mermaid
-sequenceDiagram
-    participant Boot as "Application Startup"
-    participant Agent as "Tool Agent Initializer"
-    participant ClientConfig as "Client Configuration Initializer"
-    participant Version as "Client Version Initializer"
-    participant Flags as "Feature Flag Initializer"
-    participant Publish as "Publish Fallback"
-
-    Boot->>Agent: Load agent resources
-    Agent->>Agent: Apply configured agent versions and launch settings
-    Boot->>ClientConfig: Load client-configuration.json
-    ClientConfig->>ClientConfig: Persist client configuration
-    Boot->>Version: Process configured client version
-    Version->>Version: Mark release-managed entities for publication
-    Boot->>Flags: Process configured feature flags
-    Flags->>Flags: Persist flags on client configuration
-    Publish->>Publish: Retry entities with unpublished state
-```
-
-## Administrative REST API
-
-### Integrated Tool Endpoints
-
-`IntegratedToolController` exposes `/v1/tools` for tenant-scoped integrated-tool administration:
-
-- `GET /v1/tools` returns all tools and records credential-safe audit views.
-- `GET /v1/tools/{id}` returns one tool when present, or an error payload when absent.
-- `POST /v1/tools/{key}` creates or updates the tool identified by its tenant-scoped key.
-
-The path variable is the logical tool key, such as `meshcentral-server`, not the Mongo document identifier. On update, the controller reuses the existing document identifier. On create, it clears the identifier so the persistence layer can generate a new one. It sets the tenant identifier from `TenantIdProvider` and forces the tool enabled.
-
-When an update omits an existing API key, the stored key is retained. This protects credentials from being erased by synchronization payloads that contain configuration but not secrets. Unchanged tool configurations are not rewritten.
-
-After a successful save, the controller:
-
-1. creates or updates the tool's Debezium connectors;
-2. invokes every `IntegratedToolPostSaveHook`;
-3. isolates hook failures so a failed side effect does not turn a successful tool save into an error;
-4. returns the saved tool.
-
-Unexpected failures return HTTP 500 with an error status and message. `IntegratedToolPostSaveHook` is the lightweight extension point for service-specific post-save effects without Spring event infrastructure.
+A successful save is wrapped by `ManagementAudit`, followed by Debezium connector creation or update and invocation of every `IntegratedToolPostSaveHook`. Hook failures are isolated and logged so an optional side effect cannot invalidate the tool save. The `IntegratedToolPostSaveHook` interface is the module's lightweight extension point for service-specific post-save behavior.
 
 ### Device Pinot Resynchronization
 
-`DevicePinotResyncController` exposes `POST /v1/devices/pinot-resync`. It loads every machine from `MachineRepository`, passes the collection to `MachineTagEventService.processMachineSaveAll`, and returns a completion status with the number of machines processed. The operation is audited as `PLATFORM_DEVICE_INDEX_SYNC` only when at least one device is resynchronized.
+`DevicePinotResyncController` exposes `POST /v1/devices/pinot-resync`. It reads all machines through `MachineRepository`, sends them through `MachineTagEventService.processMachineSaveAll`, and returns a completion status with the number of machines processed. The operation is audited as `PLATFORM_DEVICE_INDEX_SYNC`; the count is recorded when the result contains one or more devices.
 
-This endpoint is a repair or rebuild operation rather than an incremental update path. It can therefore generate work proportional to the full machine population.
+This endpoint is a full resynchronization trigger rather than an incremental update API. It is therefore operationally significant for large tenants and should be protected by the application's surrounding authorization and audit configuration.
 
 ### Deprecated Release Endpoint
 
-`ReleaseVersionController` retains `POST /v1/cluster-registrations` as a temporary no-op for an existing cluster-registration job. The client version is now initialized at startup instead. The endpoint is marked for removal, along with its caller, by 2026-07-11.
+`ReleaseVersionController` retains `POST /v1/cluster-registrations` as a no-op compatibility endpoint. It returns a successful response for an existing cluster-registration job but does not update release state. Client versions are now initialized by `OpenFrameClientVersionInitializer`. The endpoint is marked for removal, together with its caller, by 2026-07-11.
 
-## NATS Stream Management
+## Startup Configuration and Version Propagation
 
-`NatsStreamConfigurationInitializer` declares file-backed, limits-retention JetStream streams for machine and delivery events. The configured subjects cover tool connections, installed agents, hostnames, time zones, operating-system information, execution acknowledgements, delivery results, package-manager information, operating-system updates, package updates, and package adoption status.
+`IntegratedToolAgentInitializer` reads agent configuration paths from `AgentConfigurationProperties`. It deserializes each resource into an `IntegratedToolAgentConfiguration`, then applies deployment properties for:
 
-Short-lived streams use maximum ages to limit stale telemetry. In particular, time-zone, operating-system, package-manager, and operating-system-update streams use one-hour retention; delivery and package-status streams use one-day retention. Additional stream definitions can be supplied by `AdditionalStreamConfigurationProvider`.
+- Agent versions, including the top-level MeshCentral and Fleet MDM versions.
+- The nested `osqueryd` asset version for Fleet MDM.
+- Minimum supported OS versions by operating system.
+- Additional run-command arguments.
 
-The initializer also removes legacy streams named `TOOL_INSTALLATION`, `CLIENT_UPDATE`, `CLIENT_UNINSTALL`, and `TOOL_UPDATE`. Stream saves and deletes are delegated to `NatsStreamManagementService`, keeping JetStream administration outside the initializer.
+`OpenFrameClientConfigurationInitializer` loads the packaged client configuration and updates it through `OpenFrameClientConfigurationService`. `OpenFrameClientVersionInitializer` passes the configured client version to `ClientVersionService`, which is responsible for updating the client document and marking release-version agents for republishing. Feature flags are processed afterward by `ClientFeatureFlagsService`.
 
-```mermaid
-flowchart TD
-    Start["Management Startup"] --> Definitions["Built-in Stream Definitions"]
-    Definitions --> Additional["Additional Stream Provider"]
-    Additional --> Save["Save or Update Streams"]
-    Save --> Cleanup["Delete Obsolete Streams"]
-    Cleanup --> Ready["NATS Event Topology Ready"]
-```
+The `AgentVersionUpdatePublishFallbackScheduler` provides a recovery path for publication failures. When enabled, it periodically checks the OpenFrame client configuration and enabled integrated tool agents. Entities with no publish state, an unpublished state below the configured attempt limit, or an otherwise retryable state are sent to their respective NATS publishers. Client and agent processing are isolated so a failure in one category does not stop the other.
 
-## Scheduled Maintenance
+## NATS and JetStream Stream Reconciliation
 
-### Agent And Client Publication
+`NatsStreamConfigurationInitializer` declares file-backed, limits-retention JetStream streams for machine and user events. The configured stream families cover tool connections, installed agents, hostnames, time zones, operating-system information, execution acknowledgements, delivery results, package-manager responses, OS-update responses, package updates, OS-update installation and restart results, and package-adoption status.
 
-`AgentVersionUpdatePublishFallbackScheduler` periodically checks the OpenFrame client configuration and all enabled integrated tool agents. It publishes only entities whose `PublishState` is absent or not yet published and whose attempt count is below the configured maximum. Client and tool-agent failures are isolated so one entity cannot prevent other entities from being retried.
-
-### Device And Fleet MDM Maintenance
-
-- `DeviceHeartbeatOfflineDetectionScheduler` periodically marks devices with stale heartbeats as offline when enabled.
-- `FleetMdmSetupScheduler` finds the tenant's `fleetmdm-server` tool and retries API-token setup when needed.
-- `FleetWindowsMdmAddressScheduler` finds the same tool and synchronizes its Windows MDM address when needed.
-
-These jobs use fixed delays and catch failures so a temporary Fleet MDM or device-state outage is retried on a later tick.
-
-### API-Key Statistics
-
-`ApiKeyStatsSyncScheduler` is enabled by default unless explicitly disabled. It periodically moves API-key statistics from Redis to MongoDB under a distributed lock. This prevents multiple management instances from simultaneously performing the same synchronization.
-
-### Package Catalogue Synchronization
-
-`PackageCatalogSyncScheduler` independently synchronizes Homebrew and WinGet catalogues. Each job fetches a complete external catalogue and replaces only the entries for its package manager. If fetching or writing fails, the previous snapshot is retained.
-
-The package models capture the external formats needed to normalize catalogue data:
-
-- `BrewFormulaJson` represents formula names, descriptions, homepage, license, aliases, stable version, and disabled state.
-- `BrewCaskJson` represents cask tokens, names, descriptions, homepage, version, legacy tokens, disabled state, and artifacts.
-- `WingetEntry` represents package identity, display and normalized names, publisher data, latest versions, product codes, upgrade codes, package family names, and a normalized lower-case hash prefix for CDN access.
-
-The package synchronizer is guarded by `openframe.package-search.sync.enabled` and uses a global Redis lock. Its two fixed-delay schedules use independently configured Homebrew and WinGet intervals.
-
-## Operating-System Update Enrichment
-
-The OS-update subsystem enriches Windows `OsUpdate` records using the MSRC bulletin for the update month and the CISA Known Exploited Vulnerabilities catalogue. It is enabled only when both `openframe.rmm.os-update.enabled` and `openframe.rmm.os-update.enrichment.enabled` are true.
-
-`OsUpdateEnricher` defines the enrichment contract: an enricher declares whether it applies to an update and enriches a batch with a supplied timestamp. `WindowsOsUpdateEnricher` applies only to Windows updates and:
-
-1. obtains CISA exploited CVE identifiers;
-2. derives a bulletin month from a leading `YYYY-MM` display-name prefix or the publication timestamp;
-3. loads MSRC KB articles for each month represented in the batch;
-4. normalizes KB identifiers by removing a case-insensitive `KB` prefix;
-5. combines CVE identifiers from matching KB articles;
-6. selects the most severe available rating;
-7. marks the update exploited when MSRC or CISA identifies exploitation;
-8. records `enrichedAt` for updates that could be checked.
-
-If a source is unavailable, the existing data is preserved where possible and the update remains eligible for a later TTL-based attempt. A missing MSRC match is recorded as no data rather than treated as a successful vulnerability match.
-
-`MsrcCvrfBulletin`, `MsrcKbArticle`, and `MsrcWindowsBuild` are internal normalized forms. The parser models read only the relevant portions of MSRC CVRF documents and the CISA catalogue, ignoring unknown fields so upstream schema expansion does not break deserialization.
-
-The scheduler runs enrichment and Windows-build refresh on a configurable UTC cron. Defaults are a 24-hour enrichment TTL, a batch size of 500, and a six-hour build refresh interval. Both operations use ShedLock and record failed-run metrics.
+Several short-lived streams use explicit maximum ages, generally one hour for transient inventory responses and one day for delivery or package-operation results. The initializer also accepts streams from `AdditionalStreamConfigurationProvider`. Legacy streams named `TOOL_INSTALLATION`, `CLIENT_UPDATE`, `CLIENT_UNINSTALL`, and `TOOL_UPDATE` are deleted when present. Deletion failures are logged and retried on the next application start.
 
 ```mermaid
 flowchart LR
-    Updates["Windows OS Updates"] --> Group["Group by Bulletin Month"]
-    Group --> Msrc["MSRC CVRF Bulletin"]
-    Updates --> Kev["CISA KEV Catalogue"]
-    Msrc --> Match["Match KB Articles"]
-    Kev --> Match
-    Match --> Fields["CVEs, Severity, Exploited"]
-    Fields --> Stored["Persist Enriched Update"]
-    Missing["Unavailable Source"] --> Retry["Leave Eligible for Later TTL Run"]
+    Initializer["NATS Stream Initializer"] --> Required["Required Stream Definitions"]
+    Initializer --> Additional["Additional Stream Provider"]
+    Required --> StreamService["NATS Stream Management Service"]
+    Additional --> StreamService
+    StreamService --> Ensure["Create or Update Streams"]
+    Initializer --> Removed["Removed Stream Names"]
+    Removed --> Delete["Delete If Present"]
 ```
 
-## Extension Points And Transitional Components
+## Scheduled Operations
 
-`OpenFrameClientVersionUpdateService` is a Spring component with a `process` method that currently contains no implementation. The active startup path uses `ClientVersionService` through `OpenFrameClientVersionInitializer`; callers should not assume that `OpenFrameClientVersionUpdateService` performs version propagation until its implementation is introduced.
+Schedulers are activated with `@ConditionalOnProperty` where the operation is optional. Schedules that mutate shared state commonly use `@SchedulerLock`; the lock is backed by Redis through the shared ShedLock configuration or a dedicated package-catalog lock executor.
 
-`DefaultAgentRegistrationSecretManagementProcessor` is the fallback implementation of `AgentRegistrationSecretManagementProcessor`. It is selected only when no specialized processor is present and logs the identifier of a newly created initial secret at debug level. Deployments can provide a more specific processor without modifying this module.
+| Scheduler | Responsibility | Coordination and failure behavior |
+|---|---|---|
+| `OsUpdateEnrichmentScheduler` | Enrich stale OS-update records and refresh Windows build data. | Conditional; UTC cron; ShedLock; records failed runs in metrics. |
+| `PackageCatalogSyncScheduler` | Replace Homebrew and WinGet package snapshots. | Conditional; separate intervals and global Redis locks; retains the previous snapshot on failure. |
+| `AgentVersionUpdatePublishFallbackScheduler` | Retry unpublished client and agent updates. | Conditional; ShedLock; caps retries. |
+| `ApiKeyStatsSyncScheduler` | Move Redis API-key statistics into MongoDB. | Enabled by default unless disabled; ShedLock; failures retry on the next tick. |
+| `DeviceHeartbeatOfflineDetectionScheduler` | Mark stale devices offline. | Conditional; failure is logged for the next tick. |
+| `FleetHostDeletionScheduler` | Delete due Fleet MDM hosts. | Conditional; tenant-aware ShedLock; only runs when the Fleet tool exists. |
+| `FleetMdmSetupScheduler` | Ensure Fleet MDM setup and API-token state. | Conditional; looks up the `fleetmdm-server` tool and retries on later ticks. |
+| `FleetWindowsMdmAddressScheduler` | Synchronize Fleet's Windows MDM address. | Conditional; operates only when the Fleet tool exists. |
+| `WindowsDiskEncryptionResyncScheduler` | Reconcile Windows disk-encryption state. | Conditional; tenant-aware ShedLock and retry-on-failure behavior. |
 
-## Reliability And Failure Semantics
+The scheduler layer intentionally keeps orchestration thin. Each scheduler delegates domain work to a management service and catches failures at the job boundary, which prevents one failed maintenance task from stopping unrelated scheduled tasks.
 
-The module favors bounded retries and partial progress:
+## OS-Update Enrichment
 
-- startup initializers log recoverable failures rather than preventing management startup when the operation can be retried later;
-- scheduled jobs catch operational exceptions and retry on their next execution;
-- distributed locks prevent duplicate work across instances;
-- tool post-save hooks are isolated from the primary save transaction path;
-- package catalogue failures retain the previous complete snapshot;
-- OS-update source failures preserve known values and defer incomplete enrichment;
-- publication retries stop after the configured attempt limit;
-- obsolete NATS stream deletion is retried on the next startup.
+The OS-update enrichment pipeline is enabled only when both `openframe.rmm.os-update.enabled` and `openframe.rmm.os-update.enrichment.enabled` are true. `OsUpdateEnrichmentScheduler` runs two UTC jobs:
 
-These policies make the module suitable for multi-instance deployments, but they also mean that successful application startup does not prove that every external integration has completed. Operators should inspect the structured logs and metrics emitted by the individual services and schedulers.
+- It enriches records older than the configured TTL, in batches, using the configured cron and lock durations.
+- It refreshes Windows version/build information at a separate refresh interval while using the same cron family.
 
-## Security And Tenant Isolation
+`OsUpdateEnricher` defines the enrichment contract. `WindowsOsUpdateEnricher` applies it to Windows updates and combines two vendor sources:
 
-The BCrypt encoder provides the module's password-hashing bean. Tool operations obtain the tenant from `TenantIdProvider`, set tenant ownership explicitly, and preserve credentials during non-secret synchronization. Device resynchronization and tool reads are integrated with the audit subsystem, including credential-aware audit views that avoid treating raw credentials as ordinary response data.
+1. MSRC CVRF data supplies KB-to-CVE relationships, severity, CVSS scores, exploited indicators, and Windows fixed-build information.
+2. The CISA KEV catalog supplies the set of known-exploited CVE IDs.
 
-ShedLock keys for tenant work are built with `OpenframeRedisKeyBuilder.tenantKey("job-lock")`. Package catalogue synchronization intentionally uses a global key because its data is shared. This distinction is important: changing a tenant-scoped job to a global lock could serialize unrelated tenants, while changing a global catalogue lock to a tenant lock could allow duplicate shared writes.
+Updates are grouped by bulletin month. The month is first extracted from a display name such as `2026-11 Cumulative Update ...`; if unavailable, the published timestamp supplies the month. KB identifiers are normalized by removing a leading `KB` before matching MSRC records. Matched records receive sorted CVE IDs, the most severe available rating, the highest available CVSS score, exploitation state, and an enrichment timestamp.
 
-## Published Artifact And Integration Notes
+Source outages are handled conservatively. If CISA is unavailable, an earlier exploitation flag is not cleared. If MSRC is unavailable for a month, those updates remain eligible for a later run. Updates without usable bulletin data are marked as checked when they can be evaluated but do not receive fabricated vulnerability data. `MsrcCvrfBulletin`, `MsrcKbArticle`, and `MsrcWindowsBuild` are the normalized internal models; `MsrcCvrfDocument` and `CisaKevCatalog` model only the external JSON fields required by the enrichment logic.
 
-The module is one artifact in the OpenFrame OSS Library release `7.3.41`. It is consumed by OpenFrame OSS Tenant, where its Spring components become active when the application includes the artifact and enables the corresponding configuration properties. The module relies on shared capabilities from the library's data Mongo, data Redis, data NATS, audit, Debezium, client, event, and security areas rather than duplicating those implementations.
+```mermaid
+flowchart TD
+    Trigger["Scheduled Enrichment"] --> Candidate["Find Stale OS Updates"]
+    Candidate --> Group["Group Windows Updates by Bulletin Month"]
+    Group --> Msrc["Read MSRC CVRF Bulletin"]
+    Group --> Kev["Read CISA KEV Catalog"]
+    Msrc --> Match["Match KBs and Aggregate CVE Metadata"]
+    Kev --> Match
+    Match --> Preserve["Preserve Prior Exploitation State When KEV Is Unavailable"]
+    Preserve --> Store["Store Enrichment Timestamp and Metadata"]
+```
 
-When changing a public controller route, initializer contract, hook interface, scheduled property, or published model, treat the change as a cross-module and cross-repository compatibility change. In particular, preserve the logical integrated-tool key semantics and the startup ordering assumptions unless all callers and deployment configuration are updated together.
+## Package Catalog Synchronization
+
+When `openframe.package-search.sync.enabled` is true, `PackageCatalogSyncScheduler` maintains package-search snapshots for Homebrew and WinGet. Each catalog has its own fixed-delay schedule, lock name, and fetch/write path. The writer replaces entries for the relevant package manager only after a successful fetch, so a source failure leaves the previous catalog intact.
+
+`BrewFormulaJson` models formula metadata such as aliases, stable version, homepage, license, and disabled state. `BrewCaskJson` models cask tokens, names, artifacts, versions, and legacy tokens. `WingetEntry` is the normalized internal representation used for identifiers, versions, hash prefixes, product codes, upgrade codes, normalized names and publishers, and package family names.
+
+`PackageCatalogSyncLockConfig` creates a dedicated global Redis lock executor. Unlike tenant-scoped management jobs, catalog synchronization is a shared catalog operation, so its lock prefix is global rather than tenant-scoped.
+
+## Security, Audit, and Data Boundaries
+
+The module relies on shared modules for cross-cutting concerns rather than implementing them locally:
+
+- **Audit:** `ManagementAudit`, `@Audited`, and audit detail metadata record tool credential views, tool registration, and device index synchronization.
+- **Persistence:** Mongo document services and repositories provide integrated tools, machines, client configuration, agents, OS updates, and package catalogs.
+- **Tenant isolation:** `TenantIdProvider`, tenant-aware Redis keys, and shared repository infrastructure scope mutable state to the active tenant.
+- **Distributed coordination:** Redis-backed ShedLock prevents duplicate execution across management instances.
+- **Messaging:** NATS publishers and JetStream management services distribute client, agent, delivery, and inventory changes.
+- **Change propagation:** Debezium connector management is triggered after integrated-tool saves.
+- **Secrets:** BCrypt is configured for password hashing; agent log keys and registration secrets are initialized through dedicated services.
+
+`DefaultAgentRegistrationSecretManagementProcessor` is a fallback extension implementation. It is used only when no application-specific processor is present and logs the creation of the initial secret at debug level without adding another external side effect.
+
+## Operational Considerations
+
+- Ensure Redis is available before enabling scheduled jobs that require ShedLock or package-catalog synchronization.
+- Configure tenant context correctly for management requests and tenant-scoped scheduled work.
+- Treat `POST /v1/devices/pinot-resync` as an expensive administrative operation because it reads and republishes every machine.
+- Monitor initializer logs for missing agent resources, failed secret creation, failed NATS stream deletion, and failed configuration propagation.
+- Monitor OS-update enrichment metrics for source failures, no-data matches, and successful enrichments.
+- Monitor package synchronization metrics and verify that a failed source does not replace a previously good snapshot.
+- Remove callers of the deprecated cluster-registration endpoint before removing the compatibility controller.
+
+## Component Inventory
+
+The principal implementation areas are:
+
+- `com.openframe.management.config`: application scanning, password encoding, scheduling, and lock configuration.
+- `com.openframe.management.controller`: management REST endpoints and request models.
+- `com.openframe.management.hook`: integrated-tool post-save extension contracts.
+- `com.openframe.management.initializer`: startup reconciliation for secrets, agents, client configuration, versions, feature flags, and NATS streams.
+- `com.openframe.management.osupdate`: enrichment contracts, scheduling, normalized bulletin models, and Windows enrichment.
+- `com.openframe.management.osupdate.parser`: focused MSRC CVRF and CISA KEV input models.
+- `com.openframe.management.packagesearch`: Homebrew and WinGet models, synchronization locking, and scheduled catalog replacement.
+- `com.openframe.management.scheduler`: recurring operational maintenance and publication fallback.
+- `com.openframe.management.service`: management orchestration services, including the currently empty compatibility-oriented `OpenFrameClientVersionUpdateService` process method.
+- `com.openframe.management.service.processor`: pluggable processing of agent-registration-secret initialization.
+
+This inventory describes the supplied core components. Additional services referenced by the controllers and schedulers are supplied by the broader OpenFrame library and application composition, rather than reimplemented in the files documented here.

@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Video or media consumer"] --> Hook["useCaptions hook"]
+    Hook --> Runtime["useChatRuntime"]
+    Runtime --> Endpoints["ChatRuntime endpoints"]
+    Hook --> EntityHelper["getEntityCaptionUrls"]
+    Hook --> IdentityHelper["getEntityCaptionUrlsById"]
+    Hook --> RebaseHelper["rebaseCaptionsUrl"]
+    EntityHelper --> URLs["EntityCaptionUrls"]
+    IdentityHelper --> URLs
+    RebaseHelper --> URLs

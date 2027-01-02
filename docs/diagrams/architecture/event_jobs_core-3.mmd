@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Ticker as Event Job Ticker
+    participant Batch as EventJobBatch
+    participant Store as Job Persistence
+    Ticker->>Batch: next(current progress)
+    Batch->>Store: Perform work and save progress
+    Store-->>Batch: Saved job state
+    Batch-->>Ticker: Return updated progress
+    Ticker->>Ticker: Apply returned status and failure state

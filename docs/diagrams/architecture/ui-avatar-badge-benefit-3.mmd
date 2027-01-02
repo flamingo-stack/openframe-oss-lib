@@ -1,0 +1,15 @@
+flowchart TD
+    Input["BenefitList props"] --> Custom["Read custom items"]
+    Input --> Terms{{"Trial terms provided?"}}
+    Terms -->|"Yes"| Labels["Generate labels from trialDays"]
+    Terms -->|"No"| Combine["Combine available items"]
+    Labels --> Combine
+    Custom --> Combine
+    Combine --> Empty{{"Any benefits?"}}
+    Empty -->|"No"| Nothing["Render nothing"]
+    Empty -->|"Yes"| Order["Apply itemsFirst ordering"]
+    Order --> Loading{{"Item loading?"}}
+    Loading -->|"Yes"| Hold["Hold placeholder slots"]
+    Loading -->|"No"| Text["Render label"]
+    Hold --> Row["Wrap responsive benefit row"]
+    Text --> Row

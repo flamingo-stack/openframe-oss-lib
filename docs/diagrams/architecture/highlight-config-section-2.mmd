@@ -1,0 +1,12 @@
+flowchart TD
+    SectionContainer["Section Container"] --> LayoutRow["Horizontal Layout Row"]
+    LayoutRow --> FlexibleField["Flexible Field Container"]
+    FlexibleField --> TargetDurationField["Field: Target Duration"]
+    TargetDurationField --> SelectControl["Select Control"]
+    SelectControl --> SelectTrigger["Select Trigger"]
+    SelectControl --> SelectContent["Select Content"]
+    SelectContent --> OneMinute["1 minute"]
+    SelectContent --> TwoMinutes["2 minutes"]
+    SelectContent --> ThreeMinutes["3 minutes, recommended"]
+    SelectContent --> FourMinutes["4 minutes"]
+    SelectContent --> FiveMinutes["5 minutes"]

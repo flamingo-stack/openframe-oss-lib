@@ -1,5 +1,6 @@
 flowchart LR
-    Consumer["Frontend Consumer"] --> Props["IconProps Contract"]
-    Props --> Icon["SVG Icon Component"]
-    Icon --> Svg["Rendered SVG Element"]
-    Props -.-> ReactTypes["React SVG Prop Types"]
+    ReactTypes["React SVGProps Type"] --> IconProps["IconProps Interface"]
+    IconProps --> IconComponents["Reusable Icon Components"]
+    IconComponents --> SvgOutput["Rendered SVG"]
+    Callers["UI Callers"] --> IconComponents
+    Callers -->|"className, size, color, SVG attributes"| IconComponents

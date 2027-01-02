@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Toggle event"] --> Validate["Is the value grid or table?"]
+    Validate -->|"No"| Ignore["Ignore event"]
+    Validate -->|"Yes"| Changed["Is it different from current value?"]
+    Changed -->|"No"| Ignore
+    Changed -->|"Yes"| Notify["Call onValueChange"]
+    Notify --> Rerender["Parent rerenders with new mode"]

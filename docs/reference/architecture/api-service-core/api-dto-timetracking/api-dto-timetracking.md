@@ -1,173 +1,157 @@
 # Api Dto Timetracking
 
-The Api Dto Timetracking module defines the Java input models used by the OpenFrame API for creating, updating, querying, and controlling time entries. The module is part of `openframe-api-service-core` and centralizes the request shapes exchanged by time-tracking operations.
+The Api Dto Timetracking module defines the validated input objects used by the API service for creating, editing, and timing work entries. Its classes form a small transport boundary between GraphQL or HTTP-facing API operations and the time-entry services that persist or query tracking data.
 
-Its five DTOs separate three related concerns:
+The module is part of the API service core and contains five Java DTOs in the `com.openframe.api.dto.timetracking` package. The DTOs use Lombok to provide boilerplate accessors and builders, Jakarta Bean Validation for required and positive values, and Java time types for timestamps and calendar-date ranges.
 
-- **Time-entry persistence:** creating and updating completed time entries.
-- **Timer lifecycle:** starting and stopping an active timer.
-- **Reporting filters:** constraining time-entry queries to a calendar date range.
+## Module Responsibilities
 
-The DTOs are data-only boundary objects. Lombok supplies builders, constructors, accessors, and value-oriented utility methods, while Jakarta Bean Validation annotations express required and positive-value constraints at the API boundary.
+Api Dto Timetracking is responsible for:
 
-## Module Location
+- Capturing the user, ticket, organization, notes, start time, and duration needed to create a time entry.
+- Representing a time-entry update while requiring the target entry identifier.
+- Defining the optional context used when a timer starts or stops.
+- Validating date-range boundaries for time-entry reporting or filtering.
+- Providing consistent mutable Java objects that can be instantiated by frameworks or assembled with builders.
 
-The source package is `com.openframe.api.dto.timetracking` in the `openframe-api-service-core` Maven artifact, published as part of OpenFrame OSS Library version `7.3.41`.
-
-Source files:
-
-- [`CreateTimeEntryInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/timetracking/CreateTimeEntryInput.java)
-- [`DateRangeInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/timetracking/DateRangeInput.java)
-- [`StartTimerInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/timetracking/StartTimerInput.java)
-- [`StopTimerInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/timetracking/StopTimerInput.java)
-- [`UpdateTimeEntryInput.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/timetracking/UpdateTimeEntryInput.java)
+It does not persist entries, calculate elapsed time, authorize users, or expose an endpoint. Those behaviors belong to the API service, data, and security layers that consume these input objects.
 
 ## Architecture Overview
 
-The module sits between API callers and the time-tracking application services. Controllers or GraphQL data fetchers deserialize incoming requests into these DTOs, validation checks their annotated fields, and downstream services use the resulting values to create or modify time-entry records.
+The DTOs sit at the API boundary. An API controller or data fetcher receives an input object, validation occurs according to the annotations on that object, and an application service then applies authorization and business rules before writing to or reading from the time-entry repository.
 
 ```mermaid
 flowchart LR
-    Client["API Client"] --> Boundary["API Boundary"]
-    Boundary --> Validation["Bean Validation"]
-    Validation --> Inputs["Time-Tracking Input DTOs"]
-    Inputs --> Fetcher["TimeEntryDataFetcher"]
-    Fetcher --> Service["Time-Tracking Service"]
-    Service --> Repository["Time-Tracking Repository"]
+    Client["API Client"] --> Boundary["API Controller or Data Fetcher"]
+    Boundary --> Inputs["Api Dto Timetracking Inputs"]
+    Inputs --> Validation["Bean Validation"]
+    Validation --> Service["Time-Entry Service"]
+    Service --> Security["Time-Entry Access Rules"]
+    Service --> Repository["Time-Entry Repository"]
     Repository --> Storage["Time-Entry Storage"]
-    Inputs --> DateFilter["Date Range Filter"]
-    DateFilter --> Fetcher
 ```
 
-The module does not perform persistence, authorization, date-range comparison, duration calculation, or timer state transitions itself. Those behaviors belong to the consuming API and service layers. The DTOs provide the typed contract those layers consume.
+The module is intentionally dependency-light. Its primary dependencies are the Java time types, Jakarta Validation annotations, and Lombok-generated methods. It is consumed by higher-level API components rather than calling other modules directly.
 
-## DTO Responsibilities
+## DTO Inventory
 
-| DTO | Primary use | Required fields | Optional fields |
-|---|---|---|---|
+| DTO | Primary Use | Required Fields | Optional Context |
+| --- | --- | --- | --- |
 | `CreateTimeEntryInput` | Create a completed time entry | `userId`, `startedAt` | `ticketId`, `organizationId`, `notes`, `durationSeconds` |
-| `UpdateTimeEntryInput` | Modify an existing time entry | `id` | `userId`, `ticketId`, `organizationId`, `notes`, `startedAt`, `durationSeconds` |
-| `StartTimerInput` | Start a timer in an optional context | None | `ticketId`, `organizationId`, `notes` |
-| `StopTimerInput` | Stop a timer in an optional context | None | `ticketId`, `organizationId`, `notes` |
-| `DateRangeInput` | Filter entries by calendar dates | `startDate`, `endDate` | None |
+| `UpdateTimeEntryInput` | Modify an existing time entry | `id` | User, ticket, organization, notes, start time, and duration |
+| `StartTimerInput` | Start an active timer | None declared | `ticketId`, `organizationId`, `notes` |
+| `StopTimerInput` | Stop an active timer | None declared | `ticketId`, `organizationId`, `notes` |
+| `DateRangeInput` | Specify an inclusive or service-defined date window | `startDate`, `endDate` | None |
 
-## Data Flow by Operation
+The table describes validation declared by the DTOs. Whether optional values are required by a particular operation, whether dates must be ordered, and whether a ticket or organization is needed are business rules enforced outside this module.
 
-```mermaid
-flowchart TD
-    Operation["Time-Tracking Operation"] --> Choice{{"Operation Type"}}
-    Choice -->|"Create"| Create["CreateTimeEntryInput"]
-    Choice -->|"Update"| Update["UpdateTimeEntryInput"]
-    Choice -->|"Start timer"| Start["StartTimerInput"]
-    Choice -->|"Stop timer"| Stop["StopTimerInput"]
-    Choice -->|"Query range"| Range["DateRangeInput"]
-    Create --> Validate["Validate Input"]
-    Update --> Validate
-    Start --> Validate
-    Stop --> Validate
-    Range --> Validate
-    Validate --> Execute["Execute API Operation"]
-```
+## Time-Entry Lifecycle
 
-## CreateTimeEntryInput
-
-`CreateTimeEntryInput` describes a completed time entry supplied directly by a caller.
-
-| Field | Java type | Validation | Meaning |
-|---|---|---|---|
-| `userId` | `String` | `@NotBlank` | Identifies the user associated with the entry. |
-| `ticketId` | `String` | None | Optionally associates the entry with a ticket. |
-| `organizationId` | `String` | None | Optionally associates the entry with an organization. |
-| `notes` | `String` | None | Free-form context for the entry. |
-| `startedAt` | `Instant` | `@NotNull` | The timestamp at which the work began. |
-| `durationSeconds` | `long` | `@Positive` | Duration of the work in seconds when supplied as a positive value. |
-
-`userId` and `startedAt` are mandatory. `durationSeconds` is a primitive `long`, so its Java default is zero; the `@Positive` constraint means a validated request must provide a value greater than zero. This DTO is therefore suited to recording a finished interval rather than representing an open timer.
-
-## UpdateTimeEntryInput
-
-`UpdateTimeEntryInput` identifies an existing entry and carries any fields that should be changed.
-
-| Field | Java type | Validation | Meaning |
-|---|---|---|---|
-| `id` | `String` | `@NotBlank` | Identifies the time entry to update. |
-| `userId` | `String` | None | Reassigns the entry to a user when supported by the consuming service. |
-| `ticketId` | `String` | None | Changes the associated ticket. |
-| `organizationId` | `String` | None | Changes the associated organization. |
-| `notes` | `String` | None | Replaces or updates entry notes. |
-| `startedAt` | `Instant` | None | Changes the recorded start timestamp. |
-| `durationSeconds` | `Long` | None | Changes the duration; the wrapper type permits omission. |
-
-Only `id` is required at the DTO boundary. The nullable `Long durationSeconds` distinguishes an omitted update from a supplied numeric value, unlike the primitive duration in `CreateTimeEntryInput`. Whether omitted fields preserve existing values, and whether a supplied null clears a value, is determined by the consuming service.
-
-## StartTimerInput and StopTimerInput
-
-`StartTimerInput` and `StopTimerInput` intentionally have the same shape:
-
-| Field | Java type | Meaning |
-|---|---|---|
-| `ticketId` | `String` | Optional ticket context for the timer action. |
-| `organizationId` | `String` | Optional organization context for the timer action. |
-| `notes` | `String` | Optional notes associated with the action or resulting entry. |
-
-The two separate types communicate different lifecycle operations even though their fields are currently identical. Keeping them distinct allows the API contract and downstream method signatures to evolve independently—for example, if starting later requires a category or stopping later requires a completion note.
-
-These DTOs do not contain a timer identifier, timestamp, or duration. The service layer is responsible for resolving the active timer and determining lifecycle timestamps and elapsed duration.
-
-## DateRangeInput
-
-`DateRangeInput` represents an inclusive-or-exclusive date interval according to the query implementation that consumes it. The DTO itself only guarantees that both boundaries are present:
-
-| Field | Java type | Validation | Meaning |
-|---|---|---|---|
-| `startDate` | `LocalDate` | `@NotNull` | Lower calendar-date boundary. |
-| `endDate` | `LocalDate` | `@NotNull` | Upper calendar-date boundary. |
-
-Because the fields use `LocalDate`, the input expresses calendar dates without time zones or times of day. The service or repository layer must define boundary inclusivity, validate chronological ordering, and translate dates into timestamp predicates when querying stored entries.
-
-## Validation and Construction Behavior
-
-All five classes use Lombok annotations:
-
-- `@Data` generates accessors and standard object methods.
-- `@Builder` supports fluent construction in application code and tests.
-- `@NoArgsConstructor` supports framework deserialization.
-- `@AllArgsConstructor` supports complete programmatic construction.
-
-Validation annotations are declarative and take effect only when the consuming API path invokes Jakarta Bean Validation. The DTO classes do not normalize strings, reject unknown relationships, enforce authorization, or compare `startDate` with `endDate`.
+The create and update inputs represent explicit time-entry records. The start and stop inputs represent timer-oriented operations where the service determines the active timer and elapsed duration.
 
 ```mermaid
 flowchart TD
-    Deserialize["Deserialize Request"] --> Construct["Construct DTO"]
-    Construct --> Validate["Run Jakarta Validation"]
-    Validate --> Decision{{"Valid?"}}
-    Decision -->|"No"| Error["Return Validation Error"]
-    Decision -->|"Yes"| Consumer["Invoke Time-Tracking Consumer"]
-    Consumer --> Persist["Persist or Query Time Entry"]
+    Start["Timer Start Request"] --> StartInput["StartTimerInput"]
+    StartInput --> Active["Active Timer"]
+    Active --> Stop["Timer Stop Request"]
+    Stop --> StopInput["StopTimerInput"]
+    StopInput --> Completed["Completed Time Entry"]
+    Create["Create Request"] --> CreateInput["CreateTimeEntryInput"]
+    CreateInput --> Completed
+    Completed --> Update["Update Request"]
+    Update --> UpdateInput["UpdateTimeEntryInput"]
+    UpdateInput --> Revised["Revised Time Entry"]
 ```
 
-## Integration Points
+## Component Details
 
-The module is consumed by the API-service layer, particularly time-entry API handling represented in the module tree by `TimeEntryDataFetcher`. The surrounding API service also provides configuration, authentication, data loading, and persistence integration; those concerns are outside this DTO package.
+### CreateTimeEntryInput
 
-At runtime, a typical flow is:
+`CreateTimeEntryInput` captures a completed entry supplied by a caller. `userId` is marked `@NotBlank`, so the request must identify a non-empty user. `startedAt` is marked `@NotNull` and uses `Instant`, which represents an absolute point in time. `durationSeconds` is a primitive `long` with `@Positive`; when validation is applied, a supplied duration must be greater than zero.
 
-1. An API client submits a create, update, timer, or date-range request.
-2. The API boundary maps the request to the corresponding DTO.
-3. Jakarta Bean Validation checks required and positive-value constraints.
-4. The time-entry data-fetching or service layer interprets the DTO.
-5. The service applies authorization, business rules, timer state transitions, and persistence behavior.
-6. The API returns the operation result through its surrounding GraphQL or REST contract.
+The `ticketId`, `organizationId`, and `notes` fields are optional at the DTO level. They allow a time entry to be associated with a ticket or organization and to carry operator context. The service layer decides how those relationships and notes are interpreted.
 
-## Design Considerations
+### UpdateTimeEntryInput
 
-- Keep `CreateTimeEntryInput` and `UpdateTimeEntryInput` separate because creation requires a complete interval while updates are partial.
-- Preserve `Long` in `UpdateTimeEntryInput` when adding patch semantics; changing it to `long` would remove the ability to distinguish omission from zero.
-- Treat `Instant` values as absolute timestamps and `LocalDate` values as calendar boundaries. Do not silently substitute one for the other.
-- Do not infer date-range ordering from `DateRangeInput`; validate `startDate` and `endDate` in the consuming service or query layer.
-- Do not assume that optional ticket or organization identifiers are valid merely because they are non-null. Relationship and tenant checks belong to application services.
-- Keep start and stop inputs distinct even while their fields match, because their semantic contracts are different.
+`UpdateTimeEntryInput` identifies the entry to modify through the `@NotBlank` `id` field. All other fields are nullable, including `durationSeconds`, which uses the boxed `Long` type so that omission can be distinguished from an explicit numeric value during partial updates.
 
-## Summary
+The update object supports changing the user association, ticket association, organization association, notes, start timestamp, and duration. The DTO does not declare an ordering or consistency rule between these values; such rules must be applied by the update service.
 
-Api Dto Timetracking is a compact API-contract module for time-entry workflows. It defines validated request data for completed entries, partial updates, timer lifecycle actions, and calendar-range queries. Its deliberately thin design keeps transport concerns separate from timer state management, authorization, persistence, and reporting rules implemented by the surrounding API-service components.
+### StartTimerInput
+
+`StartTimerInput` carries optional work context for a newly started timer. A caller may associate the timer with a ticket or organization and attach notes. No field is required by Bean Validation, so the timer service determines whether an unassociated timer is valid and whether the current principal supplies the user identity.
+
+### StopTimerInput
+
+`StopTimerInput` has the same shape as `StartTimerInput`, but is used for stopping an active timer. It can carry ticket, organization, and note context to the stop operation. The DTO does not contain a timer identifier or duration because the service is expected to resolve the active timer and calculate or finalize its elapsed time.
+
+### DateRangeInput
+
+`DateRangeInput` represents a calendar-date window using `LocalDate`. Both `startDate` and `endDate` are marked `@NotNull`, ensuring that a date range is complete when validation is enabled. The class does not enforce that the start precedes the end, nor does it specify inclusivity; the consuming query or service defines those semantics.
+
+## Validation and Type Semantics
+
+Validation is declarative and only runs when the surrounding API path invokes Bean Validation. The annotations express the minimum structural contract:
+
+- `@NotBlank` rejects null, empty, and whitespace-only strings for `userId` and update `id`.
+- `@NotNull` requires `startedAt`, `startDate`, and `endDate` to be present.
+- `@Positive` requires a numeric duration to be greater than zero.
+- Primitive `long` in `CreateTimeEntryInput` cannot represent omission; its Java default is zero, which does not satisfy `@Positive` when validated.
+- Boxed `Long` in `UpdateTimeEntryInput` can be null, supporting partial-update semantics.
+- `Instant` is appropriate for event timestamps across time zones, while `LocalDate` is appropriate for calendar-based reporting boundaries.
+
+The DTOs use Lombok `@Data`, `@Builder`, `@NoArgsConstructor`, and `@AllArgsConstructor`. Consequently, they expose generated getters and setters, value-oriented `equals` and `hashCode`, a builder API, a no-argument constructor for framework binding, and an all-argument constructor for direct construction.
+
+## Request Processing Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as "API Client"
+    participant API as "API Boundary"
+    participant Validator as "Bean Validator"
+    participant Service as "Time-Entry Service"
+    participant Store as "Time-Entry Repository"
+
+    Client->>API: Submit time-tracking input
+    API->>Validator: Validate DTO annotations
+    alt Validation fails
+        Validator-->>API: Return constraint violations
+        API-->>Client: Return input error
+    else Validation succeeds
+        Validator-->>API: Accept input
+        API->>Service: Apply authorization and business rules
+        Service->>Store: Read or write time-entry data
+        Store-->>Service: Return persistence result
+        Service-->>API: Return operation result
+        API-->>Client: Return response
+    end
+```
+
+## Integration Considerations
+
+Consumers should treat these classes as input contracts rather than domain entities. In particular:
+
+1. Validate at the API boundary before invoking time-entry services.
+2. Apply tenant, organization, user, and ticket authorization independently of DTO validation.
+3. Define whether date ranges are inclusive and reject reversed ranges where the operation requires ordered dates.
+4. Preserve the distinction between omitted and supplied update fields, especially for nullable `Long durationSeconds`.
+5. Normalize or constrain notes according to the consuming API's data-retention and presentation requirements.
+6. Use an absolute-time interpretation for `Instant` values and avoid converting them to local time before applying persistence or audit rules.
+
+## Relationship to the Wider System
+
+Api Dto Timetracking belongs to the API service core's DTO layer. The adjacent API data-fetcher layer contains the time-entry integration point, represented in the module tree by `TimeEntryDataFetcher`; the DTOs provide request data to that higher-level API component. Time-entry access control is represented separately by `TimeEntryAccess`, so authorization should not be inferred from the presence of a valid DTO.
+
+The repository and persistence implementation for time tracking are separate from this module. This separation keeps transport validation and request shape stable while allowing service and storage implementations to evolve independently.
+
+## Source Components
+
+All components documented here are in the `com.openframe.api.dto.timetracking` package:
+
+- `CreateTimeEntryInput`
+- `DateRangeInput`
+- `StartTimerInput`
+- `StopTimerInput`
+- `UpdateTimeEntryInput`
+
+No child sub-module is generated because the five components are closely related, each is a small DTO, and the module does not contain a distinct complex subsystem that benefits from separate documentation.

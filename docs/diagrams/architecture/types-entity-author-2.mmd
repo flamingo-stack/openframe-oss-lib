@@ -1,10 +1,9 @@
 flowchart TD
-    Source["Profile and Content Data"] --> Gate["Visibility and Payload Selection"]
-    Gate --> Hydrated["EntityAuthor Payload"]
-    Hydrated --> ContentUI["Byline, Metadata, and Author Link"]
-    Gate --> PublicRecord["Public Author Record"]
-    PublicRecord --> ProfileMap["AuthorProfile Mapping"]
-    SocialRows["Ordered Social Link Rows"] --> LinkMap["AuthorSocialLink Mapping"]
-    LinkMap --> ProfileMap
-    ProfileMap --> AuthorPage["Author Detail Page"]
-    ProfileMap --> SocialPresentation["Social Link Presentation"]
+    SourcePayload["Content or Directory Payload"] --> Normalize["Normalize Author Fields"]
+    Normalize --> EntityContract["EntityAuthor Contract"]
+    EntityContract --> DetailSurface["Content Detail Surface"]
+    EntityContract --> PublicGate{{"Public Author Eligible?"}}
+    PublicGate -->|"No"| EmbeddedOnly["Embedded Author Data"]
+    PublicGate -->|"Yes"| ProfileMapping["Build AuthorProfile"]
+    ProfileMapping --> SocialLinks["Attach Ordered Social Links"]
+    SocialLinks --> ProfileSurface["Public Author Page"]

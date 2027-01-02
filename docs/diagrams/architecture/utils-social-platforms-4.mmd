@@ -1,5 +1,14 @@
-flowchart LR
-    FrontendCore["openframe-frontend-core"] --> Social["Utils Social Platforms"]
-    Social --> Rows["Caller-supplied channel_platforms rows"]
-    Social --> Profiles["Profile and rendered link records"]
-    Social --> Consumers["Server utilities, scripts, and UI components"]
+sequenceDiagram
+    participant Source as "Platform source"
+    participant Consumer as "Consumer"
+    participant Utils as "Utils Social Platforms"
+    participant UI as "Share or social UI"
+    Source->>Consumer: "Provide channel_platforms rows"
+    Consumer->>Utils: "Pass SocialPlatformDefinition values"
+    Utils-->>Consumer: "Classified platform or website"
+    Consumer->>Utils: "Normalize external platform spelling"
+    Utils-->>Consumer: "Canonical name"
+    Consumer->>Utils: "Build PageShare and choose links"
+    Utils-->>UI: "ShareNetwork, PageShare, or SocialIconLink"
+    UI->>Utils: "Fill share form pattern"
+    Utils-->>UI: "Encoded share URL"

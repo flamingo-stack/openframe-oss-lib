@@ -1,0 +1,15 @@
+flowchart LR
+    FormUI["Form or interactive UI"] --> Contact["Contact submission"]
+    FormUI --> RescueAdapter["React Hook Form adapter"]
+    RescueAdapter --> Rescue["Form rescue"]
+    FormUI --> Clipboard["Clipboard hook"]
+    Contact --> Endpoints["Runtime endpoint context"]
+    Rescue --> Endpoints
+    Contact --> ContentFetch["Embedded content fetch"]
+    Rescue --> ContentFetch
+    Clipboard --> ClipboardWriter["Shared clipboard writer"]
+    Contact --> ToastHook["Toast hook"]
+    Clipboard --> ToastHook
+    ToastHook --> Toaster["UI toaster and Sonner dismissal"]
+    Rescue --> BrowserStorage["Local storage and page lifecycle"]
+    Contact --> Navigation["Imperative navigation"]

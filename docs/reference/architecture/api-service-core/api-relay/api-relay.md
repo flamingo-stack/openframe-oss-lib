@@ -1,197 +1,187 @@
 # Api Relay
 
-The Api Relay module provides the GraphQL Relay integration points for the API service. It connects Relay node identifiers to domain objects, resolves the GraphQL `AssignableTarget` union, and centralizes the mapping between assignment-domain enums and Relay node types.
+## Purpose
 
-The module is small, but it sits at an important boundary: GraphQL clients use stable node types and encoded identifiers, while application services and repositories use domain-specific identifiers and authorization-aware lookup methods.
+The Api Relay module provides the GraphQL Relay integration used by the API service core. It connects Relay node identifiers to domain objects, resolves the concrete GraphQL type behind the `AssignableTarget` interface, and centralizes the mapping between assignment-domain enums and Relay node types.
 
-## Responsibilities
+The module is intentionally small, but it sits at a high-value boundary between three layers:
 
-The Api Relay module has three responsibilities:
-
-- Register `NodeLoader` beans for API entities that can be addressed through Relay node identifiers.
-- Resolve the concrete GraphQL type behind the `AssignableTarget` interface or union.
-- Translate assignment item and target categories into the corresponding `NodeType` values used when Relay identifiers are created or decoded.
+- **GraphQL transport:** DGS type resolution and Relay node loading.
+- **API services:** domain-specific lookup services and repositories.
+- **Domain models:** machines, organizations, tickets, knowledge-base items, tools, users, invitations, audit events, and RMM resources.
 
 ## Architecture Overview
 
 ```mermaid
 flowchart LR
-    Client["GraphQL Client"] --> Relay["Relay Node Identifier"]
-    Relay --> Loaders["ApiNodeLoaderConfiguration"]
-    Loaders --> Services["API Services and Repositories"]
-    Services --> Domain["Domain Objects and API Responses"]
-    Domain --> TargetResolver["AssignableTargetTypeResolver"]
-    TargetResolver --> GraphQL["Concrete GraphQL Type"]
-    Assignment["Assignment Item or Target"] --> TypeMap["AssignmentNodeTypes"]
-    TypeMap --> Relay
+    GraphQL["GraphQL Request"] --> Relay["Relay Node Identifier"]
+    Relay --> Loader["ApiNodeLoaderConfiguration"]
+    Loader --> Services["API Services and Repositories"]
+    Services --> Domain["Domain Objects and API DTOs"]
+    Domain --> Node["Resolved GraphQL Node"]
+    GraphQL --> TargetResolver["AssignableTarget Type Resolver"]
+    TargetResolver --> TargetTypes["Organization, Machine, Ticket, KnowledgeBaseItem"]
+    Assignment["Assignment Item or Target Enum"] --> NodeTypeMap["AssignmentNodeTypes"]
+    NodeTypeMap --> Relay
 ```
 
-`ApiNodeLoaderConfiguration` owns identifier-based lookup. `AssignableTargetTypeResolver` owns runtime type resolution for assignable targets. `AssignmentNodeTypes` owns static assignment-to-node-type translation. These concerns are complementary and intentionally separated.
+`ApiNodeLoaderConfiguration` registers the node loaders consumed by the shared GraphQL Relay infrastructure. `AssignableTargetTypeResolver` handles polymorphic assignment targets after an object has been loaded. `AssignmentNodeTypes` handles the inverse concern for assignment identifiers: it chooses the Relay node type used when encoding item and target IDs.
 
-## Component Summary
+## Component Responsibilities
 
-| Component | Role |
-| --- | --- |
-| `ApiNodeLoaderConfiguration` | Declares Spring `NodeLoader` beans and adapts API services, repositories, and principal-aware services to Relay lookups. |
-| `AssignableTargetTypeResolver` | Converts supported Java domain object types into GraphQL `AssignableTarget` concrete type names. |
-| `AssignmentNodeTypes` | Provides immutable mappings from assignment item and target enums to `NodeType` values. |
+### Api Node Loader Configuration
 
-## Node Loading
+`ApiNodeLoaderConfiguration` is a Spring `@Configuration` class that exposes `NodeLoader` beans. Each loader associates a `NodeType`, a Java result type, and a lookup function. The lookup function delegates persistence and business rules to an existing API service rather than querying storage directly in the relay layer.
 
-### Loader Registration
+The configuration registers loaders for the following node families:
 
-`ApiNodeLoaderConfiguration` is a Spring `@Configuration` class. Each `NodeLoader` bean associates a Relay `NodeType`, a Java return type, and a lookup function. The lookup function is generally built with `LookupNodeLoader.byRawId`, which means the encoded Relay identifier is ultimately resolved to a raw identifier before the supplied service method runs.
+| Relay node type | Result type | Lookup provider | Lookup behavior |
+|---|---|---|---|
+| `MACHINE` | `Machine` | `DeviceService` | Finds a machine by machine ID. |
+| `ORGANIZATION` | `Organization` | `OrganizationService` | Finds an organization by organization ID. |
+| `INTEGRATED_TOOL` | `IntegratedTool` | `ToolService` | Finds an integrated tool by ID. |
+| `TAG` | `Tag` | `TagService` | Finds a tag by ID. |
+| `MACHINE_TAG` | `MachineTag` | `TagService` | Requests the supplied ID as a one-item list and returns the first match. |
+| `TOOL_CONNECTION` | `ToolConnection` | `ToolConnectionService` | Finds a tool connection by ID. |
+| `INSTALLED_AGENT` | `InstalledAgent` | `InstalledAgentService` | Retrieves an installed agent by ID. |
+| `SCRIPT` | `ScriptResponse` | `ScriptService` | Finds an RMM script by ID. |
+| `SCRIPT_EXECUTION` | `ScriptExecutionResponse` | `ScriptExecutionService` | Finds a script execution by ID. |
+| `SCRIPT_SCHEDULE` | `ScriptScheduleResponse` | `ScheduleScriptService` | Finds a scheduled script by ID. |
+| `SCHEDULE_RUN` | `ScheduleRunResponse` | `ScheduleRunService` | Finds a schedule run by ID. |
+| `TENANT` | `Tenant` | Optional `TenantRepository` | Looks up the tenant only when the repository is available. |
+| `SOFTWARE_BUNDLE` | `SoftwareBundleResponse` | Optional `SoftwareBundleService` | Looks up a bundle only when the service is available. |
+| `TICKET` | `Ticket` | Optional `TicketService` plus `AuthPrincipal` | Performs a principal-aware ticket lookup. |
+| `AUDIT_EVENT` | `AuditEventSummary` | Optional `AuditEventQueryService` | Loads the summary representation of an audit event. |
+| `AUDIT_EVENT_DETAILS` | `AuditEventDetails` | Optional `AuditEventQueryService` | Loads the detailed representation of an audit event. |
+| `USER` | `UserResponse` | `UserService` | Requests the supplied ID as a one-item list and returns the first user. |
+| `INVITATION` | `InvitationResponse` | `InvitationService` | Finds an open invitation. |
 
-The module registers loaders for the following node categories:
+The standard loaders use `LookupNodeLoader.byRawId`, meaning the Relay layer receives a raw identifier and delegates resolution to the supplied function. Tickets use `LookupNodeLoader.byPrincipalAndRawId`, allowing authorization or tenant visibility rules to be applied using the authenticated principal.
 
-| Node Type | Returned Object | Lookup Source | Lookup Notes |
-| --- | --- | --- | --- |
-| `MACHINE` | `Machine` | `DeviceService` | Uses `findByMachineId`. |
-| `ORGANIZATION` | `Organization` | `OrganizationService` | Uses `getOrganizationByOrganizationId`. |
-| `INTEGRATED_TOOL` | `IntegratedTool` | `ToolService` | Uses `findById`. |
-| `TAG` | `Tag` | `TagService` | Uses `findById`. |
-| `MACHINE_TAG` | `MachineTag` | `TagService` | Queries by a singleton list of raw IDs and returns the first result. |
-| `TOOL_CONNECTION` | `ToolConnection` | `ToolConnectionService` | Uses `findById`. |
-| `INSTALLED_AGENT` | `InstalledAgent` | `InstalledAgentService` | Uses `getInstalledAgent`. |
-| `SCRIPT` | `ScriptResponse` | `ScriptService` | Uses `findById`. |
-| `SCRIPT_EXECUTION` | `ScriptExecutionResponse` | `ScriptExecutionService` | Uses `findById`. |
-| `SCRIPT_SCHEDULE` | `ScriptScheduleResponse` | `ScheduleScriptService` | Uses `findById`. |
-| `SCHEDULE_RUN` | `ScheduleRunResponse` | `ScheduleRunService` | Uses `findById`. |
-| `TENANT` | `Tenant` | `TenantRepository` | Uses an optional repository and returns empty when the repository is unavailable. |
-| `SOFTWARE_BUNDLE` | `SoftwareBundleResponse` | `SoftwareBundleService` | Uses an optional service and returns empty when the service is unavailable. |
-| `TICKET` | `Ticket` | `TicketService` | Uses the authenticated `AuthPrincipal` together with the raw ID. |
-| `USER` | `UserResponse` | `UserService` | Queries by a singleton list of raw IDs and returns the first result. |
-| `INVITATION` | `InvitationResponse` | `InvitationService` | Uses `findOpenInvitation`, so only open invitations are addressable as nodes. |
+### Optional Service Handling
 
-### Lookup Semantics
+Tenant, software-bundle, ticket, and audit-event loaders receive Spring `ObjectProvider` instances. This allows deployments that do not install the corresponding repository or service bean to remain valid. In those deployments, the lookup returns an empty `Optional` rather than failing during application startup.
 
-Most loaders delegate directly to a service method and preserve the service's `Optional` result. This keeps lookup rules, persistence access, and domain-specific validation outside the Relay configuration.
+This behavior is distinct from a failed lookup: a configured service can still return no result for an unknown or inaccessible identifier, while an unavailable optional dependency means that the node type is not backed by that deployment.
 
-Three lookup patterns deserve special attention:
+### Assignable Target Type Resolver
 
-1. **Batch-shaped service APIs:** Machine tags and users are looked up through methods that accept a list of IDs. The loader wraps the raw ID in a singleton list and returns the first result.
-2. **Optional deployment features:** Tenant and software-bundle loaders receive Spring `ObjectProvider` instances. If the relevant repository or service is not registered in a deployment, the loader returns an empty result instead of failing application startup.
-3. **Authorization-aware tickets:** The ticket loader uses `LookupNodeLoader.byPrincipalAndRawId`. The current `AuthPrincipal` is passed to `TicketService`, allowing ticket visibility and access checks to remain in the service layer.
+`AssignableTargetTypeResolver` is a DGS component registered for the GraphQL `AssignableTarget` type. Its `resolveAssignableTarget` method uses runtime Java type checks to select the GraphQL concrete type:
 
-### Loader Resolution Flow
-
-```mermaid
-sequenceDiagram
-    participant Client as "GraphQL Client"
-    participant Node as "Relay Node Resolver"
-    participant Loader as "NodeLoader"
-    participant Service as "API Service or Repository"
-    participant Result as "Domain Object"
-
-    Client->>Node: Request node by encoded identifier
-    Node->>Loader: Decode type and raw identifier
-    Loader->>Service: Execute type-specific lookup
-    Service-->>Loader: Optional domain object or empty result
-    Loader-->>Node: Resolved node or unresolved node
-    Node-->>Client: GraphQL node response
-```
-
-## Assignable Target Resolution
-
-`AssignableTargetTypeResolver` is registered as a DGS component and declares a resolver for the GraphQL `AssignableTarget` type. It uses Java runtime type checks to select the GraphQL concrete type:
-
-| Java Type | GraphQL Type |
-| --- | --- |
+| Java runtime type | GraphQL type |
+|---|---|
 | `Organization` | `Organization` |
 | `Machine` | `Machine` |
 | `Ticket` | `Ticket` |
 | `KnowledgeBaseItem` | `KnowledgeBaseItem` |
 
-The resolver checks types in a deterministic order and returns the GraphQL type name expected by the schema. If an unsupported object reaches the resolver, it throws `IllegalArgumentException` with the runtime class name. This fail-fast behavior prevents an object from being exposed with an ambiguous or invalid GraphQL type.
+If a new implementation reaches the resolver without a corresponding branch, it throws `IllegalArgumentException`. This fail-fast behavior prevents silently returning an incorrect GraphQL type and makes schema/model drift visible during execution.
+
+### Assignment Node Types
+
+`AssignmentNodeTypes` is a stateless utility that maps assignment model enums to Relay `NodeType` values. It maintains two immutable maps:
+
+- **Item mapping:** identifies the Relay type used by an assignment's item ID.
+- **Target mapping:** identifies the Relay type used by an assignment's target ID.
+
+The mappings are:
+
+| Assignment enum | Relay node type |
+|---|---|
+| `AssignmentItemType.TICKET` | `NodeType.TICKET` |
+| `AssignmentItemType.KNOWLEDGE_ARTICLE` | `NodeType.KNOWLEDGE_BASE_ITEM` |
+| `AssignmentItemType.INSIGHT` | `NodeType.INSIGHT` |
+| `AssignmentItemType.INSIGHT_GROUP` | `NodeType.INSIGHT_GROUP` |
+| `AssignmentTargetType.ORGANIZATION` | `NodeType.ORGANIZATION` |
+| `AssignmentTargetType.DEVICE` | `NodeType.MACHINE` |
+| `AssignmentTargetType.TICKET` | `NodeType.TICKET` |
+| `AssignmentTargetType.KNOWLEDGE_ARTICLE` | `NodeType.KNOWLEDGE_BASE_ITEM` |
+
+The maps are built with `EnumMap` and exposed through `Collections.unmodifiableMap`. This makes the supported mapping explicit and prevents accidental mutation after class initialization. A missing enum entry produces a `null` result from `forItem` or `forTarget`, so callers should validate mappings when introducing new assignment types.
+
+## Request And Resolution Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant Relay as "Relay Infrastructure"
+    participant Loader as "Node Loader"
+    participant Service as "API Service"
+    participant Resolver as "AssignableTarget Resolver"
+
+    Client->>Relay: Request node by encoded ID
+    Relay->>Relay: Decode node type and raw ID
+    Relay->>Loader: Select registered NodeLoader
+    Loader->>Service: Look up raw ID
+    Service-->>Loader: Optional domain object or DTO
+    Loader-->>Relay: Resolved node
+    Relay->>Resolver: Resolve interface type when target is polymorphic
+    Resolver-->>Relay: Concrete GraphQL type
+    Relay-->>Client: GraphQL response
+```
+
+For an assignment identifier, the type selection happens before loading: the assignment enum is passed to `AssignmentNodeTypes`, its `NodeType` participates in Relay ID encoding, and the matching loader is selected when the ID is later requested.
+
+## Data And Dependency Boundaries
+
+The relay layer does not own persistence. Its dependencies are injected through Spring and include API services such as `DeviceService`, `UserService`, `TagService`, `ScriptService`, and `AuditEventQueryService`, plus the optional `TenantRepository`, `TicketService`, and `SoftwareBundleService` integrations.
+
+This keeps responsibilities separated:
+
+1. Relay infrastructure decodes identifiers and dispatches to a node loader.
+2. `ApiNodeLoaderConfiguration` chooses the node type and lookup adapter.
+3. An API service or repository applies domain lookup and access rules.
+4. The resulting domain object or API DTO is returned to GraphQL.
+5. DGS resolves polymorphic interfaces using the runtime object type.
 
 ```mermaid
 flowchart TD
-    Input["Assignable Target Object"] --> CheckOrg{{"Organization?"}}
-    CheckOrg -->|"yes"| Org["Organization"]
-    CheckOrg -->|"no"| CheckMachine{{"Machine?"}}
-    CheckMachine -->|"yes"| Machine["Machine"]
-    CheckMachine -->|"no"| CheckTicket{{"Ticket?"}}
-    CheckTicket -->|"yes"| Ticket["Ticket"]
-    CheckTicket -->|"no"| CheckKnowledge{{"KnowledgeBaseItem?"}}
-    CheckKnowledge -->|"yes"| Knowledge["KnowledgeBaseItem"]
-    CheckKnowledge -->|"no"| Error["IllegalArgumentException"]
+    Identifier["Encoded Relay ID"] --> Decode["Decode Node Type and Raw ID"]
+    Decode --> Select["Select NodeLoader"]
+    Select --> Lookup["Delegate to Service or Repository"]
+    Lookup --> Found{{"Object Found?"}}
+    Found -->|"Yes"| Result["Return Domain Object or DTO"]
+    Found -->|"No"| Empty["Return Empty Optional"]
+    Result --> Poly{{"AssignableTarget?"}}
+    Poly -->|"Yes"| Concrete["Resolve Concrete GraphQL Type"]
+    Poly -->|"No"| Response["Build GraphQL Response"]
+    Concrete --> Response
+    Empty --> Response
 ```
 
-The resolver does not perform data access. It assumes that the object has already been loaded by the relevant API or assignment workflow.
+## Deployment Behavior
 
-## Assignment Node Type Mapping
+The module is part of the `openframe-api-service-core` Maven artifact. Its Spring configuration is activated when component scanning includes `com.openframe.api.relay`, and its DGS resolver is discovered through the `@DgsComponent` annotation.
 
-`AssignmentNodeTypes` translates assignment categories into Relay node types. It uses `EnumMap` internally and exposes immutable maps through `Collections.unmodifiableMap`.
+Deployments can differ in the set of available beans. The optional providers in `ApiNodeLoaderConfiguration` are specifically designed for that situation. The module therefore supports a common Relay schema surface while allowing tenant, ticket, software-bundle, and audit-event capabilities to be supplied only by deployments that include their backing services.
 
-### Item Mapping
+## Extension Guidelines
 
-| `AssignmentItemType` | `NodeType` |
-| --- | --- |
-| `TICKET` | `TICKET` |
-| `KNOWLEDGE_ARTICLE` | `KNOWLEDGE_BASE_ITEM` |
-| `INSIGHT` | `INSIGHT` |
+When adding a new Relay-backed domain object:
 
-### Target Mapping
+1. Add or reuse a `NodeType` value in the shared GraphQL Relay model.
+2. Register a `NodeLoader` bean in `ApiNodeLoaderConfiguration`.
+3. Delegate lookup to the appropriate API service or repository.
+4. Use `ObjectProvider` when the backing integration is deployment-specific.
+5. Add an `AssignableTargetTypeResolver` branch if the object implements `AssignableTarget`.
+6. Add an `AssignmentNodeTypes` mapping if the object can be an assignment item or target.
+7. Preserve `Optional`-based not-found behavior and principal-aware lookup where access rules require it.
 
-| `AssignmentTargetType` | `NodeType` |
-| --- | --- |
-| `ORGANIZATION` | `ORGANIZATION` |
-| `DEVICE` | `MACHINE` |
-| `TICKET` | `TICKET` |
-| `KNOWLEDGE_ARTICLE` | `KNOWLEDGE_BASE_ITEM` |
+A new assignment enum without a corresponding node-type mapping is an integration gap: Relay IDs may be absent or undecodable even if the underlying object and service are available.
 
-The public methods `forItem` and `forTarget` return the mapped `NodeType`. Because the implementation uses map lookup, an enum value without a configured mapping produces `null`. Callers should therefore treat the mapping as a supported-type registry and validate the result when handling assignment categories that may evolve independently of this module.
+## Operational Considerations
 
-```mermaid
-flowchart LR
-    Item["Assignment Item Type"] --> ItemMap["AssignmentNodeTypes.forItem"]
-    Target["Assignment Target Type"] --> TargetMap["AssignmentNodeTypes.forTarget"]
-    ItemMap --> ItemNode["Relay Item NodeType"]
-    TargetMap --> TargetNode["Relay Target NodeType"]
-    ItemNode --> Identifier["Relay Identifier Encoding"]
-    TargetNode --> Identifier
-```
-
-## Integration Boundaries
-
-### Spring and DGS
-
-- Spring discovers `ApiNodeLoaderConfiguration` and registers each `NodeLoader` bean.
-- DGS discovers `AssignableTargetTypeResolver` through `@DgsComponent`.
-- Relay node infrastructure consumes the `NodeLoader` beans and uses their `NodeType` registrations to resolve global node requests.
-
-### API Services
-
-The module depends on API services for lookup behavior rather than accessing most persistence implementations directly. This keeps authorization, filtering, response conversion, and service-specific not-found behavior in their existing layers.
-
-### Data and Security
-
-The loaders reference data documents such as `Machine`, `Organization`, `Tenant`, `Ticket`, and `ToolConnection`. The ticket path additionally depends on `AuthPrincipal`, making it the explicit security-sensitive lookup in this module. Optional providers allow deployments with different feature sets to share the same Relay configuration.
-
-## Error and Absence Behavior
-
-- A service returning no object results in an unresolved Relay node rather than a fabricated object.
-- Missing optional tenant or software-bundle infrastructure is represented as an empty lookup result.
-- A ticket lookup receives the authenticated principal and should not bypass service-level authorization.
-- An unsupported `AssignableTarget` runtime type throws `IllegalArgumentException`.
-- An unmapped assignment enum returns `null` from the corresponding mapping method.
-
-## Extension Guidance
-
-When adding a new Relay-addressable entity:
-
-1. Add or reuse an appropriate `NodeType`.
-2. Add a `NodeLoader` bean in `ApiNodeLoaderConfiguration`.
-3. Delegate lookup to the owning service or repository rather than duplicating persistence logic.
-4. Use an `ObjectProvider` when the entity is intentionally deployment-specific.
-5. Add a concrete-type branch to `AssignableTargetTypeResolver` only when the entity participates in `AssignableTarget`.
-6. Add an assignment mapping to `AssignmentNodeTypes` when the entity can be an assignment item or target.
-7. Confirm that the GraphQL schema and the service response type use the same concrete type name.
+- **Unknown Relay IDs:** Lookup functions return empty results when the delegated service cannot resolve an identifier.
+- **Unavailable optional integrations:** Optional service or repository beans produce empty results instead of preventing startup.
+- **Ticket access:** Ticket resolution receives `AuthPrincipal`, so callers should not replace it with an unauthenticated raw-ID lookup.
+- **Unsupported polymorphic types:** The type resolver throws an `IllegalArgumentException`, which should be treated as a schema and model compatibility defect.
+- **Incomplete assignment mappings:** `forItem` and `forTarget` return `null` for unmapped enum values; mapping completeness should be checked when assignment enums evolve.
+- **Invitation visibility:** The invitation loader intentionally resolves open invitations only. Accepted and revoked invitations are not exposed as Relay nodes by this configuration.
 
 ## Source Components
 
-The implementation is contained in the following files:
+The module is implemented by the following classes under `openframe-api-service-core/src/main/java/com/openframe/api/relay`:
 
-- `openframe-api-service-core/src/main/java/com/openframe/api/relay/ApiNodeLoaderConfiguration.java`
-- `openframe-api-service-core/src/main/java/com/openframe/api/relay/AssignableTargetTypeResolver.java`
-- `openframe-api-service-core/src/main/java/com/openframe/api/relay/AssignmentNodeTypes.java`
+- `ApiNodeLoaderConfiguration`
+- `AssignableTargetTypeResolver`
+- `AssignmentNodeTypes`

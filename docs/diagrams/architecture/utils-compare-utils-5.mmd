@@ -1,0 +1,5 @@
+flowchart TD
+    FrontendCore["Frontend Core Package"] --> CompareUtils["Utils Compare Utils"]
+    CompareUtils --> PricingContracts["ComparisonPricing And StructuredPricingSummary"]
+    CompareUtils --> SummaryOperation["getStructuredPricingSummary"]
+    SummaryOperation --> ConsumerViews["Comparison Consumers"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Read Screen Width and Touch Capability"] --> WidthCheck{{"Screen Width at Least 768px?"}}
+    WidthCheck -->|"Yes"| TouchCheck{{"Touch Device?"}}
+    WidthCheck -->|"No"| SmallTouchCheck{{"Touch Device?"}}
+    TouchCheck -->|"No"| Desktop["DESKTOP"]
+    TouchCheck -->|"Yes"| Touch["MOBILE_TOUCH"]
+    SmallTouchCheck -->|"No"| Mobile["MOBILE"]
+    SmallTouchCheck -->|"Yes"| Touch

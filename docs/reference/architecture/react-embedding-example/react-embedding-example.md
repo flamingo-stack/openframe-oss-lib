@@ -1,250 +1,202 @@
 # React Embedding Example
 
-The React Embedding Example module adapts the shared OpenFrame frontend library for an embedded chat experience. Its primary responsibility is to provide the assistant identity and runtime contract that shared “ask” surfaces consume, while keeping identity, content requests, authentication, and chat opening behavior under the host embed’s control.
+## Overview
 
-The module is intentionally small. It contains two TypeScript source concerns:
+The React Embedding Example module adapts the OpenFrame frontend library's assistant experience for an embedded application. Its primary responsibility is to provide a server-backed assistant identity and connect shared frontend-core ask surfaces to the embed application's own chat opener and content proxy routes.
 
-- `src/providers/assistant-identity.tsx` resolves the assistant name and icon, then exposes an `AssistantRuntimeContext` provider.
-- `src/vite-env.d.ts` declares the Vite environment contract used to configure the public hub origin.
+The module deliberately does not define a display name or icon locally. Instead, it reads the configured identity from the platform and falls back to the administrator-facing AI agent only when the platform has not configured a complete identity. This keeps the launcher, FAQ ask card, and other assistant entry points consistent with the server configuration.
 
-The implementation is part of the `@flamingo-stack/openframe-frontend-core` integration surface. The library supplies the shared UI components, chat configuration hook, runtime context, authenticated fetch helper, and entity-icon rendering used here; the embedding module supplies host-specific endpoints and the host-specific chat opener.
+The module also provides the Vite environment typing needed to configure a public hub origin for embed-mode content links.
 
-## Purpose and Scope
+## Module Responsibilities
 
-The React Embedding Example module solves four integration problems:
-
-1. **Server-owned identity** — the displayed assistant name and glyph come from platform configuration rather than hard-coded embed defaults.
-2. **Fallback identity discovery** — when chat configuration is incomplete, the module looks up the administrator-facing AI agent.
-3. **Shared-surface integration** — FAQ cards and other library-owned “ask” surfaces receive a stable runtime contract through `AssistantRuntimeContext`.
-4. **Embed-specific navigation** — clicking an ask surface invokes `openEmbedChat`, rather than allowing the shared library to assume a standalone chat route.
-
-It does not define the underlying chat transport, authentication implementation, or API route constants. Those responsibilities are delegated to the shared frontend library and the local endpoint configuration imported as `EP`.
+- Resolve the assistant's display name and glyph from platform configuration.
+- Reuse the chat panel's empty-state configuration request through `useEmptyStateConfig`.
+- Fall back to the administrator-audience AI agent when the configured chat identity is incomplete.
+- Expose a stable `AssistantRuntime` to shared OpenFrame frontend components.
+- Route assistant prompts through the embed's content proxy.
+- Route assistant launches through the embed-specific `openEmbedChat` function.
+- Type the optional `VITE_HUB_ORIGIN` Vite environment variable.
 
 ## Architecture Overview
 
-The module sits between the host application, the shared frontend library, and platform content APIs. Identity resolution is server-first, while chat opening remains local to the embedding application.
-
-```mermaid
-flowchart LR
-    Host["Embedded React host"] --> Provider["AssistantRuntimeProvider"]
-    Provider --> Identity["useAssistantIdentity"]
-    Identity --> EmptyState["useEmptyStateConfig"]
-    EmptyState --> Content["Content proxy"]
-    Identity --> AgentQuery["React Query fallback"]
-    AgentQuery --> AgentApi["Admin AI-agent endpoint"]
-    Identity --> Runtime["AssistantRuntimeContext"]
-    Runtime --> AskSurfaces["Shared ask surfaces"]
-    Runtime --> EmbedOpener["openEmbedChat"]
-    EmbedOpener --> HostChat["Embed chat shell"]
-```
-
-### Main Participants
-
-| Participant | Responsibility |
-| --- | --- |
-| `AssistantRuntimeProvider` | Supplies the runtime value consumed by shared ask surfaces. |
-| `useAssistantIdentity` | Combines platform chat configuration with the administrator-agent fallback. |
-| `useEmptyStateConfig` | Reads the configured chat identity through the content proxy. |
-| `fetchAssistantAgent` | Reads and filters the fallback agent by the `admin` audience. |
-| `AssistantRuntimeContext` | Carries availability, identity, prompts URL, and the open action into shared components. |
-| `openEmbedChat` | Opens the embed’s chat experience when a user selects an ask action. |
-| `ImportMetaEnv` | Describes the optional Vite environment value for the public hub origin. |
-
-## Identity Resolution
-
-`useAssistantIdentity` follows a deliberate precedence order:
-
-1. Read the platform’s configured chat identity through `useEmptyStateConfig(EP.emptyState)`.
-2. Wait until that request has loaded.
-3. If either the configured name or icon is missing, enable the fallback agent query.
-4. Request the agent list through `embedAuthedFetch` and select the agent whose audience is `admin`.
-5. Prefer the configured chat name and icon, then fall back independently to the agent’s name and icon.
-6. Render the selected icon as one memoized `EntityIcon` element.
-
-The fallback query is enabled only after the platform configuration is known to be incomplete. This prevents an unnecessary agent request when the platform already supplies a complete identity.
+The module sits between server-backed embed endpoints and reusable frontend-core assistant components. The identity provider owns configuration lookup, while the runtime provider translates that result into the shared assistant runtime contract.
 
 ```mermaid
 flowchart TD
-    Start["Identity hook starts"] --> ReadConfig["Read empty-state chat configuration"]
-    ReadConfig --> Loaded{{"Configuration loaded?"}}
-    Loaded -->|"No"| Loading["Return loading-compatible identity"]
-    Loaded -->|"Yes"| Complete{{"Name and icon both configured?"}}
-    Complete -->|"Yes"| UseConfig["Use configured name and icon"]
-    Complete -->|"No"| ReadAgent["Read admin-audience agents"]
-    ReadAgent --> AgentFound{{"Matching agent found?"}}
-    AgentFound -->|"Yes"| Merge["Fill missing values from agent"]
-    AgentFound -->|"No"| Partial["Keep configured values or null"]
-    UseConfig --> Render["Memoize icon element"]
-    Merge --> Render
-    Partial --> Render
-    Loading --> Render
-    Render --> Result["Return AssistantIdentity"]
+    Platform["Platform Configuration"] --> EmptyState["/api/chat/empty-state"]
+    Platform --> Agents["/api/ai-agents"]
+    EmptyState --> Identity["useAssistantIdentity"]
+    Agents --> Identity
+    Identity --> Runtime["AssistantRuntimeProvider"]
+    Runtime --> Context["AssistantRuntimeContext"]
+    Context --> AskSurfaces["Shared Ask Surfaces"]
+    Runtime --> Prompts["/content Proxy for Ask Prompts"]
+    Runtime --> Opener["Embed Chat Opener"]
 ```
 
-### Configuration Source
+### Runtime Boundary
 
-The first source is the platform’s empty-state chat configuration. The implementation uses the same configuration request as the shared chat panel, which allows the configured identity to remain consistent across the embed and the library’s own chat surfaces. The endpoint is supplied by `EP.emptyState`; the source code documents it as the `/api/docs/empty-state` content-proxy request.
+`AssistantRuntimeProvider` is the integration boundary for shared frontend-core components. It publishes a runtime with the following behavior:
 
-The configuration is authoritative when present:
+| Runtime field | Source or behavior |
+| --- | --- |
+| `available` | Always `true` for this embed. |
+| `name` | Platform chat identity, then the administrator AI agent, then `null` while unavailable. |
+| `icon` | Platform chat identity, then the administrator AI agent, then `undefined` when absent. |
+| `askPromptsUrl` | The embed endpoint represented by `EP.askPrompts`. |
+| `open` | The embed-specific `openEmbedChat` function. |
 
-- `config.name` wins over the fallback agent name.
-- `config.icon` wins over the fallback agent icon.
-- A missing name does not prevent a configured icon from being used.
-- A missing icon does not prevent a configured name from being used.
+This prevents shared components from using the frontend library's default launcher behavior when the embed requires its own chat-opening flow.
 
-### Agent Fallback
+## Assistant Identity Resolution
 
-The fallback reads `EP.aiAgents` using an authenticated request relative to the current embed origin. The response is expected to contain an optional `agents` array. The query selects the first agent with audience `admin`, matching the host’s `ASSISTANT_AUDIENCE` value.
+The identity resolution process has two server reads, evaluated in order.
 
-A non-successful HTTP response throws an error rather than being interpreted as “no agent.” This preserves React Query’s retry and error semantics and avoids caching a failed server read as a valid empty identity.
+1. `useEmptyStateConfig(EP.emptyState)` reads the platform's configured chat identity. The `name` and `icon` values are the preferred source because they are also used by the chat panel.
+2. If the platform is loaded and either identity field is missing, `useQuery` calls `fetchAssistantAgent` through `embedAuthedFetch`. The response is searched for the agent whose audience is `admin`.
+3. The resolved name is selected with `config.name ?? agent?.name ?? null`.
+4. The resolved icon is selected with `config.icon ?? agent?.icon ?? null`.
+5. When an icon exists, it is rendered as an `EntityIcon` node with a 32-pixel size and full-size styling.
 
-The fallback query has an infinite stale time. Once obtained, the agent identity is not repeatedly refreshed during the lifetime of the mounted provider.
+The fallback query is enabled only after the platform configuration has loaded and is known to be incomplete. This avoids an unnecessary agent request when the platform has already supplied the complete identity.
+
+```mermaid
+flowchart TD
+    Start["Start Identity Resolution"] --> Load["Load Chat Empty-State Configuration"]
+    Load --> Loaded{{"Configuration Loaded?"}}
+    Loaded -->|"No"| Pending["Return Name as Null and No Icon"]
+    Loaded -->|"Yes"| Complete{{"Name and Icon Configured?"}}
+    Complete -->|"Yes"| ConfigIdentity["Use Platform Identity"]
+    Complete -->|"No"| AgentQuery["Query Administrator AI Agent"]
+    AgentQuery --> AgentResult{{"Agent Found?"}}
+    AgentResult -->|"Yes"| Merge["Merge Platform and Agent Fields"]
+    AgentResult -->|"No"| Merge
+    ConfigIdentity --> Render["Render Assistant Runtime"]
+    Merge --> Render
+    Pending --> Render
+```
+
+### Error Handling and Query Semantics
+
+`fetchAssistantAgent` treats a non-successful HTTP response as an error rather than as an empty result. This distinction is important because React Query can retry a failed read, while a successful response with no matching administrator agent is a valid empty fallback.
+
+The AI-agent query uses:
+
+- An `AbortSignal` supplied by React Query for cancellation.
+- An authenticated fetch through `embedAuthedFetch`.
+- A query key containing `assistant-agent` and the configured AI-agent endpoint.
+- `enabled: needsAgent`, so the request is conditional.
+- `staleTime: Infinity`, so the fallback identity is not repeatedly refetched during the session.
+
+The empty-state configuration remains the authoritative source for any field it provides. The agent fallback fills only missing values.
 
 ## Runtime Provider
 
-`AssistantRuntimeProvider` is the integration boundary for shared “ask” surfaces. It performs three operations:
+`AssistantRuntimeProvider` consumes `useAssistantIdentity` and memoizes the runtime object. The memoization dependencies are the resolved `name` and `icon`, so the context value changes when the server-backed identity changes but remains stable across unrelated renders.
 
-1. Resolve the current name and icon with `useAssistantIdentity`.
-2. Build an `AssistantRuntime` value containing:
-   - `available: true`
-   - the resolved `name`
-   - the resolved `icon`
-   - `askPromptsUrl: EP.askPrompts`
-   - `open: openEmbedChat`
-3. Provide that value through `AssistantRuntimeContext`.
-
-The runtime object is memoized on `name` and `icon`. This keeps the context value stable while the identity is unchanged and ensures consumers update when server-provided identity data arrives.
-
-The provider always reports the assistant as available. Availability therefore represents the embedding module’s ability to offer the assistant surface, not the success of an individual identity request. During loading, the name can be `null` and the icon can be `undefined`; shared consumers can render their loading or packaged-mark behavior accordingly.
+The provider sets `available` to `true` because the embed always mounts an assistant surface. It supplies `EP.askPrompts` for prompt retrieval and `openEmbedChat` for opening the embedded chat. The latter is intentionally not replaced with a library default: the embed owns the navigation and mounting behavior for its chat experience.
 
 ```mermaid
 sequenceDiagram
-    participant Host as "Embedded host"
-    participant Provider as "AssistantRuntimeProvider"
-    participant Config as "Empty-state config"
-    participant Agent as "Admin agent endpoint"
-    participant Surface as "Shared ask surface"
+    participant Surface as "Shared Ask Surface"
+    participant Context as "Assistant Runtime Context"
+    participant Provider as "Assistant Runtime Provider"
+    participant Chat as "Embed Chat Opener"
 
-    Host->>Provider: Mount provider
-    Provider->>Config: Read configured identity
-    Config-->>Provider: Name and icon, or missing fields
-    alt Identity is incomplete
-        Provider->>Agent: Read agents with authenticated fetch
-        Agent-->>Provider: Agent list
-    else Identity is complete
-        Config-->>Provider: Use configured identity
-    end
-    Provider->>Surface: Provide runtime context
-    Surface->>Provider: Invoke open action
-    Provider-->>Host: Delegate to embed chat opener
+    Surface->>Context: Read assistant runtime
+    Context-->>Surface: Return name, icon, prompts URL, and opener
+    Surface->>Chat: Invoke embed opener
+    Chat-->>Surface: Open embed chat experience
 ```
 
-## Component Responsibilities
+## API and Type Contracts
 
 ### `AgentIdentity`
 
-`AgentIdentity` is an internal data shape for the fallback agent response. It contains:
+The internal `AgentIdentity` contract represents the server response selected for the administrator audience:
 
-- `name` — the agent’s display name.
-- `audience` — the audience used to select the correct agent.
-- `icon` — an `EntityIconValue`, or `null` when no glyph is configured.
+- `name`: The agent's display name.
+- `audience`: The agent audience used for selection.
+- `icon`: An `EntityIconValue` or `null`.
 
-This shape is intentionally separate from the public `AssistantIdentity` return type. The former describes server data; the latter describes render-ready values for shared React consumers.
+The endpoint response is expected to contain an optional `agents` array. A missing array is treated as an empty collection, and no agent is selected.
 
-### `useAssistantIdentity`
+### `AssistantIdentity`
 
-`useAssistantIdentity` is the main identity hook. It combines two asynchronous inputs and returns a small presentation contract:
+The exported `AssistantIdentity` contract is tailored for React rendering:
 
-```typescript
-interface AssistantIdentity {
-  name: string | null
-  icon: ReactNode | undefined
-}
-```
+- `name`: A string or `null` while no server identity is available.
+- `icon`: A `ReactNode` or `undefined`; when present, it is already rendered as an `EntityIcon`.
 
-The hook uses `useMemo` to create the icon node only when the selected icon changes. The rendered node uses a fixed size of `32` and the `size-full` class so the shared launcher or ask card can control its containing layout.
+The distinction between `null` and `undefined` communicates loading or absence without inventing a local default. The shared frontend library may display its packaged mark when no server glyph is supplied.
 
-### `AssistantRuntimeProvider`
+### `ImportMetaEnv`
 
-`AssistantRuntimeProvider` makes the resolved identity available to all descendants. It is intended to wrap the part of the embed that renders shared ask-capable components. The provider does not mount the chat itself; the source comments identify the chat shell as being mounted separately through the embed’s `AskAi` surface.
+The Vite declaration extends `ImportMetaEnv` with the optional `VITE_HUB_ORIGIN` property. It is documented as the public hub origin for new-tab content links in embed mode. The declaration is type-only and does not read, validate, or provide a runtime value.
 
-### `ImportMetaEnv` and `ImportMeta`
+## Dependencies and Integration Points
 
-The Vite declaration file extends the standard Vite client types with an optional `VITE_HUB_ORIGIN` value. The value is documented as the public hub origin for new-tab content links in embed mode.
+The module uses the following integration points from the OpenFrame frontend library and the local embed application:
 
-The declaration affects type checking only. It does not read the environment variable, validate it, or apply a default. Runtime consumers must decide how to use the optional value.
+| Dependency | Role |
+| --- | --- |
+| `@flamingo-stack/openframe-frontend-core/components` | Provides `EntityIcon` and `EntityIconValue`. |
+| `@flamingo-stack/openframe-frontend-core/components/chat` | Provides the shared empty-state configuration hook. |
+| `@flamingo-stack/openframe-frontend-core/contexts` | Provides `AssistantRuntimeContext` and the `AssistantRuntime` contract. |
+| `@flamingo-stack/openframe-frontend-core/utils` | Provides authenticated embed fetch behavior. |
+| `../components/ask-ai` | Provides the embed-specific chat opener. |
+| `../config/endpoints` | Provides the configured empty-state, AI-agent, and prompt endpoint values. |
+| Vite client types | Supplies the base `ImportMeta` and `ImportMetaEnv` declarations. |
 
-## Request and Error Behavior
+The module depends on the shared frontend-core package at runtime but does not duplicate its chat UI. Its role is configuration and orchestration: it supplies identity, prompt routing, and open behavior to the shared surfaces.
 
-The identity flow has distinct behavior for configuration and fallback requests:
-
-- The empty-state request is managed by the shared `useEmptyStateConfig` hook.
-- The fallback agent request uses `useQuery` with the endpoint included in its query key.
-- The fallback request is disabled until the configuration request has loaded and at least one identity field is missing.
-- An HTTP failure from the agent endpoint throws an error.
-- A successful response with no matching `admin` agent produces no fallback identity.
-- Missing values remain `null` or `undefined`, allowing the shared library’s existing presentation behavior to apply.
-
-This distinction is important: an unavailable endpoint is not silently converted into a successful “no agent” result.
-
-## Integration Contract
-
-The embedding host must provide or preserve the following assumptions:
-
-- `EP.emptyState` identifies the platform chat-configuration request.
-- `EP.aiAgents` identifies the authenticated agent-list request.
-- `EP.askPrompts` identifies the prompt source consumed by shared ask surfaces.
-- `openEmbedChat` opens the embed’s chat experience.
-- The content proxy and authenticated fetch path are available from the host origin.
-- The component tree that needs ask behavior is below `AssistantRuntimeProvider`.
-
-The module depends on these shared frontend exports:
-
-- `EntityIcon` and `EntityIconValue` for identity glyph rendering.
-- `useEmptyStateConfig` for platform chat identity.
-- `AssistantRuntimeContext` and `AssistantRuntime` for shared-surface integration.
-- `embedAuthedFetch` for authenticated host-origin requests.
-
-The module is therefore an adapter rather than a replacement for the shared chat system. It supplies host-specific identity and opening behavior while reusing the library’s common rendering and context contracts.
-
-## Data Flow Summary
+## Data Flow
 
 ```mermaid
 flowchart LR
-    Config["EP.emptyState"] --> ConfigHook["useEmptyStateConfig"]
-    ConfigHook --> ConfigValue["Configured name and icon"]
-    ConfigValue --> Merge["Identity merge"]
-    Missing["Missing identity field"] --> Enable["Enable fallback query"]
-    Enable --> Agents["EP.aiAgents"]
-    Agents --> Fetch["embedAuthedFetch"]
-    Fetch --> Filter["Select audience admin"]
-    Filter --> Merge
-    Merge --> Icon["EntityIcon node"]
-    Merge --> RuntimeValue["AssistantRuntime"]
-    Icon --> RuntimeValue
-    RuntimeValue --> Context["AssistantRuntimeContext"]
-    Context --> Surfaces["FAQ and other ask surfaces"]
-    Surfaces --> Open["openEmbedChat"]
+    Config["Chat Configuration"] --> Resolve["Identity Resolver"]
+    Agent["Administrator AI Agent"] --> Resolve
+    Resolve --> Name["Resolved Name"]
+    Resolve --> Icon["Resolved Icon Node"]
+    Name --> Runtime["Assistant Runtime"]
+    Icon --> Runtime
+    PromptRoute["Prompt Endpoint"] --> Runtime
+    OpenRoute["Embed Chat Opener"] --> Runtime
+    Runtime --> Components["FAQ and Launcher Components"]
 ```
 
 ## Operational Considerations
 
-### Identity Consistency
+### Configuration Consistency
 
-Do not add a second hard-coded assistant name or icon in the embed. The provider exists specifically to keep the launcher, FAQ ask card, and other ask surfaces aligned with platform configuration.
+The platform chat identity should be configured with both a name and an icon when possible. If either value is absent, the module performs the administrator-agent fallback lookup. Because fallback fields are merged independently, a configured platform name can coexist with an agent-provided icon, or vice versa.
 
-### Partial Configuration
+### Authentication
 
-The implementation supports partial platform configuration. A configured name can be combined with an agent fallback icon, and a configured icon can be combined with an agent fallback name. Treating the fields independently avoids discarding valid administrator configuration.
+Both server reads are made through the embed's authenticated request path. The AI-agent request explicitly passes an empty headers object in addition to its abort signal, leaving authentication and common request behavior to `embedAuthedFetch`.
 
-### Query Lifecycle
+### Caching
 
-The fallback query uses `staleTime: Infinity`, so changes to the administrator agent will not be observed until the query cache is invalidated or the provider lifecycle is restarted. If live identity updates become a requirement, the cache policy must be revisited deliberately.
+The empty-state hook is shared with the chat panel, which allows the application to reuse the same cached configuration request. The fallback AI-agent query has an infinite stale time and is only enabled when needed, limiting repeated identity reads.
 
-### Navigation Ownership
+### Failure Behavior
 
-Shared ask surfaces must invoke the runtime’s `open` callback. They should not independently navigate to a presumed standalone chat route, because the embed owns the chat-opening behavior.
+A failed AI-agent HTTP response is surfaced as a query error and is not converted into a valid empty identity. A successful response without an administrator agent produces no fallback values. In either case, the platform-provided fields remain usable when available.
 
-## Summary
+## Source Component Summary
 
-The React Embedding Example module is a focused integration layer for server-defined assistant identity in an embedded React experience. It reads the configured chat identity first, selectively falls back to the administrator-facing AI agent, memoizes a render-ready icon, and exposes the result through the shared assistant runtime context. Vite environment declarations complete the module by documenting the optional hub-origin configuration used by embed-mode content links.
+### Assistant Identity Provider
+
+The `assistant-identity.tsx` source file contains the `AgentIdentity` interface, `fetchAssistantAgent`, the exported `AssistantIdentity` interface, `useAssistantIdentity`, and `AssistantRuntimeProvider`. Together, these definitions implement server-backed identity selection and runtime context integration.
+
+### Vite Environment Declarations
+
+The `vite-env.d.ts` source file references Vite's client declarations and adds the optional `VITE_HUB_ORIGIN` property to the embed's environment typing.
+
+## Limitations
+
+- The module does not define the endpoint values; those are supplied by the local endpoint configuration.
+- The module does not implement the chat panel or the chat opener.
+- The module does not provide a local identity default when both server sources are empty.
+- The environment declaration does not guarantee that `VITE_HUB_ORIGIN` is set at runtime.

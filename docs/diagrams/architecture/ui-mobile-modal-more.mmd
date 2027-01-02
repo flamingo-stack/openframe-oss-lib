@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> MobileQr["Mobile App Qr"]
+    Consumer --> ModalShell["Modal Shell"]
+    Consumer --> GuardedClose["Modal Guarded Close"]
+    Consumer --> MoreMenu["More Actions Menu"]
+    MobileQr --> InstallData["MobileAppInstallLink"]
+    ModalShell --> Portal["Body Portal and Scroll Lock"]
+    GuardedClose --> ModalV2["ModalV2 Confirmation Dialog"]
+    MoreMenu --> Dropdown["Dropdown Menu Primitives"]
+    MoreMenu --> Actions["Callbacks or Links"]

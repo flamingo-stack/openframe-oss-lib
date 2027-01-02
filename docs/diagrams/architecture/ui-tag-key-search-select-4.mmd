@@ -1,0 +1,9 @@
+flowchart LR
+    Props["Controlled Props"] --> Derived["Derived Filtered and Selected Views"]
+    Derived --> Render["Chips, Rows, and Popovers"]
+    Render --> Event["User Events"]
+    Event --> Callback["Parent Callbacks"]
+    Callback --> Store["Form, Query, or Mutation State"]
+    Store --> Props
+    Internal["Ephemeral UI State"] --> Render
+    Internal --> Event

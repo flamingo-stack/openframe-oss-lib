@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Reader
+    participant View as "Security Stories View"
+    participant Router
+    participant Api as "Host Story API"
+    participant Grid as "Story Grid"
+
+    Reader->>View: Open story list
+    View->>Router: Read search, urgency, tags, page
+    View->>Api: GET list with normalized query
+    Api-->>View: Page, counts, tags, summaries
+    View->>Grid: Render cards and reserved slots
+    Reader->>View: Change filter
+    View->>Router: Replace URL and reset page
+    View->>Api: GET filtered page
+    Api-->>View: Filtered response
+    View->>Grid: Preserve loading shape and update cards

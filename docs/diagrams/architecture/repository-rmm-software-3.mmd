@@ -1,0 +1,9 @@
+flowchart TD
+    Incoming["Incoming entity"] --> Convert["Mongo converter writes BSON"]
+    Convert --> RemoveId["Remove mapped _id"]
+    RemoveId --> Key["Build tenant-aware logical key"]
+    Key --> Existing{{"Matching document exists?"}}
+    Existing -->|"Yes"| Replace["Replace complete document"]
+    Existing -->|"No"| Insert["Insert through upsert"]
+    Replace --> Stored["Current projection"]
+    Insert --> Stored

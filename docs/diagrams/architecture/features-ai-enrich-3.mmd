@@ -1,15 +1,17 @@
 sequenceDiagram
-    participant User
-    participant Section as "AI Enrich Section"
-    participant Consumer as "Feature Controller"
-    participant Service as "Enrichment Service"
+    participant Host as "Host form"
+    participant Section as "AIEnrichSection"
+    participant Service as "AI enrichment service"
+    participant UI as "Result primitives"
 
-    User->>Section: Click enrichment action
-    Section->>Consumer: Invoke onEnrich
-    Consumer->>Section: Set loading true and status loading
-    Consumer->>Service: Submit source data and instructions
-    Service-->>Consumer: Result, confidence, and warnings
-    Consumer->>Section: Set status success or error
-    Section-->>User: Render result, confidence, and warnings
-    User->>Section: Clear results or cancel processing
-    Section->>Consumer: Invoke onClear or onCancel
+    Host->>Section: Provide form state and callbacks
+    Host->>Section: Set canEnrich and requiredFields
+    Section-->>Host: Render action or missing-field guidance
+    Host->>Section: User activates enrichment
+    Section->>Host: Invoke onEnrich
+    Host->>Section: Set loading and statusMessage
+    Host->>Service: Submit enrichment request
+    Service-->>Host: Return content, confidence, and warnings
+    Host->>Section: Set success or error state
+    Section->>UI: Render status, confidence, warnings, and children
+    Host->>Section: Invoke clear or cancel when requested

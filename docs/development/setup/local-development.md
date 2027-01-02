@@ -1,192 +1,258 @@
-at is a multi-module repository: a Maven multi-module tree of Java libraries, a Cargo workspace (the Rust agent and a shared crate), and an npm package plus a small example app. There is no single "run the whole thing" command because this repository is a **library**, not a standalone application — consumers (`openframe-oss-tenant`, `openframe-oss-frontend`) build against the artifacts it publishes. This document covers how to clone the repository, build each ecosystem locally, iterate with hot reload / watch tooling where it exists, and configure a debugger.
 
-> For published artifact versions, dependency pins, and which repositories consume this one, see the architecture overview (`../architecture/README.md`) and the ecosystem reference (`../../reference/architecture/ecosystem.md`).
+# Local Development
 
-## What You Are Building
+OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is a multi-language library repository: Maven modules under `com.openframe.oss` for the Java/Spring Boot platform, the `@flamingo-stack/openframe-frontend-core` npm package, the `react-embedding-example` Vite/React SPA, and the Rust crates under `clients/` (`openframe-agent-lib`, `openframe-common`). There is no single "run the app" command here — instead, each part of the repository is built, tested, and iterated on with its own native toolchain. This guide covers cloning the repository and working on each of those parts locally.
 
-| Ecosystem | What lives here | Build tool |
-|---|---|---|
-| Java (Maven multi-module) | 40+ modules under the root `pom.xml` (`openframe-core`, `openframe-api-lib`, `openframe-client-core`, `openframe-data-mongo-sync`, `sdk/fleetmdm`, etc.) | Maven (`org.springframework.boot:spring-boot-starter-parent:4.1.1`, Java `25`) |
-| Rust (Cargo workspace) | `clients/openframe-client` (the `openframe_agent_lib` / `openframe-client` agent binary) and `clients/openframe-common` (shared crate, `openframe_common`) | Cargo, driven by `clients/openframe-client/Makefile` and `clients/openframe-common/Makefile` |
-| Frontend library (npm) | `openframe-frontend-core` — published as `@flamingo-stack/openframe-frontend-core` | npm, `tsup`/`esbuild` via scripts in `openframe-frontend-core/scripts/` |
-| Example app | `react-embedding-example` — a Vite + React SPA that embeds the frontend-core library over a `/content` reverse proxy | npm + Vite |
-
-Each ecosystem is cloned and built independently; there is no top-level script that builds all of them at once.
+> Because this repository is a **library**, "running locally" mostly means building modules, running their tests, and (for the frontend package) exercising them through the `react-embedding-example` consumer app. Consumers that depend on published artifacts — such as [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) (Maven) and [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend) (npm and cargo) — are separate repositories with their own local development flows.
 
 ## Clone And Setup
 
-Clone the repository from its canonical URL:
+Clone the repository:
 
 ```bash
 git clone https://github.com/flamingo-stack/openframe-oss-lib.git
 cd openframe-oss-lib
 ```
 
-### Java Modules
+The repository root contains a Maven reactor POM (`pom.xml`) whose `<modules>` list enumerates every Java library module (`openframe-core`, `openframe-security-core`, `openframe-api-service-core`, `sdk/fleetmdm`, and so on), a Rust workspace under `clients/` (`openframe-client`, `openframe-common`), and the frontend packages `openframe-frontend-core` and `react-embedding-example`.
 
-The root `pom.xml` is a parent POM (`packaging: pom`) with `<revision>7.3.41</revision>` and Java `25`. It declares every module (`openframe-core`, `openframe-core-crypto`, `openframe-data-mongo-common`, `openframe-event-publishing`, `openframe-api-lib`, `openframe-api-service-core`, `openframe-client-core`, `sdk/fleetmdm`, and the rest). Build the whole tree with Maven:
+### Prerequisites By Toolchain
 
-```bash
-mvn clean install -DskipTests
-```
+| Toolchain | What it builds | Version pin (from source) |
+|---|---|---|
+| Java + Maven | All `com.openframe.oss:*` modules and `sdk/fleetmdm` | Java `25` (`<java.version>` in `pom.xml`), Spring Boot parent `4.1.1` |
+| Node.js + npm | `openframe-frontend-core`, `react-embedding-example` | React `^19`, Vite `^7.3.8`, TypeScript `^5` (`react-embedding-example/package.json`) |
+| Rust + Cargo | `clients/openframe-client` (`openframe-agent-lib`), `clients/openframe-common` | Rust edition `2021`; `openframe-common` pins `rust-version = "1.77.2"` |
 
-To build and install only the modules you are changing (and their dependents), use the reactor's `-pl`/`-am` flags, for example:
+For general environment variables and cross-cutting configuration shared by these toolchains, see the [Environment Configuration](./environment.md) guide. For the exact versions and OS-level dependencies expected before you start, see [Prerequisites](../../getting-started/prerequisites.md). A first orientation to the repository's purpose is in [Introduction](../../getting-started/introduction.md), and a condensed path to your first successful build is in [Quick Start](../../getting-started/quick-start.md).
 
-```bash
-mvn -pl openframe-api-lib,openframe-client-core -am clean install -DskipTests
-```
+## Building The Java Modules (Maven)
 
-> **Local shared-library handshake.** Per the repository's active review rule (OFJAVA-036), changes to this shared library should be exercised locally as a `999-SNAPSHOT` build and consumed downstream through the same coordinate — the downstream parent POM sets `<openframe.libs.version>999-SNAPSHOT</openframe.libs.version>` and nothing else changes. Do **not** cut or publish a new release version, rewrite a dependency coordinate, or commit a version bump just to test a change locally; install locally and point the consumer at `999-SNAPSHOT` instead.
+The root `pom.xml` is a reactor POM (`<packaging>pom</packaging>`) that pins every module's version through the `${revision}` property (currently `7.3.41`) via the `flatten-maven-plugin`. Each module — `openframe-core`, `openframe-security-core`, `openframe-api-lib`, `openframe-api-service-core`, `openframe-client-core`, `sdk/fleetmdm`, and the rest — is a standalone Maven project with its own `pom.xml` that declares dependencies on its siblings through that shared reactor.
 
-Each module's own `pom.xml` (for example `openframe-api-lib/pom.xml`, `openframe-client-core/pom.xml`, `openframe-audit/pom.xml`) declares its dependencies on sibling modules through the parent's `<dependencyManagement>`, so a module never needs to hardcode another module's version.
-
-The annotation processors used across the tree — Lombok (`1.18.48`) and MapStruct (`1.6.3`, with `lombok-mapstruct-binding`) — are wired explicitly in the parent's `maven-compiler-plugin` configuration, because modern JDKs no longer auto-discover annotation processors on the classpath. If you add a new module that uses Lombok or MapStruct, it inherits this configuration from the parent; you should not need to repeat it.
-
-### Rust Agent And Shared Crate
-
-The Rust workspace lives under `clients/`. `clients/openframe-client/Cargo.toml` defines the `openframe_agent_lib` crate (library name `openframe`), with the `openframe-client` binary and several diagnostic binaries gated behind the `bin` feature (`autobins = false`, so none of them build by default). `clients/openframe-common/Cargo.toml` defines the `openframe_common` crate shared by the agent and desktop apps.
-
-Install the git hooks once after cloning (formats on commit, lints on push):
+From the repository root, a normal Maven build compiles and tests every module in dependency order:
 
 ```bash
-make -C clients setup-hooks
+mvn install
 ```
 
-This sets `core.hooksPath` to `clients/.githooks`, so every commit runs `cargo fmt --check` and every push runs `cargo clippy -D warnings`.
-
-Build the agent library and binary with the client's `Makefile`:
+To iterate on one module without rebuilding the whole reactor, build with its module path:
 
 ```bash
-cd clients/openframe-client
-make build        # cargo build --release --locked (library only, no bin)
-make build-bin     # cargo build --release --locked --features bin --bin openframe-client
+mvn -pl openframe-api-lib -am install
 ```
 
-`OPENFRAME_VERSION` can be overridden at build time (`OPENFRAME_VERSION=1.2.3 make build-bin`); it defaults to `0.0.0-dev`. Cross-compilation accepts a `TARGET` variable, for example `make build TARGET=x86_64-pc-windows-gnu`.
+`-am` ("also make") pulls in the modules `openframe-api-lib` depends on (for example `openframe-data-mongo-sync`, `openframe-data-redis`, `openframe-security-core`) so the module under test compiles against current sources rather than whatever was last installed to your local repository.
 
-The shared crate has its own, simpler `Makefile`:
+Annotation processing uses Lombok (`1.18.48`) and MapStruct (`1.6.3`) together, wired through `maven-compiler-plugin`'s `annotationProcessorPaths` in the root POM — this is required because modern JDKs no longer auto-discover annotation processors on the classpath. If you add a new module with Lombok- or MapStruct-annotated code and compilation silently ignores the annotations, check that the module inherits this `pluginManagement` block rather than declaring its own compiler plugin configuration.
+
+### Running Tests For A Module
+
+Surefire is configured in the root `pom.xml` to include `**/Test*.java`, `**/*Test.java`, `**/*Tests.java`, `**/*TestCase.java`, and `**/*IT.java`. Run a single module's tests with:
 
 ```bash
-cd clients/openframe-common
-make test   # cargo test --all-features --locked
+mvn -pl openframe-api-service-core test
 ```
 
-A one-time initial-configuration helper script also exists for the client agent:
-
-```bash
-clients/openframe-client/scripts/setup_dev_init_config.sh
-```
-
-### Frontend Library (`openframe-frontend-core`)
-
-`openframe-frontend-core/package.json` publishes `@flamingo-stack/openframe-frontend-core`. The build is split in two: an ESM build that emits one output module per source module (`openframe-frontend-core/scripts/build-esm-modules.mjs`) and a CommonJS bundle. Icons are generated from SVGs by `openframe-frontend-core/scripts/generate-icons.mjs`, which also regenerates the per-icon loader table via `openframe-frontend-core/scripts/generate-icon-loaders.mjs`.
-
-Before publishing (or when verifying a local build end to end), `openframe-frontend-core/scripts/check-publish-manifest.mjs` is run from `prepublishOnly`: it rejects a manifest that still points at a local `file:`/`.yalc/` dependency and verifies every CommonJS `exports` target actually loads. Keep this in mind if you are developing against a local checkout of this package from another repository (`npm run build` must complete before the manifest check passes).
-
-> **Export-map rule.** The active repository rule OPENFRAM-009-3 requires every new public entry point under `openframe-frontend-core` to have a matching `exports` entry in `openframe-frontend-core/package.json`, with the same four-condition (`types`/`import`/`require`/`default`) pattern already used by the existing entries (see `./environment.md` for the full picture of this package's surface). Adding a new component or utility folder without updating `exports` makes it unreachable to consumers.
-
-### Example App (`react-embedding-example`)
-
-`react-embedding-example/package.json` is a standalone Vite + React 19 SPA that references the frontend-core library as a local `file:.yalc/@flamingo-stack/openframe-frontend-core` dependency — i.e. it is meant to be developed against a `yalc`-published local build of `openframe-frontend-core`, not the npm registry version. Copy its environment template before first run:
-
-```bash
-cd react-embedding-example
-cp .env.example .env
-```
-
-`react-embedding-example/.env.example` documents the variables: `HUB_ORIGIN` (server-only, where the proxy forwards `/content/api/*`), `ANTHROPIC_API_KEY`/`MINGO_MODEL`/`HUB_MCP_API_KEY` (server-only, for the embedded AI chat loop), and `VITE_HUB_ORIGIN` (the only browser-bundled variable, used for "open in full" links). Credentials for the embedded surfaces are **not** environment variables — the example app's own `/debug` page is where you paste a platform API key and an act-as email, stored in the browser's `localStorage`. Refer to your environment configuration for actual values; none are hardcoded in this repository.
-
-Install dependencies and run the setup script that `npm run dev` and `npm run build` both depend on:
-
-```bash
-npm install
-npm run setup   # node scripts/ensure-setup.mjs
-```
-
-## Running Locally
-
-### Java Services
-
-This repository does not itself ship a runnable Spring Boot application — modules such as `openframe-client-core`, `openframe-api-service-core`, and `openframe-authorization-service-core` are **core** libraries (`-core` in the artifact name) that the downstream `openframe-oss-tenant` repository wires into real services with application classes and properties. To exercise this repository's Java code at runtime, install it locally (see above) and run the consuming service from `openframe-oss-tenant` against your locally built `999-SNAPSHOT` (or pinned `7.3.41`) artifacts.
-
-Some modules do define their own local test infrastructure. `openframe-data-mongo-sync/src/test/docker/docker-compose.yml` starts a disposable MongoDB 7 container on port `27027` for that module's integration tests:
+Some modules need infrastructure for integration tests. `openframe-data-mongo-sync` ships a Testcontainers-friendly Docker Compose file at `openframe-data-mongo-sync/src/test/docker/docker-compose.yml`, which starts a `mongo:7` container exposed on host port `27027` with a `mongosh`-based healthcheck:
 
 ```bash
 docker compose -f openframe-data-mongo-sync/src/test/docker/docker-compose.yml up -d
 ```
 
-The compose file defines a health check (`mongosh --eval "db.adminCommand('ping').ok"`) so test harnesses can wait for readiness before running.
+Several modules (`openframe-api-lib`, `openframe-api-service-core`) also pull in `testcontainers`, `testcontainers-junit-jupiter`, and `testcontainers-mongodb` directly as test dependencies, so `mvn test` in those modules can also spin up its own containers without a separate compose file, as long as a Docker daemon is reachable locally.
 
-### Rust Agent
+### ArchUnit Checks
 
-The `openframe-client` binary is opt-in behind the `bin` Cargo feature (see `clients/openframe-client/Cargo.toml`, `autobins = false`). Run it locally with:
+`openframe-access`-adjacent modules (anything touching RBAC) depend on `com.tngtech.archunit:archunit-junit5` (`1.5.1`) for an `AccessArchitectureRules`-style test suite. These run as part of the normal `mvn test` cycle in the modules that declare the dependency; no separate invocation is needed.
+
+## The `fleetmdm` SDK Module
+
+`sdk/fleetmdm` is a Maven module (published as `com.openframe.oss:fleetmdm`) that can be built and tested the same way as any other module:
 
 ```bash
-cd clients/openframe-client
-cargo run --features bin --bin openframe-client
+mvn -pl sdk/fleetmdm -am test
 ```
 
-For local development against a self-signed or certificate-less backend, the `local-mode` feature enables `--localMode` and disables TLS certificate checks. The crate's own comment is explicit that this feature must never be enabled in release builds:
+It has no Docker or external service dependency of its own beyond what its own test suite declares; it is a typed HTTP client over Java's `HttpClient`.
+
+## Frontend: `openframe-frontend-core`
+
+`openframe-frontend-core` is the shared design-system/component package published as `@flamingo-stack/openframe-frontend-core` (currently `0.0.108`). It ships a CommonJS bundle, a **module-per-file ESM build** (not a bundle), and declaration files, built by scripts under `openframe-frontend-core/scripts/`:
+
+- `scripts/build-esm-modules.mjs` writes one ESM output module per source module (`src/components/ui/button.tsx` → `dist/components/ui/button.js`), and decides per-module whether to prepend a `"use client"` directive, based on whether the module is reachable from a server entry or is a pure re-export barrel.
+- `scripts/build-export-map.mjs` writes `dist/build/export-map.json`, mapping every name a barrel entry re-exports back to the module that actually defines it, so consumers' bundlers can import narrowly instead of pulling in an entire barrel.
+- `scripts/check-import-cycles.mjs` fails the build on circular imports inside `src/`; run it directly when debugging an `undefined` that looks like a load-order problem:
 
 ```bash
-cargo run --features bin,local-mode --bin openframe-client
+node scripts/check-import-cycles.mjs
 ```
 
-Diagnostic binaries (`test_admin_caching`, `test_applescript`, `test_ensure_admin`, `test_root_execution`, `test_run_as_admin`, `probe_os_updates`) are also gated behind `bin` and can be run the same way, for example `cargo run --features bin --bin probe_os_updates`.
+- `scripts/check-publish-manifest.mjs` runs as part of `prepublishOnly` (and as an explicit workflow step for PR-snapshot publishes) to refuse publishing a package whose manifest points at a local checkout (a leaked `file:`/`.yalc/` dependency) or whose CommonJS `exports` targets fail to `require()`.
+- `scripts/generate-icons.mjs` and `scripts/generate-icon-loaders.mjs` regenerate the icon set under `src/components/icons-v2-generated/` from SVGs in `src/components/icons-v2/`, and regenerate the per-icon lazy-loader table (`icon-loaders.ts`) so consuming pages only ship the icons they actually draw.
 
-### Frontend Library And Example App
+TypeScript configuration lives in `openframe-frontend-core/tsconfig.json` (bundler resolution, `@/*` path alias to `src/*`) and `openframe-frontend-core/tsconfig.declarations.json` (the declaration-only build, excluding stories, fixtures, and test files).
 
-`openframe-frontend-core` is a library, not a running app by itself — see Hot Reload below for its watch-and-link workflow. The one thing in this repository you actually "run" end to end in a browser is `react-embedding-example`:
+## Frontend: `react-embedding-example`
+
+`react-embedding-example` is the reference app that embeds `@flamingo-stack/openframe-frontend-core`'s chat and content surfaces in a standalone React SPA behind a `/content` reverse proxy, mirroring the production Spring Boot proxy. This is the fastest way to exercise frontend-core changes end to end.
+
+### Install And Configure
+
+From `react-embedding-example/`, copy the example environment file and fill in what you need:
 
 ```bash
-cd react-embedding-example
+cp .env.example .env
+```
+
+Per `react-embedding-example/.env.example`:
+
+- `HUB_ORIGIN` (server-only, default `http://localhost:3000`) — where the dev proxy forwards `/content/api/*` requests.
+- `VITE_HUB_ORIGIN` (client-bundled, default `http://localhost:3000`) — the public hub origin used for "open full content" links rendered in the browser.
+- `ANTHROPIC_API_KEY`, `MINGO_MODEL`, `HUB_MCP_API_KEY` are server-only variables consumed by the proxy's AI agent loop (`proxy/agent.mjs`); leave them unset to fall back to the AI service's production default model and the browser's `/debug`-page key.
+- There are deliberately **no** platform/chat-source variables: the proxy's `currentPlatform()` resolves source server-side, and client-side link decisions fall back to an origin comparison.
+
+Credentials for the embedded app itself are **not** environment variables: open the running app's `/debug` page and paste a platform API key (from the hub's `/admin/api-keys`) plus an act-as email. These are stored in the browser's `localStorage` and attached by every surface client-side. Refer to your environment configuration for the actual values — none are hard-coded in this repository.
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+The `package.json` declares `@flamingo-stack/openframe-frontend-core` as `file:.yalc/@flamingo-stack/openframe-frontend-core`, so the example consumes a **locally linked build** of the frontend-core package rather than the published npm version. Use `yalc` (publish from `openframe-frontend-core`, then `yalc add`/`yalc link` inside `react-embedding-example`) to point the example at your in-progress frontend-core changes; `scripts/check-publish-manifest.mjs` exists precisely to catch this kind of local link leaking into a real published manifest, so never commit a `.yalc/`-pointing dependency change.
+
+### Running Locally
+
+```bash
 npm run dev
 ```
 
-`npm run dev` first runs `npm run setup` (`node scripts/ensure-setup.mjs`) and then starts Vite with `--force` (to bypass Vite's dependency cache, which matters because the library dependency is a local `yalc` link that can change between runs). The app serves content over a `/content` reverse proxy that mirrors the production Spring Boot proxy; `npm run preview:proxy` runs that proxy standalone with `node --env-file=.env proxy/server.mjs`.
+The `dev` script first runs `node scripts/ensure-setup.mjs` (the `setup` script) and then starts Vite with `--force` (`vite --force`), which skips Vite's dependency-cache reuse — useful right after relinking the `.yalc` copy of `openframe-frontend-core`. `npm run build` runs the same setup step before `vite build`.
 
-## Hot Reload / Watch Mode
+To exercise the `/content` reverse-proxy behavior (the one that mirrors the production Spring Boot proxy) instead of Vite's own dev server, run:
 
-| Ecosystem | Watch mechanism | How to use it |
-|---|---|---|
-| `react-embedding-example` | Vite dev server (`vite --force`) | `npm run dev` — standard Vite HMR for the SPA |
-| `openframe-frontend-core` | No dedicated `watch` script in the published `package.json`; iterate by rebuilding and re-linking with `yalc` | Rebuild the library, `yalc push` (or re-run your local publish step), then let the consumer's `file:.yalc/...` dependency pick up the change |
-| Rust crates | No file-watch target in the Makefiles shown here | Re-run `make build` / `cargo build` after each change; `cargo-watch`-style tooling is not configured in this repository |
-| Java modules | No Spring Boot DevTools or module-level watch target in this repository | Use your IDE's incremental compile, or re-run `mvn -pl <module> -am install -DskipTests` and restart the consuming service |
+```bash
+npm run preview:proxy
+```
 
-Because `openframe-frontend-core` is a published component library consumed by `file:.yalc/...` links rather than a bundler alias, the practical "hot reload" loop for frontend changes is: edit the library source, run its build (`build-esm-modules.mjs` writes one output module per source file, so a bundler in `react-embedding-example` only pulls in what is actually imported), push the updated package with your local `yalc` workflow, and let Vite's dev server in `react-embedding-example` pick up the new `dist/` output. The library's own build comments (see `openframe-frontend-core/scripts/build-esm-modules.mjs`) explain why this module-per-file strategy exists: a bundled chunk used to ship the entire chat panel, markdown editor, and video player to every page that imported a single icon.
+This runs `node --env-file=.env proxy/server.mjs`, loading `.env` directly via Node's built-in `--env-file` flag rather than a dotenv dependency.
 
-If you add a new export while iterating, double check it against `openframe-frontend-core/package.json`'s `exports` map — a missing entry is invisible to any consumer rebuilding against your local link, including `react-embedding-example`.
+### Hot Reload / Watch Mode
+
+- **`react-embedding-example`**: `npm run dev` runs Vite, which provides hot module replacement (HMR) out of the box for the React SPA — edits to `src/` are reflected in the browser without a full reload, standard Vite behavior.
+- **`openframe-frontend-core` consumed via `.yalc`**: there is no automatic file-watcher wired into `openframe-frontend-core/package.json` in the material available here. The practical hot-reload loop is: edit `openframe-frontend-core/src/**`, rebuild the package, re-push it with `yalc push` (or re-run `yalc add`), and let Vite's `--force` dev server in `react-embedding-example` pick up the refreshed `.yalc` copy. `scripts/check-import-cycles.mjs` is worth running after larger refactors in this loop, since a cycle introduced mid-edit can produce confusing `undefined` values that look like a hot-reload bug instead of an import-order bug.
+- **Icon generation**: when iterating on icons under `src/components/icons-v2/`, regenerate a single category (or a single icon) rather than the whole set so unrelated generated files are not churned — `generate-icons.mjs` accepts `<category>` and `<category> <icon> [<icon> ...]` arguments for exactly this purpose, leaving every other already-generated icon file untouched on disk.
+- **Maven modules**: Maven has no built-in watch mode in this repository; the typical loop is `mvn -pl <module> -am test` re-run after each edit, or your IDE's own incremental compiler.
+- **Rust crates**: no `cargo watch` configuration is declared in the Cargo manifests shown; use your editor's rust-analyzer integration or re-run `cargo build`/`cargo test` manually (see below) after edits.
+
+## Rust Clients
+
+The Rust side of the repository lives under `clients/`, with two crates:
+
+- `clients/openframe-client` — package name `openframe-agent-lib`, edition `2021`, the OpenFrame agent library. Its binaries (`openframe-client` and several `test_*`/`probe_*` diagnostic binaries under `src/bin/`) are **opt-in**: `autobins = false` in `clients/openframe-client/Cargo.toml`, and every `[[bin]]` entry requires the `bin` feature.
+- `clients/openframe-common` — package name `openframe-common`, shared code between the agent and desktop apps, with optional feature-gated dependencies (`shared-token`, `connect`, `notify`).
+
+Both crates ship a `Makefile` with the same shape of targets.
+
+### Setup
+
+From `clients/`, install the repository's git hooks once after cloning (pre-commit runs `cargo fmt --check`, pre-push runs `cargo clippy -D warnings`):
+
+```bash
+make -C clients setup-hooks
+```
+
+This points `core.hooksPath` at `clients/.githooks` for the whole repository clone.
+
+### Building And Testing `openframe-client`
+
+From `clients/openframe-client/`:
+
+```bash
+make build
+```
+
+This runs `cargo build --release --locked`, honoring an optional `TARGET` variable for cross-compilation and an `OPENFRAME_VERSION` variable (default `0.0.0-dev`). The library itself builds without any feature flags; the `openframe-client` binary is opt-in:
+
+```bash
+make build-bin
+```
+
+This runs `cargo build --release --locked --features bin --bin openframe-client`. Run the crate's test suite (which first builds via the `build` target) with:
+
+```bash
+make test
+```
+
+Format and lint locally before pushing, matching what the pre-commit/pre-push hooks run:
+
+```bash
+make fmt
+make clippy
+make lint
+```
+
+`make clippy` runs `cargo clippy --all-targets -- -D warnings` twice — once with no features and once with `--features bin,local-mode` — so both the library-only and full binary configurations are checked. The `[lints.clippy]` table in `Cargo.toml` additionally makes `correctness` and `suspicious` lint groups hard errors even outside CI.
+
+> `local-mode` is explicitly a **dev-only** feature (enables `--localMode` and disables TLS certificate checks). Never enable it in a release build.
+
+### Building And Testing `openframe-common`
+
+From `clients/openframe-common/`:
+
+```bash
+make fmt
+make clippy
+make test
+```
+
+`make clippy` here runs `cargo clippy --all-targets --all-features --locked -- -D warnings`. `make hack` additionally runs `cargo hack --feature-powerset clippy --all-targets --locked -- -D warnings` to check every combination of the crate's optional features (`shared-token`, `connect`, `notify`) in isolation — useful before changing a `#[cfg(feature = "...")]` boundary. `make cross TARGET=<target-triple>` clippies against a specific cross-compilation target.
+
+### Setup Script For The Client
+
+`clients/openframe-client/scripts/setup_dev_init_config.sh` is a shell script used as part of the client's local development initial-configuration setup; inspect it directly in `clients/openframe-client/scripts/` before running it, since it writes local developer configuration rather than being part of the automated build.
+
+### NATS Dependency
+
+`openframe-agent-lib` pins `async_nats` to `0.53.1` from a fork, `https://github.com/flamingo-stack/nats.rs.git` (branch `main`), as declared in `clients/openframe-client/Cargo.toml`. This upstream dependency's own repository graph is currently stale in the organization's code index, so if you need to change NATS client behavior, check that fork directly rather than assuming crates.io `async-nats`.
+
+## Running Against The Wider Platform
+
+This repository is a library: it does not run as a standalone service. To see your changes exercised end to end against the full OpenFrame platform, two other repositories are relevant:
+
+- **[OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant)** consumes this repository's Maven artifacts (for example `com.openframe.oss:openframe-api-lib`, `openframe-client-core`, `openframe-security-core`, `fleetmdm`) at a pinned version (currently `7.0.11` per the ecosystem graph, separate from this repository's current `7.3.41`). To test a library change against the tenant services, publish or locally install your module with `mvn install`, then point the tenant repository's build at your local Maven repository (its own `docs/README.md` covers that setup).
+- **[OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend)** consumes `@flamingo-stack/openframe-frontend-core` (via a `pkg.pr.new` snapshot build) and `openframe_common` (cargo, `v0.0.77`). To test a frontend-core or Rust-common change there, follow that repository's own local development instructions.
+- **[OpenFrame CLI](https://github.com/flamingo-stack/openframe-cli)** is the self-hosting deployment tool for the overall platform; it is a separate repository and is not part of this library's local build.
+
+This repository's distribution management publishes Maven artifacts to GitHub Packages (`https://maven.pkg.github.com/flamingo-stack/openframe-oss-lib`, per `pom.xml`'s `<distributionManagement>`), which is how downstream consumers normally receive new versions outside of a local `mvn install` loop.
 
 ## Debug Configuration
 
-### Java
+### Java Modules
 
-Standard JVM remote debugging applies to any module once it is running inside a downstream service (this repository publishes libraries, it does not launch a JVM process on its own). When running tests or a consuming application's `main` locally, attach a debugger with the usual `-agentlib:jdwp` flag on the JVM that loads these artifacts, for example:
-
-```bash
-mvn -pl openframe-client-core -am test -Dmaven.surefire.debug
-```
-
-`-Dmaven.surefire.debug` pauses Surefire on the default debug port (`5005`) and waits for a remote debugger to attach, which is the most direct way to step through this repository's Java test code without needing a full downstream service running.
-
-### Rust
-
-Debug builds are the Cargo default (`cargo build` / `cargo run` without `--release`); the Makefile targets shown here (`make build`, `make build-bin`, `make crossbuild`) all build in `--release` mode, so for a debuggable binary with symbols, invoke Cargo directly instead of through the Makefile:
+No module-specific remote-debug wiring is declared in the reactor POM beyond standard Maven/Surefire behavior. To attach a debugger to a test run, use your IDE's "debug test" action against the module (for example `openframe-client-core` or `openframe-api-service-core`), or pass the standard Surefire debug argument line when running Maven from the command line:
 
 ```bash
-cd clients/openframe-client
-cargo build --features bin --bin openframe-client
+mvn -pl openframe-api-service-core -Dmaven.surefire.debug test
 ```
 
-Then attach your debugger of choice (LLDB, GDB, or your IDE's Rust debugger) to the resulting binary under `target/debug/`. The crate's Clippy configuration (`[lints.clippy]` in `clients/openframe-client/Cargo.toml`) treats `correctness` and `suspicious` lints as hard errors, so running `cargo clippy` (or `make clippy`, which runs it both with and without `bin,local-mode` features) before debugging is a fast way to catch obvious issues before reaching for a debugger.
+This suspends the forked test JVM and waits for a debugger to attach on the default Surefire debug port. Consult your IDE's Maven run-configuration debug mode for attaching to a specific test class or method.
 
-### Frontend / Example App
+### Frontend (`react-embedding-example`)
 
-`react-embedding-example` is plain Vite + React, so browser devtools and React's own dev-mode overlay are the primary debugging surface during `npm run dev`. For server-side proxy debugging (`proxy/server.mjs`, run via `npm run preview:proxy`), attach Node's inspector in the usual way, for example `node --inspect --env-file=.env proxy/server.mjs`, then connect from your browser's `chrome://inspect` page or your IDE's Node debugger.
+Because Vite serves unbundled ES modules in development, standard browser DevTools source maps work directly against `src/` files with no extra configuration — set breakpoints in the browser's Sources panel while `npm run dev` is running. `npm run typecheck` (`tsc --noEmit`) is useful to run before debugging a runtime issue that might actually be a type error:
 
-`react-embedding-example/tsconfig.json` runs with `"noEmit": true` and `"strict": true`; run `npm run typecheck` (`tsc --noEmit`) before debugging a runtime issue to rule out a type error masquerading as a logic bug.
+```bash
+npm run typecheck
+```
 
-## Notes On Scope
+For proxy-side (Node) debugging of `proxy/server.mjs` or `proxy/agent.mjs`, attach Node's inspector to the `preview:proxy` script, for example by running `node --inspect --env-file=.env proxy/server.mjs` directly instead of through `npm run preview:proxy`, then connecting your editor's Node debugger or `chrome://inspect`.
 
-This repository has no CLI of its own for self-hosted deployment — that tooling lives in the external `openframe-cli` repository. If your local-development goal is to stand up a full OpenFrame stack (not just build against this library), see that repository's documentation rather than this one. Likewise, the full tenant application that wires these libraries into running services lives in the external `openframe-oss-tenant` repository.
+### Rust Crates
+
+Debug builds (without `--release`) retain full debug symbols for use with `lldb`/`gdb` or an IDE's native debugger. Since the crates' `Makefile` targets default to `--release --locked`, for interactive debugging run `cargo build` (no `--release`) or `cargo test` without the Makefile wrapper directly in `clients/openframe-client/` or `clients/openframe-common/`, then attach your debugger to the resulting binary under `target/debug/`. Remember that the `openframe-client` binary requires the `bin` feature to exist at all (`cargo build --features bin --bin openframe-client`).
+
+## Code Review Expectations While Developing Locally
+
+Before opening a pull request, it is worth checking the active code-review rules for the files you are touching — they reflect constraints the automated reviewer enforces (for example around annotation-processor configuration, Jackson version pinning, or Rust lint levels), and matching them locally avoids review round-trips. The [Contributing Guidelines](../contributing/guidelines.md) cover the broader process once you are ready to submit changes, and the [Architecture Overview](../architecture/README.md) and [Security Overview](../security/README.md) documents are useful background before touching security-core, access, or authorization modules. For test conventions specific to this repository, see the [Testing Overview](../testing/README.md).

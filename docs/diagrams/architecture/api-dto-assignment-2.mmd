@@ -1,5 +1,5 @@
 flowchart TD
-    Source["Assignment-aware service or repository"] --> Aggregate["Aggregate counts by target type"]
-    Aggregate --> Construct["Construct AssignedItemCount"]
-    Construct --> Serialize["Serialize as an API value"]
-    Serialize --> Consumer["API client or downstream service"]
+    Source["Assignment Records or Aggregation"] --> Aggregate["Count Items by Target Type"]
+    Aggregate --> Map["Map Aggregates to AssignedItemCount"]
+    Map --> Serialize["Serialize or Return API Payload"]
+    Serialize --> Client["API Client"]

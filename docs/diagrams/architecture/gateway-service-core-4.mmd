@@ -1,9 +1,11 @@
 flowchart TD
-    Command["NATS Client Command"] --> Applicable["Find Applicable Validators"]
-    Applicable --> Subscribe["Check Subscribe Subject"]
-    Subscribe --> Publish["Check Publish and Reply Subjects"]
-    Publish --> Create["Check JetStream Consumer Create"]
-    Create --> Access["Check Session Consumer Ownership"]
-    Access --> Decision{{"Allowed?"}}
-    Decision -->|"Yes"| Relay["Relay to NATS"]
-    Decision -->|"No"| Refuse["Refuse or Close Session"]
+    Start["WebSocket Upgrade"] --> Normalize["Resolve Bearer Token"]
+    Normalize --> Security["Apply Gateway Security Rules"]
+    Security --> Route["Match Tool WebSocket Route"]
+    Route --> Lookup["Load Integrated Tool"]
+    Lookup --> Enabled{{"Tool Enabled?"}}
+    Enabled -->|"No"| Reject["Reject Request"]
+    Enabled -->|"Yes"| Resolve["Resolve Tool Upstream"]
+    Resolve --> Mutate["Remove Client Mesh Auth and Add Upstream Auth"]
+    Mutate --> Decorate["Apply WebSocket Security and Metrics Decorator"]
+    Decorate --> Proxy["Proxy WebSocket Session"]

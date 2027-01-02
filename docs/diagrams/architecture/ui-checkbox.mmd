@@ -1,0 +1,9 @@
+flowchart TD
+    Parent["Parent Form or Settings View"] -->|"checked and onCheckedChange"| CheckboxWithDescription["CheckboxWithDescription"]
+    Parent -->|"checked and onCheckedChange"| Checkbox["Checkbox"]
+    CheckboxWithDescription --> Checkbox
+    Checkbox --> RadixRoot["Radix Checkbox Root"]
+    RadixRoot --> Indicator["Radix Checkbox Indicator"]
+    Indicator --> Checkmark["Checkbox Checkmark Icon"]
+    Checkbox --> LoadingScope["Loading Scope"]
+    LoadingScope --> Skeleton["Unified Skeleton"]

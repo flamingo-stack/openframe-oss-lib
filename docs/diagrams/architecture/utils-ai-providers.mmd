@@ -1,7 +1,8 @@
 flowchart LR
-    Consumer["Frontend Consumer"] --> Resolver["aiProvider Resolver"]
-    Resolver --> Stated["Stated Provider Metadata"]
-    Resolver --> Catalog["AI_PROVIDERS Catalog"]
-    Resolver --> Fallback["Key-Based Fallback"]
-    Resolver --> Provider["AiProvider Result"]
-    Provider --> IconSet["Shared Icon Set"]
+    BillingKey["Provider key from billing"] --> Resolver["aiProvider resolver"]
+    HostState["Optional host-stated metadata"] --> Resolver
+    Registry["AI_PROVIDERS registry"] --> Resolver
+    Resolver --> Metadata["AiProvider metadata"]
+    Metadata --> LabelSurface["Provider label surface"]
+    Metadata --> IconLookup["Icon-set lookup"]
+    IconLookup --> IconSurface["Provider mark surface"]

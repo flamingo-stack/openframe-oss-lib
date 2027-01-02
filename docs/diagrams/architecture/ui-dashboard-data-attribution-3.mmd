@@ -1,0 +1,13 @@
+flowchart TD
+    Input["Page Supplies Data"] --> Kind{{"Dashboard Statistic or Synced Record?"}}
+    Kind -->|"Statistic"| Statistic["Render Dashboard Information Card"]
+    Kind -->|"Synced Record"| Sync["Resolve Data Sync Source"]
+    Sync --> Supported{{"Supported Source?"}}
+    Supported -->|"Yes"| Row["Render Data Attribution Row"]
+    Supported -->|"No"| Omit["Render Nothing"]
+    Statistic --> Loading{{"Loading Scope or Explicit Loading?"}}
+    Row --> SyncLoading{{"Loading and Source Is Stated?"}}
+    Loading -->|"Yes"| CardSkeleton["Reserve Card Layout with Skeletons"]
+    Loading -->|"No"| CardValue["Render Value, Context, and Progress"]
+    SyncLoading -->|"Yes"| RowSkeleton["Reserve Attribution Row with Skeletons"]
+    SyncLoading -->|"No"| RowValue["Render Source and Last Updated Date"]

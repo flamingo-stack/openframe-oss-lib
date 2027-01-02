@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant App as Application
+    participant Ordered as Ordered Stream
+    participant Nats as NATS Connection
+    participant JS as JetStream Server
+
+    App->>Ordered: poll_next()
+    Ordered->>Nats: receive delivery or heartbeat
+    Nats-->>Ordered: data message
+    Ordered->>Ordered: validate consumer sequence
+    Ordered-->>App: ordered JetStream Message
+    Nats-->>Ordered: connection loss or heartbeat gap
+    Ordered->>Ordered: invalidate subscriber
+    Ordered->>JS: delete old ephemeral consumer
+    Ordered->>Nats: subscribe to new inbox
+    Ordered->>JS: create consumer from last stream sequence
+    JS-->>Nats: replay from sequence plus one
+    Nats-->>Ordered: new ordered delivery
+    Ordered-->>App: continue stream

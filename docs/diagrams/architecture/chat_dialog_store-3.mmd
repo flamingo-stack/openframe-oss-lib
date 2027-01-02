@@ -1,7 +1,15 @@
-flowchart LR
-    Live["Live Reducer"] --> Capture["Capture State Before Drop"]
-    Capture --> Parked["Evicted Reducer State"]
-    Parked --> Callback["onEvict Callback"]
-    Callback --> Recreate["Create Fresh Reducer"]
-    Recreate --> Restore["initializeWithState"]
-    Restore --> Resumed["Reducer Resumes With Cursor And Dedupe State"]
+sequenceDiagram
+    participant Stream as Stream transport
+    participant Store as Chat Dialog Store
+    participant Source as Source reducer
+    participant Peer as Other side reducers
+    Stream->>Store: apply(dialogId, side, entry)
+    Store->>Source: apply(entry)
+    Source-->>Store: Updated source state
+    alt Approval response
+        Store->>Peer: projectApprovalResolution(requestId, status)
+    else Tool input or output
+        Store->>Peer: projectToolChunk(chunk)
+    else Ordinary message chunk
+        Store-->>Peer: No projection
+    end

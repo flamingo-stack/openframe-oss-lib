@@ -1,0 +1,15 @@
+classDiagram
+    class ExecutionOutcomeConfig {
+        -SCRIPT_ERROR_STATUS_FLAG
+        +scriptErrorOutcomeClassifier()
+        +legacyOutcomeClassifier()
+    }
+    class ExecutionOutcomeClassifier {
+        +ExecutionOutcomeClassifier(boolean scriptErrorStatusEnabled)
+    }
+    class RmmExecutionHandling {
+        +classifyExecutionOutcome()
+    }
+
+    ExecutionOutcomeConfig ..> ExecutionOutcomeClassifier : creates one mode
+    RmmExecutionHandling --> ExecutionOutcomeClassifier : consumes

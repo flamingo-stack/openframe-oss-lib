@@ -1,0 +1,10 @@
+flowchart TD
+    ReadRequest["Read Request"] --> DirectChoice{{"Direct Read Enabled?"}}
+    DirectChoice -->|"Yes"| DirectBuilder["DirectGetBuilder"]
+    DirectBuilder --> Replica["Replica or Mirror"]
+    Replica --> StreamMessage["StreamMessage"]
+    DirectChoice -->|"No or Leader Required"| RawBuilder["RawMessageBuilder"]
+    RawBuilder --> Leader["Stream Leader"]
+    Leader --> RawMessage["Base64 RawMessage"]
+    RawMessage --> Decode["Decode Payload and Headers"]
+    Decode --> StreamMessage

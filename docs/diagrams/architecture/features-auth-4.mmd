@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User
+    participant Form as "Features Auth form"
+    participant Host as "Host application"
+    participant Identity as "Identity service"
+
+    User->>Form: Enter email or credentials
+    Form->>Host: Invoke controlled change callback
+    Host->>Identity: Validate or discover identity
+    Identity-->>Host: Return status, tenant, or provider methods
+    Host-->>Form: Update values, errors, providers, and loading state
+    User->>Form: Select a provider or submit
+    Form->>Host: Invoke authentication callback
+    Host->>Identity: Start authentication operation
+    Identity-->>Host: Return success or failure
+    Host-->>Form: Update loading, error, or next-flow state

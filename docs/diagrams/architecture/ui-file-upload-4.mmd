@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Files Received"] --> Empty{{"Any files?"}}
+    Empty -->|"No"| Ignore["Return Without Change"]
+    Empty -->|"Yes"| Limit["Limit to First File in Single Mode"]
+    Limit --> Type["Check Accepted MIME or Extension"]
+    Type -->|"Invalid"| TypeError["Set Type Error"]
+    Type -->|"Valid"| Size["Check Maximum File Size"]
+    Size -->|"Too Large"| SizeError["Set Size Error"]
+    Size -->|"Valid"| Count{{"Multiple Count Within Limit?"}}
+    Count -->|"No"| CountError["Set Count Error"]
+    Count -->|"Yes"| Emit["Call onChange"]
+    Emit --> Reset["Reset Browser Input"]

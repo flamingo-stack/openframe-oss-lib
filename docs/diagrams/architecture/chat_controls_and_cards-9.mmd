@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Card as Card or Header
+    participant Manager as Chat Action Manager
+    participant Modal as Dialog Modals
+    participant Data as Host Data Layer
+    User->>Card: Requests rename or archive
+    Card->>Manager: Selects dialog target
+    Manager-->>Modal: Supplies non-null target
+    Modal-->>User: Shows confirmation or rename form
+    User->>Modal: Confirms action
+    Modal->>Manager: Calls confirmation callback
+    Manager->>Data: Persists the requested change
+    Data-->>Manager: Returns updated chat state
+    Manager-->>Card: Supplies refreshed props

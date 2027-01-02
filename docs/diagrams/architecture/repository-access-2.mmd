@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Read Person Document"] --> StoredRole{{"Non-blank access.roleId?"}}
+    StoredRole -->|"Yes"| UseStored["Use access.roleId"]
+    StoredRole -->|"No"| LegacyOwner{{"Legacy roles contain OWNER?"}}
+    LegacyOwner -->|"Yes"| UseOwner["Use OWNER"]
+    LegacyOwner -->|"No"| LegacyAdmin{{"Legacy roles contain ADMIN?"}}
+    LegacyAdmin -->|"Yes"| UseAdmin["Use ADMIN"]
+    LegacyAdmin -->|"No"| UseNull["Use null"]
+    UseStored --> EffectiveRole["effectiveRoleId"]
+    UseOwner --> EffectiveRole
+    UseAdmin --> EffectiveRole
+    UseNull --> EffectiveRole

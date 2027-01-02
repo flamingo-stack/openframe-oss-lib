@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Consumer
+    participant Warmup as Use Video Warmup
+    participant Observer as Near Viewport Observer
+    participant Document as Document Head
+    Consumer->>Warmup: Render with video URL and options
+    Warmup->>Warmup: Resolve Supabase origin
+    Warmup->>Warmup: Request origin preconnects
+    Warmup->>Observer: Subscribe through callback ref
+    Observer-->>Warmup: isNear changes to true
+    Warmup->>Document: Append low-priority video preload
+    Consumer->>Warmup: URL or visibility changes
+    Warmup->>Document: Remove previous preload during cleanup
+    Warmup->>Document: Append replacement only if eligible

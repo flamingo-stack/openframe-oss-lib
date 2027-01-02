@@ -1,0 +1,15 @@
+flowchart LR
+    Props["Conversation Card props"] --> Tint["Resolve agent tint"]
+    Props --> LoadingState["Resolve loading scope or prop"]
+    LoadingState --> IsLoading{{"Loading?"}}
+    IsLoading -->|"Yes"| LoadingForm["Render mirrored skeleton"]
+    IsLoading -->|"No"| Frame["Render card frame"]
+    Tint --> Frame
+    Frame --> RequestTurn["Render requester and request"]
+    RequestTurn --> OptionalContext["Render optional context"]
+    OptionalContext --> ResponseTurn["Render responder and outcome"]
+    ResponseTurn --> OptionalFooter["Render optional footer"]
+    Frame --> SelectionCheck{{"Selection enabled?"}}
+    SelectionCheck -->|"Yes"| Toggle["Button and guarded card click"]
+    SelectionCheck -->|"No"| Static["Passive card"]
+    Toggle --> Callback["Host onToggle callback"]

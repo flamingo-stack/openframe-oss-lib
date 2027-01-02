@@ -1,10 +1,13 @@
-flowchart LR
-    App["Spring Boot Application"] --> Ready["ApplicationReadyEvent"]
-    Ready --> Init["PinotConfigInitializer"]
-    Tables["OssPinotTables"] --> Config["PinotConfig Beans"]
-    Config --> Init
-    Init --> Resources["Classpath Pinot JSON Resources"]
-    Init --> Controller["Pinot Controller REST API"]
-    Controller --> Schema["Schemas"]
-    Controller --> TablesApi["Realtime or Offline Tables"]
-    Controller --> Segments["Segment Reload and Commit"]
+flowchart TD
+    ApplicationReady["Spring Application Ready"] --> Initializer["Pinot Config Initializer"]
+    Tables["OSS Pinot Tables"] --> ConfigBeans["Pinot Config Beans"]
+    ConfigBeans --> Initializer
+    Initializer --> Resources["Classpath Pinot JSON Resources"]
+    Initializer --> Environment["Spring Environment Placeholder Resolution"]
+    Initializer --> Comparison["Schema and Index Comparison"]
+    Comparison --> Controller["Pinot Controller HTTP API"]
+    Initializer --> Deploy["Schema and Table Deployment"]
+    Deploy --> Controller
+    Initializer --> Reload["Optional Segment Reload"]
+    Reload --> Controller
+    Initializer --> DataPinot["Data Pinot Repositories"]

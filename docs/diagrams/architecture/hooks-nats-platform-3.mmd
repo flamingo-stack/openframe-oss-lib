@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Hook mounts"] --> Cached{{"Cache available?"}}
+    Cached -->|"Yes"| UseCache["Commit cached platform records"]
+    Cached -->|"No"| InFlight{{"Fetch already running?"}}
+    InFlight -->|"Yes"| AwaitFetch["Await shared fetch promise"]
+    InFlight -->|"No"| Request["Fetch /api/config/platforms"]
+    Request --> HttpOk{{"HTTP response successful?"}}
+    HttpOk -->|"No"| Failure["Set error and stop loading"]
+    HttpOk -->|"Yes"| Decode["Decode and normalize payload"]
+    Decode --> Valid{{"Platform list valid?"}}
+    Valid -->|"No"| Failure
+    Valid -->|"Yes"| Save["Populate module cache"]
+    Save --> Commit["Commit configs and clear loading"]
+    UseCache --> Commit
+    AwaitFetch --> Commit

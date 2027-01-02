@@ -1,109 +1,135 @@
 
 # First Steps
 
-This page covers what to do right after you have `openframe-oss-lib` building locally: how to verify the install, how modules are typically wired into a consuming application, how to explore the library's capabilities, and where to ask when something does not add up. It assumes you have already followed [Introduction](./introduction.md), [Prerequisites](./prerequisites.md), and [Quick Start](./quick-start.md) to get the multi-module Maven build (and, if relevant, the Rust agent crates or the `openframe-frontend-core` npm package) building on your machine.
+`openframe-oss-lib` is a **library** repository, not a standalone application. It is the shared Maven, npm, and Cargo foundation that OpenFrame services and frontends build on: it does not run on its own, is not deployed by itself, and has no admin UI to log into. This page orients you right after you have cloned it, so you can start building, testing, and consuming its artifacts confidently.
 
-> **Scope reminder:** `openframe-oss-lib` is a **library**, not a deployable application. There is no server to start here and no login screen to reach. "Using" this repository means depending on one or more of its published artifacts from another Spring Boot service, from a Rust agent binary, or from a frontend application, then building and testing against them.
+If you have not yet cloned the repository or installed its prerequisites, go back to [Prerequisites](./prerequisites.md) and [Quick Start](./quick-start.md) first. This page assumes the repository is on disk and its modules build locally.
+
+> **Note**
+> This repository publishes libraries consumed by other OpenFrame repositories. If you are looking to stand up the full OpenFrame platform (tenant services, agents, UI), see the external [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) repository and its documentation at `https://github.com/flamingo-stack/openframe-oss-tenant/blob/main/docs/README.md`. For self-hosted deployment tooling, see the external [OpenFrame CLI](https://github.com/flamingo-stack/openframe-cli) and its documentation at `https://github.com/flamingo-stack/openframe-cli/blob/main/docs/README.md`.
+
+## What This Repository Is
+
+According to the ecosystem facts, OpenFrame OSS Library is a **library** spanning bash, Java, JavaScript, Python, Rust, TSX, and TypeScript. It publishes three kinds of artifacts:
+
+| Ecosystem | Examples | Where defined |
+|---|---|---|
+| Maven (Java) | `com.openframe.oss:openframe-core`, `openframe-api-lib`, `openframe-security-core`, `openframe-data-mongo-sync`, `fleetmdm`, and dozens more | `pom.xml` (parent POM, revision `7.3.41`) |
+| npm (TypeScript/React) | `@flamingo-stack/openframe-frontend-core` | `openframe-frontend-core/package.json` (version `0.0.108`) |
+| Cargo (Rust) | `openframe_agent_lib`, `openframe_common` | `clients/openframe-client/Cargo.toml`, `clients/openframe-common/Cargo.toml` |
+
+Downstream, [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) pins most of the Maven artifacts (at `7.0.11` in its own lockstep) and the `openframe_agent_lib` crate, while [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend) pins the npm package and `openframe_common`. Anything you change here that is part of a published artifact is a cross-repository change — see [Architecture Overview](../development/architecture/README.md) and the generated [Ecosystem](../reference/architecture/ecosystem.md) reference before renaming or removing a public symbol.
 
 ## First 5 Things To Do After Installation
 
-### 1. Confirm the parent build resolves
+1. **Confirm the full multi-module Maven build compiles.** From the repository root, run a Maven build against the parent `pom.xml`. The parent declares Java `25`, Spring Boot `4.1.1` as its parent POM, and over 40 modules (`openframe-core`, `openframe-security-core`, `openframe-api-service-core`, `sdk/fleetmdm`, and so on) under one `${revision}` of `7.3.41`. A clean build is the fastest way to verify your JDK, Maven, and local toolchain match what the project expects.
 
-The root [`pom.xml`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/pom.xml) is a `pom`-packaged parent that declares the `${revision}` property (currently `7.3.41`) and lists every module — from `openframe-exception` and `openframe-core` through `openframe-gateway-service-core` and `sdk/fleetmdm`. Build the whole tree once to confirm your toolchain (Java 25, per the `java.version` property) and Maven settings are correct before touching individual modules. A full reactor build also validates that `flatten-maven-plugin` can resolve the CI-friendly `${revision}` placeholder across every module's POM.
+2. **Build the Rust client crates.** `clients/openframe-client/Cargo.toml` defines the `openframe-agent-lib` crate (binary name `openframe-client`, gated behind the `bin` Cargo feature) and `clients/openframe-common/Cargo.toml` defines `openframe-common`, the crate shared by the agent and desktop apps. Run a `cargo build` in `clients/openframe-client` to confirm your Rust toolchain (edition `2021`) resolves dependencies, including the pinned `async_nats` fork at `flamingo-stack/nats.rs` version `0.53.1`.
 
-If you only need one or two artifacts (for example `openframe-api-lib` and its transitive `openframe-data-mongo-sync` dependency), build those modules with Maven's reactor module selection rather than the entire tree, to save time on first install.
+3. **Set up the frontend package if you touch UI code.** `openframe-frontend-core/package.json` is the shared design-system package (`@flamingo-stack/openframe-frontend-core`, version `0.0.108`) consumed by Flamingo platforms. If your work touches it, install its dependencies and review its many subpath exports (`./components`, `./hooks`, `./chat-protocol`, `./nats`, `./utils/*`, `./styles`, and more) in `package.json` before importing from it elsewhere.
 
-### 2. Identify which modules your consuming application actually needs
+4. **Run the react-embedding-example to see the frontend package in context.** `react-embedding-example/package.json` is a reference React SPA (React `19`, Vite `7`) that embeds `@flamingo-stack/openframe-frontend-core` chat and content surfaces behind a `/content` reverse proxy, mirroring the production Spring Boot proxy. Its scripts include `setup`, `dev`, `build`, `preview`, `preview:proxy`, and `typecheck`. Copy `react-embedding-example/.env.example` to a local `.env` and fill in `HUB_ORIGIN`, `VITE_HUB_ORIGIN`, and (if you plan to exercise the Mingo AI chat loop) `ANTHROPIC_API_KEY`, `MINGO_MODEL`, and `HUB_MCP_API_KEY`. Credentials for the example app are **not** environment variables: the `.env.example` comments explain that you open the app's `/debug` page and paste a platform API key plus an act-as email, which the browser stores in `localStorage`.
 
-This repository publishes dozens of Maven artifacts under `com.openframe.oss`, plus the `@flamingo-stack/openframe-frontend-core` npm package and the `openframe_agent_lib` / `openframe_common` Cargo crates. Nobody consumes all of them at once. Before wiring anything into your own service, look at how [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) — the main downstream consumer recorded in the repository graph — pins these artifacts (currently at the `7.0.11` line) and use that as a map of "which module pulls in which other module." For instance, `openframe-api-service-core` depends on `openframe-api-lib`, `openframe-graphql-relay`, `openframe-graphql-node`, `openframe-notification-mail`, `openframe-security-core`, and several others — pulling in just the leaf module for your use case can avoid a much larger dependency graph than you need.
-
-### 3. Set the feature-flag properties that gate whole resolver groups
-
-Several substantial parts of the API surface are off until you configure them. Two documented examples:
-
-- `openframe.rmm.os-update.enabled=true` activates the entire OS-update resolver group (`DeviceOsDataFetcher`, `OsUpdateDataFetcher`, `OsVersionDataFetcher`, `OsUpdatePolicyDataFetcher`) in `openframe-api-service-core`.
-- `openframe.rmm.software.enabled=true` activates the software inventory, deployment, bundle, schedule, and action resolvers in the same module.
-- `openframe.loki.enabled=true` (plus a non-blank `openframe.loki.url`) is required before `openframe-data-loki`'s `LokiConfig` will create the `LokiClient` and `LokiLogEventRepository` beans at all; leaving it `false` (the default) is a valid, deliberate way to skip Loki-backed tool-event storage entirely.
-
-Decide early which of these your deployment needs, since forgetting one of them silently removes a resolver group rather than failing loudly.
-
-### 4. Run the module-level test suites before you depend on anything in production
-
-Several modules carry non-trivial test fixtures — for example `openframe-data-mongo-sync` ships a [`docker-compose.yml`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-sync/src/test/docker/docker-compose.yml) under `src/test/docker` for its integration tests, and the Rust client crate at `clients/openframe-client` carries hundreds of `_tests.rs` files alongside the modules they test (for example `clients/openframe-client/src/services/agent_registration_service_tests.rs`). Running these before your first real integration catches environment mismatches — JDK version, Testcontainers/Docker availability, or Rust toolchain drift — while they are still cheap to fix. See [Testing](../development/testing/README.md) for the full picture.
-
-### 5. If you are integrating the frontend package, set up Yalc or the pinned pkg.pr.new build
-
-The frontend example app at `react-embedding-example/package.json` depends on `@flamingo-stack/openframe-frontend-core` through `file:.yalc/@flamingo-stack/openframe-frontend-core` — meaning local development expects the package to be published into a local Yalc store, not installed straight from an npm registry. If your own frontend instead wants the published artifact as consumed by [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend), that repository currently pins a `pkg.pr.new` preview build (`@flamingo-stack/openframe-frontend-core@0.0.960`) rather than the plain registry version `0.0.108` recorded in this repository's own `package.json`. Confirm which channel your consumer expects before wiring up a lockfile.
+5. **Read the module map before picking a module to change.** With over 40 Maven modules plus Rust and frontend packages in one repository, orient yourself using [Architecture Overview](../reference/architecture/README.md), which groups modules into platform foundations, API/service boundaries, persistence/infrastructure, events/delivery/operations, identity/audit/notifications, and frontend/Rust/SDK packages. Pick the module whose responsibility matches your change before writing code.
 
 ## Common Initial Configuration
 
-### Spring Boot properties you are likely to set first
+### Revision And Versioning
 
-| Property | Module | Effect |
-|---|---|---|
-| `openframe.audit.enabled` | `openframe-audit` | When `true`, `AuditedMethodsCheck` validates every `@Audited` method at startup and fails fast on bad SpEL, unsupported method shapes, or ambiguous targets. |
-| `openframe.loki.enabled` / `openframe.loki.url` | `openframe-data-loki` | Gates creation of the Loki client and tool-event repository; `url` is asserted non-blank once enabled. |
-| `openframe.loki.connect-timeout` / `read-timeout` / `tool-event-read-timeout` | `openframe-data-loki` | Defaults are `2s`, `30s`, and `10s` respectively; the tool-event path intentionally uses a shorter timeout than general queries. |
-| `openframe.rmm.os-update.enabled` / `openframe.rmm.software.enabled` | `openframe-api-service-core` | Gates whole GraphQL resolver groups, as noted above. |
-| `openframe.delivery.sweep.interval` / `batch-size` | `openframe-machine-delivery` | Required, positive values controlling the delivery sweep cadence and batch size. |
-| `openframe.delivery.dispatch-topic` plus `spring.oss-tenant.kafka.enabled` | `openframe-machine-delivery` | Together they activate `DeliveryAutoConfiguration`'s `KafkaDeliverySink`, unless the host application has already supplied its own `DeliverySink` bean. |
-| `openframe.management.idp.init.enabled` | `openframe-idp-configuration` | Must be `true` for `IdpConfigurationScheduler` to provision or reconcile the gateway's OAuth client in MongoDB at startup. |
-| `openframe.gateway.oauth.client-id` / `client-secret` / `redirect-uri` | `openframe-idp-configuration` | Required for first-time client creation; the secret is hashed before it is persisted, never stored in plaintext. |
-| `oauth.client.default.id` / `oauth.client.default.secret` | `openframe-api-service-core` | Read by `DataInitializer`'s `CommandLineRunner` to reconcile the default OAuth client at API-service startup. |
-| `security.oauth2.token.access.expiration-seconds` / `refresh.expiration-seconds` | `openframe-idp-configuration` | Token lifetimes applied when the gateway OAuth client is first created. |
-| `storage.s3.disabled` | `openframe-api-service-core` | Must be `false` for `KnowledgeBaseImageController`'s direct-to-storage upload endpoints to be registered. |
+Every Maven module inherits `<version>${revision}</version>` from the parent `pom.xml`, currently `7.3.41`. The `flatten-maven-plugin` resolves this CI-friendly property at build time. If you bump the revision, you are changing the version every published Maven artifact in this repository resolves to; downstream repositories such as OpenFrame OSS Tenant pin specific versions, so coordinate version bumps with consumers rather than assuming they pick up changes automatically.
 
-### Delivery policy defaults and overrides
+### Distribution Target
 
-`openframe-machine-delivery`'s `DeliveryProperties` binds everything under `openframe.delivery`: a required `sweep` block (`interval`, `batch-size`), a required `defaults` policy block (`ack-threshold-seconds`, `max-attempts`, `backoff`, `offline-behavior`, `reconnect-window-seconds`, `result-timeout-seconds`, `ttl-seconds`), and sparse per-delivery-type `types` overrides plus an `enabled` map. Two points that catch newcomers:
+The parent POM's `<distributionManagement>` publishes to GitHub Packages at `https://maven.pkg.github.com/flamingo-stack/openframe-oss-lib`. If you need to build and publish locally for testing against a consumer repository, make sure your Maven settings are configured for that registry. Do not assume a different Maven registry is in use.
 
-- Adding a policy override under `types` does **not** enable that delivery type — you must also add it to `enabled`.
-- A delivery type only appears in the "fast sweep" set when it is both enabled **and** its resolved policy has `fastSweep: true`; overrides merge only the non-null fields you specify over the `defaults` block.
+### Dependency Version Overrides
 
-### Config server and logging delivery (`openframe-config-core`)
+The parent `pom.xml` carries several deliberate version overrides above what the Spring Boot `4.1.1` BOM would otherwise select — for example `jackson-bom.version` (`3.1.7`), `tomcat.version` (`11.0.30`), `guava.version` (`33.7.2-jre`), and `bcprov-lts8on.version` (`2.73.13`). These exist to close HIGH/CRITICAL CVEs flagged by security scanning, or because a newer transitive version is required by another dependency (for example, `tink-gcpkms` needs a `google-auth-library-bom` version newer than what `google-cloud-storage` alone would request). Before lowering any of these versions, check the inline comment in `pom.xml` explaining why the pin exists.
 
-If your consuming application imports `openframe-config-core`, it automatically gets `@EnableConfigServer` through `ConfigServerConfiguration` — no separate annotation needed in your own app. If you mount a persistent Git cache directory for Spring Cloud Config, `ConfigGitCacheRepair` will clean stale `.lock` files and reset a dirty working tree on startup (or wipe the cache entirely as a fail-safe if repair itself fails), so make sure that directory supports recursive delete. The companion `/logging/{filename}` endpoint only serves files below the classpath `logging/` directory whose name matches `[a-z0-9-]+\.xml` — keep logging configuration filenames lower-case with hyphens only.
+### Rust Feature Flags
+
+`clients/openframe-client/Cargo.toml` defines several Cargo features worth knowing before you build or test:
+
+- `bin` — enables building the `openframe-client` executable and developer/diagnostic helper binaries (`test_admin_caching`, `test_applescript`, `probe_os_updates`, and others). Default builds produce only the library.
+- `local-mode` — development-only mode with `--localMode` and TLS without certificate checks. Never enable it in release builds.
+- Tool-version override features (`openframe-chat-version`, `meshcentral-agent-version`, `fleetmdm-agent-version`, `osquery-version`), each of which pins a specific tool's download link, and the umbrella `all-tool-versions` feature that enables all of them.
+
+The crate also enforces `clippy::correctness` and `clippy::suspicious` as hard errors (`deny`), with `clippy::all` as a warning; CI and local hooks additionally pass `-D warnings`, so any warning fails there too.
+
+### Environment Files For The Embedding Example
+
+If you work on frontend embedding, `react-embedding-example/.env.example` is the template to copy. Its variables fall into two groups: server-only proxy/Mingo variables (never shipped to the browser) such as `HUB_ORIGIN`, `ANTHROPIC_API_KEY`, `MINGO_MODEL`, and `HUB_MCP_API_KEY`; and `VITE_`-prefixed client variables such as `VITE_HUB_ORIGIN` that do get bundled into the browser. Notably there is no chat-source or platform setting — the client is platform-agnostic and resolves its source server-side, so pointing `HUB_ORIGIN` at any platform's hub should just work.
 
 ## Exploring Key Features
 
-Rather than reading every module's Javadoc, a good first exploration pass covers the areas most services actually touch:
+Once the build is green, explore the repository by responsibility area rather than trying to read every module. The [Architecture Overview](../reference/architecture/README.md) groups modules like this:
 
-- **API and domain contracts** — `openframe-api-lib` defines the DTOs, validation, and domain services (tickets, RMM, software, vulnerabilities, knowledge base) shared by every API-facing module. Read [Api Lib Core](../reference/architecture/api-lib-core/api-lib-core.md) first; it explains the DTO packages, the ticket domain's extension points (`TicketEventListener`, `TicketRatingProvider`), and the CVSS-to-severity bucketing used for vulnerabilities.
-- **REST and GraphQL surface** — `openframe-api-service-core` assembles controllers, DGS data fetchers, data loaders, and application services around that domain layer. [Api Service Core](../reference/architecture/api-service-core/api-service-core.md), [Api Controllers](../reference/architecture/api-service-core/api-controllers/api-controllers.md), and [Api Datafetchers](../reference/architecture/api-service-core/api-datafetchers/api-datafetchers.md) walk through the REST endpoints and GraphQL resolvers respectively; [Api Datafetchers Rmm](../reference/architecture/api-service-core/api-datafetchers-rmm/api-datafetchers-rmm.md) covers the feature-gated RMM resolvers specifically.
-- **Audit trail** — `openframe-audit` turns `@Audited` methods and authorization denials into structured entries. Start with [Audit Core](../reference/architecture/audit-core/audit-core.md) for the big picture, then [Method Interception](../reference/architecture/audit-core/method-interception.md) for how the aspect resolves the actual method behind Spring proxies, and [Target Metadata](../reference/architecture/audit-core/target-metadata.md) for the built-in target catalog (tickets, devices, users, scripts, API keys, and more) including which fields get masked.
-- **Identity and tenant security** — `openframe-authorization-service-core`, `openframe-security-core`, `openframe-security-oauth`, and `openframe-idp-configuration` together cover OAuth 2.0/OIDC flows, JWT handling, and the one-time gateway-client bootstrap. [Authorization Service Core](../reference/architecture/authorization-service-core/authorization-service-core.md), [Security Core](../reference/architecture/security-core/security-core.md), [Security Oauth](../reference/architecture/security-oauth/security-oauth.md), and [Idp Configuration](../reference/architecture/idp-configuration/idp-configuration.md) are the places to look.
-- **Data access layer** — Mongo (`openframe-data-mongo-common`, `-sync`, `-reactive`), Redis, Kafka, NATS, Pinot, and Loki each have their own module and architecture doc, for example [Data Mongo Sync](../reference/architecture/data-mongo-sync/data-mongo-sync.md), [Data Kafka](../reference/architecture/data-kafka/data-kafka.md), [Data Nats](../reference/architecture/data-nats/data-nats.md), [Data Pinot](../reference/architecture/data-pinot/data-pinot.md), and [Data Loki](../reference/architecture/data-loki/data-loki.md) (plus its [Loki Configuration](../reference/architecture/data-loki/loki-configuration.md) sub-page on the timeout and enablement properties above).
-- **Events and delivery to agents** — `openframe-event-publishing`, `openframe-event-processing`, `openframe-event-jobs`, `openframe-stream-service-core`, `openframe-debezium-initializer`, and `openframe-machine-delivery` form the asynchronous backbone that gets changes from MongoDB to Kafka projections and out to agents over NATS. [Machine Delivery](../reference/architecture/machine-delivery/machine-delivery.md) and its [Delivery Configuration](../reference/architecture/machine-delivery/delivery_configuration.md) sub-page are the most practical starting point if you need to understand delivery retries, offline handling, or the Kafka hand-off to client-service.
-- **Frontend components** — `@flamingo-stack/openframe-frontend-core` ships chat UI, device/ticket/software/policy views, navigation, and the chat protocol itself. [Frontend Core Components](../reference/architecture/frontend-core-components/frontend-core-components.md), [Frontend Core Chat Protocol](../reference/architecture/frontend-core-chat-protocol/frontend-core-chat-protocol.md), and [React Embedding Example](../reference/architecture/react-embedding-example/react-embedding-example.md) show how a host application embeds the chat and content surfaces — the last of these corresponds directly to the `react-embedding-example/` directory in this repository, which proxies `/content/api/*` to a hub origin as a reference integration.
-- **Fleet MDM and the Rust agent** — `sdk/fleetmdm` provides a typed Fleet REST client (see [Sdk Fleetmdm](../reference/architecture/sdk-fleetmdm/sdk-fleetmdm.md)), while `clients/openframe-client` and `clients/openframe-common` are the Rust crates behind the `openframe_agent_lib` and `openframe_common` Cargo packages — the actual OpenFrame agent binary and the code it shares with desktop notification/connect helpers.
+- **Platform foundations** — `openframe-core`, `openframe-core-crypto`, `openframe-security-core`, `openframe-security-oauth`, `openframe-config-core`, `openframe-access`. Start here if you need shared utilities, encryption, authentication, or access resolution. See [Core](../reference/architecture/core/core.md), [Core Crypto](../reference/architecture/core-crypto/core-crypto.md), [Security Core](../reference/architecture/security-core/security-core.md), [Security OAuth](../reference/architecture/security-oauth/security-oauth.md), [Config Core](../reference/architecture/config-core/config-core.md), and [OpenFrame Access](../reference/architecture/openframe-access/openframe-access.md).
+- **API and service boundaries** — `openframe-api-lib`, `openframe-api-service-core`, `openframe-external-api-service-core`, `openframe-gateway-service-core`, `openframe-graphql-node`/`openframe-graphql-relay`, `openframe-fe-feature-flags`. See [Api Lib](../reference/architecture/api-lib/api-lib.md), [Api Service Core](../reference/architecture/api-service-core/api-service-core.md), [External Api Service Core](../reference/architecture/external-api-service-core/external-api-service-core.md), [Gateway Service Core](../reference/architecture/gateway-service-core/gateway-service-core.md), [Graphql Node](../reference/architecture/graphql-node/graphql-node.md), and [Graphql Relay](../reference/architecture/graphql-relay/graphql-relay.md).
+- **Persistence and infrastructure** — the `openframe-data-*` modules (Mongo, Redis, Pinot, Loki, Kafka, NATS). See [Data Mongo Common](../reference/architecture/data-mongo-common/data-mongo-common.md), [Data Mongo Sync](../reference/architecture/data-mongo-sync/data-mongo-sync.md), [Data Mongo Reactive](../reference/architecture/data-mongo-reactive/data-mongo-reactive.md), [Data Redis](../reference/architecture/data-redis/data-redis.md), [Data Pinot](../reference/architecture/data-pinot/data-pinot.md), [Data Loki](../reference/architecture/data-loki/data-loki.md), [Data Kafka](../reference/architecture/data-kafka/data-kafka.md), and [Data Nats](../reference/architecture/data-nats/data-nats.md).
+- **Events, delivery, and operations** — `openframe-event-publishing`, `openframe-event-processing`, `openframe-event-jobs`, `openframe-machine-delivery`, `openframe-client-core`, `openframe-management-service-core`, `openframe-stream-service-core`, `openframe-debezium-initializer`. See [Event Publishing](../reference/architecture/event-publishing/event-publishing.md), [Event Processing](../reference/architecture/event-processing/event-processing.md), [Event Jobs](../reference/architecture/event-jobs/event-jobs.md), [Machine Delivery](../reference/architecture/machine-delivery/machine-delivery.md), [Client Core](../reference/architecture/client-core/client-core.md), [Management Service Core](../reference/architecture/management-service-core/management-service-core.md), [Stream Service Core](../reference/architecture/stream-service-core/stream-service-core.md), and [Debezium Initializer](../reference/architecture/debezium-initializer/debezium-initializer.md).
+- **Identity, audit, and notifications** — `openframe-authorization-service-core`, `openframe-idp-configuration`, `openframe-audit`/`openframe-audit-reactive`, `openframe-notification-core`, `openframe-notification-mail`. See [Authorization Service Core](../reference/architecture/authorization-service-core/authorization-service-core.md), [Idp Configuration](../reference/architecture/idp-configuration/idp-configuration.md), [Audit Core](../reference/architecture/audit-core/audit-core.md), [Audit Reactive](../reference/architecture/audit-reactive/audit-reactive.md), [Notification Core](../reference/architecture/notification-core/notification-core.md), and [Notification Mail](../reference/architecture/notification-mail/notification-mail.md) (plus its [SMTP Provider](../reference/architecture/notification-mail/smtp-provider.md) and [HubSpot API Provider](../reference/architecture/notification-mail/hubspot-api-provider.md)).
+- **Frontend, Rust, and SDK packages** — `openframe-frontend-core`, `react-embedding-example`, `sdk/fleetmdm`, `openframe-tool-agent-nats-installation`, plus the `openframe_agent_lib`/`openframe_common` crates. See [Frontend Core](../reference/architecture/frontend-core/frontend-core.md), [React Embedding Example](../reference/architecture/react-embedding-example/react-embedding-example.md), [Sdk Fleetmdm](../reference/architecture/sdk-fleetmdm/sdk-fleetmdm.md), and [Tool Agent Nats Installation](../reference/architecture/tool-agent-nats-installation/tool-agent-nats-installation.md).
 
-For the full module catalog and how everything connects end-to-end, read [Architecture Overview](../reference/architecture/README.md), which includes the complete flowchart from frontend through gateway, API, domain libraries, data modules, Kafka/NATS, and out to the Rust agent.
+### A Few Concrete Places To Start Reading
+
+- **If you are adding an API endpoint or GraphQL field:** read [Api Service Core](../reference/architecture/api-service-core/api-service-core.md) and its sub-areas [Api Config](../reference/architecture/api-service-core/api-config/api-config.md), [Api Controllers](../reference/architecture/api-service-core/api-controllers/api-controllers.md), [Api Datafetchers](../reference/architecture/api-service-core/api-datafetchers/api-datafetchers.md), [Api Datafetchers Rmm](../reference/architecture/api-service-core/api-datafetchers-rmm/api-datafetchers-rmm.md), and [Api Datafetchers Mdm](../reference/architecture/api-service-core/api-datafetchers-mdm/api-datafetchers-mdm.md). Notice how permission annotations (`@RequiresPermission`), tenant scope guards, and DataLoaders are layered consistently across controllers and fetchers — follow that pattern rather than inventing a new one.
+- **If you are working on audit behavior:** read [Audit Core](../reference/architecture/audit-core/audit-core.md) together with [Audit Processing](../reference/architecture/audit-core/audit-processing.md) and [Audit Targets](../reference/architecture/audit-core/audit-targets.md). The `@Audited` annotation, `AuditAspect`, and `AuditedMethodsCheck` startup validation are central to how OpenFrame records security- and business-sensitive changes.
+- **If you are working on email notifications:** compare [SMTP Provider](../reference/architecture/notification-mail/smtp-provider.md) and [HubSpot API Provider](../reference/architecture/notification-mail/hubspot-api-provider.md) — both implement the same `EmailService` contract but are selected by the `openframe.mail.provider` property (`hubspot-api` activates the HubSpot provider).
+- **If you are working on event-driven jobs:** [Event Jobs](../reference/architecture/event-jobs/event-jobs.md) and its [Configuration](../reference/architecture/event-jobs/configuration.md) page describe how `EventJobsAutoConfiguration` wires together backfill, reconciliation, and projection-task processing behind `openframe.events.enabled`, with a distributed `EventJobLock` built on a host-supplied ShedLock `LockProvider`.
+- **If you are configuring centralized logging or Spring Cloud Config:** [Config Core](../reference/architecture/config-core/config-core.md) documents `ConfigServerConfiguration`, the defensive `ConfigGitCacheRepair` startup routine, and the `/logging` endpoint served by `LoggingConfigController`.
+- **If you are provisioning the gateway's OAuth client:** [Idp Configuration](../reference/architecture/idp-configuration/idp-configuration.md) documents `IdpConfigurationScheduler`, which is opt-in via `openframe.management.idp.init.enabled` and reconciles grants, authentication method, and client-secret rotation for the gateway's registered OAuth client.
+
+### Architecture At A Glance
 
 ```mermaid
 flowchart LR
-    You["Your Application or Service"] --> Lib["openframe-oss-lib Artifacts"]
-    Lib --> ApiLib["openframe-api-lib"]
-    Lib --> ApiCore["openframe-api-service-core"]
-    Lib --> Audit["openframe-audit"]
-    Lib --> Data["Mongo, Redis, Kafka, NATS, Pinot, Loki Modules"]
-    Lib --> Security["Security, Authorization, Idp Configuration"]
-    Lib --> Delivery["openframe-machine-delivery"]
-    Lib --> Frontend["openframe-frontend-core (npm)"]
-    Lib --> Agent["openframe_agent_lib, openframe_common (cargo)"]
-    Tenant["OpenFrame OSS Tenant"] -->|"maven, pinned 7.0.11"| Lib
-    FrontendApp["OpenFrame OSS Frontend"] -->|"npm"| Frontend
+    Hosts["OpenFrame Applications and Embedded Hosts"] --> Services["Service Core Modules"]
+    Hosts --> Frontend["Frontend Core"]
+    Hosts --> Rust["Rust Agent Libraries"]
+    Services --> Api["API and GraphQL"]
+    Services --> Security["Security and Authorization"]
+    Services --> Data["Persistence and Analytics"]
+    Services --> Messaging["Kafka and NATS Integration"]
+    Services --> Events["Event Publishing and Processing"]
+    Api --> Security
+    Api --> Data
+    Security --> Data
+    Data --> Mongo["MongoDB"]
+    Data --> Redis["Redis or Valkey"]
+    Data --> Pinot["Apache Pinot"]
+    Messaging --> Kafka["Kafka"]
+    Messaging --> Nats["NATS and JetStream"]
+    Rust --> NatsClient["async_nats Rust Client"]
+    NatsClient --> Nats
+    Frontend --> Api
+    Frontend --> Nats
 ```
+
+This repository's role in the wider OpenFrame ecosystem: it is the shared library layer. The actual running tenant services, agents, and deployment tooling live in the separate [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) and [OpenFrame CLI](https://github.com/flamingo-stack/openframe-cli) repositories, both of which pin artifacts published from here.
+
+## Testing What You Changed
+
+`openframe-data-mongo-sync` ships a test-only Docker Compose file at `openframe-data-mongo-sync/src/test/docker/docker-compose.yml`, used to bring up MongoDB for integration tests in that module. If your change touches Mongo-backed repositories, check whether the affected module's tests expect that compose environment, or a Testcontainers-based setup (several `pom.xml` files, such as `openframe-api-lib/pom.xml` and `openframe-api-service-core/pom.xml`, depend on `org.testcontainers:testcontainers` and `archunit-junit5` for test scope). For the full testing approach across this repository, see [Testing](../development/testing/README.md).
 
 ## Where To Get Help
 
-This project does not use GitHub Issues or GitHub Discussions. For questions while getting set up, exploring a module, or debugging a failed build:
+This project does not use GitHub Issues or GitHub Discussions. For questions, troubleshooting, and community support, use the **OpenMSP Slack community**:
 
-- Ask in the **OpenMSP Slack community**: [openmsp.ai](https://www.openmsp.ai/) or join directly via the [Slack invite link](https://join.slack.com/t/openmsp/shared_invite/zt-36bl7mx0h-3~U2nFH6nqHqoTPXMaHEHA).
-- For anything specific to the deployable OpenFrame platform rather than this shared-library repository, the [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) repository and its own `docs/README.md` cover the application that actually consumes these artifacts in production.
-- For the self-hosting CLI used to deploy OpenFrame, see the external [`openframe-cli`](https://github.com/flamingo-stack/openframe-cli) repository and its `docs/README.md`.
+- Join at `https://www.openmsp.ai/` or directly via the invite link: `https://join.slack.com/t/openmsp/shared_invite/zt-36bl7mx0h-3~U2nFH6nqHqoTPXMaHEHA`
 
-Before asking, it is worth checking [Architecture Overview](../reference/architecture/README.md) and the module-specific architecture page for the area you are working in — most modules document their configuration properties, extension points, and failure modes in detail, which resolves a large share of "why doesn't this work" questions without needing to ask.
+If you believe you have found a genuine bug in this repository's code and want to propose a fix, open a pull request against `https://github.com/flamingo-stack/openframe-oss-lib/pulls` — but raise the discussion in Slack first.
+
+For contribution standards, coding conventions, and review expectations specific to this repository, see [Contributing Guidelines](../development/contributing/guidelines.md). For setting up your local development environment in more depth than the steps above, see [Environment Setup](../development/setup/environment.md) and [Local Development](../development/setup/local-development.md). For security practices and how to report a vulnerability responsibly, see [Security](../development/security/README.md).
 
 ## Continuing From Here
 
-Once you have completed the steps above, [Local Development](../development/setup/local-development.md) and [Environment Setup](../development/setup/environment.md) continue with the day-to-day development loop — running individual module tests, iterating on a module you are contributing to, and keeping your local environment in sync with the parent POM's pinned versions. [Contributing Guidelines](../development/contributing/guidelines.md) covers what to check before opening a pull request, and [Security](../development/security/README.md) covers the security-sensitive areas (audit masking, credential handling, OAuth secret rotation) you should be aware of before changing code in those modules.
+| You want to... | Go to |
+|---|---|
+| Understand what this repository is and why it exists | [Introduction](./introduction.md) |
+| Check required tools and accounts before cloning | [Prerequisites](./prerequisites.md) |
+| Get a build running for the first time | [Quick Start](./quick-start.md) |
+| Set up a full local development loop | [Local Development](../development/setup/local-development.md) |
+| Understand the module layout in depth | [Architecture Overview](../development/architecture/README.md) and [Ecosystem](../reference/architecture/ecosystem.md) |
+| Learn the repository's test strategy | [Testing](../development/testing/README.md) |
+| Learn how to contribute a change | [Contributing Guidelines](../development/contributing/guidelines.md) |

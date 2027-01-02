@@ -1,8 +1,7 @@
 flowchart LR
-    Options["Get Team Options"] --> Provider["Team Data Provider"]
-    Provider --> Data["Team Data"]
-    Data --> Founder["Founder"]
-    Data --> Sections["Team Sections"]
-    Sections --> Members["Team Members"]
-    Founder --> Directory["Team Directory UI"]
-    Members --> Directory
+    Consumer["Team View or Embed"] -->|"reads"| TeamData["TeamData"]
+    TeamData --> Founder["founder: TeamMember or null"]
+    TeamData --> Sections["sections: TeamSection[]"]
+    Sections --> Members["members: TeamMember[]"]
+    Retrieval["Team Retrieval Layer"] -->|"accepts"| Options["GetTeamOptions"]
+    Retrieval -->|"returns"| TeamData

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as Feature Consumer
+    participant Component as Ui Component
+    participant Hooks as Shared Hooks
+    participant Primitive as Design System Primitive
+    participant Callback as Host Callback
+
+    Host->>Component: Provide props and controlled state
+    Component->>Hooks: Read loading, responsive, or interaction state
+    Component->>Primitive: Compose shared visual primitives
+    Primitive-->>Component: Render accessible UI
+    Component-->>Host: Render component state
+    Host->>Component: User interaction occurs
+    Component->>Callback: Emit typed callback
+    Callback-->>Host: Update state or perform application work
+    Host->>Component: Provide updated props

@@ -1,9 +1,11 @@
-flowchart TD
-    Request["Section Request"] --> Envelope["API Response Envelope"]
-    Envelope --> FavoritesEnvelope["FavoritesApiResponse"]
-    Envelope --> CommentsEnvelope["CommentsApiResponse"]
-    Envelope --> ActivitiesEnvelope["ActivitiesApiResponse"]
-    CommentsEnvelope --> More{{"More Comments?"}}
-    More -->|"Yes"| LoadMore["Invoke onLoadMore"]
-    More -->|"No"| Complete["Render Current Comments"]
-    LoadMore --> CommentsEnvelope
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> ProfileReady: profile complete
+    Loading --> FavoritesReady: favorites complete
+    Loading --> CommentsReady: comments complete
+    Loading --> ActivitiesReady: activities complete
+    ProfileReady --> Viewable
+    FavoritesReady --> Viewable
+    CommentsReady --> Viewable
+    ActivitiesReady --> Viewable
+    Viewable --> Loading: section refresh

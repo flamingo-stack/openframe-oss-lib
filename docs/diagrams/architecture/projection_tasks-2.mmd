@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Context as Spring Context
+    participant Registry as Aggregate Spec Registry
+    participant Config as Projection Task Configuration
+    participant Repo as Projection Task Repository
+    participant Service as Projection Task Service
+    participant Runner as Projection Task Runner
+    participant Job as Projection Task Job
+    participant Lock as Event Job Lock
+
+    Context->>Config: Create projection task beans
+    Config->>Registry: Read registered projections
+    Config->>Repo: Inject repository
+    Config->>Service: Construct service with UTC clock
+    Config->>Runner: Construct runner with ticker and metrics
+    Config->>Lock: Inject job lock
+    Config->>Job: Construct job with service and runner

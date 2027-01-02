@@ -1,0 +1,7 @@
+flowchart LR
+    JsonPayload["Fleet JSON Payload"] --> Jackson["Jackson Mapper"]
+    Jackson --> TypedModel["Typed SDK Model"]
+    TypedModel --> ClientParser["Client Response Parser"]
+    ClientParser --> ConsumerCode["Consumer Code"]
+    UnknownFields["Unrecognized Response Fields"] --> Ignored["Ignored by Response Models"]
+    Jackson --> Ignored

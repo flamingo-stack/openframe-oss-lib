@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Source as "Fleet Event Source"
+    participant Deserializer as "Fleet Deserializer"
+    participant Message as "Typed Message"
+    participant Handler as "Stream Handler"
+    participant Service as "Enrichment Service"
+
+    Source->>Deserializer: Serialized Debezium record
+    Deserializer->>Message: Build ActivityMessage or HostActivityMessage
+    Message->>Handler: Expose typed before and after values
+    Handler->>Service: Forward fleet payload and event context
+    Service-->>Handler: Enriched activity data

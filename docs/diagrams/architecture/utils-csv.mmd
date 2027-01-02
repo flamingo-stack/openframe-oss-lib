@@ -1,8 +1,10 @@
 flowchart LR
-    Caller["Export or import caller"] --> Export["toCsv"]
-    Export --> Column["CsvColumn projections"]
-    Column --> Escape["csvEscape"]
-    Escape --> Document["CSV document"]
-    Document --> Parse["parseCsv"]
-    Parse --> Cells["Rows of trimmed cells"]
-    Cells --> Unescape["csvUnescape when round trip restoration is needed"]
+    Caller["Frontend Caller"] --> Export["toCsv"]
+    Caller --> Import["parseCsv"]
+    Export --> Escape["csvEscape"]
+    Escape --> CsvDocument["CSV Document"]
+    CsvDocument --> Import
+    Import --> CellMatrix["String Cell Matrix"]
+    CsvDocument --> Unescape["csvUnescape"]
+    Unescape --> OriginalValue["Original Formula-like Value"]
+    Columns["CsvColumn Definitions"] --> Export

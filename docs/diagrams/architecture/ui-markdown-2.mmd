@@ -1,0 +1,12 @@
+flowchart LR
+    Source["Markdown Source"] --> Preprocess["Composition Preprocessing"]
+    Preprocess --> Complete["Complete Streaming Fence Tail"]
+    Complete --> Escape["Escape Unknown HTML Tags"]
+    Escape --> Remark["remarkGfm, remarkBreaks, Additional Plugins"]
+    Remark --> Raw["Parse Raw HTML"]
+    Raw --> Allowlist["Apply Sanitization Schema"]
+    Allowlist --> Strip["Strip Unsafe Elements, Attributes, And Media"]
+    Strip --> FenceLabel["Label Bare Code Fences"]
+    FenceLabel --> Highlight["Load Highlighting When Needed"]
+    Highlight --> Urls["Transform URLs"]
+    Urls --> Render["Render Standard And Caller Components"]

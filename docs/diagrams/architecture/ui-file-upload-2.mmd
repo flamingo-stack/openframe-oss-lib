@@ -1,0 +1,9 @@
+flowchart TD
+    Props["FileUploadProps"] --> Component["FileUpload Component"]
+    Candidate["FileUploadCandidate"] --> Component
+    ManagedEntry["ManagedFileEntry"] --> Component
+    Component --> Wrapper["FieldWrapper"]
+    Component --> Input["Hidden File Input"]
+    Component --> Dropzone["Button Dropzone"]
+    Component --> Rows["File or Managed Rows"]
+    Rows --> Actions["Remove and Download Actions"]

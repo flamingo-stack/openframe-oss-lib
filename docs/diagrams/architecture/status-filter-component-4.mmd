@@ -1,0 +1,5 @@
+flowchart LR
+    Explicit["loading prop"] --> Decision{"Either source is true?"}
+    Context["useLoadingScope result"] --> Decision
+    Decision -->|"Yes"| Placeholder["Render loading row"]
+    Decision -->|"No"| Interactive["Render interactive row"]

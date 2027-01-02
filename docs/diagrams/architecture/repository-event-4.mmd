@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as Application Service
+    participant Proxy as Spring Data Repository Proxy
+    participant Mongo as MongoDB
+    Caller->>Proxy: findByUserIdAndTimestampBetween(userId, start, end)
+    Proxy->>Mongo: Execute derived user and timestamp query
+    Mongo-->>Proxy: Matching event documents
+    Proxy-->>Caller: List of ExternalApplicationEvent
+    Caller->>Proxy: findByTypeAndTags(type, tags)
+    Proxy->>Mongo: Execute explicit type and metadata.tags query
+    Mongo-->>Proxy: Matching event documents
+    Proxy-->>Caller: List of ExternalApplicationEvent

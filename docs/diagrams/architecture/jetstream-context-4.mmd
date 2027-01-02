@@ -1,12 +1,6 @@
-flowchart LR
-    Context["Jetstream Context"] --> Lookup["Consumer Lookup"]
-    Context --> Create["Create or Update Consumer"]
-    Context --> Strict["Strict Create"]
-    Context --> Update["Strict Update"]
-    Context --> Delete["Delete Consumer"]
-    Lookup --> ConsumerHandle["Typed Consumer Handle"]
-    Create --> ConsumerHandle
-    Strict --> ConsumerHandle
-    Update --> ConsumerHandle
-    ConsumerHandle --> Pull["Pull Consumer Operations"]
-    ConsumerHandle --> Push["Push Consumer Operations"]
+flowchart TD
+    KvConfig["Key-Value Configuration"] --> Map["Map to Stream Configuration"]
+    Map --> KvStream["KV_<bucket> Stream"]
+    KvStream --> Store["Key-Value Store Handle"]
+    Store --> Put["Put, Update, Delete, Watch"]
+    Store --> History["History and Revision Reads"]

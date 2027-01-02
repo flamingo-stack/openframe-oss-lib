@@ -1,0 +1,15 @@
+flowchart LR
+    Fleet["Fleet MDM observations"] --> Recorder["Device MDM state recorder"]
+    Caller["MDM request workflow"] --> RequestRecorder["MDM request recorder"]
+    Machine["Machine aggregate"] --> Statuses["Derived MDM statuses"]
+    Machine --> Encryption["Derived disk encryption state"]
+    Machine --> Eligibility["Windows MDM eligibility"]
+    Recorder --> Writer["Machine writer"]
+    RequestRecorder --> Writer
+    RequestRecorder --> Events["MDM device event recorder"]
+    Wipe["Wipe workflow"] --> Retirement["Wiped device retirement"]
+    Retirement --> Deletion["Fleet host deletion request"]
+    Retirement --> WipedRepo["Wiped machine repository"]
+    Writer --> Mongo["MongoDB"]
+    Events --> Mongo
+    WipedRepo --> Mongo

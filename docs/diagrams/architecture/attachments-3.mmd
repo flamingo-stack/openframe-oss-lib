@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Composer
+    participant Uploader
+    participant Storage
+    participant Server
+    Composer->>Uploader: createUpload(name, mediaType, size)
+    Uploader-->>Composer: attachment ID, URL, headers
+    Composer->>Storage: PUT file with progress
+    Storage-->>Composer: progress events
+    Composer->>Uploader: completeUpload(attachment ID)
+    Uploader->>Server: Validate and process draft
+    Server-->>Uploader: optional status
+    Uploader-->>Composer: uploaded status

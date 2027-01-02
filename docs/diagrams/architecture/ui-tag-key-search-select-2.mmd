@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User
+    participant Field as "TagSearchInput"
+    participant Parent as "Parent State"
+    participant Popup as "Hidden Tags Popup"
+
+    User->>Field: Type search text
+    Field->>Parent: onSearchChange(value)
+    User->>Field: Press Enter
+    Field->>Parent: onSubmit(searchValue)
+    User->>Field: Remove visible tag
+    Field->>Parent: onTagRemove(value)
+    User->>Field: Open overflow badge
+    Field->>Popup: Show hidden tags
+    User->>Popup: Remove hidden tag
+    Popup->>Parent: onTagRemove(value)

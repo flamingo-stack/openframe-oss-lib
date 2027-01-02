@@ -1,12 +1,14 @@
 sequenceDiagram
-    participant Fetcher as Package Search Data Fetcher
-    participant Client as Package Manager Client
-    participant Source as Catalog Or Remote Source
-    participant Mapper as DTO Mapper
+    participant Caller as "API Caller"
+    participant Router as "Package Client Router"
+    participant Client as "Provider Client"
+    participant Source as "Catalog or Upstream Source"
+    participant Result as "PackageSearchResult"
 
-    Fetcher->>Client: search(query, afterCursor, limit)
-    Client->>Source: Request page using manager-specific pagination
-    Source-->>Client: Catalog entries or feed entries
-    Client->>Mapper: Convert entries to search items and hits
-    Mapper-->>Client: PackageSearchResult
-    Client-->>Fetcher: Result with cursors and hasMore
+    Caller->>Router: Search query, manager, cursor, limit
+    Router->>Client: Dispatch to manager implementation
+    Client->>Source: Retrieve indexed or remote page
+    Source-->>Client: Package entries and paging metadata
+    Client->>Client: Map entries to search items and hits
+    Client-->>Result: Return hits, total, and hasMore
+    Result-->>Caller: Provider-neutral search response

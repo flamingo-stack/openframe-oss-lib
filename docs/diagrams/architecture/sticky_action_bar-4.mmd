@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Page mounts"] --> Refs["Anchor refs are assigned"]
+    Refs --> Measure["Hook measures anchor rectangles"]
+    Measure --> FirstCheck{{"First anchor is above top offset?"}}
+    FirstCheck -->|"No"| Hide["Return false"]
+    FirstCheck -->|"Yes"| SecondCheck{{"Second anchor is below bottom boundary?"}}
+    SecondCheck -->|"No"| Hide
+    SecondCheck -->|"Yes"| Show["Return true"]
+    Hide --> RenderHidden["Render translated, inert bar"]
+    Show --> RenderVisible["Render visible, interactive bar"]
+    RenderHidden --> Events["Wait for scroll or resize"]
+    RenderVisible --> Events
+    Events --> Schedule["Coalesce work in animation frame"]
+    Schedule --> Measure

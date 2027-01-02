@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature or marketing page"] --> Analyzing["AnalyzingState"]
+    Consumer --> Announcement["AnnouncementBarView"]
+    Consumer --> AppWindow["AppWindowFrame"]
+    Analyzing --> ChatIndicator["ChatTypingIndicator"]
+    Analyzing --> SharedStyles["cn, live pulse, and size tokens"]
+    Announcement --> Breakpoint["use-media-query breakpoints"]
+    Announcement --> SharedStyles
+    AppWindow --> AgentIdentity["Agent identity hooks"]
+    AppWindow --> Typography["Span typography primitive"]
+    AppWindow --> SharedStyles

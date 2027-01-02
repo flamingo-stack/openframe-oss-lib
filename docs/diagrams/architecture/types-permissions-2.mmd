@@ -1,4 +1,10 @@
 classDiagram
+    class PermissionCategory {
+        +string id
+        +string name
+        +ReactNode icon
+        +PermissionPolicy[] policies
+    }
     class PermissionPolicy {
         +string id
         +string name
@@ -7,14 +13,15 @@ classDiagram
         +ToolType toolName
         +ApprovalLevel approvalLevel
     }
-
-    class PermissionCategory {
-        +string id
-        +string name
-        +ReactNode icon
-        +PermissionPolicy[] policies
+    class PolicyConfigurationPanelProps {
+        +PermissionCategory[] categories
+        +boolean editMode
+        +boolean loading
+        +number skeletonCount
+        +string className
+        +onPolicyPermissionChange()
+        +onCategoryPermissionChange()
     }
-
-    PermissionCategory "1" --> "many" PermissionPolicy : groups
-    PermissionPolicy --> ToolType : identifies tool
-    PermissionPolicy --> ApprovalLevel : uses
+    PermissionCategory "1" o-- "many" PermissionPolicy
+    PolicyConfigurationPanelProps "1" --> "many" PermissionCategory
+    PermissionPolicy --> ApprovalLevel

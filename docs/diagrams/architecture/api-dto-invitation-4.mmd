@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Client
+    participant Adapter as "REST or GraphQL Adapter"
+    participant DTO as "Api Dto Invitation"
+    participant Rules as "Grant Rules"
+    participant Service as "Invitation Service"
+    participant Processor as "Invitation Processor"
+
+    Client->>Adapter: Submit invitation operation
+    Adapter->>DTO: Bind and validate input
+    DTO->>Rules: Provide requested role and scope
+    Rules-->>Adapter: Grant decision and assignment
+    Adapter->>Service: Create, list, revoke, or resend
+    Service->>Processor: Post-process invitation event
+    Processor-->>Service: Complete processing
+    Service-->>Adapter: Invitation response or mutation result
+    Adapter-->>Client: Transport-specific response

@@ -1,407 +1,316 @@
 # Authorization Service Core
 
-The Authorization Service Core module is the multi-tenant authentication and OAuth 2.0 authorization layer for OpenFrame. It combines Spring Security, Spring Authorization Server, OIDC provider integrations, Redis-backed HTTP sessions, MongoDB-backed OAuth state, tenant-scoped signing keys, and registration flows for password, SSO, invitation, and native mobile clients.
+## Purpose
 
-The module is published as `com.openframe.oss:openframe-authorization-service-core` at version `7.3.41`. It is consumed by OpenFrame OSS Tenant, which pins the module at `7.0.11`.
+The Authorization Service Core module is the multi-tenant authentication and OAuth 2.0 authorization-server foundation for OpenFrame. It combines Spring Authorization Server, Spring Security form login, tenant-aware OIDC integrations, Redis-backed HTTP sessions, Mongo-backed OAuth state, and application-specific registration flows.
 
-## Responsibilities
+The module is published as `com.openframe.oss:openframe-authorization-service-core` version `7.3.41`. It is consumed by the OpenFrame OSS Tenant service, where it runs as part of the authorization service rather than as a standalone identity provider.
 
 The module is responsible for:
 
-- Authenticating users with passwords or configured OIDC providers.
-- Issuing, refreshing, revoking, and introspecting OAuth 2.0 and OpenID Connect tokens.
-- Keeping authorization state tenant-aware from the incoming request through token issuance.
-- Generating and persisting an RSA signing key for each active tenant.
-- Serving tenant-specific JWKS and OpenID Connect metadata through Spring Authorization Server.
-- Supporting Google, Microsoft, and Apple SSO with dynamically resolved client registrations.
-- Supporting invitation acceptance, tenant registration, password reset, and email-less SSO signup.
-- Supporting native Sign in with Apple discovery, registration, and custom token grants.
-- Persisting sessions in Redis and OAuth authorizations and registered clients in MongoDB.
-- Providing extension points for authorization-server customization and registration or user lifecycle processing.
+- Issuing, refreshing, introspecting, and revoking OAuth tokens through Spring Authorization Server.
+- Signing JWTs with keys associated with the resolved tenant.
+- Supporting password login and external OIDC login through Google, Microsoft, and Apple strategies.
+- Resolving tenant identity before security processing and preserving it across redirects and sessions.
+- Registering tenants and users, accepting invitations, and completing SSO onboarding.
+- Supporting native Sign in with Apple and mobile SSO continuation.
+- Persisting registered clients, authorization grants, PKCE state, and tokens in MongoDB.
+- Storing servlet sessions in Redis so login flows survive restarts and multiple replicas.
+- Applying audit, throttling, email trust, account status, and provider-specific security policies.
 
-## Architecture Overview
+## Architectural Position
 
-The module has two ordered Spring Security chains. The authorization-server chain handles OAuth endpoints and is evaluated first. The default chain handles the login page, password login, and external OIDC login.
+Authorization Service Core is the identity boundary for the OpenFrame platform. Other application services rely on the tokens it issues and on claims such as `tenant_id`, `userId`, `roles`, and the audit session identifier.
+
+The module integrates with several library areas represented in the supplied module tree:
+
+- `data-mongo-common` supplies authentication, tenant, user, invitation, SSO, OAuth, and Apple-token documents.
+- `data-mongo-reactive` and `data-mongo-sync` supply repositories and persistence infrastructure.
+- `data-redis` supplies Redis key construction and cache/session configuration.
+- `core` supplies email policy, validation annotations, client-version properties, redirect-related constants, and shared utilities.
+- `core-crypto` supplies the broader encryption and key-management configuration used by the application.
+- `security-core` supplies shared JWT, PKCE, access, and security primitives used by neighboring services.
+- `audit-core` and `audit-reactive` supply audit abstractions used by authentication and authorization flows.
 
 ```mermaid
 flowchart LR
-    Client["Web or Mobile Client"] --> TenantFilter["Tenant Filters"]
-    TenantFilter --> Session["Redis Spring Session"]
-    TenantFilter --> AuthChains["Ordered Security Chains"]
-    AuthChains --> ASChain["Authorization Server Chain"]
-    AuthChains --> LoginChain["Login and OIDC Chain"]
-    ASChain --> Token["OAuth Tokens and OIDC"]
-    LoginChain --> Password["Password Authentication"]
-    LoginChain --> SSO["Google, Microsoft, or Apple SSO"]
-    Token --> Keys["Tenant Signing Keys"]
-    Token --> MongoAuth["Mongo OAuth Authorizations"]
-    Password --> Users["Tenant User Services"]
-    SSO --> Users
-    SSO --> Registration["Tenant and Invitation Registration"]
-    Keys --> MongoKeys["Mongo Tenant Keys"]
-    Users --> MongoData["Mongo Auth Data"]
+    Client["Browser or Mobile Client"] --> TenantFilter["Tenant Resolution Filters"]
+    TenantFilter --> SecurityChains["Spring Security Chains"]
+    SecurityChains --> Password["Password Authentication"]
+    SecurityChains --> OIDC["OIDC Provider Login"]
+    SecurityChains --> AuthServer["OAuth Authorization Server"]
+    Password --> UserService["User and Tenant Services"]
+    OIDC --> UserService
+    AuthServer --> TokenIssuer["Tenant JWT and Refresh Token Issuer"]
+    TokenIssuer --> MongoAuth["Mongo OAuth Authorization Store"]
+    TokenIssuer --> TenantKeys["Tenant Signing Keys"]
+    SecurityChains --> RedisSession["Redis Spring Session"]
+    UserService --> MongoData["Mongo Authentication Data"]
 ```
 
-### Ordered Request Processing
+## Runtime Layers
 
-Servlet filters establish tenant context before Spring Security runs:
+### Tenant Resolution Layer
+
+`TenantContextFilter` extracts the tenant from supported path forms, the `tenant` query parameter, or the existing HTTP session. It stores the result in `TenantContext`, a request-thread `ThreadLocal`, and stamps newly created sessions with `TENANT_ID`. The filter clears the thread-local value in a `finally` block to prevent tenant leakage between requests.
+
+`TenantFilterConfig` places the tenant-related filters relative to Spring Session:
 
 1. Spring Session replaces the servlet container session with the Redis-backed session.
-2. `TenantContextFilter` resolves a tenant from the path, query parameter, or session and stores it in both the session and a thread-local context.
-3. `UnknownTenantFilter` runs immediately afterward to reject or handle unknown tenant requests according to the surrounding application configuration.
-4. `TenantForwardedPrefixFilter` and `ForwardedHeaderFilter` normalize externally forwarded request information.
-5. The appropriate security chain processes the request.
-6. `TenantContextFilter` clears the thread-local tenant in a `finally` block.
+2. `TenantContextFilter` reads and writes the tenant session attribute.
+3. The unknown-tenant and forwarded-prefix filters process tenant-aware routing.
+4. `ForwardedHeaderFilter` applies trusted forwarding metadata.
 
-The context cleanup is essential for servlet thread reuse. A request must never inherit a tenant from an earlier request handled by the same thread.
+A tenant change invalidates an existing session unless the old tenant is the onboarding pseudo-tenant `sso-onboarding`. This prevents an authenticated session for one tenant from being reused for another while preserving the controlled transition from SSO onboarding to the newly created tenant.
 
-## Security Chains
+### Security Chain Layer
 
-### Authorization Server Chain
+The module defines two ordered security chains:
 
-`AuthorizationServerConfig.authorizationServerSecurityFilterChain` is ordered at `1` and matches Spring Authorization Server endpoints. It configures:
+- `AuthorizationServerConfig` defines the order-one chain for OAuth and OpenID Connect endpoints.
+- `SecurityConfig` defines the order-two chain for the login page, form login, and OIDC client login.
 
-- OAuth 2.0 authorization endpoints and OpenID Connect defaults.
-- Multiple issuers, allowing tenant-specific issuer resolution.
-- Native Apple and signup-ticket token grants.
-- Audited token revocation.
-- JWT resource-server validation on the authorization endpoints.
-- CSRF exclusion for authorization-server endpoints, while the separate form-login chain retains targeted CSRF protection.
-- A browser-only authentication entry point that redirects HTML page requests to sign-in while API-like requests receive an ordinary unauthorized response.
-- `AuthorizationServerChainCustomizer` extension points, applied after the library defaults and before the chain is built.
+`AuthorizationServerChainCustomizer` is a deliberately narrow extension point. Applications can customize the authorization-server chain after the module's settings have been applied without creating a competing chain or accidentally applying authorization-server settings to the login chain.
 
-The customizer is intentionally an interface applied only to this chain. A global `Customizer<HttpSecurity>` could unintentionally modify the login chain as well.
+### Persistence Layer
 
-### Default Login and OIDC Chain
+`MongoRegisteredClientRepository` maps Spring `RegisteredClient` objects to Mongo documents. It preserves client authentication methods, grant types, redirect URIs, scopes, PKCE requirements, consent requirements, token lifetimes, and refresh-token reuse behavior.
 
-`SecurityConfig.defaultSecurityFilterChain` is ordered at `2`. It handles:
+`MongoAuthorizationMapper` serializes and restores `OAuth2Authorization` objects. In addition to access and refresh tokens, it preserves authorization requests, authorization codes, session identifiers, and PKCE challenge metadata. The mapper normalizes both dotted and underscored PKCE keys so persisted authorizations remain usable across Spring Security representation differences.
 
-- The `/login` page and form login.
-- Password login through the throttling `AuthenticationManager`.
-- OIDC authorization-code login through a dynamically resolved `ClientRegistrationRepository`.
-- Public authentication bootstrap routes, including tenant discovery, registration, password reset, SSO initiation, invitations, mobile policy, and discovery documents.
-- CSRF protection specifically for `POST /login`.
-- SSO-specific failure handling and error responses.
+`SessionConfig` configures Spring Session with Redis. It keeps the `JSESSIONID` name and path stable, namespaces session keys through the OpenFrame Redis key builder, and uses lenient JDK deserialization so an obsolete session attribute is discarded instead of failing the entire request.
 
-The form-login filter is explicitly post-processed to use the throttling authentication manager. Without this assignment, Spring Security could use a separate manager and bypass failed-login limits.
+## OAuth Authorization Server
 
-## Tenant Resolution and Isolation
+`AuthorizationServerConfig` builds the order-one security chain around `OAuth2AuthorizationServerConfigurer` and enables OIDC. Multiple issuers are allowed because the issuer and signing keys are tenant-specific.
 
-### Tenant Context
+The chain:
 
-`TenantContext` stores the current tenant ID in a `ThreadLocal`. `TenantContextFilter` resolves tenant identity only for relevant authentication and discovery paths, including:
+- Requires authentication for authorization-server endpoints.
+- Ignores CSRF for those protocol endpoints.
+- Disables CORS at this layer.
+- Redirects browser page requests to the provider-aware sign-in entry point.
+- Returns a plain authentication failure for API-like requests rather than creating a login session.
+- Resolves bearer tokens only for the OIDC user-info endpoint. A bearer token presented to an authorization endpoint must not be interpreted as a browser sign-in.
+- Applies ordered `AuthorizationServerChainCustomizer` instances before the chain is built.
 
-- `/oauth2/*`
-- `/.well-known/*`
-- `/connect/*`
-- `/login`
-- `/userinfo`
+### Token Generation
 
-Resolution precedence is path segment, `tenant` query parameter, and then the `TENANT_ID` session attribute. Excluded path contexts include `login`, `sso`, `sas`, `public`, and `.well-known` when they appear as candidate tenant segments.
+The explicit `tokenGenerator` bean mirrors Spring Authorization Server's standard composition:
 
-A tenant change invalidates the existing session to prevent cross-tenant session reuse. The special onboarding pseudo-tenant `sso-onboarding` can transition to a real tenant while preserving the authentication context.
+1. `JwtGenerator` creates tenant-signed JWT access tokens and applies the JWT customizer.
+2. `OAuth2AccessTokenGenerator` supplies non-JWT access-token behavior where applicable.
+3. `OAuth2RefreshTokenGenerator` creates refresh tokens.
 
-The filter does not create sessions by itself. Its request wrapper stamps the tenant only when downstream code creates a new session. This keeps public JWK and discovery requests stateless when possible.
+User access tokens include the tenant identifier, user identifier, effective role names, and the audit session claim. Refresh-token use attempts to update the user's last-login timestamp without making token issuance fail if that update is unavailable.
 
-### Dynamic Client Registration
+Client-credentials tokens contain `tenant_id` and `token_use=internal-service`. They are issued only when the client identifier matches the service-client identifier derived from the current tenant. This prevents a client belonging to one tenant from obtaining a token signed with another tenant's key.
 
-`DynamicClientRegistrationRepository` resolves the tenant from `TenantContext` or the existing session, then delegates to `DynamicClientRegistrationService`. This prevents a provider registration such as `google` or `microsoft` from being globally pinned to the first tenant that used it.
+### Tenant Signing Keys
 
-If no tenant is available, or if a registration cannot be built, the repository returns `null`, allowing the OAuth flow to fail without exposing a registration belonging to another tenant.
+`jwtEncoder` delegates to `TenantJwtEncoder`, which selects signing material from the current tenant. `jwkSource` publishes only the resolved tenant's public keys and rejects requests without a tenant identifier. `SigningKey` represents a tenant key that signs RS256 input, while `SigningConfiguration` conditionally creates a Cloud KMS signing client when KMS signing is enabled or a valid key template is present.
 
-## Password Authentication
+`PemUtil` parses and emits PKCS#8 private-key and X.509 public-key PEM values. `RsaAuthenticationKeyPairGenerator` creates RSA key pairs using configured algorithm, key size, and secure-random settings and assigns a generated `kid-` identifier.
 
-Password authentication is built from three layers:
-
-1. `UserDetailsService` checks that the tenant is active and that OpenFrame login is enabled.
-2. It loads an active user by normalized email and tenant.
-3. `BCryptPasswordEncoder` verifies the password through a `DaoAuthenticationProvider`.
-4. `ThrottlingAuthenticationManager` applies failed-login limits around the password manager.
-
-Users without a password hash cannot authenticate through the password path. This prevents SSO-provisioned users, whose password field may be empty, from accidentally receiving an effective empty password.
-
-`AuthUserPrincipals` is the canonical conversion from an `AuthUser` to Spring Security authorities. Each role becomes a `ROLE_*` authority, so password login, registration login, and custom token grants share the same authorization model.
-
-## OIDC and SSO
-
-### Provider Registration Strategies
-
-`BaseOidcClientRegistrationStrategy` builds a tenant-specific authorization-code registration from effective SSO configuration. It supplies the client ID, decrypted secret, redirect URI, scopes, authorization endpoint, token endpoint, user-info endpoint, and JWKS URI.
-
-Provider-specific strategies add the provider rules:
-
-- **Google** optionally pins the configured issuer URI.
-- **Microsoft** permits issuer URLs matching the multi-tenant Microsoft v2 issuer pattern and adds custom validation for that pattern.
-- **Apple** generates a short-lived client-secret JWT from the tenant's Apple configuration, uses `client_secret_post`, forces `response_mode=form_post`, and validates Apple's fixed issuer.
-
-`SecurityConfig.ssoJwtDecoderFactory` caches decoders by registration ID, client ID, JWKS URI, and issuer. Including tenant-specific registration data in the cache key avoids reusing one tenant's client configuration for another tenant.
-
-Every decoder applies the standard validator set, the OIDC ID-token validator, and any provider-specific validator supplied by the strategy.
-
-### Email-less SSO Login
-
-`SsoLoginController` starts a provider flow without requiring an email or tenant. The flow runs under the `sso-onboarding` pseudo-tenant. `LoginSsoHandler` then:
-
-1. Validates the signed flow cookie and OAuth state.
-2. Extracts the provider and the OIDC identity from the authenticated session.
-3. Looks up a previously linked provider subject before trusting the email claim.
-4. Requires provider-specific email trust for first-time email routing.
-5. Resolves an existing account or auto-provisions a shared-domain account.
-6. Sends an unknown identity to registration, or creates a server-side mobile signup ticket.
-7. Links the provider subject only after tenant, provider, and account checks succeed.
-8. Redirects through `/oauth/continue` with the resolved tenant.
-
-A tenant with its own configured provider is not allowed to authenticate through the generic provider app. The user must use the tenant's configured SSO route instead.
-
-### Invitation SSO
-
-`InvitationRegistrationController` starts invitation acceptance, while `InviteSsoHandler` owns the callback. The flow cookie carries the signed invitation context and redirect information. For a new member, the callback can pause at `SsoJoinController` so the user can confirm the identity and accept terms before account creation.
-
-The invitation ID is also written to the session and compared during completion. This binds the final registration to the session that began the invitation flow and prevents a stolen or stale cookie from completing a different invitation.
-
-## Native Apple Authentication
-
-`AppleNativeDiscoveryController` supports mobile clients that authenticate with Apple natively:
-
-- `POST /oauth/apple/native/discover` verifies a fresh Apple identity token and resolves an existing user or returns `registration_required`.
-- `POST /oauth/apple/native/register` verifies the identity, prevents duplicate Apple links and active email accounts, and creates a tenant registration.
-
-The native token endpoint uses a custom Apple grant converter and provider configured by `AuthorizationServerConfig`. The grant uses the same token generator, authorization persistence, claims, and refresh behavior as standard OAuth grants.
-
-`AppleUserParam` handles Apple's one-time `user` form parameter for first-login names. It accepts that fallback only for Apple callbacks and never treats the request parameter as a general-purpose name source.
-
-`AppleTokenRevocationScheduler` periodically finds tokens belonging to deleted or missing users, revokes them with Apple, and removes successful entries. Failed revocations remain available for a later retry.
-
-## OAuth Token Issuance
-
-### Tenant-keyed JWTs
-
-`AuthorizationServerConfig.jwkSource` resolves the current tenant and asks `TenantKeyService` for its active RSA key. A key is created only after the tenant service confirms that the tenant exists. Unknown tenant IDs therefore cannot cause signing-key creation through the public JWKS path.
-
-`TenantKeyService`:
-
-- Generates RSA key pairs with `RsaAuthenticationKeyPairGenerator`.
-- Encodes keys as PKCS#8 private PEM and X.509 public PEM through `PemUtil`.
-- Encrypts private PEM using the tenant-specific `TENANT_SIGNING_KEY` encryption context.
-- Stores the public key, encrypted private key, key ID, and active state in MongoDB.
-- Handles concurrent first-use creation by recovering from a duplicate-key race and reading the already stored key.
-
-The resulting `JwtEncoder` and `JwtDecoder` are backed by the tenant's key source. The JWKS response exposes the selected tenant key through the standard Spring Authorization Server machinery.
-
-### Claims
-
-`tokenCustomizer` adds custom claims to access tokens:
-
-- `tenant_id`
-- `userId`
-- Effective role names
-- The audit session claim when an authorization is available
-
-On refresh-token access-token generation, it also attempts to update the user's last-login timestamp. A failure to update that timestamp is logged without preventing token issuance.
-
-### Custom Grants
-
-`AbstractTokenMintingGrantProvider` centralizes the tail of custom grant processing:
-
-1. Start an audited sign-in scope.
-2. Resolve and authenticate the user in the concrete provider.
-3. Build a principal with canonical `AuthUserPrincipals` authorities.
-4. Generate the access token and optional refresh token with the shared generator.
-5. Persist the authorization.
-6. Return an `OAuth2AccessTokenAuthenticationToken`.
-
-Keeping this path shared ensures Apple-native and signup-ticket grants receive the same claims, token persistence, refresh semantics, and audit behavior as built-in grants.
-
-The concrete grant providers are deliberately constructed inline in `AuthorizationServerConfig`. Publishing them as Spring `AuthenticationProvider` beans would allow Spring Boot to select one as the global provider and break password authentication.
-
-## OAuth Persistence
-
-### Registered Clients
-
-`MongoRegisteredClientRepository` adapts Spring Authorization Server's `RegisteredClient` to the Mongo `MongoRegisteredClient` document. It persists:
-
-- Client identifiers and secrets.
-- Client authentication methods and grant types.
-- Redirect URIs and scopes.
-- PKCE and consent settings.
-- Access-token and refresh-token lifetimes.
-- Refresh-token reuse policy.
-
-Reads reconstruct Spring `ClientSettings` and `TokenSettings`, preserving the authorization server's runtime behavior across restarts.
-
-### Authorizations and PKCE
-
-`MongoAuthorizationMapper` converts between `OAuth2Authorization` and `MongoOAuth2Authorization`. It persists authorization requests, authorization codes, access tokens, refresh tokens, metadata, session identifiers, and state.
-
-PKCE values receive special handling because persistence can represent dotted and underscored property names differently. The mapper normalizes both forms while saving and restores the values into authorization request attributes and authorization-code metadata while loading.
-
-Stored authorization expiration is updated from token expiration data, allowing expired OAuth records to be managed with a meaningful TTL.
-
-## Session Management
-
-`SessionConfig` configures Spring Session to use Redis rather than Tomcat memory. The session contains authentication-critical state such as:
-
-- OAuth authorization requests.
-- Saved `/oauth2/authorize` requests.
-- The Spring Security context.
-- CSRF tokens.
-- The resolved tenant ID.
-- Invitation-flow state.
-
-The module keeps the cookie name as `JSESSIONID` and pins the cookie path to the servlet context path. Redis keys use the OpenFrame tenant-key namespace, with a `shared` fallback for deployments without a configured Redis tenant ID.
-
-A lenient JDK serializer discards an individual session attribute that can no longer deserialize, such as after a Spring Security serialization change. The user is required to begin a fresh login rather than receiving a server error for the entire request.
-
-## HTTP Endpoints
-
-The following routes are exposed by the provided controllers. Authentication and authorization for each route are determined by the two security chains and by the service validations behind the controller.
-
-| Route | Method | Purpose |
-|---|---:|---|
-| `/login` | GET | Render the password login page and initialize the CSRF token. |
-| `/` | GET | Render the authorization service index page. |
-| `/tenant/discover` | GET | Resolve the tenant and available authentication options for an email. |
-| `/tenant/email-available` | GET | Check global active-email availability and email-domain policy. |
-| `/tenant/email-domain-allowed` | GET | Evaluate only the email-domain policy. |
-| `/oauth/register` | POST | Register a tenant and sign in its owner to the auth-server session. |
-| `/oauth/login/sso` | GET | Start email-less SSO. |
-| `/oauth/login/sso/pending` | GET | Return the authenticated or ticket-backed pending SSO identity. |
-| `/oauth/login/sso/complete` | GET | Complete browser-based SSO tenant registration. |
-| `/oauth/login/sso/complete` | POST | Complete mobile SSO registration using a server-side signup ticket. |
-| `/oauth/join/pending` | GET | Return the identity and invitation details awaiting SSO consent. |
-| `/oauth/join/complete` | GET | Accept terms and create the invitation or shared-domain account. |
-| `/oauth/apple/native/discover` | POST | Resolve a tenant from a verified native Apple identity. |
-| `/oauth/apple/native/register` | POST | Register a tenant from a verified native Apple identity. |
-| `/invitations/accept` | POST | Register by password invitation. |
-| `/invitations/accept/sso` | GET | Start SSO invitation acceptance. |
-| `/password-reset/request` | POST | Create a password-reset token. |
-| `/password-reset/confirm` | POST | Set a new password from a reset token. |
-| `/sso/providers/invite` | GET | List providers available for an invitation's tenant. |
-| `/sso/providers/registration` | GET | List default providers available for registration. |
-| `/mobile/version-policy` | GET | Return enabled mobile version policy with a five-minute public cache. |
-
-Spring Authorization Server additionally exposes its configured OAuth and OpenID Connect endpoints, including authorization, token, revocation, discovery, JWKS, and user-info endpoints as configured by the framework.
-
-## Request and Authentication Flows
+## Authentication Modes
 
 ### Password Login
+
+`UserDetailsService` performs tenant-aware user lookup and rejects login before the lookup result can reveal account details when the tenant is inactive or OpenFrame password login is disabled. Users without a usable password hash are rejected, preventing an SSO-provisioned account from accidentally accepting an empty or placeholder password.
+
+`PasswordEncoder` uses BCrypt. `authenticationManager` wraps a DAO-based password manager with `ThrottlingAuthenticationManager` and `LoginAttemptLimiter`. `SecurityConfig` explicitly installs that manager into the form-login filter so password attempts cannot bypass the failure limits through Spring Boot's global manager wiring.
+
+`AuthSuccessHandler` delegates to the SSO flow handler, records login metrics, updates last-login state, and marks an email verified only when the provider's trust policy allows it. Password failures are audited and are either converted into a structured authorization-flow error or redirected to `/login?error` for invalid credentials.
+
+### OIDC Login
+
+`SecurityConfig` configures the OIDC client login path and uses `DynamicClientRegistrationRepository` to build a client registration for the current tenant at request time. Registration lookup first checks `TenantContext`, then falls back to the tenant stored in the HTTP session.
+
+The decoder factory caches decoders by registration ID, client ID, JWK URI, and issuer. This is important because provider registration IDs such as `google` and `microsoft` are reused across tenants; caching by registration ID alone could pin one tenant's client configuration to a process.
+
+Every provider receives the standard OIDC validator set, including audience validation. Provider strategies add issuer validation where needed:
+
+- `GoogleClientRegistrationStrategy` pins Google's configured issuer.
+- `MicrosoftClientRegistrationStrategy` accepts the Microsoft multi-tenant issuer pattern and rejects unrelated issuers.
+- `AppleClientRegistrationStrategy` pins Apple's issuer, uses `client_secret_post`, and requests `response_mode=form_post`.
+
+`BaseOidcClientRegistrationStrategy` centralizes authorization-code registration construction, provider properties, scopes, redirect URI, endpoints, and decrypted client-secret retrieval.
+
+### SSO Routing and Trust
+
+`LoginSsoHandler` owns email-less SSO callbacks. It resolves a previously linked provider subject before considering the email claim. For a first association, it requires a provider-specific email trust signal and rejects unverified routing. It also prevents the generic provider from becoming a side door when a tenant has configured its own provider application.
+
+`InviteSsoHandler` owns invitation callbacks. It validates the signed flow cookie, requires an OIDC identity, and either creates the invited user or sends a new member through the optional consent gate. The invitation identifier is bound to the session before the consent page is shown and checked again when the user completes the flow.
+
+`SsoJoinController` is the final consent gate for new SSO users. It reads identity from the authenticated SAS session, not from client-supplied fields, requires terms acceptance, creates or provisions the user, binds the session principal, records the audit event, and redirects through `/oauth/continue`.
+
+## Tenant And Registration Flows
+
+### Tenant Discovery
+
+`TenantDiscoveryController` exposes three read-only discovery operations:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /tenant/discover?email=...` | Finds tenant and authentication-provider information for an existing email. |
+| `GET /tenant/email-available?email=...` | Checks global active-email uniqueness and the configured email-domain policy. |
+| `GET /tenant/email-domain-allowed?email=...` | Evaluates only the email-domain policy. |
+
+Email values are normalized to lowercase before service calls. The availability endpoint checks local uniqueness before invoking an external disposable-domain check.
+
+### Password Registration
+
+`TenantRegistrationController` validates a `TenantRegistrationRequest`, delegates tenant creation to `TenantRegistrationService`, and signs the new owner into the authorization-server session through `RegistrationSessionLogin`. The DTO combines `CoreUserRequest` with validated email, tenant name, tenant domain, optional preview-environment information, and attribution data.
+
+`CoreUserRequest` enforces nonblank, Unicode-aware first and last names and a password with minimum length, upper-case, lower-case, digit, and special-character requirements. The `emailPreVerified` flag is ignored during normal JSON binding and is reserved for trusted SSO or verification flows.
+
+### SSO Registration
+
+`SsoLoginController` starts email-less SSO with `GET /oauth/login/sso`. The flow uses a short-lived signed `of_sso_login` cookie and either:
+
+- Completes registration from the authenticated browser session.
+- Creates an opaque server-side signup ticket for mobile, because the mobile app cannot receive the browser's auth cookies.
+
+`SsoLoginController` also exposes pending-identity and completion operations for browser and mobile signup. Client input supplies organization details; identity, email, verification state, and provider subject come from the trusted SSO session or server-side ticket.
+
+`AppleNativeDiscoveryController` supports native Apple clients that need tenant discovery before token exchange. It verifies a fresh Apple identity token, resolves a linked account or normalized email, rejects inactive tenants, and provides a registration path for a verified identity with no email-enumeration route. It intentionally does not redeem the single-use authorization code during registration; the subsequent native grant performs the exchange and replay protection.
+
+### Invitation Registration
+
+`InvitationRegistrationController` provides password-based invitation acceptance at `POST /invitations/accept` and starts SSO invitation acceptance at `GET /invitations/accept/sso`. The SSO route clears stale authentication state, creates a signed flow payload, writes the flow cookie, and redirects to the provider authorization route.
+
+`SsoDiscoveryController` reports effective providers for an invitation or default providers for registration. Invitation provider lookup validates that the invitation is still acceptable before returning the tenant's providers.
+
+## Custom OAuth Grants
+
+The authorization server registers custom token-endpoint converters and providers for native Apple exchange and signup-ticket exchange. Both use the same minting path through `AbstractTokenMintingGrantProvider`:
+
+1. Authenticate and audit the custom credential.
+2. Resolve the user and authenticated OAuth client.
+3. Build a user principal with the same `ROLE_*` authorities used by password login.
+4. Generate an access token and, when allowed by the registered client, a refresh token.
+5. Persist the authorization through `OAuth2AuthorizationService`.
+6. Return the standard `OAuth2AccessTokenAuthenticationToken` response.
+
+Keeping this tail shared ensures custom grants receive the same claims, refresh behavior, persistence semantics, and audit lifecycle as built-in grants. Custom authentication providers are constructed inline rather than exposed as Spring beans to avoid changing Spring Boot's global password-authentication manager composition.
+
+## SSO Flow State And Cookies
+
+`SsoCookiePayload` defines the common signed payload shape containing OAuth state and expiry. `SsoRegistrationConstants` defines the onboarding pseudo-tenant, invitation-session binding attribute, ten-minute flow-cookie lifetime, and provider authorization path.
+
+`AuthStateUtils` prevents abandoned flow cookies from competing with new flows, clears all flow cookies on failure, and invalidates the HTTP session when a complete authentication reset is required. `Redirects` centralizes absolute redirects and the `/oauth/continue` BFF hop used after a tenant has been selected.
+
+The principal flow is:
 
 ```mermaid
 sequenceDiagram
     participant Browser
-    participant Filters as "Tenant and Session Filters"
-    participant Login as "Login Security Chain"
-    participant Manager as "Throttling Authentication Manager"
-    participant User as "User Service"
-    participant Session as "Redis Session"
+    participant Auth as "Authorization Service"
+    participant IdP as "OIDC Provider"
+    participant Store as "Redis and Mongo"
 
-    Browser->>Filters: GET /login with tenant
-    Filters->>Session: Resolve or create tenant session
-    Filters->>Login: Render login page and CSRF token
-    Browser->>Login: POST /login with credentials
-    Login->>Manager: Authenticate username and password
-    Manager->>User: Validate active tenant and password hash
-    User-->>Manager: Authenticated AuthUser principal
-    Manager-->>Login: Authentication success
-    Login->>Session: Save security context
-    Login-->>Browser: Continue to saved request
+    Browser->>Auth: Start login or invitation flow
+    Auth->>Store: Store session and signed flow state
+    Auth-->>Browser: Redirect to provider
+    Browser->>IdP: Authenticate
+    IdP-->>Browser: Redirect or form_post callback
+    Browser->>Auth: OIDC callback with provider response
+    Auth->>Store: Load session, flow cookie, and tenant registration
+    Auth->>Auth: Validate state, issuer, audience, trust, and account status
+    Auth->>Store: Persist principal, authorization, and audit state
+    Auth-->>Browser: Redirect to consent, continuation, or client callback
 ```
 
-### SSO Login and Tenant Selection
+## Apple Integration
 
-```mermaid
-flowchart TD
-    Start["Start Email-less SSO"] --> Cookie["Issue Signed Flow Cookie"]
-    Cookie --> Provider["OIDC Provider Authentication"]
-    Provider --> Callback["Validate OAuth State and Identity"]
-    Callback --> Link{"Existing Subject Link?"}
-    Link -->|"Yes"| Account["Resolve Linked Account"]
-    Link -->|"No"| Trust["Validate Email Trust"]
-    Trust --> Existing{"Existing Email Account?"}
-    Existing -->|"Yes"| Account
-    Existing -->|"No"| Domain{"Shared Domain Auto-Provision?"}
-    Domain -->|"Yes"| Provision["Provision or Request Consent"]
-    Domain -->|"No"| Register["Continue to Tenant Registration"]
-    Provision --> Continue["Redirect to OAuth Continue"]
-    Account --> Tenant["Validate Tenant and Provider"]
-    Tenant --> Continue
-    Register --> Continue
-```
+`AppleSSOProperties` models the fixed Apple issuer and supports either a configured `.p8` private key or Cloud KMS signing. With KMS enabled, the private-key property is ignored and the configured KMS key version is used for ES256 client-secret signing.
 
-### OAuth Token Issuance
+`AppleClientRegistrationStrategy` creates a request-time client secret, uses Apple's required client authentication method, and adds form-post response mode. `AppleUserParam` handles Apple's one-time `user` form parameter for first-login names, and only applies that untrusted fallback to Apple callbacks.
 
-```mermaid
-flowchart LR
-    Request["Token Request"] --> Client["Resolve Registered Client"]
-    Client --> Grant["Standard or Custom Grant"]
-    Grant --> User["Resolve AuthUser"]
-    User --> Key["Resolve Active Tenant RSA Key"]
-    Key --> Claims["Add Tenant, User, Roles, and Audit Claims"]
-    Claims --> Tokens["Generate Access and Refresh Tokens"]
-    Tokens --> Persist["Persist OAuth Authorization in Mongo"]
-    Persist --> Response["Return Token Response"]
-```
+`AppleTokenRevocationScheduler` periodically revokes stored Apple tokens belonging to deleted or missing users. Failed revocations remain stored for a later retry, which allows account deletion and Apple revocation to be decoupled without losing compliance work.
 
-## Data and Configuration Contracts
+## Operational Endpoints And Policies
 
-### Core DTOs
+### Login And Public Endpoints
 
-- `CoreUserRequest` defines validated names, password strength, and an internal SSO picture URL.
-- `TenantRegistrationRequest` adds email, tenant name, tenant domain, optional preview-environment number, attribution, and an internal email-preverified flag.
-- `PasswordResetDtos.ResetRequest` validates the reset email.
-- `PasswordResetDtos.ResetConfirm` validates a reset token and a strong replacement password.
-- `SsoLoginInitRequest` carries provider, optional redirect target, and mobile-flow state.
-- `SsoInvitationAcceptRequest` carries invitation, provider, optional tenant switch, redirect, and mobile-flow state.
-- `TenantDiscoveryResponse` reports tenant identity and the distinction between OpenFrame login and custom providers.
-- `TenantAvailabilityResponse` represents availability and optional suggested URLs.
+`LoginController` renders `/login` and the root page. It eagerly initializes the CSRF token when rendering the login form so the session cookie can be emitted before the response is committed. It optionally exposes password-reset and reCAPTCHA configuration to the view.
 
-Values such as `emailPreVerified`, generated passwords for SSO users, and server-side signup-ticket identity are not trusted from ordinary client JSON. They are populated only by the corresponding trusted flow.
+`PasswordResetController` exposes:
 
-### Extension Points
+- `POST /password-reset/request`, returning `202 Accepted` after requesting a reset token.
+- `POST /password-reset/confirm`, returning `204 No Content` after changing the password.
 
-The module supplies conditional defaults that applications can replace:
+`ResetTokenUtil` creates 32-byte cryptographically secure URL-safe reset tokens. Password reset DTOs apply email and password validation before the service layer is called.
 
-- `DefaultRegistrationProcessor` for tenant, invitation, and auto-provision lifecycle hooks.
-- `DefaultUserDeactivationProcessor` for deactivation side effects.
-- `DefaultUserEmailVerifiedProcessor` for verified-email side effects.
-- `NoopGlobalDomainPolicyLookup` when no application-specific shared-domain lookup is installed.
-- `AuthorizationServerChainCustomizer` for authorization-server-only security customization.
+`MobileVersionPolicyController` serves `GET /mobile/version-policy` when the policy is enabled, with public caching for five minutes. It returns the minimum bundle version and platform-specific latest versions and store URLs.
+
+### Extension Processors
+
+The module provides conditional no-op processors so applications can add behavior without replacing core registration or user-state services:
+
+- `DefaultRegistrationProcessor` supports pre- and post-registration hooks for tenant, invitation, and auto-provisioning flows.
+- `DefaultUserDeactivationProcessor` is called after user deactivation.
+- `DefaultUserEmailVerifiedProcessor` is called after email verification.
+- `NoopGlobalDomainPolicyLookup` provides an empty global-domain policy when no application-specific lookup is configured.
+
+Applications can provide their own bean to replace each conditional default.
 
 ## Security Invariants
 
-The implementation relies on the following invariants:
+The following invariants are central to the module's design:
 
-- Every tenant-sensitive key, client registration, user lookup, and token claim is resolved in tenant context.
-- Tenant context is cleared after every request.
-- Unknown tenants cannot create signing keys through JWKS access.
-- Private tenant signing keys are encrypted at rest with a tenant-specific encryption context.
-- Password login refuses users without a password hash.
-- Failed password attempts pass through the throttling manager.
-- OIDC decoder caches include tenant-varying registration properties.
-- Provider subject links are preferred over mutable email claims.
-- First-time email routing requires provider trust checks.
-- Generic provider login is refused when a tenant has its own provider configuration.
-- SSO flow cookies are signed, short-lived, and cleared or replaced as flows begin and end.
-- Invitation completion is bound to the invitation ID stored in the authenticated session.
-- Native mobile signup identity is held server-side behind an opaque ticket.
-- OAuth custom grants use the same token generator and persistence path as standard grants.
-- PKCE metadata survives Mongo serialization and deserialization.
-- Session state is shared through Redis so login flows work across replicas.
+1. **Tenant isolation:** tenant context is resolved before security processing, stored in the session when appropriate, and cleared from the thread after every request.
+2. **Session isolation:** changing tenants invalidates a normal existing session; only the controlled onboarding transition preserves it.
+3. **Key isolation:** JWT signing and JWK publication use the current tenant's key set.
+4. **Service-token isolation:** client-credentials tokens are issued only to the current tenant's own service client.
+5. **OIDC audience validation:** every provider validates that the ID token was minted for the dynamically resolved client.
+6. **Provider issuer validation:** Google and Apple use fixed issuer validation, while Microsoft uses a constrained multi-tenant issuer pattern.
+7. **SSO subject precedence:** a previously linked provider subject takes precedence over a mutable email claim.
+8. **Email trust before routing:** first-time email-based account routing requires provider-specific trust evidence.
+9. **Password safety:** users without a password hash cannot authenticate through password login.
+10. **Flow binding:** signed flow cookies, OAuth state, session bindings, and short expiries prevent stale or cross-flow completion.
+11. **PKCE preservation:** Mongo persistence retains PKCE challenge data through authorization-code storage and restoration.
+12. **Consistent principals:** password login, SSO, registration, and custom grants use the same role-to-authority mapping.
+13. **Audit consistency:** successful and failed authentication paths record provider, account, session, and refusal context through the shared audit abstractions.
 
-## Related Source Files
+## Component Inventory
 
-The following source links are verified paths in this repository and provide the implementation details summarized above:
+### Configuration
 
-- [Authorization server configuration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/config/AuthorizationServerConfig.java)
-- [Default security configuration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/config/SecurityConfig.java)
-- [Tenant context filter](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/config/tenant/TenantContextFilter.java)
-- [Session configuration](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/config/SessionConfig.java)
-- [Dynamic client registration repository](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/config/DynamicClientRegistrationRepository.java)
-- [Tenant key service](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/keys/TenantKeyService.java)
-- [Mongo registered-client repository](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/repository/MongoRegisteredClientRepository.java)
-- [SSO login handler](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/security/flow/LoginSsoHandler.java)
-- [Invitation SSO handler](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/security/flow/InviteSsoHandler.java)
-- [Custom grant token-minting base](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/security/grant/AbstractTokenMintingGrantProvider.java)
-- [OAuth authorization mapper](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/service/auth/MongoAuthorizationMapper.java)
-- [Tenant discovery controller](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/controller/TenantDiscoveryController.java)
-- [Native Apple controller](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-authorization-service-core/src/main/java/com/openframe/authz/controller/AppleNativeDiscoveryController.java)
+- `AuthorizationServerConfig`: OAuth and OIDC server chain, token generation, JWT encoder and decoder, claims, password authentication, and service-token policy.
+- `AuthorizationServerChainCustomizer`: ordered customization hook for the authorization-server chain.
+- `SecurityConfig`: login chain, CSRF scope, form login, OIDC login, failure handlers, and per-registration JWT decoder factory.
+- `DynamicClientRegistrationRepository`: tenant-aware request-time OIDC client lookup.
+- `SessionConfig`: Redis session repository, cookie identity, key namespace, and tolerant deserialization.
+- `TenantFilterConfig`: ordering for tenant and forwarded-header filters.
+- `TenantContext`: request-thread tenant holder.
+- `TenantContextFilter`: tenant extraction, session stamping, tenant switching, and cleanup.
+- `AppleSSOProperties`: Apple configuration, native client IDs, and KMS settings.
+
+### Controllers And DTOs
+
+- Login, password reset, tenant discovery, tenant registration, invitation registration, SSO discovery, SSO login, SSO join, Apple native discovery, and mobile version policy controllers expose the public authentication and onboarding surface.
+- `CoreUserRequest`, `TenantRegistrationRequest`, `PasswordResetDtos`, `SsoLoginInitRequest`, `SsoInvitationAcceptRequest`, `TenantDiscoveryResponse`, and `TenantAvailabilityResponse` define validated transport contracts.
+
+### Security And Flow Handlers
+
+- `AuthSuccessHandler`: shared success processing and last-login updates.
+- `LoginSsoHandler`: email-less SSO callback routing and account linking.
+- `InviteSsoHandler`: invitation callback completion and optional consent gate.
+- `AbstractTokenMintingGrantProvider`: shared custom-grant token minting.
+- `AuthUserPrincipals`, `SsoAuthentication`, and `OidcUserUtils`: canonical principal, authentication, email, name, and picture handling.
+- `AuthStateUtils`, `SsoRegistrationConstants`, and `Redirects`: flow-state lifecycle and continuation redirects.
+
+### Keys, Persistence, And Support Utilities
+
+- `PemUtil`, `RsaAuthenticationKeyPairGenerator`, `SigningConfiguration`, and `SigningKey`: RSA and KMS signing support.
+- `MongoRegisteredClientRepository` and `MongoAuthorizationMapper`: Mongo persistence adapters for OAuth clients and grants.
+- `ResetTokenUtil`: secure password-reset token generation.
+- `ClientIp`, `DownloadCookieReader`, and `RecaptchaSessionCookie`: request metadata, attribution, and password-login telemetry support.
+- `AppleKmsConfiguration` and `AppleTokenRevocationScheduler`: Apple-specific key management and token lifecycle operations.
+
+## Published Contract
+
+The module's public contract includes its Spring beans, security filter chains, OAuth endpoints, tenant-aware login routes, registration DTOs, JWT claims, custom grant behavior, and extension interfaces. The published Maven artifact is version `7.3.41` in the current repository snapshot.
+
+Because OpenFrame OSS Tenant consumes this artifact, changes to public authentication routes, token claims, grant types, signing behavior, session semantics, or extension interfaces should be treated as cross-service compatibility changes.

@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Caller as "Viewer Component"
+    participant Frame as "Embed Viewer Frame"
+    participant Iframe as "Embed Iframe"
+    participant Remote as "Remote Document"
+
+    Caller->>Frame: Provide title, actions, source, and policy
+    Frame->>Frame: Resolve loading scope and viewer state
+    alt Source is available
+        Frame->>Iframe: Mount source with title and iframe options
+        Iframe->>Iframe: Show skeleton until load event
+        Iframe->>Remote: Request embedded document
+        Remote-->>Iframe: Render document
+        Iframe->>Frame: Mark matching source loaded
+    else Source is resolving
+        Frame-->>Caller: Show body loading skeleton
+    else Source is unavailable
+        Frame-->>Caller: Show provider empty state
+    end

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Parent as "Parent Form"
+    participant Editor as "ScriptArguments"
+    participant Input as "Key or Value Input"
+    participant Callback as "onArgumentsChange"
+
+    Parent->>Editor: Provide controlled arguments
+    Editor->>Input: Render one row per argument
+    Input->>Editor: Report edited key or value
+    Editor->>Callback: Emit updated argument array
+    Callback->>Parent: Replace form state
+    Parent->>Editor: Re-render with new arguments

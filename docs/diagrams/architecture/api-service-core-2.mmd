@@ -1,17 +1,17 @@
 sequenceDiagram
     participant Client as API Client
-    participant Adapter as REST or GraphQL Adapter
-    participant Context as Auth and Tenant Context
-    participant Service as Application Service
-    participant Data as Repository or Integration
-    participant Processor as Lifecycle Processor
+    participant Boundary as REST or GraphQL Boundary
+    participant Security as API Security
+    participant Service as API Service
+    participant Data as Data and Integration Modules
+    participant Audit as Audit Processing
 
-    Client->>Adapter: Submit API request
-    Adapter->>Context: Resolve authenticated identity and tenant
-    Adapter->>Service: Validate and delegate operation
-    Service->>Data: Read or modify domain data
+    Client->>Boundary: Submit authenticated request
+    Boundary->>Security: Resolve principal and permissions
+    Security-->>Boundary: Approve request or reject access
+    Boundary->>Service: Validate and map request data
+    Service->>Data: Read or update domain data
     Data-->>Service: Return domain result
-    Service->>Processor: Run optional post-operation hook
-    Processor-->>Service: Complete processing
-    Service-->>Adapter: Return API result
-    Adapter-->>Client: Serialize response
+    Service->>Audit: Record relevant operation
+    Service-->>Boundary: Return DTO or connection result
+    Boundary-->>Client: Serialize REST or GraphQL response

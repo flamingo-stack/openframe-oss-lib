@@ -1,23 +1,24 @@
 sequenceDiagram
-    participant Host as "Host page"
-    participant Section as "Related content section"
-    participant Suggestion as "Suggestion endpoint"
-    participant List as "Type list endpoint"
-    participant Registry as "Card registry"
+    participant Page as "Host Page"
+    participant Section as "Related Content Section"
+    participant Hook as "Related References Hook"
+    participant Endpoint as "Related Content Endpoint"
+    participant Grouping as "Grouping Helpers"
+    participant List as "Entity List"
 
-    Host->>Section: Provide refs or entity scope
-    Section->>Section: Apply include and exclude type rules
-    alt Suggestion or author mode without hydrated refs
-        Section->>Suggestion: GET related-content with scope and filters
-        Suggestion-->>Section: ContentRef items with optional reasons
-    else Controlled or hydrated mode
-        Section->>Section: Use supplied references
+    Page->>Section: Render with contentRefs or record identity
+    Section->>Hook: Resolve references and loading state
+    alt Caller supplied contentRefs
+        Hook-->>Section: Return supplied references
+    else Record suggestions are enabled
+        Hook->>Endpoint: Request entity, counts, and type filters
+        Endpoint-->>Hook: Return refs array
+        Hook-->>Section: Return fetched references
+    else No usable source
+        Hook-->>Section: Return empty references
     end
-    Section->>Section: Group refs and order types
-    loop Each visible type page
-        Section->>List: GET rows for visible IDs
-        List-->>Section: Unknown row collection
-        Section->>Registry: Decode and render by type
-        Registry-->>Section: Sized card or host-injected card
-    end
-    Section-->>Host: Loading region with grouped cards
+    Section->>Grouping: Group references by type
+    Grouping-->>Section: Ordered groups with labels and image URLs
+    Section->>List: Render first page of each group
+    List-->>Section: Request later page locally
+    Section-->>Page: Render related content section

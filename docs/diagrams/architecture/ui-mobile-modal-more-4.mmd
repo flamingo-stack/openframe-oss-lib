@@ -1,0 +1,7 @@
+flowchart TD
+    Start["User Activates More Actions Trigger"] --> Menu["Dropdown Opens"]
+    Menu --> Item["Select Action Item"]
+    Item --> Kind{{"Has href?"}}
+    Kind -->|"Yes"| Navigate["Navigate Through Real Link"]
+    Kind -->|"No"| Invoke["Invoke onClick Callback"]
+    Kind -->|"Disabled"| Block["Prevent Activation"]

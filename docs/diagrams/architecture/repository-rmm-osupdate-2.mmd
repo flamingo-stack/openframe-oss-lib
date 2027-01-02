@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "RMM Query Caller"
+    participant Contract as "Repository Contract"
+    participant Implementation as "Mongo Repository Implementation"
+    participant Mongo as "MongoTemplate"
+    participant Store as "MongoDB"
+
+    Caller->>Contract: Request tenant-scoped page or aggregate
+    Contract->>Implementation: Apply filter, sort, and cursor
+    Implementation->>Mongo: Build Criteria, Query, or Aggregation
+    Mongo->>Store: Execute indexed query or pipeline
+    Store-->>Mongo: Documents or grouped results
+    Mongo-->>Implementation: Map result objects
+    Implementation-->>Caller: Page, projection, or count

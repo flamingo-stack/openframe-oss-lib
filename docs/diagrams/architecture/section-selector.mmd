@@ -1,0 +1,8 @@
+flowchart TD
+    Consumer["Feature Consumer"] -->|"sections and activeSection"| Selector["Section Selector"]
+    Consumer -->|"onSectionChange"| Selector
+    Selector -->|"one button per section"| ButtonView["Section Button"]
+    ButtonView --> SharedButton["Shared Button"]
+    ButtonView --> SharedBadge["Shared Status Badge"]
+    Selector -->|"class composition"| ClassNames["Shared class-name utility"]
+    Selector -->|"selected identifier"| Consumer

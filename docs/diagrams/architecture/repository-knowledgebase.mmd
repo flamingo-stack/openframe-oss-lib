@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Knowledge Base Service"] --> Contract["Custom Knowledge Base Item Repository"]
+    Contract --> Adapter["Custom Knowledge Base Item Repository Implementation"]
+    Adapter --> Query["Spring Data Mongo Query"]
+    Query --> Mongo["Mongo Template"]
+    Mongo --> Store["Knowledge Base Item Documents"]
+    Filter["Parent Filter and Item IDs"] --> Adapter
+    Cursor["Knowledge Base Item Cursor"] --> Adapter
+    Status["Article Status"] --> Adapter

@@ -1,9 +1,8 @@
-flowchart TD
-    PlatformId["OSPlatformId: windows, linux, darwin"] --> PlatformOption["OSPlatformOption"]
-    WindowsIcon["WindowsClassicIcon"] --> PlatformOption
-    LinuxIcon["LinuxIcon"] --> PlatformOption
-    MacosIcon["MacosIcon"] --> PlatformOption
-    PlatformOption --> PlatformList["OS_PLATFORMS"]
-    PlatformId --> DefaultPlatform["DEFAULT_OS_PLATFORM: windows"]
-    PlatformList --> Consumer["Platform-aware UI consumer"]
-    DefaultPlatform --> Consumer
+flowchart LR
+    Consumers["Frontend Consumers"] --> Catalog["OS_PLATFORMS Catalog"]
+    Catalog --> Option["OSPlatformOption"]
+    Option --> Identifier["OSPlatformId"]
+    Option --> WindowsIcon["WindowsClassicIcon"]
+    Option --> LinuxIcon["LinuxIcon"]
+    Option --> MacosIcon["MacosIcon"]
+    Default["DEFAULT_OS_PLATFORM"] --> Identifier

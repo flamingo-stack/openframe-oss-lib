@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> NoDialog
+    NoDialog --> Creating: create dialog
+    Creating --> Active: dialog created
+    NoDialog --> Draft: stream send begins
+    Draft --> Active: server mints dialog
+    Active --> Hydrating: select dialog
+    Hydrating --> Active: first history page accepted
+    Active --> NoDialog: clear or leave dialog
+    Active --> Creating: start another dialog
+    Creating --> NoDialog: creation fails

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Card as Inline Entity Card
+    participant Prompt as Prompt Builder
+    participant SSE as SSE Guide
+    participant Mingo as Mingo NATS
+    participant Agent as Chat Backend
+    Card->>Prompt: Build prompt from type, id, and title
+    Prompt-->>SSE: Natural prompt
+    SSE->>Agent: Prompt plus entityIdFilter
+    Prompt-->>Mingo: Prompt plus optional type and id
+    Mingo->>Agent: Text prompt with reference
+    Agent-->>Card: Discussion response

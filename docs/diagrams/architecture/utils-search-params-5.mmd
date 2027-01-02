@@ -1,8 +1,6 @@
-flowchart LR
-    Form["Filter or pagination state"] --> SchemaWriter["serializeSchemaParams"]
-    SchemaWriter --> Encoding["URLSearchParams encoding"]
-    Encoding --> Route["Path plus query"]
-    Route --> Request["HTTP request"]
-    Request --> ServerReader["parseSchemaParams"]
-    ServerReader --> Handler["Typed route or data-access logic"]
-    Handler --> Response["Response data"]
+flowchart TD
+    Request["Requested Page and Page Size"] --> Parse["positiveInt"]
+    Parse --> Count["pageCount"]
+    Count --> Clamp["clampPageToTotal"]
+    Clamp --> Address["pagedHref"]
+    Address --> Link["Canonical Page Link"]

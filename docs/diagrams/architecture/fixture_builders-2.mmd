@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Screen as Demo Screen
+    participant Builder as Fixture Builder
+    participant Cast as Demo Cast
+    participant Shared as Shared Time Helpers
+    Screen->>Builder: Request fixture with DemoCast
+    Builder->>Cast: Resolve organization, technician, or device
+    Builder->>Shared: Resolve demo-relative timestamps
+    Builder-->>Screen: Return feature-shaped view data

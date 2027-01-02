@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Client as Application Caller
+    participant Aspect as Audit Aspect
+    participant Runner as Audited Method Runner
+    participant Target as Target Repository
+    participant Work as Audited Method
+    participant Recorder as Audit Recorder
+    participant Writer as Audit Event Writer
+
+    Client->>Aspect: Invoke annotated method
+    Aspect->>Runner: Build AuditCall and run work
+    Runner->>Target: Resolve and load target before call
+    Runner->>Recorder: Resolve actor and request context
+    Runner->>Work: Execute inside declared audit context
+    Work-->>Runner: Return result or throw failure
+    Runner->>Target: Load target after call when required
+    Runner->>Runner: Calculate outcome, details, and changes
+    Runner->>Recorder: Record event with parent event id
+    Recorder->>Writer: Write event and related context
+    Writer-->>Recorder: Report storage result
+    Recorder-->>Runner: Return recording result
+    Runner-->>Client: Return result or rethrow failure

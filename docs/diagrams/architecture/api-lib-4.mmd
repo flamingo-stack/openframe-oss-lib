@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Adapter as "Transport Adapter"
+    participant Ticket as "TicketService"
+    participant Repo as "Ticket Repository"
+    participant Listener as "Ticket Event Listener"
+    Client->>Adapter: Create or update ticket
+    Adapter->>Ticket: Validated command and principal
+    Ticket->>Ticket: Check access and linked references
+    Ticket->>Repo: Save tenant-scoped ticket
+    Repo-->>Ticket: Saved ticket
+    Ticket->>Listener: Publish domain side effects
+    Ticket-->>Adapter: Ticket response
+    Adapter-->>Client: API result

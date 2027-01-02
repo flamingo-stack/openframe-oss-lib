@@ -1,0 +1,5 @@
+flowchart TD
+    ActivityPartition["Activity Partition Has Data"] --> StreamTime["Stream Time Progresses"]
+    HostPartition["Host Activity Partition Is Idle"] --> IdleWindow["Wait Up To 5000 Milliseconds"]
+    IdleWindow --> StreamTime
+    StreamTime --> JoinWindow["Left Join Window Can Close"]

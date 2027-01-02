@@ -1,0 +1,6 @@
+flowchart TD
+    Input["Transcribe Summarize Section props"] --> Defaults["Apply transcription defaults"]
+    Defaults --> Label["Resolve button label"]
+    Label --> Mapping["Map props to AIEnrichSection"]
+    Mapping --> Render["Render shared enrichment UI"]
+    Render --> Action["onEnrich calls onTranscribe"]

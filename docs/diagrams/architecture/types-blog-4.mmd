@@ -1,9 +1,7 @@
-sequenceDiagram
-    Editor->>Form: Enter post content and metadata
-    Form->>CreateContract: Build CreateBlogPostData
-    CreateContract->>Api: Submit content and associations
-    Api-->>Form: Return BlogPost
-    Editor->>Form: Modify selected fields
-    Form->>UpdateContract: Build UpdateBlogPostData
-    UpdateContract->>Api: Submit partial update
-    Api-->>Form: Return updated BlogPost
+flowchart TD
+    PostContent["Blog Post Content"] --> AnalysisOptions["SEO Analysis Options"]
+    AnalysisOptions --> Analyzer["SEO Analyzer"]
+    Analyzer --> AnalysisResult["SEO Analysis Result"]
+    AnalysisResult --> EditorFeedback["Editor Suggestions, Errors, And Warnings"]
+    AnalysisResult --> AnalyticsRecord["Blog SEO Analytics"]
+    AnalyticsRecord --> Dashboard["SEO And Content Dashboard"]

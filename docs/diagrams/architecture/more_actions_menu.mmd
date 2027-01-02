@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Props["More Actions Menu Props"]
+    Props --> MoreActions["More Actions Menu"]
+    MoreActions --> Trigger["Dropdown Menu Trigger"]
+    MoreActions --> Content["Dropdown Menu Content"]
+    Content --> Item["Dropdown Menu Item"]
+    Item --> Link["Next Link"]
+    Item --> ButtonAction["Callback Action"]
+    MoreActions --> Styling["cn Utility and ODS Classes"]
+    MoreActions --> Icon["Ellipsis Icon"]
+    Trigger --> Button["UI Button"]

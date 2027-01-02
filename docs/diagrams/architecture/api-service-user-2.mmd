@@ -1,9 +1,18 @@
-flowchart LR
-    Query["Filter, Search, and Cursor"] --> Normalize["Normalize Pagination"]
-    Normalize --> Convert["Build UserListFilter"]
-    Convert --> Count["Count Matching Users"]
-    Convert --> Fetch["Fetch Limit Plus One"]
-    Fetch --> Assemble["Assemble CursorPage"]
-    Assemble --> Map["Map to UserResponse"]
-    Map --> Result["Items, PageInfo, and Filtered Count"]
-    Count --> Result
+sequenceDiagram
+    participant Caller as API Caller
+    participant Service as UserService
+    participant Repo as User Repository
+    participant Access as Access Change Effects
+    participant Tenant as Tenant Repository
+    participant Audit as Audit Service
+    participant Mail as Email Service
+    Caller->>Service: Request ownership transfer
+    Service->>Repo: Load requester and target
+    Service->>Access: Assign OWNER to target
+    Service->>Repo: Save target
+    Service->>Tenant: Update tenant ownerId
+    Service->>Access: Assign ADMIN to requester
+    Service->>Repo: Save requester
+    Service->>Audit: Record owner demotion
+    Service->>Mail: Notify new owner
+    Service-->>Caller: Complete transfer

@@ -1,0 +1,6 @@
+flowchart TD
+    SavedMachine["Saved machine"] --> ToEvent["toEvent"]
+    ToEvent --> EventFields["machineId, hostname, nickname, organizationId"]
+    EventFields --> PublishedEvent["Published machine event"]
+    PublishedEvent --> PreferredName["preferredName"]
+    PreferredName --> TicketName["Ticket device hostname"]

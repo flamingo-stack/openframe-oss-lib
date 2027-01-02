@@ -1,10 +1,11 @@
 flowchart TD
-    Location["currentPath"] --> Parse["Parse Pathname and Query"]
-    Parse --> Explicit["Explicit isActive?"]
-    Explicit -->|"Yes"| Result["Use Host Decision"]
-    Explicit -->|"No"| Rule["Evaluate match or path"]
-    Rule --> Function["Function Rule"]
-    Rule --> Declarative["String or Object Rule"]
-    Function --> Result
-    Declarative --> Specificity["Rank Path Segments and Query Constraints"]
-    Specificity --> Result
+    Config["NavigationSidebarConfig"] --> Breakpoint{"Viewport and overlay mode"}
+    Breakpoint --> Rail["Minimized Rail"]
+    Breakpoint --> Desktop["Expanded Desktop Sidebar"]
+    Breakpoint --> Overlay["Tablet or Overlay Drawer"]
+    Breakpoint --> Mobile["Mobile Burger Menu"]
+    Config --> Slots["Top, Section, and Footer Slots"]
+    Slots --> Rail
+    Slots --> Desktop
+    Slots --> Overlay
+    Slots --> Mobile

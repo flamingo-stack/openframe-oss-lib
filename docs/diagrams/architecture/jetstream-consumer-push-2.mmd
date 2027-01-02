@@ -1,0 +1,56 @@
+classDiagram
+    class ConsumerConfig {
+        <<shared consumer>>
+        deliver_subject
+        ack_policy
+        deliver_policy
+        replay_policy
+    }
+    class Config {
+        deliver_subject
+        durable_name
+        deliver_group
+        ack_wait
+        max_deliver
+        idle_heartbeat
+        flow_control
+        max_ack_pending
+    }
+    class OrderedConfig {
+        deliver_subject
+        name
+        filter_subject
+        deliver_policy
+        replay_policy
+    }
+    class Messages {
+        subscriber
+        config
+        heartbeat_sleep
+    }
+    class Ordered {
+        consumer_name
+        serial
+        subscriber
+        stream_sequence
+        consumer_sequence
+        heartbeat_sleep
+    }
+    class JetStreamMessage {
+        info()
+        ack()
+    }
+    class Context {
+        client
+        create_consumer_on_stream()
+        delete_consumer_from_stream()
+    }
+
+    Config ..|> ConsumerConfig : converts to
+    OrderedConfig ..|> ConsumerConfig : converts to
+    Messages --> Config : uses
+    Ordered --> OrderedConfig : uses
+    Messages --> JetStreamMessage : yields
+    Ordered --> JetStreamMessage : yields
+    Messages --> Context : publishes control replies
+    Ordered --> Context : recreates consumers

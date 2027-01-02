@@ -1,0 +1,10 @@
+flowchart TD
+    GraphqlQuery["GraphQL query document"] --> Parser["Graphql Parser"]
+    Parser --> Definitions["Variable definitions"]
+    Definitions --> ScalarState["Scalar URL parameters"]
+    Definitions --> ObjectState["Input-object parameters"]
+    SchemaCache["Schema introspection cache"] --> ObjectState
+    ObjectState --> FlattenedState["Flattened object parameters"]
+    ScalarState --> ParamsCache["URL parameter state"]
+    FlattenedState --> ParamsCache
+    ParamsCache --> QueryString["URL query string"]

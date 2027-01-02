@@ -1,0 +1,8 @@
+flowchart LR
+    Gateway["WebFlux Gateway"] --> RepositoryScan["Reactive Repository Scanning"]
+    RepositoryScan --> TenantRepo["Reactive Tenant Onboarding Progress Repository"]
+    RepositoryScan --> UserRepo["Reactive User Onboarding Progress Repository"]
+    TenantRepo --> TenantDoc["Tenant Onboarding Progress Document"]
+    UserRepo --> UserDoc["User Onboarding Progress Document"]
+    TenantDoc --> Mongo["MongoDB"]
+    UserDoc --> Mongo

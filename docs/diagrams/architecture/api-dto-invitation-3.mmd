@@ -1,11 +1,13 @@
-flowchart TD
-    Create["CreateInvitationRequest"] --> Role["Role"]
-    Filter["InvitationFilterInput"] --> Status["InvitationStatus"]
-    Filter --> UserRole["UserRole"]
-    Id["InvitationIdInput"] --> Validation["Jakarta Validation"]
-    Update["UpdateInvitationStatusRequest"] --> Status
-    Page["InvitationPageResponse"] --> PageResponse["PageResponse of InvitationResponse"]
-    Payload["InviteUsersPayload"] --> Edge["GenericEdge of InvitationResponse"]
-    Payload --> Error["MutationError"]
-    Response["InvitationResponse"] --> Role
-    Response --> Status
+flowchart LR
+    FilterInput["Invitation Filter Input"] --> Statuses["Statuses"]
+    Statuses --> PendingOnly["Pending Only"]
+    Statuses --> ExpiredOnly["Expired Only"]
+    Statuses --> Both["Both or Unspecified"]
+    PendingOnly --> QueryFlag["expiredOnly = false"]
+    ExpiredOnly --> QueryFlagTrue["expiredOnly = true"]
+    Both --> QueryFlagNull["expiredOnly = null"]
+    QueryFlag --> InvitationQuery["Invitation Query"]
+    QueryFlagTrue --> InvitationQuery
+    QueryFlagNull --> InvitationQuery
+    Roles["Role Filter"] --> InvitationQuery
+    Search["GraphQL Search"] --> InvitationQuery

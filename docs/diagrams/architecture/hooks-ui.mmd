@@ -1,0 +1,13 @@
+flowchart LR
+    Components["React Components"] --> Observation["DOM Observation"]
+    Components --> Interaction["Keyboard and Pointer Interaction"]
+    Components --> Persistence["Browser Persistence"]
+    Components --> Animation["Motion and Timing"]
+    Observation --> ViewState["Measured UI State"]
+    Interaction --> AccessibleState["Accessible Interaction State"]
+    Persistence --> DurableState["Local or Cross Tab State"]
+    Animation --> MotionState["Playback and Position State"]
+    ViewState --> Components
+    AccessibleState --> Components
+    DurableState --> Components
+    MotionState --> Components

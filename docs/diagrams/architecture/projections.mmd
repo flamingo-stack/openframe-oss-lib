@@ -1,0 +1,10 @@
+flowchart TD
+    UpdateAggregation["OS Update Aggregation"] --> OptionCount["OsUpdateOptionCount"]
+    DeviceAggregation["Update on Device Aggregation"] --> StatusCount["OsUpdateOnDeviceStatusCount"]
+    DeviceAggregation --> OrganizationCount["OsUpdateOrganizationDeviceCount"]
+    DeviceAggregation --> ProductNames["OsUpdateProductNamesOfIdentifier"]
+    StateAggregation["Device OS State Aggregation"] --> VersionCounts["OsVersionDeviceCounts"]
+    VersionCounts --> BuildCount["OsVersionBuildCount"]
+    VersionCounts --> ProductCount["OsVersionProductNameCount"]
+    IdentifierAggregation["Identifier Aggregation"] --> MachineIdentifiers["OsUpdateIdentifiersOfMachine"]
+    IdentifierAggregation --> PlatformIdentifiers["OsUpdateIdentifiersOfPlatform"]

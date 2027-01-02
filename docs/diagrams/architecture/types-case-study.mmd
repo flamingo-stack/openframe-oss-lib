@@ -1,11 +1,10 @@
 flowchart LR
-    CaseStudy["Case Study"] --> Story["Story Content"]
-    CaseStudy --> Identity["User And MSP Identity"]
-    CaseStudy --> Taxonomy["Platforms And Tags"]
-    CaseStudy --> Video["Testimonial And Video Processing"]
-    CaseStudy --> Publishing["Publishing And SEO"]
-    CaseStudy --> Analytics["Analytics"]
-    Video --> Interview["Customer Interview"]
-    Identity --> MspProfile["MSP Profile"]
-    Taxonomy --> PlatformRecord["Platform Records"]
-    Taxonomy --> TagRecord["Blog Tags And Associations"]
+    CaseStudyTypes["Types Case Study"] --> ContentApi["Content API Contracts"]
+    CaseStudyTypes --> AdminForms["Administrative Forms"]
+    CaseStudyTypes --> PublicCards["Public Case Study Cards"]
+    CaseStudyTypes --> VideoPipeline["Video Processing Pipeline"]
+    CaseStudyTypes --> SearchFilters["Search And Filtering"]
+    ContentApi --> CaseStudyRecord["Case Study Record"]
+    AdminForms --> CaseStudyRecord
+    VideoPipeline --> CaseStudyRecord
+    CaseStudyRecord --> PublicCards

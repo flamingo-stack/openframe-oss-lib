@@ -1,0 +1,9 @@
+flowchart LR
+    ClosedChat["Closed Ticket Chat"] --> ReopenTrigger["Reopen Action"]
+    ReopenTrigger --> Modal["Reopen Ticket Request Modal"]
+    Modal --> ModalV2["ModalV2 Primitives"]
+    Modal --> ReasonInput["Reason Textarea"]
+    Modal --> HandoffInput["Technician Handoff Checkbox"]
+    Modal --> Selection["Reopen Ticket Request Selection"]
+    Selection --> Consumer["Consumer onConfirm Handler"]
+    Consumer --> Backend["Ticket Reopen Request"]

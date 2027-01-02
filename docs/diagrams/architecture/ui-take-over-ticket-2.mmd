@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Opened: isOpen becomes true
+    Opened --> Editing: seed initial selections
+    Editing --> Editing: choose status or technician
+    Editing --> Searching: type assignee query
+    Searching --> Editing: receive options or clear query
+    Editing --> Pending: confirm valid selection
+    Pending --> Completed: consumer resolves operation
+    Pending --> Pending: ignore close and duplicate confirm
+    Completed --> Closed: consumer closes or reopens workflow
+    Editing --> Closed: close or cancel

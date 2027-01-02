@@ -1,0 +1,8 @@
+flowchart LR
+    Client["API Client"] --> Controllers["Installer API Controllers"]
+    Controllers --> Requests["Api Dto Installer Requests"]
+    Requests --> Validation["Jakarta Bean Validation"]
+    Validation --> Services["Installer Services"]
+    Services --> Responses["Api Dto Installer Responses"]
+    Responses --> Controllers
+    Controllers --> Client

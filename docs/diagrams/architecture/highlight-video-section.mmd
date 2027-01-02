@@ -1,0 +1,13 @@
+flowchart TD
+    Parent["Entity Editor or Feature Screen"] --> Props["HighlightVideoSectionProps"]
+    Props --> Section["Highlight Video Section"]
+    Section --> Duration["Target Duration Selector"]
+    Section --> Enrich["AI Enrich Section"]
+    Section --> Upload["Manual Upload Control"]
+    Section --> Preview["Video Preview"]
+    Enrich --> Generate["onGenerateHighlight callback"]
+    Enrich --> Cancel["onCancelGeneration callback"]
+    Upload --> UploadCallback["onUploadHighlight callback"]
+    Preview --> Delete["onDeleteHighlight callback"]
+    Preview --> DefaultVideo["Default Video component"]
+    Preview --> CustomVideo["Optional custom preview"]

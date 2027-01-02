@@ -1,0 +1,8 @@
+flowchart TD
+    Consumer["Frontend Consumer"] --> StoreBadgeLinks["StoreBadgeLinks"]
+    StoreBadgeLinks --> AppStoreLink["App Store Link"]
+    StoreBadgeLinks --> GooglePlayLink["Google Play Link"]
+    AppStoreLink --> AppStoreBadge["AppStoreBadge"]
+    GooglePlayLink --> GooglePlayBadge["GooglePlayBadge"]
+    AppStoreBadge --> AppArtwork["Official Apple Artwork"]
+    GooglePlayBadge --> GoogleArtwork["Official Google Artwork"]

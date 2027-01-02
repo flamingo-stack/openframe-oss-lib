@@ -1,0 +1,25 @@
+sequenceDiagram
+    participant User
+    participant Button as Provider Button
+    participant Consumer as Authentication Feature
+    participant Provider as Provider Sign-In Service
+
+    User->>Button: Click provider button
+    Button->>Button: Stop propagation and prevent default
+    alt Disabled or already loading
+        Button-->>User: Ignore activation
+    else Ready
+        Button->>Button: Start internal loading when needed
+        Button->>Consumer: Await onClick callback
+        Consumer->>Provider: Start provider sign-in
+        alt Sign-in succeeds
+            Provider-->>Consumer: Resolve result
+            Consumer-->>Button: Resolve callback
+        else Sign-in fails
+            Provider-->>Consumer: Reject or report failure
+            Consumer-->>Button: Reject callback
+            Button->>Button: Log provider sign-in error
+        end
+        Button->>Button: Clear internal loading when internally managed
+        Button-->>User: Restore idle presentation
+    end

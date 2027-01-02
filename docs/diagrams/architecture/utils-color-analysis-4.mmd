@@ -1,11 +1,13 @@
-flowchart TD
-    Url["Image URL"] --> Environment{{"Browser Environment?"}}
-    Environment -->|"No"| ServerFallback["Return #000000"]
-    Environment -->|"Yes"| Load["Load Image"]
-    Load --> Resize["Resize To At Most 50 Pixels"]
-    Resize --> Edges["Inspect 15 Percent Edge Bands"]
-    Edges --> Opaque["Ignore Transparent Pixels"]
-    Opaque --> Bucket["Bucket Channels In Steps Of 32"]
-    Bucket --> Average["Average Most Frequent Bucket"]
-    Average --> Hex["Return Hex Color"]
-    Load -->|"Error"| ErrorFallback["Return #000000"]
+sequenceDiagram
+    participant Consumer as UI consumer
+    participant Loader as Image loader
+    participant Canvas as Canvas analyzer
+    participant Palette as Palette selector
+    Consumer->>Loader: analyzeImageColor(image source)
+    Loader->>Loader: Load cross-origin image
+    Loader->>Canvas: Draw image at max size 100
+    Canvas->>Canvas: Sample pixels and find dominant color
+    Canvas-->>Palette: Dominant RGB color
+    Palette->>Palette: Compare against design palette
+    Palette-->>Loader: ColorPalette result
+    Loader-->>Consumer: Resolve promise

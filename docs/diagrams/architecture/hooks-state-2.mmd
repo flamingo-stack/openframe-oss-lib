@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant View as "Data View"
+    participant Hook as "Hooks State"
+    participant Router as "Next Navigation"
+    participant Api as "GraphQL or REST API"
+
+    View->>Hook: Declare query or parameter schema
+    Hook->>Hook: Parse and normalize URL state
+    Hook-->>View: Return typed params and variables
+    View->>Api: Fetch using returned variables
+    Api-->>View: Return rows and page information
+    View->>Hook: Set filter or cursor
+    Hook->>Router: Replace or push query string
+    Router-->>Hook: Commit URL state
+    Hook-->>View: Recompute typed state

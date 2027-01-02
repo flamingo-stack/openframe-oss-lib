@@ -1,7 +1,12 @@
-flowchart TD
-    Start["Receive ShellType"] --> Search["Search SHELL_TYPES by id"]
-    Search --> Found{{"Definition found?"}}
-    Found -->|"Yes"| Return["Use id, label, value, and icon"]
-    Found -->|"No"| Invalid["Handle invalid external input"]
-    Return --> Render["Render or pass metadata to a feature"]
-    Invalid --> Fallback["Use feature-specific fallback"]
+sequenceDiagram
+    participant Consumer as Shell-aware UI
+    participant Values as ShellTypeValues
+    participant Registry as SHELL_TYPES
+    participant Labels as shellLabels
+    participant Icon as Icon Component
+    Consumer->>Values: Choose canonical shell id
+    Consumer->>Registry: Resolve definition
+    Registry-->>Consumer: Return label, value, and icon
+    Consumer->>Icon: Render with IconProps
+    Consumer->>Labels: Resolve text when only a label is needed
+    Labels-->>Consumer: Return display label

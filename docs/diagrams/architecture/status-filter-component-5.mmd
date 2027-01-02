@@ -1,0 +1,8 @@
+flowchart TD
+    State["Consumer state"] --> Props["selectedStatus and statusOptions"]
+    Props --> Render["Status Filter Component"]
+    Render -->|"User selection"| Callback["onStatusChange value"]
+    Callback --> Update["Consumer updates state or query"]
+    Update --> State
+    CountSource["Consumer count calculation"] -->|"count prop"| Render
+    LoadingSource["Loading scope or loading prop"] --> Render

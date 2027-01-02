@@ -1,0 +1,9 @@
+flowchart TD
+    Click["User selects Reopen Ticket"] --> CheckStatus{{"Status selected?"}}
+    CheckStatus -->|"No"| Stop["Do nothing"]
+    CheckStatus -->|"Yes"| CheckAssignee{{"Assignee selected?"}}
+    CheckAssignee -->|"No"| Stop
+    CheckAssignee -->|"Yes"| CheckPending{{"Confirmation pending?"}}
+    CheckPending -->|"Yes"| Stop
+    CheckPending -->|"No"| Normalize["Trim and cap reason"]
+    Normalize --> Emit["Call onConfirm with selection"]

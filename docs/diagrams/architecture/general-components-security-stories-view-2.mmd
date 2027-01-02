@@ -1,0 +1,9 @@
+flowchart LR
+    Url["URL Search Params"] --> Parse["Parse and Normalize"]
+    Parse --> Query["Build Story Query"]
+    Query --> Fetch["useSelfFetch"]
+    Fetch --> Response["Security Story List Response"]
+    Response --> Toolbar["Toolbar and Search"]
+    Response --> Urgency["Urgency Cards"]
+    Response --> Stories["Story Grid"]
+    Response --> Pager["Unified Pagination"]

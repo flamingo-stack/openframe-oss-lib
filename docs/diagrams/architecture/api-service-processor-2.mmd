@@ -1,16 +1,14 @@
 sequenceDiagram
-    participant Client as "API Client"
-    participant Entry as "API Entry Point"
-    participant Operation as "Domain Operation"
-    participant Hook as "Processor Contract"
+    participant Caller as "API Caller"
+    participant Service as "API Service Operation"
+    participant Contract as "Processor Contract"
     participant Default as "Default Processor"
     participant Log as "Debug Logger"
 
-    Client->>Entry: Request
-    Entry->>Operation: Execute primary operation
-    Operation-->>Entry: Domain object or API response
-    Entry->>Hook: Invoke post-processing hook
-    Hook->>Default: Resolve fallback bean when no override exists
-    Default->>Log: Record non-sensitive lifecycle details
-    Default-->>Entry: Return from hook
-    Entry-->>Client: API response
+    Caller->>Service: Submit operation
+    Service->>Service: Complete primary persistence or lookup
+    Service->>Contract: Invoke post-processing callback
+    Contract->>Default: Dispatch to fallback bean
+    Default->>Log: Record identifier, state, or count
+    Log-->>Service: Diagnostic event accepted
+    Service-->>Caller: Return operation result

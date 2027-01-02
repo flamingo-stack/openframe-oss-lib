@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant DGS as "DGS Runtime"
+    participant Wiring as "NodeInterfaceWiring"
+    participant Finder as "NodeEntityFinder or RelayNodeFinder"
+    participant Codec as "RelayIdCodec"
+    participant Registry as "NodeLoaderRegistry"
+    participant Loader as "NodeLoader"
+
+    Client->>DGS: Request a node by global ID
+    DGS->>Wiring: Resolve node interface or entity
+    Wiring->>Finder: Resolve encoded identifier
+    Finder->>Codec: Decode and validate Relay ID
+    Codec-->>Finder: Return node type and raw ID
+    Finder->>Registry: Select loader for node type
+    Registry->>Loader: find(principal, rawId)
+    Loader-->>Registry: Optional domain entity
+    Registry-->>Finder: Resolved entity or empty result
+    Finder-->>DGS: Node result
+    DGS-->>Client: GraphQL response

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as Embedding Feature
+    participant List as Ui Vertical Tab List
+    participant User as User
+    participant Panel as Controlled Panel
+    Caller->>List: Provide tabs and activeTab
+    List->>List: Choose links or tabs by layout
+    User->>List: Click a row or press an arrow key
+    List->>Caller: onTabChange(nextTabId)
+    Caller->>List: Render with updated activeTab
+    List->>List: Increment the selected row run
+    Caller->>Panel: Render content for the selected tab

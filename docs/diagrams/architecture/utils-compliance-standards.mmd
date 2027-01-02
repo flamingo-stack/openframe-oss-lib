@@ -1,8 +1,8 @@
 flowchart LR
-    Consumer["Frontend consumer"] --> Catalog["COMPLIANCE_STANDARDS"]
-    Consumer --> Resolver["complianceStandardForName()"]
-    Resolver --> Fold["foldStandardName()"]
-    Resolver --> Match["standardForFolded()"]
-    Match --> Catalog
-    Catalog --> Metadata["ComplianceStandard metadata"]
-    Metadata --> Badge["Badge or framework presentation"]
+    Input["Framework Name Or System Identifier"] --> Resolver["complianceStandardForName"]
+    Resolver --> Fold["foldStandardName"]
+    Fold --> Match["standardForFolded"]
+    Registry["COMPLIANCE_STANDARDS Registry"] --> Match
+    Match --> Result["ComplianceStandard Or Null"]
+    Result --> Badge["Badge Or Trust Center Surface"]
+    Result --> Logic["Application Logic"]

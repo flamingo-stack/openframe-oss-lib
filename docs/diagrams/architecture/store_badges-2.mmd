@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Render StoreBadgeLinks"] --> HasListing{{"At least one listing URL?"}}
+    HasListing -->|"No"| Empty["Return null"]
+    HasListing -->|"Yes"| CreateRow["Create flex-wrapping row"]
+    CreateRow --> HasApple{{"App Store URL present?"}}
+    HasApple -->|"Yes"| AppleLink["Create App Store link"]
+    HasApple -->|"No"| HasGoogle{{"Google Play URL present?"}}
+    AppleLink --> AppleBadge["Render AppStoreBadge at 48px height"]
+    AppleBadge --> HasGoogle
+    HasGoogle -->|"Yes"| GoogleLink["Create Google Play link"]
+    HasGoogle -->|"No"| Complete["Return row"]
+    GoogleLink --> GoogleBadge["Render GooglePlayBadge at 48px height"]
+    GoogleBadge --> Complete

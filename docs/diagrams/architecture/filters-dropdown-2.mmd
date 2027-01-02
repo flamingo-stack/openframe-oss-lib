@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Opened: Trigger activates
+    Opened --> Drafting: Panel receives focus
+    Drafting --> Drafting: Pick or search
+    Drafting --> Applied: Apply
+    Drafting --> Defaults: Reset
+    Drafting --> Closed: Escape, outside click, Tab out, or trigger
+    Applied --> Closed: Close after callback
+    Defaults --> Closed: Close after callback
+    Closed --> Synchronized: External currentFilters changes
+    Synchronized --> Closed: Render updated selections

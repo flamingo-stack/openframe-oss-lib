@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Request Vendor Logo"] --> Direct["Is logo_url Available?"]
+    Direct -->|"Yes"| NormalizeDirect["Normalize logo_url"]
+    Direct -->|"No"| Legacy["Is Legacy logo Available?"]
+    Legacy -->|"Yes"| NormalizeLegacy["Normalize logo"]
+    Legacy -->|"No"| Collection["Find First logo Item"]
+    Collection -->|"Found"| NormalizeCollection["Normalize Media URL"]
+    Collection -->|"Not Found"| Missing["Return null"]
+    NormalizeDirect --> Result["Return Logo URL"]
+    NormalizeLegacy --> Result
+    NormalizeCollection --> Result

@@ -1,52 +1,54 @@
 # Api Dto Assignment
 
-The Api Dto Assignment module defines the API-facing value object used to report how many items are assigned to a particular target type. It currently contains one Java DTO, `AssignedItemCount`, in the `com.openframe.api.dto.assignment` package.
+The Api Dto Assignment module defines the API-layer data transfer object used to represent how many items are assigned to a particular target category. It currently contains one immutable-in-shape, mutable-by-default Java bean: `AssignedItemCount`.
 
-The DTO is part of the `openframe-api-service-core` module. The library publishes that module as `com.openframe.oss:openframe-api-service-core` version `7.3.41`.
+The object combines an assignment target discriminator with a numeric count. This gives API services and presentation layers a compact way to return assignment totals without exposing the underlying assignment records.
 
-## Purpose
+## Purpose and Scope
 
-`AssignedItemCount` provides a compact pair of values:
+Api Dto Assignment is a small boundary module within `openframe-api-service-core`. Its responsibilities are limited to describing an assignment-count payload:
 
-- `targetType`: the assignment target category, represented by `AssignmentTargetType` from the data document layer.
-- `count`: the number of items assigned to that category, represented as a primitive `int`.
+- Identify the category of assignment with `AssignmentTargetType`.
+- Carry the number of assigned items for that category.
+- Provide the construction and accessor conventions expected by the surrounding Java code through Lombok.
+- Keep assignment-count transport concerns separate from persistence documents and assignment business logic.
 
-The class is intentionally a data-transfer type rather than a service or persistence component. It carries an aggregate count across the API boundary without embedding assignment lookup, filtering, or storage behavior.
+The module does not calculate counts, query MongoDB, enforce authorization, or define assignment target categories. Those concerns belong to the services, data access components, and data document model that supply or consume this DTO.
 
-## Module Location
-
-The implementation is located at:
-
-`openframe-api-service-core/src/main/java/com/openframe/api/dto/assignment/AssignedItemCount.java`
-
-The package declaration is:
-
-`com.openframe.api.dto.assignment`
-
-The source file can be reviewed in the [OpenFrame OSS Library repository](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/assignment/AssignedItemCount.java).
-
-## Architecture Overview
-
-Api Dto Assignment sits at the API service's data-contract boundary. It depends on the domain-specific assignment target type, while callers are responsible for obtaining and interpreting the count.
-
-```mermaid
-flowchart LR
-    AssignmentDomain["Assignment Data Model"] -->|"AssignmentTargetType"| AssignedItemCount["AssignedItemCount DTO"]
-    AssignedItemCount --> ApiService["API Service Layer"]
-    ApiService --> ApiConsumer["API Consumer"]
-```
-
-The module itself has one component:
+## Module Contents
 
 | Component | Package | Responsibility |
 | --- | --- | --- |
-| `AssignedItemCount` | `com.openframe.api.dto.assignment` | Carries an assignment target type and its item count. |
+| `AssignedItemCount` | `com.openframe.api.dto.assignment` | Represents one assignment target type and its assigned-item total. |
 
-## Component Structure
+The module has one core component and no child modules.
 
-`AssignedItemCount` is a Lombok-backed Java bean with two private fields:
+## Architecture Overview
+
+`AssignedItemCount` sits between assignment-related application logic and an API response or resolver layer. The count is produced elsewhere, mapped into the DTO, and then serialized or returned to a caller according to the API mechanism in use.
+
+```mermaid
+flowchart LR
+    AssignmentLogic["Assignment Logic"] -->|"target type and count"| AssignedItemCount["AssignedItemCount DTO"]
+    AssignmentTargetType["AssignmentTargetType Enum"] -->|"targetType field"| AssignedItemCount
+    AssignedItemCount -->|"API payload"| ApiConsumer["API Consumer"]
+```
+
+The dependency on `AssignmentTargetType` is a type-level dependency. The DTO does not own the enum or duplicate its values. The enum is defined in the `openframe-data-mongo-common` module at [`AssignmentTargetType.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-common/src/main/java/com/openframe/data/document/assignment/AssignmentTargetType.java).
+
+## Core Component: AssignedItemCount
+
+`AssignedItemCount` is a Java class in the `com.openframe.api.dto.assignment` package.
 
 ```java
+package com.openframe.api.dto.assignment;
+
+import com.openframe.data.document.assignment.AssignmentTargetType;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -57,159 +59,170 @@ public class AssignedItemCount {
 }
 ```
 
-The annotations provide the following generated behavior:
+### Field Model
 
-- `@Data` generates accessors, mutators, `toString`, `equals`, and `hashCode`.
-- `@Builder` provides a fluent builder for constructing instances.
-- `@NoArgsConstructor` provides a no-argument constructor.
-- `@AllArgsConstructor` provides a constructor accepting `targetType` and `count`.
+| Field | Type | Meaning | Default behavior |
+| --- | --- | --- | --- |
+| `targetType` | `AssignmentTargetType` | The assignment category represented by this record. | `null` when created with the no-argument constructor and not subsequently assigned. |
+| `count` | `int` | The number of items assigned to `targetType`. | `0` for a newly allocated Java object unless set otherwise. |
 
-No validation annotations, transformation logic, persistence annotations, or API-specific resolver logic are declared in this class.
+The class does not declare validation annotations. In particular, it does not reject a null `targetType`, constrain `count` to non-negative values, or verify that the count matches a datastore. Producers are responsible for supplying semantically valid values.
 
-## Data Model
+### Assignment Target Categories
 
-### Target Type
+The `targetType` field uses the shared `AssignmentTargetType` enum. The enum currently declares these categories:
 
-`targetType` has the type `AssignmentTargetType`, imported from `com.openframe.data.document.assignment`. This keeps the DTO aligned with the assignment document model rather than duplicating target-type values as strings or as a second API-only enum.
+- `ORGANIZATION`
+- `DEVICE`
+- `TICKET`
+- `KNOWLEDGE_ARTICLE`
 
-The provided component does not include the definition of `AssignmentTargetType`, so its concrete enum values and serialization behavior are outside the verified scope of this module document.
+Keeping the discriminator as an enum avoids free-form strings and allows Java callers to switch on a known set of assignment categories. Consumers should still handle enum evolution deliberately when new target categories are introduced.
 
-### Count
+## Generated Java API
 
-`count` is a primitive `int`. A value of zero is representable directly. Because the field is primitive, the DTO does not distinguish between an absent count and a zero count in its Java object model.
+The Lombok annotations generate the standard object API at compile time:
 
-## Object Construction
+| Annotation | Generated behavior |
+| --- | --- |
+| `@Data` | Getters, setters, `toString`, `equals`, and `hashCode` for the declared fields. |
+| `@Builder` | A fluent builder for creating instances. |
+| `@NoArgsConstructor` | A public no-argument constructor. |
+| `@AllArgsConstructor` | A public constructor accepting `targetType` and `count` in declaration order. |
 
-The generated constructors and builder support two common construction styles.
+The effective construction options are therefore equivalent to the following usage patterns:
 
 ```java
-AssignedItemCount value = new AssignedItemCount(targetType, count);
+AssignedItemCount empty = new AssignedItemCount();
+
+AssignedItemCount constructed = new AssignedItemCount(
+    AssignmentTargetType.DEVICE,
+    12
+);
+
+AssignedItemCount built = AssignedItemCount.builder()
+    .targetType(AssignmentTargetType.TICKET)
+    .count(4)
+    .build();
 ```
 
-```java
-AssignedItemCount value = AssignedItemCount.builder()
-        .targetType(targetType)
-        .count(count)
-        .build();
-```
-
-The no-argument constructor and generated setters also support frameworks that instantiate and populate Java beans reflectively.
+Because `@Data` generates setters, instances are mutable after construction. Treat instances as transport objects rather than immutable value objects unless the surrounding code establishes an immutability convention.
 
 ## Data Flow
 
-The DTO represents the final transfer stage of an assignment-count calculation. The calculation itself is not implemented in this module.
+The DTO represents the final, compact stage of an assignment-count flow. The module itself only carries the result.
 
 ```mermaid
 flowchart TD
-    Source["Assignment-aware service or repository"] --> Aggregate["Aggregate counts by target type"]
-    Aggregate --> Construct["Construct AssignedItemCount"]
-    Construct --> Serialize["Serialize as an API value"]
-    Serialize --> Consumer["API client or downstream service"]
+    Source["Assignment Records or Aggregation"] --> Aggregate["Count Items by Target Type"]
+    Aggregate --> Map["Map Aggregates to AssignedItemCount"]
+    Map --> Serialize["Serialize or Return API Payload"]
+    Serialize --> Client["API Client"]
 ```
 
-The verified code establishes the DTO shape only. It does not establish a particular controller, GraphQL field, repository query, or serialization format for the object.
+A typical producer should:
+
+1. Determine the assignment scope and retrieve or aggregate assignment records.
+2. Group the result by `AssignmentTargetType`.
+3. Create one `AssignedItemCount` for each returned target category.
+4. Populate `targetType` with the enum value and `count` with the resulting total.
+5. Return the DTO through the surrounding API response path.
+
+The DTO does not prescribe whether missing categories are omitted or returned with a zero count. That behavior is defined by the producer and its API contract.
 
 ## Component Interaction
 
-The interaction boundary is small and type-safe:
+The component interaction is intentionally narrow. `AssignedItemCount` depends on the shared enum, while the assignment service or data-fetching layer owns aggregation and the API layer owns delivery.
 
 ```mermaid
 sequenceDiagram
-    participant Producer as Assignment Producer
-    participant Dto as AssignedItemCount
     participant Consumer as API Consumer
-    Producer->>Dto: Supply targetType and count
-    Dto-->>Consumer: Expose assignment count value
+    participant Api as API Layer
+    participant Service as Assignment Service
+    participant Data as Assignment Data Source
+    participant Dto as AssignedItemCount
+    Consumer->>Api: Request assignment totals
+    Api->>Service: Request totals for scope
+    Service->>Data: Read assignment records
+    Data-->>Service: Return assignment records
+    Service->>Dto: Build targetType and count
+    Dto-->>Api: Provide assignment-count DTO
+    Api-->>Consumer: Return assignment totals
 ```
 
-`AssignedItemCount` does not call other components. Its only declared dependency is the `AssignmentTargetType` type used by `targetType`.
+This sequence describes the DTO's position in the flow, not an assertion that `AssignedItemCount` performs any of the service or data-source calls shown.
 
-## Dependency Relationships
+## Construction and Mapping Process
 
-### Declared Dependency
-
-The source file imports:
-
-```java
-import com.openframe.data.document.assignment.AssignmentTargetType;
-```
-
-This is the module's only explicit application-level import. Lombok annotations also introduce a build-time code-generation dependency.
+The mapping boundary is the important integration point. A producer should map domain or persistence results into the API DTO rather than returning persistence documents directly.
 
 ```mermaid
 flowchart TD
-    Lombok["Lombok annotations"] --> AssignedItemCount["AssignedItemCount"]
-    AssignmentType["AssignmentTargetType"] --> AssignedItemCount
-    AssignedItemCount --> ApiContracts["API data contract"]
+    Records["Assignment Results"] --> Group["Group by AssignmentTargetType"]
+    Group --> Entry["Create One DTO per Group"]
+    Entry --> Type["Set targetType"]
+    Entry --> Count["Set count"]
+    Type --> Result["AssignedItemCount Result"]
+    Count --> Result
 ```
 
-### Related Assignment Areas
+This separation offers three practical benefits:
 
-The module tree contains other assignment-related areas, including API relay assignment types and a Mongo assignment repository. Those areas may participate in producing or routing assignment data, but the supplied `AssignedItemCount` source does not declare direct references to them. They should therefore be treated as neighboring integration areas rather than dependencies of this DTO unless their concrete code confirms a relationship.
+- The API shape remains focused on the information needed by callers.
+- Storage-specific fields do not leak into the response model.
+- The target category remains type-safe through `AssignmentTargetType`.
 
-## Process Flow
+## Serialization Considerations
 
-A typical processing sequence using this DTO is:
+`AssignedItemCount` is a conventional Java bean with private fields, public accessors generated by Lombok, and no custom serialization annotations. A configured serializer can therefore expose the two properties according to the conventions of the surrounding API stack:
 
-```mermaid
-flowchart TD
-    Start["Receive assignment data"] --> Group["Group items by target type"]
-    Group --> Count["Count items in each group"]
-    Count --> Build["Build AssignedItemCount values"]
-    Build --> Return["Return values through an API contract"]
-```
+- `targetType` is represented using the serializer's configured enum policy.
+- `count` is represented as an integer value.
+- No custom field aliases, null-handling rules, or computed properties are declared by this class.
 
-The DTO does not perform any of these steps. It is the result container created after the grouping and counting work has been completed elsewhere.
+The exact wire representation is controlled by the API service configuration and schema layer. Consumers should use the published API contract rather than infer casing or enum formatting solely from this Java class.
 
-## API and Serialization Considerations
+## Validation and Error Handling
 
-The class uses conventional JavaBean accessors generated by Lombok. This makes it suitable for frameworks that inspect properties through getters and setters, and for serializers that use bean conventions.
+Api Dto Assignment performs no validation or error handling. The surrounding producer should decide how to handle:
 
-The exact external representation is not defined in the supplied class. In particular, the source does not declare:
+- A missing or invalid assignment target type.
+- Negative aggregation results, which normally indicate a producer defect.
+- Overflow when converting an external total to the Java `int` range.
+- Duplicate target categories in a response collection.
+- Whether zero-count categories should be emitted.
 
-- JSON property annotations
-- GraphQL annotations
-- Nullability constraints
-- Custom serializers or deserializers
-- Validation rules
-- A fixed ordering for collections of `AssignedItemCount`
+When changing the DTO to add validation, annotations, or custom serialization, review all API producers and consumers because this class is part of the API service artifact's public model surface.
 
-Consumers should rely on the service-level contract that exposes this DTO for the authoritative wire representation.
+## Testing Guidance
 
-## Equality and Debugging Behavior
+Tests for this module should focus on the DTO contract and on the mapping code that creates it:
 
-Because `@Data` generates `equals`, `hashCode`, and `toString`, equality and diagnostic output include both declared fields:
+- Verify the no-argument constructor and setters preserve assigned values.
+- Verify the all-arguments constructor maps the fields in the expected order.
+- Verify the builder creates an equivalent object.
+- Verify equality and hash-code behavior for equal field values.
+- Verify aggregation or mapper code produces the expected target categories and counts.
+- Verify serialization through the actual API configuration if the DTO is exposed externally.
 
-- Two instances compare equal when their `targetType` values and `count` values compare equal.
-- The `count` value participates in the generated hash code.
-- The generated string representation includes the DTO's field values.
-
-`AssignmentTargetType` therefore contributes its own equality and string behavior to the corresponding generated methods.
-
-## Operational Characteristics
-
-Api Dto Assignment has no runtime lifecycle of its own:
-
-- It does not open connections.
-- It does not access MongoDB, Kafka, NATS, Redis, or external services.
-- It does not cache values.
-- It does not schedule work.
-- It does not log or emit events.
-
-Its runtime cost is limited to object allocation, field access, and the generated value-object methods.
+The DTO itself contains no business logic, so service-level tests should own aggregation, scope, authorization, and persistence assertions.
 
 ## Extension Guidelines
 
-When extending `AssignedItemCount`, preserve its role as a transport object:
+When extending Api Dto Assignment:
 
-1. Keep assignment-count calculation in the service or repository layer.
-2. Reuse `AssignmentTargetType` for target classification rather than introducing a parallel string field.
-3. Add validation only when the owning API contract defines the required invariant.
-4. Coordinate changes to field names or types with all consumers of `openframe-api-service-core`.
-5. If a new assignment result needs different semantics, prefer a separate DTO over adding ambiguous optional fields to this one.
+1. Preserve `targetType` as the canonical discriminator unless the API contract requires a versioned replacement.
+2. Add fields only when they represent API-level information needed by consumers.
+3. Avoid adding datastore-specific identifiers or persistence metadata to this DTO.
+4. Update mapping code and serialization or schema tests together with the class.
+5. Consider compatibility for consumers of the published `com.openframe.oss:openframe-api-service-core` artifact.
+6. Treat additions to `AssignmentTargetType` as an enum compatibility change and update producers, clients, and tests accordingly.
 
-The published API-service artifact is consumed by OpenFrame OSS Tenant, so public DTO changes should be treated as cross-repository contract changes.
+## Source References
+
+- [`AssignedItemCount.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/dto/assignment/AssignedItemCount.java)
+- [`AssignmentTargetType.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-data-mongo-common/src/main/java/com/openframe/data/document/assignment/AssignmentTargetType.java)
 
 ## Summary
 
-Api Dto Assignment is a focused API contract module containing `AssignedItemCount`. The DTO binds an `AssignmentTargetType` to an integer count, with Lombok-generated construction and bean behavior. It contains no business logic and serves as a stable handoff between assignment-count producers and API consumers.
+Api Dto Assignment provides a focused transport model for assignment totals. Its single class, `AssignedItemCount`, pairs an `AssignmentTargetType` enum value with an integer count and uses Lombok to supply standard construction and bean behavior. Aggregation, validation, authorization, persistence, and wire-level policy remain outside the module, allowing the DTO to act as a stable boundary between assignment logic and API consumers.

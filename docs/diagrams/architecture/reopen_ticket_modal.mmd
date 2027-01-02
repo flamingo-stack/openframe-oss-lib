@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Ticket feature consumer"] -->|"props and defaults"| Modal["Reopen Ticket Modal"]
+    Modal --> ModalPrimitive["ModalV2 primitives"]
+    Modal --> StatusPicker["Status Autocomplete"]
+    Modal --> AssigneePicker["Assigned Autocomplete"]
+    Modal --> ReasonField["Reason Textarea"]
+    StatusPicker --> StatusRenderer["Ticket status option renderer"]
+    AssigneePicker --> AssigneeRenderer["Ticket assignee option renderer"]
+    AssigneePicker --> AvatarHelper["Assignee avatar helper"]
+    Modal -->|"ReopenTicketSelection"| Consumer
+    Consumer -->|"reopen request"| Backend["Ticket backend"]

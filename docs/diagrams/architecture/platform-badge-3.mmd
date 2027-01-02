@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as "Parent"
+    participant Badge as "PlatformBadge"
+    participant Identity as "Platform Identity Utility"
+    participant Icon as "PlatformMark Or Custom Mark"
+    Host->>Badge: "Pass platform and visual props"
+    Badge->>Identity: "Resolve classes from platform.name"
+    Identity-->>Badge: "Return accent classes"
+    Badge->>Icon: "Render mark with size icon class"
+    Icon-->>Badge: "Return React node"
+    Badge-->>Host: "Return styled badge"

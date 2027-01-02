@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant Manager as "Knowledge Base Links Manager"
+    participant ArrayManager as "Array Entry Manager"
+
+    Host->>Manager: Pass links and onChange
+    Manager->>ArrayManager: Configure article field and labels
+    ArrayManager-->>Manager: User edits entries
+    Manager-->>Host: Return next KBLink collection
+    Host->>Manager: Render updated links

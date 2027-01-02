@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Manager renders"] --> HasTasks{{"Existing tasks?"}}
+    HasTasks -->|"No"| Empty["Show empty message"]
+    Empty --> Add["User selects Add Task"]
+    HasTasks -->|"Yes"| Rows["Show task rows"]
+    Rows --> Edit["User edits or manages a row"]
+    Add --> Update["ArrayEntryManager creates updated list"]
+    Edit --> Update
+    Update --> Notify["Clickup Tasks Manager calls onChange"]
+    Notify --> Host["Host updates controlled state"]
+    Host --> Start

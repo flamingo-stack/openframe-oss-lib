@@ -1,6 +1,6 @@
 # Ecosystem: OpenFrame OSS Library
 
-> Generated from the repository graph by the Flamingo documentation pipeline. Do not edit by hand: it is rebuilt from the manifests and sources on every merge.
+> Generated from the repository graph by the flamingo documentation pipeline. Do not edit by hand: it is rebuilt from the manifests and sources on every merge.
 
 ## Role
 
@@ -10,9 +10,11 @@ OpenFrame OSS Library is a **library** (bash, java, javascript, python, rust, ts
 
 | Ecosystem | Artifact | Version |
 |---|---|---|
+| maven | `com.openframe.oss:openframe-access` | 7.3.41 |
 | maven | `com.openframe.oss:openframe-agent-key` | 7.3.41 |
 | maven | `com.openframe.oss:openframe-api-lib` | 7.3.41 |
 | maven | `com.openframe.oss:openframe-api-service-core` | 7.3.41 |
+| maven | `com.openframe.oss:openframe-audit-reactive` | 7.3.41 |
 | maven | `com.openframe.oss:openframe-audit` | 7.3.41 |
 | maven | `com.openframe.oss:openframe-authorization-service-core` | 7.3.41 |
 | maven | `com.openframe.oss:openframe-client-core` | 7.3.41 |
@@ -66,7 +68,8 @@ OpenFrame OSS Library is a **library** (bash, java, javascript, python, rust, ts
 
 | Repository | Artifact | Pinned version | Edge |
 |---|---|---|---|
-| [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend) | `@flamingo-stack/openframe-frontend-core` | https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@0.0.960 | npm |
+| [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend) | `@flamingo-stack/openframe-frontend-core` | https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@0.0.1124 | npm |
+| [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend) | `openframe_common` | v0.0.77 | cargo |
 | [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) | `com.openframe.oss:fleetmdm` | 7.0.11 | maven |
 | [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) | `com.openframe.oss:openframe-api-lib` | 7.0.11 | maven |
 | [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) | `com.openframe.oss:openframe-api-service-core` | 7.0.11 | maven |
@@ -97,15 +100,15 @@ A public symbol in this repository may be used by any consumer above. Removing o
 
 ```mermaid
 flowchart LR
-  r_c4894568bcce4be89f8df71c["NATS Rust Client"]
+  r_c4894568bcce4be89f8df71c["NATS Rust Client (stale)"]
   r_3d64a44c28ad44118397f9a9["OpenFrame OSS Frontend"]
   r_01d21e68fc3743ce874eef90["OpenFrame OSS Library"]
   r_9266475793a04351b2453dca["OpenFrame OSS Tenant"]
   r_01d21e68fc3743ce874eef90 -->|"cargo 0.53.1"| r_c4894568bcce4be89f8df71c
-  r_3d64a44c28ad44118397f9a9 -->|"npm https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@0.0.960"| r_01d21e68fc3743ce874eef90
-  r_3d64a44c28ad44118397f9a9 -->|"cargo"| r_c4894568bcce4be89f8df71c
+  r_3d64a44c28ad44118397f9a9 -->|"npm https://pkg.pr.new/flamingo-stack/openframe-oss-lib/@flamingo-stack/openframe-frontend-core@0.0.1124"| r_01d21e68fc3743ce874eef90
+  r_3d64a44c28ad44118397f9a9 -->|"cargo 0.53.1"| r_c4894568bcce4be89f8df71c
   r_9266475793a04351b2453dca -->|"maven 7.0.11"| r_01d21e68fc3743ce874eef90
-  class r_c4894568bcce4be89f8df71c roleLibrary
+  class r_c4894568bcce4be89f8df71c stateStale
   class r_3d64a44c28ad44118397f9a9 roleApp
   class r_01d21e68fc3743ce874eef90 roleLibrary
   class r_9266475793a04351b2453dca roleService
@@ -121,6 +124,6 @@ flowchart LR
 
 ## Index state
 
-- Snapshot: `49f80d618fae` on `main`, indexed 2026-12-03T13:49:00.711+00:00
+- Snapshot: `cd31c6ba7e8d` on `main`, indexed 2027-01-02T04:35:07.56+00:00
 - Coverage: partial (some repositories have no fresh graph, so an empty consumer list proves nothing about them)
-- Not indexed: 1 repository not visible to this repository
+- Not indexed: CodeWiki, Homebrew Openframe, MeshAgent, MeshCentral, NATS Rust Client, OpenFrame CLI, Registry, osquery

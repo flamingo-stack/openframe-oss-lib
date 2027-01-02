@@ -1,10 +1,58 @@
-flowchart TD
-    Release["Product Release"] --> Identity["Identity And Version"]
-    Release --> Lifecycle["Type, Status, And Date"]
-    Release --> ChangelogData["Four Changelog Collections"]
-    Release --> Related["GitHub, Knowledge Base, ClickUp, And Media"]
-    Release --> Documentation["Documentation And Migration Links"]
-    Release --> VideoData["Video, Transcript, And AI Data"]
-    Release --> Seo["SEO Metadata"]
-    Release --> Publishing["Publishing And Author Metadata"]
-    Release --> Analytics["View And Download Counts"]
+classDiagram
+    class ProductRelease {
+        +number id
+        +string title
+        +string slug
+        +string version
+        +string summary
+        +string content
+        +ReleaseType release_type
+        +ReleaseStatus release_status
+        +string release_date
+        +ChangelogEntry[] features_added
+        +ChangelogEntry[] bugs_fixed
+        +ChangelogEntry[] improvements
+        +ChangelogEntry[] breaking_changes
+        +string status
+        +number view_count
+        +number download_count
+    }
+    class ChangelogEntry {
+        +string title
+        +string description
+        +string visibility
+        +string tag
+    }
+    class ReleaseMedia {
+        +number id
+        +number release_id
+        +string media_type
+        +string media_url
+        +number display_order
+    }
+    class ProductReleaseGitHubLink {
+        +number id
+        +number release_id
+        +string github_release_url
+    }
+    class KnowledgeBaseLink {
+        +number id
+        +number release_id
+        +string kb_article_path
+    }
+    class ClickUpRoadmapTask {
+        +number id
+        +number release_id
+        +string clickup_task_id
+    }
+    class ClickUpDeliveryTask {
+        +number id
+        +number release_id
+        +string clickup_task_id
+    }
+    ProductRelease "1" --> "0..*" ChangelogEntry : categorizes
+    ProductRelease "1" --> "0..*" ReleaseMedia : presents
+    ProductRelease "1" --> "0..*" ProductReleaseGitHubLink : references
+    ProductRelease "1" --> "0..*" KnowledgeBaseLink : documents
+    ProductRelease "1" --> "0..*" ClickUpRoadmapTask : plans
+    ProductRelease "1" --> "0..*" ClickUpDeliveryTask : delivers

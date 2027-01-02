@@ -1,14 +1,17 @@
-flowchart TD
-    Start["Receive Event"] --> HasDetail{{"Has detail property?"}}
-    HasDetail -->|"No"| Reject["Return null"]
-    HasDetail -->|"Yes"| ObjectDetail{{"Is detail a non-null object?"}}
-    ObjectDetail -->|"No"| Reject
-    ObjectDetail -->|"Yes"| ValidKey{{"Is key a string?"}}
-    ValidKey -->|"No"| Reject
-    ValidKey -->|"Yes"| ReadValue["Read newValue"]
-    ReadValue --> MissingValue{{"Is value absent or undefined?"}}
-    MissingValue -->|"Yes"| Normalize["Normalize to null"]
-    MissingValue -->|"No"| ValidValue{{"Is value null or a string?"}}
-    ValidValue -->|"No"| Reject
-    ValidValue -->|"Yes"| ReturnDetail["Return validated detail"]
-    Normalize --> ReturnDetail
+sequenceDiagram
+    participant Writer as Storage Writer
+    participant Page as Page Event Target
+    participant Decoder as Event Decoder
+    participant Consumer as Storage Consumer
+
+    Writer->>Writer: Serialize the new value
+    Writer->>Page: Dispatch localStorageUpdate with key and newValue
+    Page->>Consumer: Invoke event listener
+    Consumer->>Decoder: Pass the Event object
+    Decoder-->>Consumer: Return LocalStorageUpdateDetail or null
+    alt payload is valid
+        Consumer->>Consumer: Match the storage key
+        Consumer->>Consumer: Apply or remove local state
+    else payload is invalid
+        Consumer->>Consumer: Ignore the event
+    end

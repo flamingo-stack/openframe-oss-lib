@@ -1,15 +1,14 @@
 flowchart LR
-    Agent["RMM Agent"] --> ResultEvent["RMM Result Event"]
-    ResultEvent --> Deserializer["Result Deserializer"]
-    Deserializer --> Message["Deserialized Debezium Message"]
-    Message --> Router["Message Handler Router"]
-    Router --> CommandHandler["Command Execution Handler"]
-    Router --> ScriptHandler["Script Execution Handler"]
-    CommandHandler --> CommandRepo["Command Execution Repository"]
-    ScriptHandler --> ScriptRepo["Script Execution Repository"]
-    CommandHandler --> Classifier["Execution Outcome Classifier"]
-    ScriptHandler --> Classifier
-    CommandHandler --> Metrics["RMM Execution Metrics"]
-    ScriptHandler --> Metrics
-    ScriptHandler --> Aggregator["Schedule Script Execution Aggregator"]
-    ScriptHandler --> DispatchRepo["Device Online Dispatch Repository"]
+    Debezium["Deserialized Debezium Message"] --> Handler{"RMM Result Handler"}
+    Handler --> Command["Command Execution Handler"]
+    Handler --> Script["Script Execution Handler"]
+    Command --> CommandRepo["Command Execution Repository"]
+    Script --> ScriptRepo["Script Execution Repository"]
+    Script --> DispatchRepo["Device Online Dispatch Repository"]
+    Script --> Aggregator["Schedule Script Execution Aggregator"]
+    Command --> Classifier["Execution Outcome Classifier"]
+    Script --> Classifier
+    Command --> Audit["Stream Audit"]
+    Script --> Audit
+    Command --> Metrics["RMM Execution Metrics"]
+    Script --> Metrics

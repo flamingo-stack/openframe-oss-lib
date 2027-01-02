@@ -1,11 +1,9 @@
 flowchart LR
-    Caller["Tool agent installation caller"] --> Contract["ToolAgentRegistrationSecretRetriever"]
-    Contract --> Retriever["FleetMdmAgentRegistrationSecretRetriever"]
-    Retriever --> ToolService["IntegratedToolService"]
-    Retriever --> UrlService["ToolUrlService"]
-    ToolService --> ToolConfig["IntegratedTool configuration"]
-    UrlService --> ApiUrl["Fleet MDM API URL"]
-    Retriever --> FleetClient["FleetMdmClient"]
-    FleetClient --> FleetMdm["Fleet MDM"]
-    FleetMdm --> Secret["Enrollment secret"]
-    Secret --> Caller
+    InstallationFlow["Tool Agent Installation Flow"] --> Retriever["ToolAgentRegistrationSecretRetriever"]
+    Retriever --> FleetRetriever["FleetMdmAgentRegistrationSecretRetriever"]
+    FleetRetriever --> IntegratedToolService["IntegratedToolService"]
+    FleetRetriever --> ToolUrlService["ToolUrlService"]
+    FleetRetriever --> FleetClient["FleetMdmClient"]
+    FleetClient --> FleetMdm["Fleet MDM API"]
+    FleetRetriever --> Secret["Enrollment Secret"]
+    Secret --> InstallationFlow

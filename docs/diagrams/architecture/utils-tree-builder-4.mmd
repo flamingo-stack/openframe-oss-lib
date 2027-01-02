@@ -1,0 +1,10 @@
+flowchart TD
+    FlatDocs["Flat TDoc Records"] --> MapPass["Map Each Record"]
+    MapPass --> NodeMap["Path To TNode Map"]
+    FlatDocs --> RelationPass["Resolve Parent Relationships"]
+    NodeMap --> RelationPass
+    RelationPass --> RootNodes["Root Nodes"]
+    RelationPass --> ChildLists["Folder Child Lists"]
+    RootNodes --> RecursiveSort["Recursive Sorting"]
+    ChildLists --> RecursiveSort
+    RecursiveSort --> TreeResult["TNode Tree"]

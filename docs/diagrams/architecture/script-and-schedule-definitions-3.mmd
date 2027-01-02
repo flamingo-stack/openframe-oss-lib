@@ -1,0 +1,9 @@
+flowchart TD
+    ScheduleRequest["Schedule page request"] --> SortChoice{{"Computed sort?"}}
+    SortChoice -->|"No"| Plain["Mongo query with compound keyset"]
+    SortChoice -->|"deviceCount"| DevicePipeline["Lookup assignments and count devices"]
+    SortChoice -->|"startAt"| StartPipeline["Add trigger bucket and sort"]
+    DevicePipeline --> ScheduleRows["Schedule rows"]
+    StartPipeline --> ScheduleRows
+    Plain --> ScheduleRows
+    ScheduleRows --> ScheduleCursor["Encode boundary cursor"]

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant App as Application
+    participant Store as Key Value Store
+    participant Consumer as Ordered Consumer
+    participant Stream as JetStream Stream
+    App->>Store: Create watch with key and delivery policy
+    Store->>Consumer: Create inbox-backed consumer
+    Consumer->>Stream: Subscribe to filtered subjects
+    Stream-->>Consumer: Deliver backlog or new records
+    Consumer-->>Store: Ordered message and metadata
+    Store-->>App: Entry with operation, revision, and pending count

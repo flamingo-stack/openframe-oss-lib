@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Query Request"] --> Match["Match Tenant And Input Filters"]
+    Match --> Lookup["Lookup Matching Device Executions"]
+    Lookup --> Reconcile["Reconcile Counts, Status, And Times"]
+    Reconcile --> Project["Project Summary Fields"]
+    Project --> Exclude["Exclude Scheduled Rows"]
+    Exclude --> StatusFilter["Apply Requested Status Filter"]
+    StatusFilter --> Operation{{"Operation?"}}
+    Operation -->|"Page"| Sort["Add Sort, Skip, And Limit"]
+    Operation -->|"Count"| Count["Count Documents"]
+    Operation -->|"Facet"| Group["Group And Count Facet Values"]
+    Sort --> Map["Map To SoftwareActionSummary"]
+    Count --> Result["Return Numeric Result"]
+    Group --> FacetResult["Return Facet Map"]

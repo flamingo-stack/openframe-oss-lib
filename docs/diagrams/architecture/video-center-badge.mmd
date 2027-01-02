@@ -1,0 +1,11 @@
+flowchart TD
+    SizeMap["Shared Size Map"] --> PlayBadge["VideoPlayBadge"]
+    SizeMap --> UnmuteGlyph["VideoUnmuteGlyph"]
+    PlayBadge --> CardHover["CardHoverPlay"]
+    PlayIcon["PlayFilledIcon"] --> PlayBadge
+    VolumeIcon["VolumeOffFilledIcon"] --> UnmuteGlyph
+    CnUtility["cn Utility"] --> PlayBadge
+    CnUtility --> CardHover
+    CnUtility --> UnmuteGlyph
+    Shadow["ODS Glyph Shadow"] --> PlayBadge
+    Shadow --> UnmuteGlyph

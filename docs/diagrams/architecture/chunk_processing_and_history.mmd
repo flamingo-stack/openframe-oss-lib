@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Chat host"] --> Transport["Chat transport"]
+    Transport --> Processor["Chunk processor"]
+    Processor --> Decoder["Bound thread decoder"]
+    Decoder --> Entry["Chat stream entry"]
+    Entry --> Reducer["Bound thread reducer"]
+    Processor --> Observers["Host observers"]
+    Host --> History["GraphQL history adapter"]
+    History --> GraphQL["Mingo GraphQL endpoint"]
+    History --> Backend["Chat history backend"]
+    Backend --> Host

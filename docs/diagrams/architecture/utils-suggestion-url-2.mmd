@@ -1,12 +1,21 @@
 flowchart TD
-    Input["Path and Options"] --> Base["Read API Base URL"]
-    Base --> EntityCheck{{"Complete Entity Scope?"}}
-    EntityCheck -->|"Yes"| EntityParams["Add entityType and entityId"]
-    EntityCheck -->|"No"| CountCheck{{"Count Is Defined?"}}
-    EntityParams --> CountCheck
-    CountCheck -->|"Yes"| CountParam["Add count"]
-    CountCheck -->|"No"| ExtraParams["Inspect extraParams"]
-    CountParam --> ExtraParams
-    ExtraParams --> Filter["Skip Undefined and Empty Values"]
-    Filter --> Serialize["Serialize URLSearchParams"]
-    Serialize --> Result["Return Base URL, Path, and Optional Query"]
+    Start["Receive Path And Options"] --> Scope{"Complete Entity Scope?"}
+    Scope -->|"Yes"| AddScope["Add entityType And entityId"]
+    Scope -->|"No"| CountCheck{"count Is Defined?"}
+    AddScope --> CountCheck
+    CountCheck -->|"Yes"| AddCount["Add count"]
+    CountCheck -->|"No"| Extras["Inspect extraParams"]
+    AddCount --> Extras
+    Extras --> ExtraValue{"Value Is Defined And Nonempty?"}
+    ExtraValue -->|"Yes"| AddExtra["Add Extra Parameter"]
+    ExtraValue -->|"No"| NextExtra["Skip Parameter"]
+    AddExtra --> MoreExtras{"More Parameters?"}
+    NextExtra --> MoreExtras
+    MoreExtras -->|"Yes"| ExtraValue
+    MoreExtras -->|"No"| Serialize["Serialize Query"]
+    Serialize --> QueryCheck{"Query Is Nonempty?"}
+    QueryCheck -->|"Yes"| WithQuery["Append ?query"]
+    QueryCheck -->|"No"| WithoutQuery["Keep Bare Path"]
+    WithQuery --> Prefix["Prepend apiBaseUrl"]
+    WithoutQuery --> Prefix
+    Prefix --> Finish["Return URL String"]

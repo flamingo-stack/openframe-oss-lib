@@ -1,0 +1,6 @@
+flowchart LR
+    KafkaConfig["KafkaConfig"] --> SpringConfiguration["Spring Configuration Annotations"]
+    KafkaConfig --> Converter["Spring Converter<byte[], MessageType>"]
+    KafkaConfig --> MessageType["MessageType"]
+    KafkaConfig --> Logger["SLF4J Logger Via Lombok"]
+    KafkaConfig --> Utf8["Java UTF-8 Charset"]

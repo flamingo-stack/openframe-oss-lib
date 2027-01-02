@@ -1,7 +1,10 @@
 flowchart LR
-    ChatParts["Flat Chat Source Parts"] --> Grouping["Utils Source Grouping"]
-    RecordLink["Record Link Parser"] --> Grouping
-    SourceIcons["Source Table Mapping and Labels"] --> Grouping
-    Grouping --> SourceStrip["Source Strip Chips"]
-    Grouping --> CitationText["Compact Citation Text"]
-    Grouping --> ServerPolicy["Server Retrieval Policy"]
+    ChatMessage["Chat message source parts"] --> SourceRows["SourceRow values"]
+    SourceRows --> RecordHref["parseRecordHref"]
+    RecordHref --> DocumentType["Document type"]
+    DocumentType --> TableMap["defaultTableIdForDocumentType"]
+    TableMap --> Grouping["groupSourcesByTable"]
+    Grouping --> SourceGroups["SourceGroup values"]
+    SourceGroups --> SourcesStrip["Sources strip"]
+    TableMap --> Labels["getSourceLabel"]
+    Labels --> SourceGroups

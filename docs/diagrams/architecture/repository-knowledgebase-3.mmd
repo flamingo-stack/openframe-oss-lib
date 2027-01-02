@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as "Knowledge Base Service"
+    participant Repo as "Repository Contract"
+    participant Adapter as "Mongo Adapter"
+    participant Mongo as "Mongo Template"
+
+    Caller->>Repo: Request article page with filters and cursor
+    Repo->>Adapter: findArticles(parent, search, ids, statuses, cursor, direction, limit)
+    Adapter->>Adapter: Build type, parent, ID, and status criteria
+    Adapter->>Adapter: Add search and keyset criteria
+    Adapter->>Adapter: Apply article sort and limit
+    Adapter->>Mongo: Execute query for Knowledge Base Item
+    Mongo-->>Adapter: Return matching documents
+    Adapter-->>Repo: Return article page
+    Repo-->>Caller: Return page and optional count

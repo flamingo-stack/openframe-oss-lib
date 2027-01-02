@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Claude Artifact URL"] --> Candidate["Derive Mirror Candidate"]
+    Candidate --> HasMirror{{"Mirror Candidate Exists?"}}
+    HasMirror -->|"No"| Absent["Status: absent"]
+    HasMirror -->|"Yes"| Probe["Range Probe"]
+    Probe --> ProbeOk{{"Response Is Usable?"}}
+    ProbeOk -->|"No"| Fallback["Status: absent, keep Caller Fallback"]
+    ProbeOk -->|"Yes"| Found["Status: found, Use Mirror"]
+    Found --> Revalidate["Background Revalidation"]
+    Revalidate --> Changed{{"Published Version Changed?"}}
+    Changed -->|"No"| Stable["Keep Current Mirror"]
+    Changed -->|"Yes"| Bust["Append Encoded Version Query"]

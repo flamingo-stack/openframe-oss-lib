@@ -1,0 +1,10 @@
+flowchart TD
+    CoreMessage["Core NATS message"] --> HeadersPresent{"Required headers present?"}
+    HeadersPresent -->|"No"| Missing["StreamMessageError::MissingHeader"]
+    HeadersPresent -->|"Yes"| ParseSequence["Parse sequence"]
+    ParseSequence --> SequenceValid{"Sequence valid?"}
+    SequenceValid -->|"No"| ParseFailure["StreamMessageError::ParseError"]
+    SequenceValid -->|"Yes"| ParseTime["Parse RFC 3339 timestamp"]
+    ParseTime --> TimeValid{"Timestamp valid?"}
+    TimeValid -->|"No"| ParseFailure
+    TimeValid -->|"Yes"| StreamResult["Construct StreamMessage"]

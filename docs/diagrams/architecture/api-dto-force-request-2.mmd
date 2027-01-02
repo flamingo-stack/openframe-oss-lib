@@ -1,21 +1,5 @@
-classDiagram
-    class ForceClientFeatureFlagsRequest {
-        +List~String~ machineIds
-    }
-    class ForceClientUninstallRequest {
-        +List~String~ machineIds
-    }
-    class ForceClientUpdateRequest {
-        +List~String~ machineIds
-    }
-    class ForceToolInstallationAllRequest {
-        +String toolAgentId
-    }
-    class ForceToolReinstallationRequest {
-        +List~String~ machineIds
-        +String toolAgentId
-    }
-    class ForceToolUpdateRequest {
-        +List~String~ machineIds
-        +String toolAgentId
-    }
+flowchart TD
+    ClientRequests["Client Force Requests"] --> MachineIds["machineIds: List of String"]
+    ToolAllRequest["Tool Installation All Request"] --> ToolAgentId["toolAgentId: String"]
+    ToolTargetedRequests["Targeted Tool Requests"] --> MachineIds
+    ToolTargetedRequests --> ToolAgentId

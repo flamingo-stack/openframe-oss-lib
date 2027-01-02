@@ -1,15 +1,12 @@
 sequenceDiagram
-    participant UI as Onboarding UI
-    participant Helper as State Helper
-    participant Store as localStorage
-    participant Events as Browser Event System
-    participant Other as Interested Listener
-    UI->>Helper: Request state change with key
-    Helper->>Store: Read existing JSON
-    Store-->>Helper: Stored value or no value
-    Helper->>Helper: Build new state and update timestamp
-    Helper->>Store: Write one JSON value
-    Store-->>Helper: Write succeeds
-    Helper->>Events: Dispatch localStorageUpdate
-    Events-->>Other: Deliver key and newValue
-    Helper-->>UI: Return new state
+    participant Consumer as Onboarding Consumer
+    participant Transition as State Transition
+    participant Storage as localStorage
+    participant Window as Browser Window
+    Consumer->>Transition: Request onboarding update
+    Transition->>Storage: Read state by key
+    Storage-->>Transition: JSON value or missing value
+    Transition->>Transition: Build complete next state
+    Transition->>Storage: Write serialized next state
+    Transition->>Window: Dispatch localStorageUpdate
+    Transition-->>Consumer: Return next state

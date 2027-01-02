@@ -1,0 +1,8 @@
+flowchart TD
+    Request["History request"] --> Adapter["GraphQL history adapter"]
+    Adapter --> Variables["Build query variables"]
+    Variables --> Post["MingoGraphqlPost"]
+    Post --> Server["Chat GraphQL server"]
+    Server --> Result["GraphQL data"]
+    Result --> Normalize["Normalize connection or node"]
+    Normalize --> BackendResult["Chat history backend result"]

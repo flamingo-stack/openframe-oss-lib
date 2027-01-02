@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant App as Native Apple App
+    participant Controller as Oauth Bff Flow
+    participant Service as Oauth BFF Service
+    participant Apple as Apple Identity
+
+    App->>Controller: POST /oauth/apple/native-exchange
+    Controller->>Service: Discover tenant when tenantId is absent
+    Service->>Apple: Verify identity token
+    Apple-->>Service: Verified identity
+    Service-->>Controller: Tenant or registration required
+    alt Account exists
+        Controller->>Service: Exchange identity and authorization code
+        Service-->>Controller: OpenFrame tokens
+        Controller-->>App: 204 with cookies and token headers
+    else Account missing
+        Controller-->>App: 409 registration_required
+    end

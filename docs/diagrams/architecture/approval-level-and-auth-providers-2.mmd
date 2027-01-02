@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Backend as "Backend Notification Source"
+    participant Host as "Host Application"
+    participant Provider as "Notifications Provider"
+    participant Surface as "Drawer or Popup"
+    participant User as "User"
+    Backend->>Host: Approval notification payload
+    Host->>Host: Validate notification type and approval metadata
+    Host->>Provider: Add or upsert notification
+    Provider->>Surface: Publish notifications and unread count
+    Surface->>User: Render approval-aware notification tile
+    User->>Surface: Read, settle, open, or resolve request
+    Surface->>Provider: Dispatch local lifecycle action
+    Provider->>Host: Invoke optional persistence callback
+    Host->>Backend: Persist notification or approval outcome

@@ -1,0 +1,8 @@
+flowchart LR
+    Input["CampaignTags Object"] --> Mapping["UTM Field Mapping"]
+    Mapping --> Serialization["queryString()"]
+    Serialization --> Encoded["Percent Encoded Parameters"]
+    Url["/pricing?ref=header#plans"] --> FragmentSplit["Path and Fragment Split"]
+    FragmentSplit --> Join["Join Existing Query and New Parameters"]
+    Encoded --> Join
+    Join --> Output["/pricing?ref=header&utm_source=...#plans"]

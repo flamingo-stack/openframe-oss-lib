@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Receive action and button"] --> Check{{"Requirement unmet?"}}
+    Check -->|"No"| Direct["Return button"]
+    Check -->|"Yes"| Wrap["Create focusable group wrapper"]
+    Wrap --> Label["Set accessible action label"]
+    Label --> Result["Return wrapper containing disabled button"]

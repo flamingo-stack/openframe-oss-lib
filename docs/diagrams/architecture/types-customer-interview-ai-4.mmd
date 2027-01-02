@@ -1,8 +1,13 @@
-flowchart LR
-    Options["Video Processing Options"] --> Transcription["Transcription Result"]
-    Options --> Clips["Video Clips Result"]
-    Transcription --> Combined["Video Processing Result"]
-    Clips --> Combined
-    Combined --> Errors["Errors"]
-    Combined --> Warnings["Warnings"]
-    Combined --> Duration["Overall Duration"]
+flowchart TD
+    Request["AIProcessingRequest"] --> Job["Asynchronous Job"]
+    Job --> ProviderTranscript["AssemblyAI Transcript"]
+    Job --> ProviderSearch["Twelve Labs Search Results"]
+    ProviderTranscript --> Utterances["Timed Utterances"]
+    ProviderTranscript --> Summary["Summary Output"]
+    Utterances --> NormalizedTranscript["TranscriptionResult"]
+    Summary --> NormalizedTranscript
+    ProviderSearch --> NormalizedClips["VideoClipsResult"]
+    NormalizedTranscript --> Combined["VideoProcessingResult"]
+    NormalizedClips --> Combined
+    Combined --> StatusResponse["AIStatusResponse"]
+    Combined --> Viewer["Transcript Viewer And Clip Cards"]

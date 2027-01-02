@@ -1,0 +1,14 @@
+flowchart TD
+    HostApp["Host Application"] --> RuntimeProviders["Runtime Providers"]
+    RuntimeProviders --> AssistantProvider["Assistant Runtime Provider"]
+    RuntimeProviders --> ChatProvider["Chat Runtime Provider"]
+    RuntimeProviders --> EndpointProvider["Endpoints Runtime Provider"]
+    RuntimeProviders --> TitleProvider["Help Center Title Provider"]
+    RuntimeProviders --> TopicProvider["Page Topics Provider"]
+    PageRecord["Page Record Component"] --> RecordStore["Page Record External Store"]
+    AssistantProvider --> AskSurfaces["Ask Surfaces"]
+    ChatProvider --> ChatTree["Chat Tree"]
+    EndpointProvider --> APIConsumers["API Consumers"]
+    TitleProvider --> HelpCenter["Help Center Pages"]
+    TopicProvider --> TopicSurfaces["FAQ and Quick-Action Surfaces"]
+    RecordStore --> ChatTree

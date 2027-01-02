@@ -1,12 +1,11 @@
-sequenceDiagram
-    participant ActivityTopic as "Activity Topic"
-    participant HostTopic as "Host Activity Topic"
-    participant Stream as "Activity Enrichment Service"
-    participant EventTopic as "Fleet Events Topic"
-
-    ActivityTopic->>Stream: ActivityMessage keyed by activity ID
-    HostTopic->>Stream: HostActivityMessage keyed by activity ID
-    Stream->>Stream: Left join within five seconds
-    Stream->>Stream: Copy host ID to hostId and agentId
-    Stream->>Stream: Add message type and type ID headers
-    Stream->>EventTopic: Enriched ActivityMessage
+flowchart TD
+    ActivityTopic["Fleet activity topic"] --> ActivityDeserialize["Deserialize ActivityMessage"]
+    ActivityDeserialize --> ActivityKey["Key by activity payload ID"]
+    HostTopic["Fleet host-activity topic"] --> HostDeserialize["Deserialize HostActivityMessage"]
+    HostDeserialize --> HostFilter["Keep records with payload, after, and activity ID"]
+    HostFilter --> HostKey["Key by host activity activity ID"]
+    ActivityKey --> Join["Left join within five seconds"]
+    HostKey --> Join
+    Join --> HostEnrichment["Set host ID and agent ID when present"]
+    HostEnrichment --> Headers["Add message type and type ID headers"]
+    Headers --> Output["Fleet MDM events topic"]

@@ -1,0 +1,13 @@
+flowchart TD
+    Context["JetStream Context"] --> Consumer["Consumer delivery"]
+    Consumer --> Inbound["Message"]
+    Inbound --> Ack["Ack or double ack"]
+    Inbound --> Split["Split into core message and Acker"]
+    Split --> Worker["Application processing"]
+    Worker --> Acker["Acker acknowledgement"]
+    StreamRead["Direct stream read"] --> Direct["StreamMessage conversion"]
+    Publisher["Publisher"] --> Builder["PublishMessage"]
+    Builder --> Outbound["OutboundMessage"]
+    Outbound --> Stream["JetStream stream"]
+    Ack --> Context
+    Acker --> Context

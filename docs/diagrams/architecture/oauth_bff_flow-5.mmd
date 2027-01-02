@@ -1,0 +1,10 @@
+flowchart LR
+    WebView["Mobile WebView"] --> Continue["Signup Continue Hop"]
+    Continue --> Allow{{"Redirect Allow-Listed?"}}
+    Allow -->|"Yes"| App["Native App Target"]
+    Allow -->|"No"| WebPage["Web Continuation Page"]
+    App --> Complete["POST SSO Signup Complete"]
+    Complete --> Service["Complete Signup In Service"]
+    Service --> Ticket["Create One-Time Dev Ticket"]
+    Ticket --> Exchange["GET Dev Exchange"]
+    Exchange --> Tokens["Token Headers And Cookies"]

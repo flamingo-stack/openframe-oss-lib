@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Render Paths Display"] --> HasPaths{{"Paths contain entries?"}}
+    HasPaths -->|"Yes"| RenderContent["Render title, description, and path rows"]
+    HasPaths -->|"No"| InLoadingScope{{"Inside loading scope?"}}
+    InLoadingScope -->|"Yes"| RenderSkeleton["Render matching skeleton rows"]
+    InLoadingScope -->|"No"| RenderNothing["Return null"]
+    RenderContent --> CopyConfigured{{"Copy enabled and callback supplied?"}}
+    CopyConfigured -->|"Yes"| AddCopyButton["Add copy button to each row"]
+    CopyConfigured -->|"No"| Finish["Complete row rendering"]
+    AddCopyButton --> Finish
+    RenderSkeleton --> Finish
+    RenderNothing --> Finish

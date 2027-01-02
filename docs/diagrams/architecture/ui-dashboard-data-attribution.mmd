@@ -1,0 +1,12 @@
+flowchart LR
+    Page["Dashboard or Shared Page"] --> Card["Dashboard Information Card"]
+    Page --> Attribution["Data Attribution"]
+    Page --> SyncLine["Data Sync Line"]
+    SyncLine --> Attribution
+    Card --> LoadingScope["Loading Scope"]
+    Attribution --> LoadingScope
+    SyncLine --> LoadingScope
+    Card --> Progress["Circular Progress"]
+    Card --> Skeleton["Unified Skeletons"]
+    Attribution --> SourceTypes["Data Sync Types and Source Labels"]
+    Attribution --> DateFormat["UTC Date Formatting"]

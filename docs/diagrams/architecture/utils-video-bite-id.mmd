@@ -1,11 +1,9 @@
 flowchart LR
-    Editor["Admin Editor"] --> Identity["Utils Video Bite Id"]
-    Ingest["Video Ingest"] --> Identity
-    Mux["Mux Reconciliation"] --> Identity
-    Identity --> Stamp["ensureBiteIds"]
-    Identity --> Match["matchBiteElement"]
-    Stamp --> Stored["Stored Video Bites"]
-    Match --> Merge["Merge Or Clobber Guard"]
-    Merge --> Stored
-    Identity --> Contract["BiteIdentity Contract"]
-    Contract --> Teaser["Video Teaser Data"]
+    Editor["Administrative Editor"] --> Normalizer["ensureBiteIds"]
+    Ingest["Video Ingest"] --> Matcher["matchBiteElement"]
+    Reconcile["Mux Reconciliation"] --> Matcher
+    Normalizer --> Writers["Video-Bite Writers"]
+    Matcher --> Writers
+    Matcher --> Guard["Reconciliation Clobber Guard"]
+    Normalizer --> Generator["generateBiteId"]
+    Generator --> RandomId["randomId Helper"]

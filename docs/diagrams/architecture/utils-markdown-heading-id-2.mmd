@@ -1,11 +1,17 @@
 flowchart TD
-    Markdown["Markdown Content"] --> Scan["Heading Discovery"]
-    Markdown --> Render["Markdown Rendering"]
-    Scan --> Extract["Sections and Table of Contents"]
-    Scan --> SharedIds["Shared Heading Metadata"]
-    Render --> SharedIds
-    SharedIds --> Slug["Emoji Strip and Slugify"]
-    Slug --> Dedup["Duplicate ID Suffixing"]
-    Dedup --> Anchors["Stable Anchor IDs"]
-    Extract --> Links["Navigation Links"]
-    Anchors --> Links
+    Begin["Read Next Source Line"] --> Fence["Update Fence Tracker"]
+    Fence -->|"Inside Fence"| Skip["Discard Line From Heading Scan"]
+    Fence -->|"Text Line"| Prefix["Remove Container Prefix"]
+    Prefix --> Frontmatter["Apply Frontmatter Boundary"]
+    Frontmatter --> Setext["Check Setext Underline"]
+    Setext -->|"Matching Paragraph Run"| EmitSetext["Emit H1 or H2"]
+    Setext --> Atx["Check ATX Heading"]
+    Atx -->|"Match"| EmitAtx["Emit H1 Through H6"]
+    Atx --> Html["Check Raw HTML Heading"]
+    Html -->|"Match"| EmitHtml["Emit Raw HTML Heading"]
+    Html --> Paragraph["Accumulate Paragraph Run"]
+    Paragraph --> Next["Continue With Next Line"]
+    EmitSetext --> Next
+    EmitAtx --> Next
+    EmitHtml --> Next
+    Skip --> Next

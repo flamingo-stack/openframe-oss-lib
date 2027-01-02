@@ -1,0 +1,7 @@
+flowchart TD
+    action["Chat Action"] --> parse["Parse and Validate"]
+    parse --> discuss["Discuss Prompt"]
+    parse --> wire["Wire Override"]
+    wire --> retrieval["Privacy-Filtered Retrieval"]
+    action --> approval["Approved Write"]
+    approval --> directive["Tool-Free Continuation Directive"]

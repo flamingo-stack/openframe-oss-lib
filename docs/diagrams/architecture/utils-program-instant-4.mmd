@@ -1,12 +1,18 @@
-sequenceDiagram
-    participant Surface as "Program Surface"
-    participant Adapter as "programMetaFormatters()"
-    participant Line as "programMetaLine()"
-    participant DateFmt as "Date Formatter"
-    participant WebinarFmt as "Webinar Formatter"
-    Surface->>Adapter: "Provide ProgramMetaRenderers and zone-label option"
-    Adapter-->>Surface: "Return compact formatter set"
-    Surface->>Line: "Provide row, kind, and compact formatters"
-    Line->>DateFmt: "Format resolved ProgramInstant as medium date"
-    Line->>WebinarFmt: "Format instant and start/end when kind is webinar"
-    Line-->>Surface: "Return resolved instant, metadata, audience, and line"
+flowchart TD
+    Input["Program row"] --> Normalize["Normalize unknown string fields"]
+    Normalize --> Resolve["Resolve canonical display instant"]
+    Normalize --> Schedule["Extract start_at and end_at"]
+    Resolve --> Dispatch["Dispatch by podcast, event, or webinar"]
+    Schedule --> Dispatch
+    Dispatch --> Podcast{{"Podcast?"}}
+    Podcast -->|"Yes"| PodcastRule["Format duration unless scheduled"]
+    Podcast -->|"No"| Event{{"Event?"}}
+    Event -->|"Yes"| EventRule["Format location and attendee count"]
+    Event -->|"No"| Webinar{{"Webinar with start_at?"}}
+    Webinar -->|"Yes"| WebinarRule["Format webinar time and duration"]
+    Webinar -->|"No"| EmptyMeta["No type-specific metadata"]
+    PodcastRule --> Join["Format day and join non-empty fragments"]
+    EventRule --> Join
+    WebinarRule --> Join
+    EmptyMeta --> Join
+    Join --> Output["Return ProgramMetaLine result"]

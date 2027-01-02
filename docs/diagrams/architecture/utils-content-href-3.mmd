@@ -1,14 +1,17 @@
 sequenceDiagram
     participant View as Page View
-    participant Resolver as resolveContentHref
-    participant Runtime as composeContentUrl
-    participant Embedder as Embedder Composer
-    participant Server as Server Record
-
-    View->>Resolver: type, slug, basePath, optional url
-    Resolver->>Runtime: ComposeContentUrlInput
-    Runtime->>Embedder: content reference
-    Embedder->>Server: Use authoritative external URL when present
-    Embedder-->>Runtime: href and targetPlatform
-    Runtime-->>Resolver: href and targetPlatform
-    Resolver-->>View: renderable content destination
+    participant Resolver as Utils Content Href
+    participant Safe as safeHref
+    participant Host as Host Composer
+    participant Navigation as Link Decision
+    View->>Resolver: type, slug, platforms, url
+    Resolver->>Safe: Sanitize server address
+    Safe-->>Resolver: Safe URL or empty result
+    alt Host composer exists
+        Resolver->>Host: ComposeContentUrlInput
+        Host-->>Resolver: href and targetPlatform
+    else No host composer
+        Resolver-->>Resolver: Use safe URL and null platform
+    end
+    Resolver-->>Navigation: ComposedContentUrl
+    Navigation->>Navigation: Determine ownership and tab behavior

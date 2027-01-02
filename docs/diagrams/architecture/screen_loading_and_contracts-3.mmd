@@ -1,0 +1,8 @@
+flowchart LR
+    LoadingRequest["Screen Loading Requested"] --> LoadingRegistry["PRODUCT_SCREEN_LOADING"]
+    LoadingRegistry --> HasCustom{"Custom Loading View Exists?"}
+    HasCustom -->|"Yes"| Custom["Render Screen-Specific Loading View"]
+    HasCustom -->|"No"| Generic["Render Unified Skeleton"]
+    Custom --> Scope["Wrap In LoadingWhen"]
+    Generic --> Scope
+    Scope --> FrameBox["Use The Product Screen Frame Box"]

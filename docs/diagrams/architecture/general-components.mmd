@@ -1,0 +1,16 @@
+flowchart TD
+    general_components["General Components"] --> next_styles["General Components Next Styles D"]
+    general_components --> security_stories["General Components Security Stories View"]
+
+    next_styles --> style_helpers["Next.js Style Build Helpers"]
+    next_styles --> shared_ui["Shared Presentation and Workflow Components"]
+
+    security_stories --> story_list["Security Story List and Detail Views"]
+    security_stories --> cve_surfaces["CVE and Evidence Surfaces"]
+    security_stories --> mingo_flow["Mingo Fix Flow"]
+
+    host["OpenFrame or Embedded Host"] --> general_components
+    general_components --> host_config["Host Configuration"]
+    host_config --> endpoints["Endpoints"]
+    host_config --> navigation["Navigation Callbacks"]
+    host_config --> branding["Branding and Render Slots"]

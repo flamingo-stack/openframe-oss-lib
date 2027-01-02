@@ -1,0 +1,6 @@
+flowchart TD
+    ApplicationContext["Spring Application Context"] --> ConfigurationClass["MongoReactiveConfig"]
+    ConfigurationClass --> RepositoryScan["Reactive MongoDB Repository Scan"]
+    RepositoryScan --> RepositoryPackage["com.openframe.data.reactive.repository"]
+    RepositoryPackage --> RepositoryBeans["Registered Reactive Repository Beans"]
+    RepositoryBeans --> ApplicationServices["Application Services"]

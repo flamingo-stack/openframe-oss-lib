@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Resolve generated-image folder"] --> Explicit{{"imagesUrl configured?"}}
+    Explicit -->|"Yes"| UseImages["Use imagesUrl"]
+    Explicit -->|"No"| Proxy{{"Recognized image-proxy route?"}}
+    Proxy -->|"Yes"| Replace["Replace proxy route with /images"]
+    Proxy -->|"No"| Local["Use /images"]
+    UseImages --> File["Select cover file"]
+    Replace --> File
+    Local --> File

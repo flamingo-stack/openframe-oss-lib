@@ -1,10 +1,8 @@
 flowchart LR
-    Admin["Announcement Administration"] --> Form["Announcement Form"]
-    Form --> Create["Create Or Update Payload"]
-    Create --> Api["Announcement API"]
-    Api --> Record["Announcement Record"]
-    Record --> List["Announcement List"]
-    Record --> Bar["Announcement Bar"]
-    Bar --> Host["Web, Desktop, Or Mobile Host"]
-    Record --> Assets["Announcement Assets"]
-    Assets --> Upload["Icon Upload Contract"]
+    PlatformTypes["Platform Types"] --> AnnouncementTypes["Types Announcement"]
+    EntityPlatform["Entity Platform Association"] --> AnnouncementTypes
+    AnnouncementTypes --> ApiLayer["Announcement API Client"]
+    AnnouncementTypes --> AdminUI["Announcement Administration UI"]
+    AnnouncementTypes --> BarUI["Announcement Bar"]
+    AnnouncementTypes --> IconRegistry["Icon Registry and Resolver"]
+    AnnouncementTypes --> HostShell["Web, Desktop, or Mobile Host"]

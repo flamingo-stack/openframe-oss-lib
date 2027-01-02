@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Composer
+    participant Engine
+    participant Adapter
+    participant Backend
+    User->>Composer: Enter message or choose playbook
+    Composer->>Engine: Submit text, files, or command
+    Engine->>Adapter: Open turn
+    Adapter->>Backend: Authenticated POST
+    Backend-->>Adapter: UI message chunks
+    Adapter-->>Engine: Decoded chunks
+    Engine-->>Composer: Updated thread and status
+    Backend-->>Adapter: Conversation id metadata
+    Adapter-->>Engine: Remembered dialog id

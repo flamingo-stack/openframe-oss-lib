@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Form as "Phone form"
+    participant Utils as "Utils Country Phone"
+    participant Intl as "Intl.DisplayNames"
+    participant Lib as "libphonenumber-js"
+
+    Form->>Utils: Request country data
+    Utils->>Lib: Read supported countries and calling codes
+    Utils->>Intl: Resolve English country names
+    Utils-->>Form: Return priority and alphabetical groups
+    Form->>Utils: Resolve selected country code
+    Utils-->>Form: Return CountryPhoneData
+    Form->>Utils: Validate entered number
+    Utils->>Lib: Validate with country context
+    Lib-->>Utils: Validation result
+    Utils-->>Form: Return boolean
+    Form->>Utils: Format accepted number
+    Utils->>Lib: Parse and format as E.164
+    Lib-->>Utils: Formatted number or parse failure
+    Utils-->>Form: Return E.164 or fallback string

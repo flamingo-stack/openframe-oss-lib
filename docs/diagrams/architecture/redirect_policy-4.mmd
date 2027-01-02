@@ -1,0 +1,6 @@
+flowchart TD
+    TicketTarget["Development ticket target"] --> AllowList["Exact allow-listed URI?"]
+    AllowList -->|"Yes"| Eligible["Eligible"]
+    AllowList -->|"No"| Localhost["Localhost origin and dev tickets enabled?"]
+    Localhost -->|"Yes"| Eligible
+    Localhost -->|"No"| NotEligible["Not eligible"]

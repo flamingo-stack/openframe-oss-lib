@@ -1,8 +1,14 @@
-flowchart TD
-    Input["Host Supplies Model Rates"] --> Validate["Consumer Checks Contract Values"]
-    Validate --> Group["Group Rates By Provider"]
-    Group --> Resolve["Resolve Provider Label"]
-    Resolve --> RateDisplay["Format Input And Output Rates"]
-    RateDisplay --> CacheDisplay["Format Optional Cache Rate"]
-    CacheDisplay --> AmountDisplay["Format Token Balances"]
-    AmountDisplay --> View["Render Pricing Information"]
+flowchart LR
+    RateTable["Shared Model Rate Table"] --> RateRecords["ModelTokenRate Records"]
+    HostMetadata["Host Metadata Overrides"] --> ProviderLabel["tokenRateProviderLabel"]
+    RateRecords --> ProviderLabel
+    RateRecords --> GroupRates["groupTokenRatesByProvider"]
+    GroupRates --> ProviderSections["Provider Sections"]
+    RateRecords --> RateFormat["formatTokenRate"]
+    RateFormat --> RateLabels["Rate Labels"]
+    Balance["OpenFrame Token Balance"] --> Capacity["tokensForBalance"]
+    RateValue["Selected Model Rate"] --> Capacity
+    Capacity --> CapacityLabel["Model Token Estimate"]
+    Usage["Token Usage"] --> Cost["tokenCost"]
+    Price["TokenPrice"] --> Cost
+    Cost --> DollarValue["USD Cost"]

@@ -1,51 +1,166 @@
 # Api Dto Rmm Osupdate
 
-The Api Dto Rmm Osupdate module defines the filter input objects used by the API service when querying operating-system updates and operating-system versions. It is a small boundary module in `openframe-api-service-core`: the DTOs carry client-supplied criteria into the RMM data-fetching and query layers without implementing persistence or filtering themselves.
+## Overview
 
-The module contains two Java input types:
+The Api Dto Rmm Osupdate module defines the input objects used by the API layer to filter operating-system updates, filter update records on devices, select operating-system versions by tenant, and identify all devices assignable to an operating-system update policy.
 
-- `OsUpdateFilterInput` — filters operating-system updates by platform, classification, severity, free-text search, and organization scope.
-- `OsVersionFilterInput` — filters operating-system versions by organization scope.
+The module is intentionally narrow: it contains four Java data-transfer objects in the `com.openframe.api.dto.rmm.osupdate` package. These classes provide a boundary between API input handling and the RMM operating-system update domain model. They do not perform persistence, authorization, validation, update scheduling, or device assignment themselves.
 
-Both types are in the `com.openframe.api.dto.rmm.osupdate` package and use Lombok to provide the ordinary data-transfer-object operations required by API binding and downstream service code.
+The inputs are compatible with the project’s GraphQL/DGS binding style. Lombok supplies the ordinary DTO behavior, including getters, setters, builders, a no-argument constructor, and an all-arguments constructor.
 
-## Role in the API Service
+## Module Responsibilities
 
-Api Dto Rmm Osupdate sits between an API transport layer and the RMM domain/data layer. API resolvers or data fetchers can receive one of these objects, inspect its optional criteria, and translate them into repository or service queries. The DTOs deliberately contain no query execution, authorization, pagination, or persistence logic.
+The module supports four related query and policy-selection concerns:
+
+| DTO | Responsibility | Main Consumers of the Input |
+| --- | --- | --- |
+| `OsUpdateDeviceFilterInput` | Restricts update-on-device results by status and organization | Device-level update status queries |
+| `OsUpdateFilterInput` | Filters available operating-system updates by platform, classification, severity, text, and organization | Update catalog and update search queries |
+| `OsUpdatePolicyAllAssignableDevicesInput` | Combines device filtering with free-text search when selecting policy targets | Update policy assignment workflows |
+| `OsVersionFilterInput` | Restricts operating-system version results by organization | Operating-system version queries |
+
+The DTOs use domain enums from the RMM operating-system update model for structured values:
+
+- `OsUpdateOnDeviceStatus` represents the state of an update as applied to a device.
+- `OsPlatform` identifies the operating-system platform.
+- `OsUpdateClassification` identifies the update classification.
+- `OsUpdateSeverityFilter` represents the API-level severity filter.
+- `DeviceFilterInput` reuses the API device-filter contract when selecting assignable policy targets.
+
+## Architecture Overview
+
+The module sits between API transport binding and RMM update query or assignment logic. The API framework creates and populates these input objects, while downstream data fetchers and services interpret their fields.
 
 ```mermaid
 flowchart LR
-    Client["API Client"] --> ApiLayer["API Resolver or Data Fetcher"]
-    ApiLayer --> UpdateInput["OsUpdateFilterInput"]
-    ApiLayer --> VersionInput["OsVersionFilterInput"]
-    UpdateInput --> RmmQuery["RMM Query Layer"]
-    VersionInput --> RmmQuery
-    RmmQuery --> DomainTypes["RMM OS Update Domain Types"]
-    RmmQuery --> Repositories["RMM Repository or Service"]
+    Client["API Client"] --> Binding["GraphQL or DGS Input Binding"]
+    Binding --> Inputs["Api Dto Rmm Osupdate Inputs"]
+    Inputs --> Queries["RMM Update Queries"]
+    Inputs --> Assignment["Policy Assignment Selection"]
+    Queries --> Domain["RMM Operating-System Update Domain"]
+    Assignment --> DeviceFilter["Device Filter Input"]
+    DeviceFilter --> Domain
 ```
 
-The module is therefore a contract layer rather than a standalone runtime service. Its main responsibilities are to establish the shape of accepted filter data, preserve strongly typed operating-system criteria, and provide JavaBean-style accessors for the API framework and application code.
+The module depends on two kinds of contracts:
 
-## Components
+1. **RMM domain values** — operating-system platform, classification, and device-update status enums.
+2. **API composition values** — `DeviceFilterInput` and the API-specific `OsUpdateSeverityFilter` type.
+
+This design keeps the transport-facing shape separate from repositories and services. A caller can provide filter criteria without knowing how update records or devices are stored.
+
+## Input Flow
+
+A typical request follows this sequence:
+
+```mermaid
+sequenceDiagram
+    participant Client as "API Client"
+    participant Dgs as "DGS Input Binder"
+    participant Dto as "Api Dto Rmm Osupdate"
+    participant Fetcher as "RMM Data Fetcher"
+    participant Data as "Update or Device Data"
+
+    Client->>Dgs: Submit filter or policy-selection arguments
+    Dgs->>Dto: Construct DTO and bind fields
+    Dto->>Fetcher: Pass structured criteria
+    Fetcher->>Data: Apply platform, status, text, or organization constraints
+    Data-->>Fetcher: Return matching records
+    Fetcher-->>Client: Return API result
+```
+
+The DTOs are passive. They hold criteria and expose them through JavaBean accessors; filtering semantics remain with the data-fetching and service layers that receive them.
+
+## DTO Details
+
+### OsUpdateDeviceFilterInput
+
+`OsUpdateDeviceFilterInput` filters operating-system update records associated with devices.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `statuses` | `List<OsUpdateOnDeviceStatus>` | Limits results to selected device-level update statuses. |
+| `organizationIds` | `List<String>` | Limits results to one or more organizations. |
+
+The status field is represented by the RMM domain enum rather than an arbitrary string. This gives callers a finite, typed set of supported states and allows downstream logic to map the input directly to domain criteria.
+
+The organization list supports multi-organization queries. An empty or absent list should be interpreted by the consuming resolver according to that resolver’s query policy; this DTO does not define default scoping behavior.
 
 ### OsUpdateFilterInput
 
-`OsUpdateFilterInput` represents a compound operating-system update filter. Its fields are:
+`OsUpdateFilterInput` describes catalog-level operating-system update criteria.
 
-| Field | Type | Purpose |
+| Field | Type | Meaning |
 | --- | --- | --- |
-| `platform` | `OsPlatform` | Restricts results to an operating-system platform. |
-| `classifications` | `List<OsUpdateClassification>` | Restricts results to one or more update classifications. |
-| `severities` | `List<OsUpdateSeverityFilter>` | Restricts results to one or more severity values. |
-| `search` | `String` | Carries free-text search criteria. |
-| `organizationIds` | `List<String>` | Restricts results to selected organizations. |
+| `platform` | `OsPlatform` | Restricts results to a single operating-system platform. |
+| `classifications` | `List<OsUpdateClassification>` | Restricts results to selected update classifications. |
+| `severities` | `List<OsUpdateSeverityFilter>` | Restricts results to selected severity values or severity ranges supported by the API contract. |
+| `search` | `String` | Provides free-text filtering for the update query. |
+| `organizationIds` | `List<String>` | Limits results to one or more organizations. |
 
-The platform and classification fields use domain types from `com.openframe.data.document.rmm.osupdate`, keeping those values constrained to the domain vocabulary rather than representing them as arbitrary strings. Severity is represented by `OsUpdateSeverityFilter`, which is referenced by the DTO as the API-facing severity criterion.
+Unlike `OsUpdateDeviceFilterInput`, this DTO describes update metadata rather than the state of an update on a particular device. It therefore includes platform, classification, and severity criteria.
 
-The class is annotated with `@Data`, `@Builder`, `@NoArgsConstructor`, and `@AllArgsConstructor`. Consequently, Lombok supplies accessors, mutators, equality and string methods, a builder, and both no-argument and all-argument construction paths.
+The `search` value is intentionally a plain string. Matching rules such as fields searched, case handling, tokenization, and wildcard behavior belong to the consuming query implementation and are not specified by this DTO.
+
+### OsUpdatePolicyAllAssignableDevicesInput
+
+`OsUpdatePolicyAllAssignableDevicesInput` is used when a policy operation targets all devices that are assignable under a device filter.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `filter` | `DeviceFilterInput` | Reuses the general device-filter contract to identify eligible devices. |
+| `search` | `String` | Adds free-text search criteria to the device-selection operation. |
+
+This DTO composes an existing device-level input instead of duplicating device filter fields. That composition keeps policy assignment aligned with the broader device filtering model and allows future device-filter capabilities to be reused by policy operations.
+
+The word “all” describes the selection operation’s intent, not an unconditional bypass of filters. The supplied device filter and search criteria still define which devices are eligible.
+
+### OsVersionFilterInput
+
+`OsVersionFilterInput` filters operating-system version data by organization.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `organizationIds` | `List<String>` | Limits version results to one or more organizations. |
+
+This is the smallest DTO in the module. It contains no platform or version-text field, so any additional version-selection or pagination behavior must be provided by the surrounding API operation and its resolver.
+
+## Relationships to the RMM API
+
+The module forms a small set of complementary filter contracts:
+
+```mermaid
+flowchart TD
+    UpdateCatalog["Operating-System Update Catalog"] --> UpdateFilter["OsUpdateFilterInput"]
+    DeviceUpdates["Updates on Devices"] --> DeviceFilter["OsUpdateDeviceFilterInput"]
+    PolicyTargets["Assignable Policy Devices"] --> PolicyFilter["OsUpdatePolicyAllAssignableDevicesInput"]
+    VersionCatalog["Operating-System Versions"] --> VersionFilter["OsVersionFilterInput"]
+    PolicyFilter --> SharedDevice["DeviceFilterInput"]
+    UpdateFilter --> UpdateEnums["Platform, Classification, Severity"]
+    DeviceFilter --> DeviceStatus["Device Update Status"]
+    VersionFilter --> Organization["Organization Scope"]
+```
+
+These relationships separate four different dimensions of RMM update behavior:
+
+- **What update exists** — catalog filtering through `OsUpdateFilterInput`.
+- **How an update is doing on a device** — device-status filtering through `OsUpdateDeviceFilterInput`.
+- **Which devices can receive a policy** — composed device filtering through `OsUpdatePolicyAllAssignableDevicesInput`.
+- **Which versions are visible** — organization-scoped version filtering through `OsVersionFilterInput`.
+
+## Construction and Binding Behavior
+
+Each DTO uses the following Lombok annotations:
+
+- `@Data` generates accessors and standard object methods.
+- `@Builder` provides fluent construction for Java callers and tests.
+- `@NoArgsConstructor` provides the default constructor required for framework binding.
+- `@AllArgsConstructor` provides convenient construction with every field.
+
+For example, Java code can construct a catalog filter with a builder:
 
 ```java
-OsUpdateFilterInput filter = OsUpdateFilterInput.builder()
+OsUpdateFilterInput input = OsUpdateFilterInput.builder()
     .platform(platform)
     .classifications(classifications)
     .severities(severities)
@@ -54,101 +169,32 @@ OsUpdateFilterInput filter = OsUpdateFilterInput.builder()
     .build();
 ```
 
-The example illustrates construction only. The DTO does not define how an implementation interprets empty lists, blank search text, or a missing platform; those semantics belong to the consuming query or repository layer.
+`OsVersionFilterInput` explicitly documents why the no-argument constructor is present: DGS binds input types through a no-args constructor and setters. The same generated constructor and setter pattern is available on the other DTOs through their shared Lombok annotations.
 
-### OsVersionFilterInput
+## Validation and Scope Considerations
 
-`OsVersionFilterInput` represents the organization scope for operating-system version queries. It contains one field:
+The DTO definitions do not declare Bean Validation annotations or enforce business rules. Consumers should therefore determine:
 
-| Field | Type | Purpose |
-| --- | --- | --- |
-| `organizationIds` | `List<String>` | Restricts version results to selected organizations. |
+- Whether a filter list may be empty.
+- Whether an organization list is required for a given caller.
+- Whether `search` accepts blank values.
+- Whether combinations such as platform and classification are valid.
+- How authorization and tenant scope are applied.
+- Whether a missing filter means “no restriction” or triggers a default filter.
 
-The class includes a comment documenting an important integration constraint: DGS binds input types through a no-argument constructor and setters. The `@NoArgsConstructor` and Lombok-generated setters supplied by `@Data` therefore support framework deserialization, while `@Builder` and `@AllArgsConstructor` support programmatic construction and tests.
+The presence of `organizationIds` on three DTOs makes organization scope part of the input contract, but it does not replace authorization checks. Authorization and tenant isolation must remain enforced by the API security and service layers.
 
-```java
-OsVersionFilterInput filter = OsVersionFilterInput.builder()
-    .organizationIds(organizationIds)
-    .build();
-```
+## Extension Guidelines
 
-As with `OsUpdateFilterInput`, this type carries criteria only. It does not validate organization identifiers or decide whether an absent list means all organizations, no organizations, or a caller-specific default.
+When extending this module:
 
-## Data Binding and Construction
+1. Prefer domain enums for finite RMM concepts instead of untyped strings.
+2. Reuse existing API input types when a filter has already been defined elsewhere, as `OsUpdatePolicyAllAssignableDevicesInput` does with `DeviceFilterInput`.
+3. Keep DTOs passive and place query, validation, authorization, and persistence behavior in their respective layers.
+4. Preserve the no-argument constructor and setters required by DGS input binding.
+5. Document whether new fields are optional and how absent or empty values are interpreted by the consuming operation.
+6. Treat DTO field changes as API contract changes because these classes are used at the API boundary.
 
-Both DTOs provide two complementary construction paths:
+## Source Package
 
-1. **Framework binding** — the API framework can instantiate the type with its no-argument constructor and populate fields through setters.
-2. **Application construction** — Java code can use the all-argument constructor or the generated builder when composing a request internally.
-
-```mermaid
-sequenceDiagram
-    participant Client as "API Client"
-    participant Binding as "API Binding"
-    participant Input as "DTO Input Object"
-    participant Query as "RMM Query Layer"
-
-    Client->>Binding: Submit filter arguments
-    Binding->>Input: Construct with no-args constructor
-    Binding->>Input: Populate fields through setters
-    Binding->>Query: Pass populated filter
-    Query->>Input: Read criteria through getters
-    Query-->>Binding: Return filtered result
-    Binding-->>Client: Return API response
-```
-
-The DTOs do not normalize values, remove duplicates, enforce organization access, or convert lists into repository-specific predicates. Those behaviors should remain in the API, service, authorization, or data layers that consume the inputs.
-
-## Filtering Semantics
-
-The field shapes indicate the supported dimensions of filtering, but the DTOs themselves do not prescribe execution semantics:
-
-- A `null` field means that no value was supplied for that criterion.
-- A list may contain zero or more values; handling of an empty list is defined by the consumer.
-- `search` is an opaque string at this boundary. Tokenization, case sensitivity, matching fields, and escaping are query-layer concerns.
-- `organizationIds` provides explicit tenant or organization scoping data. Authorization must still be enforced by the consuming service; possession of an identifier in an input object is not proof of access.
-- `OsPlatform`, `OsUpdateClassification`, and `OsUpdateSeverityFilter` preserve typed criteria at the boundary, but the consuming layer remains responsible for mapping them to storage predicates.
-
-This separation keeps the input contract stable while allowing repository implementations and query strategies to evolve independently.
-
-## Relationship to RMM API Components
-
-The surrounding API service includes RMM data fetchers for commands, device operating-system information, operating-system updates, operating-system update policies, and operating-system versions. Api Dto Rmm Osupdate supplies the filter objects relevant to the update and version portions of that surface:
-
-```mermaid
-flowchart TD
-    UpdateFetcher["OS Update Data Fetcher"] --> UpdateFilter["OsUpdateFilterInput"]
-    VersionFetcher["OS Version Data Fetcher"] --> VersionFilter["OsVersionFilterInput"]
-    UpdateFilter --> UpdateCriteria["Platform, Classification, Severity, Search, Organizations"]
-    VersionFilter --> VersionCriteria["Organizations"]
-    UpdateCriteria --> UpdateQuery["Update Query or Repository"]
-    VersionCriteria --> VersionQuery["Version Query or Repository"]
-```
-
-The relationship is intentionally directional: fetchers or resolvers consume the DTOs, and the DTOs do not call fetchers. This makes the input types reusable across transport entry points that accept the same criteria.
-
-## Validation and Security Considerations
-
-No validation annotations or authorization checks are declared in either class. Consumers should therefore determine and enforce:
-
-- whether a platform, classification, or severity combination is valid;
-- whether the search string meets length and character constraints;
-- whether organization identifiers are well formed;
-- whether the caller is authorized to query every requested organization; and
-- how missing and empty values should affect query scope.
-
-In particular, organization filtering should be applied together with the caller's effective tenant and permission context. Treating `organizationIds` as an authorization mechanism would allow a client-controlled input to expand its visibility.
-
-## Extension Guidance
-
-When adding a new criterion, prefer extending the appropriate DTO only when the criterion is part of the public API input contract. Keep the following boundaries intact:
-
-- Use domain enums or value types when the criterion has a bounded domain vocabulary.
-- Preserve a no-argument constructor and setter-based binding compatibility.
-- Keep query translation and validation outside the DTO.
-- Consider whether the same criterion applies to update queries, version queries, or both before choosing the input type.
-- Check downstream API consumers before renaming fields or changing their types, because these DTOs are part of the published API service library surface.
-
-## Summary
-
-Api Dto Rmm Osupdate is a focused DTO boundary for RMM operating-system update and version filters. `OsUpdateFilterInput` captures rich update criteria, while `OsVersionFilterInput` supplies organization scoping for version queries. Lombok-generated constructors, accessors, mutators, and builders support both DGS-style input binding and internal Java composition. Query interpretation, validation, authorization, and persistence remain responsibilities of the consuming API and data layers.
+All four DTOs are located in the `com.openframe.api.dto.rmm.osupdate` package within the `openframe-api-service-core` module. Their shared package placement groups operating-system update filters and policy-selection inputs under one API contract namespace.

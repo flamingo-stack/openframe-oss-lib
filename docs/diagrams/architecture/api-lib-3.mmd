@@ -1,0 +1,6 @@
+flowchart TD
+    Lookup["Agent or tool connection lookup"] --> Device["Resolve associated device"]
+    Device --> Visible{{"Device visible to caller?"}}
+    Visible -->|"No"| Empty["Return empty result"]
+    Visible -->|"Yes"| Status["Exclude disconnected records"]
+    Status --> Result["Return connection or agent data"]

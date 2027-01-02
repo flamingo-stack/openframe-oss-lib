@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Kafka as Kafka Consumer
+    participant Spring as Spring Conversion Infrastructure
+    participant Converter as Message Type Converter
+    participant Enum as MessageType
+    Kafka->>Spring: Supply header bytes
+    Spring->>Converter: Call convert(source)
+    Converter->>Converter: Decode bytes as UTF-8
+    Converter->>Enum: Resolve normalized name
+    alt Value is recognized
+        Enum-->>Converter: Return enum constant
+        Converter-->>Spring: Return MessageType
+        Spring-->>Kafka: Continue with typed metadata
+    else Value is unknown
+        Enum-->>Converter: Throw IllegalArgumentException
+        Converter-->>Converter: Log warning
+        Converter-->>Spring: Return null
+        Spring-->>Kafka: Continue with absent typed metadata
+    end

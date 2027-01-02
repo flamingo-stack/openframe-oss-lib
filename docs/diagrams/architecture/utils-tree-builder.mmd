@@ -1,12 +1,7 @@
 flowchart LR
-    Records["Flat document records"] --> Mapper["mapFn: create tree nodes"]
-    Records --> ParentResolver["getParentPath: resolve parent"]
-    Records --> PathResolver["getPath: resolve unique path"]
-    Mapper --> NodeMap["Path-to-node map"]
-    PathResolver --> NodeMap
-    NodeMap --> Hierarchy["Attach parent and child nodes"]
-    ParentResolver --> Hierarchy
-    Hierarchy --> Sorter["sortTreeChildren"]
-    Sorter --> Tree["Ordered hierarchical tree"]
-    Names["Document names"] --> Formatter["formatDocName"]
-    Formatter --> Labels["Display labels"]
+    SourceRecords["Flat Document Records"] --> Mapping["Consumer mapFn"]
+    Mapping --> TreeBuilder["Utils Tree Builder"]
+    ParentResolver["Consumer getParentPath"] --> TreeBuilder
+    PathResolver["Consumer getPath"] --> TreeBuilder
+    TreeBuilder --> OrderedTree["Ordered Document Tree"]
+    OrderedTree --> Consumers["Document Navigation and Rendering"]

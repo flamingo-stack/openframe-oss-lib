@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> FirstPage
+    FirstPage --> ForwardPage: "goNext(endCursor)"
+    ForwardPage --> ForwardPage: "goNext(endCursor)"
+    ForwardPage --> FirstPage: "goFirst()"
+    ForwardPage --> PreviousPage: "serverPrev and goPrevious(startCursor)"
+    PreviousPage --> ForwardPage: "goNext(endCursor)"
+    ForwardPage --> PreviousPage: "history.back()"
+    PreviousPage --> FirstPage: "goFirst()"

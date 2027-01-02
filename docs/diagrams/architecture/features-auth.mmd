@@ -1,7 +1,11 @@
 flowchart LR
-    Host["Host application"] --> Shells["Auth shells"]
-    Shells --> Forms["Flow forms"]
-    Forms --> Shared["Shared auth controls"]
-    Shared --> UI["Core UI primitives"]
-    Forms --> Host
-    Host --> Services["Auth, tenant discovery, and navigation services"]
+    Host["Host application"] --> State["Controlled auth state"]
+    Host --> Callbacks["Validation and auth callbacks"]
+    State --> Forms["Auth forms"]
+    Callbacks --> Forms
+    Forms --> Shared["Shared auth primitives"]
+    Forms --> Shells["Responsive auth shells"]
+    Shared --> Ui["OpenFrame UI primitives"]
+    Shells --> Ui
+    Forms --> Output["Consistent auth experience"]
+    Shells --> Output

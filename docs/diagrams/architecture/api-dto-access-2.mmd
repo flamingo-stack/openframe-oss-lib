@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Mutation request"] --> Shape["Validate required and sized fields"]
+    Shape --> Decision{{"Area levels supplied?"}}
+    Decision -->|"No for update"| Keep["Keep existing levels"]
+    Decision -->|"Yes"| Convert["Convert list to AccessLevels"]
+    Convert --> EntryCheck["Check every entry is complete"]
+    EntryCheck --> DuplicateCheck["Reject duplicate areas"]
+    DuplicateCheck --> CapabilityCheck["Check Area supports Level"]
+    CapabilityCheck --> Service["Invoke access service"]
+    Keep --> Service
+    Service --> Result["Persist or assign access"]

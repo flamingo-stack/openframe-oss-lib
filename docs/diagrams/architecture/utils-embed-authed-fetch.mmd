@@ -1,9 +1,10 @@
 flowchart LR
-    Surface["Embedded Surface"] --> Fetch["Utils Embed Authed Fetch"]
-    Host["Host Auth Provider"] --> Registry["Adapter Registry"]
-    Registry --> Fetch
-    Fetch --> Proxy["Proxy Auth Storage"]
-    Fetch --> Origins["Application Origin Utilities"]
-    Fetch --> Browser["Browser Fetch API"]
-    Browser --> Gateway["Gateway Or API"]
-    Fetch --> Assets["Authenticated Asset Loading"]
+    Surface["Embedded Surface"] --> Wrapper["Utils Embed Authed Fetch"]
+    Wrapper --> Guard["Same-Origin Guard"]
+    Wrapper --> Proxy["Proxy Auth Storage"]
+    Wrapper --> Adapter["Registered Auth Adapter"]
+    Wrapper --> Browser["Browser Fetch"]
+    Adapter --> Headers["Headers And Credentials"]
+    Adapter --> Refresh["Refresh And Retry"]
+    Adapter --> Assets["Asset URL Resolution"]
+    Browser --> Gateway["OpenFrame Gateway Or Same-Origin API"]

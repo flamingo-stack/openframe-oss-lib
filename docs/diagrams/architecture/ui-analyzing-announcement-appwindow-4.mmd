@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Consumer supplies title, agent, and body"] --> Identity["Read agent tint and identity name"]
+    Identity --> Explicit{{"Explicit title provided?"}}
+    Explicit -->|"Yes"| UseTitle["Use explicit title"]
+    Explicit -->|"No"| UseName["Use agent identity name"]
+    UseTitle --> Frame["Render title bar, body, and optional footer"]
+    UseName --> Frame
+    Identity --> Tint{{"Agent tint available?"}}
+    Tint -->|"Yes"| Tinted["Apply tint and agent background"]
+    Tint -->|"No"| Card["Use card background"]
+    Tinted --> Frame
+    Card --> Frame

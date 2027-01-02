@@ -1,0 +1,6 @@
+flowchart LR
+    Consumer["CustomerInterview or ProductRelease"] -->|"Props and callbacks"| Section["Transcribe Summarize Section"]
+    Section -->|"Mapped enrichment props"| Enrich["AIEnrichSection"]
+    Enrich -->|"User action"| Consumer
+    Consumer -->|"Transcription request"| Service["Application transcription workflow"]
+    Service -->|"Status and result"| Consumer

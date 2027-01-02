@@ -1,0 +1,8 @@
+flowchart LR
+    Hook["React hooks"] --> Module["Modal Guarded Close"]
+    Module --> Modal["ModalV2 primitives"]
+    Module --> Button["Button"]
+    Module --> Cn["cn utility"]
+    Module --> Host["Form modal host"]
+    Host --> Dirty["Dirty-state calculation"]
+    Host --> CloseAction["Final close action"]

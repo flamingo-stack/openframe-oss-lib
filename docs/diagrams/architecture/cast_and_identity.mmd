@@ -1,0 +1,8 @@
+flowchart TD
+    Host["Host Cast"] --> Provider["ProductDemoCastProvider"]
+    Provider --> Hook["Product Demo Hooks"]
+    Hook --> Resolver["Screen Cast Resolver"]
+    Resolver --> Organizations["Organizations And People"]
+    Resolver --> Devices["Stable Device Identities"]
+    Organizations --> Fixtures["Screen Fixtures"]
+    Devices --> Fixtures

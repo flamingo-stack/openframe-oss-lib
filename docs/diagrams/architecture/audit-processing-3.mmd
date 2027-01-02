@@ -1,0 +1,9 @@
+flowchart TD
+    Request["HTTP Request"] --> Context["Audit Context"]
+    Context --> Actor["Actor and Tenant"]
+    Context --> RequestInfo["Request Metadata"]
+    Context --> Parent["Parent Event Id"]
+    Parent --> ChildCall["Nested Audited Call"]
+    ChildCall --> ChildEvent["Child Audit Event"]
+    Parent --> ParentEvent["Parent Audit Event"]
+    ChildEvent --> ParentEvent

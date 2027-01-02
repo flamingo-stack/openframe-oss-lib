@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Render Platform Filter"] --> Container["Create wrapping flex container"]
+    Container --> AllCheck{{"selectedPlatform equals all?"}}
+    AllCheck -->|"Yes"| AllAccent["Render All Platforms with accent variant"]
+    AllCheck -->|"No"| AllOutline["Render All Platforms with outline variant"]
+    AllAccent --> PlatformLoop["Iterate over platforms"]
+    AllOutline --> PlatformLoop
+    PlatformLoop --> PlatformCheck{{"Platform value is selected?"}}
+    PlatformCheck -->|"Yes"| PlatformAccent["Render platform with accent variant"]
+    PlatformCheck -->|"No"| PlatformOutline["Render platform with outline variant"]
+    PlatformAccent --> IconCheck{{"showIcons enabled?"}}
+    PlatformOutline --> IconCheck
+    IconCheck -->|"Yes"| ResolveIcon["Resolve small platform icon"]
+    IconCheck -->|"No"| NoIcon["Omit left icon"]
+    ResolveIcon --> Complete["Render platform label"]
+    NoIcon --> Complete
+    Complete --> End["Filter controls ready"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive MediaItem"] --> Accessor{"Accessor requested?"}
+    Accessor -->|"getMediaType"| ReadType["Read item.type"]
+    Accessor -->|"getMediaSrc"| ReadSrc["Read item.src"]
+    Accessor -->|"getMediaPoster"| ReadPoster["Read item.poster"]
+    ReadType --> Return["Return value unchanged"]
+    ReadSrc --> Return
+    ReadPoster --> Return

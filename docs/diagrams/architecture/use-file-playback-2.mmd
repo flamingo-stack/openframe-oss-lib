@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Playback Request"] --> Requested["Apply Requested Mute State"]
+    Requested --> Play["Call play()"]
+    Play --> Outcome{{"What happened?"}}
+    Outcome -->|"Playing"| Active["Playback Active"]
+    Outcome -->|"NotAllowedError"| Fallback["Retry Muted"]
+    Outcome -->|"Other Rejection"| Interrupted["Return Interrupted"]
+    Fallback --> MutedOutcome{{"Muted Playback Started?"}}
+    MutedOutcome -->|"Yes"| Muted["Muted Fallback Active"]
+    MutedOutcome -->|"No"| Blocked["Playback Blocked"]

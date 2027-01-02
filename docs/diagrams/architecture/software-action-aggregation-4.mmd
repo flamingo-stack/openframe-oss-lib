@@ -1,0 +1,10 @@
+flowchart TD
+    HasLeaves{{"Any Device Executions?"}}
+    HasLeaves -->|"No"| ParentStatus["Keep Parent Status"]
+    HasLeaves -->|"Yes"| HasWaiting{{"Any Waiting Machine?"}}
+    HasWaiting -->|"Yes"| Waiting["WAITING"]
+    HasWaiting -->|"No"| HasProgress{{"Any Queued Or Running Machine?"}}
+    HasProgress -->|"Yes"| InProgress["IN_PROGRESS"]
+    HasProgress -->|"No"| HasFailure{{"Any Failed Machine?"}}
+    HasFailure -->|"Yes"| Failed["FAILED"]
+    HasFailure -->|"No"| Completed["COMPLETED"]

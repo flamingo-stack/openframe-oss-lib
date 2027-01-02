@@ -1,8 +1,9 @@
 flowchart LR
-    Request["API Notification Request"] --> Filter["NotificationFilterInput"]
-    Filter --> Fetcher["Notification Data Fetcher"]
-    Fetcher --> Repository["Notification Data Access"]
-    Repository --> Result["Notification Results"]
-    Category["NotificationCategory"] --> Filter
-    Severity["NotificationSeverity"] --> Filter
-    Entity["NotificationEntityFilterInput"] --> Filter
+    Client["GraphQL Client"] --> Api["NotificationDataFetcher"]
+    Api --> Dto["NotificationFilterInput"]
+    Dto --> Entity["NotificationEntityFilterInput"]
+    Dto --> Category["NotificationCategory"]
+    Dto --> Severity["NotificationSeverity"]
+    Api --> ServiceFilter["NotificationFilter"]
+    ServiceFilter --> Service["Notification Service"]
+    Service --> Storage["Notification Data Store"]

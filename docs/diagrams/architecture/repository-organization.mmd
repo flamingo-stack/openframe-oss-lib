@@ -1,0 +1,9 @@
+flowchart TD
+    Caller["Organization Service or API Caller"] --> Contract["CustomOrganizationRepository"]
+    Contract --> Implementation["CustomOrganizationRepositoryImpl"]
+    Implementation --> QueryBuilder["Filter and Search Query Builder"]
+    Implementation --> CursorPaging["Keyset Pagination and Sorting"]
+    Implementation --> MongoTemplate["Spring Data MongoTemplate"]
+    MongoTemplate --> MongoDB["MongoDB Organization Collection"]
+    QueryBuilder --> MongoTemplate
+    CursorPaging --> MongoTemplate

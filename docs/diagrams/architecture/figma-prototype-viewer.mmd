@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Host Application"] --> Viewer["FigmaPrototypeViewer"]
+    Viewer --> Resolution["Configuration and URL Resolution"]
+    Viewer --> State["Unified Viewer State"]
+    State --> UI["UnifiedUI"]
+    UI --> Selector["SectionSelector"]
+    UI --> Iframe["Figma Prototype Iframe"]
+    Iframe -->|"Figma postMessage events"| Viewer
+    Viewer -->|"Navigation postMessage commands"| Iframe
+    UI --> Skeleton["UnifiedSkeleton"]
+    UI --> Badge["Touch Badge"]

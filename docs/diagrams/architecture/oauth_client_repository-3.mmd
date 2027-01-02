@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Application Startup"] --> Config["Load MongoReactiveConfig"]
+    Config --> Scan["Scan Reactive Repository Package"]
+    Scan --> Detect["Detect ReactiveOAuthClientRepository"]
+    Detect --> Generate["Create Spring Data Repository Proxy"]
+    Generate --> Bean["Register Repository Bean"]
+    Bean --> Ready["Repository Available To Services"]

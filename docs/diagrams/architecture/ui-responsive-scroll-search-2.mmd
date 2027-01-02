@@ -1,0 +1,14 @@
+flowchart LR
+    SearchField["SearchInput"] --> Query["Query Value"]
+    SearchField --> FilterChips["Filter Chips"]
+    SearchField --> ResultList["Result List"]
+    Query --> Debounced["Debounced Query"]
+    Debounced --> Visibility["Dropdown Visibility"]
+    FilterChips --> ChipLimit["Auto Limited Chips"]
+    ChipLimit --> HiddenPopup["Hidden Tags Popup"]
+    ResultList --> Highlight["Highlighted Result"]
+    Highlight --> Selection["onResultSelect"]
+    ScrollWrapper["ScrollShadow"] --> ScrollElement["Scrollable Element"]
+    ScrollElement --> Observer["Resize And Mutation Observers"]
+    Observer --> EdgeState["Top Bottom Left Right State"]
+    EdgeState --> ScrollWrapper

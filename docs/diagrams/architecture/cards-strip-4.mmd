@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User as "User Or Animation"
+    participant Scroll as "Horizontal Scroller"
+    participant Warp as "Seam Handler"
+    participant Engine as "Marquee Engine"
+    User->>Scroll: "Change scroll position"
+    Scroll->>Warp: "Run onScroll"
+    Warp->>Warp: "Resolve hovered card under pointer"
+    alt "Marquee is active"
+        Warp->>Warp: "Check buffered seam zones"
+        Warp->>Engine: "Synchronize mirrored position"
+        Engine->>Scroll: "Apply wrapped scroll position"
+    else "Marquee is inactive"
+        Warp-->>Scroll: "Keep native position"
+    end

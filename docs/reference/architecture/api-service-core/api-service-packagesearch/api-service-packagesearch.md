@@ -1,282 +1,207 @@
 # Api Service Packagesearch
 
-The Api Service Packagesearch module provides a common package-search abstraction for the API service across Homebrew, Chocolatey, and winget. It normalizes catalog search results and package details into API DTOs while preserving package-manager-specific installation commands, metadata, versions, and availability errors.
+The Api Service Packagesearch module provides a provider-neutral package discovery service for the API service. It exposes a common search and package-details model while adapting three package sources: the persisted Homebrew catalog, the Chocolatey community feed, and the winget catalog CDN.
 
-The module is part of the `api-service-core` area of the OpenFrame OSS Library. It is implemented as Spring services and is consumed by the API data-fetching layer, including the `PackageSearchDataFetcher` listed in the module tree.
+The module is implemented in the `com.openframe.api.service.packagesearch` package and is part of the `openframe-api-service-core` artifact. Its clients return API DTOs such as `PackageSearchResult`, `PackageSearchItem`, `PackageSearchHit`, `PackageDetails`, and `PackageVersion`, while using package-catalog repository models internally.
 
-## Responsibilities
+## Module Responsibilities
 
-The Api Service Packagesearch module is responsible for:
+- Select a package-manager-specific client through the shared `PackageManagerClient` contract.
+- Search indexed package catalogs with cursor-based pagination for Homebrew and winget.
+- Search Chocolatey through its OData community feed and translate offset pagination into cursors.
+- Resolve package details, installation commands, metadata, and known versions.
+- Cache expensive Chocolatey and winget detail lookups.
+- Decode winget's MSZIP-compressed version index safely before reading manifests.
+- Normalize upstream failures to `PackageSourceUnavailableException` and missing packages to `PackageNotFoundException`.
 
-- Selecting a package-manager-specific client through the `PackageManagerClient` contract.
-- Searching package catalogs with cursor-based pagination.
-- Translating catalog records or remote feed records into `PackageSearchItem`, `PackageSearchHit`, and `PackageSearchResult` DTOs.
-- Loading detailed package metadata and available versions.
-- Generating executable installation commands for each supported package manager.
-- Applying package-manager-specific ordering and relevance behavior.
-- Caching expensive Chocolatey and winget detail lookups.
-- Converting remote-source failures and malformed catalog payloads into `PackageSourceUnavailableException`.
-- Returning `PackageNotFoundException` when a requested package cannot be resolved.
+## Architecture Overview
 
-## Module Structure
-
-The module contains six core implementation components:
-
-| Component | Responsibility |
-| --- | --- |
-| `BrewPackageClient` | Searches the internal package catalog for Homebrew formulas and casks and builds package details from catalog entries. |
-| `ChocoPackageClient` | Queries the Chocolatey OData community feed, ranks results, parses versions, and caches details. |
-| `WingetPackageClient` | Searches the internal winget catalog and retrieves detailed metadata and versions from the winget CDN. |
-| `PackageSearchProperties` | Binds Chocolatey and winget endpoint, timeout, and cache settings from application configuration. |
-| `PackageMatcher` | Assigns deterministic relevance scores to package IDs, names, aliases, and descriptions. |
-| `Mszip` | Decompresses the MSZIP-framed `versionData.mszyml` payload used by the winget catalog. |
+The service separates provider selection, catalog lookup, upstream retrieval, parsing, and API projection. Homebrew and winget use `PackageCatalogRepository` for search and identity lookup. Chocolatey performs live XML/OData retrieval, then parses and ranks the returned entries locally.
 
 ```mermaid
-flowchart TD
-    ApiFetcher["Package Search Data Fetcher"] --> ClientContract["Package Manager Client"]
-    ClientContract --> BrewClient["Brew Package Client"]
-    ClientContract --> ChocoClient["Choco Package Client"]
-    ClientContract --> WingetClient["Winget Package Client"]
-    BrewClient --> CatalogRepository["Package Catalog Repository"]
-    WingetClient --> CatalogRepository
-    ChocoClient --> ChocolateyFeed["Chocolatey Community Feed"]
-    WingetClient --> WingetCdn["Winget CDN"]
-    WingetCdn --> MszipDecoder["MSZIP Decoder"]
-    MszipDecoder --> VersionParser["Version Data Parser"]
-    ClientContract --> SearchDtos["Search And Detail DTOs"]
+flowchart LR
+    ApiLayer["API Search or Details Request"] --> ClientContract["PackageManagerClient"]
+    ClientContract --> BrewClient["BrewPackageClient"]
+    ClientContract --> ChocoClient["ChocoPackageClient"]
+    ClientContract --> WingetClient["WingetPackageClient"]
+    BrewClient --> CatalogRepo["PackageCatalogRepository"]
+    WingetClient --> CatalogRepo
+    ChocoClient --> ChocoFeed["Chocolatey OData Feed"]
+    WingetClient --> WingetCdn["winget Catalog CDN"]
+    WingetClient --> MszipDecoder["Mszip Decoder"]
+    WingetClient --> ManifestParser["YAML Manifest Parser"]
+    BrewClient --> ApiDtos["Package Search DTOs"]
+    ChocoClient --> ApiDtos
+    WingetClient --> ApiDtos
 ```
 
-## Common Client Contract
+## Provider Behavior
 
-Each package client exposes two operations through the shared `PackageManagerClient` abstraction:
-
-- `getPackageManagerType()` identifies the implementation as `BREW`, `CHOCO`, or `WINGET`.
-- `search(String query, String afterCursor, int limit)` returns a paginated `PackageSearchResult`.
-- `findPackage(String packageId, BrewPackageType packageType)` returns `PackageDetails`.
-
-The details method accepts `BrewPackageType` because Homebrew distinguishes formulas from casks. The Chocolatey and winget implementations do not use that value to select a record. Homebrew uses it to control lookup behavior, while winget and Chocolatey resolve packages by package ID.
-
-Search results contain package hits and cursors. The client implementations hide differences between repository cursors, numeric Chocolatey offsets, and package-manager-specific ordering from callers.
+| Provider | Search source | Ordering | Detail source | Pagination and caching |
+| --- | --- | --- | --- | --- |
+| Homebrew | Persisted package catalog | Most popular first | Persisted package catalog | Repository cursors, total count, no local detail cache |
+| Chocolatey | Chocolatey community OData feed | Relevance, downloads, then identifier | Latest package and version feed | `$skip` offset represented as numeric cursors, details cached for 30 minutes by default |
+| winget | Persisted package catalog | Alphabetical by name | winget CDN version index and manifest | Repository cursors, total count, details cached for 30 minutes by default |
 
 ## Search Flow
 
 ```mermaid
 sequenceDiagram
-    participant Fetcher as Package Search Data Fetcher
-    participant Client as Package Manager Client
-    participant Source as Catalog Or Remote Source
-    participant Mapper as DTO Mapper
+    participant Caller as "API Caller"
+    participant Router as "Package Client Router"
+    participant Client as "Provider Client"
+    participant Source as "Catalog or Upstream Source"
+    participant Result as "PackageSearchResult"
 
-    Fetcher->>Client: search(query, afterCursor, limit)
-    Client->>Source: Request page using manager-specific pagination
-    Source-->>Client: Catalog entries or feed entries
-    Client->>Mapper: Convert entries to search items and hits
-    Mapper-->>Client: PackageSearchResult
-    Client-->>Fetcher: Result with cursors and hasMore
+    Caller->>Router: Search query, manager, cursor, limit
+    Router->>Client: Dispatch to manager implementation
+    Client->>Source: Retrieve indexed or remote page
+    Source-->>Client: Package entries and paging metadata
+    Client->>Client: Map entries to search items and hits
+    Client-->>Result: Return hits, total, and hasMore
+    Result-->>Caller: Provider-neutral search response
 ```
-
-The three implementations use different search strategies:
 
 ### Homebrew Search
 
-`BrewPackageClient` delegates to `PackageCatalogRepository.searchByName` with:
+`BrewPackageClient` searches `PackageCatalogRepository` with `PackageManagerType.BREW` and `PackageCatalogOrder.MOST_POPULAR_FIRST`. Each repository hit becomes a `PackageSearchHit` whose cursor is preserved. The result includes the repository total and `hasMore` flag.
 
-- Package manager: `BREW`.
-- Ordering: `MOST_POPULAR_FIRST`.
-- The caller's query, cursor, and limit.
+Package details are selected by package identifier and, when supplied, `BrewPackageType`. A requested type is strict. Without a type, lookup prefers `FORMULA` and then `CASK`. A missing identifier or type produces `PackageNotFoundException`.
 
-Each `PackageCatalogHit` is mapped to a `PackageSearchHit`. The mapped item includes the catalog ID, name, description, current version, homepage, generated install command, package type, popularity, and package manager.
-
-The total is taken from the catalog page, and `hasMore` is propagated from the repository page.
-
-### Chocolatey Search
-
-`ChocoPackageClient` searches the Chocolatey community OData feed:
-
-1. Trims the query.
-2. Converts the cursor to a zero-based `$skip` offset. A missing, malformed, or tampered cursor starts at offset zero.
-3. Requests `limit + 1` records so that `hasMore` can be determined without a second count request.
-4. Filters to latest versions, excludes prereleases, and requests the feed's newest published records.
-5. Parses the XML response through `ChocoFeedParser`.
-6. Ranks the returned page with `PackageMatcher`.
-7. Emits numeric index cursors based on the original offset.
-
-The Chocolatey feed has a server page cap of 40 records, so the surrounding router is expected to constrain a normal request to a maximum of 39 results when the extra probe row is required.
-
-Chocolatey search results do not provide a total count, so the returned `PackageSearchResult` leaves `total` unset. Relevance is applied within the fetched page rather than across the entire remote catalog.
-
-### Winget Search
-
-`WingetPackageClient` delegates search to `PackageCatalogRepository.searchByName` with:
-
-- Package manager: `WINGET`.
-- Ordering: `BY_NAME`.
-- The caller's query, cursor, and limit.
-
-winget does not publish install counts, so the catalog is searched alphabetically rather than by popularity. The repository page supplies the hits, total, cursors, and `hasMore` flag.
-
-## Package Detail Flow
-
-```mermaid
-flowchart LR
-    Request["Package Detail Request"] --> Manager["Manager Client"]
-    Manager --> BrewPath["Brew Catalog Lookup"]
-    Manager --> ChocoPath["Chocolatey Latest Package Lookup"]
-    Manager --> WingetPath["Winget Catalog And CDN Lookup"]
-    BrewPath --> BrewDetails["Brew Package Details"]
-    ChocoPath --> ChocoDetails["Chocolatey Package Details"]
-    WingetPath --> Decompress["Decompress MSZIP Version Data"]
-    Decompress --> Manifest["Load Latest Manifest"]
-    Manifest --> WingetDetails["Winget Package Details"]
-```
-
-### Homebrew Details
-
-`BrewPackageClient` loads all catalog entries matching the manager and package ID, ignoring case. When no package type is supplied, it checks `FORMULA` first and then `CASK`. When a type is supplied, only that type is accepted.
-
-The response includes catalog metadata and a generated command:
+The projected installation command is provider-specific:
 
 - Formula: `brew install <package-id>`
 - Cask: `brew install --cask <package-id>`
 
-Homebrew currently exposes the catalog's current version as a single `PackageVersion`. If the catalog version is absent, the versions list is empty. Tags are currently an empty list in this client.
+The catalog entry contributes the name, description, homepage, license, popularity, package type, and current version. The current version is returned as the only known version when it exists.
 
-### Chocolatey Details
+### Chocolatey Search
 
-Chocolatey detail lookups are cached in a Caffeine cache. The cache key is the lower-case package ID, with a maximum of 2,000 entries and a configurable write-expiration period.
+`ChocoPackageClient` creates a configured Spring `RestClient` and a Caffeine cache. Search trims the query, converts the incoming cursor to a zero-based `$skip` offset, and requests one more result than the requested limit. The extra row makes `hasMore` exact without a separate count request.
 
-A detail lookup:
+The Chocolatey server limits a page to 40 rows, so the surrounding routing layer must keep the requested limit below that ceiling when it needs the extra probe row. Returned entries are scored with `PackageMatcher`, ordered by descending relevance, then descending download count, and finally by identifier for deterministic ties.
 
-1. Fetches the latest package record using a case-insensitive ID filter.
-2. Raises `PackageNotFoundException` if no record is returned.
-3. Fetches package versions ordered by publication date descending.
-4. Converts the feed records into version, release-date, and prerelease values.
-5. Builds metadata from the package title, description or summary, project URL, icon URL, download count, and whitespace-separated tags.
-6. Generates `choco install <package-id>`.
+Chocolatey cursors are numeric indexes. A missing or malformed cursor restarts at offset zero. Since the feed does not provide a reliable total in this flow, `PackageSearchResult.total` is null.
 
-The feed normally provides up to the newest 40 versions in the version request. If no versions are returned, the latest known package record is used as the only version.
+The search projection includes a shortened description, current version, project URL, icon URL, download count, and the command `choco install <package-id>`.
 
-### Winget Details
+### winget Search
 
-winget detail lookups first resolve the requested ID in the internal catalog. The first matching entry supplies the CDN path inputs and acts as a fallback source for name, publisher, and current version.
+`WingetPackageClient` searches the persisted catalog with `PackageManagerType.WINGET` and `PackageCatalogOrder.BY_NAME`. winget does not publish install counts, so the catalog is presented alphabetically. Repository cursors, total count, and `hasMore` are returned unchanged after mapping entries to `PackageSearchItem` objects.
 
-Details are cached in a Caffeine cache with a maximum of 5,000 entries and a configurable write-expiration period. A cache miss performs the following steps:
+Search items include the catalog identifier, name, version, publisher, package manager, and the exact-install command `winget install -e --id <package-id>`. Richer metadata is loaded only when package details are requested.
 
-1. Fetches `versionData.mszyml` under the package ID and catalog hash prefix.
-2. Decompresses the MSZIP payload with `Mszip`.
-3. Parses version and relative-manifest-path pairs.
-4. Loads the latest manifest from the winget CDN.
-5. Extracts package metadata, icons, tags, and version information.
-6. Generates `winget install -e --id <package-id>`.
-
-Manifest values override catalog fallbacks where present. The detail response can include the package name, description, publisher, homepage, icon URL, license, tags, and versions.
-
-## Relevance Matching
-
-`PackageMatcher` is a package-private scoring utility. Its input query must already be trimmed and lower-case. A score of zero means no match; callers decide how to break ties.
-
-| Match field | Exact | Prefix | Contains |
-| --- | ---: | ---: | ---: |
-| Package ID | 100 | 85 | 60 |
-| Package name | 95 | 80 | 55 |
-| Alias | 90 | 75 | 50 |
-| Description phrase | 20 | Not applicable | Not applicable |
-
-The matcher evaluates package ID, name, and aliases first and returns the strongest field score. It only checks the description when none of those fields match. Comparisons use `Locale.ROOT` lower-casing and treat null values as empty strings.
-
-In the supplied implementation, Chocolatey uses this matcher for page-local ranking. The matcher is also available to other package-search code in the same package without being part of the public service surface.
-
-## Winget MSZIP Processing
-
-The winget CDN stores version data in a compressed `versionData.mszyml` payload. `Mszip` implements the required Windows Compression API framing rather than treating the payload as one ordinary deflate stream.
-
-Its processing rules are:
-
-- Validate a 28-byte header and read the little-endian uncompressed size at offset 8.
-- Reject non-positive or larger-than-64 MiB declared output sizes.
-- Require `CK` magic before every compressed block.
-- Inflate raw-deflate blocks using the previous 32 KiB of output as the dictionary for subsequent blocks.
-- Require the final output size to equal the declared size exactly.
-
-Malformed headers, bad block markers, corrupt deflate data, and size mismatches result in `IllegalArgumentException`. `WingetPackageClient` catches decoder and parsing failures and exposes them as `PackageSourceUnavailableException` with a stable user-facing message.
-
-## Configuration
-
-`PackageSearchProperties` is a Spring `@ConfigurationProperties` component under the `openframe.package-search` prefix. The defaults are:
-
-| Property group | Default endpoint | Timeout | Cache expiration |
-| --- | --- | --- | --- |
-| `choco` | `https://community.chocolatey.org/api/v2` | 15 seconds | 30 minutes |
-| `winget` | `https://cdn.winget.microsoft.com` | 30 seconds | 30 minutes |
-
-The property groups expose endpoint and duration values for the corresponding clients. Chocolatey uses its cache duration for package details; winget uses its detail-cache duration for package details. Homebrew uses the internal package catalog and has no external endpoint setting in this component.
-
-A representative configuration shape is:
-
-```yaml
-openframe:
-  package-search:
-    choco:
-      base-url: https://community.chocolatey.org/api/v2
-      timeout: 15s
-      cache-ttl: 30m
-    winget:
-      base-url: https://cdn.winget.microsoft.com
-      timeout: 30s
-      detail-cache-ttl: 30m
-```
-
-## Error Handling And Resilience
-
-The module deliberately separates not-found conditions from remote-source failures:
-
-- `PackageNotFoundException` indicates that a package ID cannot be found in the selected catalog or remote feed.
-- `PackageSourceUnavailableException` indicates a failed HTTP call, null response, malformed feed, malformed manifest, or invalid compressed winget payload.
-- Chocolatey HTTP and XML parsing failures are converted to a stable Chocolatey-unavailable message.
-- winget HTTP, decompression, and manifest parsing failures are converted to a stable winget-unavailable message.
-- Homebrew repository behavior is delegated to `PackageCatalogRepository`; this client does not add a remote-source translation layer.
-
-The caches reduce repeated detail requests but do not cache search pages. Cache keys are case-insensitive for Chocolatey and use the resolved catalog package ID for winget.
-
-## Data And Dependency Boundaries
+## Package Details Flow
 
 ```mermaid
 flowchart TD
-    ApiLayer["API Service Layer"] --> PackageSearch["Api Service Packagesearch"]
-    PackageSearch --> ApiDtos["Packagesearch DTOs"]
-    PackageSearch --> DataDocuments["Package Catalog Documents"]
-    PackageSearch --> DataRepository["Package Catalog Repository"]
-    PackageSearch --> RestFactory["Package Search REST Client Factory"]
-    DataRepository --> MongoCatalog["Internal Package Catalog"]
-    RestFactory --> ChocoSource["Chocolatey OData Source"]
-    RestFactory --> WingetSource["Winget CDN Source"]
+    Request["Package Details Request"] --> Provider{{"Package Manager"}}
+    Provider -->|"Homebrew"| BrewLookup["Find Catalog Entry by ID and Type"]
+    Provider -->|"Chocolatey"| ChocoLookup["Load Latest Entry and Versions"]
+    Provider -->|"winget"| WingetLookup["Find Catalog Entry and Check Cache"]
+    BrewLookup --> BrewProjection["Build PackageDetails"]
+    ChocoLookup --> ChocoProjection["Build PackageDetails"]
+    WingetLookup --> VersionIndex["Fetch and Decode Version Index"]
+    VersionIndex --> Manifest["Fetch Latest YAML Manifest"]
+    Manifest --> WingetProjection["Build PackageDetails"]
+    BrewProjection --> Response["Provider-Neutral Response"]
+    ChocoProjection --> Response
+    WingetProjection --> Response
 ```
 
-The module depends on the surrounding API DTO, data-document, and repository layers for shared types and catalog access. It uses the REST client factory for configured HTTP clients and Caffeine for detail caching. It does not own persistence, package catalog ingestion, API schema registration, or endpoint routing.
+### Chocolatey Details and Cache
+
+Details are cached by a lower-case package identifier, making lookups case-insensitive. A cache miss performs two upstream reads:
+
+1. Fetch the latest package entry using a case-insensitive OData identifier filter.
+2. Fetch versions ordered by publication date descending.
+
+The result contains the latest package metadata, tags split on whitespace, download popularity, project and icon URLs, the installation command, and up to the versions returned by the community feed. If the version feed is empty, the latest package version is retained as a fallback. The default cache has a maximum size of 2,000 entries and a 30-minute expiration.
+
+Network failures, null response bodies, and feed parsing failures are converted to `PackageSourceUnavailableException` with a stable user-facing message. An empty latest-entry response produces `PackageNotFoundException`.
+
+### winget Details and Cache
+
+winget details are cached by the canonical catalog package identifier. The default cache holds up to 5,000 entries and expires entries after 30 minutes.
+
+On a cache miss, the client:
+
+1. Builds `/cache/packages/<id>/<hash-prefix>/versionData.mszyml` from the catalog entry.
+2. Downloads and decompresses the MSZIP payload with `Mszip`.
+3. Parses version and relative manifest-path pairs without treating version strings as numeric YAML values.
+4. Downloads the newest manifest from `/cache/<relative-path>`.
+5. Projects manifest fields into `PackageDetails`, falling back to catalog fields where necessary.
+
+The manifest supplies description, publisher, homepage, license, icon, and tags. If no version index is available, the catalog version is returned as the only known version. Invalid compressed data, malformed manifests, null bodies, and REST failures are normalized to `PackageSourceUnavailableException` rather than exposing decoder or parser internals.
+
+## Supporting Components
+
+### PackageMatcher
+
+`PackageMatcher` is a package-private, deterministic scoring utility used by the Chocolatey client. Its input query must already be trimmed and lower-cased. It scores the best match across identifier, display name, aliases, and description:
+
+| Match | Identifier | Name | Alias |
+| --- | ---: | ---: | ---: |
+| Exact | 100 | 95 | 90 |
+| Prefix | 85 | 80 | 75 |
+| Contains | 60 | 55 | 50 |
+
+A description phrase match scores 20 and is considered only when no identifier, name, or alias match exists. Null values are treated as empty strings. The caller applies secondary ordering, so the matcher itself does not sort or break ties.
+
+### Mszip
+
+`Mszip` decodes the Windows Compression API framing used by winget's `versionData.mszyml`. It validates the 28-byte header, reads the little-endian declared uncompressed size, rejects empty or over-64 MiB payloads, and requires the `CK` marker for every block.
+
+Each raw-deflate block is inflated with the trailing 32 KiB of previously produced output as its dictionary. This is important for multi-block files because a single inflater pass cannot reconstruct the stream correctly. The decoder also requires the final output size to match the declared size and raises an `IllegalArgumentException` for malformed input.
+
+### PackageSearchProperties
+
+`PackageSearchProperties` binds configuration under `openframe.package-search`. It defines independent upstream settings:
+
+| Property group | Default base URL | Default timeout | Default cache TTL |
+| --- | --- | --- | --- |
+| `choco` | `https://community.chocolatey.org/api/v2` | 15 seconds | 30 minutes |
+| `winget` | `https://cdn.winget.microsoft.com` | 30 seconds | 30 minutes for detail cache |
+
+The clients construct their REST clients through `PackageSearchRestClientFactory`, so timeout behavior is centralized by the shared REST infrastructure.
+
+## Error and Fallback Semantics
+
+- Unknown Homebrew or winget identifiers result in `PackageNotFoundException`.
+- Chocolatey returns `PackageNotFoundException` when its latest-entry query has no result.
+- Chocolatey and winget upstream transport or parsing problems result in `PackageSourceUnavailableException`.
+- Homebrew and winget details use catalog data as their stable lookup base.
+- Homebrew returns no versions when its catalog entry has no version.
+- Chocolatey and winget retain a single catalog or latest version when a richer version lookup is empty.
+- winget manifest fields fall back to catalog name and publisher where the manifest is incomplete.
+
+## Dependencies and Integration
+
+The module depends on the following neighboring capabilities in `openframe-api-service-core` and its assembled libraries:
+
+- Package-search DTOs define the provider-neutral response objects.
+- Package-catalog document and repository types supply indexed Homebrew and winget entries, cursors, ordering, and hash prefixes.
+- The shared REST client factory supplies configured outbound HTTP clients.
+- Caffeine supplies bounded, time-based detail caches.
+- SnakeYAML reads winget package manifests after the version index has been decoded.
+
+The module is published as part of `com.openframe.oss:openframe-api-service-core:7.3.41`. The repository also publishes the broader OpenFrame library set at version `7.3.41`; consumers should use the package's published coordinates rather than depending on implementation classes directly.
 
 ## Operational Considerations
 
-- Search behavior differs by source: Homebrew favors popularity, winget is alphabetical, and Chocolatey ranks only the records returned by the remote page.
-- Chocolatey totals are intentionally unavailable because the implementation avoids a second count request.
-- A Chocolatey cursor is an index cursor, not an opaque server token. Invalid cursors safely restart from the first page.
-- winget detail loading depends on both the internal catalog's hash prefix and the availability of the CDN payloads.
-- The MSZIP decoder enforces a 64 MiB output limit to prevent implausibly large decompression requests.
-- Installation commands are generated from package IDs and package type. Callers should present them as commands for the corresponding operating system and package manager.
-- Cache expiration is write-based, so frequently requested entries can remain available until their individual expiration period is reached; cache eviction is also bounded by maximum size.
-
-## Publication And Consumers
-
-Api Service Packagesearch is delivered as part of the Maven artifact `com.openframe.oss:openframe-api-service-core` at version `7.3.41`. The artifact is consumed by OpenFrame OSS Tenant, where the package-search services participate in the tenant API runtime. The module itself is not a standalone deployable service: it is a Spring service layer assembled into the API service core.
-
-The package-search implementation also relies on shared package-search DTOs and catalog types from the surrounding OpenFrame OSS Library modules. Those boundaries keep catalog persistence, API transport, and remote-source access separate from the manager-specific mapping logic documented here.
+- Keep the Chocolatey page limit below the upstream 40-row cap when using the extra-row probe for `hasMore`.
+- Treat provider availability errors as transient and retry according to the API service's surrounding error policy.
+- Adjust base URLs and timeouts through `openframe.package-search` rather than changing provider clients.
+- Monitor cache hit rates and upstream latency separately because indexed search and live detail resolution have different failure and performance characteristics.
+- Preserve package identifiers exactly in generated install commands, especially winget identifiers that may contain publisher and product segments.
 
 ## Source Components
 
-The implementation sources are available in the repository:
+The implementation is contained in the following files:
 
-- [`BrewPackageClient.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/BrewPackageClient.java)
-- [`ChocoPackageClient.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/ChocoPackageClient.java)
-- [`Mszip.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/Mszip.java)
-- [`PackageMatcher.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/PackageMatcher.java)
-- [`PackageSearchProperties.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/PackageSearchProperties.java)
-- [`WingetPackageClient.java`](https://github.com/flamingo-stack/openframe-oss-lib/blob/main/openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/WingetPackageClient.java)
+- `openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/BrewPackageClient.java`
+- `openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/ChocoPackageClient.java`
+- `openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/Mszip.java`
+- `openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/PackageMatcher.java`
+- `openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/PackageSearchProperties.java`
+- `openframe-api-service-core/src/main/java/com/openframe/api/service/packagesearch/WingetPackageClient.java`

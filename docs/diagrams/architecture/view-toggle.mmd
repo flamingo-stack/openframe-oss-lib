@@ -1,0 +1,9 @@
+flowchart LR
+    Parent["Parent Feature"] -->|"value and callback"| ViewToggle["View Toggle"]
+    ViewToggle --> Group["Toggle Group"]
+    Group --> GridItem["Grid Option"]
+    Group --> TableItem["Table Option"]
+    GridItem --> GridIcon["Grid View Icon"]
+    TableItem --> TableIcon["Table View Icon"]
+    ViewToggle --> ClassMerge["Class Merge Utility"]
+    Group --> ODS["ODS Design Tokens"]

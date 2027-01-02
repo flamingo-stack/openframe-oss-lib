@@ -1,0 +1,10 @@
+flowchart TD
+    Start["User Clicks Option"] --> Disabled["Option Disabled?"]
+    Disabled -->|"Yes"| Existing["Already Selected?"]
+    Existing -->|"No"| Ignore["Ignore Click"]
+    Existing -->|"Yes"| Toggle["Toggle Selection"]
+    Disabled -->|"No"| Mode["Multi-Select?"]
+    Mode -->|"Yes"| Toggle
+    Mode -->|"No"| Replace["Clear Or Replace With One ID"]
+    Toggle --> Emit["Call onSelectionChange"]
+    Replace --> Emit

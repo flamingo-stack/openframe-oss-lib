@@ -1,0 +1,7 @@
+flowchart TD
+    Owner["State owner"] -->|"checked"| Block["Switch Block"]
+    Block -->|"checked"| Control["Switch"]
+    User["User interaction"] --> Control
+    Control -->|"onCheckedChange checked"| Block
+    Block -->|"forward callback"| Owner
+    Owner -->|"updated state"| Block

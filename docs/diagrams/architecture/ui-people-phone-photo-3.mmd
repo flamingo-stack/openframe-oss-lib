@@ -1,0 +1,10 @@
+flowchart TD
+    Photos["Photo Wall Images"] --> Deduplicate["Deduplicate URLs"]
+    Deduplicate --> Dimensions{{"Dimensions Known?"}}
+    Dimensions -->|"Yes"| Classify["Classify Orientation"]
+    Dimensions -->|"No"| Measure["Probe Natural Image Size"]
+    Measure --> Classify
+    Classify --> Arrange["Balance Columns"]
+    Arrange --> Repeat["Repeat Until Wall Is Filled"]
+    Repeat --> Render["Render Image Frames"]
+    Render --> Motion["Marquee Motion and Fades"]

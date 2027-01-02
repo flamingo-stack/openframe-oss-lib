@@ -1,8 +1,14 @@
-stateDiagram-v2
-    [*] --> Ready
-    Ready --> Playing: start()
-    Playing --> Held: setHeld(true)
-    Held --> Playing: setHeld(false)
-    Playing --> Ready: stop()
-    Held --> Ready: stop()
-    Ready --> Playing: start()
+flowchart TD
+    Request["animate request"] --> Valid["Element supports animate"]
+    Valid -->|"No"| NullResult["Return null"]
+    Valid -->|"Yes"| Existing["Find existing element animations"]
+    Existing --> Owned["Settle timeline-owned animations"]
+    Owned --> Create["Create replacement animation"]
+    Create --> Track["Add to live set"]
+    Track --> HeldCheck{"Held?"}
+    HeldCheck -->|"Yes"| Pause["Pause animation"]
+    HeldCheck -->|"No"| Play["Allow playback"]
+    Pause --> Finish["Finish callback"]
+    Play --> Finish
+    Finish --> Commit["Commit final styles"]
+    Commit --> Cancel["Cancel and release"]

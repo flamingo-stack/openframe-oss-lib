@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Service as "Ticket Service"
+    participant Repo as "Repository Operations"
+    participant Mongo as "MongoDB"
+    Service->>Repo: Build query or targeted mutation
+    Repo->>Repo: Apply tenant and visibility rules
+    Repo->>Mongo: Execute bounded query or update
+    Mongo-->>Repo: Ticket, count, aggregate, or update result
+    Repo-->>Service: Repository result

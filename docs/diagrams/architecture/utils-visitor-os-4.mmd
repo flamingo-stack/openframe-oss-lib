@@ -1,36 +1,9 @@
-classDiagram
-    class VisitorOsHints {
-        +string platform
-        +number maxTouchPoints
-    }
-    class VisitorOs {
-        <<union>>
-        mac
-        windows
-        linux
-        ios
-        android
-    }
-    class DesktopOs {
-        <<union>>
-        mac
-        windows
-        linux
-    }
-    class DetectionFunctions {
-        +detectVisitorOs()
-        +desktopOsOf()
-        +detectDesktopOs()
-    }
-    class ShortcutFunctions {
-        +usesCommandKey()
-        +shortcutLabel()
-    }
-    class PaintFunctions {
-        +desktopOsBeforePaintScript()
-    }
-    DetectionFunctions --> VisitorOsHints
-    DetectionFunctions --> VisitorOs
-    DetectionFunctions --> DesktopOs
-    ShortcutFunctions --> VisitorOs
-    PaintFunctions --> VisitorOs
+sequenceDiagram
+    participant Browser as "Browser Runtime"
+    participant Caller as "Browser Caller"
+    participant Detector as "Utils Visitor Os"
+    participant UI as "UI Consumer"
+    Browser->>Caller: "Read platform and maxTouchPoints"
+    Caller->>Detector: "detectVisitorOs(userAgent, hints)"
+    Detector-->>Caller: "Normalized VisitorOs"
+    Caller->>UI: "Select installer or shortcut label"

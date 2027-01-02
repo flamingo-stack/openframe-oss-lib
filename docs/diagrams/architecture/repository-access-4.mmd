@@ -1,0 +1,7 @@
+flowchart TD
+    Initialization["Application Initialization"] --> EnsureIndexes["RoleIndexes.ensure"]
+    EnsureIndexes --> RoleOperations["MongoTemplate indexOps(Role.class)"]
+    RoleOperations --> NameIndex["Create tenant and name unique index"]
+    RoleOperations --> OverridesIndex["Create tenant and overrides partial unique index"]
+    NameIndex --> RolesCollection["roles Collection"]
+    OverridesIndex --> RolesCollection

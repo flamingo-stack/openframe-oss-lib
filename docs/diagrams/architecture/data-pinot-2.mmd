@@ -1,11 +1,9 @@
 flowchart TD
-    Start["Receive Log Query"] --> Filters["Apply Tenant, Date, Time, And Facet Filters"]
-    Filters --> SortCheck{"Sort Field Supported?"}
-    SortCheck -->|"No"| Error["Throw PinotQueryException"]
-    SortCheck -->|"Yes"| Direction["Resolve Fetch Direction"]
-    Direction --> Cursor{"Cursor Present?"}
-    Cursor -->|"No"| Order["Order By Sort Field And Tool Event ID"]
-    Cursor -->|"Yes"| Seek["Apply Keyset-After Predicate"]
-    Seek --> Order
-    Order --> Limit["Apply Page Limit"]
-    Limit --> Execute["Execute And Map Result Set"]
+    Query["Repository Query"] --> Execute["AbstractPinotRepository.executeQuery"]
+    Execute --> ResultGroup["Pinot ResultSetGroup"]
+    ResultGroup --> ResultSet["First ResultSet"]
+    ResultSet --> IndexMap["Column Index Map"]
+    IndexMap --> RowMapper["Projection Row Mapper"]
+    RowMapper --> Projection["Domain Projection List"]
+    Execute --> Failure["Query Failure"]
+    Failure --> PinotException["PinotQueryException"]

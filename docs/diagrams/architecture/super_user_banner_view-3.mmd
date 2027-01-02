@@ -1,0 +1,5 @@
+flowchart TD
+    Label["Environment Label Provided?"] -->|"No"| NoChip["Render No End Adornment"]
+    Label -->|"Yes"| Width["Viewport at Medium Breakpoint?"]
+    Width -->|"Yes"| ShowChip["Render Uppercase Critical Tag"]
+    Width -->|"No"| HideChip["Hide Tag and Preserve Tenant Width"]

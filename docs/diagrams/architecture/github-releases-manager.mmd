@@ -1,0 +1,6 @@
+flowchart LR
+    Parent["Parent Configuration Form"] -->|"releases and onChange"| Manager["Github Releases Manager"]
+    Manager -->|"configured props"| ArrayEntry["ArrayEntryManager"]
+    ArrayEntry -->|"edited release list"| Manager
+    Manager -->|"onChange(updated releases)"| Parent
+    ArrayEntry -->|"user opens link"| GitHub["GitHub Release URL"]

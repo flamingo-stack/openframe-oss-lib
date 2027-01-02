@@ -1,12 +1,11 @@
-flowchart LR
-    Application["WebFlux Gateway or Reactive Service"] --> Config["MongoReactiveConfig"]
-    Config --> Scan["Reactive Repository Scanning"]
-    Scan --> OAuth["ReactiveOAuthClientRepository"]
-    Scan --> Tenant["ReactiveTenantOnboardingProgressRepository"]
-    Scan --> User["ReactiveUserOnboardingProgressRepository"]
-    OAuth --> OAuthDoc["OAuthClient Document"]
-    Tenant --> TenantDoc["TenantOnboardingProgress Document"]
-    User --> UserDoc["UserOnboardingProgress Document"]
-    OAuthDoc --> Mongo["MongoDB"]
+flowchart TD
+    Consumer["WebFlux or Gateway Consumer"] --> RepositoryScan["Reactive Repository Scanning"]
+    RepositoryScan --> OAuthRepo["Reactive OAuth Client Repository"]
+    RepositoryScan --> TenantRepo["Reactive Tenant Onboarding Repository"]
+    RepositoryScan --> UserRepo["Reactive User Onboarding Repository"]
+    OAuthRepo --> OAuthDoc["OAuth Client Document"]
+    TenantRepo --> TenantDoc["Tenant Onboarding Progress Document"]
+    UserRepo --> UserDoc["User Onboarding Progress Document"]
+    OAuthDoc --> Mongo[("MongoDB")]
     TenantDoc --> Mongo
     UserDoc --> Mongo

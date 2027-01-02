@@ -1,0 +1,12 @@
+flowchart LR
+    Request["Incoming Request"] --> ClientIdentity["Client Identity Parser"]
+    ClientIdentity --> VersionPolicy["Bundle Version Comparison"]
+    Request --> EmailInput["Email Input"]
+    EmailInput --> Canonicalizer["Email Canonicalizer"]
+    Canonicalizer --> DomainPolicy["Configured and External Domain Checks"]
+    Request --> AccessContext["Access Context"]
+    AccessContext --> SystemJob["System Job Marker"]
+    Service["OpenFrame Service"] --> RestFactory["Package Search Rest Client"]
+    RestFactory --> JsonCompatibility["Jackson 2 Compatibility"]
+    Service --> PlainText["Plain Text Sanitizer"]
+    Service --> LogBucket["Agent Log Bucket"]

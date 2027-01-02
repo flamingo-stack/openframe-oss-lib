@@ -1,0 +1,9 @@
+flowchart LR
+    Protocol["Chat Protocol Record Link"] --> Resolver["Chat Reference Resolver"]
+    Resolver --> ChatRef["ChatRef Contract"]
+    ChatRef --> Card["Record Card or Chip"]
+    Host["Host Entity Renderer"] --> Card
+    ChatRef -.-> Host
+    Unknown["Unknown Entity Type"] --> Fallback["Title Fallback"]
+    ChatRef --> Unknown
+    Fallback --> Card

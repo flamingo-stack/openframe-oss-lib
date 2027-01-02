@@ -1,10 +1,14 @@
-flowchart TD
-    Report["Margin Report"] --> Identity["Identity and Timestamp"]
-    Report --> Aggregate["Aggregate Cost Structure"]
-    Report --> RecommendationGroups["Recommendation Groups"]
-    RecommendationGroups --> Strategic["Strategic Recommendations"]
-    RecommendationGroups --> OpenFrame["OpenFrame Recommendations"]
-    Report --> ReplacementRows["Replacement Rows"]
-    Report --> Sharing["Optional Sharing Metadata"]
-    Sharing --> Token["Share Token"]
-    Sharing --> PublicFlag["Public Flag"]
+sequenceDiagram
+    participant User as User
+    participant Wizard as Margin Analysis Wizard
+    participant Boundary as Report Generation Boundary
+    participant Vendors as Vendor Data Access
+    participant Result as Report View
+    User->>Wizard: Select current stack and alternatives
+    Wizard->>Boundary: Submit CreateMarginReportPayload
+    Boundary->>Vendors: Resolve vendor slugs
+    Vendors-->>Boundary: Return lightweight vendor projections
+    Boundary-->>Result: Return MarginReport
+    Result->>Result: Render cost structure
+    Result->>Result: Render replacement entries
+    Result->>Result: Render recommendation cards

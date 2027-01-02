@@ -1,0 +1,7 @@
+flowchart LR
+    TenantFlow["Tenant Onboarding Flow"] --> TenantRepository["TenantOnboardingProgressRepository"]
+    UserFlow["User Onboarding Flow"] --> UserRepository["UserOnboardingProgressRepository"]
+    TenantRepository --> TenantDocument["TenantOnboardingProgress Document"]
+    UserRepository --> UserDocument["UserOnboardingProgress Document"]
+    TenantDocument --> MongoDB[("MongoDB")]
+    UserDocument --> MongoDB

@@ -1,0 +1,7 @@
+flowchart LR
+    Element["Observed Element"] --> Observer["Shared IntersectionObserver"]
+    Observer --> Gate{{"Threshold Met?"}}
+    Gate -->|"No"| Wait["Remain Deferred"]
+    Gate -->|"Yes"| Near["Set isNear true"]
+    Near --> Unobserve["Unobserve Element"]
+    Unobserve --> Content["Mount Heavy Content"]

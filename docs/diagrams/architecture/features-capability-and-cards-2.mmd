@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as Host Feature
+    participant Explorer as Capability Explorer
+    participant Strip as Cards Strip
+    participant Card as Feature Card
+    participant Surface as Product or Media Surface
+
+    Host->>Explorer: Provide capabilities and selected state
+    Explorer->>Strip: Select responsive card or tab presentation
+    Strip->>Card: Render visible card content
+    Card->>Surface: Render host supplied screen or media
+    Explorer-->>Host: Emit selection and interaction callbacks

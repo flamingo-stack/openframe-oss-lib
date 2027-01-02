@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User
+    participant Bar as TabBar
+    participant Body as TabNavigationBody
+    participant Router
+    participant Panel as Deferred Panel
+    User->>Bar: Selects a tab
+    Bar->>Body: Sends tab ID
+    Body->>Body: Updates visible active ID
+    Body->>Bar: Re-renders underline immediately
+    Body->>Router: Schedules query update when URL sync is enabled
+    Body->>Panel: Defers selected panel ID
+    Panel-->>Body: Reports stale state until ready
+    Panel-->>Body: Renders the selected panel when ready

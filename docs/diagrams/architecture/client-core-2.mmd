@@ -1,19 +1,15 @@
 sequenceDiagram
     participant Agent as "OpenFrame Agent"
-    participant API as "Agent Controller"
-    participant Registration as "Registration Service"
-    participant Store as "Mongo Data Services"
-    participant Bus as "NATS or JetStream"
+    participant NATS as "NATS JetStream"
     participant Listener as "Client Core Listener"
-    participant Status as "Machine Service"
+    participant Service as "Domain Service"
+    participant Store as "Mongo Repository"
 
-    Agent->>API: POST /api/agents/register with machine facts
-    API->>Registration: register initial key and request
-    Registration->>Store: create or update machine state
-    Store-->>Registration: persisted machine
-    Registration-->>API: registration response
-    API-->>Agent: machine credentials and response
-    Agent->>Bus: publish heartbeat or machine event
-    Bus->>Listener: deliver subject and payload
-    Listener->>Status: update machine state
-    Listener-->>Bus: acknowledge after successful processing
+    Agent->>NATS: Publish machine event
+    NATS->>Listener: Deliver subject and payload
+    Listener->>Listener: Extract machine ID and parse JSON
+    Listener->>Service: Apply machine or tool change
+    Service->>Store: Persist change
+    Store-->>Service: Success
+    Service-->>Listener: Processing complete
+    Listener->>NATS: Acknowledge message

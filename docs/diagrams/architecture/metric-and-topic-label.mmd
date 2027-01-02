@@ -1,0 +1,8 @@
+flowchart TD
+    Consumer["Frontend Consumer"] --> Metric["MetricValue"]
+    Consumer --> Topic["PageTopicLabel"]
+    Metric --> LoadingScope["Loading Scope Context"]
+    Metric --> Skeleton["Text Line Skeleton"]
+    Metric --> ClassNames["Class Name Utility"]
+    Topic --> PageContext["Page Topics Context"]
+    Topic --> ClassNames

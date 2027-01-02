@@ -1,0 +1,7 @@
+flowchart TD
+    Caller["Push Registration Caller"] --> Contract["CustomPushDeviceRepository"]
+    Contract --> Implementation["CustomPushDeviceRepositoryImpl"]
+    Implementation --> Support["TenantAwareRepositorySupport"]
+    Implementation --> Template["TenantAwareMongoTemplate"]
+    Template --> MongoDB["MongoDB PushDevice Collection"]
+    Implementation --> Document["PushDevice Document"]

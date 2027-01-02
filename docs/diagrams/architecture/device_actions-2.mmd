@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Client as "GraphQL Client"
+    participant Fetcher as "Device Action Fetcher"
+    participant Service as "MDM Device Service"
+
+    Client->>Fetcher: lockWindowsDevice or wipeWindowsDevice
+    Fetcher->>Fetcher: Validate input and require human actor
+    Fetcher->>Service: Submit machine ID, actor, and wipe confirmation when needed
+    Service-->>Fetcher: Machine result
+    Fetcher-->>Client: GraphQL Machine response

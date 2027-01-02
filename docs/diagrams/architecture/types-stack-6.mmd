@@ -1,7 +1,11 @@
-flowchart TD
-    Flat["Flat Vendor Selections"] --> Normalize["Normalize by Category and Subcategory"]
-    Normalize --> State["Vendor Selection State"]
-    State --> Render["Render Current and Alternative Choices"]
-    Render --> Action["User Selection Action"]
-    Action --> Request["Stack Vendor Selection Request"]
-    Request --> Flat
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Configuring: CreateStackRequest
+    Configuring --> Configuring: Add or update vendor selection
+    Configuring --> Analyzing: Request detail analysis
+    Analyzing --> Configuring: Receive cost and margin results
+    Configuring --> Shared: ShareStackRequest
+    Shared --> Configuring: Edit shared stack
+    Configuring --> Saved: UpdateStackRequest
+    Saved --> Configuring: Change selection
+    Saved --> [*]

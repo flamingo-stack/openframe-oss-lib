@@ -1,8 +1,11 @@
-flowchart LR
-    ApiEntry["API Controllers and Data Fetchers"] --> DomainFlow["API Service Operation"]
-    DomainFlow --> ProcessorContract["Processor Contract"]
-    ProcessorContract --> CustomBean["Application-Specific Processor"]
-    ProcessorContract -.-> DefaultBean["Default Processor"]
-    DefaultBean --> DebugLog["Debug Log Only"]
-    CustomBean --> SideEffects["Optional Integration or Side Effects"]
-    DomainFlow --> ApiResult["API Result"]
+flowchart TD
+    ApiOperation["API Service Operation"] --> ProcessorContract["Processor Contract"]
+    ProcessorContract --> AgentProcessor["Default Agent Registration Secret Processor"]
+    ProcessorContract --> InvitationProcessor["Default Invitation Processor"]
+    ProcessorContract --> SsoProcessor["Default SSO Config Processor"]
+    ProcessorContract --> UserProcessor["Default User Processor"]
+    AgentProcessor --> DebugLog["Debug-Level Diagnostic Log"]
+    InvitationProcessor --> DebugLog
+    SsoProcessor --> DebugLog
+    UserProcessor --> DebugLog
+    CustomBean["Application-Supplied Processor"] -.->|"Replaces default when present"| ProcessorContract

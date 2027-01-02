@@ -1,10 +1,15 @@
-flowchart TD
-    Request["/help-center/roadmap"] --> NormalizeRequest["Normalize pathname"]
-    NormalizeRequest --> Base["Normalize basePath /help-center"]
-    Base --> Compare{{"Path is the mount or below it?"}}
-    Compare -->|"Below mount"| Strip["Remove /help-center"]
-    Compare -->|"At mount"| Home["Use /"]
-    Compare -->|"Outside mount"| Keep["Keep normalized path"]
-    Strip --> Result["/roadmap"]
-    Home --> Result
-    Keep --> Result
+sequenceDiagram
+    participant Browser as Browser Page
+    participant Topics as Utils Page Topics
+    participant Host as Content Host
+    participant Records as Tagged Records
+    Browser->>Topics: pageTopicFor(pathname, options)
+    Topics-->>Browser: normalized page topic
+    Browser->>Topics: topicCandidates(topic)
+    Topics-->>Browser: deepest-first candidates
+    Browser->>Host: query topic candidates
+    Host->>Records: inspect page and section tags
+    Records-->>Host: matching records
+    Host->>Topics: deepestTopic(tags, path)
+    Topics-->>Host: selected topic or null
+    Host-->>Browser: FAQ, assistant card, or quick actions

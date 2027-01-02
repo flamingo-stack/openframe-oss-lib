@@ -1,10 +1,11 @@
-flowchart LR
-    Client["API Client"] --> Boundary["Invitation Controller or Data Fetcher"]
-    Boundary --> Validation["Bean Validation"]
-    Validation --> Inputs["Invitation Input DTOs"]
-    Inputs --> Processor["Invitation Processing Services"]
-    Processor --> Results["Invitation Response DTOs"]
-    Results --> Boundary
-    Boundary --> Client
-    Inputs --> Shared["Shared Roles and Pagination Types"]
-    Results --> Shared
+flowchart TD
+    RestClient["REST Client"] --> InvitationController["Invitation Controller"]
+    GraphQLClient["GraphQL Client"] --> InvitationDataFetcher["Invitation Data Fetcher"]
+    InvitationController --> RequestDtos["Create and Identifier DTOs"]
+    InvitationDataFetcher --> GraphQLDtos["Filter, Bulk Input, and Payload DTOs"]
+    RequestDtos --> InvitationService["Invitation Service"]
+    GraphQLDtos --> InvitationService
+    InvitationService --> InvitationResponse["Invitation Response"]
+    InvitationResponse --> RestResponse["Invitation Page Response or JSON"]
+    InvitationResponse --> GraphQLEdge["Generic Edge and Connection"]
+    InvitationService --> InvitationProcessor["Invitation Processor"]

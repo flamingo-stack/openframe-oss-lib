@@ -1,0 +1,11 @@
+flowchart TD
+    Caller["Application caller"] --> Contract["SequenceRepository contract"]
+    Contract --> Decision{{"Tenant isolation enabled?"}}
+    Decision -->|"false or missing"| Default["DefaultSequenceRepository"]
+    Decision -->|"true"| Tenant["SequenceRepositoryImpl"]
+    Default --> Mongo["MongoTemplate"]
+    Tenant --> TenantMongo["TenantAwareMongoTemplate"]
+    Mongo --> Counter["TenantSequence counter document"]
+    TenantMongo --> Scope["Tenant query and stamping"]
+    Scope --> Counter
+    Counter --> Result["Incremented integer value"]

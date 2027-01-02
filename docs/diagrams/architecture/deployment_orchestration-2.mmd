@@ -1,0 +1,11 @@
+flowchart TD
+    Ready["Application Ready"] --> Enabled{"Pinot Configuration Enabled?"}
+    Enabled -->|"No"| Skip["Log Disabled and Return"]
+    Enabled -->|"Yes"| Iterate["Iterate Over PinotConfig Definitions"]
+    Iterate --> Deploy["Deploy One Table"]
+    Deploy --> Outcome{"Deployment Succeeds?"}
+    Outcome -->|"Yes"| More{"More Tables?"}
+    Outcome -->|"No"| Record["Record Table Failure and Continue"]
+    Record --> More
+    More -->|"Yes"| Deploy
+    More -->|"No"| Summary["Log Success or Failed Table Summary"]

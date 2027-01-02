@@ -1,12 +1,7 @@
 flowchart LR
-    Client["OAuth Client"] --> Transport["API Transport Layer"]
-    Transport --> Requests["OAuth Request DTOs"]
-    Requests --> Services["OAuth and Social Auth Services"]
-    Services --> Responses["OAuth Response DTOs"]
-    Responses --> Transport
-    Transport --> Client
-
-    Requests --> Google["GoogleTokenRequest"]
-    Requests --> Social["SocialAuthRequest"]
-    Responses --> Authorization["AuthorizationResponse"]
-    Responses --> Token["TokenResponse"]
+    Client["API Client"] -->|"authorization or social-auth request"| RequestDtos["Request DTOs"]
+    RequestDtos --> AuthFlow["Authentication Workflow"]
+    AuthFlow --> Provider["External Identity Provider"]
+    Provider --> AuthFlow
+    AuthFlow --> ResponseDtos["Response DTOs"]
+    ResponseDtos -->|"authorization or token response"| Client

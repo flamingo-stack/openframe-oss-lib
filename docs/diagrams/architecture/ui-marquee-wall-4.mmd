@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Driver as Current Driver
+    participant Controller as Sync Controller
+    participant Peer as Synchronized Wall
+    participant Engine as Marquee Engine
+    Engine->>Driver: Advance one frame
+    Driver->>Controller: publish(position)
+    Controller->>Driver: apply(position)
+    Controller->>Peer: apply(position)
+    Driver-->>Controller: Unregister on unmount
+    Controller->>Peer: Elect surviving member
+    Peer->>Controller: readPosition()
+    Peer->>Engine: Resume from shared position

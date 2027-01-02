@@ -1,8 +1,8 @@
 flowchart LR
-    Content["Untrusted Markdown or Embedded Content"] --> Policy["Utils App Origins"]
-    Adapter["Registered Embed Auth Adapter"] --> Policy
-    Browser["Browser Page Location"] --> Policy
-    Policy --> Media["Media Allowance Decision"]
-    Policy --> Fetch["Authenticated Fetch Origin Decision"]
-    Policy --> Notice["Blocked URL Notice"]
-    Server["Server Rendering"] --> Policy
+    Runtime["Browser Or Server Runtime"] --> Snapshot["App Origins Snapshot"]
+    Registry["Embed Auth Adapter Registry"] --> Snapshot
+    Snapshot --> Resolution["URL Resolution"]
+    Snapshot --> Media["Untrusted Markdown Media Policy"]
+    Resolution --> Auth["Authenticated Fetch Callers"]
+    Resolution --> Notice["Blocked Media Notice URL"]
+    Media --> Notice

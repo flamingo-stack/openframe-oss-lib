@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant React as "React Provider"
+    participant Registry as "Shared Registry"
+    participant Client as "NatsClient"
+    participant Server as "NATS Server"
+
+    React->>Registry: Acquire URL
+    Registry->>Client: Create or reuse client
+    Client->>Server: Connect over WebSocket
+    Server-->>Client: Connection status
+    Client-->>React: connected and ready
+    Server-->>Client: Disconnect or stale status
+    Client-->>React: disconnected
+    React->>Registry: Schedule coordinated retry
+    Client->>Server: Reconnect after backoff
+    Client-->>React: connected and increment count

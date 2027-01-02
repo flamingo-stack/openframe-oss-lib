@@ -1,0 +1,12 @@
+flowchart LR
+    Caller["API or notification service"] --> Interfaces["Notification repository interfaces"]
+    Interfaces --> PageRepo["Notification repository"]
+    Interfaces --> ReadRepo["Read-state repository"]
+    Interfaces --> SettingsRepo["Settings repository"]
+    PageRepo --> ReadStates[("Notification read states")]
+    PageRepo --> Notifications[("Notifications")]
+    ReadRepo --> ReadStates
+    SettingsRepo --> Settings[("Notification settings")]
+    TenantSupport["Tenant-aware repository support"] --> PageRepo
+    TenantSupport --> ReadRepo
+    TenantSupport --> SettingsRepo

@@ -1,161 +1,268 @@
-## Development Environment Setup
 
-This guide covers the local tooling, IDE configuration, and environment variables needed to build and develop against `openframe-oss-lib`, the shared Java, Rust, and frontend library foundation for the OpenFrame platform. It is a multi-module Maven repository with an npm-published frontend package and two Cargo crates, so the setup differs by module family.
+# Development Environment Setup
 
-> This repository publishes libraries consumed by other repositories (notably [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant) and [OpenFrame OSS Frontend](https://github.com/flamingo-stack/openframe-oss-frontend)). Most day-to-day iteration here means building a module, installing it locally, and verifying it against a downstream consumer.
+OpenFrame OSS Library (`flamingo-stack/openframe-oss-lib`) is a polyglot library repository: Maven modules in Java, the `@flamingo-stack/openframe-frontend-core` npm package in TypeScript/TSX, and Rust crates (`openframe_agent_lib`, `openframe_common`) for the agent client. This guide sets up a workstation to build and test across all three toolchains, plus the `react-embedding-example` reference app.
 
-### What You Are Setting Up For
+> This document covers local tooling only. For how to run the modules together, see [Local Development](./local-development.md). For the repository's module layout and how pieces fit together, see [Reference Architecture](../../reference/architecture/README.md).
 
-| Area | Toolchain | Primary Build File |
-|---|---|---|
-| Java libraries (`openframe-*` Maven modules) | Java 25, Maven, Spring Boot 4.1.1 parent | `pom.xml` |
-| Frontend design system (`openframe-frontend-core`) | Node.js, npm, TypeScript | `openframe-frontend-core/package.json` |
-| Frontend embedding example (`react-embedding-example`) | Node.js, Vite, React 19 | `react-embedding-example/package.json` |
-| Rust agent libraries (`clients/openframe-client`, `clients/openframe-common`) | Rust, Cargo | `clients/openframe-client/Cargo.toml`, `clients/openframe-common/Cargo.toml` |
+## Prerequisites Recap
+
+Before following this guide, make sure you have read [Prerequisites](../../getting-started/prerequisites.md) and [Quick Start](../../getting-started/quick-start.md). This document assumes you can already clone the repository:
+
+```bash
+git clone https://github.com/flamingo-stack/openframe-oss-lib.git
+cd openframe-oss-lib
+```
 
 ## Required Development Tools
 
+The repository's `pom.xml` and `Cargo.toml` manifests pin exact toolchain expectations. Install the following before opening the project in an IDE.
+
 ### Java and Maven
 
-- **Java 25** — the parent `pom.xml` sets `<java.version>25</java.version>` and extends `org.springframework.boot:spring-boot-starter-parent:4.1.1`. Install a JDK 25 distribution and point your shell and IDE at it.
-- **Maven** — the repository is a multi-module reactor rooted at `pom.xml`, with roughly forty modules listed under `<modules>` (for example `openframe-core`, `openframe-api-lib`, `openframe-data-mongo-sync`, `openframe-security-core`, `sdk/fleetmdm`). Use the Maven wrapper or a locally installed Maven compatible with the Spring Boot 4.1 parent.
-- **Lombok 1.18.48** and **MapStruct 1.6.3** — both are wired as annotation processors in the root POM's `maven-compiler-plugin` configuration (`lombok`, `mapstruct-processor`, and `lombok-mapstruct-binding`). Because JDK 23+ no longer auto-discovers annotation processors on the classpath, every processor is listed explicitly in `pluginManagement`; make sure your IDE's annotation-processing settings mirror this (see the IDE section below), or generated code and Lombok-expanded methods will not resolve.
-- **Docker** (or a compatible container runtime) — `openframe-data-mongo-sync/src/test/docker/docker-compose.yml` backs integration tests that use Testcontainers (`org.testcontainers:testcontainers`, `testcontainers-mongodb`, `testcontainers-junit-jupiter` appear across several module POMs, including `openframe-api-lib` and `openframe-authorization-service-core`).
+The root `pom.xml` declares:
 
-### Shared-Library Development Handshake
-
-When you change a module in this repository and need to verify it against a downstream service, build and install it locally as a `999-SNAPSHOT` rather than cutting a release:
-
-```bash
-mvn -pl <modules> -am clean install -DskipTests
+```xml
+<parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.1.1</version>
+</parent>
+<properties>
+    <revision>7.3.41</revision>
+    <java.version>25</java.version>
+    <lombok.version>1.18.48</lombok.version>
+    <mapstruct.version>1.6.3</mapstruct.version>
+</properties>
 ```
 
-The downstream consumer's parent POM should declare `<openframe.libs.version>999-SNAPSHOT</openframe.libs.version>` so it picks up your local build without a published version bump. Do not release a new snapshot, rewrite the dependency coordinate, or commit a version-bump as part of this workflow — local install plus the `999-SNAPSHOT` coordinate is the intended development loop.
+| Tool | Version | Why |
+|---|---|---|
+| JDK | 25 | `java.version` in `pom.xml`; Spring Boot 4.1.1 parent POM |
+| Maven | 3.9+ (wrapper-compatible) | Builds the 40+ modules declared under `<modules>` in `pom.xml` |
+| Lombok | 1.18.48 | Annotation processing is wired explicitly in `maven-compiler-plugin` configuration |
+| MapStruct | 1.6.3 | Mapper generation, also wired as an explicit annotation processor path |
+
+A repository comment in `pom.xml` explains why annotation processors are listed explicitly rather than auto-discovered:
+
+```xml
+<!-- JDK 23+ no longer discovers annotation processors on the classpath; each must be listed -->
+```
+
+This means your IDE's annotation-processing configuration must mirror the `annotationProcessorPaths` block (Lombok, `mapstruct-processor`, and `lombok-mapstruct-binding`) or generated mapper code and Lombok-generated accessors will not appear.
+
+Because the POM uses `flatten-maven-plugin` with `resolveCiFriendliesOnly` and a `${revision}` property (`7.3.41`), always build from the repository root so the reactor resolves module versions correctly; building a single module in isolation without first installing the parent POM will fail to resolve `${revision}`.
 
 ### Rust Toolchain
 
-- **Rust** (edition 2021, `rust-version = "1.77.2"` for `openframe-common`) — install via your platform's standard Rust toolchain manager.
-- The two Cargo crates are:
-  - `clients/openframe-client` — publishes the `openframe_agent_lib` library crate (`src/lib.rs`) and an opt-in `openframe-client` binary (built only with `--features bin`, since `autobins = false`).
-  - `clients/openframe-common` — code shared between the agent and desktop apps, with feature-gated modules (`shared-token`, `connect`, `notify`).
-- `clients/openframe-client/Cargo.toml` pulls `async_nats` from `https://github.com/flamingo-stack/nats.rs.git` (branch `main`, version `0.53.1`, `websockets` feature) rather than crates.io — this is the upstream dependency recorded in the ecosystem graph. A `git` dependency means your toolchain needs network access to GitHub during `cargo build`, and `Cargo.lock` pins the exact revision resolved from that branch.
-- `clients/rustfmt.toml` fixes the formatting edition to `2021`; run `cargo fmt` from within `clients/` so it picks this config up.
-- Lints are strict: both crates declare `[lints.clippy]` with `all = "warn"` and `correctness`/`suspicious` promoted to `deny`. CI and the repository's git hooks additionally pass `-D warnings`, so any warning fails there — run `cargo clippy` locally before pushing.
-- Platform-specific dependencies are conditionally compiled per target (`cfg(windows)`, `cfg(target_os = "macos")`, `cfg(unix)`) in `clients/openframe-client/Cargo.toml` — expect some code paths to only build on the OS they target.
+Two Rust manifests govern the agent and shared client code:
 
-### Node.js Toolchain
+- `clients/openframe-client/Cargo.toml` — the `openframe-agent-lib` crate (edition 2021), with the `openframe-client` binary and several diagnostic binaries gated behind the `bin` feature flag.
+- `clients/openframe-common/Cargo.toml` — the `openframe-common` crate (edition 2021, `rust-version = "1.77.2"`), with optional feature groups `shared-token`, `connect`, and `notify`.
 
-- **Node.js** with npm — needed for both `openframe-frontend-core` (the published `@flamingo-stack/openframe-frontend-core` package) and `react-embedding-example` (a reference host application).
-- `openframe-frontend-core/package.json` is a library package: it ships compiled output under `dist/`, keeps source under `src/`, and defines an extensive `exports` map (`.`, `./components`, `./components/chat`, `./hooks`, `./utils`, `./nats`, `./chat-protocol`, and many more). If you add a new public entry point under `src/`, you must add a matching four-condition (`types`, `import`, `require`, `default`) entry to this `exports` map — an unexported path is unreachable to downstream consumers, and there is an active repository rule (`OPENFRAM-009-3`) enforcing this.
-- `react-embedding-example/package.json` exercises the library through a local link: its dependency on `@flamingo-stack/openframe-frontend-core` resolves to `file:.yalc/@flamingo-stack/openframe-frontend-core`, i.e. a Yalc-published local copy rather than the npm registry. Install [Yalc](https://github.com/wclr/yalc) if you intend to iterate on `openframe-frontend-core` and see your changes reflected in the example app without a full npm publish.
-- The example app's `npm run setup` script (invoked automatically by `npm run dev` and `npm run build`, see `react-embedding-example/package.json`) runs `node scripts/ensure-setup.mjs` before Vite starts — follow whatever it reports if your local checkout is missing a dependency step.
-- TypeScript: `openframe-frontend-core/tsconfig.json` targets `ES2020`, uses `"moduleResolution": "bundler"`, and defines a `@/*` path alias to `./src/*`. A separate `tsconfig.declarations.json` is used to emit `.d.ts` files for publishing (`"emitDeclarationOnly": true`, `outDir: ./dist`), excluding stories, fixtures, and test files. `react-embedding-example/tsconfig.json` targets the same `ES2020`/bundler combination but additionally allows `.mjs` imports (`allowJs: true`, `checkJs: false`) so `src/config/content.ts` can import `proxy/content-prefix.mjs` as a single source of truth.
+Install a stable Rust toolchain at or above `1.77.2` (the `rust-version` floor declared in `openframe-common/Cargo.toml`). The agent crate pulls in a patched `async_nats` client from a Git dependency:
 
-### Git Hooks (Frontend Package)
+```toml
+async-nats = { git = "https://github.com/flamingo-stack/nats.rs.git", branch = "main", version = "0.53.1", ... }
+```
 
-`openframe-frontend-core/.husky/pre-commit` and `.husky/pre-push` are scoped to that package only, even though Husky's `core.hooksPath` applies repository-wide in this polyglot monorepo:
+so your Rust toolchain must be able to fetch Git dependencies (a working `git` CLI and SSH/HTTPS access to GitHub).
 
-- **pre-commit** does nothing unless something staged lives under `openframe-frontend-core`, and it skips (with a message) if `node_modules/.bin/lint-staged` is not installed there — run `npm install` inside `openframe-frontend-core` to get pre-commit checks.
-- **pre-push** runs `npm run type-check` and `npm run lint` inside `openframe-frontend-core` before allowing a push, failing the push if either script fails (`--no-verify` bypasses it).
+Formatting uses `clients/rustfmt.toml`, which pins `edition = "2021"`. Run `rustfmt` from within `clients/` so it picks up this file.
 
-Java and Rust changes are not gated by these hooks; rely on your IDE, Maven, and `cargo clippy`/`cargo fmt` for those.
+Lint policy is declared per-crate in `[lints.clippy]`:
 
-## Environment Variables for Development
+```toml
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+correctness = "deny"
+suspicious = "deny"
+```
 
-### Frontend Embedding Example (`react-embedding-example`)
+The Cargo.toml comment spells out the expectation: `"strict but sane": clippy::all warns; correctness & suspicious are hard errors`, and CI additionally passes `-D warnings`, so any warning fails there. Run `cargo clippy` locally before pushing.
 
-The example app documents its environment contract in `react-embedding-example/.env.example`. Copy it to a local `.env` and fill in values as needed — never commit real secrets.
+Platform-conditional dependencies exist for Windows (`winreg`, `winapi`, `windows-service`, `windows`), macOS (`core-foundation`, `security-framework`, `objc2*`), and Unix (`libc`, `nix`). Building the full feature set (for example `--features bin`) on a given OS only exercises that OS's `[target.'cfg(...)'.dependencies]` block — expect some binaries to be relevant only on specific platforms.
 
-| Variable | Scope | Purpose |
-|---|---|---|
-| `HUB_ORIGIN` | Server-only (proxy) | Where the dev proxy forwards `/content/api/*` to `<HUB_ORIGIN>/api/*`. Defaults to `http://localhost:3000` in the example. |
-| `ANTHROPIC_API_KEY` | Server-only (Mingo's chat loop in `proxy/agent.mjs`) | The model key the AI service's chat loop calls Anthropic with. |
-| `MINGO_MODEL` | Server-only | The model identifier; falls back to the AI service's production default when unset. |
-| `HUB_MCP_API_KEY` | Server-only | The hub key Mingo calls the hub's MCP server with. If unset, the browser's `/debug`-supplied key is used instead. |
-| `VITE_HUB_ORIGIN` | Client (bundled) | Public hub origin used for "open the full content" links rendered by the chat and content surfaces. Defaults to `http://localhost:3000`. |
+### Node.js and npm
 
-The example deliberately has **no** chat-source or platform-selection variable: the chat wire resolves its source server-side, client-side link decisions fall back to comparing origins, and the chat-history namespace falls back to a library default — pointing `HUB_ORIGIN` at any platform's hub is sufficient.
+The frontend packages are plain npm projects, not Yarn or pnpm workspaces judging by the committed manifests:
 
-> Platform API credentials (an API key plus an act-as email) are **not** environment variables for this example app. They are entered through the app's `/debug` page and stored in the browser's `localStorage`, then attached by every surface client-side. Refer to your environment configuration for how your deployment supplies these in non-local setups.
+- `openframe-frontend-core/package.json` — the published `@flamingo-stack/openframe-frontend-core` library (version `0.0.108`), a `type: "module"` package with many subpath exports (`./components`, `./hooks`, `./chat-protocol`, `./nats`, `./utils/*`, `./styles`, and more — see the `exports` map in `openframe-frontend-core/package.json`).
+- `react-embedding-example/package.json` — a private reference app (`react-embedding-example`) that consumes the library via a local Yalc link: `"@flamingo-stack/openframe-frontend-core": "file:.yalc/@flamingo-stack/openframe-frontend-core"`.
 
-### Java Modules
+Install a current Node LTS capable of running Vite 7 and TypeScript 5 (both declared in `react-embedding-example/package.json` devDependencies: `"vite": "^7.3.8"`, `"typescript": "^5"`). `openframe-frontend-core`'s `package.json` also ships a `next-styles` CLI bin (`"next-styles": "./dist/build/next-styles.cjs"`), so Node must be able to execute package-provided binaries.
 
-Java modules read their runtime configuration from Spring properties (`application.yml`/environment variables resolved by Spring Boot), not from a single repository-wide `.env` file. Two configuration surfaces worth knowing while developing against this library:
+`react-embedding-example` depends on the library through Yalc rather than a registry version, so local frontend work on `openframe-frontend-core` normally means building it and then `yalc push`-ing (or an equivalent link step) into `react-embedding-example` — see [Local Development](./local-development.md) for the day-to-day workflow; this document only covers the tool installation.
 
-- **Config Core** (`openframe-config-core`) activates Spring Cloud Config Server via `ConfigServerConfiguration` and reads `spring.cloud.config.server.git.basedir` to drive its startup Git-cache repair (`ConfigGitCacheRepair`). If you run a service that depends on this module locally, point that property at a writable local directory.
-- **Data Loki** (`openframe-data-loki`) binds settings under the `openframe.loki` prefix (`LokiProperties`), separate from the `loki` namespace reserved for the Logback Loki push appender. Key properties include `openframe.loki.enabled`, `openframe.loki.url` (required when enabled), `openframe.loki.connect-timeout`, `openframe.loki.read-timeout`, and `openframe.loki.tool-event-read-timeout`.
-- **Idp Configuration** (`openframe-idp-configuration`) is gated by `openframe.management.idp.init.enabled` and, when enabled, requires `openframe.gateway.oauth.client-id`, `openframe.gateway.oauth.client-secret`, `openframe.gateway.oauth.redirect-uri`, plus `security.oauth2.token.access.expiration-seconds` and `security.oauth2.token.refresh.expiration-seconds` for first-time client creation.
-- **Delivery Configuration** (`openframe-machine-delivery`) binds under `openframe.delivery` (sweep interval/batch size, per-type retry policy, `openframe.delivery.dispatch-topic`) and additionally depends on `spring.oss-tenant.kafka.enabled` to activate its Kafka-backed `DeliverySink`.
+### Other CLI Tools
 
-Because these are library modules, the authoritative place for concrete default values and required keys when running a full service locally is that service's own configuration (for example, in [OpenFrame OSS Tenant](https://github.com/flamingo-stack/openframe-oss-tenant)). Refer to your environment configuration there for actual local values; do not invent credentials for these properties when writing or reviewing code in this repository.
+| Tool | Used for |
+|---|---|
+| Docker / Docker Compose | `openframe-data-mongo-sync/src/test/docker/docker-compose.yml` spins up test infrastructure for that module's test suite |
+| Git | Required by Cargo to fetch the `async-nats` Git dependency, and by `flatten-maven-plugin`'s SCM metadata in `pom.xml` |
+| `mkcert` | `clients/openframe-client/src/installation_initial_config_service.rs` shells out to `mkcert -CAROOT` to resolve a local CA certificate path when building agent installs in local mode |
 
-### Rust Client
+## Project Structure at a Glance
 
-`clients/openframe-client` is feature-gated for local development: the `local-mode` Cargo feature enables `--localMode` behavior and disables TLS certificate checks for local testing. **Never enable `local-mode` in a release build.** The shell helper `clients/openframe-client/scripts/setup_dev_init_config.sh` exists specifically to prepare a local development initial configuration for the agent — consult it directly when bootstrapping a local agent run, since its exact flags and defaults live in that script rather than in environment variables documented here.
+```mermaid
+flowchart TD
+    Root["pom.xml (parent, revision 7.3.41)"] --> JavaModules["40+ Maven modules (openframe-core, openframe-api-lib, ...)"]
+    Root --> Sdk["sdk/fleetmdm"]
+    FrontendCore["openframe-frontend-core (npm)"] --> EmbedExample["react-embedding-example (npm, Yalc link)"]
+    ClientsDir["clients/"] --> AgentCrate["openframe-client (Cargo: openframe-agent-lib)"]
+    ClientsDir --> CommonCrate["openframe-common (Cargo)"]
+    AgentCrate --> CommonCrate
+```
 
 ## IDE Recommendations and Setup
 
-This repository does not prescribe a single IDE, but its toolchain choices imply what each language's tooling needs configured correctly.
+The repository does not commit IDE-specific project files for the Java modules, so any Maven-aware IDE (IntelliJ IDEA, Eclipse, VS Code with a Java extension pack) works as long as it can:
 
-### Java (IntelliJ IDEA or Eclipse/STS)
+1. Import the reactor POM (`pom.xml`) and resolve all `<module>` entries.
+2. Configure the exact annotation-processor chain (Lombok → MapStruct → `lombok-mapstruct-binding`) rather than relying on classpath auto-discovery, per the JDK 23+ comment in `pom.xml`.
+3. Target Java 25 as the project SDK.
 
-1. **Import as a Maven project** at the repository root (`pom.xml`). Let your IDE resolve the full multi-module reactor — there are roughly forty sibling modules, so initial indexing can take a few minutes.
-2. **Set the project SDK to Java 25.** The root POM's `<java.version>` property drives compiler source/target; an older SDK will fail to compile modules using newer language features.
-3. **Enable annotation processing** and ensure the IDE picks up the same processor set the Maven build uses: Lombok (`org.projectlombok:lombok:1.18.48`), MapStruct (`org.mapstruct:mapstruct-processor:1.6.3`), and the Lombok–MapStruct binding (`org.projectlombok:lombok-mapstruct-binding:0.2.0`). In IntelliJ IDEA, install the **Lombok plugin** and turn on annotation processing in **Settings → Build, Execution, Deployment → Compiler → Annotation Processors**; without this, Lombok-generated getters/setters/builders and MapStruct-generated mappers will show as unresolved in the editor even though Maven builds successfully.
-4. **Match formatting to `.editorconfig`.** The repository-root `.editorconfig` sets `end_of_line = lf`, `insert_final_newline = true`, `trim_trailing_whitespace = true` (except in `*.md` files), `indent_style = space` with `indent_size = 4` generally, `indent_size = 2` for YAML/JSON, and tab indentation for `Makefile`. Most mainstream IDEs read `.editorconfig` natively or via a small plugin — enable that support so new files do not introduce whitespace-only diffs.
+For the frontend package, `openframe-frontend-core/tsconfig.json` sets `"moduleResolution": "bundler"`, `"jsx": "react-jsx"`, and a path alias `"@/*": ["./src/*"]`. Any TypeScript-aware editor (VS Code, WebStorm) will pick this up automatically once `node_modules` is installed. A second config, `openframe-frontend-core/tsconfig.declarations.json`, extends the base config to emit `.d.ts` declaration output only (`"emitDeclarationOnly": true`) and excludes stories, fixtures, and tests — point your editor at the base `tsconfig.json` for day-to-day editing, not the declarations variant.
 
-### Rust (VS Code with rust-analyzer, or any rust-analyzer-compatible IDE)
+`react-embedding-example/tsconfig.json` is a Vite-flavored config (`"moduleResolution": "bundler"`, `"noEmit": true`, `allowJs` enabled specifically so `src/config/content.ts` can import a plain `.mjs` proxy module).
 
-1. Open the repository at `clients/` (or point your IDE's Rust workspace root there) so `rust-analyzer` can find both `clients/openframe-client/Cargo.toml` and `clients/openframe-common/Cargo.toml`.
-2. Configure your formatter to use `clients/rustfmt.toml` (edition `2021`) rather than rustfmt's defaults.
-3. Enable clippy-on-save or run `cargo clippy` regularly — both crates deny `clippy::correctness` and `clippy::suspicious`, and CI additionally treats every warning as an error.
-4. Because `clients/openframe-client/Cargo.toml` depends on a `git` source for `async_nats`, make sure your IDE's Cargo integration has network access (or a warmed local registry/git cache) the first time it resolves the workspace.
+### Editor Baseline: `.editorconfig`
 
-### TypeScript/React (VS Code or any TypeScript-aware IDE)
+The repository root ships an `.editorconfig` that every editor with EditorConfig support (native in VS Code, IntelliJ, and most modern editors) will honor automatically:
 
-1. For `openframe-frontend-core`, open the folder directly so the editor's TypeScript server picks up `openframe-frontend-core/tsconfig.json` (strict mode, `@/*` path alias, `moduleResolution: "bundler"`) rather than a stale root config.
-2. For `react-embedding-example`, open that folder separately — its `tsconfig.json` is intentionally distinct (it allows `.mjs` imports via `allowJs`/`checkJs: false` so `proxy/content-prefix.mjs` can be imported from `src/config/content.ts`).
-3. If you use Storybook, note that `openframe-frontend-core/.storybook/main.ts` configures the `@storybook/nextjs-vite` framework and only scans `src/**/*.stories.@(js|jsx|mjs|ts|tsx)`.
+```ini
+root = true
 
-## Editor Extensions and Plugins
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
 
-| Tool | Extension/Plugin | Why |
-|---|---|---|
-| IntelliJ IDEA / Eclipse | **Lombok plugin** (IntelliJ) or Lombok's own agent integration (Eclipse/STS) | Required to resolve Lombok-generated code in the editor; the Maven build already wires Lombok as an annotation processor. |
-| IntelliJ IDEA | **MapStruct Support plugin** (optional but recommended) | Surfaces MapStruct mapper warnings/navigation inline; the compiler plugin already generates mapper implementations at build time regardless. |
-| Any IDE | **EditorConfig support** | Respects the root `.editorconfig` (LF line endings, 4-space indent for most files, 2-space for YAML/JSON, tabs for `Makefile`, trailing-whitespace trimming except in Markdown). |
-| VS Code | **rust-analyzer** | Inline type checking, clippy integration, and go-to-definition across `clients/openframe-client` and `clients/openframe-common`. |
-| VS Code | **ESLint** | `openframe-frontend-core/eslint.config.mjs` defines a type-free "fast pass" config (loaded by the editor) layered with a Next-aware preset, a custom `flamingo/no-re-export` rule, and several narrowly-scoped rule exceptions documented inline in that file (for example, deliberately disabled `react-hooks/exhaustive-deps` on three named files). Point the ESLint extension at this config rather than a generic default. |
-| VS Code | **Prettier** | `openframe-frontend-core/prettier.config.mjs` re-exports the shared preset from `eslint-config/prettier.js`, reproducing the project's prior Biome formatting byte-for-byte. |
-| VS Code | **Tailwind CSS IntelliSense** | `openframe-frontend-core` and `react-embedding-example` both depend on `tailwindcss` (`^3.4`) and `autoprefixer`/`postcss`; class-name IntelliSense is useful across both. |
+[*.{yml,yaml,json}]
+indent_size = 2
 
-> A note on the ESLint config: `openframe-frontend-core/eslint.config.mjs` is deliberately split into a fast, type-free pass (what the editor loads) and a separate type-aware layer, because running the full type-aware ruleset with `--fix` on this library has been observed to exceed an 8 GB heap. Keep your editor's ESLint integration pointed at the fast pass for day-to-day editing, and run the type-aware pass as a separate, less frequent step (for example before pushing).
+[*.md]
+trim_trailing_whitespace = false
 
-## Verifying Your Setup
+[Makefile]
+indent_style = tab
+```
 
-A reasonable end-to-end check after installing the tools above:
+Its header comment is explicit about intent: it keeps EOF newlines and line endings from drifting so behavioral diffs stop carrying whitespace-only hunks, and it does not rewrite existing files — it only stops new drift. Install the EditorConfig plugin if your editor does not support it natively (most current IDEs do out of the box).
+
+### Recommended Editor Extensions
+
+Based on the tooling actually configured in the repository:
+
+- **EditorConfig support** — to honor `.editorconfig` (often built in).
+- **Lombok plugin** — required in IntelliJ/Eclipse to resolve Lombok-generated getters/setters/builders used throughout the Java modules (version `1.18.48`, see `pom.xml`).
+- **MapStruct support** — useful for navigating generated mapper implementations (version `1.6.3`).
+- **rust-analyzer** — for the Rust crates under `clients/`; it will pick up `clients/rustfmt.toml` automatically for format-on-save.
+- **ESLint/oxlint integration** — `openframe-frontend-core/oxlint.config.ts` defines the project's lint configuration using `oxlint`, not ESLint. Its header comment explains the design: *"The one lint config: the editor, `npm run lint` and the review read it, the rules that need types included."* Configure your editor's oxlint integration (if available) to point at this file so inline diagnostics match CI.
+- **Prettier** — `openframe-frontend-core/prettier.config.mjs` re-exports a shared preset from `openframe-frontend-core/prettier-config/index.js`. That preset's comment notes it is tuned to "reproduce the existing `biome.json` formatter byte-for-byte," including a Tailwind-class-sorting plugin (`prettier-plugin-tailwindcss`) applied to the `cn`, `cva`, `clsx`, and `twMerge` helper calls and to a long list of `className`-like JSX props (see `tailwindAttributes` in `openframe-frontend-core/prettier-config/index.js`).
+- **Storybook** — `openframe-frontend-core/.storybook/main.ts` configures `@storybook/nextjs-vite` against `../src/**/*.stories.@(js|jsx|mjs|ts|tsx)`, useful if you work on UI components in isolation.
+
+### Git Hooks Are Part of the Editor Workflow
+
+`openframe-frontend-core/.husky/pre-commit` and `openframe-frontend-core/.husky/pre-push` wire linting and type-checking into git itself, which affects what you need installed locally even before you touch an IDE:
+
+- `pre-commit` runs `node_modules/.bin/lint-staged` but **only when something under `openframe-frontend-core` is staged**, and it no-ops gracefully (with a printed reminder to run `npm install`) if that package's `node_modules` is missing. The hook comment is explicit about why this matters: *"the git root is a POLYGLOT monorepo (Java, Rust, Node) and husky sets `core.hooksPath` repo-wide,"* so the hook fires on every commit, including ones that touch no JavaScript/TypeScript at all.
+- `pre-push` runs `npm run type-check` and `npm run lint` inside `openframe-frontend-core`, again skipped entirely if `node_modules` was never installed there.
+
+Practical implication for environment setup: run `npm install` inside `openframe-frontend-core` even if your current task is Java- or Rust-only, otherwise these hooks silently skip checks rather than blocking you — which is safe, but means you lose the early feedback they provide.
+
+## Environment Variables for Development
+
+### `react-embedding-example` — `.env.example`
+
+The reference embedding app documents every environment variable it reads in `react-embedding-example/.env.example`. Copy it to a local `.env` before running the app:
 
 ```bash
-# Java: build the full reactor without running tests
-mvn clean install -DskipTests
+cd react-embedding-example
+cp .env.example .env
+```
 
-# Rust: check both crates compile and lints pass
+| Variable | Scope | Purpose |
+|---|---|---|
+| `HUB_ORIGIN` | Server-only (proxy) | Where `/content/api/*` is forwarded, rewritten to `${HUB_ORIGIN}/api/*`. Defaults to `http://localhost:3000` in the example file. |
+| `ANTHROPIC_API_KEY` | Server-only | The model key used by Mingo's chat loop (`proxy/agent.mjs`). |
+| `MINGO_MODEL` | Server-only | Overrides the default model; unset falls back to the AI service's production default (`claude-opus-5-5` shown as an example in the file). |
+| `HUB_MCP_API_KEY` | Server-only | The hub key Mingo calls the hub's MCP server with. Unset falls back to the browser's `/debug`-page key. |
+| `VITE_HUB_ORIGIN` | Client (bundled) | Public hub origin used for "open full content in a new tab" links rendered by chat/content surfaces. |
+
+The `.env.example` file itself notes an important design decision: platform credentials are **not** environment variables. Instead, you open the app's `/debug` page and paste a platform API key (from the hub's `/admin/api-keys`) plus an act-as email; both are stored in the browser's `localStorage` and attached client-side by every surface.
+
+It also explains why there is no chat-source or platform-selection variable: *"the client is platform-agnostic — the chat wire resolves source server-side (the hub's `currentPlatform()`)... Point `HUB_ORIGIN` at any platform's hub and it just works."*
+
+> Refer to your environment configuration for the actual secret values (`ANTHROPIC_API_KEY`, `HUB_MCP_API_KEY`, platform API keys) — none are committed to the repository, and no defaults beyond `HUB_ORIGIN`/`VITE_HUB_ORIGIN` are provided.
+
+### Build-Time / Property-Driven Configuration (Java Modules)
+
+Several Maven modules read Spring-style configuration properties rather than OS environment variables directly (Spring resolves these from whichever property source — environment variables, `application.yml`, etc. — the hosting service configures). These are documented here because they directly affect local developer experience when running or testing those modules:
+
+| Property | Module | Effect |
+|---|---|---|
+| `spring.cloud.config.server.git.basedir` | `openframe-config-core` | Enables `ConfigGitCacheRepair`, which cleans a stale/dirty Git-backed config cache at startup. |
+| `openframe.events.enabled` | `openframe-event-jobs` | Gates the entire Event Jobs auto-configuration (`EventJobsAutoConfiguration`). |
+| `spring.data.mongodb.enabled` | `openframe-event-jobs`, `openframe-data-mongo-sync` | Narrower condition required (in addition to the module's own flag) for Mongo-backed backfill beans and Mongo infra to activate. |
+| `openframe.tenant-isolation.enabled` | `openframe-data-mongo-sync` | Selects standard repositories (`MongoSyncConfig`) vs. tenant-aware repositories with a tenant-aware primary `MongoTemplate` (`TenantAwareSyncConfig`). |
+| `openframe.management.idp.init.enabled` | `openframe-idp-configuration` | Opt-in flag for `IdpConfigurationScheduler` to create/reconcile the gateway's default OAuth client. |
+| `openframe.gateway.oauth.client-id` / `client-secret` / `redirect-uri` | `openframe-idp-configuration` | Gateway OAuth client identity used during provisioning. |
+| `security.oauth2.token.access.expiration-seconds` / `...refresh.expiration-seconds` | `openframe-idp-configuration` | Token lifetimes applied to the created client. |
+| `oauth.client.default.id` / `oauth.client.default.secret` | `openframe-api-service-core` (`DataInitializer`) | Synchronizes (creates or rotates) the API service's default OAuth client at startup. |
+| `kafka.stream.enabled` | `openframe-stream-service-core` | Defaults to enabled; set to `false` to disable the Kafka Streams runtime (`KafkaStreamsConfig`). |
+| `openframe.stream.kafka-streams.bootstrap-servers` / `spring.oss-tenant.kafka.bootstrap-servers` / `spring.saas.kafka.bootstrap-servers` | `openframe-stream-service-core` | Fallback chain for selecting which Kafka cluster the Streams topology targets. |
+| `openframe.cluster-id` | `openframe-stream-service-core` | Suffixes the Kafka Streams `application.id` so separate cluster deployments do not collide. |
+| `openframe.rmm.execution.script-error-status.enabled` | `openframe-stream-service-core` | Selects between the new script-error-status classifier and the legacy `ExecutionOutcomeClassifier` behavior. |
+
+> Refer to your environment configuration for concrete values of these properties; none carry default secrets in this repository, and this table only documents what each flag controls, not what value to set for your own deployment.
+
+### Rust Build-Time Flags
+
+The Rust agent crate (`clients/openframe-client/Cargo.toml`) exposes Cargo features rather than environment variables for local builds:
+
+```toml
+[features]
+default = []
+bin = []
+local-mode = []
+openframe-chat-version = []
+meshcentral-agent-version = []
+fleetmdm-agent-version = []
+osquery-version = []
+all-tool-versions = ["openframe-chat-version", "meshcentral-agent-version", "fleetmdm-agent-version", "osquery-version"]
+```
+
+The crate's `Cargo.toml` comment is explicit that `local-mode` is development-only: *"Dev only: --localMode and TLS without certificate checks. Never enable in release builds."* Build the default (library-only) target unless you specifically need the `openframe-client` binary or its diagnostic helpers, in which case add `--features bin`.
+
+## Build and Verify Locally
+
+Once tools are installed, a minimal sanity check per toolchain:
+
+```bash
+# Java — build the full reactor from the repository root
+mvn -q -DskipTests install
+
+# Rust — format, lint, and build the default (library) target
 cd clients
+cargo fmt
 cargo clippy
-cargo fmt --check
+cargo build
 
-# Frontend library: type-check and lint
+# Node — install and type-check the frontend library
 cd openframe-frontend-core
 npm install
-npm run type-check
 npm run lint
 
-# Frontend example app: install, set up, and type-check
-cd react-embedding-example
-npm install
+# Node — install and run the embedding example
+cd ../react-embedding-example
+npm run setup
 npm run typecheck
 ```
 
-If any of these fail with a toolchain-version mismatch, re-check the Java 25 / Node.js / Rust edition requirements above before investigating further.
+`react-embedding-example/package.json` wires `npm run setup` into both `dev` and `build` scripts (`"dev": "npm run setup && vite --force"`, `"build": "npm run setup && vite build"`), running `scripts/ensure-setup.mjs` first — this is the script responsible for preparing the local environment (such as the Yalc link) before Vite starts.
 
-For local service-level testing with a running stack, the integration-test Docker Compose file at `openframe-data-mongo-sync/src/test/docker/docker-compose.yml` is a useful reference for the kind of backing services (MongoDB) the Java modules expect during Testcontainers-driven tests. For how this repository's modules fit into the running OpenFrame platform and how its artifacts are consumed downstream, see the [architecture overview](../../reference/architecture/README.md) and the generated [ecosystem reference](../../reference/architecture/ecosystem.md). Continued local-development workflow — including day-to-day iteration loops — is covered in [Local Development](./local-development.md).
+For day-to-day workflows — running services together, iterating on a module, and wiring the frontend package into a consuming app — continue with [Local Development](./local-development.md). For the platform's broader module map, see [Reference Architecture](../../reference/architecture/README.md) and its [ecosystem overview](../../reference/architecture/ecosystem.md).

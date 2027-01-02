@@ -1,0 +1,16 @@
+flowchart LR
+    Definitions["Section and option definitions"] --> Initial["Defaults or currentFilters"]
+    Initial --> Draft["selectedFilters"]
+    Draft --> Render["Rendered section controls"]
+    Render --> Pick["User picks an option"]
+    Pick --> Draft
+    Render --> Search["User searches a section"]
+    Search --> Queries["Per-section query state"]
+    Queries --> Render
+    Draft --> Apply["Apply"]
+    Apply --> Callback["onApply record"]
+    Callback --> Parent["Consumer applied state"]
+    Parent --> Current["currentFilters"]
+    Current --> Draft
+    Draft --> Reset["Reset"]
+    Reset --> Defaults["defaultSelected values"]

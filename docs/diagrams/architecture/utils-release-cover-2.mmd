@@ -1,17 +1,15 @@
 flowchart TD
-    Start["Start with ReleaseCoverSource"] --> Featured{"featured_image is truthy?"}
-    Featured -->|"Yes"| FeaturedCover["Use featured_image"]
-    Featured -->|"No"| Highlight{"highlight_video_thumbnail is truthy?"}
-    Highlight -->|"Yes"| HighlightCover["Use highlight_video_thumbnail"]
-    Highlight -->|"No"| MainVideo{"main_video_thumbnail is truthy?"}
-    MainVideo -->|"Yes"| MainVideoCover["Use main_video_thumbnail"]
-    MainVideo -->|"No"| OgImage{"og_image_url is truthy?"}
-    OgImage -->|"Yes"| OgCover["Use og_image_url"]
-    OgImage -->|"No"| Empty["Return cover null"]
-    FeaturedCover --> StillResult["hasVideoCover false"]
-    HighlightCover --> VideoResult["hasVideoCover true"]
-    MainVideoCover --> VideoResult
-    OgCover --> StillResult
-    StillResult --> Return["Return ReleaseCoverResult"]
-    VideoResult --> Return
-    Empty --> Return
+    Start["Receive release cover sources"] --> Featured{"featured_image available?"}
+    Featured -->|"Yes"| Still["Use featured_image"]
+    Featured -->|"No"| Highlight{"highlight_video_thumbnail available?"}
+    Highlight -->|"Yes"| HighlightCover["Use highlight video thumbnail"]
+    Highlight -->|"No"| Main{"main_video_thumbnail available?"}
+    Main -->|"Yes"| MainCover["Use main video thumbnail"]
+    Main -->|"No"| OpenGraph{"og_image_url available?"}
+    OpenGraph -->|"Yes"| OpenGraphCover["Use Open Graph image"]
+    OpenGraph -->|"No"| Empty["Return null cover"]
+    Still --> Result["Return normalized result"]
+    HighlightCover --> Result
+    MainCover --> Result
+    OpenGraphCover --> Result
+    Empty --> Result

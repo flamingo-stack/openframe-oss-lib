@@ -1,0 +1,14 @@
+flowchart TD
+    Consumers["RMM Services and API Data Access"] --> Contracts["Repository Interfaces"]
+    Contracts --> UpdateRepo["OS Update Repository"]
+    Contracts --> DeviceRepo["OS Update on Device Repository"]
+    Contracts --> StateRepo["Device OS State Repository"]
+    Contracts --> HistoryRepo["Device OS Update History Repository"]
+    UpdateRepo --> MongoTemplate["Spring MongoTemplate"]
+    DeviceRepo --> MongoTemplate
+    StateRepo --> MongoTemplate
+    HistoryRepo --> MongoTemplate
+    MongoTemplate --> MongoDB["MongoDB Collections"]
+    UpdateRepo --> Projections["Aggregation Projection Types"]
+    DeviceRepo --> Projections
+    StateRepo --> Projections

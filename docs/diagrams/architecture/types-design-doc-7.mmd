@@ -1,14 +1,10 @@
-sequenceDiagram
-    participant Client as Client
-    participant Hub as Product Hub
-    participant Dal as Design Doc DAL
-    participant Gate as Readiness Gate
-    participant Mirrors as Entity Mirrors
-    Client->>Hub: Request design doc
-    Hub->>Dal: Load document and related rows
-    Dal->>Mirrors: Hydrate people, tasks, and roadmap items
-    Mirrors-->>Dal: Optional hydrated projections
-    Dal-->>Hub: DesignDoc aggregate inputs
-    Hub->>Gate: Derive completion and readiness
-    Gate-->>Hub: Completion and readiness result
-    Hub-->>Client: Hydrated DesignDoc response
+flowchart TD
+    CreateInput["Create Or Update Input"] --> Validate["Validate Vocabulary Membership And Ownership"]
+    Validate --> Persist["Persist Document And Child Rows"]
+    Persist --> Hydrate["Hydrate Shared People And Mirror Entities"]
+    Hydrate --> Complete["Compute Completion And Readiness"]
+    Complete --> Resolve["Resolve Lifecycle And Readiness Vocabulary Display"]
+    Resolve --> Document["Return DesignDoc"]
+    Document --> Detail["Detail Page"]
+    Document --> Dashboard["Dashboard Row"]
+    Document --> Work["Viewer Open Work"]

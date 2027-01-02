@@ -1,0 +1,17 @@
+stateDiagram-v2
+    state "Server or Not Hydrated" as NotHydrated
+    state "Interactive Form" as Interactive
+    state "Geo Lookup" as GeoLookup
+    state "Country Selected" as CountrySelected
+    state "Submission In Flight" as Submitting
+    state "Completed or Host Controlled Success" as Success
+
+    [*] --> NotHydrated
+    NotHydrated --> Interactive: "Hydration completes"
+    Interactive --> GeoLookup: "Geo URL is configured"
+    Interactive --> CountrySelected: "Geo URL is null"
+    GeoLookup --> CountrySelected: "Supported country returned"
+    GeoLookup --> CountrySelected: "Failure or unsupported country"
+    CountrySelected --> Submitting: "Valid submit prerequisites"
+    Submitting --> Success: "onRegister resolves"
+    Submitting --> CountrySelected: "onRegister throws"

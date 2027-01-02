@@ -1,13 +1,19 @@
-flowchart LR
-    Debezium["Debezium Message"] --> Visible["Visible and Tenant Valid"]
-    Visible --> MapKafka["Map to Integrated Tool Event"]
-    MapKafka --> Key["Build Device, User, or Tool Key"]
-    Key --> Topic["Resolve Configured Topic"]
-    Topic --> Publish["Publish with Retrying Producer"]
+sequenceDiagram
+    participant Listener as "Kafka Listener"
+    participant Handler as "Message Handler"
+    participant Validator as "Event Validator"
+    participant Mapper as "Log Event Mapper"
+    participant Destination as "Kafka or Loki"
 
-    Debezium --> MapLoki["Map to Loki Log Event"]
-    MapLoki --> Save["Save with Retry Template"]
-    Save --> Rejected{{"Push Rejected?"}}
-    Rejected -->|"No"| Complete["Complete"]
-    Rejected -->|"Yes"| Query["Check Existing Event"]
-    Query --> Complete
+    Listener->>Handler: handle(message, enrichment)
+    Handler->>Validator: Validate source message
+    Validator-->>Handler: Valid or invalid
+    alt message is valid
+        Handler->>Mapper: Transform source and enrichment
+        Mapper-->>Handler: Destination model
+        Handler->>Handler: Resolve operation code
+        Handler->>Destination: Deliver create, read, or update
+        Destination-->>Handler: Delivery result
+    else message is invalid
+        Handler-->>Listener: Drop event
+    end

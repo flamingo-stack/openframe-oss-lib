@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Host as Host
+    participant Card as Walkthrough card
+    participant Preview as Preview player
+    participant Dialog as Theater dialog
+    participant Main as Main player
+
+    Host->>Card: Provide video data
+    Card->>Preview: Mount poster and hover surface
+    Host->>Card: Visitor hovers or focuses
+    Card->>Preview: Activate file preview
+    Visitor->>Card: Press card or keyboard activation
+    Card->>Preview: Pause synchronously and read time and mute state
+    Card->>Dialog: Open theater with handoff seed
+    Dialog->>Main: Mount at captured time
+    Main-->>Visitor: Play with controls and captions
+    Visitor->>Dialog: Close theater
+    Dialog->>Main: Snapshot time and mute intent
+    Dialog->>Main: Pause before dialog exit
+    Dialog->>Card: Create resume handoff
+    Card->>Preview: Mount continuation player

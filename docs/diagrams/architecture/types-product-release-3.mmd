@@ -1,13 +1,9 @@
-flowchart LR
-    Release["Product Release"] --> Features["Features Added"]
-    Release --> Fixes["Bugs Fixed"]
-    Release --> Improvements["Improvements"]
-    Release --> Breaking["Breaking Changes"]
-    Features --> Entry["Changelog Entry"]
-    Fixes --> Entry
-    Improvements --> Entry
-    Breaking --> Entry
-    Entry --> Title["Title"]
-    Entry --> Description["Optional Description"]
-    Entry --> Visibility["Optional Visibility"]
-    Entry --> Tag["Optional Classification Tag"]
+flowchart TD
+    SourceVideo["Main Video and YouTube URL"] --> Transcript["Transcript and Subtitle Data"]
+    Transcript --> WordData["Word Timing and Speaker Mapping"]
+    Transcript --> VideoSummary["AI Video Summary"]
+    SourceVideo --> Highlight["Highlight Video"]
+    SourceVideo --> Bites["Video Teasers"]
+    VideoSummary --> ReleaseContent["Product Release Presentation"]
+    Highlight --> ReleaseContent
+    Bites --> ReleaseContent

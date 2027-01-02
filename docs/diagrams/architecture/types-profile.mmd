@@ -1,8 +1,7 @@
 flowchart LR
-    Api["Profile API Data"] --> Contracts["Types Profile Contracts"]
-    Department["Department Types"] --> Contracts
-    Contracts --> ProfileView["Profile View"]
-    Contracts --> Favorites["Favorites UI"]
-    Contracts --> Comments["Comments UI"]
-    Contracts --> Activity["Activity UI"]
-    Contracts --> Loading["Loading Coordination"]
+    Api["Profile APIs"] --> Envelopes["API Response Interfaces"]
+    Envelopes --> Records["Profile Domain Records"]
+    Records --> Aggregate["ProfileData"]
+    Records --> Components["Profile Component Props"]
+    Loading["ProfileLoadingState"] --> Components
+    Department["DepartmentRef"] --> Profile["ProfileResponse"]
