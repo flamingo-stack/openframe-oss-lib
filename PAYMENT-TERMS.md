@@ -141,6 +141,5 @@ We may change these Payment Terms. For a change that affects what You pay or whe
 
 ## 12. Contact
 
-**Billing questions:** support@flamingo.run  
-**Legal notices:** legal@flamingo.run  
-**Privacy:** privacy@flamingo.run  
+**Support:** support@flamingo.run, for everything except security reports, including help with the Services, billing, privacy and data requests, data processing agreements and legal notices  
+**Security:** security@flamingo.run, only for vulnerabilities, suspected breaches, accounts used without permission and phishing that uses our name  
