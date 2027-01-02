@@ -6,21 +6,21 @@
  * a `+` menu a tap opened, CU-17tkuw6ftcg) is asked before the stop, after the `/` list and the `@` query.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatInput } from '../chat-input';
 import type { ChatInputProps, ChatInputRef, SlashCommandsProp } from '../types/component.types';
+import { typeDraft } from './type-draft';
 
 const DRAFT = 'half a thought';
 
 function setup(props: Partial<ChatInputProps> = {}, draft = DRAFT) {
   const ref = createRef<ChatInputRef>();
   render(<ChatInput ref={ref} onSend={vi.fn()} {...props} />);
-  act(() => {
-    ref.current?.setValue(draft);
-  });
-  return { ref, editor: screen.getByRole('textbox') };
+  const editor = screen.getByRole('textbox');
+  typeDraft(editor, draft);
+  return { ref, editor };
 }
 
 const cleanups: (() => void)[] = [];

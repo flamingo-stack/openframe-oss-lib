@@ -16,6 +16,7 @@ import Link from '../../../embed-shims/next-link';
 import { MEDIA_ASPECT, TEXT_LINES_MIN, TILE_SIZE } from '../../../styles/component-sizes';
 import { IMAGE_FIXED_PX } from '../../../styles/image-sizes';
 import { cn } from '../../../utils/cn';
+import { safeHref } from '../../../utils/url-safety';
 import { ImageClassicIcon } from '../../icons-v2-generated/audio-and-visual/image-classic-icon';
 import { FigmaClassicIcon } from '../../icons-v2-generated/brand-logos/figma-classic-icon';
 import { TextLineSkeleton, UnifiedSkeleton } from '../../loading/unified-skeleton';
@@ -38,7 +39,6 @@ import {
   COMPACT_CARD_TEXT_COL,
   COMPACT_CARD_TITLE,
   COMPACT_CARD_TITLE_ROW,
-  safeHref,
 } from '../utils/compact-card-classes';
 import { CompactCardSkeleton } from '../utils/compact-card-skeleton';
 import { CONTENT_CARD_FRAME_CLASS, CONTENT_CARD_SKELETON_FRAME_CLASS } from './content-card-frame';

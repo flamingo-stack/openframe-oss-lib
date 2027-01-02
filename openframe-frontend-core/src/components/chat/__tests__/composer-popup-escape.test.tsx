@@ -14,6 +14,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '../../ui/
 import { ChatContextPicker } from '../chat-context-picker';
 import { ChatInput } from '../chat-input';
 import type { ChatInputRef, SlashCommandsProp } from '../types/component.types';
+import { typeDraft } from './type-draft';
 
 const slashCommands: SlashCommandsProp = {
   fetchCommands: () =>
@@ -54,7 +55,7 @@ describe('Esc in a composer popup inside a drawer', () => {
     );
     const editor = screen.getByRole('textbox', { name: 'Enter your Request...' });
     act(() => editor.focus());
-    act(() => ref.current?.setValue('/de'));
+    typeDraft(editor, '/de');
     await screen.findByRole('menuitem');
     await settle();
 

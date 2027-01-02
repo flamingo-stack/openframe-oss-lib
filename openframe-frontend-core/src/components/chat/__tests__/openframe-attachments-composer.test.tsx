@@ -4,7 +4,7 @@
  * waiting for uploads and scans.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -262,5 +262,24 @@ describe('ChatComposer with openframeAttachments (Mingo)', () => {
   it('falls back to the attach button when there is no + menu', () => {
     renderMingo(config({ profile: OPENFRAME_MINGO_ATTACHMENT_PROFILE }), false);
     expect(screen.getByRole('button', { name: 'Attach a file' })).toBeInTheDocument();
+  });
+});
+
+describe('attachments that switch on after the composer is drawn (a feature flag that answers late)', () => {
+  it.each([
+    ['Mingo', OPENFRAME_MINGO_ATTACHMENT_PROFILE],
+    ['Fae', OPENFRAME_FAE_ATTACHMENT_PROFILE],
+  ])('keeps the draft in the message box: %s', (_, profile) => {
+    const ref = createRef<ChatInputRef>();
+    const { rerender } = render(<ChatInput ref={ref} onSend={() => {}} />);
+    const editor = screen.getByRole('textbox');
+    act(() => ref.current?.setValue('/disk-cleanup'));
+
+    rerender(<ChatInput ref={ref} onSend={() => {}} openframeAttachments={config({ profile })} />);
+    expect(screen.getByRole('textbox')).toBe(editor);
+    expect(editor).toHaveTextContent('/disk-cleanup');
+
+    rerender(<ChatInput ref={ref} onSend={() => {}} />);
+    expect(screen.getByRole('textbox')).toBe(editor);
   });
 });

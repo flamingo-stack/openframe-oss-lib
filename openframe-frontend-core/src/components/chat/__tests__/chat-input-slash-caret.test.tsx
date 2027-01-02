@@ -11,6 +11,7 @@ import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChatInput } from '../chat-input';
 import type { ChatInputRef, SlashCommandsProp } from '../types/component.types';
+import { typeDraft } from './type-draft';
 
 const slashCommands: SlashCommandsProp = {
   fetchCommands: () =>
@@ -54,7 +55,7 @@ describe('ChatInput caret', () => {
   it('keeps the caret after the command a click picked', async () => {
     const { ref, editor } = setup();
     act(() => editor.focus());
-    act(() => ref.current?.setValue('/'));
+    typeDraft(editor, '/');
     const row = await screen.findByRole('menuitem');
     // A real click: the press goes to the row first, then the click.
     const pressed = fireEvent.mouseDown(row);
@@ -79,8 +80,8 @@ describe('ChatInput caret', () => {
 
 describe('ChatInput / list (combobox)', () => {
   it('shows only while the focus is in the composer, and again when it comes back', async () => {
-    const { ref, editor, elsewhere } = setup();
-    act(() => ref.current?.setValue('/de'));
+    const { editor, elsewhere } = setup();
+    typeDraft(editor, '/de');
     await screen.findByRole('menuitem');
 
     act(() => elsewhere.focus());
@@ -91,15 +92,15 @@ describe('ChatInput / list (combobox)', () => {
   });
 
   it('Esc closes it until the draft changes or the focus leaves and returns', async () => {
-    const { ref, editor, elsewhere } = setup();
+    const { editor, elsewhere } = setup();
     act(() => editor.focus());
-    act(() => ref.current?.setValue('/de'));
+    typeDraft(editor, '/de');
     await screen.findByRole('menuitem');
 
     fireEvent.keyDown(editor, { key: 'Escape' });
     expect(screen.queryByRole('menuitem')).toBeNull();
 
-    act(() => ref.current?.setValue('/dev'));
+    typeDraft(editor, '/dev');
     await screen.findByRole('menuitem');
 
     fireEvent.keyDown(editor, { key: 'Escape' });

@@ -12,6 +12,8 @@ import { RequiredMark } from './required-mark';
 
 interface CheckboxBlockProps {
   id?: string;
+  /** In a plain form: the field a ticked box is submitted as (`on`). */
+  name?: string;
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
@@ -55,6 +57,7 @@ const CheckboxBlock = forwardRef<ComponentRef<typeof CheckboxPrimitive.Root>, Ch
   (
     {
       id,
+      name,
       checked,
       defaultChecked,
       onCheckedChange,
@@ -109,6 +112,7 @@ const CheckboxBlock = forwardRef<ComponentRef<typeof CheckboxPrimitive.Root>, Ch
           <Checkbox
             ref={ref}
             id={id}
+            name={name}
             checked={checked}
             defaultChecked={defaultChecked}
             onCheckedChange={onCheckedChange}

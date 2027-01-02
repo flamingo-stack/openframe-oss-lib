@@ -20,6 +20,7 @@ import { GitPullRequest, Eye, ExternalLink } from 'lucide-react';
 import React from 'react';
 import Link from '../../../embed-shims/next-link';
 import { formatDateUTC as formatDate } from '../../../utils/format';
+import { safeHref } from '../../../utils/url-safety';
 import { GithubClassicIcon } from '../../icons-v2-generated/brand-logos/github-classic-icon';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -35,7 +36,6 @@ import {
   COMPACT_CARD_TEXT_COL,
   COMPACT_CARD_TITLE,
   COMPACT_CARD_TITLE_ROW,
-  safeHref,
 } from '../utils/compact-card-classes';
 import { ActivityRowSkeleton, CompactCardSkeleton } from '../utils/compact-card-skeleton';
 

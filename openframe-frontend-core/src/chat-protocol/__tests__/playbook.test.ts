@@ -166,7 +166,10 @@ describe('the run parts', () => {
       parsePlaybookSteps({ ref: '/x', title: 'X', steps: [{ text: 'a' }], openUrl })?.openUrl;
     expect(openUrlOf('https://openframe.ai/run')).toBe('https://openframe.ai/run');
     expect(openUrlOf('http://localhost:3000/run')).toBe('http://localhost:3000/run');
-    expect(openUrlOf('openframe-console://ai/playbook?name=%2Fx')).toBe('openframe-console://ai/playbook?name=%2Fx');
+    expect(openUrlOf('openframe-console://ai/playbook?name=%2Fx')).toBeUndefined();
+    // An open link stays on the environment it was written for, with everything it carries.
+    const onStage = 'https://hub.openframe.miami/open/tickets/dialog?id=7&later=1';
+    expect(openUrlOf(onStage)).toBe(onStage);
     expect(openUrlOf('/runs/1')).toBe('/runs/1');
     expect(openUrlOf('javascript:alert(1)')).toBeUndefined();
     expect(openUrlOf(' JavaScript:alert(1)')).toBeUndefined();

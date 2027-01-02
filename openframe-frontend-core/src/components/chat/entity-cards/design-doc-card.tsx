@@ -13,12 +13,12 @@ import type { DesignDoc } from '../../../types/design-doc';
 import { cn } from '../../../utils/cn';
 import { formatDateShort } from '../../../utils/date-formatters';
 import { designDocStatusDisplay, formatCompletionLabelWithBlockers } from '../../../utils/design-doc-readiness';
+import { safeHref } from '../../../utils/url-safety';
 import { TextLineSkeleton } from '../../loading/unified-skeleton';
 import { AvatarStack, type AvatarStackPerson } from '../../ui/avatar-stack';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { PaletteBadge } from '../../ui/palette-badge';
 import { StatusBadge } from '../../ui/status-badge';
-import { safeHref } from '../utils/compact-card-classes';
 import { CONTENT_CARD_FRAME_CLASS, CONTENT_CARD_SKELETON_FRAME_CLASS } from './content-card-frame';
 
 /** The people behind a doc: the DRI first, then the implementation owners (display only). */

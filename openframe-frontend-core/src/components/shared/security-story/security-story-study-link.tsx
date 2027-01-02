@@ -1,7 +1,7 @@
 import Link from '../../../embed-shims/next-link';
 import type { SecurityStoryFigure } from '../../../types/security-story';
 import { QUIET_LINK_CLASS } from '../../../utils/security-story-copy';
-import { safeHref } from '../../chat/utils/compact-card-classes';
+import { safeHref } from '../../../utils/url-safety';
 import { Span } from '../../ui/typography';
 
 /** Where a figure is from: its study as a link (a web address only: the API's text is not trusted as a link), its name

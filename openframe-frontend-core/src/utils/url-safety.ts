@@ -5,8 +5,8 @@
  * have no business in an href" had two copies once, and a security predicate
  * kept in sync by a comment drifts.
  *
- * `isSameOriginPath` answers "does this path stay on our origin" for the
- * render-time `safeHref` — the ONE gate every chat href passes. The wire decoder
+ * `isSameOriginPath` answers "does this path stay on our origin" for
+ * `safeHref` — the ONE gate every chat href passes. The wire decoder
  * does not judge links at all: it carries them, because resolving a link is a
  * client decision (only the rendering page knows where it is embedded), and a
  * second, stricter gate there only dropped links it could not resolve itself.
@@ -41,5 +41,33 @@ export function isSameOriginPath(candidate: string): boolean {
     return new URL(candidate, SAME_ORIGIN_PROBE).origin === SAME_ORIGIN_PROBE;
   } catch {
     return false;
+  }
+}
+
+/** Schemes allowed in an `<a href>` built from text we did not write. */
+const SAFE_URL_SCHEMES = ['http:', 'https:', 'mailto:'];
+
+/**
+ * THE check of an address that becomes a link: the web, an email address, a path or an anchor of this site. Anything else
+ * (`javascript:`, `data:`, an app's own scheme) is null.
+ */
+export function safeHref(url: string | null | undefined): string | null {
+  if (!url) return null;
+  // Defense in depth: control chars + zero-width / line-separator chars.
+  if (UNSAFE_URL_CHARS.test(url)) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  // Pure same-origin path — RESOLVED, not prefix-tested. See `isSameOriginPath`.
+  if (trimmed.startsWith('/')) return isSameOriginPath(trimmed) ? trimmed : null;
+  if (trimmed.startsWith('#')) return trimmed;
+  // Reject bare scheme-only inputs.
+  if (/^[a-z][a-z0-9+.-]*:$/i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed, 'https://_safehref_base.invalid');
+    if (!SAFE_URL_SCHEMES.includes(parsed.protocol)) return null;
+    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.hostname) return null;
+    return trimmed;
+  } catch {
+    return null;
   }
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { safeHref } from '../../components/chat/utils/compact-card-classes';
-import { UNSAFE_URL_CHARS, isSameOriginPath } from '../url-safety';
+import { safeHref, UNSAFE_URL_CHARS, isSameOriginPath } from '../url-safety';
 
 /**
  * The shared URL-safety predicate, tested once for BOTH callers — the wire

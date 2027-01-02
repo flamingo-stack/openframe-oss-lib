@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../../contexts/chat-runtime-context';
 import type { SecurityStoryFixExample } from '../../../../types/security-story';
 import { AgentIdentityProvider } from '../../../agent-identity';
 import { SecurityStoryFixPage } from '../security-story-fix-page';
@@ -8,16 +9,21 @@ import { FIX_EXAMPLES, STORY } from './fixtures';
 // The chat plays only on screen; a test's page has no screen.
 vi.mock('../../../../hooks/ui/use-in-view', () => ({ useInView: () => ({ ref: () => undefined, inView: true }) }));
 
+/** The window opens OpenFrame through the host's navigation. */
+const RUNTIME = { endpoints: {}, navigation: { mode: 'host' } } as unknown as ChatRuntime;
+
 const draw = (examples: readonly SecurityStoryFixExample[] = FIX_EXAMPLES) =>
   render(
-    <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
-      <SecurityStoryFixPage
-        story={STORY}
-        storyHref="/stories/a"
-        examples={examples}
-        host={{ downloadUrl: 'https://f.test/download', sourceTag: 'site-a', disclosure: 'Works without it.' }}
-      />
-    </AgentIdentityProvider>,
+    <ChatRuntimeContext.Provider value={RUNTIME}>
+      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+        <SecurityStoryFixPage
+          story={STORY}
+          storyHref="/stories/a"
+          examples={examples}
+          host={{ downloadUrl: 'https://f.test/download', sourceTag: 'site-a', disclosure: 'Works without it.' }}
+        />
+      </AgentIdentityProvider>
+    </ChatRuntimeContext.Provider>,
   );
 
 describe('SecurityStoryFixPage', () => {

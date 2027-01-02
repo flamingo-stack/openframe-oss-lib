@@ -1,4 +1,4 @@
-/* oxlint-disable react/preserve-manual-memoization, react/set-state-in-effect, react/refs -- Older than the rule:
+/* oxlint-disable react/preserve-manual-memoization, react/set-state-in-effect -- Older than the rule:
  * Oxlint's React Compiler reads components ESLint's gave up on (2026-12-31). Fixing it changes how a live component
  * renders, so do it when you work on this component. */
 'use client';
@@ -17,17 +17,15 @@ import {
   type ClipboardEvent,
   type MouseEvent,
 } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { extractRecordLinks, parseRecordHref, recordHref, recordLinkMarkdown } from '../../chat-protocol/record-link';
 import { cn } from '../../utils/cn';
 import { Send01Icon, StopCircleIcon } from '../icons-v2-generated';
 import { AvatarStack } from '../ui/avatar-stack';
 import { Button } from '../ui/button';
-import { Tag } from '../ui/tag';
 import { ChatInputLengthNote, showsLengthNote } from './chat-input-length-note';
 import { ChatTypingIndicator } from './chat-typing-indicator';
+import { useComposerDraft } from './hooks/use-composer-draft';
 import { useComposerPopups } from './hooks/use-composer-popups';
-import { placeCaretAtEnd, useEditorCaret } from './hooks/use-editor-caret';
+import { useEditorCaret } from './hooks/use-editor-caret';
 import { useOpenFrameDropZone, useOpenFrameFilePicker } from './hooks/use-openframe-file-intake';
 import { useSlashSuggestions } from './hooks/use-slash-suggestions';
 import { OpenFrameAttachButton } from './openframe-attach-button';
@@ -38,152 +36,12 @@ import { OpenFrameDropOverlay } from './openframe-drop-overlay';
 import { RecordPicker } from './record-picker';
 import { SlashCommandSuggestions, slashRowId } from './slash-command-suggestions';
 import type { ChatInputProps, ChatInputRef, MentionMeta, SlashCommandSummary } from './types';
+import { insertTextAtCaret, mentionTextOf } from './utils/composer-dom';
 import { summarizeOpenFrameTray } from './utils/openframe-attachment-view';
-
-/** A committed `@`-mention is a RECORD LINK in the draft text (`[MacBook Pro](record://device/<id>)`,
- *  `chat-protocol/record-link.ts`), the one grammar a record is named by: the user's message carries the same link an
- *  answer does. The editor renders each one as an inline chip; a chip's token is the record's href. */
-const mentionTextOf = (href: string, label: string): string => {
-  const record = parseRecordHref(href);
-  return record ? recordLinkMarkdown(record, label) : label;
-};
 
 /** The IN-PROGRESS trigger being typed — `@` + search string at the END of the
  *  draft, preceded by start-of-text or whitespace (so emails never fire). */
 const MENTION_TRIGGER_AT_END = /(^|\s)@([\w.-]*)$/;
-
-type Segment = { kind: 'text'; text: string } | { kind: 'mention'; token: string; label: string; icon?: ReactNode };
-
-function parseSegments(value: string, meta: Map<string, MentionMeta>): Segment[] {
-  const segs: Segment[] = [];
-  let last = 0;
-  for (const link of extractRecordLinks(value)) {
-    if (link.start > last) segs.push({ kind: 'text', text: value.slice(last, link.start) });
-    const token = recordHref(link.type, link.id);
-    const info = meta.get(token);
-    segs.push({ kind: 'mention', token, label: info?.label ?? link.label, icon: info?.icon });
-    last = link.end;
-  }
-  if (last < value.length) segs.push({ kind: 'text', text: value.slice(last) });
-  return segs;
-}
-
-const isChip = (n: Node): n is HTMLElement => n.nodeType === 1 && (n as HTMLElement).dataset?.token !== undefined;
-
-/** Serialize the editor DOM back to the draft string: text nodes verbatim,
- *  mention chips → their record link, `<br>` ignored (newlines live as literal `\n` text via
- *  `white-space: pre-wrap`; a `<br>` is the line placeholder or the browser's own). Chips are atomic
- *  (`contentEditable=false`) so we never descend into their inner markup. */
-function serialize(el: HTMLElement): string {
-  let out = '';
-  for (const node of Array.from(el.childNodes)) {
-    if (node.nodeType === Node.TEXT_NODE) out += node.textContent ?? '';
-    else if (isChip(node)) out += mentionTextOf(node.dataset.token ?? '', node.dataset.label ?? '');
-    else if ((node as HTMLElement).tagName === 'BR') continue;
-    else out += node.textContent ?? '';
-  }
-  return out;
-}
-
-/** Build a mention chip as a plain (React-free) DOM node — the editor is an
- *  UNCONTROLLED contenteditable, so chips must be real DOM the browser owns
- *  (atomically deletable, never reconciled by React). We REUSE the lib `Tag`
- *  (`variant="badge"` + its built-in `onClose` ⊗) by rendering it to static
- *  markup; the outer wrapper carries `data-token`/`contenteditable=false`, and
- *  the close button is wired via a delegated click on the editor (events don't
- *  survive static markup). */
-function buildChipEl(token: string, label: string, icon?: ReactNode): HTMLElement {
-  const span = document.createElement('span');
-  span.dataset.token = token;
-  span.dataset.label = label;
-  span.setAttribute('contenteditable', 'false');
-  // Center the chip in its line box DETERMINISTICALLY (independent of font
-  // metrics): `vertical-align: middle` references the text baseline + x-height,
-  // not the geometric line-box center, so it leaves the chip ~2px low. Instead
-  // make the wrapper exactly one line box tall (`h-9` == editor `leading-9`,
-  // 36px) and `align-top` (pure geometric: wrapper top == line-box top, no
-  // baseline offset), then center the shorter chip inside via `items-center`.
-  span.className = 'mx-0.5 inline-flex h-9 items-center select-none align-top';
-  span.innerHTML = renderToStaticMarkup(
-    <Tag
-      as="span"
-      variant="badge"
-      icon={icon}
-      label={label}
-      onClose={() => {}}
-      // Match the context-chip pill, not the badge defaults: muted (grey) lead
-      // icon + ⊗ instead of white (`text-ods-text-primary` stays on the label
-      // only), and NO accent-yellow border on hover.
-      className="max-w-[16rem] hover:border-ods-border [&_svg]:text-ods-text-secondary"
-    />,
-  );
-  return span;
-}
-
-/** A line feed that ends a `pre-wrap` block opens no line box, so a caret after it has nowhere to be drawn: the box
- *  stays one line short, WebKit draws the caret at the end of the line above, and Chromium puts the next character
- *  there. A trailing `<br>` gives the new line its box; `serialize` drops it, so the draft never sees it. */
-const needsLinePlaceholder = (text: string): boolean => text.endsWith('\n');
-
-/** Replace the editor's content with text nodes + chips parsed from `value`. */
-function rebuildDom(el: HTMLElement, value: string, meta: Map<string, MentionMeta>): void {
-  el.replaceChildren();
-  for (const seg of parseSegments(value, meta)) {
-    if (seg.kind === 'text') el.appendChild(document.createTextNode(seg.text));
-    else el.appendChild(buildChipEl(seg.token, seg.label, seg.icon));
-  }
-  if (needsLinePlaceholder(value)) el.appendChild(document.createElement('br'));
-}
-
-/** Place the caret at a character offset in a PLAIN-text editor (no chips) —
- *  used only by `setValueAndCursor` (slash prefill). */
-function placeCaretAtOffset(el: HTMLElement, offset: number): void {
-  const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-  if (!sel) return;
-  const node = el.firstChild;
-  const range = document.createRange();
-  if (node && node.nodeType === Node.TEXT_NODE) {
-    range.setStart(node, Math.max(0, Math.min(offset, node.textContent?.length ?? 0)));
-    range.collapse(true);
-  } else {
-    range.selectNodeContents(el);
-    range.collapse(false);
-  }
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-
-function skipEmptyText(from: ChildNode | null): ChildNode | null {
-  let node = from;
-  while (node?.nodeType === Node.TEXT_NODE && !node.textContent) node = node.nextSibling;
-  return node;
-}
-
-/** Insert plain text at the caret as a real text node (paste / Shift+Enter), with the line placeholder when it
- *  ends the content in a newline. An existing `<br>` counts as content after it, so they never stack (each would
- *  draw a blank line of its own). */
-function insertTextAtCaret(text: string): void {
-  const sel = typeof window !== 'undefined' ? window.getSelection() : null;
-  if (!sel || sel.rangeCount === 0) return;
-  const range = sel.getRangeAt(0);
-  range.deleteContents();
-  const tn = document.createTextNode(text);
-  range.insertNode(tn);
-  // Inserting at the end of a text node splits it, leaving an empty node after the insert.
-  const next = skipEmptyText(tn.nextSibling);
-  const endsContent = !skipEmptyText(next?.nodeName === 'BR' ? next.nextSibling : next);
-  if (needsLinePlaceholder(text) && endsContent) {
-    if (!next) tn.after(document.createElement('br'));
-    // Moving the caret from code scrolls nothing (Chromium), and in a box at its height cap the new last line sits
-    // below the fold, whether the placeholder was just added or was already there.
-    const box = tn.parentElement;
-    if (box) box.scrollTop = box.scrollHeight;
-  }
-  range.setStartAfter(tn);
-  range.collapse(true);
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
 
 const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   const { slashCommands, ...rest } = allProps;
@@ -216,13 +74,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     // contenteditable div, not a <textarea>, so spreading them would warn.
   } = rest as typeof rest & { rows?: number };
 
-  const [value, setValue] = useState('');
-  // Whether the editor currently holds at least one committed mention chip —
-  // it alone needs the tall line box (see the editor's className). Read from the
-  // DOM, NOT by testing the draft for a record link: a link the user typed or
-  // pasted by hand is text until `rebuildDom` makes it a chip, so the two
-  // writers below cover every path.
-  const [hasChips, setHasChips] = useState(false);
   const [focused, setFocused] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   // The ghost preview is dismissed as soon as the user edits the draft (typing
@@ -234,11 +85,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   const prevSendingRef = useRef(sending);
   const prevAwaitingResponseRef = useRef(awaitingResponse);
   const isComposingRef = useRef(false);
-  // Live mirror of the value + committed-chip meta for sync reads inside the
-  // stable imperative handle (no rebuild of the handle per keystroke).
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const metaRef = useRef<Map<string, MentionMeta>>(new Map());
 
   // ── OpenFrame attachments (opt-in through `openframeAttachments`) ──────────
   // Every hook runs whether or not the prop is set; without it they hand back
@@ -270,6 +116,10 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   // The editor keeps its own caret, the way a textarea does (`useEditorCaret`).
   const editorCaret = useEditorCaret(editorRef);
   const { rememberCaret } = editorCaret;
+  const { value, finished, hasChips, valueRef, metaRef, applyValue, readTyped } = useComposerDraft(
+    editorRef,
+    rememberCaret,
+  );
   const focusEditor = useCallback(() => {
     if (disabled) return;
     editorRef.current?.focus({ preventScroll: true });
@@ -310,28 +160,6 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     if (previewTextRef.current) setPreviewDismissed(true);
   }, [value]);
 
-  // Apply a NEW draft value to BOTH the DOM (imperative rebuild) and state. Used
-  // by every imperative mutation (commit, setValue, clear, remove). Typing does
-  // NOT go through here — the browser owns the DOM and we only read it back.
-  const applyValue = useCallback(
-    (next: string, caret: 'end' | number = 'end') => {
-      const el = editorRef.current;
-      if (el) {
-        rebuildDom(el, next, metaRef.current);
-        if (typeof caret === 'number') placeCaretAtOffset(el, caret);
-        else placeCaretAtEnd(el);
-        rememberCaret();
-        setHasChips(el.querySelector('[data-token]') !== null);
-      }
-      // Advance the mirror HERE, not only on the next render: `fire` clears the
-      // draft and then reads it back within the same tick to decide whether a
-      // refused send may restore it.
-      valueRef.current = next;
-      setValue(next);
-    },
-    [rememberCaret],
-  );
-
   // ── send ──────────────────────────────────────────────────────────────────
   const fire = useCallback(
     (message: string) => {
@@ -361,7 +189,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       const restore = () => {
         if (valueRef.current.length > 0) return;
         metaRef.current = sentMeta;
-        applyValue(message);
+        applyValue(message, { finished: true });
       };
       const result = onSend(message);
       if (result instanceof Promise) {
@@ -382,12 +210,14 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       onSend,
       focusEditor,
       applyValue,
+      valueRef,
+      metaRef,
     ],
   );
 
   const handleSubmit = useCallback(() => {
     fire(valueRef.current.trim());
-  }, [fire]);
+  }, [fire, valueRef]);
 
   useImperativeHandle(
     ref,
@@ -399,11 +229,11 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         applyValue('');
       },
       setValue: (next: string) => {
-        applyValue(next);
+        applyValue(next, { finished: true });
         requestAnimationFrame(() => focusEditor());
       },
       setValueAndCursor: (next: string, cursorOffset: number) => {
-        applyValue(next, Math.max(0, Math.min(cursorOffset, next.length)));
+        applyValue(next, { caret: Math.max(0, Math.min(cursorOffset, next.length)) });
         requestAnimationFrame(() => focusEditor());
       },
       submit: (next: string) => fire(next.trim()),
@@ -426,7 +256,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         requestAnimationFrame(() => focusEditor());
       },
     }),
-    [focusEditor, fire, applyValue],
+    [focusEditor, fire, applyValue, valueRef, metaRef],
   );
 
   // ── `@`-mention trigger detection ───────────────────────────────────────────
@@ -449,11 +279,11 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     (cmd: SlashCommandSummary) => {
       metaRef.current = new Map();
       const next = `/${cmd.id} `;
-      applyValue(next, next.length);
+      applyValue(next, { caret: next.length });
       clearSlash();
       requestAnimationFrame(() => focusEditor());
     },
-    [applyValue, focusEditor, clearSlash],
+    [applyValue, focusEditor, clearSlash, metaRef],
   );
 
   // ── the `/` list and the record picker (the combobox rule) ─────────────────────
@@ -469,6 +299,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     closeRecordPicker,
   } = useComposerPopups({
     draft: value,
+    finished,
     slashCommands,
     slashPrefix: slash.prefix,
     slashCount: slashRows.length,
@@ -478,19 +309,10 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
   });
 
   // ── editor events ───────────────────────────────────────────────────────────
-  const syncFromDom = useCallback(() => {
-    const el = editorRef.current;
-    if (!el) return;
-    // Typing can DELETE a chip (they are atomic `contentEditable=false` nodes),
-    // so the flag has to be re-read here too, not just where chips are built.
-    setHasChips(el.querySelector('[data-token]') !== null);
-    setValue(serialize(el));
-  }, []);
-
   const handleInput = useCallback(() => {
     if (isComposingRef.current) return; // mid-IME: the browser owns the DOM
-    syncFromDom();
-  }, [syncFromDom]);
+    readTyped();
+  }, [readTyped]);
 
   const handlePaste = useCallback(
     (e: ClipboardEvent<HTMLDivElement>) => {
@@ -501,9 +323,9 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       const text = e.clipboardData.getData('text/plain');
       if (!text) return;
       insertTextAtCaret(text);
-      syncFromDom();
+      readTyped();
     },
-    [syncFromDom, addAttachmentFiles],
+    [readTyped, addAttachmentFiles],
   );
 
   const handleStop = useCallback(async () => {
@@ -579,7 +401,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
         if (e.shiftKey) {
           e.preventDefault();
           insertTextAtCaret('\n');
-          syncFromDom();
+          readTyped();
         } else {
           e.preventDefault();
           handleSubmit();
@@ -587,6 +409,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       }
     },
     [
+      valueRef,
       slashRows,
       slashOpen,
       highlightedIdx,
@@ -596,7 +419,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       handleSubmit,
       mentionQuery,
       applyValue,
-      syncFromDom,
+      readTyped,
       onEscape,
       isStopMode,
       handleStop,
@@ -621,7 +444,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
       applyValue(next);
       requestAnimationFrame(() => focusEditor());
     },
-    [applyValue, focusEditor],
+    [applyValue, focusEditor, valueRef],
   );
 
   // ── refocus after send/await transitions ────────────────────────────────────
@@ -667,24 +490,22 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
     !hideBorder && disabled && '!cursor-not-allowed bg-ods-bg',
     hideBorder && 'bg-transparent',
   ];
-  const renderBox = (row: ReactNode): ReactNode => {
-    if (!attachments) return row;
-    const tray = (
-      <OpenFrameAttachmentTray
-        items={attachments.items}
-        profile={attachments.profile}
-        onRemove={attachments.onRemove}
-      />
-    );
-    const above = attachments.profile.trayPlacement === 'above';
-    return (
-      <div data-openframe-attachments={attachments.profile.product} className={cn('flex w-full flex-col', boxChrome)}>
-        {above && tray}
-        {row}
-        {!above && tray}
-      </div>
-    );
-  };
+  const tray = attachments && (
+    <OpenFrameAttachmentTray items={attachments.items} profile={attachments.profile} onRemove={attachments.onRemove} />
+  );
+  const trayAbove = attachments?.profile.trayPlacement === 'above';
+  // The box is there without attachments too, as no box at all (`contents`). They switch on with a feature flag that can
+  // answer after the editor is drawn: a box that came with them would mount the editor anew, and drop its draft.
+  const renderBox = (row: ReactNode): ReactNode => (
+    <div
+      data-openframe-attachments={attachments?.profile.product}
+      className={cn(attachments ? ['flex w-full flex-col', boxChrome] : 'contents')}
+    >
+      {trayAbove && tray}
+      {row}
+      {!trayAbove && tray}
+    </div>
+  );
 
   return (
     <div
@@ -865,7 +686,7 @@ const ChatInput = forwardRef<ChatInputRef, ChatInputProps>((allProps, ref) => {
                   }}
                   onCompositionEnd={() => {
                     isComposingRef.current = false;
-                    syncFromDom();
+                    readTyped();
                   }}
                   onFocus={() => {
                     setFocused(true);

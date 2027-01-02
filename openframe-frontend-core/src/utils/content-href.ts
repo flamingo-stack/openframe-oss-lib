@@ -9,7 +9,7 @@
  * Pure and server-safe (no React, no browser APIs).
  */
 
-import { safeHref } from '../components/chat/utils/compact-card-classes';
+import { safeHref } from './url-safety';
 
 /** Input to a host's own content-href rule. ONE object covers both callers: page views pass `type` + `identifier` (the
  *  slug), chat rows `type` + `identifier` (the primary-key id), and both the record's address as `externalUrl`. */

@@ -2,23 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { withCampaignTags } from '../campaign-url';
 import { mailtoHref } from '../mailto';
-import { aiPlaybookLink, openFrameAppLink } from '../openframe-app-link';
 import { queryString } from '../query-string';
 
 describe('link builders', () => {
   it('encodes a space as %20 and leaves out undefined values', () => {
     expect(queryString({ a: 'x y', b: undefined, c: '/z' })).toBe('a=x%20y&c=%2Fz');
-  });
-
-  it('opens the desktop app at a route', () => {
-    expect(openFrameAppLink('download', { id: 'abc' })).toBe('openframe-console://download?id=abc');
-    expect(openFrameAppLink('/download')).toBe('openframe-console://download');
-  });
-
-  it('keeps the story fix link byte for byte', () => {
-    expect(aiPlaybookLink('/opensec a-b', 'opensec')).toBe(
-      'openframe-console://ai/playbook?name=%2Fopensec%20a-b&source=opensec',
-    );
   });
 
   it('tags a link with its campaign, after any query and before a hash', () => {

@@ -1,9 +1,19 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from '../../../chat-protocol/playbook';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { PlaybookInputsCard, playbookStartOf } from '../playbook-inputs-card';
 import { PlaybookStepsCard } from '../playbook-steps-card';
+
+/** A card that offers a link opens it through the host's navigation. */
+const RUNTIME = { endpoints: {}, navigation: { mode: 'host' } } as unknown as ChatRuntime;
+const withRuntime = {
+  wrapper: ({ children }: { children: ReactNode }) => (
+    <ChatRuntimeContext.Provider value={RUNTIME}>{children}</ChatRuntimeContext.Provider>
+  ),
+};
 
 const FORM: ChatPlaybookInputsPart['data'] = {
   ref: '/release-email',
@@ -191,25 +201,46 @@ describe('PlaybookStepsCard', () => {
       <PlaybookStepsCard
         data={run(
           [{ text: 'Find the servers', state: 'explained' }],
-          'openframe-console://ai/playbook?name=%2Fopensec%20a',
+          'https://hub.openframe.ai/open/ai/playbook?name=%2Fopensec%20a',
         )}
       />,
+      withRuntime,
     );
     expect(screen.getByText('Explained, not done here')).toBeInTheDocument();
     expect(screen.queryByText('Done')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toHaveAttribute(
       'href',
-      'openframe-console://ai/playbook?name=%2Fopensec%20a',
+      'https://hub.openframe.ai/open/ai/playbook?name=%2Fopensec%20a',
     );
   });
 
   it('names no product for a link that does not open OpenFrame', () => {
-    render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], 'https://example.com/run/1')} />);
+    render(
+      <PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], 'https://example.com/run/1')} />,
+      withRuntime,
+    );
     expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', 'https://example.com/run/1');
   });
 
+  it('names OpenFrame for an open link on our website', () => {
+    const link = 'https://www.flamingo.run/open/tickets/dialog?id=7';
+    render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], link)} />);
+    expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toHaveAttribute('href', link);
+  });
+
+  it('offers the link where the chat has no runtime to follow it with (Fae)', () => {
+    const link = 'https://hub.openframe.ai/open/tickets/dialog?id=7';
+    render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], link)} />);
+    const opened = screen.getByRole('link', { name: 'Open it in OpenFrame' });
+    expect(opened).toHaveAttribute('href', link);
+    expect(opened).toHaveAttribute('target', '_blank');
+  });
+
   it('names OpenFrame for its own site', () => {
-    render(<PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], 'https://openframe.ai/ai')} />);
+    render(
+      <PlaybookStepsCard data={run([{ text: 'Read it', state: 'done' }], 'https://openframe.ai/ai')} />,
+      withRuntime,
+    );
     expect(screen.getByRole('link', { name: 'Open it in OpenFrame' })).toBeInTheDocument();
   });
 });

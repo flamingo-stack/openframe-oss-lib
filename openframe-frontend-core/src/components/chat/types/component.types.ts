@@ -440,7 +440,7 @@ export interface SlashCommandsProp {
    *  The host owns the mapping from `actionId` to the chat-input-ref
    *  mutation:
    *    - 'browse' → `chatInputRef.current.submit(`/${cmd.id}`)`
-   *    - 'search' → `chatInputRef.current.setValue(`/${cmd.id} `)`
+   *    - 'search' → `chatInputRef.current.setValueAndCursor(...)`
    *    - 'find'   → `chatInputRef.current.setValueAndCursor(...)`
    *  When undefined, no action buttons are rendered (the row is still
    *  clickable for the default select behavior). */
@@ -615,10 +615,12 @@ export interface ChatInputRef {
   focus: () => void;
   blur: () => void;
   clear: () => void;
+  /** Writes a finished draft: the `/` list and the record picker stay closed until the person types. For one they are
+   *  to go on with (`/disk-cleanup ` and then a device), use `setValueAndCursor`, which opens what comes next. */
   setValue: (value: string) => void;
   getValue: () => string;
   /** Set the input value AND position the textarea caret at the given
-   *  zero-based offset. Used by the empty-state quick-action "Find"
+   *  zero-based offset, for the person to go on typing there. Used by the empty-state quick-action "Find"
    *  button that pre-fills `/<cmd> ""` and lands the cursor between
    *  the quotes so the user can immediately start typing the title. */
   setValueAndCursor: (value: string, cursorOffset: number) => void;

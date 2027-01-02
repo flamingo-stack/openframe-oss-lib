@@ -1,7 +1,7 @@
 import Link from '../../../embed-shims/next-link';
 import type { SecurityStory } from '../../../types/security-story';
 import { HOW_WE_CHECK, INLINE_LINK_CLASS } from '../../../utils/security-story-copy';
-import { safeHref } from '../../chat/utils/compact-card-classes';
+import { safeHref } from '../../../utils/url-safety';
 import { Timeline, type TimelineEvent } from '../../ui/timeline';
 import { P } from '../../ui/typography';
 import { StoryPersonLink } from './security-story-person-link';

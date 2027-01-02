@@ -13,6 +13,7 @@ import { ExternalLink } from 'lucide-react';
 import React from 'react';
 import Link from '../../../embed-shims/next-link';
 import { formatDateUTC as formatDate } from '../../../utils/format';
+import { safeHref } from '../../../utils/url-safety';
 import { UnifiedSkeleton } from '../../loading/unified-skeleton';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { StatusBadge } from '../../ui/status-badge';
@@ -24,7 +25,6 @@ import {
   COMPACT_CARD_OUTER_STATIC,
   COMPACT_CARD_TEXT_COL,
   COMPACT_CARD_TITLE,
-  safeHref,
 } from '../utils/compact-card-classes';
 import { CompactCardSkeleton } from '../utils/compact-card-skeleton';
 

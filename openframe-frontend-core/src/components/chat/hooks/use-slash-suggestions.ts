@@ -8,7 +8,7 @@
  */
 
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useState } from 'react';
-import { PLAYBOOK_NAME_PATTERN } from '../../../chat-protocol/playbook';
+import { PLAYBOOK_NAME_PATTERN } from '../../../chat-protocol/playbook-name';
 import { type ArrangedSlashCommand, arrangeSlashCommands } from '../../../chat-protocol/slash-command-sections';
 import type { SlashCommandSummary, SlashCommandsProp } from '../types/component.types';
 

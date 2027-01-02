@@ -17,6 +17,8 @@ import { fillStoryLink, providerMailto, storyTryFreeUrl } from '../security-stor
 import { STORY } from './fixtures';
 
 const HOST = { downloadUrl: 'https://f.test/download', sourceTag: 'site-a' };
+/** The window opens OpenFrame through the host's navigation. */
+const RUNTIME = { endpoints: {}, navigation: { mode: 'host' } } as unknown as ChatRuntime;
 /** The story's byline: the paragraph that opens "Edited by". */
 const bylineText = (_: string, el: Element | null) => el?.tagName === 'P' && !!el.textContent?.startsWith('Edited by');
 
@@ -101,9 +103,11 @@ describe('SecurityStoryDetailPage', () => {
   it('renders a seeded story without a request, sections in order, the assistant named by its identity', () => {
     // A host mounts the identities once at its root; the name here is the identity's, never a typed one.
     render(
-      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
-        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
-      </AgentIdentityProvider>,
+      <ChatRuntimeContext.Provider value={RUNTIME}>
+        <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+          <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+        </AgentIdentityProvider>
+      </ChatRuntimeContext.Provider>,
     );
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(STORY.title);
@@ -272,9 +276,11 @@ describe('SecurityStoryDetailPage', () => {
 
   it('opens the window on a site, whose reader may not have the app', () => {
     render(
-      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
-        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
-      </AgentIdentityProvider>,
+      <ChatRuntimeContext.Provider value={RUNTIME}>
+        <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo AI' } }}>
+          <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+        </AgentIdentityProvider>
+      </ChatRuntimeContext.Provider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Fix with OpenFrame Mingo AI' }));
     expect(within(screen.getByRole('dialog')).getByText('Try OpenFrame free')).toBeInTheDocument();
@@ -326,9 +332,11 @@ describe('SecurityStoryDetailPage', () => {
 
   it('says what the fix may disrupt, every row answered, and repeats it in the Fix window', () => {
     render(
-      <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
-        <SecurityStoryDetailPage initialData={STORY} host={HOST} />
-      </AgentIdentityProvider>,
+      <ChatRuntimeContext.Provider value={RUNTIME}>
+        <AgentIdentityProvider icons={{ mingo: { name: 'mingo', agentName: 'Mingo' } }}>
+          <SecurityStoryDetailPage initialData={STORY} host={HOST} />
+        </AgentIdentityProvider>
+      </ChatRuntimeContext.Provider>,
     );
     expect(screen.getByText('Disruption: Medium')).toBeInTheDocument();
     // Once in the cost grid's Cost of fixing it tile, once in the section's table.
