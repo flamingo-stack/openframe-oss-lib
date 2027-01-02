@@ -1,10 +1,18 @@
 'use client';
 
-import { type ReactNode, createContext, forwardRef, useContext, useRef, useEffect, useState } from 'react';
+import {
+  type ReactNode,
+  createContext,
+  forwardRef,
+  useContext,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { RemoveScroll } from 'react-remove-scroll';
 import { ViewportBreakpoints } from '../../hooks/ui/use-content-breakpoint';
-import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn } from '../../utils/cn';
 import { focusReturnTarget } from '../../utils/focus-return-target';
 import { XmarkIcon } from '../icons-v2-generated';
@@ -96,9 +104,13 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
     // The modal's layer lives on <body>, like Drawer's and Dialog's: rendered in
     // place, an ancestor with a transform, a filter or a backdrop filter (a sticky
     // header, a bottom action bar, an animated card) becomes the containing block
-    // of its `position: fixed` layer, and the modal is clipped to that box. Known
-    // only after hydration, so the server renders nothing and hydration matches.
-    const portalTarget = useIsHydrated() ? document.body : null;
+    // of its `position: fixed` layer, and the modal is clipped to that box. Set
+    // after mount, so the server renders nothing and hydration matches.
+    const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+    /* oxlint-disable-next-line react/set-state-in-effect -- A step of its own on purpose: the panel mounts after
+     * the focus effect below has read what opened the modal. In one step, a field with `autoFocus` has the focus by
+     * then, and the modal gives it back to its own field on close. */
+    useLayoutEffect(() => setPortalTarget(document.body), []);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const restoreFocusRef = useRef<HTMLElement | null>(null);
     const stackIdRef = useRef<symbol>(Symbol('modal'));
@@ -189,9 +201,13 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
       return () => document.removeEventListener('keydown', handleTab);
     }, [isOpen]);
 
-    if (isOpen && !isMounted) setIsMounted(true);
     useEffect(() => {
-      if (isOpen) return undefined;
+      if (isOpen) {
+        /* oxlint-disable-next-line react/set-state-in-effect -- A step of its own on purpose, as for the portal above:
+         * what opened the modal is read before the panel, and a field of it with `autoFocus`, is there. */
+        setIsMounted(true);
+        return undefined;
+      }
       const timeout = setTimeout(() => setIsMounted(false), ANIMATION_DURATION);
       return () => clearTimeout(timeout);
     }, [isOpen]);
