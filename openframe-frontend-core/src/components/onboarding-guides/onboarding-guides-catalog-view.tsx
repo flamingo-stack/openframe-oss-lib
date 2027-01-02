@@ -15,7 +15,7 @@
  * dynamic section pills — onboarding's controls are content-driven, unlike the
  * static search/filter the `DevSectionView` chrome ships). It does NOT render the
  * page chrome: the CALLER wraps it in `<DevSectionPage sectionKey="onboarding">`
- * (hero + back button), exactly like the roadmap / releases / delivery pages — so
+ * (hero + breadcrumbs), exactly like the roadmap / releases / delivery pages — so
  * every dev-center surface composes the same way and the view stays embeddable in
  * tabbed contexts. A card opens the address the server answers.
  */

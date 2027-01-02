@@ -25,6 +25,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { entriesBehind, entryUrl, historyEntries, pathOf, subscribeToHistory } from '../../utils/history-entries';
 import type { ParamSchema } from '../../utils/search-params';
 import { prefixedParamName, useApiParams } from './use-api-params';
 
@@ -133,44 +134,6 @@ export function isStaleCursorPage({
   return reliableHasPrev && !backward && pageInfo?.hasPreviousPage === false;
 }
 
-// ── Navigation API (Chrome 102+, Safari 26+): read defensively, it is not in every TS `lib.dom` ─────────────────────
-
-interface NavigationEntryLike {
-  url: string | null;
-  index: number;
-}
-
-interface NavigationLike {
-  currentEntry?: NavigationEntryLike | null;
-  entries?: () => NavigationEntryLike[];
-  addEventListener?: (type: string, listener: () => void) => void;
-  removeEventListener?: (type: string, listener: () => void) => void;
-}
-
-function readNavigation(): NavigationLike | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return (window as unknown as { navigation?: NavigationLike }).navigation;
-}
-
-/** The URL of the history entry behind the current one, or `null` (none, another document, or no Navigation API). */
-export function previousHistoryEntryUrl(): string | null {
-  const navigation = readNavigation();
-  const current = navigation?.currentEntry;
-  if (!current || typeof navigation.entries !== 'function' || current.index <= 0) return null;
-  return navigation.entries()[current.index - 1]?.url ?? null;
-}
-
-function subscribeNavigation(onChange: () => void): () => void {
-  const navigation = readNavigation();
-  if (navigation?.addEventListener) {
-    navigation.addEventListener('currententrychange', onChange);
-    return () => navigation.removeEventListener?.('currententrychange', onChange);
-  }
-  if (typeof window === 'undefined') return () => {};
-  window.addEventListener('popstate', onChange);
-  return () => window.removeEventListener('popstate', onChange);
-}
-
 /** Every param of a query string except the pager's own, in a canonical order. */
 function withoutPagerKeys(search: URLSearchParams, prefix: string): string {
   const rest = new URLSearchParams(search);
@@ -189,20 +152,22 @@ export function isPreviousPageEntry(
   prefix: string,
   page: number | undefined,
 ): boolean {
-  if (!previousUrl || page === undefined || page < 2) return false;
-  let previous: URL;
-  let current: URL;
-  try {
-    previous = new URL(previousUrl);
-    current = new URL(currentUrl);
-  } catch {
-    return false;
-  }
-  if (previous.origin !== current.origin || previous.pathname !== current.pathname) return false;
+  const previous = entryUrl(previousUrl);
+  const current = entryUrl(currentUrl);
+  if (!previous || !current || page === undefined || page < 2) return false;
+  if (previous.origin !== current.origin || pathOf(previous) !== pathOf(current)) return false;
   if (withoutPagerKeys(previous.searchParams, prefix) !== withoutPagerKeys(current.searchParams, prefix)) return false;
   const previousCursor = previous.searchParams.get(prefixedParamName(prefix, 'cursor'));
   const previousPage = previousCursor ? Number(previous.searchParams.get(prefixedParamName(prefix, 'page'))) : 1;
   return previousPage === page - 1;
+}
+
+/** The URL of the entry right behind this one; `null` with none, or where the browser does not list its history. */
+function urlBehind(): string | null {
+  const history = historyEntries();
+  if (!history) return null;
+  const [behind] = entriesBehind(history, window.location.href);
+  return behind?.url.href ?? null;
 }
 
 /** How Previous leaves a page: back through history, to the first page, back on the server, or not at all. */
@@ -260,8 +225,8 @@ export function useCursorPager({
   const rangeStart = page === undefined ? undefined : (page - 1) * pageSize + 1;
 
   const canGoBackInHistory = useSyncExternalStore(
-    subscribeNavigation,
-    () => isPreviousPageEntry(previousHistoryEntryUrl(), window.location.href, prefix, page),
+    subscribeToHistory,
+    () => isPreviousPageEntry(urlBehind(), window.location.href, prefix, page),
     () => false,
   );
 

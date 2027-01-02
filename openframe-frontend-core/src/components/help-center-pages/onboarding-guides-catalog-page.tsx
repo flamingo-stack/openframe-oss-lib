@@ -10,6 +10,7 @@
 
 import type { ReactNode } from 'react';
 import type { OnboardingGuide } from '../chat/types/entities/onboarding-guide';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { OnboardingGuidesCatalogView } from '../onboarding-guides';
 import { DevSectionPage } from '../shared/dev-section';
 
@@ -26,8 +27,8 @@ export interface OnboardingGuidesCatalogPageProps {
   initialSection?: string;
   /** Base path the catalog is mounted under (the `?section=` push target). */
   basePath?: string;
-  /** Back-button config. Pass `false` to hide. Default `{ href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   title?: string;
   subtitle?: string;
   /** Optional slot rendered below the catalog, inside the page chrome. */
@@ -44,14 +45,14 @@ export function OnboardingGuidesCatalogPage({
   initialSections,
   initialSection,
   basePath,
-  backButton,
+  breadcrumbs,
   title,
   subtitle,
   belowContent,
   shell,
 }: OnboardingGuidesCatalogPageProps) {
   return (
-    <DevSectionPage sectionKey="onboarding" backButton={backButton} title={title} subtitle={subtitle} shell={shell}>
+    <DevSectionPage sectionKey="onboarding" breadcrumbs={breadcrumbs} title={title} subtitle={subtitle} shell={shell}>
       <OnboardingGuidesCatalogView
         guidesEndpoint={guidesEndpoint}
         sectionsEndpoint={sectionsEndpoint}

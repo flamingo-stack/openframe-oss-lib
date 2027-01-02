@@ -1,5 +1,6 @@
 import { DevSectionPage, ProductReleasesView } from '@flamingo-stack/openframe-frontend-core/components'
 import { EP } from '../config/endpoints'
+import { HOME } from '../config/breadcrumbs'
 
 /**
  * Releases LIST — config-only. `<DevSectionPage sectionKey="releases">` supplies the
@@ -9,7 +10,7 @@ import { EP } from '../config/endpoints'
  */
 export function ReleasesPage() {
   return (
-    <DevSectionPage sectionKey="releases">
+    <DevSectionPage sectionKey="releases" breadcrumbs={[HOME]}>
       <ProductReleasesView endpoint={EP.productReleases} />
     </DevSectionPage>
   )

@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import { randomId } from '../../../utils/random-id';
 import { PlusCircleIcon } from '../../icons-v2-generated';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { Button, type PageActionButton, PageLayout, RadioGroupBlock } from '../../ui';
 import { PACKAGE_MANAGER_OS } from './package-managers';
 import { SoftwareScheduleFields, type SoftwareScheduleTiming } from './schedule-fields';
@@ -56,8 +57,10 @@ export interface SoftwareDeviceScope {
 
 export interface SoftwareActionFormProps<TRef extends string = string> {
   action: SoftwareActionKind;
-  /** "Back" over the title and the phone's "Cancel"; left out, the form shows neither (a picture of the form). */
-  onBack?: () => void;
+  /** The phone's "Cancel"; left out, the form shows none (a picture of the form). */
+  onCancel?: () => void;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /**
    * Render the page header (the title, "Back" and the primary button). Default
    * true; a host that shows the form under a heading of its own passes false.
@@ -119,7 +122,8 @@ const INITIAL_ROWS = (): SoftwareRow[] => [newSoftwareRow('row-0')];
  */
 export function SoftwareActionForm<TRef extends string = string>({
   action,
-  onBack,
+  onCancel,
+  breadcrumbs,
   showHeader = true,
   onSubmit,
   submitDisabled = false,
@@ -159,7 +163,7 @@ export function SoftwareActionForm<TRef extends string = string>({
   const submittedUpdateSettings = showAutoUpdate ? updateSettings : { ...updateSettings, autoUpdate: false };
 
   const actions: PageActionButton[] = [
-    ...(onBack ? [{ label: 'Cancel', onClick: onBack, variant: 'outline' as const, showOnlyMobile: true }] : []),
+    ...(onCancel ? [{ label: 'Cancel', onClick: onCancel, variant: 'outline' as const, showOnlyMobile: true }] : []),
     {
       label: mode === 'now' ? copy.runLabel : copy.scheduleLabel,
       variant: 'accent',
@@ -209,7 +213,7 @@ export function SoftwareActionForm<TRef extends string = string>({
   return (
     <PageLayout
       title={software ? `${copy.verb} ${software.name}` : copy.formTitle}
-      backButton={onBack ? { label: 'Back', onClick: onBack } : undefined}
+      breadcrumbs={breadcrumbs}
       actions={actions}
       actionsVariant="primary-buttons"
       showHeader={showHeader}

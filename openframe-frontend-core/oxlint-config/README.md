@@ -68,5 +68,7 @@ Oxlint has no presets, so `./presets.js` writes them out, every rule an `error`.
   a new build folder goes into `.gitignore` and nowhere else. A block names kinds of files: a path to one file is refused.
 - **An exception stands in the file it is about**: `oxlint-disable <rule> -- <why>` (`flamingo/disable-says-why`). Lint
   refuses one without a reason and one nothing needs, and the review shows a person every new one.
+- **A page has breadcrumbs, never a back button** (`flamingo/no-page-back`, in `base`). A step inside a window (a booking's form
+  to its calendar) has no address: it keeps `StepBackButton`, and its file says so in such a comment.
 - **ESLint is still installed, and never run**: Testing Library's and the import plugin load it as a library.
 - Known difference: `typescript/no-unnecessary-type-assertion` finds about half of what ESLint's did.

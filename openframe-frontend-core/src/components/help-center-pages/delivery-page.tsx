@@ -8,6 +8,7 @@
  */
 
 import type { ReactNode } from 'react';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { DeliveryLists } from '../shared/delivery';
 import { DevSectionPage } from '../shared/dev-section';
 
@@ -16,8 +17,8 @@ export interface DeliveryPageProps {
   completedEndpoint?: string;
   /** GET endpoint for the "Active Tasks" bucket. Default `/api/delivery/in-progress`. */
   inProgressEndpoint?: string;
-  /** Back-button config. Pass `false` to hide. Default `{ href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   title?: string;
   subtitle?: string;
   /** Optional slot rendered below the lists, inside the page chrome. */
@@ -30,14 +31,14 @@ export interface DeliveryPageProps {
 export function DeliveryPage({
   completedEndpoint,
   inProgressEndpoint,
-  backButton,
+  breadcrumbs,
   title,
   subtitle,
   belowContent,
   shell,
 }: DeliveryPageProps) {
   return (
-    <DevSectionPage sectionKey="delivery" backButton={backButton} title={title} subtitle={subtitle} shell={shell}>
+    <DevSectionPage sectionKey="delivery" breadcrumbs={breadcrumbs} title={title} subtitle={subtitle} shell={shell}>
       <DeliveryLists completedApiEndpoint={completedEndpoint} inProgressApiEndpoint={inProgressEndpoint} />
       {belowContent}
     </DevSectionPage>

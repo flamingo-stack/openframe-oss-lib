@@ -1,5 +1,6 @@
 import { DevSectionPage, DeliveryLists } from '@flamingo-stack/openframe-frontend-core/components'
 import { EP } from '../config/endpoints'
+import { HOME } from '../config/breadcrumbs'
 
 /**
  * Delivery — config-only. `<DevSectionPage sectionKey="delivery">` supplies the chrome
@@ -9,7 +10,7 @@ import { EP } from '../config/endpoints'
  */
 export function DeliveryPage() {
   return (
-    <DevSectionPage sectionKey="delivery">
+    <DevSectionPage sectionKey="delivery" breadcrumbs={[HOME]}>
       <DeliveryLists
         completedApiEndpoint={EP.deliveryCompleted}
         inProgressApiEndpoint={EP.deliveryInProgress}

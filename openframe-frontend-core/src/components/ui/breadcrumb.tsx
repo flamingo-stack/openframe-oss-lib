@@ -37,13 +37,16 @@ const BreadcrumbLink = forwardRef<
   HTMLAnchorElement,
   ComponentPropsWithoutRef<'a'> & {
     asChild?: boolean;
-    /** The link's label is still being read: a bar the height of its line (also inside a loading scope). */
+    /**
+     * The link's label is still being read: a bar the height of its line. Default: whether it is in a loading scope;
+     * `false` for a label that is known while the page loads.
+     */
     loading?: boolean;
   }
 >(({ asChild, className, loading, ...props }, ref) => {
   const inScope = useLoadingScope();
   // ONE switch: while its label is read the link is a bar the height of its line (`text-h6`).
-  if (inScope || loading) return <UnifiedSkeleton as="span" className={cn('inline-block h-5 w-16', className)} />;
+  if (loading ?? inScope) return <UnifiedSkeleton as="span" className={cn('inline-block h-5 w-16', className)} />;
   const Comp = asChild ? Slot : 'a';
 
   return <Comp ref={ref} className={cn('transition-colors hover:text-ods-text-primary', className)} {...props} />;

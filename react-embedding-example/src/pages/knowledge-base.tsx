@@ -3,6 +3,7 @@ import { DocsHubPage } from '@flamingo-stack/openframe-frontend-core/components/
 import { RichMarkdownRenderer } from '@flamingo-stack/openframe-frontend-core/components/ui'
 import { SECTION_HERO_ICON_CLASS } from '@flamingo-stack/openframe-frontend-core/utils'
 import { BookOpen } from 'lucide-react'
+import { HOME } from '../config/breadcrumbs'
 import { EP } from '../config/endpoints'
 import { DOCS_BASE_ROUTE } from '../config/content'
 
@@ -32,6 +33,7 @@ export function KnowledgeBasePage() {
     <DocsHubPage
       sourceId="openframe-docs"
       baseRoute={DOCS_BASE_ROUTE}
+      breadcrumbs={[HOME]}
       docPath={docPath}
       chatSource="react-embedding-example"
       title="Knowledge Hub"

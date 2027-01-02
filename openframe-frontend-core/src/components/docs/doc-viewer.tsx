@@ -3,15 +3,16 @@
 import type React from 'react';
 import { useMemo } from 'react';
 import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
-import { useRouter } from '../../embed-shims/next-navigation';
 import type { DocContent, DocNode, DocRenderHandlers, DocSourceId } from '../../types/doc-source';
 import { cn } from '../../utils/cn';
 import { findDocumentNode, isOwnDocument, withoutTitleHeading } from '../../utils/doc-page-title';
+import { docFolderLevels } from '../../utils/doc-path-utils';
 import { findDocNodeByPath, rootDocumentPath } from '../../utils/doc-tree-nav';
 import { SharedPageFaq } from '../faq/faq-section';
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { MultiLevelNavigation, MobileNavigationDropdown } from '../navigation/multi-level-navigation';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { StickySectionNav } from '../navigation/sticky-section-nav';
 import { PersistentSidebar, PersistentMobileDropdown } from '../persistent-filter-controls';
 import { RecordSearchBar, useRecordSearch } from '../shared/record-search';
@@ -139,12 +140,11 @@ export interface DocViewerProps {
   /** Folder-index filename (default `'README.md'`). */
   folderIndexFile?: string;
 
-  /** Back-button shown above the title. Mirrors `<DevSectionPage>` /
-   *  `<HelpCenterList>` / `<LegalDocumentPage>` so every embeddable surface
-   *  shares the same chrome. Defaults to `{ label: 'Back to home', href: '/' }`.
-   *  Pass `false` to hide; pass `{ href: '/docs' }` etc. when the embed's
-   *  home isn't `/`. */
-  backButton?: { label?: string; href?: string } | false;
+  /**
+   * The levels above the docs' landing, outermost first (`Home`); a document adds the landing (`title`) and the folders
+   * it sits in. In an app shell its header draws them. Omitted: no trail.
+   */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
 }
 
 export function DocViewer(props: DocViewerProps) {
@@ -179,7 +179,7 @@ function DocViewerContent({
   showAIChat = false,
   synced = false,
   folderIndexFile,
-  backButton,
+  breadcrumbs,
 }: DocViewerProps) {
   const titleSize = useHelpCenterTitleSize();
   // Default endpoints derived from sourceId. Hub callers omit the props in 99%
@@ -219,18 +219,6 @@ function DocViewerContent({
 
   const docNav = useDocNavigation();
 
-  // Back-button config — mirrors `<DevSectionPage>` so the docs surface
-  // matches every other embeddable page's chrome. Default target is `/`
-  // (the embed's home); pass `backButton: false` to hide entirely, or
-  // override the href when the embed's home isn't `/`.
-  const router = useRouter();
-  const backCfg =
-    backButton === false
-      ? null
-      : {
-          label: backButton?.label ?? 'Back to home',
-          onClick: () => router.push(backButton?.href ?? '/'),
-        };
   const recordSearch = useRecordSearch({
     source: chatSource,
     baseRoute,
@@ -268,6 +256,21 @@ function DocViewerContent({
     title,
     subtitle,
   });
+
+  // Where the page on screen sits: the landing under the host's levels, a document under the landing and its folders.
+  // The landing shows the root document's own page, so that document is not a level under it.
+  const shownPath = selectedPath || docPath ? (pageNode?.path ?? (selectedPath || docPath)) : '';
+  const levels = useMemo(
+    () =>
+      breadcrumbs && shownPath
+        ? [
+            ...breadcrumbs,
+            { label: title ?? 'Documents', href: baseRoute },
+            ...docFolderLevels(shownPath, baseRoute, folderIndexFile),
+          ]
+        : breadcrumbs,
+    [breadcrumbs, shownPath, title, baseRoute, folderIndexFile],
+  );
 
   // A page's own document whose leading `# heading` heads the page is rendered without it, so the title is not said
   // twice (a folder showing another document's body keeps that document's heading).
@@ -338,7 +341,7 @@ function DocViewerContent({
         titleSize={titleSize}
         titleWrap
         loading={headingLoading}
-        backButton={backCfg ?? undefined}
+        breadcrumbs={levels}
       >
         <div className="flex w-full flex-col gap-10">
           {/* Where the document is mirrored from: the first row under the title, as on every synced page. */}

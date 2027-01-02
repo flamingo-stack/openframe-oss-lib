@@ -13,6 +13,7 @@ import {
 import { PageLayout } from '../../layout/page-layout';
 import { LoadingRegion } from '../../loading/loading-region';
 import { InteractiveSkeleton, TextLineSkeleton } from '../../loading/unified-skeleton';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { ActionsMenuDropdown, type ActionsMenuGroup } from '../../ui/actions-menu';
 import { Button } from '../../ui/button/button';
 import { useLoadingScope } from '../../ui/loading-scope';
@@ -34,8 +35,8 @@ export interface RemoteDesktopViewProps {
   deviceName: string;
   /** The device's customer, on the second line of the header; "Unknown Customer" when absent. */
   organizationName?: string | null;
-  /** The "Back" control over the header; left out, the page has none (a picture of the page has nowhere to go back to). */
-  onBack?: () => void;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /**
    * The compact chrome over a window-filling screen. The host owns the browser's
    * fullscreen state and passes it here.
@@ -86,7 +87,7 @@ export interface RemoteDesktopViewProps {
 export function RemoteDesktopView({
   deviceName,
   organizationName,
-  onBack,
+  breadcrumbs,
   fullscreen = false,
   onEnterFullscreen,
   onExitFullscreen,
@@ -197,7 +198,7 @@ export function RemoteDesktopView({
 
   if (loading) {
     return (
-      <PageLayout className={PAGE_CLASS} backButton={onBack ? { label: 'Back', onClick: onBack } : undefined}>
+      <PageLayout className={PAGE_CLASS} breadcrumbs={breadcrumbs}>
         {/* `contents`: the page's own children stay its layout items; the region adds the one announcement (a page's
             loading scope already announces for it). */}
         <LoadingRegion label="Loading the remote session" announce={!inScope} className="contents">
@@ -209,11 +210,7 @@ export function RemoteDesktopView({
   }
 
   return (
-    <PageLayout
-      className={PAGE_CLASS}
-      backButton={onBack ? { label: 'Back', onClick: onBack } : undefined}
-      showHeader={!fullscreen}
-    >
+    <PageLayout className={PAGE_CLASS} breadcrumbs={breadcrumbs} showHeader={!fullscreen}>
       <div className={fullscreen ? 'fixed inset-0 z-50 flex flex-col bg-black' : 'contents'}>
         {fullscreen ? (
           <RemoteDesktopFullscreenToolbar

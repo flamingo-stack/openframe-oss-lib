@@ -330,7 +330,16 @@ Framer Motion. Global mouse tracking (window-level) + scroll-based transforms. T
 
 ### PageLayout
 
-The shell of a page: title, back button, actions, content (`src/components/layout/page-layout.tsx`; frozen, see Directories). `PageContainer` and its variants (`page-container.tsx`) are deprecated in favour of it.
+The shell of a page: breadcrumbs, title, actions, content (`src/components/layout/page-layout.tsx`; frozen, see Directories). `PageContainer` and its variants (`page-container.tsx`) are deprecated in favour of it.
+
+### Breadcrumbs, and leaving a page
+A page says where it sits with one row of breadcrumbs and has no back button (lint: `flamingo/no-page-back`).
+
+- **Levels**: `breadcrumbs={[{ label, href }]}` on `PageLayout` or `TitleBlock`, outermost first; `PageTrail` for a page that draws its own title. Leave out the page itself: it is the title. A name still being read is `loading: true` on its level. A page right under Home draws none (`isBelowTopLevel`). In an app shell (`PageTrailSlot`) the header draws them.
+- **A click on a level** is `crumbClick`, for every site: the level opens as the person left it, with its filters and page. A list shown on several pages names them with `shownAt`; unsaved work asks through `onLeave`; a page that keeps its record in another query param than `id` names it with `recordParam`.
+- **Leaving a page that is done with** (Cancel, a save, a deleted record) is `leavePage(router, to)` or `useLeavePage(to)`, never `router.push` or `router.back`. `{ exactly: true }` for a control that names the page it goes to.
+- **The browser's history is read in `src/utils/history-entries.ts` and nowhere else**: `historyEntries` lists it, `entriesFromHere` and `entriesBehind` walk it, `subscribeToHistory` says when it changes, `pageOf` says which page an entry shows. Never open `window.navigation`, or find an entry by its index, in a component or an app.
+- **A step inside a window** (a booking's form to its calendar, a record in a drawer) has no address: `StepBackButton`, its file named in the `window-steps` block of `eslint.config.mjs`.
 
 ## Platform Configuration (single source of truth)
 

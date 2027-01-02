@@ -18,9 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const page = () => (
-  <FaqDocumentPage title="Questions" initialFaqs={FAQS} ask={false} shell={false} backButton={false} />
-);
+const page = () => <FaqDocumentPage title="Questions" initialFaqs={FAQS} ask={false} shell={false} />;
 
 describe("FaqDocumentPage title size (the host's HelpCenterTitleSizeProvider)", () => {
   it("draws the hub's text-h1 header where the host mounts no provider", () => {

@@ -16,13 +16,7 @@ afterEach(() => {
 });
 
 const page = () => (
-  <LegalDocumentPage
-    docType="security"
-    title="Security Policy"
-    apiEndpoint="/legal/security"
-    shell={false}
-    backButton={false}
-  />
+  <LegalDocumentPage docType="security" title="Security Policy" apiEndpoint="/legal/security" shell={false} />
 );
 
 describe("LegalDocumentPage title size (the host's HelpCenterTitleSizeProvider)", () => {

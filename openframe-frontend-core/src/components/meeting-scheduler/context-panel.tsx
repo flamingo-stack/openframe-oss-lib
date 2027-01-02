@@ -1,9 +1,10 @@
+/* oxlint-disable flamingo/no-page-back -- a step inside the booking, from its form to its calendar, which has no address */
 'use client';
 
 import type { MeetingHost } from '../../schemas/meeting-booking-schema';
 import { cn } from '../../utils/cn';
 import { formatDurationCompact } from '../../utils/format';
-import { BackButton } from '../layout/back-button';
+import { StepBackButton } from '../layout/step-back-button';
 import { InteractiveSkeleton, TextLineSkeleton } from '../loading/unified-skeleton';
 import { Button } from '../ui';
 import { LOADING_NOOP, LoadingItems, useLoadingScope } from '../ui/loading-scope';
@@ -42,7 +43,7 @@ export interface SchedulerContextPanelProps {
   /** Resolved IANA zone (null until the client resolves it). */
   timezone: string | null;
   onTimezoneChange?: (tz: string) => void;
-  /** Host-level exit (renders a `BackButton` at the top). Omitted → no back
+  /** Host-level exit (renders a `StepBackButton` at the top). Omitted → no back
    *  affordance, which is what an embedder with its own page chrome wants. */
   onBack?: () => void;
   /** Label for {@link onBack}. */
@@ -100,7 +101,7 @@ const STRIP_MAIN = 'flex min-w-0 flex-col gap-[var(--spacing-system-l)] content-
 const STRIP_ASIDE =
   'flex flex-col gap-[var(--spacing-system-xxs)] content-md:w-[280px] content-md:shrink-0 content-lg:w-full';
 
-/** The back affordance sits flush with the panel's top padding: `BackButton`'s
+/** The back affordance sits flush with the panel's top padding: `StepBackButton`'s
  *  own 12px block padding would otherwise double the 24px stack gap under it. */
 const BACK_BUTTON_CLASS = 'py-0';
 
@@ -153,7 +154,7 @@ function ContextPanelSkeleton({
     <div className={cn(PANEL_STACK, className)}>
       {/* The back edge renders REAL here — it needs no data, and holding the
           space with a bar would just move on load. */}
-      {onBack && <BackButton label={backLabel} onClick={onBack} className={BACK_BUTTON_CLASS} />}
+      {onBack && <StepBackButton label={backLabel} onClick={onBack} className={BACK_BUTTON_CLASS} />}
       {/* Same two groups, same rows, as the loaded panel — so the header strip
           keeps its height and nothing re-flows when it swaps in. */}
       <div className={STRIP_BODY}>
@@ -229,7 +230,7 @@ export function SchedulerContextPanel({
       {/* The card's ONE back edge, at every step — the caller decides where it
           goes (previous step, or out of the scheduler). It sits in this panel
           because this is the half that never swaps. */}
-      {onBack && <BackButton label={backLabel} onClick={onBack} className={BACK_BUTTON_CLASS} />}
+      {onBack && <StepBackButton label={backLabel} onClick={onBack} className={BACK_BUTTON_CLASS} />}
 
       <div className={STRIP_BODY}>
         <div className={STRIP_MAIN}>

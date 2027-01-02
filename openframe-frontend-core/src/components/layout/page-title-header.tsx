@@ -3,9 +3,10 @@
 import type { ReactNode } from 'react';
 
 import type { TextLinesByBreakpoint } from '../loading/unified-skeleton';
-import { PageBreadcrumbs, type PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { useLoadingScope } from '../ui/loading-scope';
 import { SectionHeading } from './page-heading';
+import { PageTrail } from './page-trail';
 
 /** The bar of a short title: most of a phone's line, a part of a wide one. */
 const SHORT_TITLE_WIDTH = 'w-2/3 content-md:w-1/3';
@@ -31,7 +32,7 @@ export interface PageTitleHeaderProps {
 }
 
 /**
- * THE top of a page that sits under others: where it is (`PageBreadcrumbs`, instead of a back link), its title (the
+ * THE top of a page that sits under others: where it is (`PageTrail`), its title (the
  * page's one `<h1>`) and one line on what it is for. The page keeps its own width and margins.
  */
 export function PageTitleHeader({
@@ -47,13 +48,7 @@ export function PageTitleHeader({
   const loading = useLoadingScope() || !!loadingProp;
   return (
     <header className={className}>
-      <PageBreadcrumbs
-        size="page"
-        parents={parents}
-        current={current}
-        currentLoading={loading}
-        className="mb-[var(--spacing-system-m)]"
-      />
+      <PageTrail parents={parents} current={current} loading={loading} className="mb-[var(--spacing-system-m)]" />
       <SectionHeading
         level="title"
         title={title}

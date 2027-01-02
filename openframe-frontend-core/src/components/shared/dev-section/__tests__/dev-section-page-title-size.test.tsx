@@ -4,7 +4,7 @@ import { HelpCenterTitleSizeProvider } from '../../../../contexts/help-center-ti
 import { DevSectionPage } from '../dev-section-page';
 
 const page = () => (
-  <DevSectionPage sectionKey="roadmap" title="Roadmap" shell={false} backButton={false}>
+  <DevSectionPage sectionKey="roadmap" title="Roadmap" shell={false}>
     <p>rows</p>
   </DevSectionPage>
 );

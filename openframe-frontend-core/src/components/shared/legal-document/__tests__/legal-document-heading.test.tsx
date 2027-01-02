@@ -33,7 +33,7 @@ afterEach(() => {
 
 describe('LegalDocumentPage heading', () => {
   it('draws no stand-in title while the document is read, then its own', async () => {
-    render(<LegalDocumentPage docType="security" apiEndpoint="/legal/security" shell={false} backButton={false} />);
+    render(<LegalDocumentPage docType="security" apiEndpoint="/legal/security" shell={false} />);
 
     expect(screen.queryByText('Legal document')).toBeNull();
 

@@ -78,6 +78,7 @@ export function Panel({ go }: { go: (href: string) => void }) {
     <form className="md:p-4 content-md:p-6">
       <a href="https://example.com">{panel.name}</a>
       <Image src="/x.png" alt="" sizes="100vw" />
+      <Panel backButton={go} />
       <Popover.Portal />
     </form>
   );
@@ -88,6 +89,7 @@ export { c };
       'flamingo(no-ad-hoc-image-size)',
       'flamingo(no-mixed-layout-variants)',
       'flamingo(no-navigation-fallback)',
+      'flamingo(no-page-back)',
       'flamingo(no-raw-anchor)',
       'flamingo(no-raw-form)',
       'flamingo(no-re-export)',

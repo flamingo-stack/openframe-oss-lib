@@ -5,6 +5,7 @@ import { imageSizesPlugin } from './rules/image-sizes.js';
 import { layoutVariantsPlugin } from './rules/layout-variants.js';
 import { lintExceptionsPlugin } from './rules/lint-exceptions.js';
 import { navigationPlugin } from './rules/navigation.js';
+import { pageBackPlugin } from './rules/page-back.js';
 import { popupPortalPlugin } from './rules/popup-portal.js';
 import { reExportsPlugin } from './rules/re-exports.js';
 import { unreadFilesPlugin } from './rules/unread-files.js';
@@ -20,6 +21,7 @@ export const flamingoPlugin = {
     ...navigationPlugin.rules,
     ...imageSizesPlugin.rules,
     ...boxedPrimitivesPlugin.rules,
+    ...pageBackPlugin.rules,
     ...popupPortalPlugin.rules,
     ...reExportsPlugin.rules,
     ...clipboardPlugin.rules,

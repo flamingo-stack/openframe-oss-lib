@@ -17,14 +17,13 @@
  * LOADING: the view is its own loading state. While the guide is read (or in a host's loading scope) it renders the
  * SAME page over an empty guide (`EMPTY_ONBOARDING_GUIDE`, or the host's empty placeholder) inside a `LoadingScope`:
  * the title block, the tags, the metadata grid, the body, the byline and the related guides each draw their own
- * skeleton; the back button and the static labels are real. Parts a guide may not have (its video, its bites) are left
+ * skeleton; the breadcrumbs and the static labels are real. Parts a guide may not have (its video, its bites) are left
  * out while loading and carry `data-loading-optional` once loaded.
  */
 
 import { Fragment, type ComponentType, type ReactNode } from 'react';
 import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
-import { useRouter } from '../../embed-shims';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
 import { resolveContentHref } from '../../utils/content-href';
 import { buildCoverImageUrl } from '../../utils/cover-image';
@@ -44,6 +43,7 @@ import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingFallback } from '../loading/loading-fallback';
 import { TextLineSkeleton } from '../loading/unified-skeleton';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { SharedRecordSuggestions } from '../related-content/shared-record-suggestions';
 import { ArticleAuthorByline } from '../shared/article-author-byline';
 import { LoadError } from '../ui/error-state';
@@ -76,12 +76,8 @@ export interface OnboardingGuideDetailViewProps {
   MarkdownRenderer?: ComponentType<{ content: string }>;
   /** Optional per-row related-card renderer override. */
   renderRelatedCard?: (guide: OnboardingGuide) => ReactNode;
-  /** Back-link target. Defaults to `basePath`. */
-  backHref?: string;
-  /** Back-link label. Defaults to "Back to Getting Started". */
-  backLabel?: string;
-  /** The path of the guides' list. Default `/onboarding-guides`. */
-  basePath?: string;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Optional slot rendered inside the page chrome, BELOW the article + related
    *  guides — e.g. the hub's cross-type related-content / FAQ rail. Lets the hub
    *  mount this view directly (no local wrapper); embedders omit it. */
@@ -191,17 +187,13 @@ export function OnboardingGuideDetailView({
   related,
   MarkdownRenderer = RichMarkdownRenderer,
   renderRelatedCard,
-  backHref,
-  backLabel = 'Back to Getting Started',
-  basePath = '/onboarding-guides',
+  breadcrumbs,
   relatedContent,
   shell = true,
 }: OnboardingGuideDetailViewProps) {
   const titleSize = useHelpCenterTitleSize();
-  const resolvedBackHref = backHref ?? basePath;
   const runtime = useChatRuntime();
   const captions = useCaptions();
-  const router = useRouter();
   // `shell` true → standalone `<PageShell>`; false → padding-only box (no nested
   // <main>) for hosts whose layout already provides the container.
   const renderShell = (node: ReactNode) =>
@@ -227,7 +219,6 @@ export function OnboardingGuideDetailView({
     supabaseStorageOrigin: runtime?.endpoints.supabaseStorageOrigin,
   });
 
-  const backCfg = { label: backLabel, onClick: () => router.push(resolvedBackHref) };
   const loading = scoped || (!guide && isLoading);
   if (!loading && (error || !guide)) {
     return renderShell(<LoadError message="Guide not found." onRetry={reload} />);
@@ -259,7 +250,7 @@ export function OnboardingGuideDetailView({
   const renderRelatedCardFn = renderRelatedCard ?? defaultRenderRelatedCard;
 
   const page = (
-    <PageLayout title={view.title} loading={loading} titleSize={titleSize} titleWrap backButton={backCfg}>
+    <PageLayout title={view.title} loading={loading} titleSize={titleSize} titleWrap breadcrumbs={breadcrumbs}>
       {/* Tags — flat onboarding_guide_tags[] from entity_tags. */}
       <EntityTagBadges tags={view.onboarding_guide_tags} />
 

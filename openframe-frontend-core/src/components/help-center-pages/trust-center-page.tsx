@@ -32,7 +32,6 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useHelpCenterTitleSize } from '../../contexts/help-center-title-size-context';
-import { useRouter } from '../../embed-shims/next-navigation';
 import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { useScrollToHash } from '../../hooks/use-scroll-to-hash';
 import { useSelfFetch } from '../../hooks/use-self-fetch';
@@ -58,6 +57,7 @@ import { FaqSection, type FaqSectionProps, type FaqSkeletonShape } from '../faq/
 import { PageShell } from '../layout/article-detail-layout';
 import { PageLayout } from '../layout/page-layout';
 import { LoadingFallback } from '../loading/loading-fallback';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { StickySectionNav } from '../navigation/sticky-section-nav';
 import { DataAttribution } from '../ui/data-attribution';
 import { DownloadButton } from '../ui/download-button';
@@ -90,8 +90,8 @@ export interface TrustCenterPageProps {
   /** Render the standalone `<PageShell>`. Default true. Pass false when the host
    *  layout already provides the page container (e.g. openframe-frontend). */
   shell?: boolean;
-  /** Back-button config. Default: none (a trust center is usually a top-level page). */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Page title. Default `TRUST_CENTER_TITLE`. */
   title?: string;
   /** Page subtitle. Default the brand-neutral `TRUST_CENTER_TAGLINE` (a host adds its brand here). */
@@ -184,7 +184,7 @@ export function TrustCenterPage({
   endpoint = TRUST_CENTER_API_PATH,
   initialData,
   shell = true,
-  backButton = false,
+  breadcrumbs,
   title = TRUST_CENTER_TITLE,
   subtitle = TRUST_CENTER_TAGLINE,
   ask,
@@ -385,7 +385,7 @@ export function TrustCenterPage({
 
   return (
     <>
-      <TrustCenterChrome shell={shell} title={title} subtitle={subtitle} backButton={backButton} actions={actions}>
+      <TrustCenterChrome shell={shell} title={title} subtitle={subtitle} breadcrumbs={breadcrumbs} actions={actions}>
         {body}
       </TrustCenterChrome>
       {beforeFaq}
@@ -410,30 +410,26 @@ export function TrustCenterPage({
 /**
  * The page's chrome, ONE copy for the page and its skeleton: the standalone
  * `PageShell` or the host's padded box (`shell`), and the frozen `PageLayout`
- * header (title, subtitle, back button, actions).
+ * header (title, subtitle, breadcrumbs, actions).
  */
 function TrustCenterChrome({
   shell,
   title,
   subtitle,
-  backButton,
+  breadcrumbs,
   actions,
   children,
-}: Required<Pick<TrustCenterPageProps, 'shell' | 'title' | 'subtitle' | 'backButton'>> & {
-  actions?: Array<{ label: string; variant: 'accent'; onClick: () => void }>;
-  children: ReactNode;
-}) {
+}: Required<Pick<TrustCenterPageProps, 'shell' | 'title' | 'subtitle'>> &
+  Pick<TrustCenterPageProps, 'breadcrumbs'> & {
+    actions?: Array<{ label: string; variant: 'accent'; onClick: () => void }>;
+    children: ReactNode;
+  }) {
   const titleSize = useHelpCenterTitleSize();
-  const router = useRouter();
-  const backCfg =
-    backButton === false
-      ? undefined
-      : { label: backButton.label ?? 'Back to home', onClick: () => router.push(backButton.href ?? '/') };
   const inner = (
     <PageLayout
       title={title}
       subtitle={subtitle}
-      backButton={backCfg}
+      breadcrumbs={breadcrumbs}
       titleSize={titleSize}
       titleWrap
       actions={actions}

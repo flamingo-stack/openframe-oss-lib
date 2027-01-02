@@ -6,7 +6,7 @@
  * it inside their own `<PageShell>` to get the same UX).
  *
  * Mounts `<DevSectionPage sectionKey="tickets">` so the page chrome
- * (hero + search + status filter + back button) is identical to
+ * (hero + search + status filter + breadcrumbs) is identical to
  * `/roadmap`, `/bug-fixes-and-enhancements`, `/releases`. The
  * "Open a new ticket" form lives in the new `preControls` slot above
  * the search/filter row.
@@ -41,6 +41,7 @@ import { positiveInt } from '../../utils/search-params';
 import { useChatIdentity } from '../chat/hooks/use-chat-identity';
 import { EmptyState } from '../empty-state';
 import { ListEmptyState } from '../list-empty-state';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { DevSectionPage } from '../shared/dev-section';
 import { Button } from '../ui';
 import { LoadingItems } from '../ui/loading-scope';
@@ -57,11 +58,8 @@ export interface HelpCenterListProps {
   /** Toast override (test-friendly). Defaults to the lib's shared
    *  toast singleton. */
   toast?: typeof defaultToast;
-  /** Back-button forwarded to the internal `DevSectionPage` chrome (same shape
-   *  as `DevSectionPage` / `LegalDocumentPage`: `{ label?, href? }`, or `false`
-   *  to hide). Omit ⇒ `DevSectionPage`'s default (`Back to home` → `/`), which
-   *  embedders whose home isn't `/` MUST override. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Override the hero title (forwarded to `DevSectionPage.title`). Defaults to
    *  the `tickets` section copy ("Help Center"). Set this to brand the surface
    *  for an embed that wants its own label (e.g. "Support Tickets"). */
@@ -85,7 +83,7 @@ export function HelpCenterList({ formLayout = 'default', ...props }: HelpCenterL
 /** The list for whoever is looking: its loading form until that is known, the sign-in line, or their tickets. */
 function HelpCenterListForViewer({
   toast = defaultToast,
-  backButton,
+  breadcrumbs,
   title,
   shell,
 }: Omit<HelpCenterListProps, 'formLayout'>) {
@@ -117,7 +115,7 @@ function HelpCenterListForViewer({
     return (
       <DevSectionPage
         sectionKey="tickets"
-        backButton={backButton}
+        breadcrumbs={breadcrumbs}
         title={title}
         shell={shell}
         preControls={<HelpCenterCreateForm loading />}
@@ -132,7 +130,7 @@ function HelpCenterListForViewer({
   }
   if (identity.authTier === 'anon' || !identity.user?.email) {
     return (
-      <DevSectionPage sectionKey="tickets" backButton={backButton} title={title} shell={shell}>
+      <DevSectionPage sectionKey="tickets" breadcrumbs={breadcrumbs} title={title} shell={shell}>
         <EmptyState
           type="generic"
           title="Sign in to manage tickets"
@@ -167,7 +165,7 @@ function HelpCenterListForViewer({
       toast={toast}
       sessionName={sessionName}
       sessionEmail={sessionEmail}
-      backButton={backButton}
+      breadcrumbs={breadcrumbs}
       title={title}
       shell={shell}
     />
@@ -186,7 +184,7 @@ interface AuthedProps {
   toast: typeof defaultToast;
   sessionName: string;
   sessionEmail: string;
-  backButton?: { label?: string; href?: string } | false;
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   title?: string;
   shell?: boolean;
 }
@@ -202,7 +200,7 @@ function HelpCenterListAuthed({
   toast,
   sessionName,
   sessionEmail,
-  backButton,
+  breadcrumbs,
   title,
   shell,
 }: AuthedProps) {
@@ -411,7 +409,7 @@ function HelpCenterListAuthed({
   );
 
   return (
-    <DevSectionPage sectionKey="tickets" backButton={backButton} title={title} shell={shell} preControls={form}>
+    <DevSectionPage sectionKey="tickets" breadcrumbs={breadcrumbs} title={title} shell={shell} preControls={form}>
       {body}
     </DevSectionPage>
   );

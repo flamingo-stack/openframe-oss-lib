@@ -1,3 +1,4 @@
+/* oxlint-disable flamingo/no-page-back -- a step inside the picker, from a kind of record to its first list, which has no address */
 'use client';
 
 /**

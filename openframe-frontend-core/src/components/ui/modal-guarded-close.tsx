@@ -108,21 +108,24 @@ export interface UseGuardedCloseOptions {
  * clean, and asks the house confirm first once `dirty` — wire it to the
  * modal's `onClose` AND the Cancel button so every dismissal path is guarded.
  * Render the returned `dialog` in the host's JSX.
+ *
+ * `mayLeave` asks the same question and only answers it (`true` at once while clean): a page's breadcrumbs take it as
+ * their `onLeave`, and go to the level that was clicked. Such a page closes nothing itself and passes no `onClose`.
  */
 export function useGuardedClose(
   dirty: boolean,
-  onClose: () => void,
+  onClose?: () => void,
   {
     title = 'Discard unsaved changes?',
     body = 'Your edits have not been saved. Close and discard them?',
   }: UseGuardedCloseOptions = {},
 ) {
   const { ask, dialog } = useConfirm();
+  const mayLeave = useCallback(() => !dirty || ask(title, body), [dirty, ask, title, body]);
   const guardedClose = useCallback(async () => {
-    if (dirty && !(await ask(title, body))) return;
-    onClose();
-  }, [dirty, ask, title, body, onClose]);
-  return { guardedClose, dialog };
+    if (await mayLeave()) onClose?.();
+  }, [mayLeave, onClose]);
+  return { guardedClose, mayLeave, dialog };
 }
 
 export interface UnsavedChangesChipProps {

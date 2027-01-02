@@ -8,9 +8,8 @@
  * site.
  *
  * Layout (`SecurityStoryBody`): the header, then the article beside the fix card, which stays in view while the article is
- * read; one column where there is no room for both. A site's page says where it stands with a trail of links
- * (`PageBreadcrumbs`); inside a host's own frame (`shell={false}`) the common `BackButton` leads back to its list. A
- * highlight's `[n]` scrolls to the source it rests on. A withdrawn story says so first, an archived one that it is no
+ * read; one column where there is no room for both. The page says where it stands with the levels the host gives
+ * (`breadcrumbs`, `PageTrail`): a trail above it, or in the host's own header. A highlight's `[n]` scrolls to the source it rests on. A withdrawn story says so first, an archived one that it is no
  * longer updated.
  *
  * While the story is read the page draws itself in a loading scope: every part is its own skeleton.
@@ -25,15 +24,11 @@ import { SECURITY_STORY_DOCUMENT_TYPE, type SecurityStory } from '../../../types
 import { EmptyState } from '../../empty-state';
 import { ArticleDetailLayout } from '../../layout/article-detail-layout';
 import { LoadingFallback } from '../../loading/loading-fallback';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { SecurityStoryBody } from './security-story-body';
 import { EMPTY_SECURITY_STORY } from './security-story-empty';
-import {
-  securityStoryBackHref,
-  securityStoryBackLabel,
-  type SecurityStoryBackButton,
-  type SecurityStoryHostFacts,
-} from './security-story-host-facts';
+import { securityStoryWayOut, type SecurityStoryHostFacts } from './security-story-host-facts';
 import { SecurityStoryLoadError } from './security-story-load-error';
 
 const DEFAULT_ENDPOINT = '/api/stories';
@@ -47,8 +42,8 @@ export interface SecurityStoryDetailPageProps {
   initialData?: SecurityStory | null;
   /** Base GET endpoint for one story; the slug is appended. Default `/api/stories`. */
   endpoint?: string;
-  /** The page's way back to the list. Default `{ label: 'All stories', href: '/stories' }`; `false` hides it. */
-  backButton?: SecurityStoryBackButton;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Render the standalone `<ArticleDetailLayout>`. Default true. */
   shell?: boolean;
   /** Host slot below the page (related content, FAQ rail). */
@@ -59,7 +54,7 @@ export function SecurityStoryDetailPage({
   slug,
   initialData,
   endpoint = DEFAULT_ENDPOINT,
-  backButton,
+  breadcrumbs,
   shell = true,
   host,
   relatedContent,
@@ -79,17 +74,18 @@ export function SecurityStoryDetailPage({
 
   if (!loading && error && !notFound) {
     return renderShell(
-      <SecurityStoryLoadError message="Failed to load the story." onRetry={reload} backButton={backButton} />,
+      <SecurityStoryLoadError message="Failed to load the story." onRetry={reload} breadcrumbs={breadcrumbs} />,
     );
   }
   if (!loading && (error || !story)) {
+    const wayOut = securityStoryWayOut(breadcrumbs);
     return renderShell(
       <EmptyState
         type="generic"
         title="Story not found"
         description="This story does not exist, or it is not published yet."
-        ctaText={securityStoryBackLabel(backButton)}
-        ctaHref={securityStoryBackHref(backButton)}
+        ctaText={wayOut.label}
+        ctaHref={wayOut.href}
         ctaVariant="secondary"
       />,
     );
@@ -97,8 +93,7 @@ export function SecurityStoryDetailPage({
   const page = (
     <SecurityStoryBody
       story={story ?? EMPTY_SECURITY_STORY}
-      backButton={backButton}
-      breadcrumbs={shell}
+      breadcrumbs={breadcrumbs}
       host={host}
       relatedContent={relatedContent}
     />

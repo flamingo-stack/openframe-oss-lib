@@ -226,6 +226,15 @@ export const base = [
     rules: { 'flamingo/no-mixed-layout-variants': 'error' },
   },
 
+  // A page has breadcrumbs, never a back button — see ./rules/page-back.js. A file that holds a real step inside a window
+  // says so in a comment at its top.
+  {
+    name: 'flamingo/base/page-back',
+    files: ['**/*.{jsx,tsx}'],
+    ignores: ['**/*.{test,spec}.{jsx,tsx}', '**/__tests__/**'],
+    rules: { 'flamingo/no-page-back': 'error' },
+  },
+
   // A class that styles nothing (no Tailwind utility, no stylesheet) — see ./rules/dead-classes.js. An app that
   // defines classes in its own CSS passes its stylesheets as `css` in a later block.
   {

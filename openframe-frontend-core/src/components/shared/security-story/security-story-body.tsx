@@ -11,6 +11,7 @@ import {
 } from '../../../utils/security-story-copy';
 import { ShareBar } from '../../features/share-bar';
 import { PageSection } from '../../layout/page-section';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { SharedRecordSuggestions } from '../../related-content/shared-record-suggestions';
 import { useLoadingScope } from '../../ui/loading-scope';
 import { FixDisruptionPanel } from '../fix-disruption/fix-disruption-panel';
@@ -20,11 +21,7 @@ import { SecurityStoryEvidenceStrip } from './security-story-evidence-strip';
 import { SecurityStoryHeader } from './security-story-header';
 import { SECURITY_STORY_SOURCES_ID, StoryHighlights } from './security-story-highlights';
 import { StoryHistory } from './security-story-history';
-import {
-  securityStoryReaderCopy,
-  type SecurityStoryBackButton,
-  type SecurityStoryHostFacts,
-} from './security-story-host-facts';
+import { securityStoryReaderCopy, type SecurityStoryHostFacts } from './security-story-host-facts';
 import { StoryImpact } from './security-story-impact';
 import { StoryItDetails } from './security-story-it-details';
 import { StoryParagraph } from './security-story-paragraph';
@@ -54,15 +51,13 @@ const STICKY_SHARED_CARD_CLASS =
  */
 export function SecurityStoryBody({
   story,
-  backButton,
-  breadcrumbs = false,
+  breadcrumbs,
   host,
   relatedContent,
 }: {
   story: SecurityStory;
-  backButton?: SecurityStoryBackButton;
-  /** The page is a site's own: its header says where it stands with a trail of links. */
-  breadcrumbs?: boolean;
+  /** The levels above the story: its header says where it stands. Omitted: no trail (a preview). */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   host: SecurityStoryHostFacts;
   relatedContent?: ReactNode;
 }) {
@@ -83,7 +78,6 @@ export function SecurityStoryBody({
     <article className="flex w-full flex-col gap-[var(--spacing-system-xl)]">
       <SecurityStoryHeader
         story={story}
-        backButton={backButton}
         breadcrumbs={breadcrumbs}
         pdfUrl={host.pdfUrl}
         factCheckPolicyHref={host.factCheckPolicyHref}

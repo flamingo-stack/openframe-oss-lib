@@ -5,11 +5,15 @@ import { LoadingScope } from '../../ui/loading-scope';
 import { SectionHeading } from '../page-heading';
 import { PageTitleHeader } from '../page-title-header';
 
-const parents = [{ label: 'Home', href: '/' }];
+const parents = [
+  { label: 'Home', href: '/' },
+  { label: 'Authors', href: '/authors' },
+];
 
 describe('PageTitleHeader', () => {
   it('says where the page is, its one title with the accent full stop, and its line', () => {
     render(<PageTitleHeader parents={parents} current="Contact" title="Contact OpenSec" line="Questions?" />);
+    expect(screen.getByRole('link', { name: 'Authors' })).toHaveAttribute('href', '/authors');
     const trail = within(screen.getByRole('navigation', { name: 'breadcrumb' }));
     expect(trail.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
     expect(trail.getByText('Contact')).toHaveAttribute('aria-current', 'page');

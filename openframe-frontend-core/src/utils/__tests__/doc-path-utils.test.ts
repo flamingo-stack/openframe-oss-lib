@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { docRoutePath, docTreePathOfRoute, normalizeDocPath } from '../doc-path-utils';
+import { docFolderLevels, docRoutePath, docTreePathOfRoute, normalizeDocPath } from '../doc-path-utils';
+
+describe('docFolderLevels', () => {
+  it('names the folders above a document, each with its own page', () => {
+    expect(docFolderLevels('openframe-cli/getting-started/quick-start.md', '/knowledge-base')).toEqual([
+      { label: 'Openframe Cli', href: '/knowledge-base/openframe-cli' },
+      { label: 'Getting Started', href: '/knowledge-base/openframe-cli/getting-started' },
+    ]);
+  });
+
+  it("puts a folder's own page under the folders above it, never under itself", () => {
+    const parent = [{ label: 'Docs', href: '/kb/docs' }];
+    expect(docFolderLevels('docs/cli', '/kb')).toEqual(parent);
+    expect(docFolderLevels('docs/cli/README.md', '/kb')).toEqual(parent);
+    expect(docFolderLevels('docs/cli/cli.md', '/kb')).toEqual(parent);
+  });
+
+  it('knows a folder page by the index file its host names', () => {
+    expect(docFolderLevels('docs/cli/index.md', '/kb', 'index.md')).toEqual([{ label: 'Docs', href: '/kb/docs' }]);
+  });
+
+  it('has none for the landing and for a document at the root', () => {
+    expect(docFolderLevels('README.md', '/kb')).toEqual([]);
+    expect(docFolderLevels('setup.md', '/kb')).toEqual([]);
+  });
+});
 
 describe('doc path rules', () => {
   it('a hostile tree path stays inside the docs route, and starts no query', () => {

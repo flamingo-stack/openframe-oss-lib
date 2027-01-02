@@ -5,18 +5,14 @@ import {
 } from '../../../utils/security-story-copy';
 import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
 import type { PageShare } from '../../../utils/social-platforms';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 
-/** A story page's way back to the list. Default `{ label: 'All stories', href: '/stories' }`; `false` hides it. */
-export type SecurityStoryBackButton = { label?: string; href?: string } | false;
-
-/** The list page a story's back control and its "not found" state lead back to. */
-export function securityStoryBackHref(backButton: SecurityStoryBackButton | undefined): string {
-  return (backButton ? backButton.href : undefined) ?? SECURITY_STORY_BASE_PATH;
-}
-
-/** What a story's back control and its "not found" state call that list. */
-export function securityStoryBackLabel(backButton: SecurityStoryBackButton | undefined): string {
-  return (backButton ? backButton.label : undefined) ?? 'All stories';
+/** Where a "not found" story or CVE sends the reader: the last level above the page, else the list of stories. */
+export function securityStoryWayOut(breadcrumbs: readonly PageBreadcrumbParent[] | undefined): {
+  label: string;
+  href: string;
+} {
+  return breadcrumbs?.[breadcrumbs.length - 1] ?? { label: 'All stories', href: SECURITY_STORY_BASE_PATH };
 }
 
 /**

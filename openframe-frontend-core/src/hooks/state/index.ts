@@ -71,7 +71,6 @@ export {
   CURSOR_PAGER_KEYS,
   isPreviousPageEntry,
   isStaleCursorPage,
-  previousHistoryEntryUrl,
   previousRoute,
   useCursorPager,
 } from './use-cursor-pager';

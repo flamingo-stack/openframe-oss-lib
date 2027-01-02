@@ -10,6 +10,7 @@
 
 import type { ReactNode } from 'react';
 import type { RoadmapItem } from '../chat/types/entities/roadmap-item';
+import type { PageBreadcrumbParent } from '../navigation/page-breadcrumbs';
 import { DevSectionPage } from '../shared/dev-section';
 import { RoadmapView } from '../shared/roadmap';
 import type { UseRoadmapVotingOptions } from '../shared/roadmap';
@@ -27,8 +28,8 @@ export interface RoadmapPageProps {
   initialItems?: RoadmapItem[];
   /** Indent the grid (the hub's full-page roadmap look). Default off. */
   showLeftMargin?: boolean;
-  /** Back-button config. Pass `false` to hide. Default `{ href: '/' }`. */
-  backButton?: { label?: string; href?: string } | false;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** Override the hero title/subtitle (defaults from `OPENFRAME_DEV_SECTIONS`). */
   title?: string;
   subtitle?: string;
@@ -47,14 +48,14 @@ export function RoadmapPage({
   votingOptions,
   initialItems,
   showLeftMargin,
-  backButton,
+  breadcrumbs,
   title,
   subtitle,
   belowContent,
   shell,
 }: RoadmapPageProps) {
   return (
-    <DevSectionPage sectionKey="roadmap" backButton={backButton} title={title} subtitle={subtitle} shell={shell}>
+    <DevSectionPage sectionKey="roadmap" breadcrumbs={breadcrumbs} title={title} subtitle={subtitle} shell={shell}>
       <RoadmapView
         endpoint={roadmapEndpoint}
         initialItems={initialItems}

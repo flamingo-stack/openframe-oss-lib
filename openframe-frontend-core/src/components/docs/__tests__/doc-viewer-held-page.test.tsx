@@ -67,7 +67,6 @@ describe('DocViewer: opening another document', () => {
         structureEndpoint="/structure"
         contentEndpoint="/content"
         renderContent={renderBody}
-        backButton={false}
         shell={false}
       />,
     );
@@ -103,7 +102,6 @@ describe('DocViewer: opening another document', () => {
         structureEndpoint="/structure"
         contentEndpoint="/content"
         renderContent={renderBody}
-        backButton={false}
         shell={false}
       />,
     );

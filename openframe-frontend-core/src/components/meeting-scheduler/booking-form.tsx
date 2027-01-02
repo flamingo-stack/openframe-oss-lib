@@ -988,7 +988,7 @@ function BookingFormBody({
       )}
 
       {/* Step navigation back to the calendar lives in the step header (the
-          app-standard BackButton, rendered by the parent) — the form ships
+          app-standard StepBackButton, rendered by the parent) — the form ships
           only its submit. */}
       {/* Two shapes, not one with a placeholder: without a note this must stay
           the bare `flex` row it has always been, or the submit slides from the

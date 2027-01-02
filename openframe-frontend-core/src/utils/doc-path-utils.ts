@@ -6,7 +6,8 @@
  * here.
  */
 
-import { DEFAULT_FOLDER_INDEX_FILE } from './doc-tree-nav';
+import { DEFAULT_FOLDER_INDEX_FILE, stripFolderIndexFromPath } from './doc-tree-nav';
+import { titleCaseFromSlug } from './format';
 
 /**
  * Convert a document name to a URL-safe path slug.
@@ -79,4 +80,28 @@ function decodeDocRoutePath(path: string): string {
   } catch {
     return path;
   }
+}
+
+/** A folder as a reader sees it: `getting-started` is "Getting Started". */
+export function docFolderName(segment: string): string {
+  return titleCaseFromSlug(segment.replace(/[-_\s]+/g, '-'), '-');
+}
+
+/**
+ * The folders a document sits in, outermost first, each with its own page: the levels between the docs' landing and the
+ * document in its breadcrumbs. A folder's own page (its README, or a document named as its folder, `cli/cli.md`) IS
+ * that folder, so it is not a level above itself.
+ */
+export function docFolderLevels(
+  path: string,
+  baseRoute: string,
+  folderIndexFile = DEFAULT_FOLDER_INDEX_FILE,
+): { label: string; href: string }[] {
+  const folders = stripFolderIndexFromPath(path, folderIndexFile).split('/').filter(Boolean);
+  const own = folders.pop();
+  if (own !== undefined && own === `${folders[folders.length - 1]}.md`) folders.pop();
+  return folders.map((folder, i) => ({
+    label: docFolderName(folder),
+    href: docRoutePath(baseRoute, ...folders.slice(0, i + 1)),
+  }));
 }

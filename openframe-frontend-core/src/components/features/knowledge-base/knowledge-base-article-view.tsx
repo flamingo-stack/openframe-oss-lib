@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { PageLayout } from '../../layout/page-layout';
+import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import { Card } from '../../ui/card';
 import { DeletedUserAvatar } from '../../ui/deleted-user-avatar';
@@ -24,8 +25,8 @@ export interface KnowledgeBaseArticleAuthor {
 
 export interface KnowledgeBaseArticleViewProps {
   title: string;
-  /** "Back" over the title; left out, the page has none (a picture of the page). */
-  onBack?: () => void;
+  /** The levels above the page, outermost first (`Home`): where it sits. In an app shell its header draws them. Omitted: no trail. */
+  breadcrumbs?: readonly PageBreadcrumbParent[];
   /** The header's buttons and the menu behind them, built by the host from the article's state. */
   actions?: PageActionButton[];
   menuActions?: ActionsMenuGroup[];
@@ -50,7 +51,7 @@ export interface KnowledgeBaseArticleViewProps {
  */
 export function KnowledgeBaseArticleView({
   title,
-  onBack,
+  breadcrumbs,
   actions,
   menuActions,
   tags = [],
@@ -65,7 +66,7 @@ export function KnowledgeBaseArticleView({
   return (
     <PageLayout
       title={title}
-      backButton={onBack ? { label: 'Back', onClick: onBack } : undefined}
+      breadcrumbs={breadcrumbs}
       actionsVariant="menu-primary"
       actions={actions}
       menuActions={menuActions}
