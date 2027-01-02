@@ -14,7 +14,11 @@ export {
 } from './security-story-cve-page';
 export { FixWithMingoDialog, FIX_APP_OPEN_WAIT_MS, type FixWithMingoDialogProps } from './fix-with-mingo-dialog';
 export { FixWithMingoButton, type FixWithMingoButtonProps } from './fix-with-mingo-button';
-export { type SecurityStoryFixHost, type SecurityStoryHostFacts } from './security-story-host-facts';
+export {
+  type SecurityStoryFixHost,
+  type SecurityStoryHostFacts,
+  type SecurityStoryShare,
+} from './security-story-host-facts';
 export { SecurityStoryFacts, type SecurityStoryFact } from './security-story-facts';
 export { SecurityStoryFigureTile, type SecurityStoryFigureTileProps } from './security-story-figure-tile';
 export { SecurityStoryStudyLink } from './security-story-study-link';

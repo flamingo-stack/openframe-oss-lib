@@ -1,0 +1,78 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeClipboard } from '../../../utils/clipboard';
+import { LoadingWhen } from '../../ui/loading-scope';
+import { ShareBar } from '../share-bar';
+
+vi.mock('../../../utils/clipboard', () => ({ writeClipboard: vi.fn(() => Promise.resolve()) }));
+
+const TITLE = 'Is 50% of SharePoint & Teams safe?';
+const FEED = { platform: 'rss', label: 'Subscribe to Site Stories (RSS)', href: '/stories/rss.xml' };
+const ADDRESS = 'https://site-a.test/stories/toolshell';
+
+describe('ShareBar', () => {
+  const open = vi.fn<typeof window.open>(() => null);
+  beforeEach(() => {
+    open.mockClear();
+    vi.mocked(writeClipboard).mockClear();
+    vi.stubGlobal('open', open);
+    // The reader came through a partner's link and jumped to the sources.
+    vi.stubGlobal('location', new URL(`${ADDRESS}?ref=partner&utm_source=x#story-sources`));
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** What the button opened: the address, read back, and the new tab's features. */
+  const opened = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    const [href, target, features] = open.mock.calls[0];
+    expect(target).toBe('_blank');
+    expect(features).toBe('noopener,noreferrer');
+    return new URL(String(href));
+  };
+
+  it('draws the networks in order, then the copy button, then the feed', () => {
+    render(<ShareBar title={TITLE} feed={FEED} />);
+    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual([
+      'Share on X',
+      'Share on Facebook',
+      'Share on LinkedIn',
+      'Share on WhatsApp',
+      'Copy link',
+    ]);
+    expect(screen.getByRole('link', { name: FEED.label })).toHaveAttribute('href', FEED.href);
+  });
+
+  it('draws no feed where the host has none', () => {
+    render(<ShareBar title={TITLE} />);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it.each([
+    ['Share on X', 'twitter.com', { url: ADDRESS, text: TITLE }],
+    ['Share on Facebook', 'www.facebook.com', { u: ADDRESS }],
+    ['Share on LinkedIn', 'www.linkedin.com', { url: ADDRESS, title: TITLE }],
+    ['Share on WhatsApp', 'wa.me', { text: `${TITLE} ${ADDRESS}` }],
+  ])('%s opens its form with the page, without the reader’s own query and hash', (name, host, fields) => {
+    render(<ShareBar title={TITLE} />);
+    const url = opened(name);
+    expect(url.hostname).toBe(host);
+    expect(Object.fromEntries(url.searchParams)).toEqual(fields);
+  });
+
+  it('copies the same address', () => {
+    render(<ShareBar title={TITLE} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(writeClipboard).toHaveBeenCalledWith(ADDRESS);
+  });
+
+  it('is drawn while the page loads, with nothing to press', () => {
+    render(
+      <LoadingWhen loading>
+        <ShareBar title="" feed={FEED} />
+      </LoadingWhen>,
+    );
+    expect(screen.getAllByRole('button', { hidden: true })).toHaveLength(5);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});

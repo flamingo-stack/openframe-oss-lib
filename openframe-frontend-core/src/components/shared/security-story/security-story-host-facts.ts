@@ -4,6 +4,7 @@ import {
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
+import type { ShareBarProps } from '../../features/share-bar';
 
 /** A story page's way back to the list. Default `{ label: 'All stories', href: '/stories' }`; `false` hides it. */
 export type SecurityStoryBackButton = { label?: string; href?: string } | false;
@@ -45,6 +46,12 @@ export type SecurityStoryFixHost =
     };
 
 /**
+ * The share bar of a story's or a CVE's page (`ShareBar`), on a host whose pages anyone can open. Left out, as in
+ * OpenFrame (its pages sit behind a login) and the desk's preview, the page draws none.
+ */
+export type SecurityStoryShare = Pick<ShareBarProps, 'feed'>;
+
+/**
  * What only the host knows about a story page: where its actions lead and the words it states about itself. The lib
  * names no site.
  */
@@ -67,6 +74,8 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   fixPage?: boolean;
   /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the byline and "How this story was made". */
   factCheckPolicyHref?: string;
+  /** The story can be shared: the bar stands under the fix card. Never on a withdrawn story. */
+  share?: SecurityStoryShare;
 };
 
 /** The words of a story's page that depend on who reads it. */
