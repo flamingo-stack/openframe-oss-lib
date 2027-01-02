@@ -53,8 +53,9 @@ class LokiLogEventRepositoryTest {
     private static final Map<String, String> LABELS =
             Map.of("job", "tool-events", "tenant_id", "tenant-a", "tool_type", "FLEET");
     private static final Map<String, String> METADATA = Map.of("tool_event_id", "evt-1");
-    private static final String QUERY =
-            "{job=\"tool-events\", tenant_id=\"tenant-a\", tool_type=\"FLEET\"} | tool_event_id=\"evt-1\"";
+    private static final int EVENTS_PER_READ = 1000;
+    private static final String STREAM = "{job=\"tool-events\", tenant_id=\"tenant-a\", tool_type=\"FLEET\"}";
+    private static final String QUERY = STREAM + " | tool_event_id=\"evt-1\"";
     private static final String FULL_LINE = """
             {"tenantId":"tenant-a","toolType":"FLEET","eventType":"LOGIN","toolEventId":"evt-1",\
             "ingestDay":"2026-10-01","eventTimestamp":1790848800123,"severity":"INFO","message":"User logged in",\
@@ -175,6 +176,47 @@ class LokiLogEventRepositoryTest {
         Optional<LokiLogEvent> found = find();
 
         assertThat(found).isEmpty();
+    }
+
+    @Test
+    void find_filteredAnswerEmpty_findsTheEventAmongThoseOfItsMillisecond() {
+        whenLookedUp().thenReturn(List.of());
+        whenReadWithoutTheFilterFrom(EVENT_NANOS - 1).thenReturn(List.of(
+                new LokiLogEntry(EVENT_NANOS, "{\"toolEventId\":\"evt-0\"}", Map.of("tool_event_id", "evt-0")),
+                new LokiLogEntry(EVENT_NANOS, FULL_LINE, METADATA)));
+
+        Optional<LokiLogEvent> found = find();
+
+        assertThat(found).contains(fullEvent());
+    }
+
+    @Test
+    void find_onlyOtherEventsInTheMillisecond_returnsEmpty() {
+        whenLookedUp().thenReturn(List.of());
+        whenReadWithoutTheFilterFrom(EVENT_NANOS - 1).thenReturn(List.of(
+                new LokiLogEntry(EVENT_NANOS, "{\"toolEventId\":\"evt-0\"}", Map.of("tool_event_id", "evt-0"))));
+
+        Optional<LokiLogEvent> found = find();
+
+        assertThat(found).isEmpty();
+    }
+
+    @Test
+    void find_copiedPartsReadWithoutTheFilter_readsOnUntilTheLastPart() {
+        whenLookedUp().thenReturn(List.of());
+        whenReadWithoutTheFilterFrom(EVENT_NANOS - 1).thenReturn(List.of(
+                part(0, 5, FULL_LINE.substring(0, 50)),
+                copiedPart(0, 5, FULL_LINE.substring(0, 50)),
+                part(1, 5, FULL_LINE.substring(50, 100)),
+                part(2, 5, FULL_LINE.substring(100, 200)),
+                part(3, 5, FULL_LINE.substring(200, 300))));
+        whenLookedUpFrom(EVENT_NANOS + 3).thenReturn(List.of(
+                part(3, 5, FULL_LINE.substring(200, 300)),
+                part(4, 5, FULL_LINE.substring(300))));
+
+        Optional<LokiLogEvent> found = find();
+
+        assertThat(found).contains(fullEvent());
     }
 
     @Test
@@ -336,6 +378,11 @@ class LokiLogEventRepositoryTest {
 
     private OngoingStubbing<List<LokiLogEntry>> whenLookedUpFrom(long startNanos) {
         return when(lokiClient.queryRange(QUERY, startNanos, startNanos + 1 + PARTS_PER_READ, PARTS_PER_READ,
+                LokiDirection.FORWARD, "tenant-a"));
+    }
+
+    private OngoingStubbing<List<LokiLogEntry>> whenReadWithoutTheFilterFrom(long startNanos) {
+        return when(lokiClient.queryRange(STREAM, startNanos, startNanos + 1 + PARTS_PER_READ, EVENTS_PER_READ,
                 LokiDirection.FORWARD, "tenant-a"));
     }
 

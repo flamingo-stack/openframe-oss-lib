@@ -29,6 +29,8 @@ public class LokiLogEventRepository {
     private static final long NANOS_PER_MILLI = 1_000_000L;
     private static final int LOKI_LINE_LIMIT_BYTES = 256 * 1024;
     private static final int PARTS_PER_READ = 4;
+    private static final int EVENTS_PER_READ = 1000;
+    private static final String TOOL_EVENT_ID = "tool_event_id";
     private static final ObjectMapper MAPPER = new JsonMapper();
 
     private final LokiClient lokiClient;
@@ -46,17 +48,18 @@ public class LokiLogEventRepository {
     }
 
     public Optional<LokiLogEvent> find(String tenantId, String toolType, Instant timestamp, String toolEventId) {
-        String query = "{job=%s, tenant_id=%s, tool_type=%s} | tool_event_id=%s".formatted(
-                LogQl.quote(JOB), LogQl.quote(tenantId), LogQl.quote(toolType), LogQl.quote(toolEventId));
-        List<LokiLogEntry> page = queryRange(query, timestamp.toEpochMilli() * NANOS_PER_MILLI - 1, tenantId);
+        String stream = "{job=%s, tenant_id=%s, tool_type=%s}".formatted(
+                LogQl.quote(JOB), LogQl.quote(tenantId), LogQl.quote(toolType));
+        long startNanos = timestamp.toEpochMilli() * NANOS_PER_MILLI - 1;
+        List<LokiLogEntry> page = readParts(stream, toolEventId, startNanos, tenantId);
         if (page.isEmpty()) {
             return Optional.empty();
         }
         int partCount = partCount(page.getFirst());
         Map<Integer, String> parts = new TreeMap<>();
         collect(page, parts);
-        while (parts.size() < partCount && page.size() == PARTS_PER_READ) {
-            page = queryRange(query, page.getLast().timestampNanos(), tenantId);
+        while (parts.size() < partCount && page.size() >= PARTS_PER_READ) {
+            page = readParts(stream, toolEventId, page.getLast().timestampNanos(), tenantId);
             collect(page, parts);
         }
         if (parts.size() != partCount) {
@@ -68,9 +71,25 @@ public class LokiLogEventRepository {
         return Optional.of(fromLine(String.join("", parts.values())));
     }
 
-    private List<LokiLogEntry> queryRange(String query, long startNanos, String tenantId) {
+    /**
+     * Loki caches an empty answer of a filtered query for hours, also when the event becomes readable later,
+     * so an empty answer is checked against a read without the filter, which Loki does not cache.
+     */
+    private List<LokiLogEntry> readParts(String stream, String toolEventId, long startNanos, String tenantId) {
+        String filtered = "%s | %s=%s".formatted(stream, TOOL_EVENT_ID, LogQl.quote(toolEventId));
+        List<LokiLogEntry> parts = queryRange(filtered, startNanos, PARTS_PER_READ, tenantId);
+        if (!parts.isEmpty()) {
+            return parts;
+        }
+        List<LokiLogEntry> events = queryRange(stream, startNanos, EVENTS_PER_READ, tenantId);
+        return events.stream()
+                .filter(entry -> toolEventId.equals(entry.labels().get(TOOL_EVENT_ID)))
+                .toList();
+    }
+
+    private List<LokiLogEntry> queryRange(String query, long startNanos, int limit, String tenantId) {
         try {
-            return lokiClient.queryRange(query, startNanos, startNanos + 1 + PARTS_PER_READ, PARTS_PER_READ,
+            return lokiClient.queryRange(query, startNanos, startNanos + 1 + PARTS_PER_READ, limit,
                     LokiDirection.FORWARD, tenantId);
         } catch (LokiQueryRejectedException e) {
             throw new LokiQueryException(e.getMessage(), e);
@@ -106,8 +125,8 @@ public class LokiLogEventRepository {
     private static Map<String, String> metadata(LokiLogEvent event, int part, int parts) {
         String toolEventId = event.getToolEventId();
         return parts == 1
-                ? Map.of("tool_event_id", toolEventId)
-                : Map.of("tool_event_id", toolEventId, "part", String.valueOf(part), "parts", String.valueOf(parts));
+                ? Map.of(TOOL_EVENT_ID, toolEventId)
+                : Map.of(TOOL_EVENT_ID, toolEventId, "part", String.valueOf(part), "parts", String.valueOf(parts));
     }
 
     /**
