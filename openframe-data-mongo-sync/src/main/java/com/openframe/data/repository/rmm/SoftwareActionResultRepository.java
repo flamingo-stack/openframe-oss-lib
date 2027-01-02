@@ -8,7 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface SoftwareActionResultRepository extends MongoRepository<SoftwareActionResult, String> {
+public interface SoftwareActionResultRepository extends MongoRepository<SoftwareActionResult, String>,
+        CustomSoftwareActionResultRepository {
 
     Optional<SoftwareActionResult> findByTenantIdAndId(String tenantId, String id);
 

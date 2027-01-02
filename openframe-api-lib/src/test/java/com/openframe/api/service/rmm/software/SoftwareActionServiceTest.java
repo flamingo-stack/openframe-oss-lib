@@ -56,7 +56,7 @@ class SoftwareActionServiceTest {
     private static final Instant T0 = Instant.parse("2026-10-28T23:30:00Z");
     private static final Instant HOUR_AHEAD = Instant.now().plusSeconds(3600);
     private static final String SCHEDULED_EXECUTION =
-            SoftwareExecutionId.forSchedule("s1", PackageManagerType.BREW, "slack");
+            SoftwareExecutionId.forScheduleRun("s1", HOUR_AHEAD, PackageManagerType.BREW, "slack");
 
     @Mock private SoftwareActionAggregationRepository aggregationRepository;
     @Mock private SoftwareScheduleRepository scheduleRepository;

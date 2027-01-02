@@ -212,7 +212,9 @@ public class SoftwareActionService {
                 if (!scheduledMatchesFilter(filter, search, schedule, pkg)) {
                     continue;
                 }
-                String executionId = SoftwareExecutionId.forSchedule(schedule.getId(), pkg.getPackageManager(), pkg.getPackageName());
+                Instant runAt = nextRun(schedule, now);
+                String executionId = SoftwareExecutionId.forScheduleRun(schedule.getId(), runAt, pkg.getPackageManager(),
+                        pkg.getPackageName());
                 rows.add(SoftwareActionResponse.builder()
                         .id(SoftwareActionId.of(executionId, null, schedule.getId()).encode())
                         .executionId(executionId)
@@ -223,7 +225,7 @@ public class SoftwareActionService {
                         .status(SoftwareActionStatus.SCHEDULED)
                         .totalMachineCount(deviceCount)
                         .respondedMachineCount(0)
-                        .scheduledAt(nextRun(schedule, now))
+                        .scheduledAt(runAt)
                         .timeReference(schedule.getTimeReference())
                         .initiatedBy(schedule.getCreatedBy())
                         .scheduleId(schedule.getId())

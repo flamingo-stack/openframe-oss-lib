@@ -45,6 +45,7 @@ import static org.mockito.Mockito.when;
 class SoftwareScheduleOnlineDispatchServiceTest {
 
     private static final String TENANT = "t1";
+    private static final Instant RUN_AT = Instant.parse("2026-12-21T09:00:00Z");
     private static final String SCHEDULE_ID = "ss-1";
 
     @Mock private SoftwareScheduleOnlineDispatchRepository dispatchRepository;
@@ -90,7 +91,8 @@ class SoftwareScheduleOnlineDispatchServiceTest {
                 .thenReturn(List.of(machine("m-online", DeviceStatus.ONLINE),
                         machine("m-offline", DeviceStatus.OFFLINE),
                         machine("m-expired", DeviceStatus.ONLINE)));
-        SoftwareSchedule schedule = SoftwareSchedule.builder().id(SCHEDULE_ID).tenantId(TENANT).status(ScriptStatus.ACTIVE).build();
+        SoftwareSchedule schedule = SoftwareSchedule.builder().id(SCHEDULE_ID).tenantId(TENANT).status(ScriptStatus.ACTIVE)
+                .nextRunAt(RUN_AT.plusSeconds(3600)).build();
         when(machineRepository.findOnPrimaryByTenantIdAndMachineId(TENANT, "m-online"))
                 .thenReturn(Optional.of(machine("m-online", DeviceStatus.ONLINE)));
         when(scheduleRepository.findOnPrimaryByTenantIdAndIdAndStatus(TENANT, SCHEDULE_ID, ScriptStatus.ACTIVE))
@@ -104,8 +106,8 @@ class SoftwareScheduleOnlineDispatchServiceTest {
 
         service.processReconnectedDevices();
 
-        verify(fireDispatcher).dispatch(eq(schedule), eq(List.of("m-online")));
-        verify(fireDispatcher, never()).dispatch(eq(schedule), eq(List.of("m-offline")));
+        verify(fireDispatcher).dispatch(eq(schedule), eq(RUN_AT), eq(List.of("m-online")));
+        verify(fireDispatcher, never()).dispatch(eq(schedule), any(Instant.class), eq(List.of("m-offline")));
 
         verify(dispatchRepository).transitionIfNew(eq(TENANT), eq(online.getId()), eq(DeviceOnlineDispatchStatus.DISPATCHED), any());
         verify(dispatchRepository).transitionIfNew(eq(TENANT), eq(expired.getId()), eq(DeviceOnlineDispatchStatus.EXPIRED), isNull());
@@ -223,7 +225,7 @@ class SoftwareScheduleOnlineDispatchServiceTest {
     private static SoftwareScheduleOnlineDispatch sentinel(String machineId, Instant expiresAt) {
         return SoftwareScheduleOnlineDispatch.builder()
                 .id("reconnect-" + machineId).tenantId(TENANT).machineId(machineId).scheduleId(SCHEDULE_ID)
-                .firstSeenAt(Instant.now().minusSeconds(60)).expiresAt(expiresAt)
+                .scheduledFor(RUN_AT).firstSeenAt(Instant.now().minusSeconds(60)).expiresAt(expiresAt)
                 .status(DeviceOnlineDispatchStatus.NEW).build();
     }
 

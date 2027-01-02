@@ -3,6 +3,7 @@ package com.openframe.data.document.rmm.software;
 import com.openframe.data.document.packagesearch.PackageManagerType;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.UUID;
 
 public final class SoftwareExecutionId {
@@ -14,8 +15,9 @@ public final class SoftwareExecutionId {
         return derive("swbundle", bundleId, packageManager, packageName);
     }
 
-    public static String forSchedule(String scheduleId, PackageManagerType packageManager, String packageName) {
-        return derive("swschedule", scheduleId, packageManager, packageName);
+    public static String forScheduleRun(String scheduleId, Instant runAt, PackageManagerType packageManager,
+                                        String packageName) {
+        return derive("swschedule", scheduleId + '@' + runAt, packageManager, packageName);
     }
 
     // one auto-update job per package and version, so devices that reach it later join the same row
