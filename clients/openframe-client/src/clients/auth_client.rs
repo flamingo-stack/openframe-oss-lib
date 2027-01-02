@@ -1,13 +1,19 @@
 use anyhow::{Context, Result};
 use reqwest::{
     header::{HeaderMap, HeaderValue},
-    Client,
+    Client, StatusCode,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing::warn;
 
 use crate::models::AgentTokenResponse;
 use crate::services::deactivation_service::DeactivationService;
+
+/// The server knows another secret for this client, or no such client.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ClientSecretRefused(String);
 
 #[derive(Clone)]
 pub struct AuthClient {
@@ -60,11 +66,15 @@ impl AuthClient {
         self.deactivation.on_gateway_status(status).await;
 
         if !status.is_success() {
-            return Err(anyhow::anyhow!(
+            let message = format!(
                 "Failed to obtain access token: with status {} and body {}",
                 status,
                 response.text().await?
-            ));
+            );
+            return Err(match status {
+                StatusCode::UNAUTHORIZED => ClientSecretRefused(message).into(),
+                _ => anyhow::anyhow!(message),
+            });
         }
 
         let token_response: AgentTokenResponse = response
@@ -116,5 +126,36 @@ impl AuthClient {
             .context("Failed to parse refresh token response")?;
 
         Ok(token_response)
+    }
+
+    /// Asks the server to take `new_secret` instead of `current_secret`, `false` when it won't; an `Err` is worth retrying with the same `new_secret`.
+    pub async fn replace_client_secret(
+        &self,
+        access_token: &str,
+        current_secret: &str,
+        new_secret: &str,
+    ) -> Result<bool> {
+        let response = self
+            .http_client
+            .put(format!("{}/clients/agent/client-secret", self.base_url))
+            .bearer_auth(access_token)
+            .header("X-Client-Secret", current_secret)
+            .json(&serde_json::json!({ "clientSecret": new_secret }))
+            .send()
+            .await
+            .context("Failed to send the client secret replacement")?;
+
+        match response.status() {
+            status if status.is_success() => Ok(true),
+            status @ (StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) => {
+                warn!(
+                    "The server won't replace the client secret: HTTP {}",
+                    status
+                );
+                Ok(false)
+            }
+            // 401 is mostly an expired access token.
+            status => anyhow::bail!("HTTP {}", status),
+        }
     }
 }

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tracing::{error, warn};
+use uuid::Uuid;
 
 use crate::models::AgentConfiguration;
 use crate::platform::directories::DirectoryManager;
@@ -43,10 +44,43 @@ impl AgentConfigurationService {
         config.machine_id = machine_id;
         config.client_id = client_id;
         config.client_secret = client_secret;
+        config.pending_client_secret = None;
+        config.client_secret_replaced = false;
 
         self.save(&config).await?;
 
         Ok(())
+    }
+
+    /// The current client secret and the one to replace it with, saved before the server hears of it; `None` once replaced.
+    pub async fn prepare_client_secret_replacement(&self) -> Result<Option<(String, String)>> {
+        let _guard = self.write_lock.lock().await;
+        let mut config = self.get()?;
+        if config.client_secret_replaced {
+            return Ok(None);
+        }
+        let new = match &config.pending_client_secret {
+            Some(pending) => pending.clone(),
+            None => {
+                let new = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+                config.pending_client_secret = Some(new.clone());
+                self.save(&config).await?;
+                new
+            }
+        };
+        Ok(Some((config.client_secret, new)))
+    }
+
+    /// Puts the pending client secret in use; `replaced` ends the replacement, otherwise the next start repeats it.
+    pub async fn adopt_pending_client_secret(&self, replaced: bool) -> Result<()> {
+        let _guard = self.write_lock.lock().await;
+        let mut config = self.get()?;
+        let Some(pending) = config.pending_client_secret.take() else {
+            return Ok(());
+        };
+        config.client_secret = pending;
+        config.client_secret_replaced = replaced;
+        self.save(&config).await
     }
 
     pub async fn update_tokens(&self, access_token: String, refresh_token: String) -> Result<()> {
@@ -73,6 +107,10 @@ impl AgentConfigurationService {
     pub async fn get_client_credentials(&self) -> Result<(String, String)> {
         let config = self.get()?;
         Ok((config.client_id.clone(), config.client_secret.clone()))
+    }
+
+    pub fn get_pending_client_secret(&self) -> Result<Option<String>> {
+        Ok(self.get()?.pending_client_secret)
     }
 
     pub async fn get_access_token(&self) -> Result<String> {
