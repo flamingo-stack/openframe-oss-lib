@@ -107,4 +107,18 @@ describe('AskDisplay', () => {
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
     expect(screen.getByText('Second?')).toBeInTheDocument();
   });
+
+  it('never draws a place past the end when the run gets shorter, and pages on from there', () => {
+    const cards = [card('First?'), card('Second?'), card('Third?')];
+    const { rerender } = render(<AskDisplay cards={cards} onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Previous question'));
+    expect(screen.getByText('3 of 3')).toBeInTheDocument();
+
+    rerender(<AskDisplay cards={cards.slice(0, 2)} onSelect={vi.fn()} />);
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    expect(screen.getByText('Second?')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Previous question'));
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+  });
 });

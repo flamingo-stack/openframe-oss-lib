@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ImageGalleryModal } from '../image-gallery-modal';
 import { Modal } from '../modal';
@@ -39,5 +40,15 @@ describe('Modal layer', () => {
       </Modal>,
     );
     expect(screen.queryByText('Inside')).toBeNull();
+  });
+
+  it('draws nothing on the server, where there is no <body> to draw it on', () => {
+    expect(
+      renderToString(
+        <Modal isOpen onClose={vi.fn()}>
+          <p>Inside</p>
+        </Modal>,
+      ),
+    ).toBe('');
   });
 });
