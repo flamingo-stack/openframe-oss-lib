@@ -8,10 +8,11 @@
  * reader's address is about that reader's visit, and a hash would open the page at a place the sharer happened to be.
  */
 
+import { useChatRuntime } from '../../contexts/chat-runtime-context';
 import { useCopyToClipboard } from '../../hooks/use-copy-to-clipboard';
 import { cn } from '../../utils/cn';
 import type { SocialIconLink } from '../../utils/social-platforms';
-import { newTabFeatures } from '../chat/utils/new-tab-rel';
+import { executeNewTabNavigation } from '../chat/utils/execute-navigation';
 import { SocialIconRow } from '../social-icon-row';
 import { useLoadingScope } from '../ui/loading-scope';
 
@@ -61,26 +62,24 @@ const pageAddress = () => `${window.location.origin}${window.location.pathname}`
 /** In a loading scope the bar is drawn whole and inert: its controls are the page's own, and its room is held. */
 export function ShareBar({ title, feed, className }: ShareBarProps) {
   const loading = useLoadingScope();
+  const runtime = useChatRuntime();
   const { copy } = useCopyToClipboard({ successTitle: 'Link copied', successDescription: '' });
   const links: SocialIconLink[] = [
     ...SHARE_NETWORKS.map(({ platform, label, shareUrl }) => ({
       platform,
       label,
-      onClick: () => {
-        const href = shareUrl(pageAddress(), title);
-        window.open(href, '_blank', newTabFeatures(href));
-      },
+      onClick: () => executeNewTabNavigation({ runtime, href: shareUrl(pageAddress(), title) }),
     })),
     { platform: 'copy', label: 'Copy link', onClick: () => void copy(pageAddress()) },
     ...(feed ? [feed] : []),
   ];
   return (
     <div
-      className={cn('flex items-center gap-2 md:gap-3', className)}
+      className={cn('flex items-center gap-[var(--spacing-system-s)]', className)}
       inert={loading || undefined}
       aria-hidden={loading || undefined}
     >
-      <span className="mr-2 hidden text-ods-text-secondary text-h5 md:block">Share</span>
+      <span className="mr-[var(--spacing-system-xsf)] hidden text-ods-text-secondary text-h5 md:block">Share</span>
       <SocialIconRow compact links={links} />
     </div>
   );

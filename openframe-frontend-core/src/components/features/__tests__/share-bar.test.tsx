@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type ChatRuntime, ChatRuntimeContext } from '../../../contexts/chat-runtime-context';
 import { writeClipboard } from '../../../utils/clipboard';
 import { LoadingWhen } from '../../ui/loading-scope';
 import { ShareBar } from '../share-bar';
@@ -57,6 +58,21 @@ describe('ShareBar', () => {
     const url = opened(name);
     expect(url.hostname).toBe(host);
     expect(Object.fromEntries(url.searchParams)).toEqual(fields);
+  });
+
+  it('hands the form to a host that opens its own tabs', () => {
+    const openExternal = vi.fn();
+    const runtime = { navigation: { mode: 'embed', openExternal } } as unknown as ChatRuntime;
+    render(
+      <ChatRuntimeContext.Provider value={runtime}>
+        <ShareBar title={TITLE} />
+      </ChatRuntimeContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Share on Facebook' }));
+    expect(openExternal).toHaveBeenCalledWith(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(ADDRESS)}`,
+    );
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('copies the same address', () => {
