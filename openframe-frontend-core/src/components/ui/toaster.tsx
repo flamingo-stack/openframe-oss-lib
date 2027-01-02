@@ -262,6 +262,8 @@ export function Toaster({ position = 'bottom-right', offset = 24, gap = 8, toast
 
   return (
     <>
+      {/* oxlint-disable-next-line flamingo/no-inline-style-element -- Older than the rule. Move the CSS to the
+       * Tailwind preset or a stylesheet when you work on this component. */}
       <style>{`
         @keyframes toast-progress {
           from { transform: scaleX(1); }

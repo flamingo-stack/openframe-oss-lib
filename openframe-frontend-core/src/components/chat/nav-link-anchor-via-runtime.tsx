@@ -172,6 +172,8 @@ export const NavLinkAnchorViaRuntime = forwardRef<HTMLAnchorElement, NavLinkAnch
   ) {
     const linkProps = useNavLinkViaRuntime({ href, path, targetPlatform, openIn, hostRoute, onClick });
     return (
+      /* oxlint-disable-next-line flamingo/no-raw-anchor -- This is one of the two link primitives the rule sends
+       * everyone else to. */
       <a ref={ref} {...linkProps} {...anchorAttrs} className={className}>
         {children}
       </a>

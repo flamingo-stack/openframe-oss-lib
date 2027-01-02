@@ -22,77 +22,50 @@ It is a **built package**: `src/` compiles into `dist/` (tsup the CommonJS bundl
 - `npm run test` / `test:run` / `test:coverage` — vitest (jsdom)
 - `npm run generate:icons <category> <icon>` — generate one icon into `icons-v2-generated/` from its raw SVG in `src/components/icons-v2/` (never hand-edit generated files). Without arguments it rewrites every icon, which buries the diff
 - `npm run storybook` — Storybook on port 6006
-- `npm run lint` — ESLint, fast pass (no type information), cached. This is the one to run on your own changes.
+- `npm run lint` — Oxlint over the whole package, the rules that need types included, in about 10 seconds
 - `npm run lint:fix` — the same with autofix
-- `npm run lint:types` — the type-aware pass (floating promises, the `no-unsafe-*` family). Needs an 8 GB heap and a full TypeScript program, so it is a separate stage — run it before pushing, not while iterating. It is deliberately NOT cached: results depend on other files, so a per-file cache entry goes stale when a different module changes
 - `npm run lint:cycles` — circular-import check over the whole package, in seconds (`scripts/check-import-cycles.mjs`). It fails on a loop of up to four files; `-- --all` also lists the longer ones that run through the barrels. The Flamingo review runs it with the change's own checks
-- `npm run lint:config-smoke` — not ESLint: a node script that imports every `eslint-config/` entry point, asserts it is a non-empty config array and prints how many objects it holds. Run it after an edit to `eslint-config/**`. It does not load `eslint.config.mjs` or `eslint.types.mjs`: after an edit there, run the lint itself
+- `npm run lint:config-smoke` — plants a mistake per plugin and fails when one is not reported. Run it after an edit to `oxlint-config/**` or to an `oxlint*` version: a rule that stopped running looks exactly like clean code
 - `npm run format` / `format:fix` — Prettier (Biome was removed on 2026-08-24)
-- `npm run verify` — every gate, cheapest-first so it fails fast: config-smoke → lint → type-check → types → the full test suite (`lint:cycles` is not in it). This is the "am I done?" command; run it before handing off a diff.
+- `npm run verify` — every gate, cheapest-first so it fails fast: config-smoke → lint → type-check → the full test suite (`lint:cycles` is not in it). This is the "am I done?" command; run it before handing off a diff.
 
 ### Which of these to run when
 
-**After you finish a change, run `npm run lint`** — the fast, cached pass. That is the linter
-meant for the inner loop, and the only ESLint script worth running by hand while you work.
-
-**Run it after a batch of edits, not after every one.** It is a whole-repo pass, so firing it on
-each keystroke or each file just interrupts you without telling you anything new; finish the
-change you are making, then lint it.
-
-**Don't run the slow pass while iterating.** `lint:types` builds a full TypeScript program with an
-8 GB heap: it belongs in `verify` before you hand off a diff.
+**After you finish a change, run `npm run lint`**, after a batch of edits rather than after every one.
 
 | When | Command |
 |---|---|
 | after a batch of changes | `npm run lint` |
 | after a batch of changes | `npm run type-check` |
 | the file you touched | `npx vitest run <path>` |
-| after an edit to `eslint-config/**` | `npm run lint:config-smoke` |
+| after an edit to `oxlint-config/**` | `npm run lint:config-smoke` |
 | before handing off a diff | `npm run verify` |
 | after adding a dependency between folders or changing a barrel | `npm run lint:cycles` |
 
-**`lint` + `tsc` passing does NOT mean the code is sound.** The type-aware pass is where the
-real defects live, because `any` flowing through code *compiles perfectly* — that is the entire
-reason the `no-unsafe-*` family exists. The 2026-08-25 burndown found, behind exactly that:
-NaN'd token sums, `"[object Object]"` rendered in three user-facing error surfaces, a release page
-that blanked on any API error, and a module-level cache poisoned for the whole session. None of
-them were visible to `npm run lint` or to `tsc`.
+**`tsc` passing does NOT mean the code is sound.** The rules that need types are where the real defects live, because
+`any` flowing through code *compiles perfectly* — that is the entire reason the `no-unsafe-*` family exists. The
+2026-08-25 burndown found, behind exactly that: NaN'd token sums, `"[object Object]"` rendered in three user-facing error
+surfaces, a release page that blanked on any API error, and a module-level cache poisoned for the whole session.
 
-That is an argument for reaching the type-aware pass early, not for running it repo-wide while you
-iterate. Point it at the paths you touched instead — `npx eslint <paths> --config eslint.types.mjs`
-— and a finding is much cheaper to fix while you still have that file's context.
+### An exception to a lint rule says why, in the file it is about
 
-**Two cache facts worth knowing:** the ESLint cache is keyed on a hash of the config, so editing
-`eslint-config/**` or `eslint.*.mjs` invalidates it wholesale and the next `lint` re-checks
-everything. And only `lint` caches — `lint:types` passes `--no-cache` on purpose, because its results
-depend on *other* files (types cross module boundaries), so a per-file cache entry is stale the
-moment a different file changes.
+Fix what lint finds. A rule that is wrong about this code is switched off by a comment on the line (`oxlint-disable-next-line`), or at the top of a file it is wrong about as a whole, that names the rule and says why: `oxlint-disable <rule> -- <why>`. For example
+`/* oxlint-disable react/refs -- the handler that reads the ref runs on click, never while rendering */`.
 
-### Suppressing a lint finding is not allowed
+- `flamingo/disable-says-why` refuses one without a rule or a reason, and lint refuses one that nothing needs any more.
+- The Flamingo review shows a person every new one. A reason says why the code is right, not that the rule is in the way.
+- Never name a file in `oxlint.config.ts`: a path there goes stale when the file moves, and `defineLint` refuses it. A block
+  is for a kind of file.
+- If a rule is wrong for the whole codebase, change it in `oxlint-config/` and say why there.
+- `@ts-ignore` and `@ts-nocheck` are errors; `@ts-expect-error` needs a real explanation of at least 20 characters. Do not
+  widen a type to `any` to get a green run.
 
-`eslint-disable` comments do nothing: `noInlineConfig` is on, and every inert directive is reported,
-so a run with one in it fails. `@ts-ignore` and `@ts-nocheck` are errors; `@ts-expect-error` needs a
-real explanation of at least 20 characters. Do not add any of them, and do not widen a type to `any`
-to get a green run.
-
-If a rule is genuinely wrong for this codebase, change the rule in `eslint-config/` and say why in
-the PR — that is a reviewable decision. Silencing it in a source file is not.
-
-**There is no suppressions baseline.** It was drained to zero on 2026-08-25 and the mechanism was
-removed: no `eslint-suppressions*.json` files, no `--suppressions-location` in any script. Do not
-reintroduce it — not with `--suppress-all`, not with `--suppress-rule`, not by recreating the files.
-A baseline entry carries no reason and never expires, so it reads as debt forever and hides real
-regressions in the noise.
-
-Every finding must therefore be either fixed or covered by a named `files:`-scoped block that spells
-out WHY. `eslint.config.mjs` holds those for the fast pass; type-aware rules (the `no-unsafe-*`
-family, `require-await`, `no-floating-promises`) must be exempted in `eslint.types.mjs` **after**
-`...typeChecked` — a block for them placed in `eslint.config.mjs` is silently overridden and does
-nothing.
+**There is no suppressions baseline.** It was drained to zero on 2026-08-25 and the mechanism was removed. Do not
+reintroduce it, with a flag or by recreating the files: a baseline entry carries no reason and never expires.
 
 ### Do not bypass the git hooks
 
-`pre-commit` runs lint-staged (`eslint --fix` + Prettier on staged files). `pre-push`
+`pre-commit` runs lint-staged (`oxlint --fix` + Prettier on staged files). `pre-push`
 runs `type-check` + `lint` over the whole package, because a type error your change
 caused in a *different* module is invisible to a staged-files check.
 
@@ -148,7 +121,7 @@ right in every host.
 - A form is `Form` from `src/components/ui/form`: it opts out of HubSpot's collected-forms script, which otherwise
   reads every form on a page. Give it `noValidate` when the form words its own errors.
 - Lint enforces all three: `flamingo/no-raw-anchor`, `@next/next/no-img-element` and `flamingo/no-raw-form`. The only exemptions are the
-  named blocks in `eslint.config.mjs` (the primitives' own fallbacks, a `blob:` preview).
+  files that say so at their top (the primitives' own fallbacks, a `blob:` preview).
 - The boxed `Image` is also where a picture gets its address and its credential (`useAuthedImage`,
   `src/hooks/use-authed-image-src.ts`, over `useAuthedAsset`). The host's `EmbedAuthAdapter.resolveAssetUrl` moves a
   backend path to its gateway, and `assetLoadMode` decides how it loads (`AssetLoadMode` in

@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A radio row's hover stays off while the pointer is on its trailing
+ * control: the contract is the row's class and the role-less wrapper the rule keys on, so the test walks from the
+ * label and the button. */
 /**
  * An approval Mingo escalated reads as one on its tile with the commands folded away, as it does under the command
  * row in the chat: the "Mingo Escalated" band, once, and Approve in the warning colour.

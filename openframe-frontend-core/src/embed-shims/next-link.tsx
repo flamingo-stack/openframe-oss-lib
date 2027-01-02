@@ -78,6 +78,8 @@ const Link = forwardRef<HTMLAnchorElement, LinkProps>(function NextLinkShim(prop
   } = props;
   const hrefStr = typeof href === 'string' ? href : href?.pathname ? href.pathname : undefined;
   return (
+    /* oxlint-disable-next-line flamingo/no-raw-anchor -- This is one of the two link primitives the rule sends
+     * everyone else to. */
     <a ref={ref} href={hrefStr} {...rest}>
       {children}
     </a>

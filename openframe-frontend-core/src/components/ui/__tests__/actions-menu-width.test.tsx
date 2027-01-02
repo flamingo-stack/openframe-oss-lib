@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A menu stops at the room its popup has: the contract is the width
+ * class on the menu's own frame, a role-less box under the menu's role, which jsdom does not lay out and no `screen`
+ * query reaches. */
 /**
  * A menu is as wide as its longest line, up to the room its popup has; then the text wraps (CU-17tkuw6hvhr). jsdom has no
  * layout: the tests read the room Radix gives the popup, and the class that holds the menu to it.

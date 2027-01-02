@@ -204,6 +204,9 @@ export function useStreamTurns({
 
   // The latest callbacks, for a turn that outlives the render it started in.
   const portsRef = useRef({ transport, currentKey, currentDialogId, onMinted, onSettled });
+  /* oxlint-disable-next-line react/refs -- Older than the rule: Oxlint's React Compiler reads components ESLint's
+   * gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on this
+   * component. */
   portsRef.current = { transport, currentKey, currentDialogId, onMinted, onSettled };
 
   /**

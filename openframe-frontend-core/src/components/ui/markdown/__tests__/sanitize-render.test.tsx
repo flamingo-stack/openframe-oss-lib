@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- The XSS sanitizer: whether a
+ * <script> node or an onerror attribute survived is a question about nodes the user must never see. A `screen` query
+ * would find nothing and pass with the payload in the DOM. */
 import { render, screen } from '@testing-library/react';
 /**
  * RENDER-level sanitizer fixtures — the counterpart to

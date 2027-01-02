@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- A structural parity pin for the
+ * EmbedViewerFrame extraction: its wrapper classes and iframe attributes are what the file is there to hold. */
 import { render, fireEvent, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
 import { FigmaEmbed } from '../figma-embed';

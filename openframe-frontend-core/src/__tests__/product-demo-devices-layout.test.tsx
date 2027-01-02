@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access, testing-library/no-container -- The Devices screen draws the grid
+ * and the phone rows and its frame's content area shows one: the contract is the `content-md:` classes on the box
+ * around each form, inside the same inert picture, which jsdom does not apply and no `screen` query reaches. */
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';

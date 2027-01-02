@@ -8,6 +8,9 @@ import {
 import type { MeetingAvailability } from '../schemas/meeting-booking-schema';
 import { availabilityWith, fillIdentity, typeInto } from './fixtures/meeting-booking';
 
+// The middle of a month: two hours before its end, the slot below was in the next one and the calendar showed no time.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 15, 12) });
+
 /** A slot two hours from now, on the hour — inside the month the calendar opens on. */
 const SLOT_MS = Math.ceil((Date.now() + 2 * 3_600_000) / 3_600_000) * 3_600_000;
 const availability: MeetingAvailability = {

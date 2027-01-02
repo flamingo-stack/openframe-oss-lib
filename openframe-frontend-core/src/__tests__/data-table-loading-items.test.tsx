@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access, testing-library/no-container -- Every table row and skeleton row
+ * carries `data-loading-item`, the height gate's marker: an attribute on aria-hidden or role-less row cards, which
+ * `screen` cannot count. */
 import { createColumnHelper } from '@tanstack/react-table';
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';

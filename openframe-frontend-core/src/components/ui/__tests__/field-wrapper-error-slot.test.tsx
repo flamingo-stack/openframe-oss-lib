@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- Same shape again: FieldWrapper's wrapper is a role-less <div>, and
+ * what is under test is its display mode — `contents` versus a positioned box — which no `screen` query can reach,
+ * so the test walks up from the control. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +19,7 @@ import { Textarea } from '../textarea';
  * These pin both halves: the flag, and each control's wiring of it.
  *
  * The wrapper is a role-less <div> and whether it exists IS the contract, so
- * the tests walk up from the control (this file is listed in eslint.config.mjs).
+ * the tests walk up from the control (the exception at the top of this file).
  */
 
 const BOX = 'relative';

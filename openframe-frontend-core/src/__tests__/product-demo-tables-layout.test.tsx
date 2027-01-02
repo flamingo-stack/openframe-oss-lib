@@ -1,3 +1,7 @@
+/* oxlint-disable testing-library/no-node-access, testing-library/no-container -- A product screen is a picture: its
+ * frame is `role="img"` and the screen inside is `inert` and `aria-hidden`, so no `screen` query reaches a row. The
+ * contract is the grid's geometry (the column widths it sets on its root) against the frame's layout width (the
+ * frame's inner box style). */
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WithDemoCast } from '../components/product-demo/__fixtures__/demo-cast';

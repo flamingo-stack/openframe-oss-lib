@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A card's check mark: its tooltip listens on the role-less wrapper
+ * around the mark, and what is under test beside it is that the mark adds no keyboard stop inside the card's link,
+ * which no `screen` query counts. */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SecurityStoryCard } from '../security-story-card';

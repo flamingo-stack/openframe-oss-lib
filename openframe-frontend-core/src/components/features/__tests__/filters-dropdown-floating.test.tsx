@@ -1,3 +1,7 @@
+/* oxlint-disable testing-library/no-node-access -- The floating panel's vertical fit: what is under test is the
+ * role-less panel's inline `top` / `bottom` and its card's `maxHeight`, and the stubbed layout is keyed on the
+ * panel's role-less parts (card, option list). No `screen` query reaches them, so the test walks up from Apply and
+ * into the panel. */
 /**
  * Pins where a FLOATING panel (the grid table's column filter: `fixed`, in a portal) goes vertically. It used to open
  * under its trigger whatever the room: a table at the bottom of a page (Billing & Usage → Invoices History) opened its

@@ -132,7 +132,7 @@ export function ProductScreenFrame({
     const element = frameRef.current;
     if (!element) return undefined;
     setFrame(element);
-    const all: LayoutStep[] = JSON.parse(steps);
+    const all = JSON.parse(steps) as LayoutStep[];
     const measure = () => {
       const available = element.clientWidth;
       const bodyPx = bodyTextPx(element);

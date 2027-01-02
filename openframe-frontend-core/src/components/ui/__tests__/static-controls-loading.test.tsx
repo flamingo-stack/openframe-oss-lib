@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- Static controls drawn real and inert
+ * while loading: the `inert` ancestor and the skeleton surfaces are role-less and aria-hidden, so `screen` cannot
+ * see what is under test. */
 import { render, screen } from '@testing-library/react';
 /**
  * Round 4 of the loading standard: static controls (labelled buttons, icon buttons, the "…" trigger) are drawn REAL and

@@ -257,6 +257,8 @@ function AttachmentChip({ attachment, onRemove, disabled, size = 'default' }: At
         {isImage && blobUrl ? (
           //  cannot go through next/image; this is a transient pre-upload
           //  preview, NOT the chat-history render path.
+          /* oxlint-disable-next-line nextjs/no-img-element -- The source is a `blob:` address of a file not
+           * uploaded yet. It exists in this tab only, so no optimizer can fetch it. */
           <img src={blobUrl} alt={file.name} className="h-full w-full object-cover" />
         ) : (
           <div

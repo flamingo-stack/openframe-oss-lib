@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- Golden HTML for the markdown
+ * renderer: the contract is the emitted tree (heading ids in document order, innerHTML against a snapshot), which no
+ * `screen` query has words for. */
 import { render, act, waitFor } from '@testing-library/react';
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -762,7 +765,9 @@ async function renderStable(ui: React.ReactElement): Promise<HTMLElement> {
   // exits early (a busy `vitest related` run hit it every other time). Wait
   // the diagram's skeleton out by time, then settle what its render queued.
   if (container.querySelector(MERMAID_LOADING)) {
-    await waitFor(() => expect(container.querySelector(MERMAID_LOADING)).toBeNull());
+    await waitFor(() => {
+      if (container.querySelector(MERMAID_LOADING)) throw new Error('the diagram is still loading');
+    });
     await settle(container);
   }
   return container;

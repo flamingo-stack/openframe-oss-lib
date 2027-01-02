@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-manual-cleanup -- The suite puts the real WebSocket back in `afterEach`, and
+ * Testing Library's own cleanup runs after that: a retry timer still armed would dial it. Unmounting first is the
+ * point. */
 /**
  * Reconnect behaviour of the shared NATS connection, exercised end to end: the
  * real `NatsProvider`, the real `shared-connection` bookkeeping and the real
