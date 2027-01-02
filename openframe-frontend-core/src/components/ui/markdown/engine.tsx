@@ -288,7 +288,7 @@ const MarkdownEngineImpl: React.FC<MarkdownEngineProps> = ({
 
   // Effective tag allowlist — shared source for pre-pass AND schema.
   // Both memos consume ONLY `extraTagsKey`, so the dep list is honest and
-  // needs no eslint suppression.
+  // needs no lint exemption.
   const effectiveTags = useMemo(
     () => buildEffectiveTagSet(extraTagsKey ? extraTagsKey.split('|') : undefined),
     [extraTagsKey],

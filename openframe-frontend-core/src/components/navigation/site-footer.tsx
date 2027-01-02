@@ -156,6 +156,9 @@ export function SiteFooter({
   social,
   brandExtra,
   backgroundClassName,
+  /* oxlint-disable-next-line react/purity -- Older than the rule: Oxlint's React Compiler reads components
+   * ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you work on
+   * this component. */
   year = new Date().getFullYear(),
 }: SiteFooterProps) {
   const band = nav.closingBand;

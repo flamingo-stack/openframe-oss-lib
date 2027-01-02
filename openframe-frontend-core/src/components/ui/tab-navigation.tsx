@@ -49,6 +49,9 @@ export interface TabItem {
    * be used as a JSX component"). Typing this therefore means migrating the
    * consumers to `TabItem<TheirProps>`, not changing this line.
    */
+  /* oxlint-disable-next-line typescript/no-explicit-any -- Only the embedding app can name this component's props.
+   * Two live callers want opposite defaults for a generic `TabItem<P>`, so typing it changes the contract for
+   * every embedder. */
   component?: React.ComponentType<any>;
   indicator?: 'success' | 'warning' | 'error';
   /**

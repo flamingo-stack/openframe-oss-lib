@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-node-access -- Where a menu opened inside ModalV2 hangs: in the role-less
+ * `z-[1300]` layer, not under <body>. The test walks up from the dialog to reach that layer. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Popover, PopoverContent, PopoverTrigger } from '../../popover';

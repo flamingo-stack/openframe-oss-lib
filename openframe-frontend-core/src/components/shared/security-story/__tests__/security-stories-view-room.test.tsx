@@ -1,3 +1,5 @@
+/* oxlint-disable testing-library/no-node-access -- The room the list of stories takes: the contract is how many cells
+ * its grid draws, read and being read, and a card being read is aria-hidden, so `screen` cannot count them. */
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMockSearchParams } from '../../../../../vitest.setup';

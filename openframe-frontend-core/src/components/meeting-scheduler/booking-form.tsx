@@ -647,7 +647,7 @@ function BookingFormBody({
       // A remount (back edge, or an error return) would otherwise lose every
       // answer — `defaultValues` is snapshotted once and never re-read.
       ...(initialValues ?? {}),
-    } as BookingFormValues,
+    },
   });
 
   const priorConsents = initialValues?.legalConsentResponses as typeof consentDefaults | undefined;

@@ -1,3 +1,4 @@
+/* oxlint-disable flamingo/no-page-back -- a step inside the booking, from its form to its calendar, which has no address */
 'use client';
 
 import type { MeetingHost } from '../../schemas/meeting-booking-schema';

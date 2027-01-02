@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- A loading state is aria-hidden
+ * skeleton shapes: what is under test is that the shapes are there (the skeleton surface) and that one surface never
+ * pulses inside another, which `screen` cannot reach. */
 import { render, screen } from '@testing-library/react';
 /**
  * The loading contract: in a `LoadingScope` a component draws its own `<Name>Skeleton` — its static copy for real,

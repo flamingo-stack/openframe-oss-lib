@@ -45,7 +45,9 @@ describe('Tab out of the colour format menu', () => {
     if (format !== 'HEX') {
       await openMenu('Color format: HEX');
       fireEvent.click(screen.getByRole('menuitem', { name: format }));
-      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+      await waitFor(() => {
+        if (screen.queryByRole('menu')) throw new Error('the format menu is still open');
+      });
     }
     return openMenu(`Color format: ${format}`);
   }

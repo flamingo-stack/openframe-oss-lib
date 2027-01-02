@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- The file manager table's box is a role-less <div>, and what is
+ * under test is its height: the parent's (`h-full`), never an inline one measured from the window, and the rows'
+ * scroll box inside it. No `screen` query reaches either, so the test walks up from the header label and a row. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { FileManagerTable } from '../file-manager/file-manager-table';

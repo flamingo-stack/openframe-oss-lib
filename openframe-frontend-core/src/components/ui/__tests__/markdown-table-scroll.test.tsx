@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A markdown table on a phone: the contract is the two role-less
+ * boxes around it (the frame that clips, the scroller that fades), which no `screen` query reaches, so the test
+ * walks up from the table. */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SimpleMarkdownRenderer } from '../markdown/simple-markdown-renderer';

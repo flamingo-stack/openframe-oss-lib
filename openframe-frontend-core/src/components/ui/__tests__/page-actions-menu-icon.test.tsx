@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- A header action's icon in the mobile "..." row: what is under test
+ * is the re-tint wrapper around it, a role-less <span> whose class IS the contract (an accent-tinted icon must not
+ * stay dark on the menu's dark row). No `screen` query reaches it, so the test walks up from the icon. */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeAll } from 'vitest';
 import { loadActionsMenuDropdown } from '../actions-menu-on-demand';

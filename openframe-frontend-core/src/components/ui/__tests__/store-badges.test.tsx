@@ -1,3 +1,8 @@
+/* oxlint-disable testing-library/no-container, testing-library/no-node-access -- The store badges paint through
+ * <linearGradient>/<clipPath> elements addressed by id, and the contract is that those ids are unique PER INSTANCE —
+ * two badge rows on one page must not resolve each other's <defs>. A <defs> child has no role, no name and no text,
+ * so `screen` cannot see it at all; the test collects every `[id]` in the container and asserts the set size, which
+ * is the only formulation of that claim. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AppStoreBadge, GooglePlayBadge, StoreBadgeLinks } from '../store-badges';

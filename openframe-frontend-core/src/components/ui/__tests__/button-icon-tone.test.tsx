@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- The same kind of wrapper on a Button: the role-less <span> that
+ * holds a labelled button's icon and sets the tone a `currentColor` glyph inherits (secondary on outline). Its class
+ * IS the contract, so the test walks up from the icon. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 

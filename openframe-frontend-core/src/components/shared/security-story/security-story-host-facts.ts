@@ -4,6 +4,7 @@ import {
   SECURITY_STORY_SECTION_TITLES,
 } from '../../../utils/security-story-copy';
 import { SECURITY_STORY_BASE_PATH } from '../../../utils/security-story-url';
+import type { PageShare } from '../../../utils/social-platforms';
 import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 
 /** Where a "not found" story or CVE sends the reader: the last level above the page, else the list of stories. */
@@ -63,6 +64,11 @@ export type SecurityStoryHostFacts = SecurityStoryFixHost & {
   fixPage?: boolean;
   /** The host's page on how its stories are fact checked (its editorial guidelines), linked from the byline and "How this story was made". */
   factCheckPolicyHref?: string;
+  /**
+   * The story can be shared: the bar stands under the fix card. Never on a withdrawn story. Left out, as in OpenFrame
+   * (its pages sit behind a login) and the desk's preview, the page draws none.
+   */
+  share?: PageShare;
 };
 
 /** The words of a story's page that depend on who reads it. */

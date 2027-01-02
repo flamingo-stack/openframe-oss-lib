@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access -- Where a line can break inside an inline chip: what holds its last
+ * word to its action are role-less boxes whose nesting and classes ARE the contract, so the test walks them from the
+ * text. */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { InlineChip, type InlineChipAnchor } from '../inline-chip';

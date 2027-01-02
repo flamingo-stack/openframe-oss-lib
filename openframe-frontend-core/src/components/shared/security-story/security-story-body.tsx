@@ -9,6 +9,7 @@ import {
   SECURITY_STORY_SECTION_TITLES,
   SECURITY_STORY_STEPS_SECTION_ID,
 } from '../../../utils/security-story-copy';
+import { ShareBar } from '../../features/share-bar';
 import { PageSection } from '../../layout/page-section';
 import type { PageBreadcrumbParent } from '../../navigation/page-breadcrumbs';
 import { SharedRecordSuggestions } from '../../related-content/shared-record-suggestions';
@@ -38,6 +39,9 @@ const COLUMNS_CLASS =
 const SECTIONS_CLASS = 'flex min-w-0 flex-col gap-[var(--spacing-system-xxl)]';
 /** Under the site's header while the article scrolls, only in a window tall enough to hold the whole card. */
 const STICKY_CARD_CLASS = '[@media(min-height:600px)]:content-lg:sticky [@media(min-height:600px)]:content-lg:top-24';
+/** The same with the share bar under the card, which takes a taller window to hold both. */
+const STICKY_SHARED_CARD_CLASS =
+  '[@media(min-height:650px)]:content-lg:sticky [@media(min-height:650px)]:content-lg:top-24';
 
 /**
  * The body of a story page: the header, then the article (how to fix it, who it affects, what
@@ -64,6 +68,8 @@ export function SecurityStoryBody({
   const barVisible = useSecurityStoryPhoneBar({ metaRef, railRef });
   const sources = story.evidence.map(item => ({ item }));
   const copy = securityStoryReaderCopy(host);
+  // A withdrawn story is one we no longer stand behind: it is never offered for sharing.
+  const share = story.withdrawn ? undefined : host.share;
   // A site's: it follows the window's scroll and spans the window. In OpenFrame the page scrolls inside the app, and the
   // chat's message box holds that edge.
   const phoneBar = host.runInMingo ? null : <SecurityStoryPhoneActionBar story={story} visible={barVisible} />;
@@ -86,8 +92,11 @@ export function SecurityStoryBody({
         </div>
 
         <div className="min-w-0 content-lg:col-start-2 content-lg:row-span-2 content-lg:row-start-1">
-          <div ref={railRef} className={STICKY_CARD_CLASS}>
+          <div ref={railRef} className={share ? STICKY_SHARED_CARD_CLASS : STICKY_CARD_CLASS}>
             <SecurityStoryActionRail story={story} host={host} />
+            {share && (
+              <ShareBar title={story.title} {...share} className="mt-[var(--spacing-system-mf)] justify-center" />
+            )}
           </div>
         </div>
 

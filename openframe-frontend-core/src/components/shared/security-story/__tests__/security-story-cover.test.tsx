@@ -1,3 +1,6 @@
+/* oxlint-disable testing-library/no-node-access, testing-library/no-container -- A story cover's square places: the
+ * contract is one box (its size classes) loading, with a picture, without one and with a failed one, on a
+ * decorative, aria-hidden box no `screen` query reaches. */
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SecurityStoryCover, type SecurityStoryCoverVariant } from '../security-story-cover';
