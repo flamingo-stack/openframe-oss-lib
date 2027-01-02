@@ -58,21 +58,14 @@ const singleFiles = blocks =>
  *   jsPlugins      the app's own rules, `{ <name>: <file> }`.
  *   typeAware      turns on the rules that need types (`./type-checked`).
  *   maxWarnings    how many warnings still pass. Shared rules are never warnings.
- *   inlineDisables whether `eslint-disable` comments count. Off: an exception is an `oxlint-disable` comment that says why
- *                  (`flamingo/disable-says-why`). Either way one that nothing needs is reported.
+ *
+ * An exception is an `oxlint-disable` comment that says why (`flamingo/disable-says-why`), and one that nothing needs is an
+ * error. An `eslint-disable` comment does nothing.
  *
  * @param {{ blocks: any[], ignores?: string[], settings?: object, jsPlugins?: Record<string, string>,
- *   typeAware?: boolean, maxWarnings?: number, inlineDisables?: boolean }} config
+ *   typeAware?: boolean, maxWarnings?: number }} config
  */
-export function defineLint({
-  blocks,
-  ignores = [],
-  settings = {},
-  jsPlugins = {},
-  typeAware = false,
-  maxWarnings,
-  inlineDisables = false,
-}) {
+export function defineLint({ blocks, ignores = [], settings = {}, jsPlugins = {}, typeAware = false, maxWarnings }) {
   const used = new Set(ruleNames(blocks).map(namespaceOf));
   const known = new Set([null, ...BUILT_IN_PLUGINS, ...Object.keys(JS_PLUGINS), ...Object.keys(jsPlugins)]);
   const unknown = [...used].filter(name => !known.has(name));
@@ -96,8 +89,8 @@ export function defineLint({
     options: {
       ...(typeAware ? { typeAware } : {}),
       ...(maxWarnings === undefined ? {} : { maxWarnings }),
-      reportUnusedDisableDirectives: inlineDisables ? 'warn' : 'error',
-      respectEslintDisableDirectives: inlineDisables,
+      reportUnusedDisableDirectives: 'error',
+      respectEslintDisableDirectives: false,
     },
     ignorePatterns: ignores,
     overrides: blocks

@@ -40,7 +40,6 @@ dist/
 coverage/
 jspm_packages/
 .npm
-.eslintcache
 *.tgz
 .yarn-integrity
 tsconfig.tsbuildinfo
