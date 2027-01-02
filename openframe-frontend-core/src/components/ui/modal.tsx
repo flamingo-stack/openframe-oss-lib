@@ -1,9 +1,10 @@
 'use client';
 
 import { usePreventScroll } from '@react-aria/overlays';
-import { type ReactNode, forwardRef, useEffect, useLayoutEffect, useState } from 'react';
+import { type ReactNode, forwardRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ViewportBreakpoints } from '../../hooks/ui/use-content-breakpoint';
+import { useIsHydrated } from '../../hooks/ui/use-is-hydrated';
 import { cn } from '../../utils/cn';
 
 /**
@@ -60,12 +61,8 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(({ isOpen, onClose, childre
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // <body> is known only after mount (ModalV2's rule): an open modal renders nothing on the server.
-  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-  /* oxlint-disable-next-line react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads
-   * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when you
-   * work on this component. */
-  useLayoutEffect(() => setPortalTarget(document.body), []);
+  // <body> is known only in the browser (ModalV2's rule): an open modal renders nothing on the server.
+  const portalTarget = useIsHydrated() ? document.body : null;
 
   if (!isOpen || !portalTarget) return null;
 
