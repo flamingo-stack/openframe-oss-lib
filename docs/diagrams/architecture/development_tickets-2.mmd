@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> Stored: createTicket
+    Stored --> Consumed: consumeTicket with valid identifier
+    Stored --> Expired: current time reaches expiresAt
+    Expired --> Removed: createTicket cleanup or consumeTicket lookup
+    Consumed --> Removed: atomic map removal
+    Removed --> [*]

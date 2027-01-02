@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Resolve provider"] --> StatedLabel{{"Stated label exists?"}}
+    StatedLabel -->|"Yes"| UseStatedLabel["Use stated label"]
+    StatedLabel -->|"No"| KnownLabel{{"Known provider label exists?"}}
+    KnownLabel -->|"Yes"| UseKnownLabel["Use registry label"]
+    KnownLabel -->|"No"| DeriveLabel["Derive label from key"]
+    UseStatedLabel --> StatedIcon{{"Stated icon exists?"}}
+    UseKnownLabel --> StatedIcon
+    DeriveLabel --> StatedIcon
+    StatedIcon -->|"Yes"| UseStatedIcon["Use stated icon"]
+    StatedIcon -->|"No"| KnownIcon{{"Known provider icon exists?"}}
+    KnownIcon -->|"Yes"| UseKnownIcon["Use registry icon"]
+    KnownIcon -->|"No"| DeriveIcon["Derive icon key"]
+    UseStatedIcon --> Result["Return AiProvider"]
+    UseKnownIcon --> Result
+    DeriveIcon --> Result

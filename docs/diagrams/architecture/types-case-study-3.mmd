@@ -1,0 +1,10 @@
+flowchart TD
+    Authoring["Admin Authoring"] --> CreatePayload["CreateCaseStudyData"]
+    CreatePayload --> StoredStory["Stored Case Study"]
+    StoredStory --> Enrichment["Transcript And Video Enrichment"]
+    Enrichment --> EnrichedStory["Case Study With Media And Metrics"]
+    EnrichedStory --> Review["Editorial Review"]
+    Review --> PublishedStory["Published Or Scheduled Story"]
+    PublishedStory --> FullPage["Full Case Study View"]
+    PublishedStory --> CardProjection["CaseStudyCardData Projection"]
+    CardProjection --> CardSurface["Card Or Menu Surface"]

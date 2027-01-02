@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Key Operation"] --> Select["Select Provider by Key Type"]
+    Select --> IsLog{{"Log Key?"}}
+    IsLog -->|"Yes"| LogProvider["LogAgentKeyProvider"]
+    IsLog -->|"No"| RegistrationProvider["RegistrationAgentKeyProvider"]
+    LogProvider --> LogOperation{{"Read or Rotate"}}
+    LogOperation -->|"Read"| LogCurrent["AgentLogKeyService.current()"]
+    LogOperation -->|"Rotate"| LogRotate["AgentLogKeyService.rotate()"]
+    RegistrationProvider --> RegistrationOperation{{"Read or Rotate"}}
+    RegistrationOperation -->|"Read"| RegistrationCurrent["getActiveSecret()"]
+    RegistrationOperation -->|"Rotate"| RegistrationRotate["generateNewSecret()"]
+    RegistrationCurrent --> Map["Map Secret to AgentKeyResponse"]
+    RegistrationRotate --> Map
+    LogCurrent --> Return["Return AgentKeyResponse"]
+    LogRotate --> Return
+    Map --> Return

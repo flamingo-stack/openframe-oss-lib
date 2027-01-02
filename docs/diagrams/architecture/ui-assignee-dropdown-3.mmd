@@ -1,0 +1,7 @@
+flowchart TD
+    Open["Open Compact Picker"] --> Pick["Select User"]
+    Pick --> Same["Selected ID equals current ID?"]
+    Same -->|"Yes"| Clear["Call onAssign(null)"]
+    Same -->|"No"| Assign["Call onAssign(user ID)"]
+    Clear --> Close["Picker closes or resets search"]
+    Assign --> Close

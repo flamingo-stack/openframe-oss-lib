@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller
+    participant Resolver as ClickupResolver
+    participant Fields as FieldPayload
+    participant Options as OptionConfiguration
+    Caller->>Resolver: Provide fields and fieldId
+    Resolver->>Fields: Verify array and find field
+    Fields-->>Resolver: Matching field or undefined
+    Resolver->>Resolver: Check value for null, undefined, or empty string
+    Resolver->>Options: Read configured options
+    Options-->>Resolver: Options or empty array
+    Resolver->>Options: Compare string value with option id
+    Resolver->>Options: Compare numeric value with orderindex
+    Options-->>Resolver: Matching option or undefined
+    Resolver-->>Caller: Resolved id and trimmed name, or null

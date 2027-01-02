@@ -1,0 +1,5 @@
+flowchart LR
+    Response["DeliveryResponse"] --> Completed["completed: DeliveryItem[]"]
+    Response --> Active["inProgress: DeliveryItem[]"]
+    Completed --> CompletedView["Completed Section"]
+    Active --> ActiveView["In Progress Section"]

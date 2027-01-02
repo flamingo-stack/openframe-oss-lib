@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as "Repository caller"
+    participant Repo as "CustomTimeEntryRepositoryImpl"
+    participant Mongo as "TenantAwareMongoTemplate"
+
+    Caller->>Repo: Build filter query
+    Repo-->>Caller: Mongo Query
+    Caller->>Repo: Request page with cursor and sort
+    Repo->>Repo: Validate cursor and derive keyset bound
+    alt Date sort
+        Repo->>Mongo: Run day, creation, and id aggregation sort
+    else Other sortable field
+        Repo->>Mongo: Run field and id query sort
+    end
+    Mongo-->>Repo: TimeEntry page
+    Repo-->>Caller: Page rows
+    Caller->>Repo: Create cursor from final row
+    Repo-->>Caller: KeysetCursor

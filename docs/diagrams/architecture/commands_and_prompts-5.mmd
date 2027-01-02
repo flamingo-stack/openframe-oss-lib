@@ -1,0 +1,12 @@
+flowchart TD
+    Approval["Successful Approval"] --> BuildDirective["buildAutoContinuationDirective"]
+    BuildDirective --> Prefix["Hidden message with shared prefix"]
+    Prefix --> RawRoute["Server checks raw query"]
+    RawRoute --> ToolOff["Disable tools"]
+    ToolOff --> Branch{{"Approved operation?"}}
+    Branch -->|"create_ticket"| Questions["Ask diagnostic questions"]
+    Branch -->|"Closed update_ticket"| Resolution["Ask resolution question"]
+    Branch -->|"Other update"| Acknowledge["Acknowledge and ask if needed"]
+    Questions --> FollowUp["Later update ticket with Q&A"]
+    Resolution --> FollowUp
+    Acknowledge --> EndTurn["Complete prose-only turn"]

@@ -1,0 +1,9 @@
+flowchart LR
+    LocalOptions["Local status and type options"] --> Registry["OPENFRAME_DEV_SECTIONS"]
+    ReleaseOptions["Shared release status options"] --> Registry
+    ParamConstants["DEV_SECTION_PARAM_KEYS and TICKET_OPEN_PARAM"] --> Registry
+    IconReferences["Lucide icon references"] --> Registry
+    Registry --> Card["Navigator card"]
+    Registry --> Page["Destination page"]
+    Registry --> QueryState["Query-string state"]
+    QueryState --> DataRequest["Section data request"]

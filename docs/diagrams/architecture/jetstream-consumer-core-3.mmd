@@ -1,0 +1,7 @@
+flowchart LR
+    Server["JetStream Server"] -->|"Consumer Info Response"| Request["get_info"]
+    Request --> Fresh["Fresh Info"]
+    Fresh --> InfoMethod["info Updates Cache"]
+    InfoMethod --> Snapshot["Cached Info"]
+    Consumer["Consumer"] -->|"cached_info"| Snapshot
+    Consumer -->|"get_info"| Request

@@ -1,0 +1,7 @@
+flowchart TD
+    Config["Windows Disk Encryption Configuration"] --> Read["Read Configuration"]
+    Config --> Update["Update Organization Scope"]
+    Read --> Organizations["Organization DataLoader"]
+    Devices["Filtered Device Status Request"] --> Page["WindowsDiskEncryptionDevices.page"]
+    Page --> Edges["Counted Generic Connection"]
+    Edges --> MachineLoader["Machine DataLoader"]

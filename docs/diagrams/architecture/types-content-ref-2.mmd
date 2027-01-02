@@ -1,0 +1,10 @@
+flowchart TD
+    SourceRecord["Entity Record"] --> JsonbRead["Read JSONB Content"]
+    JsonbRead --> BaseReference["Create ContentRef"]
+    SuggestionRequest["Related Content Request"] --> SuggestionResponse["Suggestion Response"]
+    SuggestionResponse --> EnrichedReference["Create ContentRefWithReason"]
+    BaseReference --> VisibilityCheck{{"Visibility Allowed?"}}
+    EnrichedReference --> VisibilityCheck
+    VisibilityCheck -->|"Yes"| OrderItems["Order by display_order"]
+    VisibilityCheck -->|"No"| OmitItem["Omit Item"]
+    OrderItems --> RenderRail["Render Related Content Rail"]

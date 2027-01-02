@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Consumer as "WebFlux Consumer"
+    participant Spring as "Spring Data Reactive Mongo"
+    participant Mongo as "MongoDB"
+
+    Consumer->>Spring: Invoke repository finder
+    Spring->>Mongo: Execute non-blocking query
+    Mongo-->>Spring: Return matching document or empty result
+    Spring-->>Consumer: Emit Mono value or completion

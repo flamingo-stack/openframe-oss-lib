@@ -1,0 +1,11 @@
+flowchart LR
+    Page["Page or Feature"] --> Runtime["Runtime Providers"]
+    Runtime --> FetchHooks["Fetch and Query Hooks"]
+    Runtime --> FormHooks["Form and Submission Hooks"]
+    Runtime --> ViewHooks["View and Interaction Hooks"]
+    FetchHooks --> SharedCache["Shared Request or Blob Cache"]
+    FormHooks --> Endpoint["Host Endpoint"]
+    ViewHooks --> BrowserState["Browser State"]
+    SharedCache --> Page
+    Endpoint --> Page
+    BrowserState --> Page

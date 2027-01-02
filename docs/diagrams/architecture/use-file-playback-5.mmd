@@ -1,0 +1,11 @@
+flowchart LR
+    Props["File Playback Props"] --> SoundHook["usePlaybackSound"]
+    SoundHook --> SoundState["Mute State and Controls"]
+    SoundHook --> HoverHook["useHoverPlayback"]
+    HoverHook --> HoverEvents["Pointer or Controlled Events"]
+    Props --> HealthHook["usePlaybackHealth"]
+    HealthHook --> HealthEvents["Media Event Handlers"]
+    SoundState --> Player["Rendered File Player"]
+    HoverEvents --> Player
+    HealthEvents --> Player
+    Player --> Media["Underlying Media Element"]

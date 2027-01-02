@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller
+    participant CredentialParts as Credential Parts
+    participant Tool as Integrated Tool
+    participant Audit as Audit Pipeline
+    Caller->>CredentialParts: views(tools)
+    CredentialParts->>Tool: Read credentials
+    CredentialParts->>CredentialParts: Filter requested and populated fields
+    alt At least one field is present
+        CredentialParts->>Audit: Create successful credential-view entry
+    else No fields are present
+        CredentialParts-->>Caller: No entry for this tool
+    end
+    CredentialParts-->>Caller: Return audit entries

@@ -1,0 +1,12 @@
+flowchart LR
+    Input["Parent Props"] --> Defaults["Apply Defaults"]
+    Defaults --> Summary["Summary Section"]
+    Defaults --> Transcript["Transcript Section"]
+    Defaults --> Subtitles["Subtitles Editor"]
+    Defaults --> Metadata["AI and Confidence Metadata"]
+    Summary --> SummaryCallback["Summary Change Callback"]
+    Transcript --> TranscriptCallback["Transcript Change Callback"]
+    Subtitles --> SubtitleCallback["Optional Subtitle Callback"]
+    SummaryCallback --> Parent["Parent State"]
+    TranscriptCallback --> Parent
+    SubtitleCallback --> Parent

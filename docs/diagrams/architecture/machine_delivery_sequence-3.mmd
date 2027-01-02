@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as Delivery caller
+    participant Repo as MachineDeliverySequenceRepositoryImpl
+    participant Context as TenantAwareRepositorySupport
+    participant Mongo as TenantAwareMongoTemplate
+    participant Store as MongoDB
+    Caller->>Repo: next()
+    Repo->>Context: tenantId()
+    Context-->>Repo: tenant identifier
+    Repo->>Mongo: findAndModify(_id = tenant, $inc value by 1)
+    Mongo->>Store: Atomic update with upsert
+    Store-->>Mongo: Updated or newly created document
+    Mongo-->>Repo: MachineDeliverySequence
+    Repo-->>Caller: Updated value

@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant User
+    participant Filter as Status Filter Component
+    participant Parent as Consuming View
+    User->>Filter: Click option button
+    Filter->>Parent: onStatusChange selected value
+    Parent->>Parent: Update filter state and data query
+    Parent->>Filter: Pass updated selectedStatus
+    Filter-->>User: Mark matching button as accent

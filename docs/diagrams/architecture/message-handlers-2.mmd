@@ -1,0 +1,46 @@
+classDiagram
+    class MessageHandler {
+        <<interface>>
+        +getType()
+        +getDestination()
+        +handle(message, extraParams)
+    }
+    class GenericMessageHandler {
+        <<abstract>>
+        #mapper
+        +handle(message, extraParams)
+        #isValidMessage(message)
+        #pushData(data, operationType)
+        #transform(message, extraParams)
+        #getOperationType(message)
+        #handleCreate(data)
+        #handleRead(data)
+        #handleUpdate(data)
+        #handleDelete(data)
+    }
+    class DebeziumMessageHandler {
+        <<abstract>>
+        #getOperationType(message)
+        #transform(message, extraParams)
+    }
+    class DebeziumKafkaMessageHandler {
+        <<abstract>>
+        #getTopic()
+        #handleCreate(event)
+        #buildMessageBrokerKey(event)
+    }
+    class TenantDebeziumKafkaMessageHandler {
+        -topic
+        #getTopic()
+    }
+    class LokiLogEventHandler {
+        -repository
+        -retry
+        #handleCreate(event)
+        -isSaved(event)
+    }
+    GenericMessageHandler ..|> MessageHandler
+    DebeziumMessageHandler --|> GenericMessageHandler
+    DebeziumKafkaMessageHandler --|> DebeziumMessageHandler
+    TenantDebeziumKafkaMessageHandler --|> DebeziumKafkaMessageHandler
+    LokiLogEventHandler --|> DebeziumMessageHandler

@@ -1,0 +1,5 @@
+flowchart LR
+    JavaList["java.util.List"] --> ResponseClass["ForceToolAgentUpdateResponse"]
+    LombokData["lombok.Data"] --> ResponseClass
+    ItemType["ForceToolAgentUpdateResponseItem"] --> ResponseClass
+    ResponseClass --> ApiBoundary["API Response Boundary"]

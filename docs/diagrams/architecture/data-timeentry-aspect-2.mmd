@@ -1,0 +1,8 @@
+flowchart TD
+    Startup["Application Startup"] --> Discover["Discover Auto-Configuration"]
+    Discover --> Property["Read openframe.timeentry.cascade.enabled"]
+    Property --> Enabled{{"Enabled or Missing?"}}
+    Enabled -->|"Yes"| ServiceBean["Create TimeEntryCascadeService"]
+    ServiceBean --> AspectBean["Create TimeEntryCascadeAspect"]
+    AspectBean --> Active["Cascade Integration Active"]
+    Enabled -->|"No"| Disabled["Skip Cascade Bean Registration"]

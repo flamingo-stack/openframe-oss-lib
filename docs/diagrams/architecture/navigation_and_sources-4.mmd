@@ -1,0 +1,16 @@
+flowchart TD
+    Record["Record destination request"] --> ServerURL["Read ref URL or fetched item URL"]
+    ServerURL --> RowShape["Build normalized source row"]
+    RowShape --> CTAResolve["Resolve source CTA"]
+    CTAResolve --> HasURL{{"Openable href?"}}
+    HasURL -->|"No"| Static["Static record with optional Ask"]
+    HasURL -->|"Yes"| RuntimeDecision["Apply runtime navigation policy"]
+    RuntimeDecision --> OwnPage{{"Host owns page?"}}
+    OwnPage -->|"Yes"| SameTab["Host route in current tab"]
+    OwnPage -->|"No"| EmbedMode{{"Embed mode?"}}
+    EmbedMode -->|"Yes"| ExternalTab["Resolve absolute content URL and open externally"]
+    EmbedMode -->|"No"| PlatformRule["Apply platform and origin rule"]
+    PlatformRule --> TabResult["Same-tab or new-tab target"]
+    SameTab --> Execute["Execute navigation"]
+    ExternalTab --> Execute
+    TabResult --> Execute

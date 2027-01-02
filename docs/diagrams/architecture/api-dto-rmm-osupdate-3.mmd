@@ -1,0 +1,9 @@
+flowchart TD
+    UpdateCatalog["Operating-System Update Catalog"] --> UpdateFilter["OsUpdateFilterInput"]
+    DeviceUpdates["Updates on Devices"] --> DeviceFilter["OsUpdateDeviceFilterInput"]
+    PolicyTargets["Assignable Policy Devices"] --> PolicyFilter["OsUpdatePolicyAllAssignableDevicesInput"]
+    VersionCatalog["Operating-System Versions"] --> VersionFilter["OsVersionFilterInput"]
+    PolicyFilter --> SharedDevice["DeviceFilterInput"]
+    UpdateFilter --> UpdateEnums["Platform, Classification, Severity"]
+    DeviceFilter --> DeviceStatus["Device Update Status"]
+    VersionFilter --> Organization["Organization Scope"]

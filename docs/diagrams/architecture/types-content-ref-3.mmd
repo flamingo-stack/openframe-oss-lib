@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Store as JSONB Store
+    participant Service as Suggestion Service
+    participant Types as Types Content Ref
+    participant Rail as Related Content Rail
+    Store->>Types: Provide base content fields
+    Service->>Types: Provide content fields and reason
+    Types-->>Rail: Expose ContentRef-compatible data
+    Rail->>Rail: Apply visibility and display order
+    Rail-->>Rail: Render title, summary, media, and URL

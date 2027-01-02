@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Background hex"] --> Parse["Convert to RGB"]
+    Parse --> Dark["Compare with dark candidate"]
+    Parse --> Light["Compare with light candidate"]
+    Dark --> Compare["Compare WCAG ratios"]
+    Light --> Compare
+    Compare --> Choice{{"Dark contrast at least light contrast?"}}
+    Choice -->|"Yes"| DarkTheme["Return dark"]
+    Choice -->|"No"| LightTheme["Return light"]

@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive User-Agent and Hints"] --> Hint["Normalize Client Hint Platform"]
+    Hint --> HintMatch{{"Known Hint?"}}
+    HintMatch -->|"Yes"| HintOs["Use Hint Operating System"]
+    HintMatch -->|"No"| UserAgent["Inspect User-Agent"]
+    UserAgent --> MobileFirst["Check iPhone, iPad, iPod, and Android"]
+    MobileFirst --> DesktopFallback["Check Windows, Macintosh, and Linux"]
+    DesktopFallback --> Unknown{{"Supported System?"}}
+    HintOs --> TouchCheck["Check Touch Points for Macintosh Result"]
+    Unknown -->|"Yes"| TouchCheck
+    Unknown -->|"No"| NullResult["Return null"]
+    TouchCheck --> IpadCheck{{"mac and More Than One Touch Point?"}}
+    IpadCheck -->|"Yes"| IosResult["Return ios"]
+    IpadCheck -->|"No"| OsResult["Return Detected Operating System"]

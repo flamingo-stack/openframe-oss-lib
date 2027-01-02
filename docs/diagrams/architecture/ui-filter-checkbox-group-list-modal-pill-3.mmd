@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Opened: isOpen
+    Opened --> Drafting: Seed incoming values
+    Drafting --> Drafting: Toggle facet, tag, sort, or date
+    Drafting --> Closed: Reset Filters
+    Drafting --> Applied: Apply Filters
+    Applied --> Closed: Commit callbacks
+    Opened --> Closed: onClose

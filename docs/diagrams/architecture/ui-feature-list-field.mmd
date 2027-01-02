@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature or form consumer"] --> FeatureList["FeatureList component"]
+    Consumer --> FieldWrapper["FieldWrapper component"]
+    FeatureList --> Variant["Boxed or numbered presentation"]
+    FeatureList --> LoadingScope["Loading scope"]
+    LoadingScope --> Skeleton["Feature list skeleton"]
+    Variant --> NumberedStep["NumberedStep"]
+    Variant --> Button["Button for selectable steps"]
+    FieldWrapper --> Label["Label and required mark"]
+    FieldWrapper --> Message["Positioned status message"]
+    FieldWrapper --> A11y["Label and error IDs"]

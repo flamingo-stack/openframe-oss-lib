@@ -1,0 +1,9 @@
+flowchart LR
+    Caller["Ticket Repository or Service"] --> Contract["Ticket Attachment Upsert Operations"]
+    Contract --> Implementation["Ticket Attachment Upsert Operations Implementation"]
+    Implementation --> QueryBuilder["Tenant and Ticket Query Builder"]
+    Implementation --> Identity["Deterministic Attachment ID"]
+    Implementation --> MongoTemplate["Spring Data Mongo Template"]
+    MongoTemplate --> MongoDB["MongoDB Ticket Attachment Collection"]
+    MongoDB --> Result["Existing or Inserted Attachment"]
+    Result --> Implementation

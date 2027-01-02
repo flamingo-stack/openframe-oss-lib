@@ -1,0 +1,11 @@
+flowchart LR
+    GraphQLClient["GraphQL Client"] --> CreateInput["CreateRoleInput"]
+    GraphQLClient --> UpdateInput["UpdateRoleInput"]
+    CreateInput --> AreaInputs["List of AreaLevelInput"]
+    UpdateInput --> AreaInputs
+    AreaInputs --> Converter["AreaLevelInput.toLevels()"]
+    Converter --> Area["Area"]
+    Converter --> Level["Level"]
+    Converter --> AccessLevels["AccessLevels"]
+    AccessLevels --> GrantChecks["Grant Rules"]
+    AccessLevels --> RoleService["Role Service and Resolver"]

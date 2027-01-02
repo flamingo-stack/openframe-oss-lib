@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant User
+    participant Header as MingoChatHeader
+    participant Host as Chat Host
+    participant State as Host State
+    User->>Header: Selects a header control
+    Header->>Host: Calls the supplied callback
+    Host->>State: Updates chat, panel, menu, or list state
+    State-->>Host: Produces updated props
+    Host-->>Header: Renders the updated header

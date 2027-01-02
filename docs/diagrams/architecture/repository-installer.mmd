@@ -1,0 +1,11 @@
+flowchart TD
+    Caller["Installer workflow"] --> InstallContract["CustomInstallCodeRepository"]
+    Caller --> TicketContract["CustomRegistrationTicketRepository"]
+    InstallContract --> InstallImpl["CustomInstallCodeRepositoryImpl"]
+    TicketContract --> TicketImpl["CustomRegistrationTicketRepositoryImpl"]
+    InstallImpl --> MongoTemplate["Spring Data MongoTemplate"]
+    TicketImpl --> MongoTemplate
+    MongoTemplate --> InstallDocument["InstallCode document"]
+    MongoTemplate --> TicketDocument["RegistrationTicket document"]
+    InstallDocument --> MongoDB[("MongoDB")]
+    TicketDocument --> MongoDB

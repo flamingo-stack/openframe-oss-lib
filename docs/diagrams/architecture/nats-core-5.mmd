@@ -1,0 +1,8 @@
+flowchart TD
+    ServiceBuilder["Service Builder"] --> Service["Service instance"]
+    Service --> Verbs["PING, INFO, STATS, SCHEMA"]
+    Service --> Group["Endpoint groups"]
+    Group --> Endpoint["Queue subscription endpoint"]
+    Endpoint --> Request["Service request"]
+    Request --> Response["Reply with payload or error headers"]
+    Service --> Stats["Endpoint statistics"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User as "User"
+    participant Board as "Board"
+    participant Aim as "Aim Resolver"
+    participant Host as "Host Application"
+
+    User->>Board: Drag, drop, or lift with keyboard
+    Board->>Aim: Resolve target or arrow-key slot
+    Aim-->>Board: BoardAim and visual anchor
+    Board->>Aim: Convert aim to BoardChange
+    Aim-->>Board: Change or no-op
+    Board->>Host: onChange(change)
+    Host-->>Board: Updated columns

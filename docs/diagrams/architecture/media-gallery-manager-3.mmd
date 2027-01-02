@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User as User
+    participant Manager as Media Gallery Manager
+    participant Intake as Media Intake
+    participant Storage as Host Storage Callback
+    participant Parent as Parent Editor
+
+    User->>Manager: Select or drop multiple files
+    Manager->>Intake: Start intake batch
+    loop Each accepted file in order
+        Intake->>Storage: onUpload(file, mediaType)
+        Storage-->>Intake: Stored URL
+        Intake->>Manager: onUploaded(file, mediaType, url)
+        Manager->>Parent: onChange(updated gallery)
+    end
+    Intake-->>Manager: Clear pending state and publish notice

@@ -1,0 +1,12 @@
+flowchart LR
+    MachineDocument["Machine document"] --> AggregateSpec["MachineAggregateSpec"]
+    AggregateSpec --> MachineEvent["MachineEvent"]
+    MachineEvent --> DeviceProjection["MachineOnTicketsProjection"]
+    MachineEvent --> ClientProjection["MachineOnClientTicketsProjection"]
+    DeviceProjection --> DeviceView["TicketDeviceView"]
+    ClientProjection --> ClientView["TicketClientOwnerView"]
+    DeviceProjection --> TicketRepository["TicketProjectionRepository"]
+    ClientProjection --> TicketRepository
+    DeviceProjection --> MachineRepository["MachineRepository"]
+    ClientProjection --> MachineRepository
+    TicketRepository --> TicketCollections["Ticket projections"]

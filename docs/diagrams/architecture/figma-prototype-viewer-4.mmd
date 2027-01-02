@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Host as Host Application
+    participant Viewer as FigmaPrototypeViewer
+    participant UI as UnifiedUI
+    participant Figma as Figma Embed
+
+    Host->>Viewer: Provide config and optional activeSection
+    Viewer->>Viewer: Resolve view mode, file key, node, dimensions, and URL
+    Viewer->>UI: Render skeleton and disabled controls
+    UI->>Figma: Load embed URL in iframe
+    Figma-->>Viewer: INITIAL_LOAD or NEW_STATE
+    Viewer->>Viewer: Mark iframe READY and initialized
+    Viewer->>UI: Show iframe and enable controls
+    Host->>Viewer: Select a section
+    Viewer->>Figma: NAVIGATE_TO_FRAME_AND_CLOSE_OVERLAYS
+    Figma-->>Viewer: PRESENTED_NODE_CHANGED
+    Viewer->>Viewer: Match node to a configured section
+    Viewer-->>Host: Invoke onSectionChange when applicable

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Service as "Config Client Service"
+    participant Controller as "Logging Config Controller"
+    participant Classpath as "Classpath logging resources"
+
+    Service->>Controller: GET /logging/{filename}
+    Controller->>Controller: Validate filename allow-list
+    Controller->>Classpath: Resolve logging/{filename}
+    Classpath-->>Controller: XML content
+    Controller->>Controller: Rewrite classpath include URLs
+    Controller-->>Service: XML response or 404

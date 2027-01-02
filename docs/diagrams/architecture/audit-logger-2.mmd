@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as Application Code
+    participant Mongo as Spring Data MongoDB
+    participant Listener as Audit Logger
+    participant Agent as Integrated Tool Agent
+    participant Log as SLF4J Logger
+
+    Caller->>Mongo: Save IntegratedToolAgent
+    Mongo->>Listener: BeforeSaveEvent
+    Listener->>Agent: Read metadata
+    Listener->>Log: INFO save-before
+    Mongo->>Mongo: Persist document
+    Mongo->>Listener: AfterSaveEvent
+    Listener->>Agent: Read metadata
+    Listener->>Log: INFO save-after
+    Mongo-->>Caller: Save result

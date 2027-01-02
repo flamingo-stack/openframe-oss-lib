@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> ConfigurationDiscovery
+    ConfigurationDiscovery --> BeanCreation: Spring finds KafkaConfig
+    BeanCreation --> Ready: messageTypeConverter bean registered
+    Ready --> ConversionRequested: Kafka metadata requires conversion
+    ConversionRequested --> TypedValue: Known enum name
+    ConversionRequested --> UnknownValue: Unknown enum name
+    UnknownValue --> Ready: Warning logged and null returned
+    TypedValue --> Ready: MessageType returned

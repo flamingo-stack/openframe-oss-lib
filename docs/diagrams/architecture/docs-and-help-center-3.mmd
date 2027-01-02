@@ -1,0 +1,12 @@
+flowchart LR
+    Payload["Document Payload"] --> Type["Document Type"]
+    Type --> MarkdownType["Markdown"]
+    Type --> PdfType["PDF"]
+    Type --> SheetType["Google Sheet"]
+    Type --> FigmaType["Figma"]
+    Type --> FileType["File"]
+    MarkdownType --> HostRenderer["Host Markdown Renderer"]
+    PdfType --> PdfViewer["PDF Viewer"]
+    SheetType --> SheetViewer["Sheets Viewer"]
+    FigmaType --> FigmaViewer["Figma Embed"]
+    FileType --> DownloadCard["File Download Card"]

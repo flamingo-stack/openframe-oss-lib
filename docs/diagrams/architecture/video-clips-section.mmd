@@ -1,0 +1,9 @@
+flowchart TD
+    Consumer["Customer Interview or Product Release Feature"] --> Props["VideoClipsSectionProps"]
+    Props --> Section["Video Clips Section"]
+    Section --> Enrich["AIEnrichSection"]
+    Enrich --> Button["Generate or Regenerate Action"]
+    Enrich --> Status["Loading, Success, or Error Feedback"]
+    Enrich --> Warnings["Required Field Warnings"]
+    Consumer --> Extract["Video Clip Extraction Handler"]
+    Extract --> Result["Extracted Clip Result"]

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Page as Trust Center Page
+    participant Contract as URL Helper
+    participant Hub as Hub Endpoint
+    Page->>Contract: Resolve document or PDF URL
+    alt public external document
+        Contract-->>Page: Return externalUrl
+    else public file
+        Contract-->>Page: Return endpoint/documents/encoded id
+        Page->>Hub: Request document file
+    else request-only document
+        Contract-->>Page: Return null
+        Page->>Hub: Start document request flow
+    end

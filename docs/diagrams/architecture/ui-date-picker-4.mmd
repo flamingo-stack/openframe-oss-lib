@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Drafting: Open menu
+    Drafting --> Drafting: Change sort or date
+    Drafting --> Applied: Apply
+    Drafting --> Resetting: Reset
+    Resetting --> Drafting: Clear selection and emit empty result
+    Drafting --> Closed: Close or outside dismissal
+    Applied --> Closed

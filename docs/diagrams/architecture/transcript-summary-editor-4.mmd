@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Rendered
+    Rendered --> EditingSummary: User edits summary
+    Rendered --> EditingTranscript: User edits transcript
+    Rendered --> EditingSubtitles: User edits subtitles
+    EditingSummary --> ParentUpdate: Summary callback runs
+    EditingTranscript --> ParentUpdate: Transcript callback runs
+    EditingSubtitles --> ParentUpdate: Subtitle callback runs
+    ParentUpdate --> Rendered: Parent re-renders value
+    Rendered --> Disabled: Parent sets disabled
+    Disabled --> Rendered: Parent clears disabled

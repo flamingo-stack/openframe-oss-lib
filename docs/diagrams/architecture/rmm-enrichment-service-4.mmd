@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Event as "DeserializedDebeziumMessage"
+    participant Service as "Rmm Enrichment Service"
+    participant Cache as "MachineIdCacheService"
+    participant Result as "IntegratedToolEnrichedData"
+    Event->>Service: Read agentId
+    Service->>Cache: getMachineByMachineId(agentId)
+    Cache-->>Service: CachedMachineInfo or null
+    alt machine found
+        Service->>Result: Set machineId, hostname, nickname
+        Service->>Cache: getOrganization(machine.organizationId)
+        Cache-->>Service: CachedOrganizationInfo or null
+        Service->>Result: Set organization fields when present
+    else machine missing
+        Service->>Service: Log warning and continue
+    end

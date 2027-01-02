@@ -1,0 +1,6 @@
+flowchart LR
+    Domain["API Domain Objects"] --> Callback["Processor Callback"]
+    Callback --> DefaultBehavior["Default Diagnostic Behavior"]
+    Callback -.-> CustomBehavior["Optional Custom Side Effects"]
+    DefaultBehavior --> NoMutation["No Persistence or Object Mutation"]
+    CustomBehavior --> AppPolicy["Application-Owned Policy"]

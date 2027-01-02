@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Onboarding Service"] --> Operation{{"Read or write?"}}
+    Operation -->|"Read"| Finder["Derived Finder Method"]
+    Operation -->|"Write or manage"| Crud["MongoRepository CRUD Operation"]
+    Finder --> Mongo["MongoDB Collection"]
+    Crud --> Mongo
+    Mongo --> Result["Document Result"]

@@ -1,0 +1,7 @@
+flowchart TD
+    Platform["Social Platform"] --> CandidateNames["icon_name, name, website"]
+    CandidateNames --> Normalize["normalizeSocialPlatform"]
+    Normalize --> Lookup["socialIcon"]
+    Lookup --> Found{{"Icon found?"}}
+    Found -->|"Yes"| RenderIcon["Render platform icon"]
+    Found -->|"No"| RenderText["Render display name without icon"]

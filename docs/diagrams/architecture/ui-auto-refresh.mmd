@@ -1,0 +1,10 @@
+flowchart TD
+    Caller["Table Or Page"] -->|"value and onChange"| Control["AutoRefreshControl"]
+    Options["AutoRefreshOption[]"] --> Control
+    Control --> Menu["ActionsMenuDropdown"]
+    Control --> Button["Button"]
+    Control --> Tooltip["Tooltip And TooltipProvider"]
+    Control --> Icons["Refresh And Chevron Icons"]
+    Caller -->|"selected value"| Parser["autoRefreshIntervalMs"]
+    Parser -->|"milliseconds or null"| Timer["Caller-Owned Refresh Timer"]
+    Timer -->|"reload data"| Caller

@@ -1,0 +1,17 @@
+flowchart TD
+    Consumer["OpenFrame Component"] --> Shim["Embed Shims Public API"]
+    Shim --> Registry{{"Host implementation registered?"}}
+    Registry -->|"Yes"| Native["Registered Next.js API"]
+    Registry -->|"No"| Fallback["Browser or React fallback"]
+    Native --> Result["Component behavior"]
+    Fallback --> Result
+    subgraph Dynamic["Dynamic Loading"]
+        DynamicApi["dynamic()"] --> ReactLazy["React.lazy"]
+        DynamicApi --> NextDynamic["next/dynamic"]
+    end
+    subgraph Navigation["Navigation"]
+        NavigationApi["Router and URL hooks"] --> History["History API and window.location"]
+        NavigationApi --> NextNavigation["next/navigation"]
+    end
+    Shim --> Dynamic
+    Shim --> Navigation

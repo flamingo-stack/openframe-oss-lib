@@ -1,0 +1,14 @@
+flowchart TD
+    Caller["Feature or page caller"] --> Row["Info Card Row"]
+    Caller --> Card["Info Card"]
+    Caller --> Section["Info Section"]
+    Caller --> Compact["Info Row"]
+    Caller --> Hint["Info Hint"]
+    Row --> LoadingScope["Loading Scope"]
+    Card --> LoadingScope
+    Section --> LoadingScope
+    Row --> Skeletons["Unified Skeleton primitives"]
+    Card --> Skeletons
+    Section --> ValueControls["Assignee and status controls"]
+    Hint --> Tooltip["Floating Tooltip"]
+    Card --> Copy["Copy to Clipboard hook"]

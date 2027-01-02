@@ -1,0 +1,8 @@
+flowchart TD
+    Dropdown["Filters Dropdown"] --> State["Panel Selection and Query State"]
+    State --> List["Filter Section List"]
+    List --> Block["Filter Section Block"]
+    Block --> Controls["Header, Search, Select All, and Options"]
+    Controls --> Events["Section Query and Pick Events"]
+    Events --> State
+    State --> Apply["Apply or Reset"]

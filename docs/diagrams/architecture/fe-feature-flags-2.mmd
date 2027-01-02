@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Client as "Frontend Client"
+    participant Dgs as "Netflix DGS"
+    participant Fetcher as "Fe Feature Flag Data Fetcher"
+    participant Service as "Fe Feature Flag Service"
+
+    Client->>Dgs: Query feFeatureFlags with optional names
+    Dgs->>Fetcher: Invoke query resolver
+    Fetcher->>Service: getEffectiveFlags()
+    Service-->>Fetcher: Effective flag map
+    Fetcher-->>Dgs: Build FeFeatureFlag list
+    Dgs-->>Client: GraphQL response

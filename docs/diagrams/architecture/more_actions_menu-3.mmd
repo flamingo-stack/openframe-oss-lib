@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant User as User
+    participant Trigger as Trigger
+    participant Menu as Dropdown Menu
+    participant Consumer as Consumer
+    User->>Trigger: Activate trigger
+    Trigger->>Menu: Toggle open state
+    Menu-->>Consumer: Call onOpenChange
+    User->>Menu: Choose enabled item
+    Menu->>Consumer: Invoke onClick when configured
+    Menu-->>Trigger: Return focus on close
+    Menu-->>Consumer: Call onCloseAutoFocus

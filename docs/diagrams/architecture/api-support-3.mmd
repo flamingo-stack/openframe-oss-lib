@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Receive AuthPrincipal"] --> TenantOrUser{{"Which identity is required?"}}
+    TenantOrUser -->|"Tenant"| TenantClaim["Read tenant identifier"]
+    TenantOrUser -->|"User"| UserClaim["Read principal identifier"]
+    TenantOrUser -->|"Human user"| ActorCheck{{"Is actor type AGENT?"}}
+    ActorCheck -->|"Yes"| AgentFailure["Throw UnauthorizedException"]
+    ActorCheck -->|"No"| UserClaim
+    TenantClaim --> TenantValid{{"Identifier is non-blank?"}}
+    UserClaim --> UserValid{{"Identifier is non-blank?"}}
+    TenantValid -->|"Yes"| TenantReturn["Return tenant identifier"]
+    TenantValid -->|"No"| TenantFailure["Throw UnauthorizedException"]
+    UserValid -->|"Yes"| UserReturn["Return user identifier"]
+    UserValid -->|"No"| UserFailure["Throw UnauthorizedException"]

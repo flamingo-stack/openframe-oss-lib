@@ -1,0 +1,9 @@
+flowchart TD
+    Trigger["Scheduled Enrichment"] --> Candidate["Find Stale OS Updates"]
+    Candidate --> Group["Group Windows Updates by Bulletin Month"]
+    Group --> Msrc["Read MSRC CVRF Bulletin"]
+    Group --> Kev["Read CISA KEV Catalog"]
+    Msrc --> Match["Match KBs and Aggregate CVE Metadata"]
+    Kev --> Match
+    Match --> Preserve["Preserve Prior Exploitation State When KEV Is Unavailable"]
+    Preserve --> Store["Store Enrichment Timestamp and Metadata"]

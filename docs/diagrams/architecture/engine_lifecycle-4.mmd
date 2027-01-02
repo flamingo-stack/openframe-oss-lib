@@ -1,0 +1,20 @@
+flowchart TD
+    Send["User Sends Message"] --> Existing{"Active Dialog Exists?"}
+    Existing -->|"No"| Create["Create or Start Draft Dialog"]
+    Existing -->|"Yes"| Optimistic["Add Optimistic Row"]
+    Create --> Optimistic
+    Optimistic --> HistoryReady{"History Ready?"}
+    HistoryReady -->|"No"| WaitHistory["Wait for First Page"]
+    WaitHistory --> HistoryResult{"Readable?"}
+    HistoryResult -->|"No"| Failure["Report Connection Failure"]
+    HistoryResult -->|"Yes"| Subscribed
+    HistoryReady -->|"Yes"| Subscribed{"Tail Subscription Needed?"}
+    Subscribed -->|"Yes"| WaitTail["Wait for Subscription"]
+    WaitTail --> TailResult{"Subscribed?"}
+    TailResult -->|"No"| Failure
+    TailResult -->|"Yes"| Publish
+    Subscribed -->|"No"| Publish["Publish Message"]
+    Publish --> Result{"Backend Result"}
+    Result -->|"Success"| Turn["Process Echo and Turn"]
+    Result -->|"Refused"| Retract["Retract Optimistic Send"]
+    Result -->|"Other Failure"| FailedRow["Keep Failure Row if Configured"]

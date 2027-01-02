@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Section as Suggestion Section
+    participant Builder as URL Builder
+    participant Server as Suggestion Endpoint
+    Section->>Builder: Provide path and options
+    Builder->>Builder: Add shared parameters
+    Builder->>Builder: Add nonempty extra parameters
+    Builder-->>Section: Return composed URL
+    Section->>Server: Perform fetch with returned URL
+    Server-->>Section: Return suggestion response

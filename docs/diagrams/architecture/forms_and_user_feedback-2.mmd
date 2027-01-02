@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Submitting: submit called
+    Submitting --> Success: request resolves
+    Submitting --> Failure: request throws
+    Success --> Idle: caller resets state
+    Success --> Redirecting: success URL exists
+    Redirecting --> [*]: delayed navigation
+    Failure --> Idle: error toast and caller handling
+    Submitting --> Submitting: duplicate submit ignored

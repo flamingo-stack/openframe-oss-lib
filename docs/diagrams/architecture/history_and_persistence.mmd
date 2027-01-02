@@ -1,0 +1,7 @@
+flowchart LR
+    history["Historical Rows"] --> process["Process Historical Messages"]
+    live["Realtime Messages"] --> merge["Merge History With Realtime"]
+    process --> merge
+    merge --> thread["Chronological Thread"]
+    host["Chat Host"] --> storage["Conversation Storage"]
+    host --> api["Conversations API"]

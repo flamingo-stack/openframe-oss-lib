@@ -1,0 +1,7 @@
+flowchart LR
+    Url["Card url"] --> Parse["new URL(url)"]
+    Parse -->|"valid"| Host["hostname"]
+    Host --> Strip["remove leading www."]
+    Strip --> Domain["display domain"]
+    Parse -->|"invalid"| Fallback["original url"]
+    Fallback --> Domain

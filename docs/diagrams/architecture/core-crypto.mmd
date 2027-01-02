@@ -1,0 +1,12 @@
+flowchart TD
+    Application["OpenFrame Service"] --> Configuration["EncryptionConfiguration"]
+    Configuration --> Mode{"KMS key template configured?"}
+    Mode -->|"No"| Legacy["Legacy EncryptionService"]
+    Mode -->|"Yes"| Envelope["KMS-backed EncryptionService"]
+    Configuration --> KmsSelection{"Fake KMS enabled?"}
+    KmsSelection -->|"Yes"| Fake["In-memory KMS"]
+    KmsSelection -->|"No"| Gcp["Google Cloud KMS client"]
+    Envelope --> KmsSelection
+    Envelope --> Aes["AesGcm"]
+    Fake --> Aes
+    Versioned["FakeVersionedKms"] --> Aes

@@ -1,0 +1,8 @@
+flowchart TD
+    EditForm["Blog Editor Form"] --> CreateOrUpdate{{"Create Or Update?"}}
+    CreateOrUpdate -->|"Create"| CreatePayload["Create Blog Post Data"]
+    CreateOrUpdate -->|"Update"| UpdatePayload["Update Blog Post Data"]
+    CreatePayload --> RelationshipInput["Platforms, Categories, And Tags"]
+    UpdatePayload --> RelationshipInput
+    RelationshipInput --> BlogApi["Blog API Adapter"]
+    BlogApi --> BlogPost["Blog Post Read Model"]

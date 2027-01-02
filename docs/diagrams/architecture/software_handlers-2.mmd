@@ -1,0 +1,17 @@
+flowchart TD
+    Start["CDC event"] --> Payload{"Payload present?"}
+    Payload -->|"No"| Stop["Ignore"]
+    Payload -->|"Yes"| Row["Select before for delete, otherwise after"]
+    Row --> RowPresent{"Row present?"}
+    RowPresent -->|"No"| Stop
+    RowPresent -->|"Yes"| Host["Read host_id"]
+    Host --> HostValid{"Host valid and not skipped?"}
+    HostValid -->|"No"| Stop
+    HostValid -->|"Yes"| Duplicate{"Known snapshot, commit, refresh, or unresolved duplicate?"}
+    Duplicate -->|"Yes"| Stop
+    Duplicate -->|"No"| Resolve["Resolve Fleet host"]
+    Resolve --> Resolvable{"Resolvable and in Fleet?"}
+    Resolvable -->|"No"| Stop
+    Resolvable -->|"Yes"| Reconcile["Reconcile complete host inventory"]
+    Reconcile --> Mark["Record reconciliation windows"]
+    Mark --> Stop

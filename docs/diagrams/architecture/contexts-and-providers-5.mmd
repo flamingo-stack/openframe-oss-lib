@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Hub or Embedded Host"] --> Provider["Endpoints Runtime Provider"]
+    Provider --> OptionalConsumer["Optional Consumer"]
+    Provider --> RequiredConsumer["Required Consumer"]
+    OptionalConsumer -->|"No provider: skip or fallback"| SafeBehavior["Graceful Behavior"]
+    RequiredConsumer -->|"No provider: throw"| ConfigurationError["Actionable Configuration Error"]
+    Provider --> Proxy["Host or Reverse-Proxy Paths"]

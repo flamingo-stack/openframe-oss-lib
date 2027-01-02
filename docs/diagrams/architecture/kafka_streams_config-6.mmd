@@ -1,0 +1,12 @@
+flowchart TD
+    Properties["Spring Properties"] --> ClusterResolution["Resolve Kafka Cluster"]
+    Properties --> IdentityResolution["Resolve Streams Application ID"]
+    ClusterResolution --> StreamsConfigBean["KafkaStreamsConfiguration"]
+    IdentityResolution --> StreamsConfigBean
+    StreamsConfigBean --> StreamsClient["Kafka Streams Client"]
+    KafkaInput["Kafka Input Records"] --> InputSerde["Registered Input Serdes"]
+    InputSerde --> DomainMessages["Activity Or Host Activity Messages"]
+    DomainMessages --> Topology["Stream Service Topology"]
+    Topology --> OutputSerde["Outgoing Activity Message Serde"]
+    OutputSerde --> KafkaOutput["Kafka Output Records"]
+    StreamsClient --> Topology

@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as "Host form"
+    participant Section as "AIEnrichSection"
+    participant Service as "AI enrichment service"
+    participant UI as "Result primitives"
+
+    Host->>Section: Provide form state and callbacks
+    Host->>Section: Set canEnrich and requiredFields
+    Section-->>Host: Render action or missing-field guidance
+    Host->>Section: User activates enrichment
+    Section->>Host: Invoke onEnrich
+    Host->>Section: Set loading and statusMessage
+    Host->>Service: Submit enrichment request
+    Service-->>Host: Return content, confidence, and warnings
+    Host->>Section: Set success or error state
+    Section->>UI: Render status, confidence, warnings, and children
+    Host->>Section: Invoke clear or cancel when requested

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as Stream Host
+    participant Batch as Delta Batcher
+    participant First as Previous Reducer
+    participant Second as New Reducer
+    Host->>Batch: push(deltaA, keyA)
+    Batch-->>Host: true
+    Host->>Batch: push(deltaB, keyB)
+    Batch->>First: applyOne(batchA, keyA)
+    Batch->>Second: queue deltaB for keyB
+    Batch-->>Host: true

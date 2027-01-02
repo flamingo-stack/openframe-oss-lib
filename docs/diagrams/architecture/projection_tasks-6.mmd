@@ -1,0 +1,13 @@
+flowchart TD
+    Startup["Application Startup"] --> Indexes["Ensure MongoDB Indexes"]
+    Indexes --> Beans["Create Projection Task Beans"]
+    Beans --> Ready["Ready Before Event Or Tick"]
+    Ready --> JobTrigger["Job Or Ticker Trigger"]
+    JobTrigger --> LockStep["Acquire Job Coordination"]
+    LockStep --> ServiceStep["Use Task Service"]
+    ServiceStep --> EnvelopeStep["Build Projection Envelopes"]
+    EnvelopeStep --> RunStep["Runner Processes Work"]
+    RunStep --> MetricsStep["Record Projection Metrics"]
+    RunStep --> PersistStep["Persist Task State"]
+    PersistStep --> DuplicateCheck["Current Key Conflict Check"]
+    DuplicateCheck --> Retry["Retry Through Task Logic"]

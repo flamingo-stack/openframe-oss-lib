@@ -1,0 +1,26 @@
+sequenceDiagram
+    participant Caller
+    participant Builder as Utils Tree Builder
+    participant Mapper as mapFn
+    participant Parent as getParentPath
+    participant Path as getPath
+    participant Sorter as sortTreeChildren
+
+    Caller->>Builder: buildDocumentTree(docs, callbacks)
+    loop Each document
+        Builder->>Mapper: Map document to node
+        Mapper-->>Builder: TNode
+        Builder->>Path: Get node path
+        Path-->>Builder: Path key
+        Builder->>Builder: Store node in nodeMap
+    end
+    loop Each document
+        Builder->>Path: Get node path
+        Path-->>Builder: Path key
+        Builder->>Parent: Resolve parent path
+        Parent-->>Builder: Parent path or null
+        Builder->>Builder: Attach to parent or rootNodes
+    end
+    Builder->>Sorter: Sort roots and descendants
+    Sorter-->>Builder: Ordered tree
+    Builder-->>Caller: TNode[]

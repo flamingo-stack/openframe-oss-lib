@@ -1,0 +1,15 @@
+flowchart TD
+    Properties["Application Properties"] --> Infra["Mongo Infrastructure"]
+    Properties --> RepositoryMode{{"Tenant Isolation Enabled?"}}
+    Infra --> Conversions["Shared Mongo Custom Conversions"]
+    Infra --> Mapping["Mapping Mongo Converter"]
+    Conversions --> Mapping
+    RepositoryMode -->|"No"| StandardRepositories["Standard Mongo Repositories"]
+    RepositoryMode -->|"Yes"| TenantRepositories["Tenant-Aware Mongo Repositories"]
+    TenantRepositories --> TenantTemplate["Primary Tenant-Aware Mongo Template"]
+    Mapping --> TenantTemplate
+    Mapping --> StandardTemplate["Standard Mongo Template"]
+    IndexLifecycle["Mongo Index Lifecycle"] --> MongoDatabase["MongoDB Collections"]
+    StandardTemplate --> MongoDatabase
+    TenantTemplate --> MongoDatabase
+    Retry["Spring Retry"] --> RepositoryOperations["Retryable Repository Operations"]

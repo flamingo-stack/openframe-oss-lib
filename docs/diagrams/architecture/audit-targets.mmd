@@ -1,0 +1,10 @@
+flowchart TD
+    AuditCore["Audit Core"] --> AuditTargets["Audit Targets"]
+    AuditTargets --> TargetProvider["Audit Target Provider"]
+    AuditTargets --> TargetCatalog["OpenFrame Target Catalog"]
+    AuditTargets --> ScheduleSupport["Schedule Removal Support"]
+    AuditTargets --> CredentialSupport["Credential Field Support"]
+    TargetCatalog --> DomainDocuments["Domain Documents"]
+    TargetCatalog --> AuditTypes["Audit Target Types"]
+    ScheduleSupport --> AuditEntries["Audit Entries"]
+    CredentialSupport --> AuditEntries

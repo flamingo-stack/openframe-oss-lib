@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Server as Server Render
+    participant Browser as Browser Hydration
+    participant Wrapper as Icon Wrapper
+    participant Table as Loader Table
+    participant Module as Icon Module
+
+    Server->>Wrapper: Render named icon
+    Wrapper->>Module: Resolve icon for server markup
+    Module-->>Server: Return SVG component
+    Server-->>Browser: Stream complete SVG markup
+    Browser->>Wrapper: Adopt existing SVG
+    Wrapper->>Wrapper: Preserve server markup
+    Wrapper->>Table: Request only when browser loading is needed
+    Table->>Module: Dynamically import icon module
+    Module-->>Wrapper: Publish loaded component
+    Wrapper-->>Browser: Redraw with actual icon component

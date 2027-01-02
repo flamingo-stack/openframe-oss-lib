@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Feature Host"] -->|"categories and edit state"| Panel["Policy Configuration Panel"]
+    Panel -->|"renders"| Category["Permission Category"]
+    Category -->|"contains"| Policy["Permission Policy"]
+    Policy -->|"uses"| Approval["Approval Level"]
+    Panel -->|"single-policy callback"| Host
+    Panel -->|"category bulk callback"| Host
+    Policy -->|"tool identity"| Tool["Tool Type"]

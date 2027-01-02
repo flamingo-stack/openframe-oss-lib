@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Engine as Chat Engine
+    participant Store as Thread Store
+    participant History as History Backend
+    participant View as Chat View
+    Engine->>Store: create store once for host lifetime
+    View->>Store: setActiveKeys visible keys
+    History->>Store: hydrate history for key
+    Store-->>View: hydrated snapshot
+    Engine->>Store: bind(key).decode(raw)
+    Engine->>Store: bind(key).apply(entry)
+    Store-->>View: streaming snapshot updates
+    View->>Store: pushOptimisticSend or updateApprovalStatus
+    Store-->>View: changed snapshot
+    View->>Store: setActiveKeys next visible keys
+    Store->>Store: evict eligible inactive reducers when needed

@@ -1,0 +1,9 @@
+flowchart LR
+    Client["GraphQL Client"] --> Schema["GraphQL Schema"]
+    Schema --> Fetchers["Api Datafetchers"]
+    Fetchers --> Security["Spring Security and Access Rules"]
+    Fetchers --> Mappers["GraphQL Mappers"]
+    Fetchers --> Services["Application Services"]
+    Fetchers --> Loaders["DataLoaders"]
+    Services --> Data["OpenFrame Data and Repository Modules"]
+    Loaders --> Data

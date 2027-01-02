@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Host Supplies Rows"] --> Loading{"Loading?"}
+    Loading -->|"Yes"| Skeleton["Create Placeholder Rows"]
+    Loading -->|"No"| RealRows["Use Knowledge Base Rows"]
+    Skeleton --> Columns["Compose Responsive Columns"]
+    RealRows --> Columns
+    Columns --> Render["Render Data Table"]
+    Render --> RowClick["Navigate With getHref"]
+    Render --> OpenButton["Open Resolved href in New Tab"]
+    Render --> Empty["Show Empty Message When Needed"]

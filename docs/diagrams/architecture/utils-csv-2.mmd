@@ -1,0 +1,9 @@
+flowchart TD
+    Rows["Typed Rows"] --> Project["Read Each CsvColumn Value"]
+    Definitions["Ordered CsvColumn Definitions"] --> Project
+    Project --> Normalize["Convert Nullish and Other Values"]
+    Normalize --> Formula["Neutralize Spreadsheet Formula Prefixes"]
+    Formula --> Quote["Quote Commas Quotes and Line Breaks"]
+    Quote --> JoinCells["Join Cells With Commas"]
+    JoinCells --> JoinRows["Join Header and Rows With LF"]
+    JoinRows --> Document["CSV Document"]

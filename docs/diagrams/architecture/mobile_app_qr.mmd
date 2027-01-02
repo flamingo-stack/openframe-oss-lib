@@ -1,0 +1,5 @@
+flowchart LR
+    InstallSource["Installation Link Source"] -->|"MobileAppInstallLink"| MobileAppQr["Mobile App Qr"]
+    MobileAppQr -->|"Inline SVG"| Surface["Caller Surface"]
+    MobileAppQr -->|"aria-label"| AssistiveTech["Assistive Technology"]
+    ClassUtility["cn Utility"] -->|"Merged className"| MobileAppQr

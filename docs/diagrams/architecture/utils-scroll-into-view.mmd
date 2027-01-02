@@ -1,0 +1,14 @@
+flowchart TD
+    Caller["Feature Caller"] --> Entry["scrollElementIntoView"]
+    Entry --> Resolve["Resolve Scroll Container"]
+    Entry --> Offset["Resolve Header And CSS Offset"]
+    Entry --> Mode{{"Instant Or Smooth?"}}
+    Mode -->|"Instant"| Write["Write Final Scroll Position"]
+    Mode -->|"Smooth"| Tween["Run requestAnimationFrame Tween"]
+    Resolve --> Window["Window Scroller"]
+    Resolve --> Ancestor["Scrollable Ancestor"]
+    Offset --> Target["Target Geometry"]
+    Tween --> Target
+    Tween --> Write
+    Gesture["Wheel Or Touch Gesture"] --> Cancel["Cancel Active Tween"]
+    Cancel --> Write

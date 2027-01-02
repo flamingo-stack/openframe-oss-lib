@@ -1,0 +1,10 @@
+flowchart LR
+    Source["TMCG Data Source"] --> Response["Response Contracts"]
+    Response --> Hook["TMCG Hooks"]
+    Hook --> Grid["Member Grid"]
+    Hook --> Profile["Member Profile"]
+    Member["TMCGMember"] --> Grid
+    Member --> Profile
+    Social["Social Link Contracts"] --> SocialView["Social Links UI"]
+    Roles["Role Constants and Labels"] --> Grid
+    Roles --> Profile

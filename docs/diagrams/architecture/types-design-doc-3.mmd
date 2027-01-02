@@ -1,0 +1,60 @@
+classDiagram
+    class DesignDoc {
+        +number id
+        +string title
+        +string slug
+        +string tier
+        +string spec_mode
+        +string summary
+        +string content
+        +string lifecycle_status
+        +DesignDocCompletion completion
+    }
+    class DesignDocParticipant {
+        +number id
+        +string department_id
+        +string status
+        +string content
+        +number display_order
+        +DesignDocClickUpTask[] tasks
+        +DesignDocMedia[] media
+        +DesignDocComment[] comments
+    }
+    class DesignDocComment {
+        +number id
+        +number parent_comment_id
+        +string comment_type
+        +string status
+        +string body
+        +DesignDocComment[] replies
+    }
+    class DesignDocClickUpTask {
+        +string clickup_task_id
+        +DeliveryItem task
+    }
+    class DesignDocLink {
+        +string link_type
+        +string url
+        +string clickup_task_id
+        +RoadmapItem roadmap
+    }
+    class DesignDocMedia {
+        +string media_type
+        +string media_url
+        +string title
+    }
+    class DesignDocCompletion {
+        +number total
+        +number completed
+        +number blocked
+        +number openBlocking
+        +boolean isComplete
+    }
+    DesignDoc "1" --> "many" DesignDocParticipant
+    DesignDoc "1" --> "many" DesignDocLink
+    DesignDoc "1" --> "many" DesignDocComment
+    DesignDoc "1" --> "1" DesignDocCompletion
+    DesignDocParticipant "1" --> "many" DesignDocClickUpTask
+    DesignDocParticipant "1" --> "many" DesignDocMedia
+    DesignDocParticipant "1" --> "many" DesignDocComment
+    DesignDocComment "1" --> "many" DesignDocComment : replies

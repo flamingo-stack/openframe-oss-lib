@@ -1,0 +1,9 @@
+flowchart LR
+    ChatCard["Chat Card"] --> DocType["Chat Document Type"]
+    DocType --> Alias["captionsEntityTypeForDocType"]
+    Alias --> Identity["Entity Type and ID"]
+    Identity --> ById["getEntityCaptionUrlsById"]
+    ById --> MainTrack["Main Track URL"]
+    ById --> HighlightTrack["Highlight Track URL"]
+    MainTrack --> CaptionRoute["Captions Route"]
+    HighlightTrack --> CaptionRoute

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Row as "Chat row"
+    participant Host as "Host dialog manager"
+    participant Modal as "Dialog modal"
+    participant API as "Host mutation layer"
+
+    User->>Row: Open row actions
+    Row->>Host: Request rename or archive
+    Host->>Modal: Set target and open modal
+    User->>Modal: Confirm action
+    Modal->>Host: Submit trimmed name or confirmation
+    Host->>API: Perform mutation
+    API-->>Host: Return updated dialog state
+    Host-->>Row: Refresh list data

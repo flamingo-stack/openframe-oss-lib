@@ -1,0 +1,6 @@
+flowchart TD
+    Bites["Video teaser collection"] --> Surface{"Target surface"}
+    Surface -->|"General or admin recency"| CreatedSort["sortBitesByCreatedAtDesc"]
+    Surface -->|"Featured aggregation or featured strip"| FeaturedSort["sortBitesByFeaturedAtDesc"]
+    CreatedSort --> CreatedResult["Newest content first, missing dates last"]
+    FeaturedSort --> FeaturedResult["Newest feature action first, missing stamps last"]

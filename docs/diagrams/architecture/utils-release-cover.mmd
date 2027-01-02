@@ -1,0 +1,7 @@
+flowchart LR
+    ReleaseData["Product release data"] --> Resolver["resolveReleaseCover"]
+    Resolver --> CardProps["Product release card properties"]
+    CardProps --> Catalog["Release catalog row"]
+    CardProps --> ChatInline["Inline chat dispatcher"]
+    CardProps --> ChatWrapper["Chat wrapper"]
+    Resolver --> Placeholder["Entity placeholder when cover is null"]

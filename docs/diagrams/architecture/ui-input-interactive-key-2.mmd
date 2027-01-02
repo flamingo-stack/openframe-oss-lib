@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Input receives props"] --> Range{{"type is range?"}}
+    Range -->|"yes"| Slider["Render native range slider"]
+    Range -->|"no"| Scope["Read loading scope"]
+    Scope --> UserValue{{"Loading scope and userValue is false?"}}
+    UserValue -->|"yes"| Skeleton["Keep input mounted and show value skeleton"]
+    UserValue -->|"no"| Native["Show native input value"]
+    Skeleton --> Status["Add pending spinner or end adornment"]
+    Native --> Status
+    Status --> Wrapper["Compose label and status with FieldWrapper"]
+    Slider --> Wrapper

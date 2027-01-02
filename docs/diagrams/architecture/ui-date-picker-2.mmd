@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Trigger as "Picker trigger"
+    participant Calendar as "DatePickerCalendar"
+    participant Consumer as "Consumer state"
+    participant Popover as "Radix Popover"
+
+    User->>Trigger: Open picker
+    Trigger->>Popover: Set open true
+    Popover->>Calendar: Render selected value
+    User->>Calendar: Click day
+    Calendar->>Calendar: Update range draft or selected day
+    Calendar->>Consumer: Call onSelect or onChange
+    Consumer-->>Calendar: Re-render with committed value
+    Calendar->>Popover: Close after valid completion

@@ -1,0 +1,9 @@
+flowchart LR
+    InputName["Input object name"] --> SchemaLookup["GraphQLSchema.getType"]
+    SchemaLookup --> InputCheck{{"Input object?"}}
+    InputCheck -->|"No"| Empty["Empty record"]
+    InputCheck -->|"Yes"| Fields["Enumerate input fields"]
+    Fields --> Unwrap["Unwrap NonNull and List"]
+    Unwrap --> Map["Map base GraphQL type to JSType"]
+    Map --> Definition["Create VariableDefinition"]
+    Definition --> Output["Return field metadata"]

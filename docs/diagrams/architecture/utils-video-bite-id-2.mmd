@@ -1,0 +1,8 @@
+flowchart TD
+    Incoming["Incoming Bite"] --> IdCheck{{"Both IDs Match?"}}
+    IdCheck -->|"Yes"| Match["Existing Element Matches"]
+    IdCheck -->|"No"| UrlCheck{{"Incoming URL Equals Existing URL?"}}
+    UrlCheck -->|"Yes"| Match
+    UrlCheck -->|"No"| SourceCheck{{"Incoming URL Equals Existing Source URL?"}}
+    SourceCheck -->|"Yes"| Match
+    SourceCheck -->|"No"| NoMatch["No Match"]

@@ -1,0 +1,11 @@
+flowchart LR
+    HostSurface["Video Surface"] --> Shared["Video Shared"]
+    Shared --> Dispatcher["Video Dispatcher"]
+    Dispatcher --> FilePlayer["File Player"]
+    Dispatcher --> YouTubeFacade["YouTube Facade"]
+    Shared --> Activation["User Activation Tracker"]
+    Shared --> VisitorInput["Visitor Input Store"]
+    Shared --> FailureEvent["Playback Failure Event"]
+    FailureEvent --> HostAnalytics["Host Failure Listener"]
+    FilePlayer --> FailureEvent
+    YouTubeFacade --> FailureEvent

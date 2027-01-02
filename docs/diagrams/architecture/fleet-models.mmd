@@ -1,0 +1,9 @@
+flowchart LR
+    SourceEvents["Fleet Change Events"] --> Deserializers["Event Deserializers"]
+    Deserializers --> TypedMessages["Typed Debezium Messages"]
+    TypedMessages --> StreamHandlers["Stream Handlers"]
+    StreamHandlers --> Enrichment["Enrichment Services"]
+    Enrichment --> ActivityMapping["Activity Mapping"]
+    FleetRecords["Fleet Records"] --> FleetModels["Fleet Models"]
+    FleetModels --> TypedMessages
+    FleetModels --> StreamHandlers

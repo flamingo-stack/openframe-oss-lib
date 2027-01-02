@@ -1,0 +1,8 @@
+flowchart TD
+    Sections["Participant Sign Offs"] --> Gate["Hub Design Doc Gate"]
+    Comments["Open Blocking Root Comments"] --> Gate
+    Gate --> Readiness["Derived Readiness Display"]
+    Person["Person Sets Lifecycle Status"] --> Lifecycle["Lifecycle Display"]
+    Active["Lifecycle Status Is Null"] --> Readiness
+    Lifecycle --> Surface["Document Surface Uses Lifecycle"]
+    Readiness --> Surface

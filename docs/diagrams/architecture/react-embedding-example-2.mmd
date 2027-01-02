@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Start Identity Resolution"] --> Load["Load Chat Empty-State Configuration"]
+    Load --> Loaded{{"Configuration Loaded?"}}
+    Loaded -->|"No"| Pending["Return Name as Null and No Icon"]
+    Loaded -->|"Yes"| Complete{{"Name and Icon Configured?"}}
+    Complete -->|"Yes"| ConfigIdentity["Use Platform Identity"]
+    Complete -->|"No"| AgentQuery["Query Administrator AI Agent"]
+    AgentQuery --> AgentResult{{"Agent Found?"}}
+    AgentResult -->|"Yes"| Merge["Merge Platform and Agent Fields"]
+    AgentResult -->|"No"| Merge
+    ConfigIdentity --> Render["Render Assistant Runtime"]
+    Merge --> Render
+    Pending --> Render

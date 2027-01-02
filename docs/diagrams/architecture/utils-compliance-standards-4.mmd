@@ -1,0 +1,8 @@
+flowchart TD
+    Source["Framework Record"] --> Candidates["System ID And Display Name"]
+    Candidates --> Resolver["complianceStandardForName"]
+    Resolver --> Known["Known Standard"]
+    Resolver --> Unknown["Unknown Or Missing Name"]
+    Known --> Metadata["Key Body Mark Aliases And Optional Logo"]
+    Metadata --> Presentation["Compliance Badge Or Framework UI"]
+    Unknown --> Fallback["Caller Chooses Fallback Or Omits Badge"]

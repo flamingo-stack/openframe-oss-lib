@@ -1,0 +1,16 @@
+flowchart TD
+    host["Host Page"] --> config["Devices View Config"]
+    host --> rows["Device Rows And Facets"]
+    rows --> panel["Devices Panel View"]
+    panel --> toolbar["Filter Toolbar"]
+    panel --> table["Devices Table Body"]
+    panel --> grid["Devices Grid"]
+    toolbar --> filters["Filter Metadata And Modal"]
+    table --> status["Status And Filter Rules"]
+    grid --> status
+    panel --> selector["Device Selector"]
+    selector --> name["Device Name Matching"]
+    table --> name
+    grid --> name
+    status --> lifecycle["Lifecycle And Connectivity"]
+    status --> adornments["MDM And Outdated Marks"]

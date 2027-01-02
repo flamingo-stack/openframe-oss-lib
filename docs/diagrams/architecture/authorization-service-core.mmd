@@ -1,0 +1,13 @@
+flowchart LR
+    Client["Browser or Mobile Client"] --> TenantFilter["Tenant Resolution Filters"]
+    TenantFilter --> SecurityChains["Spring Security Chains"]
+    SecurityChains --> Password["Password Authentication"]
+    SecurityChains --> OIDC["OIDC Provider Login"]
+    SecurityChains --> AuthServer["OAuth Authorization Server"]
+    Password --> UserService["User and Tenant Services"]
+    OIDC --> UserService
+    AuthServer --> TokenIssuer["Tenant JWT and Refresh Token Issuer"]
+    TokenIssuer --> MongoAuth["Mongo OAuth Authorization Store"]
+    TokenIssuer --> TenantKeys["Tenant Signing Keys"]
+    SecurityChains --> RedisSession["Redis Spring Session"]
+    UserService --> MongoData["Mongo Authentication Data"]

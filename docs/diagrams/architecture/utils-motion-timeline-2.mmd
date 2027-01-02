@@ -1,0 +1,14 @@
+flowchart TD
+    Factory["createMotionTimeline"] --> State["Private timeline state"]
+    State --> Clock["Playing-time clock"]
+    State --> Queue["Beat queue"]
+    State --> Active["Live animation set"]
+    State --> Timer["Next-beat timeout"]
+    Clock --> CatchUp["catchUp"]
+    Queue --> Schedule["schedule"]
+    Timer --> Wake["wake"]
+    Active --> Settle["settle"]
+    CatchUp --> Wake
+    Wake --> Queue
+    Wake --> Schedule
+    Settle --> Active

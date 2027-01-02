@@ -1,0 +1,5 @@
+flowchart LR
+    Row["Media Row"] --> TypeCheck{{"Publishable Type?"}}
+    TypeCheck -->|"video"| VideoCollection["Video Collection"]
+    TypeCheck -->|"image"| ImageCollection["Image Collection"]
+    TypeCheck -->|"Other Or Missing"| Ignored["Not Included"]

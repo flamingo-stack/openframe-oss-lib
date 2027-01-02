@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive Windows MDM Request"] --> TypeCheck{{"Lock or Wipe?"}}
+    TypeCheck -->|"Lock"| BuildLock["Bind LockWindowsDeviceInput"]
+    TypeCheck -->|"Wipe"| BuildWipe["Bind WipeWindowsDeviceInput"]
+    BuildLock --> ValidateLock["Validate machineId"]
+    BuildWipe --> ValidateWipe["Validate machineId and confirmation"]
+    ValidateLock --> ValidLock{{"Valid input?"}}
+    ValidateWipe --> ValidWipe{{"Valid input?"}}
+    ValidLock -->|"No"| Reject["Reject request"]
+    ValidWipe -->|"No"| Reject
+    ValidLock -->|"Yes"| LockAction["Dispatch device lock"]
+    ValidWipe -->|"Yes"| WipeAction["Dispatch device wipe"]
+    LockAction --> Result["Return operation result"]
+    WipeAction --> Result

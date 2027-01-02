@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as Host page
+    participant Explorer as Capability Explorer
+    participant Screen as Screen renderer
+    participant User as User
+
+    Host->>Explorer: items, labels, activeId, callbacks
+    Explorer->>Screen: renderScreen(active, compact=false)
+    Explorer-->>User: Large tab panel or small carousel
+    User->>Explorer: Click, swipe, or keyboard navigation
+    Explorer->>Host: onActiveChange(nextId)
+    Host->>Explorer: Updated activeId
+    Explorer->>Screen: renderScreen(nextItem, layout option)
+    Explorer-->>User: Updated capability view

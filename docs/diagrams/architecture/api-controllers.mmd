@@ -1,0 +1,10 @@
+flowchart TD
+    Client["OpenFrame Client or API Consumer"] --> Web["Spring MVC Request Mapping"]
+    Web --> Security["Authentication and Method Security"]
+    Security --> Controllers["Api Controllers"]
+    Controllers --> Scope["Tenant and Customer Scope Checks"]
+    Controllers --> Services["Application Services"]
+    Services --> Data["Data and External Integrations"]
+    Services --> Events["Commands, Auditing, and Device Events"]
+    Services --> Responses["DTOs and HTTP Responses"]
+    Responses --> Client

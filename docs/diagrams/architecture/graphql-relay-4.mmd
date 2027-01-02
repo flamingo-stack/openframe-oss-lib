@@ -1,0 +1,9 @@
+flowchart TD
+    GraphQLRequest["GraphQL request"] --> NodeField["Relay node ID field"]
+    NodeField --> NodeWiring["RelayNodeIdWiring"]
+    NodeWiring --> EncodingPolicy["RelayIdEncodingPolicy"]
+    EncodingPolicy --> Codec["RelayIdCodec"]
+    Codec --> EncodedId["Encoded Relay ID"]
+    EncodedId --> GraphQLResponse["GraphQL response"]
+    GraphQLRequest --> DecodePath["Incoming Relay ID"]
+    DecodePath --> Codec

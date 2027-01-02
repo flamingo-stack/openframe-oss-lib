@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Operation as Mongo Operation
+    participant Retry as Spring Retry
+    participant Listener as Retry Listener
+    participant Logs as Application Logs
+
+    Retry->>Operation: Execute attempt
+    Operation-->>Retry: Retryable data-access failure
+    Retry->>Listener: onError(context, callback, throwable)
+    Listener->>Listener: Check recognized exception type
+    Listener-->>Logs: Warn with attempt and method
+    Retry->>Operation: Execute next attempt
+    alt Operation succeeds
+        Operation-->>Retry: Result
+        Retry->>Listener: close(context, callback, null)
+        Listener-->>Logs: Info with retry count
+    else Retryable failure remains
+        Operation-->>Retry: Final retryable failure
+        Retry->>Listener: close(context, callback, throwable)
+        Listener-->>Logs: Error with stable alert marker
+    end

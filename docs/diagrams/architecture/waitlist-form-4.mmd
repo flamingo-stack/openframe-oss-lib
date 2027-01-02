@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant User
+    participant Form as Waitlist Form
+    participant Signals as Humanity Signals
+    participant Rescue as Form Rescue
+    participant Host as Host Registration Handler
+
+    User->>Form: Enter email, phone, and consent
+    User->>Form: Click submit or press Enter
+    Form->>Form: Check submitting, email, and consent
+    Form->>Signals: Collect honeypot and timing signals
+    Form->>Rescue: Collect tracked rescue fields
+    Form->>Host: Submit email, E.164 phone, signals, and rescue
+    alt Registration succeeds
+        Host-->>Form: Resolve
+        Form->>Rescue: Mark rescue complete
+        Form->>Signals: Reset signals
+    else Registration fails
+        Host-->>Form: Throw or reject
+        Form->>Form: Preserve host-specific error handling
+    end

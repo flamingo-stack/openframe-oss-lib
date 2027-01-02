@@ -1,0 +1,11 @@
+flowchart TD
+    Start["User selects a channel"] --> Switch["Call switchChannel(channelId)"]
+    Switch --> Active["Update activeChannelId"]
+    Active --> Load["Load or refresh channel messages"]
+    Load --> Compose["User composes message"]
+    Compose --> Target["Resolve destination channel"]
+    Target --> Send["Call sendMessage(message, channelId)"]
+    Send --> Request["Build SlackMessageSendRequest when needed"]
+    Request --> Persist["Persist or publish message"]
+    Persist --> Refresh["Refresh message state"]
+    Refresh --> Render["Render updated SlackMessage list"]

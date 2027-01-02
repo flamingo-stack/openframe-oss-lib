@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Handler as Event Handler
+    participant Parser as TimestampParser
+    participant InstantApi as Java Instant API
+    participant Logger as Stream Service Logger
+    Handler->>Parser: parseIso8601(timestamp)
+    Parser->>InstantApi: parse(timestamp)
+    alt timestamp is valid
+        InstantApi-->>Parser: Instant
+        Parser->>InstantApi: toEpochMilli()
+        Parser-->>Handler: Optional containing Long
+    else timestamp is invalid
+        InstantApi-->>Parser: DateTimeParseException
+        Parser->>Logger: warn with timestamp and exception
+        Parser-->>Handler: Optional.empty()
+    end

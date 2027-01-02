@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Parent as Parent Entity Editor
+    participant Editor as Transcript Summary Editor
+    participant Field as Editable Field
+
+    Parent->>Editor: Render values and metadata
+    Editor->>Field: Set value, placeholder, and disabled state
+    Field-->>Editor: User enters text
+    Editor-->>Parent: Invoke matching change callback
+    Parent->>Editor: Re-render with updated value

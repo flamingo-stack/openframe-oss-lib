@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Screen as Host Screen
+    participant Loader as Content Loader
+    participant Region as Loading Region
+    participant Renderer as Variant Renderer
+    participant Skeleton as Unified Skeleton
+    Screen->>Loader: Render with loading props
+    Loader->>Loader: Apply defaults and select variant
+    Loader->>Region: Pass label, region, and container classes
+    Region->>Renderer: Render loading boundary content
+    Renderer->>Skeleton: Draw placeholder blocks
+    Renderer-->>Region: Return selected skeleton layout
+    Region-->>Screen: Display accessible loading state

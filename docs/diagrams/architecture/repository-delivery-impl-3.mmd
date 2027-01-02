@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Publisher as "Delivery Publisher"
+    participant Sequence as "Sequence Repository"
+    participant Mongo as "MongoDB"
+
+    Publisher->>Sequence: next()
+    Sequence->>Mongo: findAndModify tenant document with $inc
+    Mongo-->>Sequence: updated sequence document
+    Sequence-->>Publisher: next value

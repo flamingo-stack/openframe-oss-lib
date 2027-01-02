@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Scenario Started"] --> PlayGate{{"Enabled, Visible, And Not Held?"}}
+    PlayGate -->|"No"| Pause["Pause With Remaining Time"]
+    Pause --> PlayGate
+    PlayGate -->|"Yes"| StepClock["Run Resumable Step Clock"]
+    StepClock --> Last{{"Last Step?"}}
+    Last -->|"No"| NextStep["Advance Step"]
+    NextStep --> StepClock
+    Last -->|"Yes"| Hold["Hold Final Step"]
+    Hold --> NextScenario["Advance Scenario And Reset Step"]
+    NextScenario --> StepClock
+    StepClock --> Visitor["Visitor Selects Step Or Scenario"]
+    Visitor --> Restart["Jump And Release Hold"]
+    Restart --> StepClock

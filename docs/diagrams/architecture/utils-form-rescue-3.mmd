@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant Visitor
+    participant Browser
+    participant Host
+    participant Store
+    participant Team
+
+    Visitor->>Browser: Enter form fields
+    Browser->>Browser: Filter values and calculate progress
+    Browser->>Host: Save attempt and progress
+    Host->>Host: Validate form, UUID, fields, path, UTM, and token
+    Host->>Store: Upsert one draft by attempt identity
+    Host-->>Browser: Save result
+    Visitor-->>Browser: Leave before submission
+    Host->>Store: Set draft lifecycle state
+    Host->>Team: Alert only when rescue policy allows
+    Visitor->>Browser: Return through resume link
+    Browser->>Host: Request resume token
+    Host->>Store: Resolve draft
+    Store-->>Host: Allowlisted values only
+    Host-->>Browser: Form ID and safe values
+    Visitor->>Browser: Submit completed form
+    Browser->>Host: Include attempt and resume keys
+    Host->>Store: Mark matching draft submitted

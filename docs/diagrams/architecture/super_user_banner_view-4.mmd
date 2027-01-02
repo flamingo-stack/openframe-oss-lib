@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Ready
+    [*] --> Loading
+    Loading --> Loading: "Loading scope active or loading prop true"
+    Loading --> Ready: "Effective loading becomes false"
+    Ready --> Ready: "Tenant name changes"

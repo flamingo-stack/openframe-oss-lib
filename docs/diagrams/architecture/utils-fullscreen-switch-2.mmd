@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Normal
+    Normal --> SwitchingIn: toggle requests entry
+    Normal --> SwitchingIn: browser reports entry
+    SwitchingIn --> Fullscreen: fullscreenchange confirms target
+    Fullscreen --> SwitchingOut: toggle requests exit
+    Fullscreen --> SwitchingOut: Escape keydown or browser exit
+    SwitchingOut --> Normal: fullscreenchange reports no target
+    SwitchingIn --> Normal: request rejected or cap expires
+    SwitchingOut --> Fullscreen: exit rejected or cap expires

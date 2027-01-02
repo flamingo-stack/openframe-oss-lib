@@ -1,0 +1,6 @@
+flowchart LR
+    Consumer["Parent Feature"] -->|"selectedPlatform and platforms"| PlatformFilter["Platform Filter"]
+    PlatformFilter -->|"renders"| Button["Shared Button"]
+    PlatformFilter -->|"reads"| PlatformConfig["Platform Config Type"]
+    PlatformFilter -->|"resolves icons"| IconUtility["Small Platform Icon Utility"]
+    PlatformFilter -->|"onPlatformChange(value)"| Consumer

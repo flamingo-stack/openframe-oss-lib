@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Panel as Chat Panel
+    participant Engine as Engine Lifecycle
+    participant History as History Backend
+    participant Store as Thread Store
+    participant Tail as Live Tail
+    Panel->>Engine: select dialog
+    Engine->>History: fetch first message page
+    Engine->>Tail: begin subscription or replay
+    Tail-->>Engine: live chunks or buffered chunks
+    History-->>Engine: historical page
+    Engine->>Engine: validate dialog and request sequence
+    Engine->>Store: hydrate and record stream sequence
+    Engine->>Store: apply buffered or replayed chunks
+    Engine-->>Panel: unified messages and loading state

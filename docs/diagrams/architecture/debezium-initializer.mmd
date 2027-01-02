@@ -1,0 +1,20 @@
+flowchart TD
+    Application["Spring Application"] --> Ready["ApplicationReadyEvent"]
+    Application --> Scheduler["DebeziumHealthCheckScheduler"]
+    Ready --> Initializer["DebeziumConnectorInitializer"]
+    Initializer --> Tenant["TenantIdProvider"]
+    Initializer --> Tools["IntegratedToolService"]
+    Scheduler --> Tenant
+    Scheduler --> Tools
+    Initializer --> Service["DebeziumService"]
+    Scheduler --> Service
+    Service --> Connect["Kafka Connect Debezium API"]
+    Tools --> Specs["ConnectorSpecs"]
+    Scheduler --> Recovery["ConnectorRecoveryManager"]
+    Scheduler --> Recreator["ConnectorRecreator"]
+    Recreator --> Checkpoints["CheckpointRecorder"]
+    Recreator --> Backfills["BackfillDispatcher"]
+    Recovery --> Naming["ConnectorNameStrategy"]
+    Scheduler --> Limiter["RecreationTracker"]
+    Limiter --> Mongo["MongoRecreationTracker"]
+    Limiter --> Memory["InMemoryRecreationTracker"]

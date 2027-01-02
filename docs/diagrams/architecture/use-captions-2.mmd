@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Need caption URLs"] --> HasFields{{"Have entity SRT fields?"}}
+    HasFields -->|"Yes"| Entity["Call forEntity(entityType, entity)"]
+    HasFields -->|"No"| Identity["Call forEntityId(entityType, entityId)"]
+    Entity --> Optional["Use optional URL properties"]
+    Identity --> Required["Use both required URL properties"]
+    Optional --> Playback["Pass URLs to media playback"]
+    Required --> Playback
+    Playback --> Rebase{{"URL came from default route and host differs?"}}
+    Rebase -->|"Yes"| RebaseCall["Call rebase(url)"]
+    Rebase -->|"No"| Keep["Use URL unchanged"]
+    RebaseCall --> End["Caption URL ready"]
+    Keep --> End

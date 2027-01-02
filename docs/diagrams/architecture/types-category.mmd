@@ -1,0 +1,8 @@
+flowchart LR
+    CategorySource["Category Data Source"] --> CategoryState["CategoryData"]
+    CategoryState --> RealCard["RealCategoryCardProps"]
+    CategoryState --> CategoryCard["CategoryCardProps"]
+    VendorModel["Vendor Model"] --> VendorProjection["CategoryCartVendor"]
+    VendorProjection --> RealCard
+    RealCategoryModel["RealCategory Model"] --> CategoryState
+    RealCategoryModel --> RealCard

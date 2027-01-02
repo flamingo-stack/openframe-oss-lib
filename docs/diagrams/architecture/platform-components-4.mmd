@@ -1,0 +1,11 @@
+flowchart TD
+    ScriptData["Script Metadata"] --> Header["Headline and Description"]
+    ScriptData --> ShellCell["Shell Type Cell"]
+    ScriptData --> PlatformCell["Supported Platforms Cell"]
+    ScriptData --> CategoryCell["Category Cell"]
+    ScriptData --> AuthorCell["Author Cell"]
+    ShellCell --> SmallLayout["Two-Column Responsive Layout"]
+    PlatformCell --> SmallLayout
+    CategoryCell --> SmallLayout
+    AuthorCell --> SmallLayout
+    SmallLayout --> LargeLayout["Four-Column Large Layout"]

@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Scene host"] -->|"start, hold, stop"| Timeline["Utils Motion Timeline"]
+    Host -->|"at and animate"| Timeline
+    Timeline -->|"scheduled callbacks"| Beats["Scene beats"]
+    Timeline -->|"animate"| Browser["Web Animations API"]
+    Browser -->|"compositor playback"| Elements["Animated elements"]
+    Motion["Motion easing"] -->|"default enter easing"| Timeline

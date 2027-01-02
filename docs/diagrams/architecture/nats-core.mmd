@@ -1,0 +1,13 @@
+flowchart LR
+    App["OpenFrame client or service"] --> Client["Cloneable NATS Client"]
+    Client --> Commands["Command channel"]
+    Commands --> Handler["Connection Handler"]
+    Handler --> Connector["Connector and server pool"]
+    Connector --> Transport["TCP, TLS, or WebSocket transport"]
+    Transport --> Server["NATS server"]
+    Server --> Transport
+    Transport --> Handler
+    Handler --> Messages["Subscriptions and request replies"]
+    Messages --> App
+    Client --> JetStream["JetStream APIs"]
+    Client --> Service["Service API"]

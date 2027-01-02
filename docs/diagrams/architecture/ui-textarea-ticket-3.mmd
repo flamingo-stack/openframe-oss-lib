@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Ticket Feature"
+    participant Info as "Ticket Info Section"
+    participant Status as "Status Tag"
+    participant Assignee as "Assignee Dropdown"
+    participant Notes as "Ticket Notes Section"
+
+    Host->>Info: Provide ticket data and callbacks
+    Info->>Status: Provide status options and pending state
+    Info->>Assignee: Provide assignee options and assignment callback
+    Info->>Notes: Provide notes and note callbacks
+    Status-->>Host: Return selected status id
+    Assignee-->>Host: Return selected user id
+    Notes-->>Host: Return add, edit, or delete event
+    Host->>Info: Re-render with updated ticket state

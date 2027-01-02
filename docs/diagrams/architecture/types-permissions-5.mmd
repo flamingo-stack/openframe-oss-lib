@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> LoadingWithCategories: categories supplied
+    Loading --> LoadingWithoutCategories: no categories supplied
+    LoadingWithCategories --> Ready: policy data available
+    LoadingWithoutCategories --> Ready: policy data available
+    Ready --> Editing: editMode enabled
+    Ready --> ReadOnly: editMode disabled
+    Editing --> Ready: editMode disabled

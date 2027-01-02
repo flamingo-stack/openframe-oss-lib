@@ -1,0 +1,12 @@
+flowchart LR
+    Application["OpenFrame Application"] --> Spring["Spring Boot Configuration"]
+    Spring --> Broker["Shared Pinot Broker Connection"]
+    Spring --> Controller["Optional Pinot Controller Connection"]
+    Broker --> Base["Abstract Pinot Repository"]
+    Base --> Device["Device Repository"]
+    Base --> Logs["Log Repository"]
+    Base --> Audit["Audit Event Repository"]
+    Device --> DeviceTable["Pinot Devices Table"]
+    Logs --> LogsTable["Pinot Logs Table"]
+    Audit --> AuditTable["Pinot Audit Events Table"]
+    Broker --> Warmup["Optional Startup Warm-Up"]

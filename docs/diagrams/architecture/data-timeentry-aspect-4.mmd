@@ -1,0 +1,5 @@
+flowchart LR
+    PropertySource["Application Property Sources"] --> PropertyValue["openframe.timeentry.cascade.enabled"]
+    PropertyValue --> Condition["ConditionalOnProperty"]
+    Condition -->|"true or absent"| Register["Register Two Beans"]
+    Condition -->|"false or other value"| Omit["Register Neither Bean"]

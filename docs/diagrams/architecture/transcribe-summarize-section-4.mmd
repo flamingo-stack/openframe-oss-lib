@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Processing: onTranscribe
+    Processing --> Cancelling: onCancel
+    Processing --> Completed: workflow succeeds
+    Processing --> Failed: workflow fails
+    Cancelling --> Ready: cancellation finishes
+    Completed --> Processing: regenerate
+    Failed --> Processing: retry
+    Completed --> [*]
+    Failed --> [*]

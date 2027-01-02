@@ -1,0 +1,8 @@
+flowchart TD
+    Values["ShellTypeValues"] --> Union["ShellType union"]
+    Values --> Registry["SHELL_TYPES registry"]
+    Values --> Labels["shellLabels lookup"]
+    Registry --> Definitions["ShellTypeDefinition records"]
+    Definitions --> Icons["Brand logo icon components"]
+    Registry --> Selectors["Shell selectors and script forms"]
+    Labels --> Badges["Labels, badges, and summaries"]

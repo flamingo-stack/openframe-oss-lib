@@ -1,0 +1,13 @@
+flowchart LR
+    TaskFields["ClickUp Task Fields"] --> ShapeGuard["Array Shape Guard"]
+    ShapeGuard --> FieldSelect["Exact Field ID Selection"]
+    FieldSelect --> Value["Selected Value"]
+    FieldSelect --> Config["Current Option Configuration"]
+    Value --> StableLookup["Stable ID Lookup"]
+    Value --> PositionLookup["Position Lookup"]
+    Config --> StableLookup
+    Config --> PositionLookup
+    StableLookup --> Priority["Identifier Match Has Priority"]
+    PositionLookup --> Priority
+    Priority --> Output["Stable ID And Current Name"]
+    Priority --> Missing["null For Unresolved Input"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Application["OpenFrame Spring Boot Application"] --> ConfigServer["Spring Cloud Config Server"]
+    Application --> LoggingController["Logging Config Controller"]
+    Startup["Application Startup"] --> CacheRepair["Config Git Cache Repair"]
+    CacheRepair --> GitCache["Git-backed Config Cache"]
+    ConfigServer --> GitCache
+    LoggingController --> LoggingResources["Classpath logging XML"]
+    LoggingController --> RemoteService["Remote Service"]

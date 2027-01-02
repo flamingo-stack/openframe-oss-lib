@@ -1,0 +1,9 @@
+flowchart LR
+    Source["Slack Adapter or API"] --> Response["SlackApiResponse"]
+    Response --> Snapshot["SlackCommunityData"]
+    Snapshot --> Hook["UseSlackCommunityReturn"]
+    Hook --> Views["Community Views"]
+    Views --> Request["SlackMessageSendRequest"]
+    Request --> Source
+    Snapshot --> Entities["Users, Channels, and Messages"]
+    Entities --> Views

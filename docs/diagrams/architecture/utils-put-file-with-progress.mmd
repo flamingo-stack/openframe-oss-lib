@@ -1,0 +1,7 @@
+flowchart TD
+    Caller["Attachment Uploader or Other Caller"] --> Contract["PutFileOptions"]
+    Caller --> Upload["putFileWithProgress"]
+    Upload --> Browser["Browser XMLHttpRequest"]
+    Browser --> Storage["Signed Storage URL"]
+    Browser --> Progress["Upload Progress Callback"]
+    Browser --> Errors["Promise Resolution or Rejection"]

@@ -1,0 +1,16 @@
+flowchart LR
+    Kafka["Kafka Record"] --> Router["Message Type Router"]
+    Router --> Integrated["Integrated Tool Pipeline"]
+    Router --> Direct["Direct Deserializer"]
+    Integrated --> Fleet["Fleet Events"]
+    Integrated --> Mesh["MeshCentral Events"]
+    Integrated --> Rmm["RMM Results"]
+    Integrated --> OsUpdate["OS Update History"]
+    Direct --> Audit["Cloud Audit Events"]
+    Direct --> Access["Access And Session Events"]
+    Fleet --> Normalized["Deserialized Debezium Message"]
+    Mesh --> Normalized
+    Rmm --> Normalized
+    OsUpdate --> Normalized
+    Audit --> Normalized
+    Access --> Normalized

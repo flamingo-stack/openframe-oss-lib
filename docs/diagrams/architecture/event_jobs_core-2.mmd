@@ -1,0 +1,9 @@
+flowchart TD
+    StoredState["Persisted Progress Document"] --> ProgressView["EventJobProgress"]
+    ProgressView --> Status["Status"]
+    ProgressView --> RunId["Run ID"]
+    ProgressView --> LastId["Last Processed ID"]
+    ProgressView --> Failures["Failure Count"]
+    Status --> Decision["Runner Scheduling Decision"]
+    LastId --> Resume["Resume Position"]
+    Failures --> Retry["Failure Policy"]

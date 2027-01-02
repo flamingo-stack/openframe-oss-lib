@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Page Or Feature"] --> Layout["TextHold Or LayoutHold"]
+    Consumer --> Lazy["LazyMount"]
+    Consumer --> Summary["LeaderRow"]
+    Consumer --> Attribution["LiveDataAttribution"]
+    Layout --> Skeleton["Skeleton Surface Styles"]
+    Lazy --> Viewport["useNearViewport"]
+    Summary --> Scope["Loading Scope"]
+    Summary --> SkeletonRows["TextLineSkeleton And UnifiedSkeleton"]
+    Attribution --> DataTypes["Data Sync Types"]
+    Attribution --> Sources["SourcesRow And LiveDot"]

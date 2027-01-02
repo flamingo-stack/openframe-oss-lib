@@ -1,0 +1,17 @@
+flowchart TD
+    Protocol["Chat Protocol and Shared Types"] --> Engine["Chat Engine and Transport"]
+    Engine --> Stream["Chat Stream and Delta"]
+    Stream --> Messages["Chat Message and Body"]
+    Protocol --> Cards["Chat Entity Cards"]
+    Protocol --> Activity["Chat Activity and Prompts"]
+    Engine --> MainUi["Chat Main UI"]
+    MainUi --> Messages
+    MainUi --> Cards
+    MainUi --> Activity
+    MainUi --> Mingo["Chat Mingo and Onboarding"]
+    Messages --> Surfaces["Host Chat Surfaces"]
+    Cards --> Surfaces
+    Activity --> Surfaces
+    Mingo --> Surfaces
+    Usage["Chat Usage"] --> Surfaces
+    RefTypes["Chat Ref Types"] --> Cards

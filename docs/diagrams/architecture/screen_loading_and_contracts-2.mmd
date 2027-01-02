@@ -1,0 +1,13 @@
+flowchart TD
+    Mount["ProductScreen Mounts"] --> ScopeCheck{"Inside Loading Scope?"}
+    ScopeCheck -->|"Yes"| ScopeLoading["Keep Loading State, Do Not Fetch"]
+    ScopeCheck -->|"No"| CacheCheck{"Screen In Loaded Cache?"}
+    CacheCheck -->|"Yes"| RenderReady["Render Cached Screen"]
+    CacheCheck -->|"No"| StartFetch["Invoke Registry Loader"]
+    StartFetch --> Pending["Render Stable Loading View"]
+    Pending --> ModuleArrives["Module Resolves"]
+    ModuleArrives --> CacheModule["Store Default Component"]
+    CacheModule --> Rerender["Trigger State Update"]
+    Rerender --> RenderReady
+    ScopeLoading --> ScopeEnds["Loading Scope Ends"]
+    ScopeEnds --> ScopeCheck

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Client as "Booking Page Client"
+    participant Rules as "Utils Hubspot Meetings"
+    participant Lookup as "Scheduling Link Lookup"
+    Client->>Rules: "Provide path slug"
+    Rules->>Rules: "Trim and lowercase slug"
+    Rules->>Rules: "Test normalized slug shape"
+    alt valid slug
+        Rules-->>Lookup: "Allow normalized lookup key"
+        Lookup-->>Client: "Resolve scheduling link"
+    else invalid slug
+        Rules-->>Client: "Reject path input"
+    end

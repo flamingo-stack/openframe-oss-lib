@@ -1,0 +1,11 @@
+flowchart TD
+    OrderedStart["Create Ordered Consumer"] --> PullOrdered["Pull Ordered Batch"]
+    PullOrdered --> MessageCheck{"Sequence Valid?"}
+    MessageCheck -->|"Yes"| DeliverOrdered["Deliver Message"]
+    DeliverOrdered --> PullOrdered
+    MessageCheck -->|"No"| Recreate["Delete and Recreate Consumer"]
+    PullOrdered --> HeartbeatCheck{"Heartbeat Healthy?"}
+    HeartbeatCheck -->|"Yes"| PullOrdered
+    HeartbeatCheck -->|"No"| Recreate
+    Recreate --> Resume["Resume at Last Stream Sequence"]
+    Resume --> PullOrdered

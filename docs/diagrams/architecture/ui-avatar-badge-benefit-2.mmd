@@ -1,0 +1,12 @@
+flowchart LR
+    People["People sample"] --> Group["Compute group size"]
+    Total["Optional total"] --> Group
+    Group --> Policy{{"Fixed slots?"}}
+    Policy -->|"Yes"| Slots["Reserve slots and calculate overflow"]
+    Policy -->|"No"| Max["Apply max faces"]
+    Slots --> Faces["Render visible faces"]
+    Max --> Faces
+    Faces --> Overflow{{"People remain?"}}
+    Overflow -->|"Yes"| Count["Render +N circle"]
+    Overflow -->|"No"| GroupLabel["Render accessible group"]
+    Count --> GroupLabel

@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Receive URL And Props"] --> Validate{{"Valid External URL?"}}
+    Validate -->|"No"| Skeleton["Render Loading Geometry"]
+    Validate -->|"Local Or Private Host"| Plain["Render Plain External Link"]
+    Validate -->|"Tile Variant"| Tile["Render Curated Text Tile"]
+    Validate -->|"Yes"| Fetch["Fetch OG Endpoint"]
+    Fetch --> Result{{"Scrape Succeeds?"}}
+    Result -->|"No"| Curated["Build Props-Based Fallback"]
+    Result -->|"Yes"| Data["Normalize OG Data"]
+    Data --> Precedence["Resolve Curated, OG, Original, Placeholder Image"]
+    Curated --> Precedence
+    Precedence --> Image{{"Image Loads?"}}
+    Image -->|"No"| Next["Retire Failed Candidate"]
+    Next --> Precedence
+    Image -->|"Yes"| Card["Render Default Or Compact Card"]

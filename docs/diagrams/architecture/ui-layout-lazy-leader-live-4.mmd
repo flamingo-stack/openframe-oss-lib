@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Render LeaderRow"] --> Explicit{"loading Prop True?"}
+    Explicit -->|"Yes"| Loading["Render Structural Skeletons"]
+    Explicit -->|"No"| Scope{"Loading Scope Active And Value Empty?"}
+    Scope -->|"Yes"| Loading
+    Scope -->|"No"| Loaded["Render Label Value And Status"]
+    Loading --> Preserve["Keep Row Geometry And Data Markers"]
+    Loaded --> Preserve

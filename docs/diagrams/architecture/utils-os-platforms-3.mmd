@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Consumer as Frontend Consumer
+    participant Catalog as OS_PLATFORMS
+    participant Icon as Platform Icon
+    Consumer->>Catalog: Read platform options
+    Catalog-->>Consumer: Return OSPlatformOption values
+    Consumer->>Consumer: Select an OSPlatformId
+    Consumer->>Catalog: Resolve selected identifier
+    Catalog-->>Consumer: Return name and icon reference
+    Consumer->>Icon: Render icon with SVG properties
+    Icon-->>Consumer: Return platform SVG

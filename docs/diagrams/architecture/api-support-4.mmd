@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Request as API Request
+    participant Fetcher as GraphQL Data Fetcher
+    participant Support as CurrentPrincipalSupport
+    participant Service as API Service
+
+    Request->>Fetcher: Inject AuthPrincipal
+    Fetcher->>Support: Call required identity accessor
+    alt Principal claim is valid
+        Support-->>Fetcher: Return validated identifier
+        Fetcher->>Service: Pass identifier to operation
+        Service-->>Fetcher: Return operation result
+        Fetcher-->>Request: Return API response
+    else Principal is absent or invalid
+        Support-->>Fetcher: Throw UnauthorizedException
+        Fetcher-->>Request: Return unauthorized failure
+    end

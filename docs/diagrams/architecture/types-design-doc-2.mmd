@@ -1,0 +1,9 @@
+flowchart TD
+    Kind["Vocabulary Kind"] --> Option["DesignDocVocabularyOption"]
+    Option --> Value["String Value And Label"]
+    Option --> Roles["Capability Roles"]
+    Option --> Render["Optional Link Renderer"]
+    Option --> Display["DesignDocVocabularyDisplay"]
+    Display --> Badge["Resolved Badge On A Surface"]
+    Roles --> Gate["Readiness Gate Interpretation"]
+    Render --> LinkCard["Link Preview Renderer"]

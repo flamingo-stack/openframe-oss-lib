@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant App as Application
+    participant Pull as Pull Module
+    participant Nats as NATS Server
+    participant Store as JetStream Stream
+    App->>Pull: Configure builder and call messages
+    Pull->>Nats: Subscribe to inbox
+    Pull->>Nats: Publish pull request with reply subject
+    Nats->>Store: Select available messages
+    Store-->>Nats: Deliver messages or status
+    Nats-->>Pull: Reply on inbox
+    Pull-->>App: Yield Message or error
+    App->>Nats: Acknowledge message when required

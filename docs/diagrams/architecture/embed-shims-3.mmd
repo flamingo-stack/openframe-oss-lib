@@ -1,0 +1,7 @@
+flowchart LR
+    Startup["Host startup"] --> DynamicRegister["registerDynamic(nextDynamic)"]
+    Startup --> NavigationRegister["registerNavigation(nextNavigationExports)"]
+    DynamicRegister --> DynamicCalls["Library dynamic calls"]
+    NavigationRegister --> NavigationCalls["Library navigation calls"]
+    DynamicCalls --> NativeDynamic["Native Next.js dynamic loading"]
+    NavigationCalls --> NativeNavigation["Native Next.js navigation"]

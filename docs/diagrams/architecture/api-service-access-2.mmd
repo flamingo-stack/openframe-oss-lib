@@ -1,0 +1,13 @@
+flowchart TD
+    request["Role Editor Request"] --> catalogue_view["AccessCatalogue.view()"]
+    catalogue_view --> areas["Area Values"]
+    catalogue_view --> dependencies["Level Dependencies"]
+    catalogue_view --> permissions["Permission Definitions"]
+    areas --> response["AccessCatalogueView"]
+    dependencies --> response
+    permissions --> response
+    response --> client["Role Editor Client"]
+
+    role_change["Role Changed Or Deleted"] --> eviction["Evict Cached Access"]
+    eviction --> callback["RoleChangeListener.roleChanged()"]
+    callback --> refresh["Downstream Refresh Or Invalidation"]

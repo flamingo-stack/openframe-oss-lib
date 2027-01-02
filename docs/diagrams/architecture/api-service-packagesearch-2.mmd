@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "API Caller"
+    participant Router as "Package Client Router"
+    participant Client as "Provider Client"
+    participant Source as "Catalog or Upstream Source"
+    participant Result as "PackageSearchResult"
+
+    Caller->>Router: Search query, manager, cursor, limit
+    Router->>Client: Dispatch to manager implementation
+    Client->>Source: Retrieve indexed or remote page
+    Source-->>Client: Package entries and paging metadata
+    Client->>Client: Map entries to search items and hits
+    Client-->>Result: Return hits, total, and hasMore
+    Result-->>Caller: Provider-neutral search response

@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Application startup"] --> Enabled{{"Git base directory configured?"}}
+    Enabled -->|"No"| Skip["Configuration class is inactive"]
+    Enabled -->|"Yes"| GitDir{{".git directory exists?"}}
+    GitDir -->|"No"| Ready["Continue startup"]
+    GitDir -->|"Yes"| Locks["Delete stale lock files"]
+    Locks --> Status["Inspect Git status"]
+    Status --> Clean{{"Working tree clean?"}}
+    Clean -->|"Yes"| Ready
+    Clean -->|"No"| Reset["Hard reset and force-clean"]
+    Reset --> Ready
+    Locks --> Failure{{"Repair fails?"}}
+    Status --> Failure
+    Reset --> Failure
+    Failure -->|"Yes"| Wipe["Delete cache for re-clone"]
+    Failure -->|"No"| Ready
+    Wipe --> Ready

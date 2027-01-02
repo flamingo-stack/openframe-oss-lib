@@ -1,0 +1,8 @@
+flowchart LR
+    FaqSection["FAQ Section"] --> Builder["buildSuggestionUrl"]
+    RelatedSection["Related Content Section"] --> Builder
+    Options["SuggestionUrlOptions"] --> Builder
+    Builder --> Prefix["Optional API Base URL"]
+    Builder --> Shared["Shared Query Parameters"]
+    Builder --> Extra["Feature-Specific Parameters"]
+    Builder --> Url["Composed Fetch URL"]

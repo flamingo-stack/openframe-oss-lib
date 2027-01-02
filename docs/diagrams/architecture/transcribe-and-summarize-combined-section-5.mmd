@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User
+    participant Section as Combined Section
+    participant Parent as Parent Workflow
+    participant Service as Transcription Workflow
+
+    User->>Section: Select Generate or Regenerate
+    Section->>Parent: onTranscribe()
+    Parent->>Service: Start transcription and summary generation
+    Service-->>Parent: Processing state and status updates
+    Parent-->>Section: isProcessing, status, and statusMessage
+    Section-->>User: Show loading or result state
+    Service-->>Parent: Summary, transcript, and optional subtitles
+    Parent-->>Section: Updated editor values
+    User->>Section: Edit summary, transcript, or subtitles
+    Section->>Parent: Change callback with new text
+    Parent-->>Section: Persisted or updated controlled value

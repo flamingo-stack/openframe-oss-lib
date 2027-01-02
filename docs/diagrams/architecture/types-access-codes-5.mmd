@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Invited: Code issued
+    Invited --> Registered: Code consumed
+    Invited --> Pending: Invitation deferred
+    Registered --> [*]

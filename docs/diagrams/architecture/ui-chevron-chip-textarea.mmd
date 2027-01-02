@@ -1,0 +1,13 @@
+flowchart LR
+    Host["Host component"] --> Chevron["ChevronButton"]
+    Host --> Chip["ChipTextarea"]
+    Chevron --> Button["Shared Button"]
+    Chevron --> Icons["ChevronUp or ChevronDown"]
+    Chip --> Field["FieldWrapper"]
+    Chip --> Loading["Loading scope"]
+    Chip --> Editor["Content editable editor"]
+    Chip --> Textarea["Textarea loading fallback"]
+    Host --> Grammar["parse and write functions"]
+    Grammar --> Editor
+    Editor --> Value["Controlled string value"]
+    Value --> Host

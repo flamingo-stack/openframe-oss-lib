@@ -1,0 +1,16 @@
+flowchart LR
+    Value["EntityIconValue"] -->|"url"| UploadData["Source upload"]
+    Value -->|"name"| NameData["Logical library name"]
+    UploadData --> Metadata["Extension and MIME lookup"]
+    NameData --> ThemeData["Light and dark URL generation"]
+    Metadata --> Icons["StandardIcon[]"]
+    ThemeData --> Icons
+    Icons --> Mcp["MCP icons field"]
+
+    Logical["Logical icon name"] --> Ref["IconRef"]
+    Ref --> GeneratedRef["Generated icon set"]
+    Ref --> LucideRef["Lucide dynamic import"]
+    GeneratedRef --> Props["Normalized NamedIconProps"]
+    LucideRef --> Svg["Plain host SVG tree"]
+    Props --> Render["Server image renderer"]
+    Svg --> Render

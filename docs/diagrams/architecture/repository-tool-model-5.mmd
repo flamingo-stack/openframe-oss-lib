@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Start Identifier Lookup"] --> Execute["Execute Tool Repository Query"]
+    Execute --> Result["Receive Projection Result"]
+    Result --> ReadMachine["Read Machine Identifier"]
+    ReadMachine --> ReadAgentTool["Read Agent Tool Identifier"]
+    ReadAgentTool --> Continue["Continue With Caller Workflow"]

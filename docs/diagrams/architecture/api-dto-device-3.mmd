@@ -1,0 +1,6 @@
+flowchart LR
+    Dto["Api Dto Device"] --> DeviceTypes["Device Domain Enums"]
+    Dto --> RmmTypes["RMM Operating-System Types"]
+    Dto --> Lombok["Lombok Generated Model API"]
+    Dto --> Validation["Jakarta Bean Validation"]
+    Dto --> Consumers["API Fetchers And Query Services"]

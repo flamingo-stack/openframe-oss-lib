@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive VendorWithLinks"] --> Inspect["Inspect normalized and legacy sources"]
+    Inspect --> Normalize["Create resolved link values"]
+    Normalize --> MarkSource["Mark source as new or legacy"]
+    MarkSource --> Group["Group or order links"]
+    Group --> Configure["Apply display configuration"]
+    Configure --> Present["Present link destination"]
+    Present --> EndState["Completed"]

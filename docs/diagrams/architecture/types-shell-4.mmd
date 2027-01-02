@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Consumer as Shell-aware UI
+    participant Values as ShellTypeValues
+    participant Registry as SHELL_TYPES
+    participant Labels as shellLabels
+    participant Icon as Icon Component
+    Consumer->>Values: Choose canonical shell id
+    Consumer->>Registry: Resolve definition
+    Registry-->>Consumer: Return label, value, and icon
+    Consumer->>Icon: Render with IconProps
+    Consumer->>Labels: Resolve text when only a label is needed
+    Labels-->>Consumer: Return display label

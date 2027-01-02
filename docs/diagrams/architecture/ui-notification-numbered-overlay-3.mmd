@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Resting
+    Resting --> Current: current becomes true
+    Current --> Resting: current becomes false
+    Resting --> Loading: loading is enabled
+    Current --> Loading: loading is enabled
+    Loading --> Resting: loading is disabled
+    Loading --> Current: loading is disabled and current

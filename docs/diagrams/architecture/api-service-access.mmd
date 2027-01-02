@@ -1,0 +1,6 @@
+flowchart LR
+    security_model["Security Access Model"] --> catalogue["AccessCatalogue"]
+    catalogue --> dto["AccessCatalogueView"]
+    dto --> role_editor["Role Editor API Consumer"]
+    role_service["Role Management Flow"] --> listener["RoleChangeListener"]
+    listener --> access_cache["Cached Access Eviction Consumers"]

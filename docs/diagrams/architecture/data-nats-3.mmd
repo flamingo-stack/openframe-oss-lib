@@ -1,0 +1,10 @@
+flowchart TD
+    Seed["Delivery seed"] --> Select["Select highest reachable route generation"]
+    Select --> Engine{{"Engine route available?"}}
+    Engine -->|"Yes"| Enabled["Check type enablement and agent version floor"]
+    Enabled --> Dispatch["DeliveryDispatcher"]
+    Dispatch --> Stream["Current NATS delivery subject"]
+    Engine -->|"No"| Legacy{{"Legacy subject exists?"}}
+    Legacy -->|"Yes"| Wire["Build and wire-form payload"]
+    Wire --> Core["Core NATS publish"]
+    Legacy -->|"No"| Reject["No route for delivery type"]

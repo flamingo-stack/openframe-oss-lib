@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Render item"] --> Match{{"value matches item id?"}}
+    Match -->|"Yes"| Active["aria-pressed true and active data state"]
+    Match -->|"No"| Inactive["Unselected segment"]
+    Active --> Disable{{"Selector or item disabled?"}}
+    Inactive --> Disable
+    Disable -->|"Yes"| Disabled["Button disabled"]
+    Disable -->|"No"| Enabled["Button invokes onValueChange"]

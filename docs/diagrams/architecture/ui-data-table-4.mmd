@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Fetching: Sentinel enters lead area
+    Fetching --> Idle: Rows added
+    Fetching --> Stalled: No progress
+    Stalled --> Fetching: Viewer selects Load more
+    Stalled --> Idle: Data or tail changes
+    Idle --> Complete: No next page
+    Complete --> [*]

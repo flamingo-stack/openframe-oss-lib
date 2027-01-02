@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as Caller
+    participant Version as AgentVersion
+    participant Compare as compare
+    participant Part as part
+    Caller->>Version: isAtLeast(actual, min)
+    Version->>Version: Check actual with hasText
+    Version->>Version: Check min with hasText
+    Version->>Compare: compare(actual, min)
+    Compare->>Compare: Split values into dotted segments
+    loop Each segment position
+        Compare->>Part: Normalize actual segment
+        Part-->>Compare: Numeric value or zero
+        Compare->>Part: Normalize minimum segment
+        Part-->>Compare: Numeric value or zero
+    end
+    Compare-->>Version: Numeric ordering
+    Version-->>Caller: Boolean result

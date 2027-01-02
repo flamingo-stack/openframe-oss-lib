@@ -1,0 +1,11 @@
+flowchart LR
+    Host["Host application"] --> Runtime["Chat runtime and engine"]
+    Runtime --> Embeddable["Embeddable Chat"]
+    Embeddable --> Navigation["Navigation and history"]
+    Embeddable --> Thread["Message thread"]
+    Embeddable --> Composer["Composer and context"]
+    Thread --> Cards["Entity cards and actions"]
+    Composer --> Attachments["Attachments"]
+    Composer --> Picker["Context picker"]
+    Runtime --> Transport["SSE or NATS transport"]
+    Transport --> Embeddable

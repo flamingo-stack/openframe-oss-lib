@@ -1,0 +1,8 @@
+flowchart TD
+    Token["Encoded JWT"] --> Decoder["Token Decoder"]
+    Decoder --> Claims["JWTClaims"]
+    Claims --> Mapper["Identity Mapper"]
+    Mapper --> User["AuthUser"]
+    User --> Context["AuthContextType.user"]
+    Context --> State["AuthStatus and isLoading"]
+    State --> UI["Application UI"]

@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Caller
+    participant Utility as "putFileWithProgress"
+    participant XHR as "XMLHttpRequest"
+    participant Storage as "Signed Storage URL"
+
+    Caller->>Utility: URL, Blob, options
+    alt Signal already aborted
+        Utility-->>Caller: Reject Upload cancelled
+    else Request can start
+        Utility->>XHR: Create and configure PUT request
+        Utility->>XHR: Apply supplied headers
+        Utility->>XHR: Set timeout
+        Utility->>XHR: Send Blob
+        XHR->>Storage: PUT file bytes
+        Storage-->>XHR: HTTP response
+        XHR-->>Utility: Progress, load, error, abort, or timeout event
+        Utility-->>Caller: Resolve on 2xx or reject on failure
+    end

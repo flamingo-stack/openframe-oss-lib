@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Uploading: accepted by client
+    [*] --> Error: rejected by client
+    Uploading --> Uploading: progress or token update
+    Uploading --> Scanning: server reports scan
+    Uploading --> Ready: server reports ready
+    Uploading --> Error: upload or server failure
+    Scanning --> Ready: scan passes
+    Scanning --> Error: blocked or failed
+    Error --> Uploading: local limit slot refilled
+    Ready --> [*]: included in message

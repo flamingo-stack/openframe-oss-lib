@@ -1,0 +1,9 @@
+flowchart LR
+    Request["RunningExecutionRows"] --> Organization["Lookup current organization per machine"]
+    Organization --> Build["Build one ScriptExecution per machine"]
+    Build --> InitialStatus{{"Queued or running?"}}
+    InitialStatus --> Queued["QUEUED status"]
+    InitialStatus --> Running["RUNNING status"]
+    Queued --> Insert["MongoTemplate.insertAll"]
+    Running --> Insert
+    Insert --> Leaf["Persisted execution history rows"]

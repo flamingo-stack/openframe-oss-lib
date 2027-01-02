@@ -1,0 +1,12 @@
+flowchart LR
+    PageRuntime["Page Runtime"] --> TopicUtility["Utils Page Topics"]
+    TopicUtility --> PageStamp["Page Address Stamp"]
+    TopicUtility --> TopicQuery["Normalized Topic Query"]
+    TopicQuery --> FAQ["FAQ Content"]
+    TopicQuery --> Assistant["Assistant Card"]
+    TopicQuery --> QuickActions["Chat Quick Actions"]
+    ContentTags["Stored Page Tags"] --> TopicMatch["Topic Matching"]
+    TopicUtility --> TopicMatch
+    TopicMatch --> FAQ
+    TopicMatch --> Assistant
+    TopicMatch --> QuickActions

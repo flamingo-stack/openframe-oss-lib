@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> Slot: availability loaded
+    Loading --> Unavailable: load failed or unsupported link
+    Slot --> Details: slot selected
+    Details --> Slot: back or slot taken
+    Details --> Confirmed: booking accepted
+    Slot --> DetailsFirst: details-first form submitted
+    DetailsFirst --> Slot: details stashed
+    Slot --> Confirmed: details-first slot accepted
+    Slot --> Slot: month changed or slot taken
+    Details --> Details: validation or provider error
+    Confirmed --> Slot: book another reset
+    Unavailable --> [*]
+    Confirmed --> [*]

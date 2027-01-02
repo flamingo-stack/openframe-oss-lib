@@ -1,0 +1,13 @@
+flowchart LR
+    Props["Hook options"] --> Resolve["Resolve origins"]
+    Runtime["Chat runtime"] --> Resolve
+    Resolve --> Connect["Preconnect Mux and Supabase"]
+    Props --> Observe["Observe container"]
+    Observe --> Near["Near-viewport state"]
+    Props --> Candidate["Video URL"]
+    Near --> Decision["Eligibility checks"]
+    Candidate --> Decision
+    Resolve --> Decision
+    Browser["Navigator connection"] --> Decision
+    Decision -->|"Supabase URL and unrestricted data"| Preload["Browser fetches video hint"]
+    Decision -->|"Other URL or restricted data"| Player["Player handles its own startup"]

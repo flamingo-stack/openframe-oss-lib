@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant View as "Program View"
+    participant Format as "Utils Format"
+    participant Instant as "ProgramInstant"
+    participant Intl as "Intl Formatter Cache"
+    View->>Format: formatWebinarTimeMeta(at, range)
+    Format->>Instant: Resolve instant and timezone
+    Format->>Intl: Render start and optional end in one zone
+    Format->>Format: Validate ordered range
+    Format->>Format: Calculate compact duration
+    Format-->>View: Time, duration, or composed metadata

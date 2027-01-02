@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive PublishState"] --> HasState{{"PublishState Present?"}}
+    HasState -->|"No"| None["Return none"]
+    HasState -->|"Yes"| IsPublished{{"Published?"}}
+    IsPublished -->|"Yes"| Published["Return published"]
+    IsPublished -->|"No"| Attempts["Read attempt count"]
+    Attempts --> HasAttempts{{"Attempts Equal Zero?"}}
+    HasAttempts -->|"Yes"| Pending["Return pending"]
+    HasAttempts -->|"No"| Retried["Return pending(attempts=N)"]

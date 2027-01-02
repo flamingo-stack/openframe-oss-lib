@@ -1,0 +1,9 @@
+flowchart TD
+    Request["User Management Request"] --> Bind["Bind Request Fields"]
+    Bind --> Input["Construct DTO"]
+    Input --> Check{{"Validation Passes?"}}
+    Check -->|"No"| Error["Return Validation Error"]
+    Check -->|"Yes"| Process["Process User Operation"]
+    FilterRequest["User Query Request"] --> FilterBind["Bind Filter Fields"]
+    FilterBind --> FilterInput["Construct User Filter Input"]
+    FilterInput --> FilterProcess["Execute Filtered User Query"]

@@ -1,0 +1,26 @@
+flowchart TD
+    TicketModule["Ui Textarea Ticket"] --> TextEntry["Text Entry"]
+    TicketModule --> TicketDetails["Ticket Details"]
+    TicketModule --> Evidence["Attachments"]
+    TicketModule --> Notes["Notes"]
+    TicketModule --> StatusAdmin["Status Configuration"]
+
+    TextEntry --> Textarea["Textarea"]
+    Textarea --> FieldWrapper["Field Wrapper"]
+    Textarea --> LoadingScope["Loading Scope"]
+    Textarea --> ButtonPrimitive["Button"]
+
+    TicketDetails --> TicketInfo["Ticket Info Section"]
+    TicketInfo --> DetailSection["Ticket Detail Section"]
+    TicketInfo --> Attachments["Ticket Attachments List"]
+    TicketInfo --> NotesSection["Ticket Notes Section"]
+    TicketInfo --> StatusTag["Ticket Status Tag"]
+    TicketInfo --> Assignee["Assignee Dropdown"]
+
+    NotesSection --> NoteCard["Ticket Note Card"]
+    NotesSection --> InputPrimitive["Input"]
+    NoteCard --> Avatar["Square Avatar"]
+
+    StatusAdmin --> StatusRow["Ticket Status Config Row"]
+    StatusRow --> ColorSelect["Color Preset Select"]
+    StatusRow --> DragControls["Reorder Controls"]

@@ -1,0 +1,10 @@
+flowchart LR
+    Select["Selection Column"] --> First["First Data Column"]
+    First --> Data["Remaining Data Columns"]
+    Data --> Actions["Pinned Action Columns"]
+    Actions --> Settings["Optional Settings Gear"]
+    Resize["Resize Handle"] --> Geometry["Grid CSS Variables"]
+    Geometry --> Select
+    Geometry --> First
+    Geometry --> Data
+    Geometry --> Actions

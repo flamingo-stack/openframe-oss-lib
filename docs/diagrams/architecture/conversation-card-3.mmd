@@ -1,0 +1,12 @@
+flowchart TD
+    Frame["Card frame"] --> Requester["Requester turn"]
+    Requester --> Request["Quoted request"]
+    Request --> ContextDecision{{"Context supplied?"}}
+    ContextDecision -->|"Yes"| Context["Context label and text"]
+    ContextDecision -->|"No"| Answer["Responder answer block"]
+    Context --> Answer
+    Answer --> Outcome["Outcome text and completion check"]
+    Outcome --> FooterDecision{{"Footer label and value supplied?"}}
+    FooterDecision -->|"Yes"| Footer["Responsibility label and tag"]
+    FooterDecision -->|"No"| Finish["Card complete"]
+    Footer --> Finish

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Consumer
+    participant Dropdown as "ActionsMenuDropdown"
+    participant Trigger as "Trigger Button"
+    participant Menu as "ActionsMenu"
+    participant Row as "Menu Row"
+
+    Consumer->>Dropdown: Supply groups and optional trigger
+    Dropdown->>Trigger: Render accessible trigger
+    Consumer->>Trigger: Activate trigger
+    Trigger->>Dropdown: Request open
+    Dropdown->>Menu: Render root groups
+    Menu->>Row: Render ordered items
+    Row-->>Consumer: Invoke onClick or navigation
+    Dropdown->>Dropdown: Apply closeOnSelect and focus rules
+    Dropdown-->>Trigger: Return focus when appropriate

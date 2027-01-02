@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Parent Filter"] --> Restricted{{"Unrestricted?"}}
+    Restricted -->|"Yes"| NoParent["Do Not Add Parent Criterion"]
+    Restricted -->|"No"| HasParents{{"Parent IDs Present?"}}
+    HasParents -->|"No"| Root["parentId Is Null"]
+    HasParents -->|"One"| Single["parentId Equals One ID"]
+    HasParents -->|"Many"| Multiple["parentId In Parent IDs"]
+    NoParent --> Query["Execute Knowledge Base Query"]
+    Root --> Query
+    Single --> Query
+    Multiple --> Query

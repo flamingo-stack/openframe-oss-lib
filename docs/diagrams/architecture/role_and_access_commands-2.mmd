@@ -1,0 +1,20 @@
+classDiagram
+    class DeleteRoleInput {
+        +String id
+    }
+    class SetDefaultAccessInput {
+        +AccessPreset preset
+    }
+    class SetUserAccessInput {
+        +String userId
+        +String roleId
+        +CustomersInput customers
+    }
+    class AccessPreset {
+        <<enum from data layer>>
+    }
+    class CustomersInput {
+        <<type referenced by API DTO>>
+    }
+    SetDefaultAccessInput --> AccessPreset : selects
+    SetUserAccessInput --> CustomersInput : optionally scopes

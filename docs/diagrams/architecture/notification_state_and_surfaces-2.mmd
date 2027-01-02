@@ -1,0 +1,8 @@
+flowchart LR
+    Notification["Notification with meta"] --> TypeCheck["Check notificationType"]
+    TypeCheck -->|"Approval type"| ReadMeta["Read approvalRequestId and toolCalls"]
+    TypeCheck -->|"Other type"| Standard["Standard notification handling"]
+    ReadMeta -->|"Malformed"| Ignore["Return null"]
+    ReadMeta -->|"Valid"| Resolution["Map resolution to status"]
+    ReadMeta --> Batch["Build ApprovalBatchData"]
+    Batch --> Chat["Chat Approval Surface"]

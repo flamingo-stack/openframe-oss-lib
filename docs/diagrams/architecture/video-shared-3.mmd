@@ -1,0 +1,10 @@
+flowchart TD
+    Playback["Playback expected"] --> Buffering{{"Buffering continues?"}}
+    Buffering -->|"No"| Playing["Playback continues"]
+    Buffering -->|"Yes"| Timeout{{"15 second stall timeout reached?"}}
+    Timeout -->|"No"| Buffering
+    Timeout -->|"Yes"| Report["Report playback failure"]
+    Report --> Overlay["Show retry overlay"]
+    Overlay --> Retry["Try again"]
+    Overlay --> YouTube["Open on YouTube when available"]
+    Retry --> Playback

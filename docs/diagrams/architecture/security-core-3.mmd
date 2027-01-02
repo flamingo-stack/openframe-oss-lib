@@ -1,0 +1,8 @@
+flowchart TD
+    Unattended["Unattended Access Manage"] --> RemoteManage["Remote Sessions Manage"]
+    RemoteManage --> RemoteView["Remote Sessions View"]
+    RemoteView --> DevicesView["Devices View"]
+    ScriptManage["Script Runs Manage"] --> DevicesView
+    SoftwareManage["Software Manage"] --> DevicesView
+    MonitoringManage["Monitoring Manage"] --> DevicesView
+    CloudManage["Cloud Tenants Manage"] --> CustomersView["Customers View"]

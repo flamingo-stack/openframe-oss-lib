@@ -1,0 +1,10 @@
+flowchart LR
+    Composer["Message Composer"] --> Text["message"]
+    Composer --> Channel["channelId"]
+    Composer --> Files["attachments"]
+    Composer --> Thread["replyTo"]
+    Text --> Payload["SlackMessageSendRequest"]
+    Channel --> Payload
+    Files --> Payload
+    Thread --> Payload
+    Payload --> Transport["Message Transport"]

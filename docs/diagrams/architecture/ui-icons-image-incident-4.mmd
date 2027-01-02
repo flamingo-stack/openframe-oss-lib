@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Read incident items"] --> HasItems{{"Items present?"}}
+    HasItems -->|"No"| EmptyCheck{{"emptyLabel supplied?"}}
+    EmptyCheck -->|"Yes"| Analyze["Render analyzing state"]
+    EmptyCheck -->|"No"| Nothing["Render empty frame"]
+    HasItems -->|"Yes"| Select["Evaluate each item"]
+    Select --> OpenCheck{{"Newest or waiting?"}}
+    OpenCheck -->|"Yes"| Expanded["Render expanded incident"]
+    OpenCheck -->|"No"| Collapsed["Render collapsed row"]
+    Expanded --> Status["Render status line"]
+    Collapsed --> Status

@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Deletion Requested"] --> Load["Load User"]
+    Load --> OwnerCheck{"Owner Account?"}
+    OwnerCheck -->|"Yes"| Reject["Reject Deletion"]
+    OwnerCheck -->|"No"| SelfCheck{"Self-Deletion?"}
+    SelfCheck -->|"Yes"| Anonymize["Anonymize Personal And Credential Data"]
+    SelfCheck -->|"No"| MarkDeleted["Set Status To DELETED"]
+    Anonymize --> Save["Save User"]
+    MarkDeleted --> Save
+    Save --> Keys["Disable User API Keys"]
+    Keys --> Sso["Remove SSO Identity Links"]
+    Sso --> Process["Run User Deletion Post-Processing"]
+    Process --> Notify["Send Deletion Email"]
+    Notify --> Complete["Deletion Complete"]

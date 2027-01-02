@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Proxy request"] --> Extract["Extract tool id and tool path"]
+    Extract --> Select["Select tool policy"]
+    Select --> Admit["Run endpoint allowlist and audit admission"]
+    Admit --> Exists{{"Tool exists and is enabled?"}}
+    Exists -->|"No"| NotFound["Return not found or bad request"]
+    Exists -->|"Yes"| Resolve["Resolve configured API URL and preserve path encoding"]
+    Resolve --> Headers["Add JSON headers, credentials, and tenant headers"]
+    Headers --> Method{{"Read method?"}}
+    Method -->|"Yes"| Forward["Forward request through pooled client"]
+    Method -->|"No"| Audit["Run audited proxy call"]
+    Audit --> Forward
+    Forward --> Result["Return status, content type, and body"]

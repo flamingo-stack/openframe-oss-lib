@@ -1,0 +1,7 @@
+flowchart TD
+    Options["Adapter Options"] --> Backend{{"backend configured?"}}
+    Backend -->|"No"| Local["localStorage"]
+    Backend -->|"backend: local"| Local
+    Backend -->|"backend: session"| Session["sessionStorage"]
+    Local --> Lifetime["Survives browser sessions"]
+    Session --> TabLifetime["Ends with tab session"]

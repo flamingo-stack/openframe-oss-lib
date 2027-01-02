@@ -1,0 +1,10 @@
+flowchart TD
+    Inputs["MSP and User Inputs"] --> Requests["Stack Request Contracts"]
+    Requests --> Services["Stack API and Calculation Services"]
+    Services --> Domain["UserStack and Vendor Selection State"]
+    Domain --> Analysis["Cost and Margin Analysis"]
+    Domain --> Builder["Stack Builder Components"]
+    Analysis --> Builder
+    Categories["RealCategory Models"] --> Builder
+    Vendors["Vendor and VendorPricing Models"] --> Domain
+    Vendors --> Analysis

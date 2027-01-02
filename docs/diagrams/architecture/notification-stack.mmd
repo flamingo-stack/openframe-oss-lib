@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Oldest-First Items"] --> Count["Compare Item Count"]
+    Count --> Arrivals["Add New Arrivals to Whole Count"]
+    Count --> Restart["Reopen on Collection Restart"]
+    Arrivals --> Visible["Select Newest Whole Cards"]
+    Restart --> Visible
+    Visible --> Reverse["Render Newest First"]
+    Reverse --> Animate["Animate Presence and Layout"]
+    Animate --> Pile["Show Up to Two Folded Edges"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Source as Luma Source
+    participant Adapter as Event Adapter
+    participant List as Event List
+    participant Card as Event Card
+    participant Dashboard as Events Dashboard
+    Source->>Adapter: Provide synchronized event data
+    Adapter-->>List: Return EventsResponse
+    List->>List: Apply EventFilters and display pagination
+    List-->>Card: Pass LumaEvent through EventCardProps
+    Card->>Card: Derive EventTimeInfo and EventLocationInfo
+    Source-->>Dashboard: Provide aggregate event statistics
+    Dashboard-->>Dashboard: Render EventStatsResponse

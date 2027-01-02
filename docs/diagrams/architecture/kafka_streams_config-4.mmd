@@ -1,0 +1,10 @@
+flowchart LR
+    IncomingActivity["Incoming Activity JSON"] --> ActivityDeserializer["Jackson JSON Deserializer"]
+    ActivityDeserializer --> ActivityObject["Activity Message"]
+    ActivityObject --> ActivitySerializer["Jackson JSON Serializer"]
+    ActivitySerializer --> OutgoingActivity["Outgoing Activity JSON"]
+    IncomingHost["Incoming Host Activity JSON"] --> HostDeserializer["Jackson JSON Deserializer"]
+    HostDeserializer --> HostObject["Host Activity Message"]
+    Mapper["Application JsonMapper"] --> ActivityDeserializer
+    Mapper --> ActivitySerializer
+    Mapper --> HostDeserializer

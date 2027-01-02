@@ -1,0 +1,10 @@
+flowchart TD
+    LifecycleChange["Machine Lifecycle Change"] --> MachineId["Machine Identifier"]
+    LifecycleChange --> ScriptIds["Script Schedule Identifiers"]
+    LifecycleChange --> SoftwareIds["Software Schedule Identifiers"]
+    ScriptIds --> ScriptEntries["Script Schedule Removal Entries"]
+    SoftwareIds --> SoftwareEntries["Software Schedule Removal Entries"]
+    MachineId --> ScriptEntries
+    MachineId --> SoftwareEntries
+    ScriptEntries --> Combined["Combined Audit Entry List"]
+    SoftwareEntries --> Combined

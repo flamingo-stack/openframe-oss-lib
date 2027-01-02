@@ -1,0 +1,10 @@
+flowchart LR
+    Hub["Hub Stream"] --> Adapter["Transport Adapter"]
+    Nats["NATS Or Replay"] --> Adapter
+    History["History Hydration"] --> Store["Dialog Store"]
+    Adapter --> Reducer["Chat Stream Reducer"]
+    Store --> Reducer
+    Reducer --> Protocol["Chat Protocol Accumulator"]
+    Protocol --> State["Chat Reducer State"]
+    Reducer --> Effects["Metadata Effect And Change Notification"]
+    State --> UI["Chat UI"]

@@ -1,0 +1,6 @@
+flowchart TD
+    Input["FeatureTableLayoutProps"] --> Select{{"Is layout grid?"}}
+    Select -->|"Yes"| GridResult["Return layout, maxHeight, and settings"]
+    Select -->|"No"| CardResult["Return layout only"]
+    GridResult --> DataTable["DataTable"]
+    CardResult --> DataTable

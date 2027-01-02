@@ -1,0 +1,6 @@
+flowchart TD
+    User["User Types Query"] --> Normalize["Trim And Lowercase"]
+    Normalize --> Match["Match Label Or Keywords"]
+    Match --> Results["Render Matching Options"]
+    Results --> Select["Select Option"]
+    Select --> Callback["Call On Value Change"]

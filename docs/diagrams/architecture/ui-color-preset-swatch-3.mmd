@@ -1,0 +1,10 @@
+flowchart TD
+    Open["Open custom color popover"] --> Choose["Choose HEX, RGB, or HSL"]
+    Choose --> Edit["Edit picker or channel fields"]
+    Edit --> Validate{{"Valid committed value?"}}
+    Validate -->|"Yes"| Convert["Convert to normalized hex"]
+    Validate -->|"No"| Restore["Restore current external value"]
+    Convert --> Notify["Call onChange"]
+    Notify --> Host["Host updates value"]
+    Host --> Render["Picker and swatch re-render"]
+    Restore --> Render

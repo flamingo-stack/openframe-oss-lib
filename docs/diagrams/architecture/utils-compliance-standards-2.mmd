@@ -1,0 +1,12 @@
+flowchart TD
+    Candidate["Candidate Name"] --> FoldCandidate["Lowercase And Remove Non-Alphanumeric Characters"]
+    FoldCandidate --> EmptyCheck{{"Folded Value Empty?"}}
+    EmptyCheck -->|"Yes"| NextCandidate["Try Next Candidate"]
+    EmptyCheck -->|"No"| AliasScan["Scan All Standard Aliases"]
+    AliasScan --> PrefixCheck{{"Alias Is A Prefix?"}}
+    PrefixCheck -->|"No"| AliasScan
+    PrefixCheck -->|"Yes"| LengthCheck{{"Alias Longer Than Current Best?"}}
+    LengthCheck -->|"Yes"| SaveBest["Save Standard As Best Match"]
+    LengthCheck -->|"No"| AliasScan
+    SaveBest --> AliasScan
+    AliasScan --> MatchResult["Return Best Standard Or Null"]

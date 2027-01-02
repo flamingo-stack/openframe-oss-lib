@@ -1,0 +1,11 @@
+flowchart TD
+    Input["Links and requested platform"] --> Target["Normalize requested platform"]
+    Target --> Usable{{"Target exists and links exist?"}}
+    Usable -->|"No"| Missing["Return undefined"]
+    Usable -->|"Yes"| Scan["Scan links in array order"]
+    Scan --> Normalize["Normalize link.platform"]
+    Normalize --> Equal{{"Names equal?"}}
+    Equal -->|"Yes"| Found["Return first matching link"]
+    Equal -->|"No"| Remaining{{"More links?"}}
+    Remaining -->|"Yes"| Scan
+    Remaining -->|"No"| Missing

@@ -1,0 +1,10 @@
+flowchart LR
+    Orchestrator["Delivery Orchestrator"] --> Contract["Custom Machine Delivery Repository"]
+    Orchestrator --> SequenceContract["Machine Delivery Sequence Repository"]
+    Contract --> DeliveryImpl["Custom Machine Delivery Repository Impl"]
+    SequenceContract --> SequenceImpl["Machine Delivery Sequence Repository Impl"]
+    DeliveryImpl --> TenantSupport["Tenant Aware Repository Support"]
+    SequenceImpl --> TenantSupport
+    TenantSupport --> MongoTemplate["Tenant Aware Mongo Template"]
+    MongoTemplate --> DeliveryCollection["Machine Delivery Documents"]
+    MongoTemplate --> SequenceCollection["Machine Delivery Sequence Documents"]

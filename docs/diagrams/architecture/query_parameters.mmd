@@ -1,0 +1,18 @@
+flowchart LR
+    Query["GraphQL DocumentNode"] --> Parser["GraphQL AST Parser"]
+    Parser --> Variables["Query Variable Definitions"]
+    Variables --> Flatten["Schema Flattener"]
+    Introspector["GraphQL Introspector"] --> Flatten
+    Options["Hook Options"] --> Mapping["Mapping and Defaults"]
+    Flatten --> Mapping
+    Mapping --> Schema["Flattened Parameter Schema"]
+    Search["URL Search Parameters"] --> ConvertIn["URL to Variables"]
+    Schema --> ConvertIn
+    ConvertIn --> GraphQLVariables["GraphQL Variables"]
+    GraphQLVariables --> Consumer["GraphQL Query Client"]
+    Consumer --> Results["Query Results"]
+    GraphQLVariables --> Merge["Merge, Clear, or Update"]
+    Merge --> ConvertOut["Variables to URL"]
+    Schema --> ConvertOut
+    ConvertOut --> Router["Router Replace"]
+    Router --> Search

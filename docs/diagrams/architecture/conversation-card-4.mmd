@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Host as Card host
+    participant Card as Conversation Card
+    participant Scope as Loading scope
+    participant Skeleton as Card skeleton
+    participant Loaded as Loaded card
+
+    Host->>Card: Render props and optional loading flag
+    Card->>Scope: Read loading scope
+    Scope-->>Card: Scoped loading state
+    alt Loading is active
+        Card->>Skeleton: Pass shape, labels, selection, and line counts
+        Skeleton->>Skeleton: Reserve request, context, outcome, and footer space
+        Skeleton-->>Host: Stable loading card
+    else Loading is inactive
+        Card->>Loaded: Render requester, context, answer, and footer
+        Loaded-->>Host: Interactive conversation card
+    end

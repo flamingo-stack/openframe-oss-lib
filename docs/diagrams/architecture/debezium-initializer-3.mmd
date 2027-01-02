@@ -1,0 +1,24 @@
+flowchart TD
+    Tick["Scheduled Health Check"] --> Lock["Acquire ShedLock"]
+    Lock --> TenantCheck{{"Tenant registered?"}}
+    TenantCheck -->|"Yes"| Reconcile["Reconcile Missing Connectors"]
+    TenantCheck -->|"No"| Recover["Check And Recover Unhealthy Connectors"]
+    Reconcile --> List["List Kafka Connectors"]
+    List --> ApiCheck{{"Empty result with expected connectors?"}}
+    ApiCheck -->|"Yes, likely outage"| Recover
+    ApiCheck -->|"No"| Missing["Find Missing Connector Bases"]
+    Missing --> Checkpoint{{"Fresh checkpoint available?"}}
+    Checkpoint -->|"Yes"| Limit["Check Recreation Limit"]
+    Limit --> Allowed{{"Recreation allowed?"}}
+    Allowed -->|"Yes"| NextName["Resolve Next Connector Name"]
+    NextName --> Restore["Restore From Checkpoint"]
+    Allowed -->|"No"| Deferred["Defer Restore"]
+    Checkpoint -->|"No"| Fresh["Create Fresh Missing Connector"]
+    Restore --> Recover
+    Fresh --> Recover
+    Recover --> Gap{{"Gap Recovery Available?"}}
+    Gap -->|"Yes"| Record["Record Checkpoints"]
+    Record --> Dispatch["Dispatch Pending Backfills"]
+    Gap -->|"No"| Release["Release ShedLock"]
+    Dispatch --> Release
+    Deferred --> Release

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller
+    participant MobileAppQr
+    participant ClassUtility
+    participant Browser
+    Caller->>MobileAppQr: Pass install and optional className
+    MobileAppQr->>ClassUtility: Merge default classes and className
+    ClassUtility-->>MobileAppQr: Resolved class string
+    MobileAppQr-->>Browser: Return SVG with viewBox and accessibility metadata
+    Browser->>Browser: Paint path using currentColor
+    Browser-->>Caller: Display inline QR code

@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Workflow as "Notification workflow"
+    participant Service as "Selected email service"
+    participant Provider as "Email provider"
+
+    Workflow->>Service: Request email with recipient and token
+    Service->>Service: Expand configured link template when required
+    Service->>Provider: Send plain text or template payload
+    Provider-->>Service: Delivery response
+    Service-->>Workflow: Complete or raise delivery error

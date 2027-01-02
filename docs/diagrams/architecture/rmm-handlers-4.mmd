@@ -1,0 +1,14 @@
+flowchart TD
+    ScriptResult["Script Result"] --> ScriptLookup["Find by Machine, Execution, and Script"]
+    ScriptLookup --> Apply["Apply Classified Outcome"]
+    Apply --> Save["Save Script Execution"]
+    Save --> Scheduled{"Schedule Identifier Present?"}
+    Scheduled -->|"Yes"| Aggregate["Aggregate Scheduled Run"]
+    Scheduled -->|"No"| DispatchCheck["Skip Device Online Dispatch Update"]
+    Aggregate --> DispatchCheck
+    DispatchCheck --> DispatchFound{"Dispatch Is DISPATCHED?"}
+    DispatchFound -->|"Yes"| Processed["Mark Dispatch PROCESSED"]
+    DispatchFound -->|"No"| Preserve["Leave Dispatch Unchanged"]
+    Processed --> Complete["Audit and Metrics"]
+    Preserve --> Complete
+    Complete --> End["Complete"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Data as FAQ Data Source
+    participant Model as Faq Model
+    participant Section as FAQ Section
+    participant Page as FAQ Document Page
+    participant SEO as FAQ JSON-LD
+    Data->>Model: Provide question, answer, placement, and state
+    Model->>Section: Supply active ordered records
+    Section->>Section: Render question and Markdown answer
+    Model->>Page: Supply records for a document view
+    Page->>Page: Group records by section or topic
+    Model->>SEO: Supply question and answer pairs
+    SEO->>SEO: Emit structured FAQ metadata

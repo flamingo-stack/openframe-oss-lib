@@ -1,0 +1,8 @@
+flowchart LR
+    OsUpdate["OsUpdate"] --> UpdateDevice["OsUpdateOnDevice"]
+    DeviceState["DeviceOsState"] --> UpdateDevice
+    UpdateDevice --> StatusCount["Status Counts"]
+    UpdateDevice --> ProductNames["Product Names by Identifier"]
+    DeviceState --> VersionCounts["OS Version Counts"]
+    OsUpdate --> OptionCounts["Classification and Severity Counts"]
+    History["Device OS Update History"] --> Device["One Machine"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Header["Kafka Header Byte Array"] --> Decode["Decode As UTF-8"]
+    Decode --> Normalize["Normalize To Uppercase"]
+    Normalize --> Resolve["Resolve MessageType"]
+    Resolve --> Known{{"Known Message Type?"}}
+    Known -->|"Yes"| ReturnEnum["Return MessageType"]
+    Known -->|"No"| LogWarning["Log Unknown Header Value"]
+    LogWarning --> ReturnNull["Return null"]

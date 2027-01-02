@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as "API Client"
+    participant Api as "External Api Service Core"
+    participant Auth as "API Key Security"
+    participant Controller as "REST Controller"
+    participant Service as "Shared Domain Service"
+    participant Mapper as "External Mapper"
+
+    Caller->>Api: "HTTP request with X-API-Key"
+    Api->>Auth: "Authenticate key and resolve caller"
+    Auth-->>Api: "Principal and tenant context"
+    Api->>Controller: "Authorize operation"
+    Controller->>Service: "Execute domain query or command"
+    Service-->>Controller: "Domain result"
+    Controller->>Mapper: "Map result to external DTO"
+    Mapper-->>Caller: "JSON response"

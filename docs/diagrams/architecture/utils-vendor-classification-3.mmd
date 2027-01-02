@@ -1,0 +1,8 @@
+flowchart TD
+    Values["Classification Values"] --> KnownSplit{{"Catalog Values?"}}
+    KnownSplit -->|"Known"| CatalogOrder["Use Curated Display Order"]
+    KnownSplit -->|"Unknown"| UnknownValues["Keep Server Value"]
+    UnknownValues --> Alphabetical["Sort Unknown Values Alphabetically"]
+    CatalogOrder --> Combined["Known Values First"]
+    Alphabetical --> Combined
+    Combined --> FilterList["Ordered Filter List"]

@@ -1,0 +1,7 @@
+flowchart TD
+    Application["Application Notification Flow"] --> EmailService["EmailService Contract"]
+    EmailService --> ProviderSelection{{"Provider is hubspot-api?"}}
+    ProviderSelection -->|"Yes"| Hubspot["Hubspot Api Provider"]
+    ProviderSelection -->|"No"| OtherProvider["Another Email Provider"]
+    Hubspot --> HubSpotApi["HubSpot Single-Send API"]
+    HubSpotApi --> Template["Configured HubSpot Email Template"]

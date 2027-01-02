@@ -1,0 +1,12 @@
+flowchart TD
+    ScriptGroup["Script Presentation"] --> ScriptArguments["ScriptArguments"]
+    ScriptGroup --> ScriptInfo["ScriptInfoSection"]
+    ScriptGroup --> ShellBadge["ShellTypeBadge"]
+    InventoryGroup["Software and Vulnerability Metadata"] --> SoftwareInfo["SoftwareInfo"]
+    InventoryGroup --> SourceBadge["SoftwareSourceBadge"]
+    InventoryGroup --> CveLink["CveLink"]
+    ToolGroup["Integrated Tool Identity"] --> ToolBadge["ToolBadge"]
+    ScriptInfo --> ShellUtils["Shell and OS Formatting"]
+    ShellBadge --> ShellUtils
+    SourceBadge --> PlatformIcons["Platform and Package Icons"]
+    ToolBadge --> ToolRegistry["Tool Registry and Tool Icons"]

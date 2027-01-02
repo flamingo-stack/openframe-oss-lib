@@ -1,0 +1,9 @@
+flowchart TD
+    input["Opaque cursor"] --> present{{"Null or blank?"}}
+    present -->|"yes"| no_cursor["Return null"]
+    present -->|"no"| normalize["Normalize URL-safe Base64 alphabet"]
+    normalize --> decode["Decode bytes"]
+    decode --> valid{{"Decode succeeds?"}}
+    valid -->|"yes"| utf8["Create UTF-8 string"]
+    valid -->|"no"| cursor_error["Throw InvalidCursorException"]
+    utf8 --> result["Decoded cursor payload"]

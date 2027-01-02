@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as Notification Caller
+    participant Service as Hubspot Api Provider
+    participant HubSpot as HubSpot API
+    Caller->>Service: Send operation and recipient
+    Service->>Service: Resolve ID, subject, and properties
+    Service->>HubSpot: POST single-send with bearer token
+    alt Successful response
+        HubSpot-->>Service: 2xx response
+        Service->>Service: Release response body
+        Service-->>Caller: Return normally
+    else Error response
+        HubSpot-->>Service: Non-2xx status and body
+        Service->>Service: Create IllegalStateException
+        Service-->>Caller: Throw exception
+    end

@@ -1,0 +1,9 @@
+flowchart TD
+    Client["API Client"] --> ApiBoundary["GraphQL or API Boundary"]
+    ApiBoundary --> Dto["Api Dto Knowledgebase"]
+    Dto --> Validation["Jakarta Validation"]
+    Dto --> Domain["Knowledge Base Domain Types"]
+    Validation --> Service["Knowledge Base Service Layer"]
+    Domain --> Service
+    Service --> Storage["Knowledge Base Persistence"]
+    Service --> Files["Attachment Storage"]

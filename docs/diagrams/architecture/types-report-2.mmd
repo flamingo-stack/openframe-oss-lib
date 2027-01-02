@@ -1,0 +1,9 @@
+flowchart TD
+    Payload["Create Margin Report Payload"] --> Current["Current Stack Map"]
+    Payload --> Manual["Manual Alternative Map"]
+    Payload --> Automated["AI Alternative Map"]
+    Current --> Category["Category Slug"]
+    Manual --> Category
+    Automated --> Category
+    Category --> Subcategory["Subcategory Slug"]
+    Subcategory --> VendorSlug["Vendor Slug or Null"]

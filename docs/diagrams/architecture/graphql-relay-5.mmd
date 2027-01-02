@@ -1,0 +1,5 @@
+flowchart LR
+    SpringBoot["Spring Boot"] --> RelayModule["Graphql Relay"]
+    Dgs["Netflix DGS"] --> RelayModule
+    RelayModule --> ApplicationGraphQL["Application GraphQL schema and resolvers"]
+    ApplicationGraphQL --> DomainData["Application domain data"]

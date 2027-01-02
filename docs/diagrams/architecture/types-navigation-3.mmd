@@ -1,0 +1,8 @@
+flowchart TD
+    Location["Current Path"] --> Explicit{"Explicit isActive?"}
+    Explicit -->|"Yes"| Result["Use Entry State"]
+    Explicit -->|"No"| Rule["Use match or path"]
+    Rule --> Parse["Parse Path and Query"]
+    Parse --> Candidates["Evaluate Matching Entries"]
+    Candidates --> Specificity["Choose Most Specific Match"]
+    Specificity --> Active["Mark Active Entry"]

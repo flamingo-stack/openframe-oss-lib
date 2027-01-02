@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User as User
+    participant Control as AutoRefreshControl
+    participant Caller as Table Or Page
+    participant Timer as Refresh Timer
+    participant Data as Data Source
+
+    User->>Control: Open the auto-refresh menu
+    Control-->>User: Show radio-style interval choices
+    User->>Control: Select an interval
+    Control->>Caller: onChange(value)
+    Caller->>Caller: Persist or interpret the selected value
+    Caller->>Timer: Start, replace, or stop the timer
+    Timer->>Data: Request fresh table data
+    Data-->>Caller: Return updated data
+    Caller-->>User: Render the refreshed table

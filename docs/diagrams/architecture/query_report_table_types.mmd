@@ -1,0 +1,7 @@
+flowchart LR
+    ReportProps["QueryReportTableProps"] --> Variant["default or compact"]
+    Variant --> DefaultVariant["default"]
+    Variant --> CompactVariant["compact"]
+    DefaultVariant --> CardLayout["cards"]
+    DefaultVariant --> GridLayout["grid"]
+    CompactVariant --> FlatLayout["Flat Rows"]

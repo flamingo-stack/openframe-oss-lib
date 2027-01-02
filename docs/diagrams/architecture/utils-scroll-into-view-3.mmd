@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Caller as "Caller"
+    participant Helper as "Scroll Helper"
+    participant Browser as "Browser Layout"
+    participant Scroller as "Window Or Container"
+    participant User as "User"
+
+    Caller->>Helper: "Request smooth scroll"
+    Helper->>Helper: "Cancel prior animation"
+    Helper->>Browser: "Resolve target geometry"
+    Helper->>Scroller: "Read initial scroll position"
+    loop "Until duration completes"
+        Helper->>Browser: "Recompute target and live maximum"
+        Helper->>Helper: "Apply ease-out cubic interpolation"
+        Helper->>Scroller: "Write numeric scroll position"
+        Browser-->>Helper: "Layout may shift"
+    end
+    Helper->>Browser: "Recompute final target"
+    Helper->>Scroller: "Write exact final position"
+    Helper->>Helper: "Remove gesture listeners"
+    User-->>Helper: "Wheel or touch input"
+    Helper->>Helper: "Cancel animation and remove listeners"

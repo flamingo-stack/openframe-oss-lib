@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Healthy
+    Healthy --> Waiting: waiting or stalled
+    Waiting --> Healthy: playing or timeupdate
+    Waiting --> Failed: stall timeout
+    Healthy --> Failed: error
+    Failed --> Retrying: retry()
+    Retrying --> Healthy: source reload and progress
+    Retrying --> Failed: error or stall
+    Healthy --> Healthy: pause clears timer

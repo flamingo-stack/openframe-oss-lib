@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Boundary as API Boundary
+    participant Validator as Bean Validation
+    participant Service as Application Service
+    Client->>Boundary: Submit organization identifiers
+    Boundary->>Validator: Validate UpdateWindowsDiskEncryptionInput
+    alt organizationIds is null
+        Validator-->>Boundary: Reject request
+        Boundary-->>Client: Validation error
+    else organizationIds is present
+        Validator-->>Boundary: Accept DTO
+        Boundary->>Service: Pass organization-scoped input
+        Service-->>Boundary: Return operation result
+        Boundary-->>Client: Return API response
+    end

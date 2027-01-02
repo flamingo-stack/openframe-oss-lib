@@ -1,0 +1,6 @@
+flowchart LR
+    Consumer["RMM Query Consumer"] --> Repository["SoftwareActionAggregationRepositoryImpl"]
+    Repository --> Parent["SoftwareActionResult Collection"]
+    Repository --> Executions["script_executions Collection"]
+    Parent --> Summary["SoftwareActionSummary"]
+    Executions --> Summary

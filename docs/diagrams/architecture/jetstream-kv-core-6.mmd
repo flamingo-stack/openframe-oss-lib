@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Entry Or Get Request"] --> Validate["Validate Key"]
+    Validate --> Access{{"Direct Access Allowed?"}}
+    Access -->|"Yes"| DirectRead["Direct Read Latest Or Specific Revision"]
+    Access -->|"No"| RawRead["Read Raw Stream Message"]
+    DirectRead --> Decode["Decode Operation Header Or Marker Reason"]
+    RawRead --> Decode
+    Decode --> Match{{"Message Found?"}}
+    Match -->|"No"| None["Return None"]
+    Match -->|"Yes"| Entry["Build Entry"]
+    Entry --> Value{{"Operation Is Put?"}}
+    Value -->|"Yes"| Bytes["Return Value Bytes"]
+    Value -->|"No"| None

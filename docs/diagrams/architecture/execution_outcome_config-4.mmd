@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Spring as Spring Context
+    participant Config as Execution Outcome Config
+    participant Classifier as Execution Outcome Classifier
+    participant Rmm as RMM Execution Handling
+
+    Spring->>Config: Evaluate conditional bean definitions
+    alt Flag is true
+        Config->>Classifier: Construct with true
+    else Flag is false or absent
+        Config->>Classifier: Construct with false
+    end
+    Spring->>Rmm: Inject selected classifier
+    Rmm->>Classifier: Classify script execution outcome
+    Classifier-->>Rmm: Return execution outcome classification

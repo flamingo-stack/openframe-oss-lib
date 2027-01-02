@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Receive URL and platform rows"] --> Parse["Parse URL host"]
+    Parse --> Valid{{"URL parses?"}}
+    Valid -->|"No"| Null["Return null"]
+    Valid -->|"Yes"| Iterate["Inspect each platform row"]
+    Iterate --> Hosts["Build primary and alternate hosts"]
+    Hosts --> Match{{"Host matches a platform?"}}
+    Match -->|"Yes"| Canonical["Return platform.name"]
+    Match -->|"No"| More{{"More rows?"}}
+    More -->|"Yes"| Iterate
+    More -->|"No"| Website["Return website"]

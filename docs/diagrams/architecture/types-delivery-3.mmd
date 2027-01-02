@@ -1,0 +1,7 @@
+flowchart TD
+    Task["Delivery Task"] --> Locations["ClickUp List Locations"]
+    Locations --> Multiple{{"Additional Locations?"}}
+    Multiple -->|"Yes"| AllLists["Use Home List and Additional Lists"]
+    Multiple -->|"No"| HomeOnly["Use Single-Element Home List Array"]
+    AllLists --> Display["Render list names"]
+    HomeOnly --> Display

@@ -1,0 +1,16 @@
+flowchart TD
+    Input["Historical Message Rows"] --> Filter["Apply Chat Type Filter"]
+    Filter --> Kind{{"Row Kind?"}}
+    Kind -->|"System"| System["Create System Row"]
+    Kind -->|"Ticket Files"| Receipt["Create Ticket Files Receipt"]
+    Kind -->|"User, Admin, or Email"| User["Create User Row"]
+    Kind -->|"Assistant"| Decode["Decode Message Data"]
+    Decode --> Apply["Apply UiChunk Values"]
+    Apply --> Turn["Accumulate Assistant Turn"]
+    User --> Flush["Flush Open Turn"]
+    System --> Flush
+    Receipt --> Flush
+    Turn --> Boundary{{"Next Row Ends Turn?"}}
+    Boundary -->|"Yes"| Flush
+    Boundary -->|"No"| Filter
+    Flush --> Output["Chronological ChatMessage List"]

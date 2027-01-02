@@ -1,0 +1,10 @@
+flowchart LR
+    Client["GraphQL Client"] --> ApiSchema["GraphQL API Schema"]
+    ApiSchema --> AuditInputs["Api Dto Audit Inputs"]
+    AuditInputs --> Fetchers["Audit and Log Data Fetchers"]
+    Fetchers --> Services["Application Services"]
+    Services --> Stores["Audit and Log Data Stores"]
+
+    AuditInputs --> AuditFilter["AuditEventFilterInput"]
+    AuditInputs --> LogFilter["LogFilterInput"]
+    AuditInputs --> LogSort["LogSortInput"]

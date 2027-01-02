@@ -1,0 +1,7 @@
+flowchart LR
+    Live["DataLiveSources"] --> Attribution["LiveDataAttribution"]
+    Attribution --> Indicator["Live Dot And Live From"]
+    Attribution --> SourceRow["SourcesRow Linked To sourcesHref"]
+    Channels["DataChannel List"] --> ChannelLinks["Optional API RSS Or Other Links"]
+    SourceRow --> Caption["Responsive Attribution Caption"]
+    ChannelLinks --> Caption

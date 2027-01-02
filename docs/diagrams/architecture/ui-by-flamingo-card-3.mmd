@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Consumer as "UI Consumer"
+    participant Card as "Card"
+    participant Byline as "ByFlamingo"
+    participant Context as "Site Navigation Context"
+    participant URL as "Platform URL Resolver"
+
+    Consumer->>Card: Render themed surface
+    Consumer->>Byline: Provide attribution options
+    Byline->>Byline: Select caption or footer profile
+    alt linked attribution
+        Byline->>Context: Request configured navigation link
+        Byline->>URL: Resolve Flamingo platform URL
+        URL-->>Byline: Return external destination
+        Context-->>Byline: Return link renderer
+    else unlinked attribution
+        Byline->>Byline: Keep mark and brand name inline
+    end
+    Byline-->>Consumer: Render attribution byline
+    Card-->>Consumer: Render composed content surface

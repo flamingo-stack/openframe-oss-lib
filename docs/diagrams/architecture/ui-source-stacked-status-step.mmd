@@ -1,0 +1,24 @@
+flowchart TD
+    Consumer["Feature or Page"] --> Attribution["Source Attribution"]
+    Consumer --> Panel["Stacked Rows Panel"]
+    Consumer --> Status["Status Presentation"]
+    Consumer --> Navigation["Step Navigation"]
+
+    Attribution --> SourceTooltip["SourceTooltip"]
+    Panel --> StackedRowsPanel["StackedRowsPanel"]
+    Status --> StatusBadge["StatusBadge"]
+    Status --> StatusIndicator["StatusIndicator"]
+    Status --> StatusLine["StatusLine"]
+    Navigation --> StepArrowButton["StepArrowButton"]
+
+    SourceTooltip --> FloatingTooltip["FloatingTooltip"]
+    SourceTooltip --> Button["Button and Link"]
+    StackedRowsPanel --> LoadingScope["Loading Scope"]
+    StackedRowsPanel --> FadePreview["Fade Preview"]
+    StatusBadge --> LoadingScope
+    StatusIndicator --> LoadingScope
+    StackedRowsPanel --> DesignTokens["ODS Tokens and Utilities"]
+    StatusBadge --> DesignTokens
+    StatusIndicator --> DesignTokens
+    StatusLine --> DesignTokens
+    StepArrowButton --> Button

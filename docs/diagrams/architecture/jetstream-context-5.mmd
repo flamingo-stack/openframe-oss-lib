@@ -1,0 +1,6 @@
+flowchart TD
+    ObjectConfig["Object-Store Configuration"] --> ObjectStream["OBJ_<bucket> Stream"]
+    ObjectStream --> Chunk["Chunk Subjects"]
+    ObjectStream --> Metadata["Metadata Subjects"]
+    Chunk --> ObjectHandle["Object Store Handle"]
+    Metadata --> ObjectHandle

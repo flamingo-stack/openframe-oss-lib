@@ -1,0 +1,8 @@
+flowchart TD
+    Caller["Caller Has Revision"] --> Validate["Validate Key"]
+    Validate --> Build["Build Subject And Headers"]
+    Build --> Publish["Publish Value"]
+    Publish --> Check{{"Expected Revision Matches?"}}
+    Check -->|"Yes"| Ack["Receive Stream Acknowledgement"]
+    Check -->|"No"| Conflict["Return Wrong Last Revision"]
+    Ack --> NewRevision["Return New Revision"]

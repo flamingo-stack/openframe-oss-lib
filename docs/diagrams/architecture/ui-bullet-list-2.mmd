@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as "Consumer"
+    participant List as "BulletList"
+    participant Normalizer as "Item Normalizer"
+    participant React as "React Renderer"
+    Consumer->>List: "Pass items and visual props"
+    List->>Normalizer: "Map strings to item objects"
+    Normalizer-->>List: "Return normalized items"
+    List->>React: "Render container with spacing class"
+    loop "For each normalized item"
+        List->>React: "Render row, icon wrapper, and paragraph"
+    end
+    React-->>Consumer: "Display vertical bullet list"

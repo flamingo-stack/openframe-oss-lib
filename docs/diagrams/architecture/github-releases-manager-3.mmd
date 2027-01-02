@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Parent renders release configuration"] --> Props["Read releases and callback"]
+    Props --> Render["Render configured array editor"]
+    Render --> Decision{{"Are release entries present?"}}
+    Decision -->|"Yes"| List["Display release entries"]
+    Decision -->|"No"| Empty["Display empty message"]
+    List --> Edit["User edits release list"]
+    Empty --> Add["User selects Add Release"]
+    Add --> Edit
+    Edit --> Notify["Emit updated GitHubReleaseLink array"]
+    Notify --> Store["Parent updates its source of truth"]
+    Store --> Start

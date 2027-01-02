@@ -1,0 +1,27 @@
+sequenceDiagram
+    participant User
+    participant Section as Transcribe Summarize Section
+    participant Parent as Consumer Feature
+    participant Workflow as Transcription Workflow
+
+    User->>Section: Selects generate action
+    Section->>Parent: Calls onTranscribe
+    Parent->>Workflow: Starts transcription and summarization
+    Workflow-->>Parent: Reports loading state
+    Parent-->>Section: Sets isProcessing and status
+    Section-->>User: Shows processing label and optional cancel action
+    alt User cancels
+        User->>Section: Selects cancel
+        Section->>Parent: Calls onCancel
+        Parent->>Workflow: Requests cancellation
+        Workflow-->>Parent: Reports cancellation state
+        Parent-->>Section: Sets isCancelling
+    else Workflow succeeds
+        Workflow-->>Parent: Returns generated result
+        Parent-->>Section: Sets success state and hasResult
+        Section-->>User: Offers Regenerate
+    else Workflow fails
+        Workflow-->>Parent: Returns failure
+        Parent-->>Section: Sets error state and statusMessage
+        Section-->>User: Shows error status
+    end

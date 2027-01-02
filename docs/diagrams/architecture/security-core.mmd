@@ -1,0 +1,15 @@
+flowchart TD
+    Request["HTTP Request"] --> GatewayConfig["Gateway Authentication Configuration"]
+    GatewayConfig --> JwtDecoder["Gateway-Verified JWT Decoder"]
+    JwtDecoder --> Authentication["Spring Authentication"]
+    Authentication --> AccessResolver["Token Access Resolver"]
+    AccessResolver --> HasAccess["Resolved Access"]
+    HasAccess --> CustomerScope["Customer Scope"]
+    HasAccess --> RoleHierarchy["Access Role Hierarchy"]
+    RoleHierarchy --> MethodSecurity["Method Security and Access Checks"]
+    CustomerScope --> ArgumentGuard["Customer Argument Guard"]
+    MethodSecurity --> Denial["Explained or Permission-Aware Denial"]
+    ArgumentGuard --> Denial
+    JwtConfig["JWT Key Configuration"] --> JwtEncoder["JWT Encoder and Decoder"]
+    JwtConfig --> JwtDecoder
+    Pkce["PKCE Utilities"] --> OAuthFlow["OAuth Authorization Flow"]

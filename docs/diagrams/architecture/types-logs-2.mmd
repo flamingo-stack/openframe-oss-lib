@@ -1,0 +1,12 @@
+flowchart TD
+    Source["Log Source"] --> Normalize["Normalize Source Data"]
+    Normalize --> Entries["LogEntry Array"]
+    Entries --> Props["Build LogsListProps"]
+    Props --> Loading{{"Loading?"}}
+    Loading -->|"Yes"| Skeleton["Render Skeleton Rows"]
+    Loading -->|"No"| HasLogs{{"Entries Available?"}}
+    HasLogs -->|"No"| Empty["Render Empty Message"]
+    HasLogs -->|"Yes"| Rows["Render Log Rows"]
+    Rows --> SeverityView["Resolve Severity Label and Color"]
+    Rows --> OptionalData["Render Optional Message and Metadata"]
+    Rows --> Click["Invoke onLogClick When Selected"]

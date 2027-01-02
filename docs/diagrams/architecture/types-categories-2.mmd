@@ -1,0 +1,30 @@
+classDiagram
+    class RealCategory {
+        +number id
+        +string name
+        +string slug
+        +string description
+        +string created_at
+        +VendorSubcategory[] vendor_subcategory
+    }
+
+    class VendorSubcategory {
+        +number id
+        +string name
+        +string slug
+        +string description
+    }
+
+    class CategoryWithStats {
+        +number vendorCount
+        +number subcategoryCount
+    }
+
+    class RealCategoryCardProps {
+        +RealCategory category
+        +string className
+    }
+
+    RealCategory "1" *-- "0..*" VendorSubcategory : contains
+    CategoryWithStats --|> RealCategory : extends
+    RealCategoryCardProps --> RealCategory : displays

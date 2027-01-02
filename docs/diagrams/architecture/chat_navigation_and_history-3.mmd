@@ -1,0 +1,13 @@
+flowchart TD
+    Dialogs["Newest-first dialogs"] --> Normalize["Normalize timestamp"]
+    Normalize --> Valid{{"Timestamp valid?"}}
+    Valid -->|"No"| Older["Older or undated group"]
+    Valid -->|"Yes"| Today{{"Today or future?"}}
+    Today -->|"Yes"| TodayGroup["Today"]
+    Today -->|"No"| Yesterday{{"Yesterday?"}}
+    Yesterday -->|"Yes"| YesterdayGroup["Yesterday"]
+    Yesterday -->|"No"| DateGroup["Local calendar-date group"]
+    TodayGroup --> Render["Render ordered groups"]
+    YesterdayGroup --> Render
+    DateGroup --> Render
+    Older --> Render

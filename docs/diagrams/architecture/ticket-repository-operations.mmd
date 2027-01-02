@@ -1,0 +1,9 @@
+flowchart TD
+    filter["Ticket Query Filter"] --> criteria["Mongo Criteria"]
+    owner["Client Owner Scope"] --> visibility["Visibility Union"]
+    search["Search Text"] --> text["Literal Text Criteria"]
+    activity["Activity Filter"] --> activityCriteria["Activity Criteria"]
+    criteria --> query["Combined Tenant Query"]
+    visibility --> query
+    text --> query
+    activityCriteria --> query

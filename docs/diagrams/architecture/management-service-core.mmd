@@ -1,0 +1,12 @@
+flowchart LR
+    HttpClients["Management API Clients"] --> Controllers["Management Controllers"]
+    Schedulers["Scheduled Jobs"] --> Services["Management Services"]
+    Startup["Application Startup"] --> Initializers["Startup Initializers"]
+    Controllers --> Services
+    Initializers --> Services
+    Services --> Mongo["MongoDB and Data Repositories"]
+    Services --> Redis["Redis and Distributed Locks"]
+    Services --> Nats["NATS and JetStream"]
+    Services --> Kafka["Kafka and Debezium"]
+    Services --> Vendors["External Vendor Feeds"]
+    Services --> Audit["Audit Infrastructure"]

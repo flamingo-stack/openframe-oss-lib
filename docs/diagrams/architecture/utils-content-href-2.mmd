@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Page View Arguments"] --> Sanitize["Apply safeHref to url"]
+    Sanitize --> HasComposer{{"Composer Provided?"}}
+    HasComposer -->|"Yes"| BuildInput["Build ComposeContentUrlInput"]
+    BuildInput --> Invoke["Invoke Host Composer"]
+    Invoke --> Composed["Return ComposedContentUrl"]
+    HasComposer -->|"No"| Fallback["Use Safe URL or Empty String"]
+    Fallback --> NullPlatform["Set targetPlatform to null"]
+    NullPlatform --> Composed

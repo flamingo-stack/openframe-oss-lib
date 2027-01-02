@@ -1,0 +1,9 @@
+flowchart LR
+    Consumers["Device and MDM consumers"] --> Criteria["WindowsMdmCriteria"]
+    Consumers --> Projector["WindowsProfileStatusProjector"]
+    Updates["Profile delivery updates"] --> Update["WindowsProfileStatusUpdate"]
+    Update --> Projector
+    Projector --> Mapper["WindowsProfileStatusProjectionMapper"]
+    Projector --> Repository["WindowsProfileDeviceStatusRepository"]
+    Repository --> Mongo["MongoDB device status"]
+    Projector --> Events["Application events"]

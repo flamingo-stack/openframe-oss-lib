@@ -1,0 +1,7 @@
+flowchart TD
+    Items["HighlightCardItem Array"] --> Grid["HighlightCardGrid"]
+    Grid --> Rows["Calculate Rows and Border Positions"]
+    Rows --> Card["HighlightCard"]
+    Card --> Width["Calculate Responsive Highlight Width"]
+    Width --> Text["Render Emphasized Statement"]
+    Text --> Surface["Responsive Card Surface"]

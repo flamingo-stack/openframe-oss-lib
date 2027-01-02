@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> idle
+    idle --> thinking: beginSseSend or pushOptimisticSend
+    idle --> thinking: agentBusyState
+    thinking --> streaming: start or text-delta
+    thinking --> idle: data-error without open stream
+    streaming --> idle: finish, abort, or error
+    streaming --> streaming: message and tool chunks
+    thinking --> idle: endSseTurn
+    streaming --> idle: endSseTurn
+    idle --> idle: direct-mode teardown

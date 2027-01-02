@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Spring as Spring Container
+    participant Config as Kafka Streams Config
+    participant Mapper as JsonMapper
+    participant Runtime as Kafka Streams Runtime
+    participant Topology as Stream Topology
+    Spring->>Mapper: Provide application mapper
+    Spring->>Config: Inject properties and mapper
+    Config->>Config: Create typed serdes
+    Config->>Runtime: Publish default Streams configuration
+    Runtime->>Topology: Initialize topology runtime
+    Topology->>Runtime: Request configured serialization and clients
+    Runtime-->>Topology: Process records with configured defaults

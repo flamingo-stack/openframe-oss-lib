@@ -1,0 +1,8 @@
+flowchart LR
+    protocol["Chat Protocol"] --> utils["Chat Utils"]
+    runtime["Chat Runtime"] --> utils
+    host["Host Services and Endpoints"] --> utils
+    utils --> display["Chat Display and Composer"]
+    utils --> navigation["Host Navigation"]
+    utils --> persistence["History and Local Persistence"]
+    utils --> transport["SSE, NATS, and Upload Transports"]

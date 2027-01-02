@@ -1,0 +1,7 @@
+flowchart TD
+    FrontendCore["Frontend Core"] --> UiComponents["UI Components"]
+    UiComponents --> ContentLoaderCrossfade["Content Loader and Crossfade"]
+    ContentLoaderCrossfade --> ContentLoader["Content Loader"]
+    ContentLoaderCrossfade --> CrossfadePanels["Crossfade Panels"]
+    TabControl["Tab Control"] --> CrossfadePanels
+    CrossfadePanels --> PanelContent["Mounted Panel Content"]

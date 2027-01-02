@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> OpenFresh: isOpen becomes true
+    OpenFresh --> Editing: fields seeded
+    Editing --> Editing: reason or handoff changes
+    Editing --> Pending: isPending becomes true
+    Pending --> Pending: controls remain locked
+    Editing --> Closed: cancel
+    Editing --> Confirmed: confirm
+    Pending --> Confirmed: request handler completes
+    Confirmed --> Closed: consumer closes modal

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Build Config"] --> Mode{{"Deliver Subject Set?"}}
+    Mode -->|"Yes"| PushMode["Push Consumer"]
+    Mode -->|"No"| PullMode["Pull Consumer"]
+    PushMode --> PushConfig["Delivery Subject and Optional Group"]
+    PullMode --> PullConfig["Explicit Pull Requests"]
+    PushConfig --> Ack["Acknowledgement Policy"]
+    PullConfig --> Ack
+    Ack --> Consumer["Server Consumer State"]

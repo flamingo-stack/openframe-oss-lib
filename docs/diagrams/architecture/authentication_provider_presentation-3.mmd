@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Consumer as Authentication Surface
+    participant List as AuthProvidersList
+    participant Button as ProviderButton
+    participant Auth as Authentication Callback
+
+    Consumer->>List: Pass provider statuses and callback
+    List->>List: Filter entries where enabled is true
+    List->>Button: Render provider button
+    Consumer->>Button: Select provider
+    Button->>List: Invoke click handler
+    List->>Auth: Await onProviderClick(provider)
+    alt callback succeeds
+        Auth-->>List: Resolve
+        List-->>Consumer: Authentication flow continues in consumer
+    else callback fails
+        Auth-->>List: Reject with error
+        List->>List: Log provider-specific error
+    end

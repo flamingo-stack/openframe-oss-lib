@@ -1,0 +1,10 @@
+flowchart TD
+    MediaInput["Markdown Media URL"] --> Resolve["Resolve App Origin URL"]
+    Resolve --> AppTarget{{"App Or Allowed Origin?"}}
+    AppTarget -->|"Yes"| Fetcher{{"URL-Fetcher Path?"}}
+    Fetcher -->|"Yes"| Block["Reject Media"]
+    Fetcher -->|"No"| Allow["Allow Media"]
+    AppTarget -->|"No"| Storage["Check Storage Origin And Public Path"]
+    Storage --> Public{{"Public Storage File?"}}
+    Public -->|"Yes"| Allow
+    Public -->|"No"| Block

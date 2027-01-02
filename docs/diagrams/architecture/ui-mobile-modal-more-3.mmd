@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Host as Form Modal
+    participant Guard as useGuardedClose
+    participant Dialog as Confirmation Dialog
+    User->>Host: Click Cancel or press Escape
+    Host->>Guard: Invoke guardedClose
+    Guard->>Dialog: Open only when form is dirty
+    User->>Dialog: Choose Cancel or Confirm
+    Dialog-->>Guard: Resolve boolean decision
+    alt Confirmed
+        Guard->>Host: Invoke onClose
+    else Cancelled
+        Guard-->>Host: Keep modal open
+    end

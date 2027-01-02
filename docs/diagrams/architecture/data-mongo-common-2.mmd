@@ -1,0 +1,7 @@
+flowchart LR
+    Event["Domain Event"] --> Notification["Notification"]
+    Notification --> Settings["Notification Settings"]
+    Settings --> Decision{{"Enabled?"}}
+    Decision -->|"Yes"| InApp["In-App or Push Delivery"]
+    Decision -->|"No"| Suppressed["Suppressed"]
+    Notification --> Retention["30-Day TTL"]

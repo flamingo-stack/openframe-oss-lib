@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant App as Spring Application
+    participant Init as PinotConfigInitializer
+    participant Files as Classpath Resources
+    participant Pinot as Pinot Controller
+    participant Job as Reload Job
+
+    App->>Init: Publish ApplicationReadyEvent
+    Init->>Files: Load schema and table JSON
+    Files-->>Init: Resource contents
+    Init->>Init: Resolve required placeholders
+    Init->>Pinot: Read stored schema
+    Pinot-->>Init: Existing schema or not found
+    Init->>Pinot: Read stored table configuration
+    Pinot-->>Init: Existing table or not found
+    Init->>Pinot: POST schema
+    Pinot-->>Init: Schema response
+    Init->>Pinot: PUT table configuration
+    Pinot-->>Init: Updated or created table
+    alt Reload required
+        Init->>Pinot: POST segment reload
+        Pinot-->>Init: Reload job response
+        Init->>Job: Poll reload status when configured
+        Job-->>Init: Completed or failed status
+        Init->>Pinot: Stamp reload hash after success
+    else Reload not required
+        Init->>Init: Keep stored hash and skip reload
+    end

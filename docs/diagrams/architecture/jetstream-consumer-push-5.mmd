@@ -1,0 +1,12 @@
+flowchart TD
+    SharedConsumer["Jetstream Consumer Core"] --> PushConfig["Push Config and OrderedConfig"]
+    SharedContext["Jetstream Context"] --> Subscription["NATS Subscription"]
+    NatsClient["NATS Client"] --> Subscription
+    SharedMessage["Jetstream Message"] --> DataFrame["Application Data Frame"]
+    Subscription --> DataFrame
+    Subscription --> ControlFrame["Heartbeat and Flow Control"]
+    ControlFrame --> PushStream["Messages or Ordered"]
+    PushStream --> SharedMessage
+    PushStream --> SharedContext
+    SharedContext --> Recovery["Consumer Recreation"]
+    Recovery --> SharedConsumer

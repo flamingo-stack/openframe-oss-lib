@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Handler as "Event handler"
+    participant Service as "Integrated Tool Data Enrichment Service"
+    participant Tenant as "Cluster tenant resolver or tenant provider"
+    participant Cache as "Machine ID cache"
+    participant Result as "IntegratedToolEnrichedData"
+
+    Handler->>Service: getExtraParams(message)
+    Service->>Tenant: Resolve canonical tenant identifier
+    Tenant-->>Service: tenant ID
+    Service->>Cache: Find machine by scoped agent ID or agent ID
+    Cache-->>Service: CachedMachineInfo or no match
+    alt Machine found
+        Service->>Cache: Find organization by organization ID
+        Cache-->>Service: CachedOrganizationInfo or no match
+        Service->>Result: Set machine and organization fields
+    else Machine not found
+        Service->>Cache: Try machine ID when available
+        Cache-->>Service: CachedMachineInfo or no match
+    end
+    Service->>Result: Set user ID
+    Service-->>Handler: Return enriched data

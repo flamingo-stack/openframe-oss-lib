@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as Client
+    participant Orchestrator as Processing Orchestrator
+    participant Assembly as AssemblyAI
+    participant Twelve as Twelve Labs
+    participant UI as Frontend UI
+    Client->>Orchestrator: AIProcessingRequest
+    Orchestrator-->>Client: AIProcessingResponse with jobId
+    Orchestrator->>Assembly: Submit transcription when enabled
+    Orchestrator->>Twelve: Submit clip processing when enabled
+    Assembly-->>Orchestrator: AssemblyAIWebhookPayload
+    Twelve-->>Orchestrator: TwelveLabsWebhookPayload
+    UI->>Orchestrator: Request AIStatusResponse
+    Orchestrator-->>UI: Per-stage status and overall progress

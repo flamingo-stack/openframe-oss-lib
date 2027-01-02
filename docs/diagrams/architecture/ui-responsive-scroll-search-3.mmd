@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User
+    participant Input as "SearchInput"
+    participant Host
+    participant Results as "Result Provider"
+
+    User->>Input: Types query
+    Input->>Host: onChange raw value
+    Input->>Input: Debounce query
+    Input->>Host: Requests or derives results
+    Host-->>Input: results and loading state
+    Input->>Input: Opens and positions popover
+    User->>Input: Uses arrows or clicks a result
+    Input->>Host: onResultSelect result and modifiers
+    Input->>Input: Closes popover

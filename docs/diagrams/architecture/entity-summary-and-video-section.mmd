@@ -1,0 +1,12 @@
+flowchart LR
+    Host["Host detail page"] --> Summary["EntitySummaryEditor"]
+    Host --> VideoSection["EntityVideoSection"]
+    Summary --> SummaryUI["Label, Textarea, AI badges"]
+    Summary --> Confidence["ConfidenceBadge"]
+    VideoSection --> CaptionHook["useCaptions"]
+    VideoSection --> LoadingScope["useLoadingScope"]
+    VideoSection --> Video["Video primitive"]
+    VideoSection --> Tabs["Tabs primitives"]
+    VideoSection --> Bites["VideoBitesStrip"]
+    Host --> Markdown["Injected MarkdownRenderer"]
+    VideoSection --> Markdown

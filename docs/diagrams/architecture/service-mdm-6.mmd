@@ -1,0 +1,9 @@
+flowchart TD
+    Callback["Wipe callback"] --> Primary["Read machine from primary"]
+    Primary --> Match{{"Still wiped at callback timestamp?"}}
+    Match -->|"No"| Ignore["Log and stop"]
+    Match -->|"Yes"| FleetDelete["Request Fleet host deletion"]
+    FleetDelete --> Mark["Mark machine WIPED"]
+    Mark --> Keep{{"Already ARCHIVED or DELETED?"}}
+    Keep -->|"Yes"| Preserve["Preserve existing status"]
+    Keep -->|"No"| Wiped["Persist WIPED status"]

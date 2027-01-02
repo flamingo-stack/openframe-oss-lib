@@ -1,0 +1,14 @@
+flowchart TD
+    Consumers["OpenFrame Services"] --> Policies["Shared Policies"]
+    Consumers --> Utilities["Stateless Utilities"]
+    Consumers --> Json["JSON Compatibility"]
+    Consumers --> Http["HTTP Client Factories"]
+    Consumers --> Validation["Tool Argument Validation"]
+    Policies --> Email["Email Domain Policy"]
+    Policies --> Identity["Client Identity and Versions"]
+    Utilities --> Security["Tokens and Hashing"]
+    Utilities --> Logs["Log Bucketing"]
+    Json --> SpringJson["Spring Managed JsonMapper"]
+    Json --> PartnerClients["WebClient and RestClient"]
+    Http --> PartnerClients
+    Validation --> ToolSchemas["Tool Argument Schemas"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User as "User"
+    participant UI as "Authentication UI"
+    participant Context as "Auth Context"
+    participant Identity as "Identity Provider"
+    User->>UI: "Choose an SSO provider"
+    UI->>Context: "signInWithSSO(provider)"
+    Context->>Identity: "Start authentication"
+    Identity-->>Context: "Return session or failure"
+    Context-->>UI: "Update status and user"
+    User->>UI: "Request sign-out"
+    UI->>Context: "signOut()"
+    Context-->>UI: "Clear session and publish unauthenticated state"

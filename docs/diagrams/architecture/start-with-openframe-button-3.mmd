@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as Page or Header
+    participant StartButton as Start With Openframe Button
+    participant Button as Shared Button
+    participant User as User
+    Consumer->>StartButton: Render props and action handler
+    StartButton->>StartButton: Resolve mode, size, and icon colors
+    StartButton->>Button: Pass label, icons, loading, and handler
+    Button-->>User: Display call-to-action
+    User->>Button: Activate button
+    Button-->>Consumer: Invoke supplied handler
+    Consumer->>StartButton: Re-render with loading when needed
+    StartButton->>Button: Pass loading and omit left logo

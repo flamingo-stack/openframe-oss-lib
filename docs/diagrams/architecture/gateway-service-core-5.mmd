@@ -1,0 +1,10 @@
+flowchart TD
+    NatsRequest["NATS Command over WebSocket"] --> Parse["Parse Command"]
+    Parse --> ConnectRule["CONNECT Credential Rule"]
+    ConnectRule --> SubscribeRule["SUB Subject Rule"]
+    SubscribeRule --> PublishRule["PUB or HPUB Subject Rule"]
+    PublishRule --> JetStreamCreate["JetStream Consumer Create Rule"]
+    JetStreamCreate --> ConsumerAccess["Session Consumer Ownership Rule"]
+    ConsumerAccess --> Decision{{"Allowed?"}}
+    Decision -->|"Yes"| Relay["Relay to NATS"]
+    Decision -->|"No"| Refuse["Refuse, Close, or Mark Undecided"]

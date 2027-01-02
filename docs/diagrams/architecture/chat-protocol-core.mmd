@@ -1,0 +1,16 @@
+flowchart LR
+    Hub["Hub UI Stream"] --> Decoder["UI Chunk Decoder"]
+    Nats["Mingo NATS Events"] --> MingoDecoder["Mingo Decoder"]
+    Graphql["GraphQL History Rows"] --> MingoDecoder
+    MingoDecoder --> Entry["Chat Stream Entry"]
+    Decoder --> Chunks["UI Chunks"]
+    Entry --> Chunks
+    Chunks --> Accumulator["Chunk Accumulator"]
+    Accumulator --> Messages["Chat Messages"]
+    History["Stored Parts"] --> StoredReader["Stored Message Reader"]
+    StoredReader --> Messages
+    Writer["UI Message Writer"] --> Sse["SSE Response"]
+    Writer --> StoredParts["Storable Parts"]
+    Messages --> Render["Chat UI and Hooks"]
+    Protocol["Hub Contracts"] -.-> Decoder
+    Protocol -.-> MingoDecoder

@@ -1,0 +1,10 @@
+flowchart TD
+    Properties["Spring and OpenFrame Properties"] --> Execution["Execution Outcome Config"]
+    Properties --> Streams["Kafka Streams Config"]
+    KafkaHeaders["Kafka Record Headers"] --> Converter["Kafka Config MessageType Converter"]
+    Streams --> Runtime["Spring Kafka Streams Runtime"]
+    Converter --> Listener["Kafka Listener and Message Handlers"]
+    Runtime --> Topology["Stream Processing Topology"]
+    Execution --> Rmm["RMM Execution Outcome Handling"]
+    JsonMapper["Application JsonMapper"] --> Serdes["Typed JSON Serdes"]
+    Serdes --> Runtime

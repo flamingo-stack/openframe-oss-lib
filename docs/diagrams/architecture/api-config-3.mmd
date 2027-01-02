@@ -1,0 +1,12 @@
+flowchart TD
+    Startup["Application Startup"] --> ReadProperties["Read OAuth Client Properties"]
+    ReadProperties --> FindClient["Find Client By Client ID"]
+    FindClient --> Exists{{"Client Exists?"}}
+    Exists -->|"No"| CreateClient["Create Default OAuth Client"]
+    Exists -->|"Yes"| CompareSecret["Compare Stored Secret"]
+    CompareSecret --> SameSecret{{"Secret Matches?"}}
+    SameSecret -->|"Yes"| NoChange["Leave Client Unchanged"]
+    SameSecret -->|"No"| AuditUpdate["Audit Secret Update"]
+    AuditUpdate --> SaveSecret["Save New Secret"]
+    CreateClient --> AuditCreate["Audit Client Creation"]
+    AuditCreate --> SaveClient["Save New Client"]

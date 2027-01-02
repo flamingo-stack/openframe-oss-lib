@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Shell identifier"] --> Match{{"Known ShellType?"}}
+    Match -->|"Yes"| Find["Find registry definition"]
+    Find --> Identity["Read id and value"]
+    Find --> Text["Read label"]
+    Find --> Icon["Render icon component"]
+    Match -->|"No"| Fallback["Handle unknown input at consumer boundary"]

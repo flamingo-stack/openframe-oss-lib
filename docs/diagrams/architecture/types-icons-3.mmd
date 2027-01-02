@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Caller as UI Caller
+    participant Icon as Icon Component
+    participant Svg as SVG Renderer
+    Caller->>Icon: Pass IconProps
+    Icon->>Icon: Resolve size, color, and className
+    Icon->>Svg: Render SVG with mapped attributes
+    Svg-->>Caller: Display styled icon

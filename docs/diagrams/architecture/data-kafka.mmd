@@ -1,0 +1,15 @@
+flowchart LR
+    Application["OpenFrame Application"] --> AutoConfig["OSS Tenant Kafka Auto-Configuration"]
+    AutoConfig --> ProducerFactory["Producer Factory"]
+    AutoConfig --> ConsumerFactory["Consumer Factory"]
+    AutoConfig --> ListenerFactory["Listener Container Factory"]
+    AutoConfig --> Admin["Kafka Admin and Topics"]
+    ProducerFactory --> JsonSerdes["Jackson-Compatible JSON Serdes"]
+    ConsumerFactory --> JsonSerdes
+    ProducerFactory --> Template["Kafka Template"]
+    Template --> Producer["Generic Kafka Producer"]
+    Producer --> Cluster["OSS Tenant Kafka Cluster"]
+    ConsumerFactory --> Cluster
+    Admin --> Cluster
+    AuditConfig["Audit Kafka Auto-Configuration"] --> AuditTemplate["Audit Kafka Template"]
+    AuditTemplate --> AuditCluster["Audit Kafka Cluster"]

@@ -1,0 +1,8 @@
+flowchart LR
+    Consumer["UI consumer"] --> Analyzer["Utils Color Analysis"]
+    Analyzer --> Pure["Color parsing and WCAG calculations"]
+    Analyzer --> Canvas["Canvas pixel sampling"]
+    Analyzer --> Palette["Design palette"]
+    Canvas --> Decision["Readable color decision"]
+    Pure --> Decision
+    Palette --> Decision

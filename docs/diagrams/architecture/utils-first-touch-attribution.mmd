@@ -1,0 +1,9 @@
+flowchart LR
+    BrowserPage["Browser page view"] --> Attribution["Utils First Touch Attribution"]
+    Attribution --> Parser["Tracked parameter parser"]
+    Attribution --> Sanitizer["Landing URL sanitizer"]
+    Attribution --> Adapter["Shared local-storage adapter"]
+    Adapter --> Session["Per-tab session storage"]
+    Form["Form submit"] --> Merge["Submit-body merge"]
+    Merge --> Attribution
+    Merge --> Api["Application API"]

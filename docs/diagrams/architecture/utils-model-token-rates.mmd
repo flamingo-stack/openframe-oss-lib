@@ -1,0 +1,5 @@
+flowchart TD
+    HostServer["Host Server or Chat Source"] -->|"ModelTokenRate data"| RateUtils["Utils Model Token Rates"]
+    RateUtils -->|"Formatted labels and estimates"| ChatUI["Chat or Metadata UI"]
+    RateUtils -->|"Provider label lookup"| ProviderUtils["AI Provider Utility"]
+    RateUtils -->|"Token price and usage calculations"| UsageDisplay["Usage and Cost Display"]

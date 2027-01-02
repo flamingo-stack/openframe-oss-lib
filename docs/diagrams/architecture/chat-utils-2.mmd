@@ -1,0 +1,12 @@
+flowchart TD
+    input["Live Parts or Persisted Rows"] --> normalize["Normalize Messages and Parts"]
+    normalize --> history["History Reconciliation"]
+    normalize --> activity["Activity Layout and Display"]
+    activity --> cards["Cards, Tool Rows, and Approvals"]
+    history --> thread["Unified Thread"]
+    thread --> sources["Sources and Record Cards"]
+    sources --> links["Navigation Decision and Execution"]
+    composer["Picked Files and Commands"] --> attachment["Attachment State Machine"]
+    attachment --> send["Composer Send"]
+    prompts["Record or Approval Actions"] --> prompt["Discuss or Continuation Prompt"]
+    prompt --> send

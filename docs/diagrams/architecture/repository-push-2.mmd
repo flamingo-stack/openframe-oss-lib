@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Registration Request"] --> Input["Receive User, Token, Platform, And App Version"]
+    Input --> TenantScope["Apply Current Tenant Scope"]
+    TenantScope --> Upsert["Execute Atomic Token Insert Or Rebind"]
+    Upsert --> Existing{{"Token Exists In Tenant?"}}
+    Existing -->|"No"| Insert["Insert New Push Device"]
+    Existing -->|"Yes"| Rebind["Refresh Token Ownership Or Metadata"]
+    Insert --> Created["Return True"]
+    Rebind --> Updated["Return False"]

@@ -1,0 +1,7 @@
+flowchart TD
+    Request["Client pagination request"] --> Args["ConnectionArgs validation"]
+    Args --> Decode["Decode opaque cursor"]
+    Decode --> Repository["Repository keyset query"]
+    Repository --> Assemble["Assemble page and page info"]
+    Assemble --> Encode["Encode next cursors"]
+    Encode --> Response["API response"]

@@ -1,0 +1,7 @@
+flowchart TD
+    TenantStart["Tenant enrichment"] --> Resolver{{"ClusterTenantIdResolver available?"}}
+    Resolver -->|"No"| Provider["TenantIdProvider.getTenantId()"]
+    Resolver -->|"Yes"| Shared["Resolve message.tenantId"]
+    Provider --> SetTenant["Set enriched tenantId"]
+    Shared --> SetTenant
+    SetTenant --> UpdateMessage["Set message.tenantId"]

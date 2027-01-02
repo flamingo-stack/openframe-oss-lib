@@ -1,0 +1,9 @@
+flowchart TD
+    TicketAttachment["Ticket Attachment Document"] --> Operations["Ticket Attachment Upsert Operations"]
+    Operations --> OperationsImpl["Ticket Attachment Upsert Operations Implementation"]
+    OperationsImpl --> Fields["Ticket Attachment Field Constants"]
+    OperationsImpl --> MongoTemplate["Spring Data Mongo Template"]
+    OperationsImpl --> FindModify["Find and Modify Upsert"]
+    OperationsImpl --> TransactionManager["Spring Transaction Synchronization Manager"]
+    FindModify --> MongoDB["MongoDB"]
+    TransactionManager --> RaceHandling["Transaction-Aware Duplicate-Key Handling"]

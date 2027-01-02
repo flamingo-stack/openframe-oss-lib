@@ -1,0 +1,10 @@
+flowchart TD
+    Platform["Platform Configuration"] --> EmptyState["/api/chat/empty-state"]
+    Platform --> Agents["/api/ai-agents"]
+    EmptyState --> Identity["useAssistantIdentity"]
+    Agents --> Identity
+    Identity --> Runtime["AssistantRuntimeProvider"]
+    Runtime --> Context["AssistantRuntimeContext"]
+    Context --> AskSurfaces["Shared Ask Surfaces"]
+    Runtime --> Prompts["/content Proxy for Ask Prompts"]
+    Runtime --> Opener["Embed Chat Opener"]

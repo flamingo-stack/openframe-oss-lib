@@ -1,0 +1,7 @@
+flowchart LR
+    Query["Device Repository Query"] --> Projection["Repository Device Model"]
+    Projection --> MachineId["MachineIdView"]
+    Projection --> MachineOrganization["MachineOrganizationView"]
+    MachineId --> MachineIdentity["Machine Identifier Consumer"]
+    MachineOrganization --> OrganizationIdentity["Machine and Organization Consumer"]
+    Mongo["MongoDB Device Document"] --> Query

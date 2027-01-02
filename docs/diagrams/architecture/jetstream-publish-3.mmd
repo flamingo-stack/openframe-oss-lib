@@ -1,0 +1,6 @@
+flowchart TD
+    BatchRequest["Atomic Batch Publish"] --> ServerCommit["JetStream Commits Batch"]
+    ServerCommit --> FinalAck["Final PublishAck"]
+    FinalAck --> BatchId["batch_id identifies batch"]
+    FinalAck --> BatchSize["batch_size reports persisted messages"]
+    FinalAck --> OrdinaryFields["stream and sequence remain available"]

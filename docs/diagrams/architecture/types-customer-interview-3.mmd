@@ -1,0 +1,15 @@
+flowchart TD
+    Draft["Draft Interview"] --> Source["Source Video Available"]
+    Source --> TranscriptStage["Transcription Stage"]
+    TranscriptStage --> TranscriptPending["Pending"]
+    TranscriptPending --> TranscriptProcessing["Processing"]
+    TranscriptProcessing --> TranscriptComplete["Completed"]
+    TranscriptProcessing --> TranscriptFailed["Failed"]
+    TranscriptComplete --> SummaryStage["Summary Stage"]
+    SummaryStage --> SummaryComplete["Summary and Gist Available"]
+    SummaryStage --> SummaryFailed["Summary Failed"]
+    TranscriptComplete --> ClipsStage["Clip Stage"]
+    ClipsStage --> ClipsComplete["AI Clips Available"]
+    ClipsStage --> ClipsFailed["Clip Generation Failed"]
+    SummaryComplete --> Completed["Completed Interview"]
+    ClipsComplete --> Completed

@@ -1,0 +1,9 @@
+flowchart LR
+    Client["API Client"] --> Request["Organization Query Request"]
+    Request --> Filter["OrganizationFilterInput"]
+    Request --> Sort["OrganizationSortInput"]
+    Filter --> Query["Organization Query Handling"]
+    Sort --> Query
+    Query --> Fetcher["Organization Data Fetcher"]
+    Fetcher --> Repository["Organization Persistence Access"]
+    Repository --> Response["Organization Query Response"]

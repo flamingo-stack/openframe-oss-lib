@@ -1,0 +1,11 @@
+classDiagram
+    class MarkdownLinkFields {
+        +string text
+        +string url
+        +AuthoredLinkRel[] rel
+    }
+    class MarkdownLinkMatch {
+        +number start
+        +number end
+    }
+    MarkdownLinkMatch --|> MarkdownLinkFields

@@ -1,0 +1,11 @@
+flowchart TD
+    Input["Untrusted Field Data"] --> Allowlist{{"Allowlisted Value Field?"}}
+    Allowlist -->|"No"| FilledOnly["Keep Filled State Only"]
+    Allowlist -->|"Yes"| Excluded{{"Excluded Name?"}}
+    Excluded -->|"Yes"| Reject["Drop Value"]
+    Excluded -->|"No"| StringCheck{{"String Value?"}}
+    StringCheck -->|"No"| Reject
+    StringCheck -->|"Yes"| Normalize["Trim And Cap At 200 Characters"]
+    Normalize --> EmptyCheck{{"Empty After Trim?"}}
+    EmptyCheck -->|"Yes"| Reject
+    EmptyCheck -->|"No"| Keep["Store Sanitized Value"]

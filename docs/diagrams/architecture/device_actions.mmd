@@ -1,0 +1,7 @@
+flowchart TD
+    Request["GraphQL Device Mutation"] --> Flag["Windows MDM Feature Flag"]
+    Flag --> Permission["DEVICES_MANAGE"]
+    Permission --> Principal["Require Human User"]
+    Principal --> Validate["Validate Input DTO"]
+    Validate --> Service["Device Lock or Wipe Service"]
+    Service --> Machine["Updated Machine"]

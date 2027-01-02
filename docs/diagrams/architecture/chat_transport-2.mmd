@@ -1,0 +1,10 @@
+flowchart TD
+    Start["User submits a turn"] --> Select{{"Transport kind?"}}
+    Select -->|"live-tail"| Publish["Publish turn"]
+    Publish --> Subscribe["Receive subscribed events"]
+    Subscribe --> EngineEvents["Pass events to chat engine"]
+    Select -->|"stream"| Open["Open request stream"]
+    Open --> Iterate["Iterate UI chunks"]
+    Iterate --> EngineChunks["Pass chunks to chat engine"]
+    EngineEvents --> Complete["Engine updates conversation"]
+    EngineChunks --> Complete

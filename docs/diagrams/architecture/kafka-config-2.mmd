@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Header as Kafka Record
+    participant Converter as MessageType Converter
+    participant Listener as Stream Listener
+    participant Streams as Kafka Streams Runtime
+    participant Serde as JSON Serdes
+    participant Topology as Processing Topology
+
+    Header->>Converter: UTF-8 message-type header bytes
+    Converter->>Listener: MessageType or null
+    Header->>Streams: Activity and host-activity records
+    Streams->>Serde: Deserialize JSON payload
+    Serde->>Topology: Typed ActivityMessage or HostActivityMessage
+    Topology->>Serde: Serialize outgoing ActivityMessage
+    Serde->>Streams: JSON without type metadata

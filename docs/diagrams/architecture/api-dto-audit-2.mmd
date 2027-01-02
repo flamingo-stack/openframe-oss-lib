@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Client Sends Audit or Log Query"] --> Parse["GraphQL Parses Input"]
+    Parse --> Select["Select DTO by Query Type"]
+    Select --> AuditChoice{{"Audit Event Query?"}}
+    AuditChoice -->|"Yes"| AuditInput["Build AuditEventFilterInput"]
+    AuditChoice -->|"No"| LogInput["Build LogFilterInput"]
+    LogInput --> SortChoice{{"Sort Requested?"}}
+    SortChoice -->|"Yes"| SortInput["Build LogSortInput"]
+    SortChoice -->|"No"| Fetch["Invoke Data Fetcher"]
+    SortInput --> Fetch
+    AuditInput --> Fetch
+    Fetch --> Apply["Apply Scope, Filters, and Sorting"]
+    Apply --> Results["Return API Results"]

@@ -1,0 +1,9 @@
+flowchart LR
+    property["openframe.tenant-isolation.enabled"] --> tenant_mode{{"Value"}}
+    tenant_mode -->|"true"| tenant_impl["SequenceRepositoryImpl"]
+    tenant_mode -->|"false"| default_impl["DefaultSequenceRepository"]
+    tenant_mode -->|"missing"| default_impl
+    tenant_impl --> tenant_query["Tenant-aware findAndModify"]
+    default_impl --> default_query["Unscoped findAndModify"]
+    tenant_query --> counter["TenantSequence counter"]
+    default_query --> counter

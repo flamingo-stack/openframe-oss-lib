@@ -1,0 +1,8 @@
+flowchart LR
+    MarkdownInput["Markdown input"] --> Mdast["GFM mdast tree"]
+    Mdast --> BreakNodes["Explicit break nodes"]
+    BreakNodes --> Hast["HAST tree"]
+    Hast --> RawElements["Parsed raw HTML"]
+    RawElements --> ProseFilter["Remove code and image nodes"]
+    ProseFilter --> TableCompatibility["Normalize table section breaks"]
+    TableCompatibility --> ReaderText["Reader-visible text"]

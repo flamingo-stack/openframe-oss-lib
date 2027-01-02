@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Host as "Host Page"
+    participant View as "Shared View"
+    participant Fetch as "Content Fetch Runtime"
+    participant Cards as "Cards and Loading Primitives"
+    participant HostNav as "Host Navigation"
+
+    Host->>View: Render with endpoint and optional initial data
+    View->>View: Read URL filters and loading scope
+    alt Initial data is available
+        View->>Cards: Render stable loaded geometry
+    else Data is not available
+        View->>Cards: Render skeletons and one loading announcement
+        View->>Fetch: Request configured endpoint
+        Fetch-->>View: Return validated payload or error
+        View->>Cards: Replace skeletons with content or retry state
+    end
+    Host->>View: Change filter, vote, submit, or select media
+    View->>Fetch: Perform configured mutation or follow-up read
+    Fetch-->>View: Return result
+    View->>HostNav: Use callback, link shim, or runtime navigation
+    View->>Cards: Patch state without unnecessary remounts

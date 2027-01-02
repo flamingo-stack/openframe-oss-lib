@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Host as Host form
+    participant Manager as Clickup Tasks Manager
+    participant Editor as ArrayEntryManager
+    Host->>Manager: Render tasks
+    Manager->>Editor: Pass tasks and ClickUp configuration
+    Host->>Editor: User adds or edits a task row
+    Editor-->>Manager: Produce updated item list
+    Manager-->>Host: Call onChange(updated tasks)
+    Host->>Manager: Re-render with updated tasks

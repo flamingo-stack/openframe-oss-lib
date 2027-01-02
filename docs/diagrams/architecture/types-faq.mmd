@@ -1,0 +1,7 @@
+flowchart LR
+    Source["FAQ Data Source"] --> Model["Faq Interface"]
+    Model --> Section["FAQ Section"]
+    Model --> Document["FAQ Document Page"]
+    Model --> JsonLd["FAQ JSON-LD"]
+    Assistant["Assistant Runtime"] --> Ask["Ask Mingo Quick Actions"]
+    Model -.->|"Separate Concern"| Ask

@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Active
+    Active --> Retained: setActiveKeys includes key
+    Active --> Eligible: key not active
+    Retained --> Active: key remains visible
+    Eligible --> Evicted: LRU capacity reached
+    Evicted --> Parked: save EvictedReducerState
+    Parked --> Recreated: key requested again
+    Recreated --> Active: restore parked state before read
+    Active --> Dropped: drop(key)
+    Eligible --> Dropped: drop(key)
+    Dropped --> [*]

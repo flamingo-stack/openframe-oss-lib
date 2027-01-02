@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Store as "Notification Store"
+    participant Spi as "Read State Listener"
+    participant Relay as "NATS Read Relay"
+    participant Nats as "NATS Publisher"
+    participant Tabs as "User Web Tabs"
+
+    Store->>Spi: Persist transition
+    Spi->>Relay: Notify changed state
+    Relay->>Relay: Ignore non-user recipient
+    Relay->>Nats: Publish notification IDs and event type
+    Nats->>Tabs: Broadcast user read-state update

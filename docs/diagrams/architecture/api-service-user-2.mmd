@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as API Caller
+    participant Service as UserService
+    participant Repo as User Repository
+    participant Access as Access Change Effects
+    participant Tenant as Tenant Repository
+    participant Audit as Audit Service
+    participant Mail as Email Service
+    Caller->>Service: Request ownership transfer
+    Service->>Repo: Load requester and target
+    Service->>Access: Assign OWNER to target
+    Service->>Repo: Save target
+    Service->>Tenant: Update tenant ownerId
+    Service->>Access: Assign ADMIN to requester
+    Service->>Repo: Save requester
+    Service->>Audit: Record owner demotion
+    Service->>Mail: Notify new owner
+    Service-->>Caller: Complete transfer

@@ -1,0 +1,10 @@
+flowchart TD
+    Input["FeatureList props"] --> LoadingCheck{{"Loading scope active and items empty?"}}
+    LoadingCheck -->|"Yes"| Skeleton["Render variant-matched skeleton"]
+    LoadingCheck -->|"No"| VariantCheck{{"Variant is numbered?"}}
+    VariantCheck -->|"Yes"| Ordered["Render ordered list"]
+    VariantCheck -->|"No"| Boxed["Render bordered boxed list"]
+    Ordered --> Current["Apply active step state"]
+    Current --> Selectable{{"onSelect supplied?"}}
+    Selectable -->|"Yes"| Interactive["Wrap each step in transparent button"]
+    Selectable -->|"No"| ReadOnly["Render read-only step"]

@@ -1,0 +1,9 @@
+flowchart TD
+    ConfirmClick["Confirm Click"] --> PendingCheck{{"Request Pending?"}}
+    PendingCheck -->|"Yes"| Ignore["Ignore Duplicate Confirmation"]
+    PendingCheck -->|"No"| Normalize["Normalize Selection"]
+    Normalize --> Emit["Call onConfirm"]
+    Emit --> Lock["Consumer Sets isPending"]
+    Lock --> Disable["Disable Inputs and Dismissal"]
+    Disable --> Complete["Consumer Completes Request"]
+    Complete --> Unlock["Consumer Clears isPending"]

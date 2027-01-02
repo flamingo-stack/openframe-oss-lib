@@ -1,0 +1,7 @@
+flowchart TD
+    OptionData["Option Data"] --> ParentState["Parent Selection State"]
+    ParentState --> Props["Select Button Props"]
+    Props --> Render["Render Option"]
+    Render --> Interaction["User Activation"]
+    Interaction --> Callback["onClick Callback"]
+    Callback --> ParentState

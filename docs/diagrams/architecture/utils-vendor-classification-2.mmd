@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Classification Input"] --> Present{{"Value Present?"}}
+    Present -->|"No"| NoCopy["Return Undefined"]
+    Present -->|"Yes"| Known{{"Catalog Entry Exists?"}}
+    Known -->|"No"| NoCopy
+    Known -->|"Yes"| Enriched["Return Vendor Classification Copy"]
+    Enriched --> GroupLookup["Read Group"]
+    GroupLookup --> OpenFrame{{"Group Is OpenFrame?"}}
+    OpenFrame -->|"Yes"| Marked["Render OpenFrame Mark and Word"]
+    OpenFrame -->|"No"| Standard["Render Standard Classification"]

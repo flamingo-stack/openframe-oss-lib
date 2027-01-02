@@ -1,0 +1,5 @@
+flowchart TD
+    Source["Assignment Records or Aggregation"] --> Aggregate["Count Items by Target Type"]
+    Aggregate --> Map["Map Aggregates to AssignedItemCount"]
+    Map --> Serialize["Serialize or Return API Payload"]
+    Serialize --> Client["API Client"]

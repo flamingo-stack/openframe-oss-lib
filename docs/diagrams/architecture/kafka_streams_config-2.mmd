@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Spring as Spring Container
+    participant Config as Kafka Streams Config
+    participant Runtime as Kafka Streams Runtime
+    participant Topology as Stream Topology
+    Spring->>Config: Resolve properties and JsonMapper
+    Config->>Runtime: Publish Streams configuration
+    Config->>Topology: Publish typed serdes
+    Runtime->>Topology: Start configured topology

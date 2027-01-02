@@ -1,0 +1,17 @@
+classDiagram
+    class ClickUpCustomFieldValue {
+        +string id
+        +unknown value
+        +type_config options
+    }
+    class ClickUpDropDownOption {
+        +string id
+        +string name
+        +number|string orderindex
+    }
+    class Resolver {
+        +clickUpDropDownOption(fields, fieldId) ResolvedOption
+    }
+    ClickUpCustomFieldValue "1" --> "0..*" ClickUpDropDownOption : configures
+    Resolver ..> ClickUpCustomFieldValue : reads
+    Resolver ..> ClickUpDropDownOption : resolves

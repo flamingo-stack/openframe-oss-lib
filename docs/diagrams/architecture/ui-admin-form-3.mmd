@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Open
+    Open --> Open: "Edit fields"
+    Open --> Saving: "Submit when canSave"
+    Open --> Closing: "Close when clean"
+    Open --> Confirming: "Close when dirty"
+    Saving --> Open: "saving becomes false"
+    Saving --> Saving: "Close request ignored"
+    Confirming --> Open: "Keep editing"
+    Confirming --> Closed: "Discard"
+    Closing --> Closed: "onClose callback"
+    Closed --> [*]

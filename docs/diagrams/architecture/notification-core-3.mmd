@@ -1,0 +1,5 @@
+flowchart TD
+    Input["Builder Inputs"] --> Validate["Validate Required Fields"]
+    Validate -->|"Invalid"| Reject["Illegal Argument or Null Error"]
+    Validate -->|"Valid"| Copy["Copy Attributes Map"]
+    Copy --> Command["Immutable Notification Command"]

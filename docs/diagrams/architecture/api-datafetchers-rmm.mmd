@@ -1,0 +1,10 @@
+flowchart LR
+    Client["GraphQL Client"] --> Dgs["Netflix DGS Runtime"]
+    Dgs --> Fetchers["RMM Datafetchers"]
+    Fetchers --> Security["Permission Annotations and Authentication"]
+    Fetchers --> Mappers["GraphQL Mappers and Relay ID Codec"]
+    Fetchers --> Loaders["Request Scoped DataLoaders"]
+    Fetchers --> Services["RMM Application Services"]
+    Services --> Repositories["Mongo and Read Model Repositories"]
+    Services --> Dispatch["Command and Event Dispatch"]
+    Loaders --> Shared["Machine, User, Tag, and RMM Related Data"]

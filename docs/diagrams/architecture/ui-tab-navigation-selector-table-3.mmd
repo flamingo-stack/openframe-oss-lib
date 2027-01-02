@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Table page displayed"] --> Decision{{"Next page available?"}}
+    Decision -->|"No"| Disabled["Disable Next"]
+    Decision -->|"Yes"| Cursor["Read end cursor"]
+    Cursor --> Load["Invoke onNext cursor"]
+    Load --> Wait["Disable controls while loading"]
+    Wait --> Start
+    Start --> Previous["Previous uses start cursor"]
+    Start --> Size["Rows-per-page changes page size"]
+    Size --> First["Host returns to first page"]

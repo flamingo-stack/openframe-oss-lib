@@ -1,0 +1,10 @@
+flowchart TD
+    Registry["CONTENT_REF_GROUPS registry"] --> LabelLookup["getContentRefLabel"]
+    Registry --> LabelFallback["getContentRefLabelOrTitleCase"]
+    Registry --> TypeOrdering["orderContentRefTypes"]
+    PageSize["GROUP_PAGE_SIZE = 12"] --> RelatedContent["Related-content section"]
+    LabelLookup --> RelatedContent
+    LabelFallback --> RelatedContent
+    TypeOrdering --> RelatedContent
+    LabelFallback --> InvestorEmail["Investor-email builder"]
+    TypeOrdering --> InvestorEmail

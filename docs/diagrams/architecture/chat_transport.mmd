@@ -1,0 +1,11 @@
+flowchart LR
+    Composer["Chat Composer"] --> Engine["Chat Engine"]
+    Engine --> Transport["Chat Transport"]
+    Engine --> History["Chat History Backend"]
+    Transport --> LiveTail["Live Tail Subscription"]
+    Transport --> Stream["Request Stream"]
+    LiveTail --> Nats["NATS WebSocket or JetStream"]
+    Stream --> Backend["Chat Backend"]
+    History --> Backend
+    LiveTail --> Engine
+    Stream --> Engine

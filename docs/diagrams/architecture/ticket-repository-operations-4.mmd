@@ -1,0 +1,7 @@
+flowchart TD
+    Event["Incoming Event"] --> CheckOwner["Check Active Open Dedup Key"]
+    CheckOwner -->|"Held by Another Ticket"| Existing["Use Existing Ticket"]
+    CheckOwner -->|"Held by This Ticket"| Repeat["Increment Repeat and Stamp Activity"]
+    CheckOwner -->|"Not Held"| CreatePath["Allow Ticket Creation Path"]
+    Repeat --> Digest["Compare and Set Repeat Digest"]
+    Digest --> Broadcast["Broadcast Updated Ticket State"]

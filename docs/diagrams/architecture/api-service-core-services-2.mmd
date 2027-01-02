@@ -1,0 +1,9 @@
+flowchart TD
+    request["Provider Request"] --> check{{"Built-In OpenFrame Login?"}}
+    check -->|"Yes"| builtin["Read or Create Toggle Document"]
+    check -->|"No"| external["Read External Provider Document"]
+    builtin --> default_enabled["No Document Means Enabled"]
+    builtin --> toggle["Persist Enabled State"]
+    external --> response["Map Provider Configuration"]
+    default_enabled --> response
+    toggle --> response

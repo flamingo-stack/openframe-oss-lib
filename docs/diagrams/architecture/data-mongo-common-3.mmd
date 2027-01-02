@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Service as "Application Service"
+    participant Policy as "Notification Settings Policy"
+    participant Mongo as "MongoDB"
+    participant Device as "Push Device"
+
+    Service->>Mongo: Save tenant notification
+    Service->>Mongo: Read tenant and user settings
+    Service->>Policy: Evaluate master and group defaults
+    Policy-->>Service: Enabled or suppressed
+    Service->>Mongo: Read tenant user push devices
+    Mongo-->>Device: Delivery metadata

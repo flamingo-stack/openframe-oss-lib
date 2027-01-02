@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Caller as Application Caller
+    participant Repository as Tool Repository
+    participant Persistence as Mongo Persistence
+    Caller->>Repository: Request tool connection identifiers
+    Repository->>Persistence: Execute projection query
+    Persistence-->>Repository: Return machine and agent tool fields
+    Repository-->>Caller: Expose ToolConnectionAgentIdView
+    Caller->>Caller: Read getMachineId() and getAgentToolId()

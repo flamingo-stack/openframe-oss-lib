@@ -1,0 +1,8 @@
+flowchart LR
+    Wizard["Margin Analysis Wizard"] -->|"CreateMarginReportPayload"| ReportService["Report Generation Boundary"]
+    ReportService -->|"MarginReport"| ReportView["Margin Report View"]
+    ReportService --> VendorData["Vendor Data Access"]
+    VendorData -->|"MarginReportVendor"| ReportService
+    StackTypes["Stack Types"] -->|"MSP, UserStack, StackVendorSelection"| Wizard
+    UserTypes["User Types"] -->|"UserProfile"| Wizard
+    VendorTypes["Vendor Types"] -->|"Vendor"| ReportService

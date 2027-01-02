@@ -1,0 +1,8 @@
+flowchart TD
+    HostApp["Host Application"] -->|"Props and onRegister"| WaitlistForm["Waitlist Form"]
+    WaitlistForm -->|"UI composition"| FormControls["Input, Phone Input, Checkbox, Button"]
+    WaitlistForm -->|"Client behavior"| SharedHooks["Hydration, Toast, Humanity, Form Rescue Hooks"]
+    WaitlistForm -->|"Normalization and warnings"| SharedUtils["Phone and Email Utilities"]
+    WaitlistForm -->|"Optional country lookup"| GeoEndpoint["Geo Detection Endpoint"]
+    WaitlistForm -->|"Email, phone, signals, rescue"| Registration["Host Registration Handler"]
+    Registration --> RegistrationApi["Application Registration API"]

@@ -1,0 +1,10 @@
+flowchart LR
+    SignupForm["Waitlist Signup Form"] --> CreateContract["CreateWaitlistEntry"]
+    CreateContract --> WaitlistService["Waitlist Service"]
+    WaitlistService --> PersistedRow["Persisted Waitlist Row"]
+    PersistedRow --> EntryContract["WaitlistEntry"]
+    PlatformJoin["Platform Relationship"] --> EntryContract
+    CohortJoin["Cohort Membership Relationship"] --> EntryContract
+    HubSpot["HubSpot Enrichment and Sync"] --> EntryContract
+    EntryContract --> ResponseContract["WaitlistResponse"]
+    ResponseContract --> Client["Frontend Consumer"]

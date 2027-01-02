@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Consumer as "Report Consumer"
+    participant Grid as "QueryReportTableGrid"
+    participant Hook as "useDataTable"
+    participant Table as "DataTable"
+
+    Consumer->>Grid: Provide rows, columns, widths, and loading state
+    Grid->>Grid: Build column definitions with useMemo
+    Grid->>Hook: Create non-sortable table model
+    Hook-->>Grid: Return table handle
+    Grid->>Table: Render grid layout with table handle
+    Table->>Table: Render header and body
+    alt Loading
+        Table->>Table: Show skeleton rows and placeholder columns
+    else Ready
+        Table->>Table: Render ordered result columns and rows
+    end

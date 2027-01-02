@@ -1,0 +1,11 @@
+flowchart LR
+    DetailView["Detail View"] --> Panel["StackedRowsPanel"]
+    Panel --> Row["PanelRow"]
+    Row --> Column["PanelColumn"]
+    Column --> Badge["StatusBadge"]
+    Column --> Indicator["StatusIndicator"]
+    Column --> Source["SourceTooltip"]
+    DetailView --> Line["StatusLine"]
+    DetailView --> Steps["StepArrowButton"]
+    Steps --> Previous["Previous Step"]
+    Steps --> Next["Next Step"]

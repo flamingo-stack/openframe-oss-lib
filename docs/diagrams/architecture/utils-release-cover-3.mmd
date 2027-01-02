@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Surface as "Release surface"
+    participant Resolver as "resolveReleaseCover"
+    participant Card as "Product release card"
+    Surface->>Resolver: "Pass release image sources"
+    Resolver-->>Surface: "Return cover and hasVideoCover"
+    Surface->>Card: "Build card props"
+    Card->>Card: "Render image or placeholder"
+    Card->>Card: "Render Play overlay only for video cover"

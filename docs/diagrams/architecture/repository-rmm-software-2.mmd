@@ -1,0 +1,11 @@
+flowchart LR
+    DeviceInput["Device software input"] --> DeviceUpsert["CustomDeviceSoftwareRepositoryImpl"]
+    TitleInput["Software title input"] --> TitleUpsert["CustomSoftwareRepositoryImpl"]
+    CveInput["Vulnerability input"] --> CveUpsert["CustomVulnerabilityRepositoryImpl"]
+    DeviceCollection["DeviceSoftware collection"] --> Aggregation["DeviceSoftwareAggregationRepositoryImpl"]
+    Query["SoftwareTitleQuery"] --> TitleUpsert
+    DeviceUpsert --> Mongo["MongoDB"]
+    TitleUpsert --> Mongo
+    CveUpsert --> Mongo
+    Aggregation --> Mongo
+    Aggregation --> Rollups["Software and CVE rollups"]

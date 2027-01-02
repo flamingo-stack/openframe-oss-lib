@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller
+    participant Utility as Utils Markdown To Plain
+    participant Parser as Markdown and HAST utilities
+    participant Extractor as Text extractor
+    Caller->>Utility: Provide Markdown and options
+    Utility->>Parser: Parse GFM source
+    Parser-->>Utility: Return mdast and HAST trees
+    Utility->>Utility: Remove pre and img elements
+    Utility->>Extractor: Convert remaining tree to text
+    Extractor-->>Utility: Return reader-visible text
+    Utility->>Utility: Normalize whitespace and apply maxChars
+    Utility-->>Caller: Return plain-text string

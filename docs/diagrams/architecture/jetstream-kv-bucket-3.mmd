@@ -1,0 +1,7 @@
+flowchart LR
+    Input["Status with Info and Bucket"] --> Identity["Read Bucket Identity"]
+    Input --> StateProjection["Read Stream Message State"]
+    Input --> ConfigProjection["Read Stream Retention Configuration"]
+    StateProjection --> ValueCount["Return Total Values"]
+    ConfigProjection --> HistoryLimit["Return History Limit"]
+    ConfigProjection --> RetentionAge["Return Maximum Age"]

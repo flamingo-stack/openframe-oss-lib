@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Application Startup"] --> Enabled{{"Events Enabled?"}}
+    Enabled -->|"No"| Disabled["No Event Processing Beans"]
+    Enabled -->|"Yes"| Core["Create Processing Infrastructure"]
+    Core --> Specs["Load Aggregate Specifications"]
+    Specs --> KafkaConfig["Create Kafka Listener Infrastructure"]
+    Specs --> TopicCheck["Create Topic Check"]
+    KafkaConfig --> Ready["Listeners Ready"]
+    TopicCheck --> Ready

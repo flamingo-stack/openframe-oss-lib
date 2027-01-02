@@ -1,0 +1,5 @@
+flowchart TD
+    UpdateResults["Item-Level Update Results"] --> BuildResponse["Create Response DTO"]
+    BuildResponse --> SetItems["Set items Collection"]
+    SetItems --> SerializeResponse["Serialize Response"]
+    SerializeResponse --> ClientPayload["Client Response Payload"]

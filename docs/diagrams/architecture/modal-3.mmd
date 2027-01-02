@@ -1,0 +1,11 @@
+flowchart LR
+    Props["isOpen, onClose, children"] --> Scroll["usePreventScroll"]
+    Props --> Escape["Escape effect"]
+    Props --> Visibility["Visibility check"]
+    Visibility -->|"Closed"| Null["Return null"]
+    Visibility -->|"Open"| Target["portalTarget"]
+    Target -->|"Unavailable"| Null
+    Target -->|"document.body"| Portal["createPortal"]
+    Portal --> Viewport["Fixed viewport layer"]
+    Viewport --> Panel["Dialog panel"]
+    Panel --> Children["ViewportBreakpoints and children"]

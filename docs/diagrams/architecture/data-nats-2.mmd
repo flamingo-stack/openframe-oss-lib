@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Application starts"] --> Selected["Spring selects auto-configurations"]
+    Selected --> Excluded{{"NATS auto-configuration excluded?"}}
+    Excluded -->|"Yes"| Disabled["Data Nats replacement is disabled"]
+    Excluded -->|"No"| Server{{"nats.spring.server configured?"}}
+    Server -->|"No"| NoConnection["No NATS connection bean is created"]
+    Server -->|"Yes"| Lazy["Create lazy primary Connection"]
+    Lazy --> FirstUse["First publisher or listener use"]
+    FirstUse --> Options["Build options and attach listeners"]
+    Options --> Connected["Connect to NATS"]

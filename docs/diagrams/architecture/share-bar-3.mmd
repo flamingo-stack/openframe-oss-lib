@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Reader
+    participant ShareBar
+    participant Browser
+    participant ShareForm
+    participant Clipboard
+
+    Reader->>ShareBar: Select a social network
+    ShareBar->>Browser: Read current origin and pathname
+    ShareBar->>ShareForm: Build URL from pattern, address, and title
+    ShareBar->>Browser: Navigate to share form in a new tab
+
+    Reader->>ShareBar: Select Copy link
+    ShareBar->>Browser: Read current origin and pathname
+    ShareBar->>Clipboard: Copy canonical address
+    Clipboard-->>ShareBar: Copy result
+    ShareBar-->>Reader: Show Link copied notification on success

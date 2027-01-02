@@ -1,0 +1,13 @@
+flowchart TD
+    VendorAggregate["Vendor Aggregate"] --> VendorIdentity["Identity And Description"]
+    VendorAggregate --> VendorRelations["Normalized Relations"]
+    VendorRelations --> Media["Vendor Media"]
+    VendorRelations --> Pricing["Vendor Pricing"]
+    VendorRelations --> Github["Vendor GitHub"]
+    VendorRelations --> Classification["Vendor Classification"]
+    VendorRelations --> Subcategories["Vendor Subcategories"]
+    VendorAggregate --> Selection["Selection Source"]
+    FeatureModel["Feature Comparison Model"] --> FeatureDefinition["Feature Definition"]
+    FeatureModel --> FeatureValue["Vendor Feature Value"]
+    FeatureModel --> DetailedFeature["Detailed Vendor Feature"]
+    FeatureModel --> Aggregation["Category And Subcategory Aggregation"]

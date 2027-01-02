@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Factory["createLocalStorageAdapter<T>"]
+    Factory --> Adapter["LocalStorageAdapter<T>"]
+    Adapter --> KeyResolver["Dynamic Key Resolver"]
+    Adapter --> StorageSelector["getStorage(backend)"]
+    StorageSelector --> LocalBackend["window.localStorage"]
+    StorageSelector --> SessionBackend["window.sessionStorage"]
+    Adapter --> JsonCodec["JSON.parse and JSON.stringify"]
+    Adapter --> Validator["Optional Runtime Validator"]
+    Adapter --> Diagnostics["console.warn"]

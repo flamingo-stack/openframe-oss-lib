@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Spring
+    participant Retriever as "Fleet MDM Retriever"
+    participant ToolService as "Integrated Tool Service"
+    participant UrlService as "Tool URL Service"
+    participant FleetClient as "Fleet MDM Client"
+    participant FleetApi as "Fleet MDM API"
+    participant Caller as "Installation Flow"
+
+    Spring->>Retriever: Create component when integration is enabled
+    Retriever->>Retriever: Validate tenant and multi-tenancy settings
+    Caller->>Retriever: getToolId()
+    Retriever-->>Caller: fleetmdm-server
+    Caller->>Retriever: getSecret()
+    Retriever->>ToolService: Find integrated tool by key
+    ToolService-->>Retriever: IntegratedTool or missing result
+    Retriever->>UrlService: Find API URL for tool
+    UrlService-->>Retriever: ToolUrl or missing result
+    Retriever->>FleetClient: Construct with URL, API key, tenant ID
+    FleetClient->>FleetApi: Request enrollment secret
+    FleetApi-->>FleetClient: Enrollment secret
+    FleetClient-->>Retriever: Enrollment secret
+    Retriever-->>Caller: Enrollment secret

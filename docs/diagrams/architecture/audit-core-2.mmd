@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Caller
+    participant Proxy as "Spring proxy"
+    participant Aspect as "AuditAspect"
+    participant Runner as "Audited method runner"
+    participant Service
+    participant Producer as "Audit producer"
+
+    Caller->>Proxy: invoke annotated method
+    Proxy->>Aspect: capture join point
+    Aspect->>Runner: create AuditCall and run work
+    Runner->>Service: proceed with method
+    Service-->>Runner: result or failure
+    Runner->>Runner: evaluate conditions and details
+    Runner->>Producer: submit audit event
+    Producer-->>Runner: accepted or retained for resend
+    Runner-->>Caller: return result or propagate failure

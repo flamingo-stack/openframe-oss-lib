@@ -1,0 +1,11 @@
+flowchart TD
+    Application["Spring Boot Application"] --> AutoConfig["TimeEntryCascadeAutoConfiguration"]
+    AutoConfig --> CascadeService["TimeEntryCascadeService"]
+    AutoConfig --> CascadeAspect["TimeEntryCascadeAspect"]
+    CascadeService --> TimeEntryRepo["TimeEntryRepository"]
+    CascadeAspect --> CascadeService
+    CascadeAspect --> TicketRepo["TicketRepository"]
+    CascadeAspect --> TopicConfig["PublishedAggregateTopics"]
+    TimeEntryRepo --> MongoSync["openframe-data-mongo-sync"]
+    TicketRepo --> MongoSync
+    TopicConfig --> EventPublishing["openframe-event-publishing"]

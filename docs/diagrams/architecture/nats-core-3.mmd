@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant App as "Application"
+    participant Client as "NATS Client"
+    participant Server as "NATS Server"
+    participant Worker as "Service Worker"
+
+    App->>Client: request subject and payload
+    Client->>Client: create inbox and pending reply entry
+    Client->>Server: publish request with reply subject
+    Server->>Worker: deliver request
+    Worker->>Server: publish response to inbox
+    Server->>Client: deliver response
+    Client->>App: resolve request future

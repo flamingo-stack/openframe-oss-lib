@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Typography["ODS Typography"]
+    Consumer --> Truncation["Truncated Text"]
+    Consumer --> FilterLifecycle["Filter Lifecycle"]
+    Typography --> Tokens["Size and Tone Tokens"]
+    Typography --> Skeletons["Unified Skeletons"]
+    Truncation --> Measurement["Overflow Measurement"]
+    Truncation --> Tooltip["Floating Tooltip"]
+    Truncation --> Skeletons
+    FilterLifecycle --> LayoutEffect["Isomorphic Layout Effect"]
+    Truncation --> Typography

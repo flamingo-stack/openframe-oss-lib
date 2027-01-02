@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Surface as "Ask Surface"
+    participant Runtime as "Assistant Runtime"
+    participant Chat as "Mounted Chat"
+    participant Analytics as "Analytics Consumer"
+
+    Surface->>Runtime: Read availability and prompt configuration
+    Runtime-->>Surface: Return assistant runtime
+    Surface->>Runtime: Request prompt list with topic
+    Runtime-->>Surface: Return contextual prompts
+    Surface->>Runtime: Open with prompt and optional playbook
+    Runtime->>Chat: Open chat and submit request
+    Runtime->>Analytics: Report prompt id and topic

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Card as "Entity card"
+    participant Disclosure as "Disclosure hook"
+    participant Section as "Entity video section"
+    participant Player as "Video player"
+
+    Card->>Disclosure: reserve Watch video action
+    Disclosure-->>Card: closed action and no panel
+    Card->>Disclosure: reader requests open
+    Disclosure->>Section: mount normalized ChatRef
+    Section->>Player: choose YouTube or Mux route
+    Player-->>Section: render poster, captions, and controls
+    Card->>Disclosure: reader requests close
+    Disclosure-->>Section: animate and unmount after transition

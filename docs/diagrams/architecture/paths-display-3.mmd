@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Parent as Parent Feature
+    participant Display as Paths Display
+    participant Scope as Loading Scope
+    participant User as User
+    participant Callback as Copy Callback
+
+    Parent->>Display: Provide paths and display options
+    Display->>Scope: Read loading scope
+    alt Paths are available
+        Display-->>Parent: Render path rows
+        User->>Display: Activate copy button
+        Display->>Callback: Call onCopyPath with selected path
+        Callback-->>Parent: Handle clipboard result
+    else Paths are empty while loading
+        Display-->>Parent: Render title, frame, and skeleton rows
+    else Paths are empty and not loading
+        Display-->>Parent: Render nothing
+    end

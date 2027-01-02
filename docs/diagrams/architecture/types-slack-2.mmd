@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant View as "Community View"
+    participant Hook as "Community Hook"
+    participant Api as "Slack API Adapter"
+    participant Model as "Types Slack Contracts"
+    View->>Hook: "Request community data"
+    Hook->>Hook: "Set isLoading to true"
+    Hook->>Api: "Fetch community snapshot"
+    Api-->>Hook: "Return SlackApiResponse"
+    Hook->>Model: "Validate or map SlackCommunityData"
+    Model-->>Hook: "Typed snapshot"
+    Hook-->>View: "Expose data and loading state"
+    Hook->>Hook: "Set isLoading to false"

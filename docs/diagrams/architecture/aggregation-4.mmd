@@ -1,0 +1,10 @@
+flowchart TD
+    Start["CVE and tenant requested"] --> Match["Match tenantId, vulnerabilities, machineConnected"]
+    Match --> Sort["Sort by machineId"]
+    Sort --> ByTitle["Group by softwareTitleId"]
+    ByTitle --> TitleData["Collect machines, first name, source, and installed version"]
+    TitleData --> Titles["Build one title entry per software title"]
+    Titles --> AllMachines["Union title machine sets"]
+    AllMachines --> Project["Project titles and distinct device count"]
+    Project --> Map["Map to CveRollup"]
+    Map --> Result["Return Optional result"]

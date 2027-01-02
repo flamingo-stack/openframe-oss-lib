@@ -1,0 +1,35 @@
+flowchart TD
+    Consumer["Frontend consumer"]
+
+    subgraph action_path["Page action requirement path"]
+        Action["Requirable action"]
+        Evaluate["Evaluate action requirement"]
+        Applied["Requirement-aware action"]
+        Trigger["Accessible tooltip trigger"]
+        Action --> Evaluate
+        Evaluate --> Applied
+        Applied --> Trigger
+    end
+
+    subgraph loader_path["Page loading path"]
+        LoaderProps["Page loader properties"]
+        FullLoader["Full page loader"]
+        CompactLoader["Compact page loader"]
+        LoaderMark["Pulsing OpenFrame mark"]
+        LoaderProps --> FullLoader
+        LoaderProps --> CompactLoader
+        FullLoader --> LoaderMark
+        CompactLoader --> LoaderMark
+    end
+
+    subgraph badge_path["Palette badge path"]
+        BadgeProps["Palette badge properties"]
+        Validate["Validate palette key"]
+        Status["Status badge"]
+        BadgeProps --> Validate
+        Validate --> Status
+    end
+
+    Consumer --> Action
+    Consumer --> LoaderProps
+    Consumer --> BadgeProps

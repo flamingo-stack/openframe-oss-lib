@@ -1,0 +1,12 @@
+flowchart LR
+    Host["Host application"] --> State["Dialog state and callbacks"]
+    State --> Rail["MingoChatRail"]
+    State --> HistoryRail["MingoHistoryRail"]
+    State --> Archive["MingoArchiveList"]
+    Rail --> Shared["Shared list helpers"]
+    HistoryRail --> History["MingoChatHistory"]
+    Archive --> Shared
+    History --> Shared
+    Shared --> Ui["Shared UI primitives"]
+    Rail --> Ui
+    HistoryRail --> Ui

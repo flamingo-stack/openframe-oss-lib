@@ -1,0 +1,8 @@
+flowchart TD
+    Registry["DATA_SYNC_SOURCES registry"] --> SourceType["DataSyncSource union"]
+    SourceType --> Guard["isDataSyncSource type guard"]
+    SourceType --> Sync["DataSync synchronization metadata"]
+    Sync --> SyncLine["Shared-page synchronization display"]
+    Pictured["PicturedSource presentation model"] --> Live["DataLiveSources aggregate"]
+    Faces["SOURCES_ROW_FACES display limit"] --> Live
+    Channel["DataChannel access metadata"] --> Page["Shared-page data access UI"]

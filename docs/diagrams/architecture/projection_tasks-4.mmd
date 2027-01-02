@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> NotStarted
+    NotStarted --> Initializing: Context refresh
+    Initializing --> Running: Both indexes created
+    Running --> Stopped: Application shutdown
+    Stopped --> [*]

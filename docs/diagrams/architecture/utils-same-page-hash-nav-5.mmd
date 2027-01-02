@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Caller
+    participant Nav as Same Page Hash Nav
+    participant History
+    participant Document
+    participant Scroll as Scroll Utility
+    Caller->>Nav: navigateSamePageHash(target, options)
+    Nav->>Nav: Parse and validate same-page target
+    alt Cross-page or malformed target
+        Nav-->>Caller: false
+        Caller->>Caller: Fall back to router
+    else Same-page target
+        Nav->>History: pushState or replaceState
+        Nav->>History: Dispatch synthetic hashchange
+        Nav->>Document: Resolve target element
+        Document-->>Nav: HTMLElement or null
+        Nav->>Scroll: Smooth scroll with header offset
+        Nav-->>Caller: true
+    end

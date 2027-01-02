@@ -1,0 +1,10 @@
+flowchart TD
+    Render["Render Strip Card"] --> Density["Resolve Density"]
+    Density --> Scope["Read Loading Scope"]
+    Scope --> LoadingCheck{{"Loading Scope Active and Title Falsy?"}}
+    LoadingCheck -->|"Yes"| SkeletonCard["Render Strip Card Skeleton"]
+    LoadingCheck -->|"No"| LoadedCard["Render Loaded Card"]
+    SkeletonCard --> SkeletonHeader["Skeleton Header"]
+    SkeletonCard --> InertBody["Inert Caller Body"]
+    LoadedCard --> HeaderRender["Render Lead, Title, and Caption"]
+    LoadedCard --> BodyRender["Render Active Caller Body"]

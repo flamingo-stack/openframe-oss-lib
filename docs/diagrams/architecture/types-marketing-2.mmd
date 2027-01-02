@@ -1,0 +1,41 @@
+classDiagram
+    class MarketingCampaign {
+        +number id
+        +string name
+        +CampaignStatus status
+        +CampaignContentSource content_source
+        +AIContent[] selected_content
+        +AIMedia[] attached_media
+    }
+    class CampaignContentSource {
+        +ContentSourceType type
+        +number|string id
+        +string url
+        +number blog_account_id
+    }
+    class AIContent {
+        +number id
+        +number campaign_id
+        +ContentType content_type
+        +ContentStatus status
+        +boolean selected_for_publish
+        +URLInjectionPreference url_injection_preference
+    }
+    class AIMedia {
+        +number id
+        +number campaign_id
+        +MediaType media_type
+        +MediaProvider provider
+        +ContentStatus status
+        +MediaDimensions dimensions
+    }
+    class MediaDimensions {
+        +number width
+        +number height
+        +string aspectRatio
+    }
+    MarketingCampaign "0..1" --> "0..1" CampaignContentSource : uses
+    MarketingCampaign "1" --> "0..*" AIContent : generates
+    MarketingCampaign "1" --> "0..*" AIMedia : generates
+    AIMedia "0..1" --> "0..1" MediaDimensions : describes
+    AIContent "1" --> "0..*" AIMedia : attaches through ai_content_media

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as "API or notification service"
+    participant ReadRepo as "Read-state repository"
+    participant PageRepo as "Notification repository"
+    participant Mongo as "MongoDB"
+
+    Caller->>ReadRepo: Insert recipient read-state rows
+    ReadRepo->>Mongo: Unordered bulk insert
+    Mongo-->>ReadRepo: Inserted rows or duplicate-key details
+    ReadRepo-->>Caller: New rows or reconciled result
+    Caller->>PageRepo: Request recipient page with filters
+    PageRepo->>Mongo: Query matching read-state rows
+    Mongo-->>PageRepo: Ordered IDs and statuses
+    PageRepo->>Mongo: Load referenced notifications
+    Mongo-->>PageRepo: Notification documents
+    PageRepo-->>Caller: Notification page with statuses

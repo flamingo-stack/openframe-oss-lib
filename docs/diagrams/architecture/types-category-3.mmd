@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> LoadingCategories
+    LoadingCategories --> CategoryDataReady: "categories loaded"
+    LoadingCategories --> CategoryDataFailed: "fetch failed"
+    CategoryDataReady --> LoadingCounts: "counts pending"
+    LoadingCounts --> CardReady: "counts resolved"
+    LoadingCounts --> CardWithSkeletons: "counts still loading"
+    CardWithSkeletons --> CardReady: "counts resolved"
+    CategoryDataFailed --> ErrorSurface: "narrow unknown error"
+    CardReady --> [*]
+    ErrorSurface --> [*]

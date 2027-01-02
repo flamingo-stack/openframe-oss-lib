@@ -1,0 +1,7 @@
+flowchart LR
+    Call["Operation Call"] --> Namespace["Invoke namespace()"]
+    Namespace --> Present{{"Namespace present?"}}
+    Present -->|"Yes"| Combined["namespace.key"]
+    Present -->|"No"| Base["key"]
+    Combined --> Storage["Use resolved key"]
+    Base --> Storage

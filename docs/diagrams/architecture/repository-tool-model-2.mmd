@@ -1,0 +1,6 @@
+flowchart LR
+    Query["Tool Connection Query"] --> Projection["ToolConnectionAgentIdView"]
+    Projection --> MachineId["getMachineId()"]
+    Projection --> AgentToolId["getAgentToolId()"]
+    MachineId --> Consumer["Repository Consumer"]
+    AgentToolId --> Consumer

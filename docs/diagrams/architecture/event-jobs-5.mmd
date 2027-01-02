@@ -1,0 +1,12 @@
+flowchart TD
+    Registry["Aggregate Specification Registry"] --> Envelopes["Projection Task Envelopes"]
+    Registry --> ProjectionList["All Registered Projections"]
+    Envelopes --> TaskService["Projection Task Service"]
+    TaskRepository["Projection Task Repository"] --> TaskService
+    TaskService --> TaskTicker["Projection Task Ticker"]
+    TaskTicker --> TaskRunner["Projection Task Runner"]
+    ProjectionList --> TaskRunner
+    TaskRunner --> TaskMetrics["Projection Task Metrics"]
+    TaskJob["Projection Task Job"] --> TaskRunner
+    TaskJob --> TaskService
+    Lock["Event Job Lock"] --> TaskJob

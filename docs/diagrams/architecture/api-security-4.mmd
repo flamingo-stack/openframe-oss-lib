@@ -1,0 +1,18 @@
+flowchart TD
+    Request["Authenticated API Request"] --> GraphQLField{{"GraphQL field?"}}
+    GraphQLField -->|"Yes"| CustomerCheck["Check customer arguments"]
+    GraphQLField -->|"No"| Operation["Operation authorization"]
+    CustomerCheck --> ScopeResult{{"Outside customer scope?"}}
+    ScopeResult -->|"Yes"| DenyScope["Deny request"]
+    ScopeResult -->|"No"| Operation
+    Operation --> ResourceType{{"Resource-specific rule?"}}
+    ResourceType -->|"Relay node"| AreaCheck["Check node area and level"]
+    ResourceType -->|"Tag"| TagCheck["Check tagged entity area"]
+    ResourceType -->|"Time entry"| TimeCheck["Check role or ownership"]
+    ResourceType -->|"User"| UserCheck["Check self or tenant manager access"]
+    AreaCheck --> Decision{{"Allowed?"}}
+    TagCheck --> Decision
+    TimeCheck --> Decision
+    UserCheck --> Decision
+    Decision -->|"Yes"| Execute["Execute operation"]
+    Decision -->|"No"| Deny["Deny request"]

@@ -1,0 +1,13 @@
+flowchart TD
+    SpringContext["Spring Application Context"] --> OssPinotTables["OssPinotTables Configuration"]
+    OssPinotTables --> DevicesBean["devicesPinotTable()"]
+    OssPinotTables --> LogsBean["logsPinotTable()"]
+    OssPinotTables --> AuditCondition{"openframe.audit.enabled=true?"}
+    AuditCondition -->|"true"| AuditBean["auditEventsPinotTable()"]
+    AuditCondition -->|"false or absent"| AuditSkipped["Audit table bean is not registered"]
+    DevicesBean --> DevicesConfig["PinotConfig: devices"]
+    LogsBean --> LogsConfig["PinotConfig: logs"]
+    AuditBean --> AuditConfig["PinotConfig: audit_events"]
+    DevicesConfig --> Initializer["Pinot initialization infrastructure"]
+    LogsConfig --> Initializer
+    AuditConfig --> Initializer

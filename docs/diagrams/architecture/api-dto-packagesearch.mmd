@@ -1,0 +1,8 @@
+flowchart LR
+    Client["API Client"] --> GraphQL["GraphQL API"]
+    GraphQL --> Fetcher["PackageSearchDataFetcher"]
+    Fetcher --> Service["Package Search Service"]
+    Service --> Catalog["Package Catalog Clients"]
+    Service --> Result["PackageSearchResult"]
+    Service --> Details["PackageDetails"]
+    Details --> Version["PackageVersion"]

@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Published: publish or republish
+    Pending --> Pending: replace payload
+    Published --> Acked: acknowledge
+    Published --> Done: complete
+    Published --> Postponed: postpone
+    Published --> Failed: error
+    Published --> Cancelled: cancel
+    Failed --> RerunScheduled: schedule rerun
+    RerunScheduled --> Published: publish rerun
+    Postponed --> Published: due again
+    Acked --> Done: finish
+    Done --> [*]
+    Cancelled --> [*]

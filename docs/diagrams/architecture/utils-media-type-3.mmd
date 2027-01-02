@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Picker as File Picker
+    participant Utility as Utils Media Type
+    participant Crypto as Web Crypto
+    Picker->>Utility: fileContentKey(file)
+    Utility->>Utility: Read arrayBuffer or use FileReader
+    Utility->>Crypto: digest SHA-256 bytes
+    Crypto-->>Utility: ArrayBuffer digest
+    Utility-->>Picker: Lowercase hexadecimal key

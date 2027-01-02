@@ -1,0 +1,7 @@
+flowchart LR
+    Owner["OWNER"] --> Admin["ADMIN"]
+    Owner --> Transfer["OWNERSHIP_TRANSFER"]
+    Admin --> Staff["STAFF"]
+    Admin --> Highest["Highest Permission per Area"]
+    Manage["AREA_MANAGE"] --> View["AREA_VIEW"]
+    Agent["AGENT"] --> DevicePrincipal["DEVICE Principal"]

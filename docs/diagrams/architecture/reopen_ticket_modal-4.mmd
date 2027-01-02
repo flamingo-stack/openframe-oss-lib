@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User
+    participant Picker as Assigned Picker
+    participant Consumer
+    participant Search as User Search Service
+    User->>Picker: Type query
+    Picker->>Consumer: onAssigneeSearchChange(raw query)
+    Consumer->>Search: Request matching assignees
+    Search-->>Consumer: Return option rows
+    Consumer-->>Picker: Update assigneeOptions and loading state
+    Picker-->>User: Render rows with avatars
+    User->>Picker: Select assignee
+    Picker->>Consumer: onAssigneeSearchChange(empty query)

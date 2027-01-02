@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Person
+    participant Chip as "Question Chip"
+    participant Ask as "Ask Surface"
+    participant Runtime as "Assistant Runtime"
+    participant Chat as "Chat Panel"
+
+    Person->>Chip: Select question
+    Chip->>Ask: Build prompt and playbook
+    Ask->>Runtime: Open assistant with request
+    Runtime->>Chat: Open panel and send prompt
+    Ask->>Runtime: Report selected prompt
+    Chat-->>Person: Show conversation

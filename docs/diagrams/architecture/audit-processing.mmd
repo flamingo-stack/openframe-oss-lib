@@ -1,0 +1,10 @@
+flowchart LR
+    Application["Application Service"] --> Annotation["@Audited Method"]
+    Annotation --> Aspect["Audit Aspect"]
+    Aspect --> Runner["Audited Method Runner"]
+    Runner --> Recorder["Audit Recorder"]
+    Recorder --> Writer["Audit Event Writer"]
+    Writer --> Kafka["Kafka Audit Topic"]
+    Writer --> Mongo["Audit Persistence and Resend Storage"]
+    Targets["Audit Target Providers"] --> Runner
+    Security["Spring Security and HTTP Request"] --> Recorder

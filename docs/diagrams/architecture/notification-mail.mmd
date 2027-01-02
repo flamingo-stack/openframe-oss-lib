@@ -1,0 +1,9 @@
+flowchart TD
+    Caller["Notification workflow"] --> Contract["EmailService contract"]
+    Contract --> Selection{{"Configured provider?"}}
+    Selection -->|"smtp or missing"| Smtp["SmtpEmailService"]
+    Selection -->|"hubspot-api"| Hubspot["HubspotApiEmailService"]
+    Smtp --> JavaMail["Spring JavaMailSender"]
+    Hubspot --> WebClient["Spring WebClient"]
+    JavaMail --> SMTP["SMTP server"]
+    WebClient --> HubSpot["HubSpot marketing API"]

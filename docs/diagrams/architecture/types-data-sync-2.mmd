@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as "Page Host"
+    participant Endpoint as "Sync Endpoint"
+    participant Types as "Types Data Sync"
+    participant View as "Shared Page View"
+    Host->>Endpoint: Request records and sync metadata
+    Endpoint-->>Host: Records, DataSync, DataLiveSources, DataChannel[]
+    Host->>Types: Validate source with isDataSyncSource
+    Types-->>Host: Narrowed DataSyncSource or rejected value
+    Host->>View: Render source names, faces, freshness, and channels
+    View-->>Host: Show up to SOURCES_ROW_FACES faces and remaining count

@@ -1,0 +1,14 @@
+flowchart LR
+    User["User"] --> Slash["Slash or Card Action"]
+    Slash --> ParseArgs["readCommandArgument"]
+    ParseArgs --> BuildPrompt["buildDiscussPrompt"]
+    BuildPrompt --> Transport{{"Transport"}}
+    Transport -->|"Structured filter"| Wire["parseWireCommandOverride"]
+    Transport -->|"Text reference"| AgentPrompt["Prompt with type and id"]
+    Wire --> SecureAddendum["buildDiscussAddendum"]
+    SecureAddendum --> Retrieve["Privacy-filtered retrieval"]
+    AgentPrompt --> Retrieve
+    Retrieve --> Response["Chat response"]
+    Response --> Approval["User approves ticket action"]
+    Approval --> Directive["buildAutoContinuationDirective"]
+    Directive --> Prose["Tool-free follow-up turn"]

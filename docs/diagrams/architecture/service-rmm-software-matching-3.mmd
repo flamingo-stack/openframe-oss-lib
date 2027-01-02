@@ -1,0 +1,16 @@
+flowchart TD
+    App["Reported macOS application"] --> Bundle["Normalize bundle identifier"]
+    Bundle --> Safe{{"Safe to correlate"}}
+    Safe -->|"No"| NoApp["No package"]
+    Safe -->|"Yes"| Names["Derive display and file names"]
+    Names --> Strong["Find strong cask-name candidates"]
+    Names --> Weak["Find weak cask-name candidates"]
+    Bundle --> Id["Find exact and prefix bundle-ID candidates"]
+    Strong --> Agree["Intersect ID and name evidence"]
+    Weak --> Agree
+    Id --> Agree
+    Agree --> Fallback{{"Strong agreement exists"}}
+    Fallback -->|"Yes"| Choose["Choose base cask and best candidate"]
+    Fallback -->|"No"| Shared["Require a meaningful shared word"]
+    Shared --> Choose
+    Choose --> Result["Return match or ambiguity"]

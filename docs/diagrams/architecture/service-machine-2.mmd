@@ -1,0 +1,6 @@
+flowchart LR
+    Selection["Selected MachineField"] --> Path["Persisted path"]
+    Selection --> Setter["Typed Machine setter"]
+    Value["Incoming value"] --> Setter
+    Setter --> Aggregate["Machine instance"]
+    Path --> Update["Mongo update or field mapping"]

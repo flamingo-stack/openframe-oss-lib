@@ -1,0 +1,11 @@
+flowchart TD
+    Principal["Principal Document"] --> Assigned{"Has Access Assignment?"}
+    Assigned -->|"No"| Legacy["Map Legacy Owner or Admin"]
+    Assigned -->|"Yes"| Role["Resolve Role or Override"]
+    Role --> Levels["Parse Known Area Levels"]
+    Levels --> Scope["Build Customer Scope"]
+    Scope --> Limited{"Limited Customer Scope?"}
+    Limited -->|"Yes"| Remove["Remove Monitoring Level"]
+    Limited -->|"No"| Effective["Effective Access"]
+    Remove --> Effective
+    Legacy --> Effective

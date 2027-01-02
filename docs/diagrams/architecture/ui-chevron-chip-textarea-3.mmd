@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Controlled value changes"] --> Parse["parse(value)"]
+    Parse --> Compare["Compare serialized DOM with value"]
+    Compare -->|"Already matches"| Keep["Keep DOM and caret"]
+    Compare -->|"Changed externally"| Draw["Draw text nodes and chip spans"]
+    Draw --> EndCaret["Keep editor end editable"]
+    Input["User input"] --> Read["readChipText"]
+    Read --> Change["onChange(serialized value)"]
+    Change --> Start
+    Insert["Imperative chip insertion"] --> Caret["Restore last caret when available"]
+    Caret --> Read

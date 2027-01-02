@@ -1,0 +1,16 @@
+flowchart TD
+    Start["Receive EntityListGroupData"] --> HasItems{{"Items available?"}}
+    HasItems -->|"No"| Empty["Render empty-group state"]
+    HasItems -->|"Yes"| Header["Render group label and total"]
+    Header --> Iterate["Iterate over items"]
+    Iterate --> Title["Render item title"]
+    Title --> Image{{"Image available?"}}
+    Image -->|"Yes"| Cover["Render cover image"]
+    Image -->|"No"| Placeholder["Render media placeholder"]
+    Cover --> Destination["Use item URL as destination"]
+    Placeholder --> Destination
+    Destination --> Date{{"Published date available?"}}
+    Date -->|"Yes"| DateValue["Render publication or event day"]
+    Date -->|"No"| Complete["Complete item rendering"]
+    DateValue --> Complete
+    Empty --> Complete

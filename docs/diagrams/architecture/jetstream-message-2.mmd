@@ -1,0 +1,65 @@
+classDiagram
+    class Message {
+        +crate::Message message
+        +Context context
+        +ack() Result
+        +ack_with(kind) Result
+        +double_ack() Result
+        +double_ack_with(kind) Result
+        +info() Result
+        +split() (crate::Message, Acker)
+    }
+    class StreamMessage {
+        +Subject subject
+        +u64 sequence
+        +HeaderMap headers
+        +Bytes payload
+        +DateTime time
+    }
+    class PublishMessage {
+        +Bytes payload
+        +HeaderMap headers
+        +build()
+        +payload(payload)
+        +headers(headers)
+        +header(name, value)
+        +outbound_message(subject)
+    }
+    class OutboundMessage {
+        +Subject subject
+        +Bytes payload
+        +HeaderMap headers
+    }
+    class Acker {
+        -Context context
+        -Option Subject reply
+        +ack() Result
+        +ack_with(kind) Result
+        +double_ack() Result
+        +double_ack_with(kind) Result
+    }
+    class Info {
+        +Option domain
+        +Option acc_hash
+        +stream
+        +consumer
+        +i64 delivered
+        +u64 stream_sequence
+        +u64 consumer_sequence
+        +u64 pending
+        +DateTime published
+        +Option token
+    }
+    class AckKind {
+        <<enumeration>>
+        Ack
+        Nak(Duration)
+        Progress
+        Next
+        Term
+    }
+    PublishMessage --> OutboundMessage : builds
+    Message --> Acker : splits into
+    Message --> Info : parses reply subject
+    Message --> AckKind : accepts
+    Acker --> AckKind : accepts

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant App as "Application"
+    participant Dal as "DocSourceDal"
+    participant Viewer as "Document Viewer"
+    participant Renderer as "Content Renderer"
+    participant Resolver as "Resolve Link Endpoint"
+
+    App->>Dal: getStructure(client)
+    Dal-->>App: DocNode[]
+    App->>Viewer: supply structure
+    Viewer->>Dal: getContent(client, path)
+    Dal-->>Viewer: DocContent or null
+    Viewer->>Renderer: render content and DocRenderHandlers
+    Renderer->>Resolver: resolve href and currentPath
+    Resolver-->>Renderer: ResolveLinkResult
+    Renderer->>Viewer: onInternalLinkClick(resolvedPath, options)

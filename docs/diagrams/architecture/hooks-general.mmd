@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["React Components"] --> GeneralHooks["Hooks General"]
+    GeneralHooks --> Runtime["Runtime Contexts"]
+    GeneralHooks --> Transport["Content and Authenticated Fetch"]
+    GeneralHooks --> Browser["Browser APIs"]
+    GeneralHooks --> SharedState["Shared Stores and Caches"]
+    Runtime --> Endpoints["Endpoint and Navigation Configuration"]
+    Transport --> Services["Host APIs and Proxies"]
+    Browser --> Media["Blob URLs, Clipboard, Media Queries, Intersection Observer"]
+    SharedState --> Consistency["Deduplication, Retry, Cleanup, and Synchronization"]

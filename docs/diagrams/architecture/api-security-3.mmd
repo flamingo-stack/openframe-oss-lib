@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant GraphQL as "GraphQL Engine"
+    participant Guard as "Customer Scope Instrumentation"
+    participant Fetcher as "Data Fetcher"
+    participant Store as "Data Store"
+
+    Client->>GraphQL: Submit field and arguments
+    GraphQL->>Guard: Prepare non-trivial fetcher
+    Guard->>Guard: Inspect customer arguments
+    alt Customer is outside scope
+        Guard-->>GraphQL: AccessDeniedException
+        GraphQL-->>Client: Authorization failure
+    else Customer is allowed
+        Guard->>Fetcher: Invoke wrapped fetcher
+        Fetcher->>Store: Execute operation
+        Store-->>Fetcher: Return result
+        Fetcher-->>GraphQL: Return field value
+        GraphQL-->>Client: Return response
+    end

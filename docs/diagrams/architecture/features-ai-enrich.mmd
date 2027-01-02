@@ -1,0 +1,13 @@
+flowchart TD
+    HostForm["Host form or editor"] --> EnrichSection["AIEnrichSection"]
+    HostForm --> EnrichButton["AIEnrichButton"]
+    EnrichSection --> EnrichButton
+    EnrichSection --> Warnings["AIWarningsSection"]
+    EnrichSection --> StatusContent["Status and result content"]
+    HostForm --> RequiredBadge["AIRequiredBadge"]
+    HostForm --> StatusIndicator["AIStatusIndicator"]
+    HostForm --> ConfidenceBadge["ConfidenceBadge"]
+    EnrichButton --> ButtonPrimitive["UI Button"]
+    EnrichSection --> FormPrimitives["Label, Textarea, Badge, Button"]
+    StatusIndicator --> ConfidenceHelpers["Confidence helpers"]
+    ConfidenceBadge --> ConfidenceHelpers

@@ -1,0 +1,13 @@
+flowchart TD
+    Caller["Caller"] --> Method{{"info or get_info?"}}
+    Method -->|"info"| Refresh["Request Consumer Info"]
+    Method -->|"get_info"| Refresh
+    Refresh --> Subject["CONSUMER.INFO Stream Consumer"]
+    Subject --> Context["Context Request"]
+    Context --> Response{{"Server Response"}}
+    Response -->|"Ok"| Deserialize["Deserialize Info"]
+    Response -->|"Err"| ConvertError["Convert Consumer Info Error"]
+    Deserialize --> Cache{{"Update Cache?"}}
+    Cache -->|"Yes"| ReturnUpdated["Return Cached Info Reference"]
+    Cache -->|"No"| ReturnFresh["Return Fresh Info Value"]
+    ConvertError --> ReturnError["Return Error"]

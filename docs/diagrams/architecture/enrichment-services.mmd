@@ -1,0 +1,10 @@
+flowchart LR
+    Sources["Kafka topics and deserialized events"] --> Routing["Stream handlers and event mapping"]
+    Routing --> Activity["Activity Enrichment Service"]
+    Routing --> Integrated["Integrated Tool Data Enrichment Service"]
+    Routing --> PreEnriched["Pre-Enriched Data Enrichment Service"]
+    Activity --> ActivityOutput["Enriched fleet activity topic"]
+    Integrated --> EventConsumers["Enriched event consumers"]
+    PreEnriched --> EventConsumers
+    ActivityOutput --> EventConsumers
+    EventConsumers --> Projections["Audit, activity, and downstream projections"]

@@ -1,0 +1,7 @@
+flowchart TD
+    Request["Claim registration ticket"] --> Validate["Match id, unused state, and expiresAt greater than now"]
+    Validate -->|"No match"| Reject["Return false"]
+    Validate -->|"Match"| Claim["Set usedAt to now"]
+    Claim --> Success["Return true"]
+    Return["Return ticket"] --> Clear["Match by _id and unset usedAt"]
+    Clear --> Reusable["Ticket may be claimed again if not expired"]

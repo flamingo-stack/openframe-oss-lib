@@ -1,0 +1,12 @@
+flowchart TD
+    Request["Client-Aware Request"] --> Service["Application Service"]
+    Service --> Validate["Validate Lookup Input And Context"]
+    Validate --> Lookup["Call findByClientId"]
+    Lookup --> Publisher["Create Lazy Mono"]
+    Publisher --> Subscribe["Subscribe In Reactive Pipeline"]
+    Subscribe --> Query["Execute Derived Mongo Query"]
+    Query --> Result{{"Client Found?"}}
+    Result -->|"Yes"| Entity["Map Document To OAuthClient"]
+    Result -->|"No"| Empty["Complete Empty"]
+    Entity --> Continue["Apply Authorization Or Token Logic"]
+    Empty --> NotFound["Handle Missing Client"]

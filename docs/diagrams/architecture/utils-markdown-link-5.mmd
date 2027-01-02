@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User as User
+    participant Editor as Markdown editor
+    participant Utility as Utils Markdown Link
+    participant Store as Content store
+    participant Renderer as Renderer
+
+    User->>Editor: Select link or place caret
+    Editor->>Utility: findMarkdownLinkAt(text, selection)
+    Utility-->>Editor: MarkdownLinkMatch or null
+    User->>Editor: Edit label, URL, or authored rel
+    Editor->>Utility: formatMarkdownLink(fields)
+    Utility-->>Editor: Markdown or HTML link
+    Editor->>Store: Save changed content
+    Renderer->>Utility: renderedLinkRel(authored rel, new-tab flag)
+    Utility-->>Renderer: rel value or undefined

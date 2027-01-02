@@ -1,0 +1,8 @@
+flowchart TD
+    Source["Vendor Data Source"] --> Record["VendorWithLinks"]
+    Record --> HasNormalized{{"Normalized Links Available?"}}
+    HasNormalized -->|"Yes"| NewLinks["Use vendor_links"]
+    HasNormalized -->|"No"| Legacy["Read Legacy Link Columns"]
+    NewLinks --> Resolved["VendorLinkFallback Values"]
+    Legacy --> Resolved
+    Resolved --> Render["Render Vendor Destinations"]

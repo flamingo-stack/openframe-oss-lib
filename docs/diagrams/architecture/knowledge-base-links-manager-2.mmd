@@ -1,0 +1,10 @@
+flowchart TD
+    Links["Knowledge Base Links Manager"] --> ArrayManager["Array Entry Manager"]
+    TableBody["Knowledge Base Table Body"] --> DataTable["Data Table"]
+    TableBody --> RowModel["Knowledge Base Row"]
+    ArticleView["Knowledge Base Article View"] --> PageLayout["Page Layout"]
+    ArticleView --> ArticleMeta["Article Metadata"]
+    ArticleView --> ArticleContent["Host Rendered Content"]
+    ArticleView --> Attachments["Optional Attachments"]
+    RowModel --> Status["Knowledge Base Status"]
+    ArticleMeta --> Status

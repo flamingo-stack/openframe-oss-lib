@@ -1,0 +1,11 @@
+flowchart TD
+    Values["Parameter Values"] --> Include["shouldIncludeInUrl"]
+    Schema["Schema Defaults"] --> Include
+    Include -->|"Included"| Encode["createSearchParams"]
+    Include -->|"Omitted"| Skip["No Query Entry"]
+    Encode --> Arrays["Repeated or Joined Arrays"]
+    Encode --> Objects["JSON Objects"]
+    Encode --> Scalars["String Scalars"]
+    Arrays --> QueryString["Query String"]
+    Objects --> QueryString
+    Scalars --> QueryString

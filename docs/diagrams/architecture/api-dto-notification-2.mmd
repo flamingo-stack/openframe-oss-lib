@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Client as GraphQL Client
+    participant Fetcher as NotificationDataFetcher
+    participant Input as NotificationFilterInput
+    participant Mapper as Filter Conversion
+    participant Service as Notification Service
+
+    Client->>Fetcher: notifications(filter, search, pagination)
+    Fetcher->>Input: Bind optional filter fields
+    Fetcher->>Input: Read entity type and identifier
+    alt entity identifier is blank
+        Fetcher-->>Client: Bad request
+    else filter is valid or absent
+        Fetcher->>Mapper: Convert DTO and search text
+        Mapper->>Service: List notifications with service filter
+        Service-->>Fetcher: Notification result
+        Fetcher-->>Client: Connection response
+    end

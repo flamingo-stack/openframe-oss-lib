@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Incoming Integrated Tool Event"] --> Enabled{{"Audit Enabled?"}}
+    Enabled -->|"No"| Disabled["Handler Not Registered"]
+    Enabled -->|"Yes"| Dispatch["Message Handler Dispatch"]
+    Dispatch --> Validate["Stream Audit Validates Tenant"]
+    Validate --> MissingTenant{{"Tenant Present?"}}
+    MissingTenant -->|"No"| Skip["Warn and Skip Audit Recording"]
+    MissingTenant -->|"Yes"| Select["Select Fleet or Mesh Event Builder"]
+    Select --> Build["Build Tool Audit Events"]
+    Build --> Context["Build Actor and Parent Context"]
+    Context --> Record["Record Each Audit Entry"]
+    Record --> Complete["Audit Processing Complete"]

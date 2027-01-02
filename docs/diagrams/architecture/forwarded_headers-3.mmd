@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant OAuth as OAuth Flow
+    participant Contributor as Forwarded Headers Contributor
+    participant Headers as Outbound Headers
+    participant Service as Downstream Service
+    OAuth->>Headers: Create mutable headers
+    OAuth->>Contributor: contribute(headers, request)
+    alt Default contributor selected
+        Contributor->>Headers: Make no changes
+    else Custom contributor selected
+        Contributor->>Headers: Add trusted forwarded metadata
+    end
+    OAuth->>Service: Send outbound request with resulting headers

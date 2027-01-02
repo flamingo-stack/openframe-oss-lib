@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Context as "Spring Application Context"
+    participant Infra as "MongoInfraConfig"
+    participant Conversion as "MongoCustomConversionsConfig"
+    participant Mode as "Repository Configuration"
+    participant Indexes as "MongoIndexConfig"
+    participant Database as "MongoDB"
+
+    Context->>Infra: Evaluate MongoDB property
+    Infra->>Conversion: Create shared conversions
+    Conversion->>Conversion: Register UTC dates and Decimal128
+    Context->>Mode: Select standard or tenant-aware repositories
+    Context->>Indexes: Start lifecycle at phase 0
+    Indexes->>Database: Ensure unique and lookup indexes
+    Indexes->>Database: Reconcile TTL indexes
+    Indexes->>Database: Drop known stale indexes when present
+    Database-->>Indexes: Initialization result
+    Indexes-->>Context: Mark lifecycle running

@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive props"] --> LoadingCheck{"Loading scope or loading prop?"}
+    LoadingCheck -->|"Yes"| LoadingView["Render one icon skeleton"]
+    LoadingCheck -->|"No"| EmptyCheck{"No OS types?"}
+    EmptyCheck -->|"Yes"| EmptyView["Render nothing"]
+    EmptyCheck -->|"No"| LimitCheck{"maxDisplay limits the list?"}
+    LimitCheck -->|"Yes"| Slice["Select first maxDisplay values"]
+    LimitCheck -->|"No"| AllValues["Select all values"]
+    Slice --> BadgeList["Render icon-only badges"]
+    AllValues --> BadgeList
+    BadgeList --> MoreCheck{"Values omitted?"}
+    MoreCheck -->|"Yes"| Summary["Render +N more"]
+    MoreCheck -->|"No"| Complete["Return badge group"]
+    Summary --> Complete

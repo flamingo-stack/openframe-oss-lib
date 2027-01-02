@@ -1,0 +1,7 @@
+flowchart LR
+    AuthFeature["Authentication Feature"] -->|"provider and onClick"| ProviderButton["Provider Button"]
+    ProviderButton -->|"provider lookup"| ProviderConfig["Provider Configuration"]
+    ProviderButton -->|"icon reference"| IconLoader["Icon Loader"]
+    ProviderButton -->|"render props and state"| ButtonPrimitive["Shared Button Primitive"]
+    ProviderButton -->|"await callback"| SignInFlow["Provider Sign-In Flow"]
+    SignInFlow -->|"success or failure"| ProviderButton

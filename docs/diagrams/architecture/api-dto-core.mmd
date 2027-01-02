@@ -1,0 +1,9 @@
+flowchart LR
+    Client["API Client"] --> Transport["REST Controllers and GraphQL Data Fetchers"]
+    Transport --> Dto["Api Dto Core"]
+    Dto --> Services["API Services and Processors"]
+    Services --> Domain["Domain Models and Data Repositories"]
+    Domain --> Services
+    Services --> Dto
+    Dto --> Transport
+    Transport --> Client

@@ -1,0 +1,17 @@
+flowchart TD
+    input["SSO Configuration Request"] --> normalize["Normalize Allowed Domains"]
+    normalize --> public_domain["Validate Public-Domain Rules"]
+    public_domain --> email_policy["Apply Email-Domain Policy"]
+    email_policy --> verification{{"Domain Verification Required?"}}
+    verification -->|"No"| existence_check["Validate Domain Existence"]
+    verification -->|"Yes"| pending["Track Domains for Verification"]
+    existence_check --> auto_provision{{"Auto-Provision Enabled?"}}
+    pending --> auto_provision
+    auto_provision -->|"No"| save["Map and Persist Configuration"]
+    auto_provision -->|"Yes"| domain_count{{"At Least One Domain?"}}
+    domain_count -->|"No"| reject["Reject Request"]
+    domain_count -->|"Yes"| microsoft{{"Microsoft Provider?"}}
+    microsoft -->|"No"| save
+    microsoft -->|"Yes"| tenant{{"Microsoft Tenant ID Present?"}}
+    tenant -->|"Yes"| save
+    tenant -->|"No"| reject

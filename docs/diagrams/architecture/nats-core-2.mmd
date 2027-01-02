@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Create connection options"] --> Parse["Parse server addresses"]
+    Parse --> Validate["Validate TLS and transport configuration"]
+    Validate --> Dial["Resolve and dial a server"]
+    Dial --> Info["Read server INFO"]
+    Info --> Auth["Build CONNECT authentication"]
+    Auth --> Handshake["Send CONNECT and PING"]
+    Handshake --> Ready["Receive PONG and mark connected"]
+    Ready --> Run["Process commands and server operations"]
+    Run --> Failure{{"Connection failure?"}}
+    Failure -->|"No"| Run
+    Failure -->|"Yes"| Reconnect["Select server and reconnect"]
+    Reconnect --> Restore["Restore subscriptions and request multiplexer"]
+    Restore --> Run

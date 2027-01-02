@@ -1,0 +1,9 @@
+flowchart TD
+    Configuration["Tenant Kafka Configuration"] --> Annotation["Kafka Listener Annotation"]
+    Annotation --> Consumer["Spring Kafka Consumer"]
+    Consumer --> Binding["Payload and Header Binding"]
+    Binding --> JsonListener["JsonKafkaListener"]
+    JsonListener --> Processor["GenericJsonMessageProcessor"]
+    Processor --> TypeDispatch["Message Type Dispatch"]
+    TypeDispatch --> Deserializer["Integrated Tool Deserializer"]
+    Deserializer --> MessageHandler["Message Handler"]

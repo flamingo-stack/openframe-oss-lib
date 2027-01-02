@@ -1,0 +1,20 @@
+flowchart TD
+    Start["Receive Ticket Attachment"] --> Mode{"Logical Storage Path Provided?"}
+    Mode -->|"No"| Path["Use Attachment Storage Path"]
+    Mode -->|"Yes"| Logical["Use Logical Storage Path"]
+    Path --> Scope["Build Tenant and Ticket Scope"]
+    Logical --> Scope
+    Scope --> ID["Derive Deterministic UUID"]
+    Path --> PathQuery["Query Scope and Storage Path"]
+    Logical --> IDQuery["Query Scope and Generated ID"]
+    ID --> PathQuery
+    ID --> IDQuery
+    PathQuery --> Update["Build Insert-Only Update"]
+    IDQuery --> Update
+    Update --> FindModify["MongoDB Find and Modify with Upsert"]
+    FindModify --> Existing{"Document Returned?"}
+    Existing -->|"Yes"| Reuse["Return Existing Attachment, Inserted False"]
+    Existing -->|"No"| Created["Build Inserted Attachment with ID and Timestamp"]
+    Created --> Inserted["Return Inserted Attachment, Inserted True"]
+    Reuse --> Finish["Complete"]
+    Inserted --> Finish

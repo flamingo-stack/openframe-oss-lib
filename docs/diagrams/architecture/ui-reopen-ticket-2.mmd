@@ -1,0 +1,13 @@
+flowchart TD
+    Closed["Dialog closed"] --> Open["Dialog opens"]
+    Open --> Seed["Seed defaults and clear reason"]
+    Seed --> Editing["User edits fields"]
+    Editing --> AdminCheck{"Status and assignee present?"}
+    AdminCheck -->|"No"| Editing
+    AdminCheck -->|"Yes"| AdminConfirm["Emit ReopenTicketSelection"]
+    Editing --> RequestConfirm["Emit ReopenTicketRequestSelection"]
+    AdminConfirm --> Pending["Consumer marks request pending"]
+    RequestConfirm --> Pending
+    Pending --> Locked["Disable controls and close action"]
+    Locked --> Completed["Consumer handles success or failure"]
+    Completed --> Closed

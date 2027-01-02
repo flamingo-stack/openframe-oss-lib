@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant User
+    participant Selector as Video Source Selector
+    participant Host as Host Form
+    participant Storage as Upload Service
+    participant Preview as Video Preview
+
+    User->>Selector: Click Upload Video
+    Selector->>Selector: Create video file input
+    User->>Selector: Choose a video file
+    Selector->>Storage: Upload file with progress callback
+    Storage-->>Selector: Progress updates
+    Selector-->>User: Render progress and status
+    Storage-->>Selector: Resolve with video URL
+    Selector->>Host: Persist uploaded URL and related host work
+    Host-->>Selector: Resolve after persistence and post-upload work
+    Selector-->>User: Show attached status
+    Selector->>Preview: Render mainVideoUrl

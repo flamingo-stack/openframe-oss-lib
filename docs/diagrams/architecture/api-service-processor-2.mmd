@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "API Caller"
+    participant Service as "API Service Operation"
+    participant Contract as "Processor Contract"
+    participant Default as "Default Processor"
+    participant Log as "Debug Logger"
+
+    Caller->>Service: Submit operation
+    Service->>Service: Complete primary persistence or lookup
+    Service->>Contract: Invoke post-processing callback
+    Contract->>Default: Dispatch to fallback bean
+    Default->>Log: Record identifier, state, or count
+    Log-->>Service: Diagnostic event accepted
+    Service-->>Caller: Return operation result

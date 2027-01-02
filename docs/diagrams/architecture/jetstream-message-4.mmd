@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Start confirmed acknowledgement"] --> HasReply{"Reply subject available?"}
+    HasReply -->|"No"| ReplyError["Return not a JetStream message error"]
+    HasReply -->|"Yes"| Inbox["Create client inbox"]
+    Inbox --> Subscribe["Subscribe to inbox"]
+    Subscribe --> Publish["Publish acknowledgement with reply inbox"]
+    Publish --> Wait["Wait with configured timeout"]
+    Wait --> Response{"Server response received?"}
+    Response -->|"Yes"| Success["Return success"]
+    Response -->|"No, timeout"| Timeout["Return timeout error"]
+    Response -->|"No, subscription dropped"| Dropped["Return subscription error"]

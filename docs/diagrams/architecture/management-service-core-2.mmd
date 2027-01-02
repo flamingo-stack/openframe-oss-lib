@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Application Starts"] --> Scan["Component Scan and Core Beans"]
+    Scan --> AgentConfig["Load Integrated Tool Agent Configurations"]
+    AgentConfig --> ClientConfig["Load OpenFrame Client Configuration"]
+    ClientConfig --> ClientVersion["Apply Client Version and Release Versions"]
+    ClientVersion --> FeatureFlags["Apply Client Feature Flags"]
+    FeatureFlags --> Secrets["Ensure Agent Keys and Registration Secret"]
+    Secrets --> Streams["Reconcile NATS Streams"]
+    Streams --> Ready["Management Ready"]

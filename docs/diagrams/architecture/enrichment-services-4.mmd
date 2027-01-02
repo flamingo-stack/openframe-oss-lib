@@ -1,0 +1,11 @@
+flowchart TD
+    Message["Deserialized event"] --> HasStampedContext{{"Producer supplied identity context?"}}
+    HasStampedContext -->|"Yes"| Pre["Pre-Enriched Data Enrichment Service"]
+    HasStampedContext -->|"No"| ToolEvent{{"Integrated tool event?"}}
+    ToolEvent -->|"Yes"| Integrated["Integrated Tool Data Enrichment Service"]
+    ToolEvent -->|"No"| ActivityEvent{{"Fleet activity topic record?"}}
+    ActivityEvent -->|"Yes"| Activity["Activity Enrichment Service"]
+    ActivityEvent -->|"No"| Other["Other stream-processing path"]
+    Pre --> Enriched["Enriched event context"]
+    Integrated --> Enriched
+    Activity --> Enriched

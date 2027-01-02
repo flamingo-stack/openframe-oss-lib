@@ -1,0 +1,9 @@
+flowchart LR
+    Runner["Event Job Runner"] --> Progress["EventJobProgress"]
+    Runner --> Batch["EventJobBatch"]
+    Runner --> Settings["EventJobSettings"]
+    Batch --> RunState["Event Job Run State"]
+    RunState --> Mongo["MongoDB event job runs"]
+    IndexInitializer["EventJobRunIndexInitializer"] --> Mongo
+    Progress -.-> RunState
+    Settings -.-> Runner

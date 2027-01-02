@@ -1,0 +1,13 @@
+flowchart TD
+    Caller["Caller renders Modal"] --> State{"isOpen?"}
+    State -->|"No"| Empty["Render nothing"]
+    State -->|"Yes"| Target{"Portal target ready?"}
+    Target -->|"No"| Empty
+    Target -->|"Yes"| Portal["Portal into document.body"]
+    Portal --> Layer["Fixed viewport layer"]
+    Layer --> Backdrop["Backdrop closes on click"]
+    Layer --> Panel["Dialog panel"]
+    Panel --> Breakpoints["ViewportBreakpoints wrapper"]
+    Breakpoints --> Header["Optional ModalHeader"]
+    Breakpoints --> Content["Optional ModalContent"]
+    Breakpoints --> Footer["Optional ModalFooter"]

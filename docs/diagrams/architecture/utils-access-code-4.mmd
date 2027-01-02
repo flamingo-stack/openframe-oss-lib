@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Registration as Registration Flow
+    participant Client as Access Code Client
+    participant API as Consumption API
+
+    Registration->>Client: consumeAccessCode(email, code, endpoints)
+    Client->>API: POST consumeUrl with JSON credentials
+    API-->>Client: Consumption response
+    Client-->>Registration: AccessCodeConsumptionResponse

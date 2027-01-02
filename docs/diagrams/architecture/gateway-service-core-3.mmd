@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant KeyService
+    participant RateService
+    participant ExternalApi
+
+    Client->>Gateway: Request with X-API-Key
+    Gateway->>KeyService: Validate key and record request
+    KeyService-->>Gateway: Key identity or refusal
+    Gateway->>RateService: Check tenant-scoped limits
+    RateService-->>Gateway: Allowed or exceeded
+    alt allowed
+        Gateway->>ExternalApi: Forward with user and key-id context
+        ExternalApi-->>Gateway: Response
+        Gateway-->>Client: Response with optional rate headers
+    else exceeded
+        Gateway-->>Client: 429 with Retry-After
+    end

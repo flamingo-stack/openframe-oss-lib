@@ -1,0 +1,34 @@
+sequenceDiagram
+    participant Caller as RMM caller
+    participant Contract as Repository contract
+    participant Impl as Repository implementation
+    participant Template as MongoTemplate
+    participant Mongo as MongoDB
+
+    Caller->>Contract: Invoke query or upsert
+    Contract->>Impl: Dispatch to custom implementation
+    alt Title search
+        Impl->>Impl: Build tenant and filter criteria
+        Impl->>Template: Count matching Software documents
+        Template->>Mongo: Execute count query
+        Mongo-->>Template: Return total
+        Impl->>Template: Find matching page
+        Template->>Mongo: Execute pageable query
+        Mongo-->>Template: Return page content
+        Template-->>Impl: Return content
+        Impl-->>Caller: Return Page of Software
+    else Single replacement
+        Impl->>Impl: Build logical key and replacement
+        Impl->>Template: Replace with upsert enabled
+        Template->>Mongo: Replace or insert document
+        Mongo-->>Template: Complete write
+        Template-->>Impl: Complete operation
+        Impl-->>Caller: Return normally
+    else Bulk device replacement
+        Impl->>Impl: Build unordered replacement batch
+        Impl->>Template: Execute bulk operations
+        Template->>Mongo: Replace or insert each row
+        Mongo-->>Template: Complete bulk write
+        Template-->>Impl: Complete operation
+        Impl-->>Caller: Return normally
+    end

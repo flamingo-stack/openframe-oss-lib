@@ -1,0 +1,14 @@
+flowchart TD
+    Props["File Player Props"] --> Sound["usePlaybackSound"]
+    Props --> Hover["useHoverPlayback"]
+    Props --> Health["usePlaybackHealth"]
+    Props --> Captions["useAuthedAssetSrc"]
+    Props --> Fullscreen["useIosNativeVideoFullscreen"]
+    Sound --> Ref["Shared Media Ref"]
+    Hover --> Ref
+    Health --> Ref
+    Fullscreen --> Ref
+    Ref --> Player["Mux Player"]
+    Sound --> SoundOverlay["Unmute Overlay"]
+    Health --> HealthOverlay["Retry Overlay"]
+    Captions --> Track["English VTT Track"]

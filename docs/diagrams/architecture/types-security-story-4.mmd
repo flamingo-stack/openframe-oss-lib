@@ -1,0 +1,12 @@
+flowchart TD
+    Request["List Or Detail Request"] --> Response["Story Or CVE Response"]
+    Response --> SummaryView["Summary Card Or Related Story"]
+    Response --> DetailView["Full Story View"]
+    DetailView --> Narrative["Narrative And Scope"]
+    DetailView --> EvidenceView["Evidence And Highlights"]
+    DetailView --> ImpactView["Business Impact"]
+    DetailView --> FixView["Manual Or Mingo Remediation"]
+    Response --> CveView["CVE View"]
+    CveView --> ListingView["Exploited-Flaw Listings"]
+    CveView --> RecordView["CVE, NVD, And EPSS Data"]
+    CveView --> RelatedView["Related Story Summaries"]

@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Start isAtLeast"] --> Actual["Does actual contain text?"]
+    Actual -->|"No"| FalseResult["Return false"]
+    Actual -->|"Yes"| Minimum["Does min contain text?"]
+    Minimum -->|"No"| TrueResult["Return true"]
+    Minimum -->|"Yes"| Split["Split both values on dots"]
+    Split --> Positions["Visit every position in the longer value"]
+    Positions --> NormalizeParts["Normalize segments to integers"]
+    NormalizeParts --> Different["Do normalized values differ?"]
+    Different -->|"Yes"| Ordered["Return numeric ordering"]
+    Different -->|"No"| More["Are positions remaining?"]
+    More -->|"Yes"| Positions
+    More -->|"No"| Equal["Return equal, so actual meets minimum"]

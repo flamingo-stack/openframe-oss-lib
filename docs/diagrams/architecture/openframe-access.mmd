@@ -1,0 +1,19 @@
+flowchart LR
+    Config["Spring Boot Auto-Configuration"] --> Resolver["Access Resolver"]
+    Request["Authenticated Request"] --> Token["Token Access"]
+    Token --> Resolver
+    Mingo["Mingo Access"] --> Token
+    Resolver --> Users["User Repository"]
+    Resolver --> Keys["API Key Repository"]
+    Resolver --> Roles["Role Repository"]
+    Users --> Mapper["Access Mapper"]
+    Keys --> Mapper
+    Roles --> Mapper
+    Mapper --> Decision["Access With Role"]
+    Decision --> Security["Security-Core Enforcement"]
+    Resolver --> Cache["Per-Pod Caffeine Cache"]
+    Cache --> Redis["Optional Redis Invalidation"]
+    Redis --> Peers["Other Service Pods"]
+    Jobs["Scheduled or Kafka Entry Point"] --> System["System Job Context"]
+    System --> Scope["Customer Scope Backstop"]
+    Decision --> Scope

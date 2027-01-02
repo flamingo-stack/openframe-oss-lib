@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "Role Editor Client"
+    participant Catalogue as "AccessCatalogue"
+    participant Areas as "Area Model"
+    participant Dependencies as "Level Dependencies"
+    participant View as "AccessCatalogueView"
+
+    Client->>Catalogue: Request catalogue
+    Catalogue->>Areas: Read groups, areas, and allowed levels
+    Areas-->>Catalogue: Ordered area metadata
+    Catalogue->>Dependencies: Read dependency rules
+    Dependencies-->>Catalogue: Dependency definitions
+    Catalogue->>Catalogue: Build ordered permissions
+    Catalogue->>View: Assemble immutable catalogue
+    View-->>Client: Return catalogue data

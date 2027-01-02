@@ -1,0 +1,10 @@
+flowchart LR
+    Editor["Backoffice Editor"] --> Story["Security Story Contract"]
+    Intelligence["CVE And Threat Sources"] --> Cve["CVE Detail Contract"]
+    Story --> Lists["Story List Surfaces"]
+    Story --> Detail["Story Detail Surfaces"]
+    Story --> Feed["RSS, MCP, And Embeds"]
+    Cve --> CvePage["CVE Detail Page"]
+    Demo["Mingo Demo Conversation Types"] --> Story
+    Tags["Blog Tag Types"] --> Story
+    Disruption["Fix Disruption Types"] --> Story

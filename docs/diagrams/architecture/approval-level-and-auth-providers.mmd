@@ -1,0 +1,12 @@
+flowchart TD
+    HostApp["Host Application"] --> AuthList["Auth Providers List"]
+    HostApp --> ApprovalView["Approval Level View"]
+    HostApp --> Provider["Notifications Provider"]
+    Provider --> Context["Notification Context"]
+    Context --> Drawer["Notification Drawer"]
+    Context --> Popups["Notification Popups"]
+    HostApp --> Payload["Backend Notification Payload"]
+    Payload --> TypeGuards["Approval Metadata Guards"]
+    TypeGuards --> Context
+    ApprovalView --> LevelMeta["Approval Level Metadata"]
+    AuthList --> ProviderButton["Provider Button"]

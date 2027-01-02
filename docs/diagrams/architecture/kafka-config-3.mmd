@@ -1,0 +1,26 @@
+classDiagram
+    class ExecutionOutcomeConfig {
+        +scriptErrorOutcomeClassifier()
+        +legacyOutcomeClassifier()
+    }
+    class KafkaConfig {
+        +messageTypeConverter()
+    }
+    class KafkaStreamsConfig {
+        +activityMessageSerde()
+        +hostActivityMessageSerde()
+        +outgoingActivityMessageSerde()
+        +kStreamsConfig()
+        -buildStreamsApplicationId()
+    }
+    class ExecutionOutcomeClassifier
+    class MessageType
+    class ActivityMessage
+    class HostActivityMessage
+    class KafkaStreamsConfiguration
+
+    ExecutionOutcomeConfig ..> ExecutionOutcomeClassifier : creates conditionally
+    KafkaConfig ..> MessageType : converts header to
+    KafkaStreamsConfig ..> ActivityMessage : serializes
+    KafkaStreamsConfig ..> HostActivityMessage : serializes
+    KafkaStreamsConfig ..> KafkaStreamsConfiguration : creates

@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Service or Data Access Caller"] --> Contract["CustomIntegratedToolRepository"]
+    Contract --> Implementation["CustomIntegratedToolRepositoryImpl"]
+    Implementation --> Filter["ToolQueryFilter"]
+    Implementation --> Query["MongoDB Query and Criteria"]
+    Implementation --> Template["Spring Data MongoTemplate"]
+    Template --> Collection["IntegratedTool Collection"]
+    Implementation --> Result["IntegratedTool Results or Metadata"]

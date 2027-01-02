@@ -1,0 +1,10 @@
+flowchart LR
+    Items["Input items"] --> Accessor["getAspectRatio(item)"]
+    Accessor --> Convert["ratioToCategory"]
+    Convert --> Portrait["Portrait bucket"]
+    Convert --> Square["Square bucket"]
+    Convert --> Landscape["Landscape bucket"]
+    Portrait --> Count["Count non-empty buckets"]
+    Square --> Count
+    Landscape --> Count
+    Count --> Multiple["hasMultiple"]

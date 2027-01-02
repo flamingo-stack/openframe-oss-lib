@@ -1,0 +1,7 @@
+flowchart TD
+    Type["DeliveryItem.taskType"] --> LabelMap["TASK_TYPE_LABELS"]
+    Type --> ColorMap["TASK_TYPE_TEXT_COLORS"]
+    LabelMap --> Label["Badge Label"]
+    ColorMap --> Color["Badge Text Color"]
+    Label --> Badge["Task Type Badge"]
+    Color --> Badge

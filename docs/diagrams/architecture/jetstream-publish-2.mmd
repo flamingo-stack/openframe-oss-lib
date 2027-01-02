@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant App as OpenFrame Application
+    participant Client as JetStream Client
+    participant Server as NATS JetStream Server
+    App->>Client: Publish message
+    Client->>Server: Send publish request
+    Server-->>Client: Return acknowledgment payload
+    Client->>Client: Deserialize response as PublishAck
+    Client-->>App: Expose stream and sequence result
+    App->>App: Inspect duplicate or optional metadata

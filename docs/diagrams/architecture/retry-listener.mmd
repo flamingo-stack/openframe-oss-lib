@@ -1,0 +1,6 @@
+flowchart LR
+    RetryPolicy["Spring Retry Policy"] --> RetryExecution["Retry Execution"]
+    RetryExecution --> RetryListener["OptimisticLockingRetryListener"]
+    RetryListener --> LogOutput["Application Logs"]
+    RetryExecution --> MongoOperation["Synchronous MongoDB Operation"]
+    MongoOperation --> RetryExecution

@@ -1,0 +1,17 @@
+flowchart TD
+    Input["Source URL"] --> Resolve["resolveAssetUrl"]
+    Resolve --> Mode{{"Bearer Mode?"}}
+    Mode -->|"No"| Native["Return Native URL"]
+    Mode -->|"Yes"| Lookup["Look Up URL Entry"]
+    Lookup --> State{{"Entry State"}}
+    State -->|"Idle"| Wait["Pending And Acquire Reference"]
+    State -->|"Loading"| Loading["Pending Or Failed During Retry"]
+    State -->|"Ready"| Ready["Return Blob URL"]
+    State -->|"Failed"| Failed["Return Failed Status"]
+    Wait --> Credential["Credential Or Consumer Trigger"]
+    Credential --> Request["embedAuthedFetch"]
+    Request --> Response{{"Valid Non-HTML Response?"}}
+    Response -->|"Yes"| ReadyState["Create Object URL And Cache"]
+    Response -->|"No"| Failure["Classify Failure"]
+    ReadyState --> Ready
+    Failure --> Failed

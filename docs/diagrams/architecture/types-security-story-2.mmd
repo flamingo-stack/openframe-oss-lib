@@ -1,0 +1,15 @@
+flowchart TD
+    Summary["Security Story Summary"] --> Story["Security Story"]
+    Story --> Impact["Security Story Impact"]
+    Story --> Evidence["Security Story Evidence"]
+    Story --> Script["Security Story Script"]
+    Story --> Software["Security Story Software"]
+    Story --> Editor["Security Story Editor"]
+    Story --> Change["Security Story Change"]
+    Story --> CveIds["CVE Identifiers"]
+    Cve["Security Story CVE"] --> Words["CVE Page Words"]
+    Cve --> Listing["CVE List Entries"]
+    Cve --> Record["Public CVE Record"]
+    Record --> Cvss["CVSS Scores"]
+    Record --> Affected["Affected Products"]
+    Cve --> Summary

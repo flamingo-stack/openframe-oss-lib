@@ -1,0 +1,8 @@
+flowchart LR
+    Client["API Client"] --> Binding["GraphQL or DGS Input Binding"]
+    Binding --> Inputs["Api Dto Rmm Osupdate Inputs"]
+    Inputs --> Queries["RMM Update Queries"]
+    Inputs --> Assignment["Policy Assignment Selection"]
+    Queries --> Domain["RMM Operating-System Update Domain"]
+    Assignment --> DeviceFilter["Device Filter Input"]
+    DeviceFilter --> Domain

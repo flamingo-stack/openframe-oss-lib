@@ -1,0 +1,8 @@
+flowchart LR
+    Config["Configuration"] --> Duration["Target duration"]
+    Duration --> Generation["AI generation"]
+    Generation --> Result["Generated highlight"]
+    Result --> Preview["Preview and metadata"]
+    Upload["Manual upload"] --> Preview
+    Preview --> Existing["Existing video"]
+    Preview --> Empty["Empty state"]

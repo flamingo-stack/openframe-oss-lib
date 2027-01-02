@@ -1,0 +1,9 @@
+flowchart TD
+    Application["Spring Boot application"] --> AutoConfiguration["RelayAutoConfiguration"]
+    AutoConfiguration --> Codec["RelayIdCodec"]
+    AutoConfiguration --> DgsGate{{"DgsComponent available?"}}
+    DgsGate -->|"yes"| Policy["AlwaysEncodeRelayIds"]
+    DgsGate -->|"yes"| Wiring["RelayNodeIdWiring"]
+    Codec --> Wiring
+    Policy --> Wiring
+    Wiring --> DgsRuntime["Netflix DGS GraphQL runtime"]

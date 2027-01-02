@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Browser as Browser URL
+    participant Hook as Query Parameters Hook
+    participant Schema as Flattened Schema
+    participant Client as GraphQL Client
+
+    Browser->>Hook: Search parameter change
+    Hook->>Schema: Read parameter definitions and types
+    Schema-->>Hook: Conversion metadata
+    Hook->>Hook: Convert URL values to GraphQL variables
+    Hook->>Hook: Merge defaults, then URL values
+    Hook-->>Client: Return variables
+    Client->>Client: Execute caller-owned GraphQL query

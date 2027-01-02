@@ -1,0 +1,6 @@
+flowchart TD
+    ParentForm["Parent Form"] -->|"entries and configuration"| ChangelogManager["ChangelogManager"]
+    ChangelogManager -->|"onChange(updated entries)"| ParentForm
+    ChangelogManager -->|"renders"| SharedUI["Shared UI Controls"]
+    ChangelogManager -->|"reads and writes"| EntryModel["ChangelogEntry"]
+    TagConfig["ChangelogTagOption list"] --> ChangelogManager

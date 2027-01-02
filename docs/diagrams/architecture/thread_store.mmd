@@ -1,0 +1,8 @@
+flowchart LR
+    Transport["Chat Transport"] -->|"raw chunks"| ThreadStore["Thread Store"]
+    History["History Backend"] -->|"ChatMessage[]"| ThreadStore
+    Lifecycle["Chat Engine Lifecycle"] -->|"active keys and commands"| ThreadStore
+    ThreadStore -->|"decode, apply, hydrate"| DialogStore["Dialog Store"]
+    DialogStore -->|"reducer state"| StreamReducer["Chat Stream Reducer"]
+    StreamReducer -->|"ChatThreadSnapshot"| View["Chat View or Host Store"]
+    ThreadStore -->|"subscribe and onSnapshot"| View

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Browser
+    participant Auth as "Authorization Service"
+    participant IdP as "OIDC Provider"
+    participant Store as "Redis and Mongo"
+
+    Browser->>Auth: Start login or invitation flow
+    Auth->>Store: Store session and signed flow state
+    Auth-->>Browser: Redirect to provider
+    Browser->>IdP: Authenticate
+    IdP-->>Browser: Redirect or form_post callback
+    Browser->>Auth: OIDC callback with provider response
+    Auth->>Store: Load session, flow cookie, and tenant registration
+    Auth->>Auth: Validate state, issuer, audience, trust, and account status
+    Auth->>Store: Persist principal, authorization, and audit state
+    Auth-->>Browser: Redirect to consent, continuation, or client callback

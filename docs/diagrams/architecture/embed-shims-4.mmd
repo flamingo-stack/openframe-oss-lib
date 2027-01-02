@@ -1,0 +1,7 @@
+flowchart TD
+    FrontendApp["OpenFrame OSS Frontend"] --> FrontendPackage["openframe-frontend-core"]
+    FrontendPackage --> EmbedShims["Embed Shims"]
+    EmbedShims --> React["React runtime"]
+    EmbedShims --> NextHost{{"Next.js host?"}}
+    NextHost -->|"Yes"| NextApis["next/dynamic and next/navigation"]
+    NextHost -->|"No"| BrowserApis["History API and window.location"]

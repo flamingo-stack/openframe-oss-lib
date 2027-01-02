@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Resolver as Server Resolver
+    participant Host as Host Application
+    participant Sidebar as Sidebar Component
+    participant User as User
+    Resolver->>Host: Provide serializable SiteNav
+    Host->>Sidebar: Provide NavigationSidebarConfig
+    Sidebar->>Sidebar: Resolve active item from currentPath
+    User->>Sidebar: Toggle, resize, or select entry
+    Sidebar-->>Host: Invoke callbacks and slot render functions
+    Host-->>Sidebar: Update controlled state or reveal signals

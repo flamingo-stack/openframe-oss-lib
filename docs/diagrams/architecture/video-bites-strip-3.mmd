@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as Host
+    participant Strip as VideoBitesStrip
+    participant Warm as useVideoWarmup
+    participant Engine as CardsStrip
+    participant Card as VideoBiteCard
+    participant Preview as VideoHoverPreviewSurface
+
+    Host->>Strip: Provide bites and display options
+    Strip->>Warm: Pass first video URL and receive root ref
+    Strip->>Engine: Pass normalized items and renderCard
+    Engine->>Card: Provide card key, hover state, clone state, and mount state
+    Engine->>Card: Register card root with near-viewport observer
+    Card->>Preview: Pass URL, poster, active, mounted, and clone state
+    Preview-->>Card: Render poster or mounted preview player

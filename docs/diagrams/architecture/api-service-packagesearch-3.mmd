@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Package Details Request"] --> Provider{{"Package Manager"}}
+    Provider -->|"Homebrew"| BrewLookup["Find Catalog Entry by ID and Type"]
+    Provider -->|"Chocolatey"| ChocoLookup["Load Latest Entry and Versions"]
+    Provider -->|"winget"| WingetLookup["Find Catalog Entry and Check Cache"]
+    BrewLookup --> BrewProjection["Build PackageDetails"]
+    ChocoLookup --> ChocoProjection["Build PackageDetails"]
+    WingetLookup --> VersionIndex["Fetch and Decode Version Index"]
+    VersionIndex --> Manifest["Fetch Latest YAML Manifest"]
+    Manifest --> WingetProjection["Build PackageDetails"]
+    BrewProjection --> Response["Provider-Neutral Response"]
+    ChocoProjection --> Response
+    WingetProjection --> Response

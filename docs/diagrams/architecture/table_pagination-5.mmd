@@ -1,0 +1,32 @@
+classDiagram
+    class TablePaginationProps {
+        +TablePagerState pager
+        +boolean loading
+        +TablePaginationRowsPerPage rowsPerPage
+        +string className
+    }
+    class TablePagerState {
+        +boolean hasNextPage
+        +boolean hasPreviousPage
+        +boolean isFirstPage
+        +number page
+        +string startCursor
+        +string endCursor
+        +onNext(cursor)
+        +onPrevious(cursor)
+        +onFirst()
+    }
+    class TablePaginationRowsPerPage {
+        +number pageSize
+        +number[] options
+        +onChange(pageSize)
+    }
+    class TableRowsPerPageProps {
+        +number pageSize
+        +number[] options
+        +onChange(pageSize)
+        +boolean disabled
+    }
+    TablePaginationProps --> TablePagerState
+    TablePaginationProps --> TablePaginationRowsPerPage
+    TablePaginationRowsPerPage --> TableRowsPerPageProps

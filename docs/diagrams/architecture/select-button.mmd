@@ -1,0 +1,7 @@
+flowchart LR
+    Parent["Parent Selection UI"] -->|"selected, disabled, content"| SelectButton["Select Button"]
+    SelectButton --> Button["Button primitive"]
+    SelectButton --> Image["Next Image shim"]
+    SelectButton --> Tag["Tag primitive"]
+    SelectButton --> Check["Check Circle Icon"]
+    SelectButton -->|"onClick"| Parent

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant User as "User"
+    participant List as "Tab List"
+    participant Parent as "Parent Feature"
+    participant View as "Selected Content"
+    User->>List: "Press arrow, Home, End, or click"
+    List->>List: "Find next enabled section"
+    List->>Parent: "Call onSectionChange(sectionId)"
+    Parent->>List: "Render activeSection"
+    List->>List: "Update aria-selected and roving tabindex"
+    List->>List: "Focus selected tab and keep it visible"
+    Parent->>View: "Render content for active section"

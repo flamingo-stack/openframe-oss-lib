@@ -1,0 +1,25 @@
+sequenceDiagram
+    participant Caller as Registration Caller
+    participant Repo as Repository Push Impl
+    participant Mongo as MongoDB
+    Caller->>Repo: registerToken
+    Repo->>Mongo: Remove token records from other tenants
+    Repo->>Mongo: Upsert token in current tenant
+    alt Insert succeeds
+        Mongo-->>Repo: Upserted identifier
+        Repo-->>Caller: true, new registration
+    else Existing row is updated
+        Mongo-->>Repo: No upserted identifier
+        Repo-->>Caller: false, re-associated registration
+    else Unique-index insert race
+        Mongo-->>Repo: DuplicateKeyException
+        Repo->>Mongo: updateFirst matching token
+        alt Existing row is found
+            Mongo-->>Repo: Matched row
+            Repo-->>Caller: false, race resolved by update
+        else Row is still absent
+            Repo->>Mongo: Retry upsert
+            Mongo-->>Repo: Insert or update result
+            Repo-->>Caller: Whether retry inserted a row
+        end
+    end

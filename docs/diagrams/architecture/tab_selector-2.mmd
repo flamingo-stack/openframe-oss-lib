@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Parent as Parent component
+    participant Selector as Tab Selector
+    participant Button as Segment button
+    Parent->>Selector: Pass value and items
+    Selector->>Button: Render each item
+    Button->>Selector: User clicks an enabled segment
+    Selector->>Parent: onValueChange(item.id)
+    Parent->>Selector: Re-render with new value
+    Selector->>Button: Set active state on matching segment

@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Receive Debezium Result"] --> After{"Payload After Present?"}
+    After -->|"No"| Drop["Log Warning and Stop"]
+    After -->|"Yes"| Keys["Read Correlation Fields"]
+    Keys --> Valid{"Required Keys Present?"}
+    Valid -->|"No"| Invalid["Log Warning and Stop"]
+    Valid -->|"Yes"| Find["Find Persisted Execution"]
+    Find --> Found{"Matching Row Found?"}
+    Found -->|"No"| Unmatched["Log Warning and Stop"]
+    Found -->|"Yes"| Final{"Row Already Final?"}
+    Final -->|"Yes"| Duplicate["Refuse Overwrite"]
+    Final -->|"No"| Classify["Classify Agent Result"]
+    Classify --> Store["Store Status, Metadata, and Bounded Output"]
+    Store --> SideEffects["Record Audit and Completion Metrics"]
+    SideEffects --> End["Processing Complete"]

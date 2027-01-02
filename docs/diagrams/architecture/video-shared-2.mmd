@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Waiting
+    Waiting --> VisitorActed: pointermove, pointerdown, keydown, or wheel
+    VisitorActed --> VisitorActed: later input is ignored
+    Waiting --> Activated: pointerdown or keydown
+    Activated --> Activated: later activation is ignored

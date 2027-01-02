@@ -1,0 +1,11 @@
+flowchart LR
+    Caller["OpenFrame Service"] --> Client["FleetMdmClient"]
+    Guard["FleetTenantHeader"] --> Client
+    Client --> Headers["Authorization and Tenant Headers"]
+    Client --> Mapper["Shared Jackson ObjectMapper"]
+    Client --> Http["Java HttpClient"]
+    Http --> Fleet["Fleet MDM REST API"]
+    Fleet --> Http
+    Http --> Client
+    Client --> Models["Typed SDK Models"]
+    Models --> Caller

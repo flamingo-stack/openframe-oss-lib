@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Caller as "Repository caller"
+    participant Impl as "Aggregation repository"
+    participant Mongo as "MongoTemplate"
+    participant DB as "DeviceSoftware collection"
+    Caller->>Impl: "Request title or CVE rollup"
+    Impl->>Mongo: "Build aggregation stages"
+    Mongo->>DB: "Execute match, sort, group, facet, and project"
+    DB-->>Mongo: "Mapped BSON documents"
+    Mongo-->>Impl: "Summary and count documents"
+    Impl->>Impl: "Normalize strings and counts"
+    Impl-->>Caller: "Optional rollup value"

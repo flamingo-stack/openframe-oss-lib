@@ -1,0 +1,13 @@
+flowchart TD
+    Consumer["Embedding Page"] --> Navigation["TabNavigation"]
+    Navigation --> Mode["URL Sync Selection"]
+    Mode --> Body["TabNavigationBody"]
+    Body --> Bar["Memoized TabBar"]
+    Body --> Skeleton["TabNavigationSkeleton"]
+    Body --> Vertical["VerticalTabList"]
+    Body --> Panel["Deferred Tab Body"]
+    Bar --> Button["Tab Buttons"]
+    Bar --> Indicator["Measured Underline"]
+    Bar --> Overflow["Horizontal Overflow And Fades"]
+    Mode --> Router["Router Query Update"]
+    Panel --> Stale["isStale State"]

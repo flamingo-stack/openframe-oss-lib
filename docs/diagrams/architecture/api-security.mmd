@@ -1,0 +1,19 @@
+flowchart LR
+    Authentication["Spring Authentication"] --> CallerAccess["Caller Access"]
+    Authentication --> CallerIds["Caller Identity"]
+    GraphQL["GraphQL Field"] --> ScopeGuard["Customer Scope Instrumentation"]
+    RelayId["Relay or Raw ID"] --> NodeAccess["Node Access"]
+    RelayId --> Ownership["Ownership Checks"]
+    AccessModel["Shared Access Model"] --> CallerAccess
+    AccessModel --> NodeAccess
+    AccessModel --> ScopeGuard
+    AccessModel --> TagAccess["Tag Access"]
+    AccessModel --> TimeEntryAccess["Time Entry Access"]
+    AccessModel --> UserAccess["User Access"]
+    CallerAccess --> Decision["Authorization Decision"]
+    CallerIds --> Ownership
+    NodeAccess --> Decision
+    ScopeGuard --> Decision
+    TagAccess --> Decision
+    TimeEntryAccess --> Decision
+    UserAccess --> Decision

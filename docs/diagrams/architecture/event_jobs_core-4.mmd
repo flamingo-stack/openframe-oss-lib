@@ -1,0 +1,8 @@
+flowchart TD
+    Settings["EventJobSettings"] --> Lock["Lock Duration"]
+    Settings --> Pause["Pause Duration"]
+    Settings --> MaxFailures["Maximum Failures"]
+    Lock --> Tick["Job Tick"]
+    Pause --> Tick
+    MaxFailures --> Tick
+    Tick --> Batch["EventJobBatch"]

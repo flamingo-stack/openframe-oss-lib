@@ -1,0 +1,7 @@
+flowchart TD
+    Start["guardedClose called"] --> DirtyCheck{{"Is the form dirty?"}}
+    DirtyCheck -->|"No"| Direct["Invoke onClose directly"]
+    DirtyCheck -->|"Yes"| Ask["Ask for confirmation"]
+    Ask --> Choice{{"Did the user confirm?"}}
+    Choice -->|"No"| KeepOpen["Keep modal open"]
+    Choice -->|"Yes"| Discard["Invoke onClose and discard edits"]

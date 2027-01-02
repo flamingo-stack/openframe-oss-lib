@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant View as Page View
+    participant Resolver as Utils Content Href
+    participant Safe as safeHref
+    participant Host as Host Composer
+    participant Navigation as Link Decision
+    View->>Resolver: type, slug, platforms, url
+    Resolver->>Safe: Sanitize server address
+    Safe-->>Resolver: Safe URL or empty result
+    alt Host composer exists
+        Resolver->>Host: ComposeContentUrlInput
+        Host-->>Resolver: href and targetPlatform
+    else No host composer
+        Resolver-->>Resolver: Use safe URL and null platform
+    end
+    Resolver-->>Navigation: ComposedContentUrl
+    Navigation->>Navigation: Determine ownership and tab behavior

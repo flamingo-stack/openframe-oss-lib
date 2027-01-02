@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Service as "OpenFrame Service"
+    participant Spring as "Spring Boot"
+    participant Config as "Data Redis Configuration"
+    participant Redis as "Redis or Valkey"
+
+    Service->>Spring: Load application configuration
+    Spring->>Config: Evaluate spring.redis.enabled
+    Config->>Spring: Register templates, cache manager, and repositories
+    Service->>Spring: Request cache or Redis operation
+    Spring->>Config: Resolve tenant-aware key settings
+    Config->>Redis: Execute string, cache, repository, or script operation
+    Redis-->>Config: Return result
+    Config-->>Service: Return deserialized value or count

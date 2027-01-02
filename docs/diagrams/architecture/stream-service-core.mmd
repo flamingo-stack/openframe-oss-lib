@@ -1,0 +1,12 @@
+flowchart LR
+    Producers["Integrated Tool Producers"] --> Kafka["Kafka Topics"]
+    Kafka --> Listener["Kafka Listener"]
+    Listener --> Deserializers["Event Deserializers"]
+    Deserializers --> Enrichment["Enrichment Services"]
+    Enrichment --> Mapping["Event Mapping"]
+    Mapping --> Handlers["Message Handlers"]
+    Handlers --> Outputs["Kafka, Loki, Audit, and Domain Outputs"]
+    Enrichment --> RmmHandlers["RMM Handlers"]
+    RmmHandlers --> RmmOutputs["RMM Repositories and Metrics"]
+    Enrichment --> SoftwareHandlers["Software Handlers"]
+    SoftwareHandlers --> SoftwareOutputs["Software Inventory and Projections"]

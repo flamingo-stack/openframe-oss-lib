@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Receive seed and options"] --> Defaults["Apply option defaults"]
+    Defaults --> Random["Create seeded random generator"]
+    Random --> Span["Calculate starting span"]
+    Span --> First["Select first minute"]
+    First --> More{{"More turns?"}}
+    More -->|"Yes"| Gap["Select whole-minute gap"]
+    Gap --> Advance["Advance accumulated minutes"]
+    Advance --> More
+    More -->|"No"| Format["Format each minute"]
+    Format --> Result["Return ordered string array"]

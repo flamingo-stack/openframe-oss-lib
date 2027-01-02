@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Consumer as Markdown Consumer
+    participant Tracker as FenceTracker
+    Consumer->>Tracker: createFenceTracker()
+    Consumer->>Tracker: push(opener line)
+    Tracker-->>Consumer: open
+    Consumer->>Tracker: push(content line)
+    Tracker-->>Consumer: inside
+    Consumer->>Tracker: push(closer line)
+    Tracker-->>Consumer: close
+    Consumer->>Tracker: push(prose line)
+    Tracker-->>Consumer: text

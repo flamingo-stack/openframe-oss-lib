@@ -1,0 +1,7 @@
+flowchart LR
+    EmployeeData["Employee Data"] --> DepartmentId["department_id"]
+    EmployeeData --> DepartmentObject["department"]
+    DepartmentId --> Relation["Relationship and Filtering"]
+    DepartmentObject --> Presentation["Department Display"]
+    Relation --> DepartmentTable["Departments"]
+    Presentation --> DepartmentRef["DepartmentRef"]

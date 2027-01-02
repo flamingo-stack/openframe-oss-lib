@@ -1,0 +1,5 @@
+flowchart TD
+    ApplicationService["Application Service"] --> EventRepository["ExternalApplicationEventRepository"]
+    EventRepository --> SpringData["Spring Data MongoDB"]
+    SpringData --> MongoDB["MongoDB Collection"]
+    EventRepository --> EventDocument["ExternalApplicationEvent Document"]

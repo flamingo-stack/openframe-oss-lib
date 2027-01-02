@@ -1,0 +1,8 @@
+flowchart TD
+    Categories["Category With Features"] --> CategoryEntry["Category Entry"]
+    CategoryEntry --> Subcategories["Subcategories By ID"]
+    Subcategories --> SubcategoryEntry["Subcategory With Features"]
+    SubcategoryEntry --> Features["Features By ID"]
+    Features --> FeatureEntry["Feature With Vendors"]
+    FeatureEntry --> Vendors["Vendors By ID"]
+    Vendors --> FeatureData["Vendor Feature Data"]

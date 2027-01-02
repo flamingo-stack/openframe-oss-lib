@@ -1,0 +1,9 @@
+flowchart TD
+    Viewport["Viewport"] --> Narrow["Narrow or tablet"]
+    Viewport --> Desktop["Desktop"]
+    Narrow --> StandardStack["AuthShell: tabs, form, benefits, attribution"]
+    Narrow --> CompactStack["CompactAuthShell: wordmark, tagline, card, attribution"]
+    Narrow --> SsoStack["SsoAuthShell: wordmark, card, attribution"]
+    Desktop --> StandardSplit["AuthShell: form column and marketing column"]
+    Desktop --> StandardFooter["Optional footer pinned in form column"]
+    StandardSplit --> Benefits["Benefits panel and wordmark"]

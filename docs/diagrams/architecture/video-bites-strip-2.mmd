@@ -1,0 +1,11 @@
+flowchart TD
+    Input["bites prop"] --> Published{{"Filter published bites?"}}
+    Published -->|"yes"| Filtered["Published bites"]
+    Published -->|"no"| Unfiltered["All bites"]
+    Filtered --> Sort["Apply sortComparator"]
+    Unfiltered --> Sort
+    Sort --> Loading{{"Loading scope active?"}}
+    Loading -->|"yes"| Skeleton["VideoBitesStripSkeleton"]
+    Loading -->|"no"| Strip["CardsStrip"]
+    Strip --> Context["CardStripRenderCtx"]
+    Context --> BiteCard["VideoBiteCard"]

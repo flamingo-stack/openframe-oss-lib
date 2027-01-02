@@ -1,0 +1,11 @@
+flowchart TD
+    InterviewTypes["Types Customer Interview"] --> InterviewRecord["CustomerInterview"]
+    InterviewTypes --> WritePayloads["Create and Update Payloads"]
+    InterviewTypes --> QueryContract["CustomerInterviewFilters and List Response"]
+    InterviewRecord --> VideoTypes["Video Processing Types"]
+    InterviewRecord --> IdentityTypes["User Profile and MSP"]
+    InterviewRecord --> PlatformTypes["Platform Record and Association"]
+    InterviewRecord --> CaseStudyTypes["Case Study"]
+    WritePayloads --> Editors["Interview Editors"]
+    QueryContract --> Listings["Interview Listings"]
+    InterviewRecord --> DetailViews["Interview Detail Views"]

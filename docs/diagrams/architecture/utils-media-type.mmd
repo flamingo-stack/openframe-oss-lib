@@ -1,0 +1,9 @@
+flowchart TD
+    MediaRows["Media Rows"] --> RowGuards["Media Row Type Guards"]
+    FilePicker["Browser File Picker"] --> FileClassifier["File Media Classifier"]
+    NameInput["File Or Media Name"] --> NameKey["Normalized Name Key"]
+    FileBytes["File Bytes"] --> ContentKey["SHA-256 Content Key"]
+    Constants["Media Constants"] --> RowGuards
+    Constants --> FileClassifier
+    RowGuards --> PublishableTypes["Publishable Media Type"]
+    FileClassifier --> PublishableTypes

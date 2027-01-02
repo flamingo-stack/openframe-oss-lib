@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host
+    participant Subscription
+    participant Catchup
+    participant Processor
+    participant History
+
+    Host->>Subscription: Start live tail
+    Subscription-->>Processor: Deliver chunk
+    Processor-->>Host: Update message state
+    Subscription-->>Host: Disconnect signal
+    Host->>Catchup: Reset and catch up
+    Catchup->>History: Fetch from last sequence
+    History-->>Catchup: Return missed chunks
+    Catchup->>Processor: Process de-duplicated chunks
+    Processor-->>Host: Caught-up conversation

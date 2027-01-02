@@ -1,0 +1,7 @@
+flowchart LR
+    Admin["Admin Slash Command Editor"] --> Options["ICON_OPTIONS"]
+    Options --> Choice["IconOption Key And Label"]
+    Choice --> Store["Persist icon_name"]
+    Store --> Chat["Chat Chip Or Autocomplete"]
+    Chat --> Resolve["resolveIcon"]
+    Resolve --> Draw["Named Icon With Fallback"]

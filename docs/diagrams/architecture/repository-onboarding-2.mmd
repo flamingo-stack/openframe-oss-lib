@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Caller as "Onboarding Caller"
+    participant Repository as "Spring Data Repository"
+    participant Mongo as "MongoDB"
+
+    Caller->>Repository: Supply tenantId or userId plus tenantId
+    Repository->>Mongo: Execute derived finder query
+    Mongo-->>Repository: Matching onboarding document or no result
+    Repository-->>Caller: Optional onboarding progress

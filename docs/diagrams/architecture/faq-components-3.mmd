@@ -1,0 +1,9 @@
+flowchart TD
+    UrlHash["URL Hash"] --> ParseHash["Parse FAQ Hash"]
+    ParseHash --> SectionHash{{"Category Hash?"}}
+    SectionHash -->|"Yes"| CategoryTarget["Select Category and Scroll"]
+    SectionHash -->|"No"| ItemHash{{"Question Hash?"}}
+    ItemHash -->|"Yes"| OpenQuestion["Open Matching Accordion"]
+    OpenQuestion --> QuestionTarget["Scroll to Expanded Question"]
+    ItemHash -->|"No"| NoAction["Keep Current View"]
+    CategoryTarget --> ActivePill["Update Active Category Pill"]

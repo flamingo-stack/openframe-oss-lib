@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Menu Item"] --> Local["Evaluate Item Requirement"]
+    Local --> Parent["Evaluate Inherited Requirement"]
+    Parent --> Decision{{"Any Requirement Unmet?"}}
+    Decision -->|"No"| Preserve["Preserve Item"]
+    Decision -->|"Yes"| Disable["Disable Item"]
+    Disable --> Reason["Use Unmet Reason As Description"]
+    Disable --> Icon["Disable Secondary Icon Action"]
+    Local --> Children["Process Submenu Children"]
+    Children --> Inherit["Pass Effective Unmet Requirement"]

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Parent as "Parent Field"
+    participant Popup as "HiddenTagsPopup"
+    participant Layer as "EscapeLayer"
+    participant User
+
+    Parent->>Popup: Pass items and optional callbacks
+    Popup->>Layer: Wrap list when onEscape exists
+    User->>Popup: Click remove action
+    Popup->>Parent: onRemove(item.value)
+    User->>Layer: Press Escape
+    Layer->>Parent: onEscape()

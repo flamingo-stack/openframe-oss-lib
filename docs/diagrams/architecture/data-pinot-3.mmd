@@ -1,0 +1,7 @@
+flowchart TD
+    Mongo["Transactional Mongo Data"] --> Events["Event Publishing And Processing"]
+    Events --> PinotTables["Pinot Tables"]
+    Initializer["Pinot Initializer"] --> PinotTables
+    PinotTables --> DataPinot["Data Pinot Repositories"]
+    DataPinot --> Api["API And External API Services"]
+    Management["Management Resynchronization"] --> DataPinot

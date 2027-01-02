@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller
+    participant Grouper as groupTokenRatesByProvider
+    participant Map as Provider Group Map
+    Caller->>Grouper: Pass ordered model rates
+    loop For each rate
+        Grouper->>Map: Look up providerType
+        alt Provider already present
+            Map-->>Grouper: Existing rate list
+            Grouper->>Map: Append rate
+        else First provider occurrence
+            Grouper->>Map: Create rate list
+        end
+    end
+    Grouper-->>Caller: Groups in first-appearance order

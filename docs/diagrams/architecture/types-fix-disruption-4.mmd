@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Receive FixDisruption"] --> Review["Review Disruption Level"]
+    Review --> RiskGate{{"High Impact?"}}
+    RiskGate -->|"Yes"| Window["Require Careful Maintenance Window"]
+    RiskGate -->|"No"| Timing["Use Recommended Timing"]
+    Window --> RestartGate{{"Computer Restart?"}}
+    Timing --> RestartGate
+    RestartGate -->|"Yes"| Notify["Warn About Computer Interruption"]
+    RestartGate -->|"No"| Impact["Review Known Impact"]
+    Notify --> Impact
+    Impact --> UndoGate{{"Undo Available?"}}
+    UndoGate -->|"Yes"| Plan["Keep Rollback Plan"]
+    UndoGate -->|"No"| Confirm["Require Explicit Confirmation"]
+    Plan --> Confirm
+    Confirm --> EndState["Proceed or Defer Fix"]

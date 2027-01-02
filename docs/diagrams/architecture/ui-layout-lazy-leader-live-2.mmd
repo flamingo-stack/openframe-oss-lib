@@ -1,0 +1,7 @@
+flowchart LR
+    Words["Actual Static Words"] --> Wrap["Browser Inline Wrapping"]
+    Wrap --> Variant{"Variant"}
+    Variant -->|"bar"| Mask["Masked Skeleton Per Line"]
+    Variant -->|"blank"| Space["Invisible Reserved Space"]
+    Mask --> Stable["Stable Loading Geometry"]
+    Space --> Stable

@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Waiting
+    Waiting --> NearViewport: Card enters 600px preload margin
+    NearViewport --> Selecting: Mark card as reached
+    Selecting --> ShowingPrompts: Assistant prompt request resolves
+    ShowingPrompts --> ShowingPrompts: User opens assistant

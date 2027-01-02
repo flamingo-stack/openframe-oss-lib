@@ -1,0 +1,11 @@
+flowchart TD
+    Write["Successful or intercepted device write"] --> Trigger["Aspect Advice"]
+    Trigger --> ResolveMachine["Resolve Machine"]
+    Trigger --> ResolveAssignments["Resolve Device Tag Assignments"]
+    ResolveAssignments --> ResolveTags["Resolve Tag Documents"]
+    ResolveMachine --> Projection["Build Complete Machine Projection"]
+    ResolveTags --> Projection
+    ResolveAssignments --> Projection
+    Projection --> Derive["Derive Device Facets"]
+    Derive --> Publish["Publish Machine Pinot Message"]
+    Publish --> Kafka["Tenant Devices Kafka Topic"]

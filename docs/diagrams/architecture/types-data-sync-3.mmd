@@ -1,0 +1,10 @@
+flowchart LR
+    External["External Systems"] --> Mirror["Mirror or Publishing Host"]
+    Mirror --> SyncMeta["DataSync"]
+    Mirror --> SourceSummary["DataLiveSources"]
+    Mirror --> Access["DataChannel[]"]
+    SyncMeta --> Freshness["Freshness Display"]
+    SourceSummary --> FacesView["Sources Row"]
+    Access --> ChannelView["Access Links"]
+    Registry["DATA_SYNC_SOURCES"] --> Freshness
+    Registry --> FacesView

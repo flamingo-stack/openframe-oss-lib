@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Surface as "UI surface"
+    participant Resolver as "aiProvider"
+    participant Registry as "AI_PROVIDERS"
+    participant Icons as "Icon set"
+    Surface->>Resolver: "Pass provider key and optional stated metadata"
+    Resolver->>Registry: "Read known entry by key"
+    Registry-->>Resolver: "Known metadata or no entry"
+    Resolver-->>Surface: "Return label and icon key"
+    Surface->>Icons: "Resolve returned icon key"
+    Icons-->>Surface: "Return provider mark"

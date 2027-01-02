@@ -1,0 +1,8 @@
+flowchart TD
+    Billing["Billing provider key"] --> Host["Host record"]
+    Host --> Resolver["aiProvider"]
+    Defaults["Curated defaults"] --> Resolver
+    Resolver --> Record["Complete provider record"]
+    Record --> DisplayName["Display provider label"]
+    Record --> FindIcon["Call icon lookup"]
+    FindIcon --> DisplayMark["Display provider mark"]

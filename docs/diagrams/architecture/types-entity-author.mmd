@@ -1,0 +1,8 @@
+flowchart LR
+    ContentSources["Content Sources"] --> AuthorHydration["Author Hydration"]
+    AuthorHydration --> EntityAuthor["EntityAuthor"]
+    AuthorDirectory["Author Directory"] --> AuthorProfile["AuthorProfile"]
+    AuthorProfile --> AuthorDetail["Author Detail View"]
+    AuthorSocialLink["AuthorSocialLink"] --> AuthorProfile
+    EntityAuthor --> ContentViews["Bylines and Metadata Views"]
+    AuthorSocialLink --> SocialRow["Social Icon Row"]

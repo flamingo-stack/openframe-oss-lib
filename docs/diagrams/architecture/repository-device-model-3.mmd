@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Device Identity Request"] --> Select["Select Required Device Fields"]
+    Select --> ProjectionChoice{{"Organization Context Required?"}}
+    ProjectionChoice -->|"No"| IdProjection["MachineIdView"]
+    ProjectionChoice -->|"Yes"| OrganizationProjection["MachineOrganizationView"]
+    IdProjection --> MachineId["Read machineId"]
+    OrganizationProjection --> MachineIdAndOrg["Read machineId and organizationId"]
+    MachineId --> Result["Return Narrow Identity Result"]
+    MachineIdAndOrg --> Result

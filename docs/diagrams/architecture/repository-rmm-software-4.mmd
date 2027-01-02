@@ -1,0 +1,8 @@
+flowchart TD
+    Request["Tenant and title or CVE"] --> Match["Match connected DeviceSoftware"]
+    Match --> TitlePipeline["Title rollup pipeline"]
+    Match --> CvePipeline["CVE rollup pipeline"]
+    Match --> MachineLookup["Distinct machine lookup"]
+    TitlePipeline --> TitleRollup["SoftwareTitleRollup"]
+    CvePipeline --> CveRollup["CveRollup"]
+    MachineLookup --> MachineIds["Machine IDs"]

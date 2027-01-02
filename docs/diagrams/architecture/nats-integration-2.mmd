@@ -1,0 +1,10 @@
+flowchart LR
+    Acquire["acquireClient(url)"] --> Lookup["URL-keyed Registry"]
+    Lookup --> Existing["Existing Shared Connection"]
+    Lookup --> New["Create NatsClient"]
+    Existing --> RefCount["Increment Reference Count"]
+    New --> RefCount
+    RefCount --> Lifecycle["Attach Connection Lifecycle"]
+    Lifecycle --> Retry["Single Retry Owner"]
+    Release["releaseClient(url)"] --> Grace["Close Grace Period"]
+    Grace --> Close["Drain and Close When Unreferenced"]

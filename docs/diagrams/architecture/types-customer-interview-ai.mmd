@@ -1,0 +1,11 @@
+flowchart LR
+    Input["Interview Video"] --> Orchestrator["Processing Orchestrator"]
+    Orchestrator --> Transcription["Transcription And Summary"]
+    Orchestrator --> Clips["Semantic Clip Extraction"]
+    Transcription --> AssemblyAI["AssemblyAI"]
+    Clips --> TwelveLabs["Twelve Labs"]
+    AssemblyAI --> Results["Application Results"]
+    TwelveLabs --> Results
+    Results --> Status["Processing Status"]
+    Results --> TranscriptUI["Transcript Viewer"]
+    Results --> ClipUI["Video Clip Cards"]

@@ -1,0 +1,6 @@
+flowchart LR
+    Ticket["Ticket"] --> Convert["toEvent"]
+    Convert --> Event["Ticket Event"]
+    Event --> EventId["ticketId"]
+    Event --> EventTitle["title"]
+    Event --> Projection["Ticket On Time Entries Projection"]

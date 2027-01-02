@@ -1,0 +1,7 @@
+flowchart TD
+    QueryType["SoftwareTitleQuery"] --> SoftwareCriteria["Software criteria builder"]
+    DomainDocs["Software, DeviceSoftware, Vulnerability"] --> RepositoryOps["Repository operations"]
+    RmmEnums["RMM source, match, and update enums"] --> SoftwareCriteria
+    ScopeRule["CustomerScopeBypass"] --> DeviceWriter["Device software bulk writer"]
+    ReplacementHelper["MongoReplacements.withoutId"] --> RepositoryOps
+    RepositoryOps --> MongoTemplate["MongoTemplate"]

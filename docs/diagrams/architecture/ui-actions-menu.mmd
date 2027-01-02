@@ -1,0 +1,15 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Dropdown["ActionsMenuDropdown"]
+    Consumer --> Standalone["ActionsMenu"]
+    Dropdown --> Trigger["ActionsMenuTriggerButton"]
+    Dropdown --> Radix["Radix Dropdown Menu"]
+    Dropdown --> Frame["ActionsMenuFrame"]
+    Standalone --> Frame
+    Frame --> Groups["ActionsMenuGroup[]"]
+    Groups --> Item["MenuItem"]
+    Item --> Plain["Plain Item"]
+    Item --> Link["Link Item"]
+    Item --> Choice["Checkbox Or Radio"]
+    Item --> Submenu["Nested Submenu"]
+    Item --> Secondary["Secondary Icon Action"]
+    Item --> Requirements["Action Requirements"]

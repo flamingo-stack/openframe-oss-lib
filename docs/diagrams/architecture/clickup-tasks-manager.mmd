@@ -1,0 +1,7 @@
+flowchart LR
+    HostForm["Host form or feature"] -->|"tasks and onChange"| Manager["Clickup Tasks Manager"]
+    Manager -->|"configured items editor"| ArrayEntry["ArrayEntryManager"]
+    ArrayEntry -->|"updated ClickUpTaskLink list"| Manager
+    Manager -->|"onChange(updated list)"| HostForm
+    HostForm -->|"optional row label"| LabelRenderer["renderLabel"]
+    LabelRenderer --> ArrayEntry

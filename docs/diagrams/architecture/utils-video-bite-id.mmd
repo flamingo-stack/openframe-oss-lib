@@ -1,0 +1,9 @@
+flowchart LR
+    Editor["Administrative Editor"] --> Normalizer["ensureBiteIds"]
+    Ingest["Video Ingest"] --> Matcher["matchBiteElement"]
+    Reconcile["Mux Reconciliation"] --> Matcher
+    Normalizer --> Writers["Video-Bite Writers"]
+    Matcher --> Writers
+    Matcher --> Guard["Reconciliation Clobber Guard"]
+    Normalizer --> Generator["generateBiteId"]
+    Generator --> RandomId["randomId Helper"]

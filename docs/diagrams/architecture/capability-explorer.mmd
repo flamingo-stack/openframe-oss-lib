@@ -1,0 +1,12 @@
+flowchart LR
+    Host["Host page"] --> Data["Capability items"]
+    Host --> State["activeId and onActiveChange"]
+    Host --> Renderer["renderScreen"]
+    Data --> Explorer["Capability Explorer"]
+    State --> Explorer
+    Renderer --> Explorer
+    Explorer --> Breakpoint{{"Content width"}}
+    Breakpoint -->|"Large"| Tabs["Vertical tab list and detail panel"]
+    Breakpoint -->|"Small"| Carousel["Snap carousel of capability cards"]
+    Explorer --> Loading["Loading scope and skeletons"]
+    Explorer --> A11y["Tab, carousel, and keyboard semantics"]

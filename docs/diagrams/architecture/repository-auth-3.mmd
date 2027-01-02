@@ -1,0 +1,5 @@
+flowchart TD
+    StartImage["Receive user ID and image URL"] --> BuildImageQuery["Match the AuthUser document by _id"]
+    BuildImageQuery --> BuildImageUpdate["Set imageUrl"]
+    BuildImageUpdate --> ExecuteImageUpdate["Call updateFirst for AuthUser"]
+    ExecuteImageUpdate --> ImageComplete["Return from void operation"]

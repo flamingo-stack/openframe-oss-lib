@@ -1,0 +1,6 @@
+flowchart LR
+    Caller["API Caller"] --> Boundary["API Boundary"]
+    Boundary --> Requests["Api Dto Force Request"]
+    Requests --> Validation["Validation and Authorization"]
+    Validation --> Orchestration["Force Operation Orchestration"]
+    Orchestration --> Target["Machines or Tool Agents"]

@@ -1,0 +1,8 @@
+flowchart LR
+    Debezium["Debezium RMM Event"] --> Deserialize["Event Deserialization"]
+    Deserialize --> Select["Select RMM_RESULTS Enricher"]
+    Select --> Enrichment["Rmm Enrichment Service"]
+    Enrichment --> Context["IntegratedToolEnrichedData"]
+    Enrichment --> Message["Updated DeserializedDebeziumMessage"]
+    Context --> Handlers["Downstream Stream Handlers"]
+    Message --> Handlers

@@ -1,0 +1,19 @@
+flowchart TD
+    Start["User action or browser transition"] --> Entry{"Which path?"}
+    Entry -->|"toggle"| Mask["beginSwitch adds mask"]
+    Entry -->|"Escape keydown"| EscapeMask["beginSwitch adds mask"]
+    Entry -->|"fullscreenchange"| Change["Read active fullscreen element"]
+    Mask --> Request["Request or exit fullscreen"]
+    EscapeMask --> BrowserExit["Browser performs exit"]
+    Request --> Resize["Viewport resize events"]
+    BrowserExit --> Change
+    Resize --> Pulse["onGeometryPulse"]
+    Pulse --> Quiet["Arm quiet timer"]
+    Change --> State["Match page or target state"]
+    State --> ActiveClass["Toggle active class"]
+    ActiveClass --> Notify["onFullscreenChange"]
+    Notify --> Frame["Animation-frame geometry pulse"]
+    Frame --> Quiet
+    Quiet --> End["Remove resize listener and switching class"]
+    Request --> Cap["Cap timer"]
+    Cap --> End

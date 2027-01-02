@@ -1,0 +1,11 @@
+flowchart LR
+    MongoEnabled["spring.data.mongodb.enabled=true"] --> Mode["Repository Mode"]
+    Isolation["openframe.tenant-isolation.enabled"] --> Mode
+    Mode -->|"false or absent"| Ordinary["MongoSyncConfig"]
+    Mode -->|"true"| Isolated["TenantAwareSyncConfig"]
+    Ordinary --> OrdinaryRepositories["Repositories Except Tenant-Aware"]
+    Isolated --> AllRepositories["All Mongo Repositories"]
+    Isolated --> TenantAware["TenantIsolationAutoConfiguration"]
+    TenantAware --> TenantTemplate["Primary mongoTemplate"]
+    TenantTemplate --> TenantId["Lazy TenantIdProvider"]
+    TenantTemplate --> Scope["Optional CustomerScopeProvider"]

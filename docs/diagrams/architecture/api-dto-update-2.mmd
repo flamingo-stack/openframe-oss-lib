@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Update Request"] --> Target{{"Which update target?"}}
+    Target -->|"Client software"| ClientRequest["ForceClientUpdateRequest"]
+    Target -->|"Tool agent"| AgentScope{{"What scope is supplied?"}}
+    AgentScope -->|"Tool agent identifier"| AgentAllRequest["ForceToolAgentUpdateAllRequest"]
+    AgentScope -->|"Tool agent and machines"| AgentRequest["ForceToolAgentUpdateRequest"]
+    ClientRequest --> MachineList["machineId list"]
+    AgentAllRequest --> ToolId["toolAgentId"]
+    AgentRequest --> Combined["machineIds list plus toolAgentId"]

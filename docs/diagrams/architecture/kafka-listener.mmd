@@ -1,0 +1,8 @@
+flowchart LR
+    Producer["Integrated Tool Producers"] --> Topics["Tenant Kafka Inbound Topics"]
+    Topics --> Listener["JsonKafkaListener"]
+    Headers["Message Type Header"] --> Listener
+    Listener --> Processor["GenericJsonMessageProcessor"]
+    Processor --> Deserializers["Event Deserializers"]
+    Deserializers --> Handlers["Message Handlers"]
+    Handlers --> Outputs["Stream Service Outputs"]

@@ -1,0 +1,13 @@
+flowchart LR
+    Parent["Ticket Page"] --> Info["Ticket Info Section"]
+    Parent --> Composer["Textarea"]
+    Info --> Header["Organization, Assignment, Device, Status"]
+    Info --> Expanded["Expanded Ticket Content"]
+    Expanded --> Description["Markdown Description"]
+    Expanded --> AttachmentList["Ticket Attachments List"]
+    Expanded --> Tags["Tag Components"]
+    Expanded --> TicketNotes["Ticket Notes Section"]
+    TicketNotes --> Cards["Ticket Note Card"]
+    TicketNotes --> Draft["Note Draft Input"]
+    Parent --> StatusConfig["Ticket Status Config Row"]
+    StatusConfig --> StatusCallbacks["Name, Color, Delete, Reorder Callbacks"]

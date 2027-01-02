@@ -1,0 +1,10 @@
+flowchart LR
+    Client["OpenFrame Client"] --> Nats["async_nats JetStream Client"]
+    Nats --> Request["JetStream Request"]
+    Request --> Wire["Serialized JetStream Reply"]
+    Wire --> Decoder["Serde Deserializer"]
+    Decoder --> Envelope["Response<T>"]
+    Envelope --> Success["Ok(T)"]
+    Envelope --> Failure["Err(Error)"]
+    Success --> Operation["Higher-Level JetStream Operation"]
+    Failure --> Operation

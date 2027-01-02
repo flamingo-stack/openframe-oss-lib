@@ -1,0 +1,13 @@
+flowchart TD
+    Input["Platform identifier"] --> Display["getPlatformDisplayName"]
+    Input --> Short["getPlatformShortName"]
+    Input --> Description["getPlatformDescription"]
+    Input --> Slogan["getPlatformSlogan"]
+    Display --> DisplayMap["platformDisplayNames"]
+    Short --> ShortMap["platformShortNames"]
+    ShortMap -->|"missing override"| Display
+    Description --> DescriptionMap["platformDescriptions"]
+    Slogan --> SloganMap["platformSlogans"]
+    DisplayMap --> Result["Presentation copy"]
+    DescriptionMap --> Result
+    SloganMap --> Result

@@ -1,0 +1,8 @@
+flowchart LR
+    BillingKey["Provider key from billing"] --> Resolver["aiProvider resolver"]
+    HostState["Optional host-stated metadata"] --> Resolver
+    Registry["AI_PROVIDERS registry"] --> Resolver
+    Resolver --> Metadata["AiProvider metadata"]
+    Metadata --> LabelSurface["Provider label surface"]
+    Metadata --> IconLookup["Icon-set lookup"]
+    IconLookup --> IconSurface["Provider mark surface"]

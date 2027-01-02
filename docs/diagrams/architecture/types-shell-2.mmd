@@ -1,0 +1,11 @@
+flowchart LR
+    React["React ComponentType"] --> Definition["ShellTypeDefinition"]
+    IconProps["Shared IconProps type"] --> Definition
+    Bash["BashIcon"] --> Registry["SHELL_TYPES"]
+    Cmd["CmdIcon"] --> Registry
+    Deno["DenoIcon"] --> Registry
+    Nu["NushellIcon"] --> Registry
+    PowerShell["PowershellLogoIcon"] --> Registry
+    Python["PythonLogoIcon"] --> Registry
+    Shell["ShellIcon"] --> Registry
+    Definition --> Registry

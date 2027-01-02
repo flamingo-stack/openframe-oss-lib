@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> NotTracked
+    NotTracked --> InFlight: First request for URL
+    InFlight --> NotTracked: Resolve or reject, finally deletes entry
+    InFlight --> InFlight: Concurrent caller shares promise
+    NotTracked --> MemoryHit: Existing value passes caller validator
+    MemoryHit --> [*]: Update data and stop loading
+    NotTracked --> InFlight: Cache miss or invalid cached value

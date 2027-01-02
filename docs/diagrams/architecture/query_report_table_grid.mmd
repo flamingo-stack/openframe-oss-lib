@@ -1,0 +1,9 @@
+flowchart TD
+    Props["Grid Props"] --> LoadingCheck{"Loading?"}
+    LoadingCheck -->|"Yes"| Placeholders["Create Skeleton Columns"]
+    LoadingCheck -->|"No"| LoadedColumns["Create Ordered Result Columns"]
+    Placeholders --> TableHook["useDataTable with Empty Data"]
+    LoadedColumns --> TableHook
+    TableHook --> Shell["DataTable layout grid"]
+    Shell --> Header["DataTable.Header"]
+    Shell --> Body["DataTable.Body"]

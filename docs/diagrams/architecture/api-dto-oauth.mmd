@@ -1,0 +1,7 @@
+flowchart LR
+    Client["API Client"] -->|"authorization or social-auth request"| RequestDtos["Request DTOs"]
+    RequestDtos --> AuthFlow["Authentication Workflow"]
+    AuthFlow --> Provider["External Identity Provider"]
+    Provider --> AuthFlow
+    AuthFlow --> ResponseDtos["Response DTOs"]
+    ResponseDtos -->|"authorization or token response"| Client

@@ -1,0 +1,11 @@
+flowchart LR
+    Browser["Browser Client"] --> Controller["Oauth Bff Flow Controller"]
+    Mobile["Mobile Client"] --> Controller
+    Apple["Native Apple Client"] --> Controller
+    Controller --> BffService["Oauth BFF Service"]
+    Controller --> CookieService["Cookie Service"]
+    Controller --> TicketStore["Development Ticket Store"]
+    Controller --> RedirectResolver["Redirect Target Resolver"]
+    BffService --> AuthorizationServer["Authorization Server"]
+    BffService --> TenantData["Tenant And Token Data"]
+    Controller --> ClientRedirect["Client Redirect Or HTTP Response"]

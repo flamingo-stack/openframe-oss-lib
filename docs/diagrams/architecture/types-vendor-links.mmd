@@ -1,0 +1,10 @@
+flowchart LR
+    VendorRecord["VendorWithLinks"] --> LegacyFields["Legacy Link Columns"]
+    VendorRecord --> NormalizedLinks["Normalized VendorLink Collection"]
+    NormalizedLinks --> GroupedLinks["VendorLinksGrouped"]
+    LegacyFields --> Fallback["VendorLinkFallback"]
+    NormalizedLinks --> Fallback
+    Fallback --> LinkResolver["Consumer Link Resolution"]
+    GroupedLinks --> LinkResolver
+    LinkResolver --> DisplayConfig["LinkDisplayConfig"]
+    DisplayConfig --> VendorUi["Vendor Link UI"]

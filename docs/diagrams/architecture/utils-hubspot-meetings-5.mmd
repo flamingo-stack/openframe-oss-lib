@@ -1,0 +1,9 @@
+flowchart LR
+    RawName["Raw HubSpot Link Name"] --> ParseStep["parseSchedulingLinkName"]
+    ParseStep --> DisplayFields["Title And Description"]
+    ParseStep --> ListingStep["isListedSchedulingName"]
+    ListingStep --> GroupStep["schedulingAudienceKey"]
+    GroupStep --> GroupedDirectory["Grouped Booking Directory"]
+    RawSlug["Raw Deep-Link Slug"] --> NormalizeStep["normalizeSchedulingSlug"]
+    NormalizeStep --> ValidateStep["isValidSchedulingSlug"]
+    ValidateStep --> RouteResolution["Route Resolution"]

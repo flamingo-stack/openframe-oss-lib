@@ -1,0 +1,18 @@
+flowchart TD
+    HostState["Host chat state and callbacks"] --> ListShells["Mingo rail and history shells"]
+    HostState --> Header["Mingo chat header"]
+    HostState --> DialogModals["Rename, archive, and restore modals"]
+    ListShells --> History["Grouped chat history"]
+    ListShells --> Archive["Archived chat list"]
+    History --> SharedList["Shared status and pagination helpers"]
+    Archive --> SharedList
+    History --> DialogRows["Selectable dialog rows"]
+    ListShells --> DialogRows
+    DialogRows --> DialogModals
+    HostCommands["Host-provided commands"] --> Onboarding["Mingo onboarding cards"]
+    ChatRecords["Chat record data"] --> InfoCard["Mingo information cards"]
+    SharedUI["OpenFrame UI primitives"] --> ListShells
+    SharedUI --> Header
+    SharedUI --> DialogModals
+    SharedUI --> Onboarding
+    SharedUI --> InfoCard

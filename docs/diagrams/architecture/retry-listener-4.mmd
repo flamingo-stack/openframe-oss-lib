@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Retry callback begins"] --> ErrorCheck{{"Is the throwable retryable?"}}
+    ErrorCheck -->|"No"| Ignore["Return without logging"]
+    ErrorCheck -->|"Yes"| Count["Read retry count and context.name"]
+    Count --> Warn["Log WARN for failed attempt"]
+    Warn --> Close["Retry operation closes"]
+    Close --> HasRetries{{"Were retries attempted?"}}
+    HasRetries -->|"No"| Done["Return without logging"]
+    HasRetries -->|"Yes"| FinalResult{{"Is the final throwable null?"}}
+    FinalResult -->|"Yes"| Success["Log INFO for recovered operation"]
+    FinalResult -->|"No, retryable"| Exhausted["Log ERROR with stable marker"]
+    FinalResult -->|"No, other throwable"| Done

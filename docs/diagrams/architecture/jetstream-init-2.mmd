@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Connected NATS Client"] --> Choice{{"Select Initialization Mode"}}
+    Choice -->|"Default"| New["Call new"]
+    Choice -->|"Domain"| Domain["Call with_domain"]
+    Choice -->|"Prefix"| Prefix["Call with_prefix"]
+    New --> ContextNew["Context::new"]
+    Domain --> ContextDomain["Context::with_domain"]
+    Prefix --> ContextPrefix["Context::with_prefix"]
+    ContextNew --> Ready["Configured JetStream Context"]
+    ContextDomain --> Ready
+    ContextPrefix --> Ready
+    Ready --> Operations["JetStream Operations"]

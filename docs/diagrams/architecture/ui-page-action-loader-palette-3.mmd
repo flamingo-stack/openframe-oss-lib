@@ -1,0 +1,7 @@
+flowchart LR
+    Props["PageLoaderProps"] --> Full["PageLoader"]
+    Props --> Compact["CompactPageLoader"]
+    Full --> Mark["LoaderMark"]
+    Compact --> Mark
+    Mark --> Logo["Generated OpenFrame logo"]
+    Mark --> Pulse["Live pulse animation"]

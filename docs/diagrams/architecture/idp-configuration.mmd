@@ -1,0 +1,8 @@
+flowchart LR
+    Config["Application Configuration"] --> Scheduler["Idp Configuration Scheduler"]
+    Scheduler --> Repository["Registered Client Mongo Repository"]
+    Repository --> Mongo["MongoDB OAuth Client Document"]
+    Mongo --> Authorization["Authorization and Token Processing"]
+    Gateway["OpenFrame Gateway"] -->|"client ID, secret, redirect URI"| Config
+    Scheduler --> Encoder["Spring Security Password Encoder"]
+    Encoder -->|"hashed client secret"| Repository

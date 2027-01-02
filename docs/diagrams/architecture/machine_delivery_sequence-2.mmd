@@ -1,0 +1,6 @@
+flowchart TD
+    Configuration["Application configuration"] --> Enabled{{"Tenant isolation enabled?"}}
+    Enabled -->|"true"| Register["Register repository bean"]
+    Enabled -->|"false"| Skip["Do not register this implementation"]
+    Register --> Inject["Inject TenantAwareMongoTemplate"]
+    Inject --> Ready["MachineDeliverySequenceRepositoryImpl ready"]

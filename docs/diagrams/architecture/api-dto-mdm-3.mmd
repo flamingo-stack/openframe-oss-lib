@@ -1,0 +1,10 @@
+flowchart TD
+    Input["UpdateWindowsDiskEncryptionInput"] --> Constraint["NotNull Constraint"]
+    Input --> Accessors["Generated Accessors"]
+    Input --> Builder["Generated Builder"]
+    Constraint --> Boundary["API Validation Boundary"]
+    Accessors --> Binding["Request Binding"]
+    Builder --> Construction["Programmatic Construction"]
+    Boundary --> Consumer["Downstream MDM Consumer"]
+    Binding --> Consumer
+    Construction --> Consumer

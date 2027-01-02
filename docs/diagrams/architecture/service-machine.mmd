@@ -1,0 +1,7 @@
+flowchart TD
+    Caller["Repository or Service Caller"] --> Version["AgentVersion"]
+    Caller --> Fields["MachineFields"]
+    Version --> Compare["Numeric dotted version comparison"]
+    Fields --> Descriptor["MachineField path and setter"]
+    Descriptor --> Machine["Machine aggregate"]
+    Machine --> Mongo["Mongo persistence layer"]

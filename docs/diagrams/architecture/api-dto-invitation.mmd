@@ -1,0 +1,11 @@
+flowchart TD
+    RestClient["REST Client"] --> InvitationController["Invitation Controller"]
+    GraphQLClient["GraphQL Client"] --> InvitationDataFetcher["Invitation Data Fetcher"]
+    InvitationController --> RequestDtos["Create and Identifier DTOs"]
+    InvitationDataFetcher --> GraphQLDtos["Filter, Bulk Input, and Payload DTOs"]
+    RequestDtos --> InvitationService["Invitation Service"]
+    GraphQLDtos --> InvitationService
+    InvitationService --> InvitationResponse["Invitation Response"]
+    InvitationResponse --> RestResponse["Invitation Page Response or JSON"]
+    InvitationResponse --> GraphQLEdge["Generic Edge and Connection"]
+    InvitationService --> InvitationProcessor["Invitation Processor"]

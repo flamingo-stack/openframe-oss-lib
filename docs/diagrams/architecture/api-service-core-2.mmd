@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Client as API Client
+    participant Boundary as REST or GraphQL Boundary
+    participant Security as API Security
+    participant Service as API Service
+    participant Data as Data and Integration Modules
+    participant Audit as Audit Processing
+
+    Client->>Boundary: Submit authenticated request
+    Boundary->>Security: Resolve principal and permissions
+    Security-->>Boundary: Approve request or reject access
+    Boundary->>Service: Validate and map request data
+    Service->>Data: Read or update domain data
+    Data-->>Service: Return domain result
+    Service->>Audit: Record relevant operation
+    Service-->>Boundary: Return DTO or connection result
+    Boundary-->>Client: Serialize REST or GraphQL response

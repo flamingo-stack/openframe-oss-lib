@@ -1,0 +1,12 @@
+flowchart TD
+    Consumer["URL State Consumer"] --> Shared["Shared introspector instance"]
+    Shared --> Manager["GraphQLIntrospector"]
+    Manager --> Memory["In-memory GraphQLSchema"]
+    Manager --> Storage["localStorage cache"]
+    Manager --> Endpoint["Authenticated GraphQL endpoint"]
+    Endpoint --> Result["IntrospectionQuery result"]
+    Result --> Builder["buildClientSchema"]
+    Builder --> Memory
+    Memory --> Metadata["Input field metadata"]
+    Metadata --> Consumer
+    Manager --> ParserTypes["VariableDefinition and JSType types"]

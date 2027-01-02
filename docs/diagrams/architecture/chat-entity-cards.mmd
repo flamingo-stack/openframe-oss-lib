@@ -1,0 +1,14 @@
+flowchart TD
+    ChatMessage["Chat message with record reference"] --> RecordChip["Record chip in sentence"]
+    ChatMessage --> InlineDispatch["renderChatInlineEntityCard"]
+    InlineDispatch --> Registry["CHAT_CARD_REGISTRY"]
+    Registry --> Loader["ChatCardLoader"]
+    Loader --> Destination["Resolve destination and target"]
+    Loader --> Hydration["Fetch full item by type and id"]
+    Hydration --> Skeleton["Type-specific skeleton"]
+    Hydration --> Card["Compact entity card"]
+    Card --> Menu["Record actions menu"]
+    Loader --> Disclosure["Optional media disclosure"]
+    Disclosure --> Video["ChatVideoEntityCard"]
+    RecordChip --> SharedDestination["Shared record destination"]
+    SharedDestination --> Menu

@@ -1,0 +1,11 @@
+flowchart TD
+    Config["NavigationSidebarConfig"] --> Breakpoint{"Viewport and overlay mode"}
+    Breakpoint --> Rail["Minimized Rail"]
+    Breakpoint --> Desktop["Expanded Desktop Sidebar"]
+    Breakpoint --> Overlay["Tablet or Overlay Drawer"]
+    Breakpoint --> Mobile["Mobile Burger Menu"]
+    Config --> Slots["Top, Section, and Footer Slots"]
+    Slots --> Rail
+    Slots --> Desktop
+    Slots --> Overlay
+    Slots --> Mobile

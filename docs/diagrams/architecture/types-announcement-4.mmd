@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Announcement candidate"] --> Active{"Is active?"}
+    Active -->|"No"| Hidden["Do not show"]
+    Active -->|"Yes"| Surface{"Does the surface match?"}
+    Surface -->|"No"| Hidden
+    Surface -->|"Yes"| Path{"Is the current path excluded?"}
+    Path -->|"Yes"| Hidden
+    Path -->|"No"| Dismissed{"Was it dismissed?"}
+    Dismissed -->|"Yes"| Hidden
+    Dismissed -->|"No"| Expanded["Show announcement bar"]

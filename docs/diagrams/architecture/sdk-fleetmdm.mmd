@@ -1,0 +1,8 @@
+flowchart LR
+    Service["OpenFrame Service"] --> Client["FleetMdmClient"]
+    Client --> Headers["Bearer and tenant headers"]
+    Client --> Fleet["Fleet MDM REST API"]
+    Fleet --> Client
+    Client --> Models["Typed model objects"]
+    Client --> Errors["Fleet MDM exceptions"]
+    Tenant["FleetTenantHeader"] --> Client

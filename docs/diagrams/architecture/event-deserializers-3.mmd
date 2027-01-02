@@ -1,0 +1,11 @@
+flowchart TD
+    Result["RMM Execution Result"] --> Shared["RMM Result Deserializer"]
+    Shared --> Common["Extract Machine, Execution, Output, And Status"]
+    Common --> CommandCheck{"Message Type"}
+    CommandCheck -->|"Command Executed"| Command["Command Result Deserializer"]
+    CommandCheck -->|"Script Executed"| Script["Script Result Deserializer"]
+    Command --> CommandRepo["Load Command Input"]
+    Script --> ScriptRepo["Load Script Or Package Metadata"]
+    ScriptRepo --> Redact["Remove Secret Environment Values"]
+    CommandRepo --> Details["Structured Result And Error Details"]
+    Redact --> Details

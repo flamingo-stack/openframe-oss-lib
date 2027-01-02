@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Parent Data And Form State"] -->|"options, selectedIds, status"| Selector["Push Button Selector"]
+    Selector -->|"onSelectionChange"| Host
+    Selector -->|"search.onChange"| SearchOwner["Server Search Owner"]
+    SearchOwner -->|"new options"| Host
+    Selector -->|"lazyLoad.onLoadMore"| PagingOwner["Paging Owner"]
+    PagingOwner -->|"appended options"| Host
+    Selector --> UI["Option Rows, Sections, States"]

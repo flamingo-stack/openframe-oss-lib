@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> uploading: accepted
+    [*] --> error: rejected
+    uploading --> scanning: server scans
+    uploading --> ready: server ready
+    uploading --> error: failed
+    scanning --> ready: passed
+    scanning --> error: blocked
+    error --> uploading: limit refilled
+    ready --> [*]: sent

@@ -1,0 +1,11 @@
+flowchart TD
+    Callback["Authorization Callback"] --> Handle["Handle Code And State"]
+    Handle --> Valid{{"Callback Succeeds?"}}
+    Valid -->|"No"| ErrorCode["Resolve Auth Error Code"]
+    ErrorCode --> ErrorRedirect["Redirect To Configured Error URL"]
+    Valid -->|"Yes"| Target["Resolve Safe Redirect Target"]
+    Target --> Ticket{{"Ticket Allowed And Enabled?"}}
+    Ticket -->|"Yes"| CreateTicket["Create One-Time Development Ticket"]
+    CreateTicket --> AppRedirect["Redirect With Ticket"]
+    Ticket -->|"No"| BrowserCookies["Set Auth Cookies And Clear State"]
+    BrowserCookies --> BrowserRedirect["Redirect To Client"]

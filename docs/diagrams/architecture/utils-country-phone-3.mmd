@@ -1,0 +1,9 @@
+flowchart TD
+    Input["Phone number and country code"] --> Parse["Parse with regional context"]
+    Parse --> Valid{{"Parsed number valid?"}}
+    Valid -->|"Yes"| E164["Return library E.164 format"]
+    Valid -->|"No"| Fallback["Read calling code and remove non-digits"]
+    Parse -->|"Throws"| Fallback
+    Fallback --> Result["Return calling code plus digits"]
+    E164 --> Done["Formatted result"]
+    Result --> Done

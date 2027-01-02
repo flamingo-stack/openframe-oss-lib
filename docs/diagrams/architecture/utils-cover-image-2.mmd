@@ -1,0 +1,4 @@
+flowchart LR
+    Options["BuildCoverImageOptions"] --> Aspect{{"aspect"}}
+    Aspect -->|"wide or omitted"| Wide["cover.png"]
+    Aspect -->|"square"| Square["cover-square.png"]

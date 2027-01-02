@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User
+    participant Section as Video Clips Section
+    participant Parent as Feature Container
+    participant Workflow as Extraction Workflow
+    User->>Section: Select Generate Clips
+    Section->>Parent: Invoke onExtractClips
+    Parent->>Workflow: Start extraction
+    Workflow-->>Parent: Report loading state
+    Parent-->>Section: Set isProcessing and status
+    Workflow-->>Parent: Return clips or error
+    Parent-->>Section: Set result state and status message
+    Section-->>User: Show success, error, or regeneration action

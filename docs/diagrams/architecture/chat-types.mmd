@@ -1,0 +1,9 @@
+flowchart TD
+    Host["Host Application"] --> Engine["Unified Chat Engine"]
+    Engine --> Transport["SSE or NATS Transport"]
+    Transport --> Network["Network Types"]
+    Network --> Processing["Chunk Processing and Buffering"]
+    Processing --> Messages["Message and Protocol Types"]
+    Messages --> UI["Chat Components and Composer"]
+    Messages --> Entities["Entity Card Types"]
+    UI --> Host

@@ -1,0 +1,11 @@
+flowchart TD
+    CastDevice["Cast Device"] --> SignIns["Sign-In Event Builder"]
+    CastOrg["Cast Organization"] --> SignIns
+    RelativeTime["Relative Demo Time"] --> DisplayTime["Fixed Date And Time Formatter"]
+    DisplayTime --> SignIns
+    SeverityHelper["Log Severity Variant Helper"] --> SignIns
+    SignIns --> Entries["Log Entries"]
+    Entries --> Table["Logs Table"]
+    Entries --> Selected["Selected Entry"]
+    Selected --> Drawer["Log Details Drawer"]
+    CastDevice --> DeviceCard["Selected Device Card"]

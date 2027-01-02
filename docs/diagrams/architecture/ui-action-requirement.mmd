@@ -1,0 +1,7 @@
+flowchart LR
+    Host["Host Application"] --> Decision["Host Requirement Decision"]
+    Decision --> Requirement["ActionRequirement"]
+    Requirement --> Resolver["unmetRequirement"]
+    Resolver --> Transformer["applyItemRequirement"]
+    Transformer --> Menu["Action Or Menu Renderer"]
+    Menu --> User["Disabled State And Reason"]

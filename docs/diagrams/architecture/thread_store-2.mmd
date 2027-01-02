@@ -1,0 +1,12 @@
+flowchart TD
+    Key["Thread Key"] --> Identity["identityFor"]
+    Identity --> Dialog["ChatDialogStore"]
+    Dialog --> Reducer["ChatStreamReducer"]
+    ThreadStore["ChatThreadStore"] --> Decoder["One Mingo Decoder Per Key"]
+    ThreadStore --> Batcher["Delta Batcher"]
+    ThreadStore --> Dialog
+    Decoder --> Entry["ChatStreamEntry"]
+    Entry --> Batcher
+    Batcher --> Dialog
+    Reducer --> Snapshot["Cached ChatThreadSnapshot"]
+    Snapshot --> Consumer["React Binding or Host Store"]

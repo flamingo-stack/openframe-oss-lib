@@ -1,0 +1,6 @@
+flowchart LR
+    Consumer["Feature consumer"] --> Group["OSTypeBadgeGroup"]
+    Group --> Badge["OSTypeBadge"]
+    Group --> LoadingScope["useLoadingScope"]
+    Group --> Skeleton["MediaSkeleton.Icon"]
+    Group --> ClassMerge["cn class merger"]

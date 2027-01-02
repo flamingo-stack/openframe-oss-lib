@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Workflow as Machine Update Workflow
+    participant Fields as Machine Fields
+    participant Field as MachineField
+    participant Machine as Machine Document
+    participant Store as Mongo Repository
+    Workflow->>Fields: Select a descriptor
+    Workflow->>Field: Supply typed value
+    Field->>Machine: Apply setter or nested updater
+    Machine-->>Field: Updated in memory
+    Field-->>Workflow: Completed field application
+    Workflow->>Store: Persist machine changes

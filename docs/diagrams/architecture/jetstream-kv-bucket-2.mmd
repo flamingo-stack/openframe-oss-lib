@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "JetStream Client"
+    participant Context as "JetStream Context"
+    participant Status as "Status"
+    participant Info as "Stream Info"
+
+    Client->>Context: Request key-value bucket status
+    Context->>Info: Obtain JetStream stream metadata
+    Context->>Status: Construct status with Info and bucket name
+    Client->>Status: Read bucket()
+    Status-->>Client: Borrowed bucket name
+    Client->>Status: Read values(), history(), or max_age()
+    Status->>Info: Project state or configuration field
+    Info-->>Status: Return stored metadata value
+    Status-->>Client: Return status value

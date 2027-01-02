@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Verification as "SSO Domain Verification"
+    participant Lookup as "JndiDomainTxtLookup"
+    participant Jndi as "JDK JNDI DNS"
+    participant Resolver as "DNS Resolver"
+
+    Verification->>Lookup: Request TXT records for domain
+    Lookup->>Jndi: Create DNS context with timeout
+    Jndi->>Resolver: Query TXT attributes
+    Resolver-->>Jndi: TXT values or lookup failure
+    Jndi-->>Lookup: Attributes or NamingException
+    Lookup->>Lookup: Remove quotes and join split values
+    Lookup-->>Verification: Normalized records or empty list

@@ -1,0 +1,10 @@
+flowchart LR
+    Consumer["Ticket surface or chat consumer"] --> AdminModal["ReopenTicketModal"]
+    Consumer --> RequestModal["ReopenTicketRequestModal"]
+    AdminModal --> AdminSelection["Status, assignee, reason"]
+    RequestModal --> RequestSelection["Reason and optional handoff"]
+    AdminSelection --> ReopenHandler["Consumer onConfirm handler"]
+    RequestSelection --> ReopenHandler
+    ReopenHandler --> Backend["Ticket reopen operation"]
+    Backend --> Board["Ticket board and assignment"]
+    Backend --> Conversation["AI conversation or technician queue"]

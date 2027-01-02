@@ -1,0 +1,8 @@
+flowchart LR
+    OAuthFlow["OAuth Handoff Flow"] -->|"createTicket(tokens)"| Store["InMemoryOAuthDevTicketStore"]
+    Store -->|"UUID and expiration"| Memory["Process Memory"]
+    OAuthFlow -->|"consumeTicket(ticketId)"| Store
+    Store -->|"valid response"| OAuthFlow
+    Store -->|"missing or expired"| Empty["Empty Mono"]
+    Config["Spring Configuration"] -->|"TTL seconds"| Store
+    Time["UTC Clock"] -->|"current instant"| Store

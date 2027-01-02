@@ -1,0 +1,7 @@
+flowchart TD
+    Caller["Delivery caller"] --> Contract["MachineDeliverySequenceRepository"]
+    Contract --> Implementation["MachineDeliverySequenceRepositoryImpl"]
+    Implementation --> Support["TenantAwareRepositorySupport"]
+    Support --> TenantTemplate["TenantAwareMongoTemplate"]
+    TenantTemplate --> MongoDB["MongoDB tenant sequence document"]
+    Implementation --> Counter["Atomic increment and returned value"]

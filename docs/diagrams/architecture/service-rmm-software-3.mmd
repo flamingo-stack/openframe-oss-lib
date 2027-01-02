@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as "RMM Software Service"
+    participant Handler as "Selected Package Manager Handler"
+    participant Action as "Software Action"
+    participant Agent as "RMM Agent Delivery"
+
+    Caller->>Handler: Select by package manager type
+    Caller->>Handler: Request script code for action
+    Handler->>Action: Validate INSTALL, UPDATE, or ADOPT
+    alt install or update
+        Action-->>Handler: Return manager-specific script code
+        Caller->>Handler: Build arguments from package metadata
+        Handler-->>Caller: Return validated argument list
+        Caller->>Agent: Deliver script code and arguments
+    else adoption
+        Action-->>Handler: Raise BadRequestException
+        Handler-->>Caller: Reject adoption as an order
+    end

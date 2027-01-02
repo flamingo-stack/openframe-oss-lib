@@ -1,0 +1,10 @@
+flowchart TD
+    ID["Fragment ID"] --> Raw["getElementById raw ID"]
+    Raw -->|"Found"| Result["Return HTMLElement"]
+    Raw -->|"Missing"| Decode["decodeURIComponent"]
+    Decode -->|"Valid and different"| Decoded["getElementById decoded ID"]
+    Decode -->|"Malformed or unchanged"| Normalized["Normalized heading lookup"]
+    Decoded -->|"Found"| Result
+    Decoded -->|"Missing"| Normalized
+    Normalized -->|"Found"| Result
+    Normalized -->|"Missing"| None["Return null"]

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as "Feature table host"
+    participant Adapter as "Layout adapter"
+    participant Table as "DataTable"
+    participant Cell as "DataTable.Cell"
+
+    Host->>Adapter: Provide layout, height, and settings
+    Adapter->>Host: Return layout-specific DataTable props
+    Host->>Table: Render table with props and columns
+    Host->>Cell: Render GridTextWithDetailCell for a column
+    Cell->>Table: Apply shared cell presentation
+    Table-->>Host: Render rows in cards or grid layout

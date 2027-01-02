@@ -1,0 +1,9 @@
+flowchart TD
+    Viewport["Fixed Height Scroll Viewport"] --> Sentinel["Bottom Sentinel"]
+    Sentinel --> Observe["IntersectionObserver"]
+    Observe --> More["hasMore and Not Fetching?"]
+    More -->|"No"| Wait["Wait"]
+    More -->|"Yes"| Request["Call onLoadMore"]
+    Request --> Parent["Parent Fetches Next Page"]
+    Parent --> Append["Parent Appends Options"]
+    Append --> Viewport

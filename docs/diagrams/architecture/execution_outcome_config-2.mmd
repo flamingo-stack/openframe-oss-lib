@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Create Spring Application Context"] --> Read["Read Feature Flag"]
+    Read --> Decision{{"Flag Is true?"}}
+    Decision -->|"Yes"| NewBean["Create Classifier with true"]
+    Decision -->|"No or absent"| LegacyDecision{{"Flag Is false or absent?"}}
+    LegacyDecision -->|"Yes"| LegacyBean["Create Classifier with false"]
+    LegacyDecision -->|"No"| NoBean["No Matching Configuration Bean"]
+    NewBean --> Inject["Inject Classifier into RMM Handling"]
+    LegacyBean --> Inject

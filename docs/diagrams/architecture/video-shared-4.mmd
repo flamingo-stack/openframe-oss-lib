@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Visitor
+    participant Shared as "Video Shared"
+    participant Surface as "Video Surface"
+    participant Player as "Concrete Player"
+    participant Host as "Host Listener"
+
+    Visitor->>Shared: First pointer or key input
+    Shared-->>Surface: Activation and visitor state become available
+    Surface->>Player: Mount or warm player when policy allows
+    Player->>Shared: Report file or YouTube failure
+    Shared->>Host: Dispatch failure CustomEvent
+    Shared-->>Surface: Render retry or YouTube recovery action
+    Surface->>Player: Retry playback

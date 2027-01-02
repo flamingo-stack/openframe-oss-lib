@@ -1,0 +1,12 @@
+flowchart TD
+    HostPlayer["File Player Host"] --> MediaRef["Media Element Reference"]
+    HostPlayer --> Sound["Playback Sound"]
+    HostPlayer --> Hover["Hover Playback"]
+    HostPlayer --> Health["Playback Health"]
+    Sound --> MediaRef
+    Hover --> Sound
+    Hover --> MediaRef
+    Health --> MediaRef
+    Sound --> PlayerHandle["Imperative Player Handle"]
+    Health --> FailureReport["Playback Failure Report"]
+    MediaRef --> Browser["Browser Media API"]

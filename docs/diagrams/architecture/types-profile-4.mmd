@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Page as Profile Page
+    participant Data as Data Layer
+    participant Services as Profile Services
+    participant UI as Profile Components
+
+    Page->>Data: Request profile sections
+    Data->>Services: Fetch profile, favorites, comments, activities
+    Services-->>Data: Return typed response envelopes
+    Data-->>Page: Update records and loading flags
+    Page->>UI: Provide typed component props
+    UI-->>Page: Report edit, navigation, delete, or load-more intent

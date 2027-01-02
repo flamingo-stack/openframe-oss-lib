@@ -1,0 +1,13 @@
+flowchart LR
+    Root["Application Root"] --> Endpoints["Endpoints Runtime"]
+    Endpoints --> PublicContent["Announcements, Forms, FAQs"]
+    Root --> Chat["Chat Runtime"]
+    Chat --> ChatPanel["Chat Panel and Chat Hooks"]
+    Root --> Assistant["Assistant Runtime"]
+    Assistant --> Launchers["Ask Cards and Prompt Launchers"]
+    Root --> Topics["Page Topics"]
+    Topics --> ContextualContent["Page FAQ and Quick Actions"]
+    Root --> Title["Help Center Title Size"]
+    Title --> PageHeaders["Help Center Page Headers"]
+    Root --> Record["Page Record State"]
+    Record --> RecordAwareChat["Record-Aware Chat"]

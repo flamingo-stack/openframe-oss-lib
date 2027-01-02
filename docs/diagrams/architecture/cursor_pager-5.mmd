@@ -1,0 +1,16 @@
+flowchart TD
+    URLState["Prefixed URL State"] --> Read["Read cursor, page, dir"]
+    Read --> Foreign{"Filters Changed Under Cursor?"}
+    Foreign -->|"Yes"| FirstVariables["Use First-Page Variables"]
+    Foreign -->|"No"| Direction{"Backward Direction?"}
+    Direction -->|"No"| ForwardVariables["first, after"]
+    Direction -->|"Yes"| BackwardVariables["last, before"]
+    FirstVariables --> Request["Execute Query"]
+    ForwardVariables --> Request
+    BackwardVariables --> Request
+    Request --> Response["Rows and Page Info"]
+    Response --> Stale{"Stale Cursor?"}
+    Stale -->|"Yes"| Replace["Drop Cursor by Replacement"]
+    Stale -->|"No"| Render["Render Rows and Footer"]
+    Render --> Action["Next, Previous, or First"]
+    Action --> URLState

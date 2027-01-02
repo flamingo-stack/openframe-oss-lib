@@ -1,0 +1,9 @@
+flowchart TD
+    Client["OpenFrame Client"] --> Context["JetStream Context"]
+    Context --> ConsumerCore["Jetstream Consumer Core"]
+    ConsumerCore --> Pull["Pull Consumer APIs"]
+    ConsumerCore --> Push["Push Consumer APIs"]
+    Pull --> Server["NATS JetStream Server"]
+    Push --> Server
+    Server --> Stream["JetStream Stream"]
+    Server --> ConsumerState["Consumer State"]

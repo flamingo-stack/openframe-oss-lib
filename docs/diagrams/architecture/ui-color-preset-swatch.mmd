@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Host component"] -->|"value and callbacks"| PresetSelect["ColorPresetSelect"]
+    Host -->|"value and callbacks"| PickerInput["ColorPickerInput"]
+    PresetSelect -->|"renders"| Swatch["ColorSwatch"]
+    PickerInput -->|"renders"| Swatch
+    PresetSelect -->|"preset or custom selection"| Host
+    PickerInput -->|"normalized hex color"| Host
+    Swatch -->|"loading scope"| Skeleton["UnifiedSkeleton"]

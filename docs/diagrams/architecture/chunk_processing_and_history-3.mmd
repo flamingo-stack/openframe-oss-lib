@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Subscription as NATS subscription
+    participant Processor as Chunk processor
+    participant Thread as Bound chat thread
+    participant Host as Host observers
+
+    Subscription->>Processor: Raw chunk
+    Processor->>Thread: decode(raw chunk)
+    Thread-->>Processor: Chat stream entry
+    Processor->>Thread: Classify own direct echoes
+    Processor->>Thread: apply(transformed entry)
+    Processor->>Host: Notify non-thread observers
+    Processor-->>Subscription: Return

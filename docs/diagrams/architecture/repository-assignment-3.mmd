@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Service as "Application Service"
+    participant Repository as "Assignment Repository"
+    participant Template as "Tenant Aware Mongo Template"
+    participant Mongo as "MongoDB"
+
+    Service->>Repository: Request assignments with filters and cursor
+    Repository->>Repository: Build tenant, item, target, search, and exclusion criteria
+    Repository->>Repository: Resolve keyset anchor and tie-break sorting
+    Repository->>Template: Execute limited MongoDB query
+    Template->>Mongo: Find ItemAssignment documents
+    Mongo-->>Template: Return matching documents
+    Template-->>Repository: Return assignment page
+    Repository-->>Service: Return assignments and next cursor data

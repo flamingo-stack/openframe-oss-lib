@@ -1,0 +1,11 @@
+flowchart TD
+    Report["MarginReport"] --> Costs["MarginReportCostStructure"]
+    Report --> Strategic["Strategic Recommendations"]
+    Report --> OpenFrame["OpenFrame Recommendations"]
+    Report --> Replacements["Replacement Entries"]
+    Strategic --> Recommendation["MarginReportRecommendation"]
+    OpenFrame --> Recommendation
+    Replacements --> Replacement["MarginReportReplacementEntry"]
+    Replacement --> CurrentVendor["Current MarginReportVendor or Null"]
+    Replacement --> AlternativeVendor["Alternative MarginReportVendor or Null"]
+    Replacement --> ReplacementCosts["MarginReportCostStructure"]

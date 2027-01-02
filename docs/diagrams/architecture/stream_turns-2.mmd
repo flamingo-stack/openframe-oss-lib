@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant User
+    participant Turns as Stream Turns
+    participant Store as Chat Thread Store
+    participant Transport as Chat Stream Transport
+    participant Server as Streaming Backend
+
+    User->>Turns: send(text, options)
+    Turns->>Store: beginSseSend
+    Turns->>Transport: openTurn(message turn, request signal)
+    Transport->>Server: request
+    Server-->>Transport: UI chunks
+    Transport-->>Turns: async chunk stream
+    Turns->>Store: apply chunk
+    Turns-->>User: streamOpen and rendered state
+    User->>Turns: stop or wait
+    Turns->>Store: abort chunk or endSseTurn
+    Turns-->>Engine: onMinted and onSettled as applicable

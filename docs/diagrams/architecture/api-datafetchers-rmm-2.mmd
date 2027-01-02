@@ -1,0 +1,6 @@
+flowchart TD
+    Args["GraphQL Connection Arguments"] --> Resolve["Resolve Page and Size"]
+    Resolve --> Validate["Validate Cursor and Backward Paging"]
+    Validate --> Service["Fetch One Bounded Page"]
+    Service --> Convert["Build Edges and PageInfo"]
+    Convert --> Connection["Counted Generic Connection"]

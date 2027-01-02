@@ -1,0 +1,41 @@
+classDiagram
+    class VendorWithLinks {
+        +number id
+        +string title
+        +string slug
+        +VendorLink[] vendor_links
+        +string website
+        +string repository
+        +string other_link
+    }
+    class VendorLink {
+        +string id
+        +number vendor_id
+        +VendorLinkType link_type
+        +string link_url
+        +boolean is_primary
+        +number display_order
+    }
+    class VendorLinkInput {
+        +number vendor_id
+        +VendorLinkType link_type
+        +string link_url
+        +boolean is_primary
+        +number display_order
+    }
+    class VendorLinkFallback {
+        +string url
+        +string title
+        +VendorLinkType type
+        +Source source
+    }
+    class LinkDisplayConfig {
+        +ComponentType icon
+        +string label
+        +string color
+        +number priority
+    }
+    VendorWithLinks "1" o-- "0..*" VendorLink : contains
+    VendorLinkInput ..> VendorLink : writes
+    VendorLink ..> VendorLinkFallback : resolves to
+    VendorLinkFallback ..> LinkDisplayConfig : presented with

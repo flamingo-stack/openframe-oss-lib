@@ -1,0 +1,12 @@
+flowchart TD
+    Session["Super User Session"] --> Context["Host Resolves Current Tenant Context"]
+    Context --> Mount["Host Mounts Banner"]
+    Mount --> LoadingCheck["Effective Loading State"]
+    LoadingCheck -->|"Active"| SkeletonView["Render Access Prefix and Tenant Skeleton"]
+    LoadingCheck -->|"Inactive"| TenantView["Render Access Prefix and Tenant Name"]
+    SkeletonView --> EnvironmentCheck["Evaluate Environment Label and Width"]
+    TenantView --> EnvironmentCheck
+    EnvironmentCheck -->|"Label and Medium Width"| ChipView["Render Critical Environment Tag"]
+    EnvironmentCheck -->|"No Label or Narrow Width"| NoChipView["Omit End Tag"]
+    ChipView --> Strip["Render Persistent Context Strip"]
+    NoChipView --> Strip

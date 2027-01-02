@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Producer as "Delivery Producer"
+    participant Delivery as "Machine Delivery"
+    participant Store as "Delivery Store"
+    participant Kafka as "Tenant Kafka"
+    participant Client as "Client Service"
+    participant Machine as "OpenFrame Machine"
+
+    Producer->>Delivery: Create delivery seed
+    Delivery->>Store: Persist delivery state
+    Delivery->>Kafka: Publish dispatch when due
+    Kafka->>Client: Deliver dispatch message
+    Client->>Machine: Send command
+    Machine-->>Client: Return delivery result
+    Client-->>Store: Record acknowledgement or result
+    Delivery->>Store: Retry, close, or rerun according to policy

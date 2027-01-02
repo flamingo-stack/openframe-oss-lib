@@ -1,0 +1,6 @@
+flowchart TD
+    Read["getSnapshot(dialogId, side)"] --> Lookup["Look up registry key"]
+    Lookup --> Found{{"Reducer exists?"}}
+    Found -->|"Yes"| Live["Return reducer.state"]
+    Found -->|"No"| Empty["Return shared frozen EMPTY_STATE"]
+    Server["getServerSnapshot()"] --> Empty

@@ -1,0 +1,8 @@
+flowchart LR
+    Selected["Selected Options"] --> Measure["Measure Tags and Placeholder"]
+    Measure --> Visible["Visible Tags"]
+    Measure --> Overflow["Overflow Count"]
+    Overflow --> Badge["Overflow Chip"]
+    Badge --> Popup["Hidden Tags Popup"]
+    Popup --> Remove["Remove Hidden Value"]
+    Remove --> Selected

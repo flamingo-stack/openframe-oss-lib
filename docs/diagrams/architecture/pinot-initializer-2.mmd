@@ -1,0 +1,27 @@
+sequenceDiagram
+    participant Spring as "Spring Application"
+    participant Init as "Pinot Config Initializer"
+    participant Files as "Classpath Resources"
+    participant Controller as "Pinot Controller"
+    participant Waiter as "Reload Waiter"
+
+    Spring->>Init: ApplicationReadyEvent
+    Init->>Init: Check pinot.config.enabled
+    Init->>Files: Load schema and table JSON
+    Files-->>Init: Resource text
+    Init->>Init: Resolve placeholders and normalize settings
+    Init->>Controller: Compare schema columns
+    Init->>Controller: Compare stored reload hash
+    Init->>Controller: Deploy schema
+    Init->>Controller: Create or update table config
+    alt Reload required
+        Init->>Controller: Trigger segment reload
+        Controller-->>Init: Reload job identifier
+        Init->>Waiter: Monitor reload asynchronously when enabled
+        Waiter->>Controller: Poll reload status
+        Controller-->>Waiter: Completion status
+        Waiter->>Controller: Stamp successful reload hash
+    else No reload required
+        Init->>Init: Keep existing segments
+    end
+    Init-->>Spring: Listener returns

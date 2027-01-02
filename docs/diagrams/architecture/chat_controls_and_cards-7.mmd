@@ -1,0 +1,9 @@
+flowchart LR
+    Input["Command or Onboarding Data"] --> Scope["Loading Scope or Loading Prop"]
+    Scope --> Loading{{"Still Loading?"}}
+    Loading -->|"Yes"| LoadingShape["Stable Card Skeleton"]
+    Loading -->|"No"| Actions{{"Actions Present?"}}
+    Actions -->|"Yes"| ActionCard["Static Card with Action Chips"]
+    Actions -->|"No"| Click{{"Card Click Present?"}}
+    Click -->|"Yes"| ClickCard["Interactive Row Button"]
+    Click -->|"No"| InfoCard["Static Information Card"]

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as Sse Subscription
+    participant Server as SSE Server
+    participant Consumer as Domain Consumer
+    Client->>Server: Authenticated GET with text/event-stream
+    Server-->>Client: HTTP stream opens
+    Client-->>Consumer: status open
+    Server-->>Client: status subscribed
+    Client-->>Consumer: connected true
+    Server-->>Client: Domain event frame
+    Client-->>Consumer: onEvent(eventName, data)
+    Server-->>Client: status retrying
+    Client-->>Consumer: connected false
+    Server-->>Client: status reconnect_failed
+    Client-->>Consumer: reconnect after 30 seconds

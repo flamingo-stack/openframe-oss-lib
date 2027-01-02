@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Browser as "Browser"
+    participant Hook as "useBetweenAnchors"
+    participant Frame as "Animation frame"
+    participant React as "React state"
+    Browser->>Hook: "Scroll or resize event"
+    Hook->>Frame: "Schedule one check"
+    Frame->>Hook: "Read anchor rectangles"
+    Hook->>React: "Set between state"
+    React-->>Browser: "Re-render consumer"

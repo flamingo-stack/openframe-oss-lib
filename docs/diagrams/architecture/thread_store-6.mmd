@@ -1,0 +1,7 @@
+flowchart LR
+    ClientKey["Dialog + Client Side"] --> ClientReducer["Client Reducer"]
+    AdminKey["Dialog + Admin Side"] --> AdminReducer["Admin Reducer"]
+    ClientReducer --> Projection["Cross-Side Projection"]
+    AdminReducer --> Projection
+    Projection --> ClientReducer
+    Projection --> AdminReducer

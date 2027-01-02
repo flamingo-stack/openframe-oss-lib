@@ -1,0 +1,6 @@
+flowchart LR
+    DeliveryService["Delivery Orchestration"] --> RepositoryContract["Custom Machine Delivery Repository"]
+    RepositoryContract --> RepositoryImpl["Custom Machine Delivery Repository Implementation"]
+    RepositoryImpl --> TenantSupport["Tenant Aware Repository Support"]
+    TenantSupport --> MongoTemplate["Tenant Aware Mongo Template"]
+    MongoTemplate --> MongoDB["MongoDB Machine Delivery Collection"]

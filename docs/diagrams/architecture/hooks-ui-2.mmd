@@ -1,0 +1,8 @@
+flowchart TD
+    Visibility["Intersection Visibility"] --> PlayDecision["Playback Decision"]
+    Tab["Tab Visibility"] --> PlayDecision
+    Hold["Pointer or Keyboard Hold"] --> PlayDecision
+    Motion["Reduced Motion Preference"] --> PlayDecision
+    PlayDecision --> Playing["playing"]
+    UserChoice["Tab, Step, or Arrow Choice"] --> Release["release()"]
+    Release --> Hold

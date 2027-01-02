@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant User
+    participant SelectUI as "Parent Selection UI"
+    participant Button as "Select Button"
+    User->>Button: Activate option
+    Button-->>SelectUI: Invoke onClick
+    SelectUI->>SelectUI: Update selected value
+    SelectUI->>Button: Render selected state
+    Button-->>User: Show accent styling and check mark

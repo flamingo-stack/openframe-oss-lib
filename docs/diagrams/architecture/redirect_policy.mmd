@@ -1,0 +1,9 @@
+flowchart LR
+    OAuthFlow["OAuth Flow"] --> ResolverContract["RedirectTargetResolver"]
+    ResolverContract --> DefaultResolver["Default Redirect Target Resolver"]
+    DefaultResolver --> RequestData["Requested Target or Referer"]
+    DefaultResolver --> GatewayOrigin["Gateway Request Origin"]
+    DefaultResolver --> PolicyConfig["Redirect Policy Configuration"]
+    DefaultResolver --> SafeTarget["Sanitized Redirect Target"]
+    SafeTarget --> OAuthFlow
+    TenantResolver["Tenant-aware Resolver"] -.->|"Replaces fallback when present"| ResolverContract

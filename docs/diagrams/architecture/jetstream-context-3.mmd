@@ -1,0 +1,8 @@
+flowchart LR
+    Config["Stream Configuration"] --> Validate["Validate Name and Relationships"]
+    Validate --> Existing["Query Stream Information"]
+    Existing -->|"Not Found"| Create["STREAM.CREATE"]
+    Existing -->|"Found"| Update["STREAM.UPDATE or Return Handle"]
+    Create --> Handle["Stream Handle"]
+    Update --> Handle
+    Handle --> Manage["Consumers and Stream Operations"]

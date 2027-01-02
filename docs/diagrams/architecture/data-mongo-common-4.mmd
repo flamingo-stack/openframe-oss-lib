@@ -1,0 +1,7 @@
+flowchart LR
+    Dispatch["Dispatch Command"] --> Queued["QUEUED Command Execution"]
+    Queued --> Running["RUNNING after Agent Acknowledgment"]
+    Running --> Terminal["Terminal Status and Output"]
+    Terminal --> History["Customer-Scoped History"]
+    Running --> Watchdog["Watchdog Deadline Sweep"]
+    Watchdog --> Terminal

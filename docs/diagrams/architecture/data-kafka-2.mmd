@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant App as "OpenFrame Application"
+    participant Producer as "Generic Kafka Producer"
+    participant Template as "Kafka Template"
+    participant Serializer as "JSON Serializer"
+    participant Broker as "Kafka Broker"
+    participant Recovery as "Recovery Handler"
+
+    App->>Producer: sendAsync or sendAndAwait
+    Producer->>Producer: Validate topic and build record
+    Producer->>Template: Send key and payload
+    Template->>Serializer: Serialize value with compatible mapper
+    Serializer->>Broker: Produce record and headers
+    Broker-->>Template: Send result or failure
+    Template-->>Producer: Complete future
+    alt Send succeeds
+        Producer-->>App: Future or completed send
+    else Synchronous transient failure
+        Producer->>Recovery: Retry boundary may invoke recovery
+        Recovery-->>App: Structured failure log
+    else Non-retryable failure
+        Producer-->>App: Non-retryable Kafka exception
+    end

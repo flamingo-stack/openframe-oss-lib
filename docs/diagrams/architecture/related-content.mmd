@@ -1,0 +1,15 @@
+flowchart TD
+    HostPage["Host Record Page"] --> RecordSuggestions["Record Suggestions"]
+    RecordSuggestions --> RelatedSection["Related Content Section"]
+    RelatedSection --> RelatedRefs["Related References Hook"]
+    RelatedRefs --> InputChoice{"Provided References?"}
+    InputChoice -->|"Yes"| ProvidedRefs["Caller Content References"]
+    InputChoice -->|"No"| SuggestionEndpoint["Related Content Endpoint"]
+    SuggestionEndpoint --> SuggestionResponse["References Response"]
+    ProvidedRefs --> GroupRefs["Group And Order References"]
+    SuggestionResponse --> GroupRefs
+    GroupRefs --> ExpectedGroups["Loading Groups Or Display Groups"]
+    ExpectedGroups --> EntityList["Entity List"]
+    RecordSuggestions --> FaqSection["FAQ Section"]
+    RelatedSection --> LoadingRegion["Loading Region"]
+    LoadingRegion --> EntityList

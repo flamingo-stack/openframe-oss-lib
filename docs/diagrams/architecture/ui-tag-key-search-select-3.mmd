@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Selected key:value tags"] --> Parse["Parse into key to value sets"]
+    Parse --> Keys["Mark keys with entries as active"]
+    Keys --> ToggleKey{{"Key checked?"}}
+    ToggleKey -->|"Yes"| Marker["Add key marker"]
+    ToggleKey -->|"No"| RemoveKey["Remove all values for key"]
+    Keys --> ToggleValue{{"Value checked?"}}
+    ToggleValue -->|"Yes"| AddValue["Remove marker and add value"]
+    ToggleValue -->|"No"| KeepSection["Remove value and keep marker if empty"]
+    Marker --> Parent["onTagsChange(full tag array)"]
+    RemoveKey --> Parent
+    AddValue --> Parent
+    KeepSection --> Parent

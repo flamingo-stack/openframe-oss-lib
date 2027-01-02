@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Resolver as "GraphQL resolver"
+    participant Loader as "DGS data loader"
+    participant Service as "Domain service or repository"
+    participant Store as "Data store or integration"
+
+    Resolver->>Loader: Request related values for page keys
+    Loader->>Loader: Deduplicate and group keys
+    Loader->>Service: Execute one bulk lookup or aggregation
+    Service->>Store: Read tenant-scoped data
+    Store-->>Service: Bulk result
+    Service-->>Loader: Map, grouped values, or entities
+    Loader->>Loader: Restore input order and defaults
+    Loader-->>Resolver: CompletionStage of aligned values

@@ -1,0 +1,12 @@
+flowchart LR
+    ApiEntry["API Controllers And Data Fetchers"] --> UserService["UserService"]
+    UserService --> UserRepository["User Repository"]
+    UserService --> SsoRepository["SSO Identity Repository"]
+    UserService --> ApiKeyRepository["API Key Repository"]
+    UserService --> TenantRepository["Tenant Repository"]
+    UserService --> UserMapper["User Mapper"]
+    UserService --> UserProcessor["User Processor"]
+    UserService --> AccessEffects["Access Change Effects"]
+    UserService --> Audit["API Service Audit And Audited Events"]
+    UserService --> Email["Email Service"]
+    UserRepository --> UserDocument["User And AuthUser Documents"]

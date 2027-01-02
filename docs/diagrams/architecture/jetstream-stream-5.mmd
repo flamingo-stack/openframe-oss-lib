@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant App as OpenFrame Client
+    participant Stream as Jetstream Stream
+    participant Server as JetStream Server
+    App->>Stream: create_consumer(config)
+    Stream->>Server: CONSUMER.DURABLE.CREATE or CONSUMER.CREATE
+    Server-->>Stream: Consumer Info
+    Stream-->>App: Typed Consumer handle
+    App->>Stream: consumers()
+    Stream->>Server: CONSUMER.LIST with offset
+    Server-->>Stream: Consumer page
+    Stream-->>App: Consumer Info items
+    Stream->>Server: Next page when polled
+    Server-->>Stream: Final page

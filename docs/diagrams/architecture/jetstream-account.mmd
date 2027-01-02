@@ -1,0 +1,8 @@
+flowchart LR
+    Server["JetStream Server"] -->|"Account API response"| Decoder["Serde Decoder"]
+    Decoder --> Account["Account"]
+    Account --> Limits["Limits"]
+    Account --> Requests["Requests"]
+    Account --> Tiers["Named Tier Map"]
+    Tiers --> Tier["Tier"]
+    Account --> Client["OpenFrame Client"]

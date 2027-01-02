@@ -1,0 +1,13 @@
+flowchart LR
+    Conversation["Demo Conversation Data"] --> Greeting["Optional Greeting"]
+    Conversation --> Request["Visitor Request"]
+    Conversation --> Answer["Answer Parts"]
+    Answer --> Reply["Reply Text"]
+    Answer --> Steps["Playbook Step States"]
+    Answer --> Approval["Approval Request And Response"]
+    Answer --> Outcome["Outcome Or Rejection Text"]
+    Conversation --> FollowUps["Optional Follow-Up Turns"]
+    Greeting --> Thread["Ordered ChatMessage List"]
+    Request --> Thread
+    Answer --> Thread
+    FollowUps --> Thread

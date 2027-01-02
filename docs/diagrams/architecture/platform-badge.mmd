@@ -1,0 +1,11 @@
+flowchart LR
+    Parent["Parent Or Container"] --> Badge["PlatformBadge"]
+    Scope["Loading Scope"] --> Badge
+    Badge --> Brand["getPlatformBrandClasses"]
+    Badge --> Mark["PlatformMark"]
+    Badge --> Skeleton["PlatformBadgeSkeleton"]
+    Skeleton --> Unified["UnifiedSkeleton"]
+    Badge --> Output["Badge View"]
+    Brand --> Output
+    Mark --> Output
+    Unified --> Output

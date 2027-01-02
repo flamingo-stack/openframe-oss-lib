@@ -1,0 +1,7 @@
+flowchart LR
+    Caller["Delivery caller"] --> Contract["CustomMachineDeliveryRepository"]
+    Contract --> Mongo["MongoDB delivery records"]
+    Contract --> Payload["PayloadReplacement"]
+    Contract --> Rerun["RerunPublication"]
+    Mongo --> Agent["Machine agent"]
+    Agent --> Caller

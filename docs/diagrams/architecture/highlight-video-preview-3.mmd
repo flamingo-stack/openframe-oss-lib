@@ -1,0 +1,7 @@
+flowchart TD
+    Existing["Existing Highlight Video"] --> Renderer["renderVideoPreview"]
+    Renderer --> DeleteAction["User Selects Delete"]
+    DeleteAction --> Callback["onDelete()"]
+    Callback --> Persistence["Caller Deletes or Unlinks Asset"]
+    Persistence --> ParentState["Caller Updates Video URL"]
+    ParentState --> EmptyState["Highlight Video Preview Shows Empty State"]

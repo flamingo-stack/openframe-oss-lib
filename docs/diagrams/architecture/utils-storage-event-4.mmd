@@ -1,0 +1,9 @@
+flowchart TD
+    StorageWriter["saveOnboardingState"] --> SerializedValue["Serialized local-storage value"]
+    SerializedValue --> EventDispatch["localStorageUpdate CustomEvent"]
+    EventDispatch --> LocalStorageHook["useLocalStorage"]
+    EventDispatch --> OnboardingHook["useOnboardingState"]
+    LocalStorageHook --> Decoder["readLocalStorageUpdateDetail"]
+    OnboardingHook --> Decoder
+    Decoder --> KeyMatch["Match the observed key"]
+    KeyMatch --> StateUpdate["Update or clear consumer state"]

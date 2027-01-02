@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Outside
+    Outside --> Inside: Valid opener
+    Outside --> Outside: Ordinary text
+    Inside --> Inside: Non-closing line
+    Inside --> Outside: Matching blank closer
+    Outside --> [*]
+    Inside --> [*]

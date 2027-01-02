@@ -1,0 +1,12 @@
+flowchart TD
+    Current["Current Page"] --> Next{{"Next Cursor Available?"}}
+    Next -->|"Yes"| PushNext["Push Cursor and Increment Page"]
+    Next -->|"No"| Stay["Remain on Current Page"]
+    Current --> Previous["Previous Requested"]
+    Previous --> History{{"Previous History Entry Matches?"}}
+    History -->|"Yes"| Back["Use Browser Back"]
+    History -->|"No"| PageTwo{{"Current Page Is Two?"}}
+    PageTwo -->|"Yes"| First["Push First Page"]
+    PageTwo -->|"No"| ServerPrev{{"Server Backward Paging Enabled?"}}
+    ServerPrev -->|"Yes"| Server["Request last and before"]
+    ServerPrev -->|"No"| Disabled["Disable Previous"]

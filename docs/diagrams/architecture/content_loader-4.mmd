@@ -1,0 +1,6 @@
+flowchart LR
+    Request["Host Request"] --> Pending{{"Request Pending?"}}
+    Pending -->|"Yes"| Loader["Content Loader"]
+    Loader --> Placeholder["Variant Skeleton"]
+    Pending -->|"No"| Content["Loaded Content"]
+    Placeholder --> Pending

@@ -1,0 +1,10 @@
+flowchart TD
+    ConsumerPages["Developer-center page consumers"] --> Registry["OPENFRAME_DEV_SECTIONS"]
+    Registry --> Navigator["Homepage navigator cards"]
+    Registry --> Hero["Destination-page hero"]
+    Registry --> Search["Search controls and URL state"]
+    Registry --> Filters["Filter controls and URL state"]
+    Registry --> SectionViews["Shared section-page chrome"]
+    Icons["lucide-react icons"] --> Registry
+    ParamKeys["Shared developer-section parameter keys"] --> Registry
+    ReleaseTypes["Release status options"] --> Registry

@@ -1,0 +1,12 @@
+flowchart LR
+    Props["SwitchBlockProps"] --> State["checked and onCheckedChange"]
+    Props --> Content["label, description, and icon"]
+    Props --> Options["disabled, loading, id, and className"]
+    State --> Control["Switch"]
+    Options --> Control
+    Options --> Row["Outer row classes"]
+    Content --> Icon["Optional icon"]
+    Content --> Text["Label and description column"]
+    Control --> Row
+    Icon --> Row
+    Text --> Row

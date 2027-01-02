@@ -1,0 +1,7 @@
+flowchart TD
+    Select["Selected Package And Machines"] --> Enabled["Enabled Policies For Tenant And Software"]
+    Enabled --> Compare["Compare Machine, Manager, And Package"]
+    Compare --> Match["Template Package On Selected Machine"]
+    Compare --> Other["Other Machine Or Other Package"]
+    Match --> Preserve["Preserve Policy"]
+    Other --> Disable["Set Enabled False And Record Actor"]

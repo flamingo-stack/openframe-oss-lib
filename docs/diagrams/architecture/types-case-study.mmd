@@ -1,0 +1,10 @@
+flowchart LR
+    CaseStudyTypes["Types Case Study"] --> ContentApi["Content API Contracts"]
+    CaseStudyTypes --> AdminForms["Administrative Forms"]
+    CaseStudyTypes --> PublicCards["Public Case Study Cards"]
+    CaseStudyTypes --> VideoPipeline["Video Processing Pipeline"]
+    CaseStudyTypes --> SearchFilters["Search And Filtering"]
+    ContentApi --> CaseStudyRecord["Case Study Record"]
+    AdminForms --> CaseStudyRecord
+    VideoPipeline --> CaseStudyRecord
+    CaseStudyRecord --> PublicCards

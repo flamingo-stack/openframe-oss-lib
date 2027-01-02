@@ -1,0 +1,10 @@
+flowchart LR
+    CurrentValue["Current ApprovalLevel"] --> Metadata["Read label, hint, icon, and tone"]
+    Metadata --> EditableCheck{{"Editable?"}}
+    EditableCheck -->|"No"| ReadOnlyView["Icon and optional label"]
+    EditableCheck -->|"Yes"| Items["Build four selector items"]
+    Items --> SelectedState["Highlight current level"]
+    SelectedState --> UserChoice["User chooses a level"]
+    UserChoice --> ChangeGuard{{"Choice differs from current?"}}
+    ChangeGuard -->|"No"| NoOp["Do nothing"]
+    ChangeGuard -->|"Yes"| Callback["Invoke onChange"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Request["Machine Request"] --> Base["Build Device Predicate"]
+    Base --> Tenant["Add Tenant Predicate"]
+    Tenant --> Tags{{"Tag Filters Present?"}}
+    Tags -->|"Yes"| TagLookup["Resolve Device Tag Assignments"]
+    Tags -->|"No"| Search{{"Search Text Present?"}}
+    TagLookup --> Search
+    Search -->|"Yes"| SearchFields["Match Searchable Machine Fields"]
+    Search -->|"No"| Read["Execute MongoDB Read"]
+    SearchFields --> Read

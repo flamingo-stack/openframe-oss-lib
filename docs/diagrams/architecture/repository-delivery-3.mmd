@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Worker as "Delivery worker"
+    participant Repository as "Repository Delivery"
+    participant Store as "MongoDB"
+    participant Agent as "Machine agent"
+
+    Worker->>Repository: findDue(status, before, limit)
+    Repository->>Store: Select eligible delivery rows
+    Store-->>Repository: Due deliveries
+    Repository-->>Worker: Delivery batch
+    Worker->>Agent: Publish delivery with dispatch ID
+    Worker->>Repository: markRepublished or markRerunPublished
+    Repository->>Store: Guarded lifecycle update
+    Agent-->>Worker: Acknowledge or result
+    Worker->>Repository: markAcked, markDone, or markFailed
+    Repository->>Store: Guarded lifecycle update

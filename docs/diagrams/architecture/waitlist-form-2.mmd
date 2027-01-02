@@ -1,0 +1,16 @@
+flowchart LR
+    EmailInput["Email Input"] --> EmailState["Email State"]
+    PhoneInput["Phone Input"] --> PhoneState["Phone State"]
+    PhoneInput --> CountryState["Country Code State"]
+    ConsentInput["SMS Consent"] --> ConsentState["Consent State"]
+    EmailState --> GenericCheck["Generic Domain Check"]
+    PhoneState --> PhoneFormat["E.164 Formatting"]
+    CountryState --> PhoneFormat
+    EmailState --> RescueTrack["Form Rescue Tracking"]
+    PhoneState --> RescueTrack
+    Submit["Submit"] --> Validation["Required Email and Consent Checks"]
+    Validation -->|"Valid"| Register["onRegister"]
+    PhoneFormat --> Register
+    GenericCheck --> Warning["Advisory Email Warning"]
+    Register -->|"Resolved"| RescueComplete["Complete Rescue"]
+    Register -->|"Rejected"| HostError["Host Error Handling"]

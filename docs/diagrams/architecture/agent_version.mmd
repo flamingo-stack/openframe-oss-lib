@@ -1,0 +1,8 @@
+flowchart LR
+    Caller["Compatibility Caller"] --> Check["AgentVersion.isAtLeast"]
+    Check --> ActualCheck["Validate Actual Version"]
+    Check --> MinimumCheck["Validate Minimum Version"]
+    ActualCheck --> Compare["Compare Dotted Segments"]
+    MinimumCheck --> Compare
+    Compare --> Normalize["Normalize Each Segment"]
+    Normalize --> Result["Boolean Compatibility Result"]

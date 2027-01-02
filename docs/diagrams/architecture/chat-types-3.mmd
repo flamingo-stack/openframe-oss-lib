@@ -1,0 +1,13 @@
+flowchart LR
+    User["User Input"] --> Composer["Chat Input and Context Picker"]
+    Composer --> Send["UnifiedSendMessageOptions"]
+    Send --> Adapter["SSE or NATS Adapter"]
+    Adapter --> Backend["Chat Backend"]
+    Backend --> Live["Live Chunks"]
+    Live --> Decode["Decode and Normalize"]
+    Decode --> Parts["Message Parts"]
+    Parts --> Thread["Message List"]
+    Backend --> History["Persisted History"]
+    History --> Merge["History and Live Merge"]
+    Merge --> Thread
+    Parts --> Cards["Entity and Tool Cards"]

@@ -1,0 +1,10 @@
+flowchart TD
+    caller["Ticket-facing Service"] --> contract["Repository Ticket Contracts"]
+    contract --> attachment["Attachment Upsert Operations"]
+    contract --> ticket["Ticket Repository Operations"]
+    attachment --> mongo["MongoDB Ticket Collections"]
+    ticket --> mongo
+    ticket --> cursor["Cursor Support"]
+    ticket --> tenant["Tenant Isolation Support"]
+    ticket --> publish["Optional Outbox Publishing"]
+    publish --> projections["Ticket Projections"]

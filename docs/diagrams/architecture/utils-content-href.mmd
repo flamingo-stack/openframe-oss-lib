@@ -1,0 +1,8 @@
+flowchart LR
+    PageView["Page View"] --> Resolver["resolveContentHref"]
+    ChatRow["Chat Row"] --> Composer["composeContentUrl"]
+    Resolver --> Composer
+    Server["Server-Provided URL"] --> Resolver
+    Composer --> Result["ComposedContentUrl"]
+    Resolver --> Result
+    Result --> LinkDecision["Host Ownership and Tab Decision"]

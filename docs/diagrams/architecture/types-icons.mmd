@@ -1,0 +1,6 @@
+flowchart LR
+    ReactTypes["React SVGProps Type"] --> IconProps["IconProps Interface"]
+    IconProps --> IconComponents["Reusable Icon Components"]
+    IconComponents --> SvgOutput["Rendered SVG"]
+    Callers["UI Callers"] --> IconComponents
+    Callers -->|"className, size, color, SVG attributes"| IconComponents

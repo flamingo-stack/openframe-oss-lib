@@ -1,0 +1,8 @@
+flowchart TD
+    Source["Database Or API Record"] --> Record["RealCategory"]
+    Record --> Aggregate["Add Vendor And Subcategory Counts"]
+    Aggregate --> WithStats["CategoryWithStats"]
+    WithStats --> Props["RealCategoryCardProps"]
+    Props --> Render["Render Category Card"]
+    Render --> Details["Show Name Description And Subcategories"]
+    Render --> Counts["Show Vendor And Subcategory Counts"]

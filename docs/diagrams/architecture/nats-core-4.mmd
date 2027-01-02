@@ -1,0 +1,13 @@
+flowchart LR
+    Application["Application"] --> Context["JetStream Context"]
+    Context --> Account["Account and limits"]
+    Context --> Stream["Stream management"]
+    Stream --> Consumer["Consumer configuration and state"]
+    Consumer --> Delivery["Pull or push delivery"]
+    Context --> Publish["JetStream publish"]
+    Publish --> Response["API response and acknowledgement"]
+    Context --> KeyValue["Key-value bucket"]
+    Context --> ObjectStore["Object store"]
+    Stream --> Nats["Core NATS request and reply"]
+    Consumer --> Nats
+    Publish --> Nats

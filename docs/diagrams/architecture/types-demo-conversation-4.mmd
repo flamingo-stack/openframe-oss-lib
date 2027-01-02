@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant Author as Scenario Data
+    participant Runner as Demo Runner
+    participant Chat as Chat Surface
+    participant Person as Person
+    Author->>Runner: Provide DemoConversationData
+    Runner->>Chat: Render greeting, request, and reply
+    loop Ordered run steps
+        Runner->>Chat: Render DemoConversationStep
+        alt Step waits for approval
+            Runner->>Person: Present approval question
+            Person-->>Runner: Scripted approval response
+            Runner->>Chat: Render approval acknowledgement
+        else Step does not wait
+            Runner->>Chat: Continue playback
+        end
+    end
+    Runner->>Chat: Render findings and outcome
+    opt Follow-ups exist
+        Runner->>Chat: Render DemoConversationFollowUp pairs
+    end

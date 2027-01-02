@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Boot as "Spring Boot"
+    participant Auto as "RelayAutoConfiguration"
+    participant Context as "Application context"
+    participant Dgs as "Netflix DGS classpath"
+    Boot->>Auto: "Load auto-configuration"
+    Auto->>Context: "Create RelayIdCodec if absent"
+    Auto->>Dgs: "Check for DgsComponent"
+    alt DGS is available
+        Auto->>Context: "Create default RelayIdEncodingPolicy if absent"
+        Auto->>Context: "Create RelayNodeIdWiring if absent"
+    else DGS is unavailable
+        Auto-->>Context: "Skip node-ID wiring configuration"
+    end

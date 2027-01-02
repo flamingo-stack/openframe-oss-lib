@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Controller as "Installer Link Controller"
+    participant Request as "Create Installer Link Request"
+    participant Service as "Installer Service"
+    participant Response as "Installer Link Response"
+
+    Client->>Controller: Submit organization and optional email
+    Controller->>Request: Bind request fields
+    Controller->>Request: Validate organizationId and email
+    Controller->>Service: Create installer link
+    Service-->>Controller: Link and delivery result
+    Controller->>Response: Map service result
+    Response-->>Client: Return link and emailed status

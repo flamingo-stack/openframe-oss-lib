@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Client host"] --> Options["Endpoint and hook options"]
+    Options --> UseHook["useWalkthroughVideo"]
+    Runtime["ChatRuntime endpoints"] --> UseCaptions["useCaptions"]
+    UseCaptions --> UseHook
+    UseHook --> Data["Video data with host-ready captions URL"]
+    Data --> Walkthrough["Walkthrough video feature"]
+    Walkthrough --> Playback["Video playback and caption tracks"]

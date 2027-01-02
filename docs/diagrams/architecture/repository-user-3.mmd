@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Service as "Application service"
+    participant Repository as "Repository User"
+    participant Mongo as "MongoTemplate"
+    participant Store as "MongoDB"
+
+    Service->>Repository: Request filtered page
+    Repository->>Repository: Build criteria and cursor range
+    Repository->>Mongo: Execute sorted limited query
+    Mongo->>Store: Read tenant-scoped documents
+    Store-->>Mongo: Matching documents
+    Mongo-->>Repository: Ordered page
+    Repository-->>Service: Users or invitations
+    Service->>Service: Create next cursor from last row

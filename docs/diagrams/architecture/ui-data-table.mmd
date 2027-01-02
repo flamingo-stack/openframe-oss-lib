@@ -1,0 +1,17 @@
+flowchart TD
+    Consumer["Screen or Feature"] --> Hook["useDataTable"]
+    Hook --> TanStack["TanStack Table"]
+    Consumer --> Root["DataTable Root"]
+    Root --> Context["Table and Layout Contexts"]
+    Context --> Header["Header"]
+    Context --> Body["Body"]
+    Context --> Meta["Meta and Pagination"]
+    Context --> Footer["Infinite Footer"]
+    Header --> GridHeader["Grid Header"]
+    Header --> CardHeader["Cards Header"]
+    Body --> GridBody["Grid Rows"]
+    Body --> CardBody["Card Rows"]
+    GridHeader --> Prefs["Grid Preferences Store"]
+    GridBody --> Scroll["Grid Scroll Controller"]
+    Footer --> LoadMore["Load-More Store"]
+    Body --> LoadMore

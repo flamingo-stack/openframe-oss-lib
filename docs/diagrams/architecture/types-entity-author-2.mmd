@@ -1,0 +1,9 @@
+flowchart TD
+    SourcePayload["Content or Directory Payload"] --> Normalize["Normalize Author Fields"]
+    Normalize --> EntityContract["EntityAuthor Contract"]
+    EntityContract --> DetailSurface["Content Detail Surface"]
+    EntityContract --> PublicGate{{"Public Author Eligible?"}}
+    PublicGate -->|"No"| EmbeddedOnly["Embedded Author Data"]
+    PublicGate -->|"Yes"| ProfileMapping["Build AuthorProfile"]
+    ProfileMapping --> SocialLinks["Attach Ordered Social Links"]
+    SocialLinks --> ProfileSurface["Public Author Page"]

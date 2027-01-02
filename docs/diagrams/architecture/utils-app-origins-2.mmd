@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> ServerSnapshot
+    ServerSnapshot --> BrowserSnapshot: "window exists"
+    BrowserSnapshot --> BrowserSnapshot: "page root and allowed origins unchanged"
+    BrowserSnapshot --> UpdatedSnapshot: "page root or allowed origins changed"
+    UpdatedSnapshot --> BrowserSnapshot: "next read"
+    BrowserSnapshot --> ServerSnapshot: "server render or no window"

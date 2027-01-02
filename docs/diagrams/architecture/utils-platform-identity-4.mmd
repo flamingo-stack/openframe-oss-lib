@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Consumer as Consumer module
+    participant Identity as Utils Platform Identity
+    participant Brand as Brand maps
+    participant Output as UI or metadata
+    Consumer->>Identity: Request platform copy and colour data
+    Identity->>Brand: Resolve display maps and brand row
+    Brand-->>Identity: Return names, stems, tokens, or classes
+    Identity-->>Consumer: Return derived values
+    Consumer->>Output: Apply labels, classes, CSS variables, or manifest values

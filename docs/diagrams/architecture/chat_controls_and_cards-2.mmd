@@ -1,0 +1,14 @@
+flowchart LR
+    State["Host State"] --> HeaderState["Header Props"]
+    State --> DialogState["Dialog Targets"]
+    State --> CardState["Entity and Command Data"]
+    HeaderState --> HeaderView["Header View"]
+    DialogState --> DialogView["Modal Views"]
+    CardState --> InfoView["Info Card View"]
+    CardState --> OnboardingView["Onboarding Card View"]
+    HostSurface["Chat Surface"] --> EdgeView["Edge Light Overlay"]
+    HeaderView --> HostSurface
+    DialogView --> HostSurface
+    InfoView --> HostSurface
+    OnboardingView --> HostSurface
+    EdgeView --> HostSurface

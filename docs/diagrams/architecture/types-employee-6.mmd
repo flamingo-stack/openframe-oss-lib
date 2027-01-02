@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Load Employee Candidates"] --> Rows["Receive EmployeeDirectoryRow Items"]
+    Rows --> Identity["Read id and full_name"]
+    Identity --> OptionalFields["Read Optional Email, Avatar, Job Title, and Department"]
+    OptionalFields --> Render["Render Candidate"]
+    Render --> Select["Return Selected Employee id"]
+    Select --> Consumer["Consumer Resolves Follow-up Action"]

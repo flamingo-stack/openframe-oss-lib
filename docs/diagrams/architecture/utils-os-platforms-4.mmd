@@ -1,0 +1,9 @@
+flowchart TD
+    GeneratedIcons["Generated Brand Icons"] --> IconReferences["Icon Component References"]
+    IconReferences --> PlatformOptions["OSPlatformOption Values"]
+    Identifiers["OSPlatformId Literals"] --> PlatformOptions
+    Labels["Platform Display Names"] --> PlatformOptions
+    PlatformOptions --> PlatformCatalog["OS_PLATFORMS"]
+    PlatformCatalog --> FeatureUI["Selectors, Filters, and Summaries"]
+    DefaultIdentifier["windows"] --> DefaultExport["DEFAULT_OS_PLATFORM"]
+    DefaultExport --> FeatureUI

@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as "Host component"
+    participant Hook as "useBetweenAnchors"
+    participant Bar as "StickyActionBar"
+    participant StoreLinks as "Store Badge Links"
+    participant Setting as "SwitchBlock"
+
+    Host->>Hook: Provide anchor refs and offsets
+    Hook->>Hook: Measure anchors on scroll and resize
+    Hook-->>Host: Return between-anchor state
+    Host->>Bar: Pass visible state and action content
+    Bar-->>Host: Render inert or interactive fixed bar
+    Host->>StoreLinks: Provide optional store URLs
+    StoreLinks-->>Host: Render available official badges
+    Host->>Setting: Provide checked state and callback
+    Setting-->>Host: Emit changed boolean

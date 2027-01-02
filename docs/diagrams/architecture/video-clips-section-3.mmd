@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Ready: "Missing video or required field"
+    Ready --> Processing: "User selects Generate Clips"
+    Processing --> Success: "Extraction completes"
+    Processing --> Error: "Extraction fails"
+    Processing --> Cancelling: "User selects Cancel"
+    Cancelling --> Ready: "Cancellation completes"
+    Success --> Processing: "User selects Regenerate Clips"
+    Error --> Processing: "User retries extraction"
+    Success --> [*]

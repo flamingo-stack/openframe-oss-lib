@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Caller as "Caller"
+    participant Loader as "loadNamedIcon"
+    participant Refs as "iconRefFor"
+    participant Set as "Generated or Lucide loader"
+    participant Tree as "hostTree"
+
+    Caller->>Loader: "Request name, size, and color"
+    Loader->>Refs: "Resolve logical name"
+    alt "Generated icon reference"
+        Loader->>Set: "Load icon set and selected icon"
+        Set-->>Loader: "Generated component"
+        Loader-->>Caller: "LoadedNamedIcon with normalized props"
+    else "Lucide reference"
+        Loader->>Set: "Load dynamic Lucide icon"
+        Set-->>Loader: "Forward-ref component"
+        Loader->>Tree: "Expand component to host SVG nodes"
+        Tree-->>Loader: "Plain SVG tree component"
+        Loader-->>Caller: "LoadedNamedIcon with size and color"
+    else "No usable reference"
+        Loader-->>Caller: "null"
+    end

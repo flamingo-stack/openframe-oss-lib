@@ -1,0 +1,11 @@
+flowchart TD
+    Input["External value such as win64"] --> Match["Consumer checks catalog aliases"]
+    Match --> Definition["Matching OSTypeDefinition"]
+    Definition --> Id["Canonical OSType"]
+    Definition --> Label["Display label"]
+    Definition --> Platform["Platform ID"]
+    Definition --> Icon["Icon component"]
+    Id --> Filter["Filtering and business logic"]
+    Label --> Text["OS text in the interface"]
+    Platform --> PlatformLogic["Platform-specific utilities"]
+    Icon --> Visual["OS badge or device row"]

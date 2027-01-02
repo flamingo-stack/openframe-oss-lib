@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> Disabled
+    Disabled --> Starting: events enabled
+    Starting --> IndexesReady: Mongo indexes created
+    IndexesReady --> Idle: job beans initialized
+    Idle --> Running: scheduler acquires lock
+    Running --> Paused: configured pause
+    Paused --> Running: next tick
+    Running --> Completed: progress reaches terminal state
+    Running --> Failed: failure limit reached
+    Running --> Stopping: shutdown requested
+    Stopping --> Stopped: ticker exits
+    Completed --> Idle
+    Failed --> Idle
+    Stopped --> [*]

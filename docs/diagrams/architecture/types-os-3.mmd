@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Source as External Source
+    participant Consumer as Frontend Consumer
+    participant Catalog as Types Os
+    participant Icon as Icon Component
+    Source->>Consumer: Provides an OS value
+    Consumer->>Catalog: Reads OS_TYPES and aliases
+    Catalog-->>Consumer: Returns canonical definition
+    Consumer->>Catalog: Reads label, platformId, and icon
+    Catalog-->>Consumer: Returns presentation metadata
+    Consumer->>Icon: Renders the selected icon
+    Icon-->>Consumer: Supplies SVG output

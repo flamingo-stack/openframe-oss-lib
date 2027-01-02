@@ -1,0 +1,10 @@
+flowchart TD
+    CreateInput["Create Or Update Input"] --> Validate["Validate Vocabulary Membership And Ownership"]
+    Validate --> Persist["Persist Document And Child Rows"]
+    Persist --> Hydrate["Hydrate Shared People And Mirror Entities"]
+    Hydrate --> Complete["Compute Completion And Readiness"]
+    Complete --> Resolve["Resolve Lifecycle And Readiness Vocabulary Display"]
+    Resolve --> Document["Return DesignDoc"]
+    Document --> Detail["Detail Page"]
+    Document --> Dashboard["Dashboard Row"]
+    Document --> Work["Viewer Open Work"]

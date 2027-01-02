@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Host as Filter Panel Host
+    participant List as Filter Section List
+    participant Block as Filter Section Block
+    Host->>List: sections, selected, queries
+    List->>Block: section metadata and resolved state
+    Block->>List: query change or functional pick change
+    List->>Host: section identifier and change payload
+    Host->>Host: update controlled state
+    Host->>List: render with updated state

@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Notification method called"] --> Build["Build subject and plain-text body"]
+    Build --> Template{{"Template-based message?"}}
+    Template -->|"Invitation"| Invitation["Replace {id} with acceptance token"]
+    Template -->|"Password reset"| Reset["Replace {token} with reset token"]
+    Template -->|"Fixed content"| Fixed["Use ownership or deletion text"]
+    Invitation --> Message["Create SimpleMailMessage"]
+    Reset --> Message
+    Fixed --> Message
+    Message --> Fields["Set recipient, subject, and text"]
+    Fields --> Send["JavaMailSender.send"]
+    Send --> Log["Log subject and recipient"]
+    Log --> End["Delivery request complete"]

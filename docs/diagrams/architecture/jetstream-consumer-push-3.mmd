@@ -1,0 +1,12 @@
+flowchart TD
+    Poll["Poll subscriber"] --> Frame{{"Frame available?"}}
+    Frame -->|"No"| HeartbeatTimer["Check idle-heartbeat timer"]
+    HeartbeatTimer -->|"Expired"| MissingHeartbeat["Return MissingHeartbeat"]
+    HeartbeatTimer -->|"Not expired"| Pending["Return Pending"]
+    Frame -->|"Yes"| Status{{"Status frame?"}}
+    Status -->|"No status"| ReturnMessage["Return JetStream Message"]
+    Status -->|"Idle heartbeat with reply"| Reply["Publish empty flow-control reply"]
+    Status -->|"Idle heartbeat without reply"| Continue["Discard and continue"]
+    Status -->|"Other status"| Continue
+    Reply --> Continue
+    Continue --> Poll

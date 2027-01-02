@@ -1,0 +1,6 @@
+flowchart LR
+    PersistedData["JSONB Content Records"] --> ContentRef["ContentRef Contract"]
+    SuggestionService["Related Content Suggestion Service"] --> ContentRefReason["ContentRefWithReason Contract"]
+    ContentRef --> RelatedRail["Related Content Rail"]
+    ContentRefReason --> RelatedRail
+    ChatTypes["Chat Type Re-export"] --> ContentRef

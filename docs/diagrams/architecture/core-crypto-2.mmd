@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Read encryption properties"] --> Template{"KMS key template has text?"}
+    Template -->|"No"| Required{"Encryption required?"}
+    Required -->|"Yes"| FailRequired["Fail startup: template is required"]
+    Required -->|"No"| TinkWithoutTemplate{"Tink writes enabled?"}
+    TinkWithoutTemplate -->|"Yes"| FailTink["Fail startup: Tink writes need a template"]
+    TinkWithoutTemplate -->|"No"| Legacy["Create legacy EncryptionService"]
+    Template -->|"Yes"| FakeAndRequired{"Fake KMS and required?"}
+    FakeAndRequired -->|"Yes"| FailFake["Fail startup: fake KMS is not allowed"]
+    FakeAndRequired -->|"No"| LegacyRead{"Legacy reads disabled and Tink writes disabled?"}
+    LegacyRead -->|"Yes"| FailMigration["Fail startup: migration settings are incomplete"]
+    LegacyRead -->|"No"| Client["Select fake or GCP KMS client"]
+    Client --> Service["Create KMS-backed EncryptionService"]

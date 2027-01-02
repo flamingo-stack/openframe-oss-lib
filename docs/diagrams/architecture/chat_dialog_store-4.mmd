@@ -1,0 +1,9 @@
+flowchart TD
+    Active["Active reducer"] -->|"Idle and over cap"| Candidate["LRU candidate"]
+    Candidate --> Protected{{"Retained or streaming?"}}
+    Protected -->|"Yes"| Skip["Skip candidate"]
+    Protected -->|"No"| Park["Capture EvictedReducerState"]
+    Park --> Drop["Delete registry entry"]
+    Drop --> Notify["Call onEvict and defer subscriber notification"]
+    Notify --> Recreate["Host recreates and restores parked state"]
+    Skip --> Next["Continue scanning"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Input["actual and min"] --> ActualCheck{{"Actual has text?"}}
+    ActualCheck -->|"No"| Reject["Return false"]
+    ActualCheck -->|"Yes"| MinimumCheck{{"Minimum has text?"}}
+    MinimumCheck -->|"No"| Accept["Return true"]
+    MinimumCheck -->|"Yes"| Split["Split both values on dots"]
+    Split --> Parts["Parse each component numerically"]
+    Parts --> Suffix["Ignore non-digit suffixes"]
+    Suffix --> Compare["Compare through longest component list"]
+    Compare --> Result["Return comparison at least zero"]

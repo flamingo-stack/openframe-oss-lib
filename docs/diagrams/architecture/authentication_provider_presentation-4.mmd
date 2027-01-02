@@ -1,0 +1,10 @@
+flowchart LR
+    Configuration["SSO Configuration"] --> Statuses["SSOConfigStatus Array"]
+    Statuses --> List["AuthProvidersList"]
+    List --> Filter["Enabled Provider Filter"]
+    Filter --> Buttons["Provider Buttons"]
+    User["User Selection"] --> Buttons
+    Buttons --> Handler["Provider Click Handler"]
+    Handler --> ConsumerLogic["Consumer Authentication Logic"]
+    ConsumerLogic --> Loading["Parent Loading State"]
+    Loading --> List

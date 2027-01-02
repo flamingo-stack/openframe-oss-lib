@@ -1,0 +1,6 @@
+flowchart LR
+    Source["Video or Transcription Source"] --> ParentState["Parent Feature State"]
+    ParentState -->|"subtitles prop"| Editor["Subtitles Editor"]
+    Editor -->|"edited SRT text"| ParentState
+    ParentState --> Save["Feature Save or Publish Logic"]
+    ParentState --> OtherView["Video or Highlight Presentation"]

@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Initial
+    Initial --> Loading: section loading
+    Loading --> Ready: options received
+    Loading --> Empty: no options received
+    Ready --> Filtered: query or picks change
+    Empty --> [*]: block shows empty message
+    Filtered --> Ready: state changes

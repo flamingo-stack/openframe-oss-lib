@@ -1,0 +1,29 @@
+classDiagram
+    class IdpConfigurationScheduler {
+        +initializeDefaultIdp()
+        -create()
+        -reconcile(client)
+        -addMissingCustomGrants(client)
+        -syncAuthenticationMethods(client)
+        -syncClientSecret(client)
+    }
+    class RegisteredClientMongoRepository {
+        +findByClientId(clientId)
+        +save(client)
+    }
+    class MongoRegisteredClient {
+        +clientId
+        +clientSecret
+        +authenticationMethods
+        +grantTypes
+        +redirectUris
+        +scopes
+        +tokenLifetimes
+    }
+    class PasswordEncoder {
+        +encode(secret)
+        +matches(rawSecret, encodedSecret)
+    }
+    IdpConfigurationScheduler --> RegisteredClientMongoRepository : uses
+    IdpConfigurationScheduler --> PasswordEncoder : hashes and verifies
+    RegisteredClientMongoRepository --> MongoRegisteredClient : persists

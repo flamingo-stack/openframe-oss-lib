@@ -1,0 +1,19 @@
+flowchart TD
+    Start["Read Next Message"] --> RoleCheck{{"Assistant Message?"}}
+    RoleCheck -->|"No"| UserFrame["Append Whole User Message"]
+    UserFrame --> NextMessage["Continue To Next Message"]
+    RoleCheck -->|"Yes"| ExistingCheck{{"Already Have Visible Content?"}}
+    ExistingCheck -->|"Yes"| Thinking["Emit Thinking Frame"]
+    ExistingCheck -->|"No"| PartLoop["Process Assistant Parts"]
+    Thinking --> PartLoop
+    PartLoop --> PartType{{"Text Part?"}}
+    PartType -->|"Yes"| Tokens["Reveal Text Token By Token"]
+    PartType -->|"No"| Card["Insert Or Replace Part"]
+    Tokens --> MoreParts{{"More Parts?"}}
+    Card --> MoreParts
+    MoreParts -->|"Yes"| PartLoop
+    MoreParts -->|"No"| Completed["Emit Idle Completed Frame"]
+    Completed --> NextMessage
+    NextMessage --> MoreMessages{{"More Messages?"}}
+    MoreMessages -->|"Yes"| Start
+    MoreMessages -->|"No"| Terminal["Mark Only Final Frame As Not Typing"]

@@ -1,0 +1,9 @@
+flowchart LR
+    Engine["Chat Engine"] --> Turns["Stream Turns"]
+    Turns --> Transport["Chat Stream Transport"]
+    Transport --> Backend["Streaming Chat Backend"]
+    Turns --> Store["Chat Thread Store"]
+    Store --> Reducers["Message And Chunk Reducers"]
+    Turns --> Minted["Dialog Mint Callback"]
+    Turns --> Settled["Turn Settled Callback"]
+    Protocol["Chat Protocol Types"] --> Turns

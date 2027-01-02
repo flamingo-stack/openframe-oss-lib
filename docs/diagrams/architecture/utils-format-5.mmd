@@ -1,0 +1,12 @@
+flowchart TD
+    Raw["Raw Value"] --> TypeCheck["Identify Input Type"]
+    TypeCheck --> Parse["Parse Or Normalize"]
+    Parse --> Valid{"Valid Value?"}
+    Valid -->|"No"| Fallback["Empty String, Null, Fallback, Or N/A"]
+    Valid -->|"Yes"| Policy["Apply Display Policy"]
+    Policy --> Zone["Timezone Or Locale Rule"]
+    Policy --> Precision["Precision And Unit Rule"]
+    Policy --> Safety["Text Cleanup Rule"]
+    Zone --> Render["Render Output"]
+    Precision --> Render
+    Safety --> Render

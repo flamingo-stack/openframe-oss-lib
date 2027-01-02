@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Service as OAuth-aware service
+    participant Repository as OAuthTokenRepository
+    participant SpringData as Spring Data MongoDB
+    participant Database as MongoDB
+    Service->>Repository: findByAccessToken(accessToken)
+    Repository->>SpringData: Execute derived query
+    SpringData->>Database: Match accessToken
+    Database-->>SpringData: OAuthToken document or no result
+    SpringData-->>Repository: Optional<OAuthToken>
+    Repository-->>Service: Return lookup result

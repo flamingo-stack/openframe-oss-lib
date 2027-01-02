@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> ACCEPTED
+    PENDING --> EXPIRED
+    PENDING --> REVOKED
+    EXPIRED --> PENDING: resend or renew
+    REVOKED --> PENDING: resend or renew
+    ACCEPTED --> [*]

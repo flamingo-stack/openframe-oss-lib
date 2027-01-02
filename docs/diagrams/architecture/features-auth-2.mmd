@@ -1,0 +1,11 @@
+flowchart TD
+    Login["Login form"] --> Email["Controlled email field"]
+    Email --> Generic["Generic provider options"]
+    Email --> Lookup["Host tenant discovery"]
+    Lookup --> Tenant["Tenant sign-in methods"]
+    Tenant --> BuiltIn["OpenFrame credential option"]
+    Tenant --> Configured["Organization-configured providers"]
+    Generic --> ProviderButtons["Provider buttons"]
+    BuiltIn --> ProviderButtons
+    Configured --> ProviderButtons
+    ProviderButtons --> HostAuth["Host authentication callback"]

@@ -1,0 +1,14 @@
+flowchart TD
+    Consumer["Administrative feature"] --> Props["AdminFormDrawerProps"]
+    Props --> DrawerShell["Right-side Drawer"]
+    DrawerShell --> Header["Title and subtitle"]
+    DrawerShell --> Body["Drawer body"]
+    Body --> Loading["LoadingRegion and UnifiedSkeleton"]
+    Body --> FormSurface["Form and supplied children"]
+    DrawerShell --> Footer["Footer actions and status"]
+    Footer --> Save["Save button"]
+    Footer --> Cancel["Cancel button"]
+    Footer --> Guard["Unsaved changes confirmation"]
+    Save --> Consumer
+    Cancel --> Consumer
+    Guard --> Consumer

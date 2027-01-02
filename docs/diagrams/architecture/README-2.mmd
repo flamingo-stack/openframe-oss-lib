@@ -1,0 +1,22 @@
+flowchart TD
+    Client["Browser, Agent, or External Integration"] --> Gateway["Gateway Service Core"]
+    Gateway --> Auth["Security and OAuth"]
+    Auth --> Api["API Service Core and External API"]
+    Api --> Domain["Shared Domain Services"]
+    Domain --> Mongo["Mongo Persistence"]
+    Domain --> Redis["Redis State and Cache"]
+    Domain --> Pinot["Pinot Analytics"]
+
+    Domain --> Outbox["Event Publishing and Outbox"]
+    Outbox --> Kafka["Kafka Topics"]
+    Kafka --> Processing["Event Processing and Stream Service"]
+    Processing --> Projections["Projections, Audit, Loki, and Domain Updates"]
+
+    Domain --> Delivery["Machine Delivery"]
+    Delivery --> NatsJava["Data NATS"]
+    NatsJava --> JetStream["NATS JetStream"]
+    JetStream --> Agent["OpenFrame Agent"]
+
+    Agent --> JetStream
+    Agent --> Kafka
+    Kafka --> ClientServices["Client and Device Services"]

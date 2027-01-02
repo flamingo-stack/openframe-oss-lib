@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as Host Page
+    participant Scope as Loading Scope
+    participant Banner as Super User Banner View
+    participant Bar as Announcement Bar View
+    participant User as User
+
+    Host->>Banner: Provide tenant name and optional environment label
+    Scope-->>Banner: Provide scoped loading state
+    Banner->>Banner: Combine scoped loading with loading prop
+    Banner->>Bar: Provide classes, icon, title, and optional tag
+    Bar-->>User: Display tenant context strip
+    Host->>Banner: Update props when tenant context changes
+    Banner->>Bar: Re-render current presentation

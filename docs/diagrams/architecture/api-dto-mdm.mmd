@@ -1,0 +1,6 @@
+flowchart LR
+    Client["API Client"] --> Request["Windows Disk Encryption Request"]
+    Request --> Input["UpdateWindowsDiskEncryptionInput"]
+    Input --> Handler["API Handler or Service"]
+    Handler --> Domain["Disk Encryption Workflow"]
+    Domain --> Organizations["Organization-Scoped Operations"]

@@ -1,0 +1,10 @@
+flowchart TD
+    Open["Open Turn"] --> Read["Read Next UI Chunk"]
+    Read --> Name{"Dialog ID Available?"}
+    Name -->|"Yes And Newly Minted"| Notify["Call onMinted"]
+    Name -->|"No Or Existing"| Apply["Apply Chunk To Thread Store"]
+    Notify --> Apply
+    Apply --> More{"More Chunks?"}
+    More -->|"Yes"| Read
+    More -->|"No"| Flush["Flush Pending Deltas"]
+    Flush --> Settle["End Turn And Notify Settlement"]

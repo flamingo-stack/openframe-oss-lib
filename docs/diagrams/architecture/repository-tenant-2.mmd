@@ -1,0 +1,8 @@
+flowchart TD
+    Request["Requested tenant and key identifier"] --> Match["Match tenantId and keyId"]
+    Match --> State{"Publication state?"}
+    State -->|"Active"| ReturnKey["Return TenantKey"]
+    State -->|"Pending"| ReturnKey
+    State -->|"Retired after graceStart"| ReturnKey
+    State -->|"Inactive without qualifying retirement"| Reject["Return empty Optional"]
+    State -->|"Retired at or before graceStart"| Reject

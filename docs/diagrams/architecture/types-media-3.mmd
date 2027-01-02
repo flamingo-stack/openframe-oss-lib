@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Producer as Content Producer
+    participant Adapter as Feature Adapter
+    participant View as Media View
+    participant User as User
+    Producer->>Adapter: Provide asset data
+    Adapter->>Adapter: Map data to Media
+    Adapter->>View: Pass Media value
+    View->>View: Inspect type and optional fields
+    View->>User: Render image or video presentation
+    User->>View: Select or play media

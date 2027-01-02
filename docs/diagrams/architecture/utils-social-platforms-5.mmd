@@ -1,0 +1,13 @@
+flowchart TD
+    Database["channel_platforms configuration"] --> Consumer["Data-loading consumer"]
+    Consumer --> Module["Utils Social Platforms"]
+    Module --> Types["Platform and link contracts"]
+    Module --> Normalize["Name normalization"]
+    Module --> Classify["Host classification"]
+    Module --> ShareUrl["Share URL construction"]
+    Module --> Pick["Link selection"]
+    Types --> Server["Server-only DALs"]
+    Types --> Scripts["Hub scripts"]
+    Types --> Components["React UI consumers"]
+    Classify --> Components
+    ShareUrl --> Components

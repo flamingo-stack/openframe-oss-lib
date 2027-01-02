@@ -1,0 +1,15 @@
+flowchart TD
+    Caller["OpenFrame UI Caller"] --> DatePolicy["Date And Time Policy"]
+    Caller --> NumericPolicy["Number And Metric Policy"]
+    Caller --> TextPolicy["Text And Label Policy"]
+    Caller --> MediaPolicy["Duration And Media Policy"]
+    DatePolicy --> IntlLayer["Intl DateTimeFormat Cache"]
+    DatePolicy --> ProgramPolicy["Program And Webinar Composition"]
+    NumericPolicy --> IntlNumber["Intl NumberFormat"]
+    TextPolicy --> VendorCopy["Vendor Classification Copy"]
+    ProgramPolicy --> ProgramInstant["ProgramInstant"]
+    IntlLayer --> DisplayString["Stable Display String"]
+    IntlNumber --> DisplayString
+    VendorCopy --> DisplayString
+    ProgramInstant --> DisplayString
+    MediaPolicy --> DisplayString

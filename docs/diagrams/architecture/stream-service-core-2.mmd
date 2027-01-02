@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Producer as Event Producer
+    participant Kafka as Kafka
+    participant Listener as Kafka Listener
+    participant Deserialize as Event Deserializers
+    participant Enrich as Enrichment Services
+    participant Handle as Message Handlers
+    participant Output as Stream Outputs
+
+    Producer->>Kafka: Publish source event
+    Kafka->>Listener: Deliver record and message type
+    Listener->>Deserialize: Select deserializer
+    Deserialize-->>Listener: Return normalized event
+    Listener->>Enrich: Add tenant and domain context
+    Enrich->>Handle: Submit enriched event
+    Handle->>Output: Publish, persist, audit, or project result

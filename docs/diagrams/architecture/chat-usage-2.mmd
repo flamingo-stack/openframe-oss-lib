@@ -1,0 +1,7 @@
+flowchart TD
+    ThresholdInput["Backend Threshold"] --> ValidThreshold{{"Number in (0, 1]?"}}
+    ValidThreshold -->|"Yes"| Reported["Use Reported Threshold"]
+    ValidThreshold -->|"No"| Missing["Treat As Unreported"]
+    Missing --> Fallback["Use 0.75 For Colour Rules"]
+    Reported --> Effective["Effective Threshold"]
+    Fallback --> Effective

@@ -1,0 +1,6 @@
+flowchart TD
+    Cohort["AccessCodeCohort"] --> Code["AccessCode"]
+    Waitlist["Waitlist Entry"] --> Code
+    Code --> Membership["CohortMembership"]
+    Waitlist --> Membership
+    Cohort --> Membership

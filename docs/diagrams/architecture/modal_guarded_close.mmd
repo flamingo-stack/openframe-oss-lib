@@ -1,0 +1,10 @@
+flowchart TD
+    FormModal["Form modal"] --> Guard["useGuardedClose"]
+    Guard --> Confirm["useConfirm"]
+    Confirm --> Dialog["ModalV2 confirmation dialog"]
+    Dialog --> Buttons["Cancel or Confirm buttons"]
+    Guard --> Close["Consumer onClose callback"]
+    FormModal --> Chip["UnsavedChangesChip"]
+    Chip --> Status["Unsaved changes status"]
+    Confirm --> Button["Button controls"]
+    Confirm --> Style["cn class composition"]

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Consumer as "Frontend Consumer"
+    participant Metric as "MetricValue"
+    participant Scope as "Loading Scope"
+    participant Topic as "PageTopicLabel"
+    participant Context as "Page Topics Context"
+
+    Consumer->>Metric: Provide value, label, and optional class
+    Metric->>Scope: Read loading state
+    Scope-->>Metric: Return active or inactive state
+    Metric-->>Consumer: Render value or skeleton with label
+    Consumer->>Topic: Mount page-topic label
+    Topic->>Context: Read topic and address
+    Context-->>Topic: Return page metadata
+    Topic-->>Consumer: Render address stamp or nothing

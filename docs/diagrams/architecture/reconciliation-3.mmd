@@ -1,0 +1,23 @@
+sequenceDiagram
+    participant Context as Spring Context
+    participant Config as Reconciliation Configuration
+    participant Job as Reconciliation Job
+    participant Lock as Event Job Lock
+    participant Service as Reconciliation Service
+    participant Runner as Reconciliation Runner
+    participant Repo as Projected Item Repository
+    participant Metrics as Reconciliation Metrics
+
+    Context->>Config: Register reconciliation beans
+    Config->>Config: Select projections for publishing types
+    Config->>Job: Provide selected projections and service
+    Job->>Lock: Acquire event job lock
+    Lock-->>Job: Permit or deny execution
+    Job->>Service: Start reconciliation run
+    Service->>Runner: Execute reconciliation
+    Runner->>Repo: Read projected items
+    Repo-->>Runner: Return projection state
+    Runner->>Metrics: Record reconciliation measurements
+    Runner-->>Service: Return run outcome
+    Service-->>Job: Complete job execution
+    Job-->>Context: Release or finish locked job

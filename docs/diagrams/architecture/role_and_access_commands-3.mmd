@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Client as GraphQL Client
+    participant Binding as GraphQL Binding
+    participant Validation as Bean Validation
+    participant Handler as Access Command Handler
+    participant Store as Access Persistence
+    Client->>Binding: Submit command input
+    Binding->>Binding: Bind fields to DTO
+    Binding->>Validation: Validate required fields
+    alt validation fails
+        Validation-->>Client: Return input validation errors
+    else validation succeeds
+        Validation->>Handler: Provide validated DTO
+        Handler->>Handler: Apply authorization and business rules
+        Handler->>Store: Persist access change
+        Store-->>Handler: Return operation result
+        Handler-->>Client: Return GraphQL response
+    end

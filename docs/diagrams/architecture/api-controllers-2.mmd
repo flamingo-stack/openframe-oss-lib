@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Client
+    participant Spring as "Spring MVC and Security"
+    participant Controller as "Api Controller"
+    participant Guard as "Permission or Scope Guard"
+    participant Service as "Application Service"
+    participant Store as "Data or External Store"
+
+    Client->>Spring: HTTP request
+    Spring->>Spring: Authenticate principal and bind request
+    Spring->>Controller: Invoke mapped method
+    Controller->>Guard: Check permission, ownership, or customer scope
+    Guard-->>Controller: Allow or reject
+    Controller->>Service: Delegate validated operation
+    Service->>Store: Read, mutate, or dispatch work
+    Store-->>Service: Domain result
+    Service-->>Controller: DTO or service result
+    Controller-->>Client: HTTP response

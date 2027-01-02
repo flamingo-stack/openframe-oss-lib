@@ -1,0 +1,12 @@
+flowchart LR
+    LumaSource["Luma Event Source"] --> SyncRecord["Synchronized Event Record"]
+    SyncRecord --> LumaEvent["LumaEvent"]
+    PlatformTypes["Platform Types"] --> LumaEvent
+    LumaEvent --> QueryState["EventFilters"]
+    QueryState --> ListResult["EventsResponse"]
+    LumaEvent --> CardView["EventCardProps"]
+    LumaEvent --> TimeHelper["EventTimeInfo"]
+    LumaEvent --> LocationHelper["EventLocationInfo"]
+    LumaEvent --> MediaAssets["EventMedia"]
+    StatsSource["Event Statistics"] --> StatsResult["EventStatsResponse"]
+    StatsResult --> Dashboard["EventsDashboardProps"]

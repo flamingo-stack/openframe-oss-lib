@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Host as "Category Host"
+    participant State as "CategoryData State"
+    participant Card as "Category Card"
+    participant Strip as "Vendor Strip"
+    Host->>State: "Load categories and vendors"
+    State-->>Host: "Return records, loading state, and error"
+    Host->>Card: "Pass RealCategoryCardProps"
+    Card->>Strip: "Pass limited CategoryCartVendor list"
+    Strip-->>Card: "Render vendor media"
+    Card-->>Host: "Render category and pending states"

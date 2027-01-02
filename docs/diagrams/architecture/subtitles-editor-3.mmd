@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive props"] --> HasContent{{"Subtitle content exists?"}}
+    HasContent -->|"No"| HasHandler{{"Change handler exists?"}}
+    HasContent -->|"Yes"| Render["Render subtitle field"]
+    HasHandler -->|"No"| Empty["Render nothing"]
+    HasHandler -->|"Yes"| Render
+    Render --> Display["Display label and helper text"]
+    Display --> BadgeCheck{{"AI badge enabled and content exists?"}}
+    BadgeCheck -->|"Yes"| ShowBadge["Show AI Generated badge"]
+    BadgeCheck -->|"No"| ShowField["Show textarea"]
+    ShowBadge --> ShowField
+    ShowField --> EditCheck{{"Change handler exists and field is enabled?"}}
+    EditCheck -->|"Yes"| Editable["Accept edits and notify parent"]
+    EditCheck -->|"No"| ReadOnly["Display value without edits"]

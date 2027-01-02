@@ -1,0 +1,11 @@
+flowchart TD
+    Config["PlatformConfig array"] --> Values["platform.value"]
+    Config --> Labels["platform.label"]
+    Values --> Compare["Compare with selectedPlatform"]
+    Values --> Icon["getSmallPlatformIcon"]
+    Labels --> Text["Button label"]
+    Selected["selectedPlatform"] --> Compare
+    Compare --> Variant["accent or outline"]
+    Change["User click"] --> Callback["onPlatformChange"]
+    Callback --> ParentState["Parent-owned state"]
+    ParentState --> Selected

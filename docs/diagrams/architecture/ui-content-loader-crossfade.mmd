@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Screen or feature consumer"] --> Loading["Content Loader"]
+    Consumer --> Panels["Crossfade Panels"]
+    Loading --> Region["Loading Region"]
+    Loading --> Skeleton["Unified Skeleton"]
+    Loading --> Items["Loading Items"]
+    Panels --> Stack["Grid stack"]
+    Stack --> Active["Active panel"]
+    Stack --> Inactive["Inactive panels"]
+    Inactive --> Hidden["Inert, aria-hidden, pointer-events disabled"]

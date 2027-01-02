@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Producer as Media Producer
+    participant Utility as Utils Media Carousel
+    participant Carousel as Carousel Renderer
+    participant Surface as Media Surface
+    Producer->>Utility: Create MediaItem
+    Carousel->>Utility: Read getMediaType(item)
+    Utility-->>Carousel: Return media type
+    Carousel->>Utility: Read getMediaSrc(item)
+    Utility-->>Carousel: Return source string
+    alt Video item
+        Carousel->>Utility: Read getMediaPoster(item)
+        Utility-->>Carousel: Return poster or undefined
+    else Image or YouTube item
+        Carousel->>Utility: Use type-specific rendering path
+    end
+    Carousel->>Surface: Render selected media

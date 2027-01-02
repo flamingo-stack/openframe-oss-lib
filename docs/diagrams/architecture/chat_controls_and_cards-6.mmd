@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Info Card Render"] --> Loading{{"Loading Active?"}}
+    Loading -->|"Yes"| Skeleton["Render Card Skeleton"]
+    Loading -->|"No"| Anchor{{"Anchor Props Present?"}}
+    Anchor -->|"Yes"| LinkRegion["Render Main Region as Link"]
+    Anchor -->|"No"| Click{{"Click Handler Present?"}}
+    Click -->|"Yes"| ButtonRegion["Render Main Region as Button"]
+    Click -->|"No"| StaticRegion["Render Static Main Region"]
+    LinkRegion --> Trailing["Add Provider Action or Menu"]
+    ButtonRegion --> Trailing
+    StaticRegion --> Trailing
+    Trailing --> Complete["Render Complete Card"]

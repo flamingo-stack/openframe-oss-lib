@@ -1,0 +1,11 @@
+flowchart LR
+    DomainObject["Domain Object"] --> Descriptor["Audit Target Descriptor"]
+    Descriptor --> TargetType["Audit Target Type"]
+    Descriptor --> DisplayName["Display Name"]
+    Descriptor --> Scope["Tenant, Organization, or Device Scope"]
+    Descriptor --> FieldPolicy["Ignored and Masked Field Policy"]
+    Descriptor --> AuditPipeline["Audit Pipeline"]
+    LifecycleChange["Machine Lifecycle Change"] --> RemovalBuilder["Schedule Removal Builder"]
+    RemovalBuilder --> AuditPipeline
+    ToolResponse["Integrated Tool Response"] --> CredentialBuilder["Credential Field Builder"]
+    CredentialBuilder --> AuditPipeline

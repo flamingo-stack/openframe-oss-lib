@@ -1,0 +1,10 @@
+flowchart LR
+    Clients["Browsers, Agents, and External Clients"] --> Edge["Gateway Service Core"]
+    Edge --> Security["JWT, API Key, Access, and CORS"]
+    Edge --> Routes["HTTP and WebSocket Routes"]
+    Edge --> Tools["Integrated Tool Upstreams"]
+    Edge --> Nats["NATS and JetStream"]
+    Edge --> Services["OpenFrame Services"]
+    Edge --> Audit["Audit and Metrics"]
+    Tools --> Fleet["Fleet MDM"]
+    Tools --> Mesh["MeshCentral"]

@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Icons["IconsBlock"]
+    Consumer --> Uploader["ImageUploader"]
+    Consumer --> Feed["IncidentFeed"]
+    Uploader --> Validation["Accept and Size Validation"]
+    Uploader --> Preview["Authenticated Image Preview"]
+    Uploader --> Actions["Replace and Remove Actions"]
+    Feed --> ItemModel["IncidentFeedItem"]
+    Feed --> Status["IncidentStatusLine"]
+    Status --> StatusLine["Shared StatusLine"]
+    Feed --> Empty["AnalyzingState Empty State"]

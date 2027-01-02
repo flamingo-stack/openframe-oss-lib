@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Store as "Organization store"
+    participant Spec as "OrganizationAggregateSpec"
+    participant Bus as "Publishing pipeline"
+    participant Projection as "OrganizationOnTicketsProjection"
+    participant Tickets as "Ticket collection"
+
+    Store->>Spec: Supply Organization document
+    Spec->>Spec: Convert document to OrganizationEvent
+    Spec->>Bus: Identify aggregate type organizations
+    Bus->>Projection: Apply organization event
+    Projection->>Tickets: Reconcile organization fields
+    Tickets-->>Projection: Return TicketOrganizationView data

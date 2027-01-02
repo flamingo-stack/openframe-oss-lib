@@ -1,0 +1,12 @@
+flowchart TD
+    Line["Receive Raw Line"] --> Match{"Matches Fence Pattern?"}
+    Match -->|"No"| Active{"Fence Is Open?"}
+    Active -->|"No"| Text["Return text"]
+    Active -->|"Yes"| Inside["Return inside"]
+    Match -->|"Yes"| Existing{"Fence Is Open?"}
+    Existing -->|"No"| Open["Record Marker and Length, Return open"]
+    Existing -->|"Yes"| Marker{"Same Marker and Long Enough?"}
+    Marker -->|"No"| KeepInside["Return inside"]
+    Marker -->|"Yes"| Info{"Remainder Is Blank?"}
+    Info -->|"No"| KeepInside
+    Info -->|"Yes"| Close["Clear State, Return close"]

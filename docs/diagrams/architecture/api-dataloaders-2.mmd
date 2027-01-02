@@ -1,0 +1,7 @@
+flowchart TD
+    UpdatePage["OS update page"] --> CompoundKeys["Compound loader keys"]
+    CompoundKeys --> GroupByScope["Group keys by device scope"]
+    GroupByScope --> BulkService["OS update service aggregation"]
+    BulkService --> KeyedMap["Map by update and scope"]
+    KeyedMap --> RestoreOrder["Restore original key order"]
+    RestoreOrder --> UpdatePage

@@ -1,0 +1,9 @@
+flowchart TD
+    Source["Category And Vendor Responses"] --> Normalize["Host Adapter"]
+    Normalize --> Records["RealCategory Records"]
+    Normalize --> Vendors["Vendor Records"]
+    Records --> State["CategoryData"]
+    Vendors --> State
+    State --> CardInput["RealCategoryCardProps"]
+    CardInput --> Card["Category Card"]
+    CardInput --> Strip["Vendor Strip"]

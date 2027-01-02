@@ -1,0 +1,9 @@
+flowchart LR
+    Structural["Overflow And Reduced Motion"] --> Mounted["Marquee Mounted"]
+    Mounted --> RunGate["Animate Prop"]
+    RunGate --> Viewport["Near Viewport"]
+    Viewport --> Autoplay["Autoplay Playing"]
+    Autoplay --> Driver["Current Sync Driver"]
+    Driver --> Pause["Hover Or Drag Pause Reasons"]
+    Pause --> Frame["Engine Animation Frame"]
+    Frame --> Write["Apply Position"]

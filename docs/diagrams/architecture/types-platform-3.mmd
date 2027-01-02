@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Store as Platform Data Store
+    participant Adapter as Configuration Adapter
+    participant UI as Platform-Aware UI
+    participant Report as Statistics View
+    Store->>Adapter: Provide PlatformRecord data
+    Adapter->>UI: Provide PlatformConfig or PlatformOption
+    UI->>UI: Apply PlatformFilter
+    Store->>Report: Provide PlatformStats
+    Report-->>UI: Render platform counts and status

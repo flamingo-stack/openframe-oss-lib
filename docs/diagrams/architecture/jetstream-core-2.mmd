@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant App as OpenFrame Client
+    participant Ctx as Jetstream Context
+    participant Stream as Jetstream Stream
+    participant Consumer as Consumer Core
+    participant Delivery as Pull or Push Consumer
+    participant Server as JetStream Server
+    App->>Ctx: Create or access JetStream resource
+    Ctx->>Server: Send typed API request
+    Server-->>Ctx: Return response envelope
+    Ctx-->>App: Return resource handle or metadata
+    App->>Consumer: Configure consumer delivery
+    Consumer->>Delivery: Select pull or push behavior
+    Delivery->>Server: Request or receive messages
+    Server-->>Delivery: Deliver JetStream messages
+    Delivery-->>App: Expose message and acknowledgment operations

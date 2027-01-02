@@ -1,0 +1,17 @@
+flowchart TD
+    Config["BackfillConfiguration"] --> Properties["EventBackfillProperties"]
+    Config --> Job["EventBackfillJob"]
+    Config --> Service["EventBackfillService"]
+    Config --> Runner["EventBackfillRunner"]
+    Config --> Metrics["EventBackfillMetrics"]
+    Job --> Lock["EventJobLock"]
+    Job --> Service
+    Service --> JobService["EventJobService"]
+    Service --> Runner
+    Runner --> Published["PublishedAggregates"]
+    Runner --> Ticker["EventJobTicker"]
+    Runner --> Metrics
+    JobService --> Mongo["MongoDB event job runs"]
+    Published --> Topics["Published aggregate topics"]
+    Startup["BackfillRunsStartupCheck"] --> Specs["AggregateSpecRegistry"]
+    Startup --> TopicConfig["PublishedAggregateTopics"]

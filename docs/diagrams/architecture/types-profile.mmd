@@ -1,0 +1,7 @@
+flowchart LR
+    Api["Profile APIs"] --> Envelopes["API Response Interfaces"]
+    Envelopes --> Records["Profile Domain Records"]
+    Records --> Aggregate["ProfileData"]
+    Records --> Components["Profile Component Props"]
+    Loading["ProfileLoadingState"] --> Components
+    Department["DepartmentRef"] --> Profile["ProfileResponse"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Repository as "Ticket Repository"
+    participant Spec as "Ticket Aggregate Spec"
+    participant Publisher as "Publishing Framework"
+    participant Projection as "Ticket On Time Entries Projection"
+    participant View as "Time Entry Ticket View"
+
+    Repository->>Spec: Supply Ticket aggregate
+    Spec->>Publisher: Return tickets aggregate type
+    Spec->>Publisher: Convert Ticket to TicketEvent
+    Publisher->>Projection: Apply TicketEvent
+    Projection->>View: Reconcile ticketId and ticketTitle
+    View-->>Projection: Persisted time-entry ticket view

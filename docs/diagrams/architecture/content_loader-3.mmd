@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Receive Content Loader Props"] --> Select["Read variant"]
+    Select --> IsForm{{"variant is form?"}}
+    IsForm -->|"Yes"| Form["Render Form Skeleton"]
+    IsForm -->|"No"| IsDetail{{"variant is detail?"}}
+    IsDetail -->|"Yes"| Detail["Render Detail Skeleton"]
+    IsDetail -->|"No"| IsList{{"variant is list?"}}
+    IsList -->|"Yes"| List["Render List Skeleton"]
+    IsList -->|"No"| Card["Render Card Skeleton"]
+    Form --> Wrap["Wrap in Loading Region"]
+    Detail --> Wrap
+    List --> Wrap
+    Card --> Wrap
+    Wrap --> Display["Display Loading Placeholder"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Render association card"] --> HasPlatform{{"targetPlatform provided?"}}
+    HasPlatform -->|"Yes"| RuntimeHook["Call useNavLinkViaRuntime"]
+    RuntimeHook --> RuntimeButton["Render outline Button with linkProps"]
+    HasPlatform -->|"No"| PlainButton["Render outline Button with href"]
+    PlainButton --> NewTab["Open destination in a new tab"]
+    RuntimeButton --> ExternalIcon["Show external-link icon"]
+    NewTab --> ExternalIcon

@@ -1,0 +1,14 @@
+flowchart LR
+    Debezium["Deserialized Debezium Message"] --> Handler{"RMM Result Handler"}
+    Handler --> Command["Command Execution Handler"]
+    Handler --> Script["Script Execution Handler"]
+    Command --> CommandRepo["Command Execution Repository"]
+    Script --> ScriptRepo["Script Execution Repository"]
+    Script --> DispatchRepo["Device Online Dispatch Repository"]
+    Script --> Aggregator["Schedule Script Execution Aggregator"]
+    Command --> Classifier["Execution Outcome Classifier"]
+    Script --> Classifier
+    Command --> Audit["Stream Audit"]
+    Script --> Audit
+    Command --> Metrics["RMM Execution Metrics"]
+    Script --> Metrics

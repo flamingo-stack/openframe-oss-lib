@@ -1,0 +1,13 @@
+flowchart TD
+    Root["Types Navigation"] --> Site["Site Navigation"]
+    Root --> Sidebar["Application Sidebar"]
+    Site --> Menu["NavMenu and NavGroup"]
+    Menu --> Link["NavLink"]
+    Menu --> Feature["NavFeature"]
+    Site --> SiteModel["SiteNav"]
+    Sidebar --> Item["NavigationSidebarItem"]
+    Sidebar --> Match["NavigationSidebarMatch"]
+    Sidebar --> Config["NavigationSidebarConfig"]
+    Config --> Slot["NavigationSidebarSlot"]
+    Config --> Resize["NavigationSidebarResizeConfig"]
+    Config --> Loading["NavigationSidebarLoadingSection"]

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Producer as "Device Record Producer"
+    participant Repository as "Custom Machine Repository"
+    participant Lookup as "Machine Organization Lookup"
+    participant Mongo as "MongoDB"
+
+    Producer->>Repository: findCurrentOrganizationIds(tenant, machineIds)
+    Repository->>Lookup: currentOrganizations(mongo, tenant, machineIds)
+    Lookup->>Mongo: Project machineId and organizationId
+    Mongo-->>Lookup: Current organization rows
+    Lookup-->>Repository: Machine-to-organization map
+    Repository-->>Producer: RBAC context for produced record
+    Producer->>Lookup: distinctOrganizations(map, machineIds)
+    Lookup-->>Producer: Sorted distinct organization identifiers

@@ -1,0 +1,8 @@
+flowchart TD
+    ProfileEndpoint["Profile Endpoint"] --> ProfileResponseNode["ProfileResponse"]
+    FavoritesEndpoint["Favorites Endpoint"] --> FavoritesEnvelope["FavoritesApiResponse"]
+    CommentsEndpoint["Comments Endpoint"] --> CommentsEnvelope["CommentsApiResponse"]
+    ActivitiesEndpoint["Activities Endpoint"] --> ActivitiesEnvelope["ActivitiesApiResponse"]
+    FavoritesEnvelope --> FavoriteRecords["FavoriteResponse[]"]
+    CommentsEnvelope --> CommentRecords["CommentResponse[]"]
+    ActivitiesEnvelope --> ActivityRecords["ActivityResponse[]"]

@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Receive program row"] --> Normalize["Normalize timezone, date, and start_at"]
+    Normalize --> HasZone{{"Has a non-empty timezone?"}}
+    HasZone -->|"Yes"| ChooseDate["Choose date, otherwise start_at"]
+    ChooseDate --> ZoneResult["instant equals chosen value"]
+    HasZone -->|"No"| UtcResult["instant is null and preserve utcDate"]
+    ZoneResult --> Result["Return ProgramInstant"]
+    UtcResult --> Result

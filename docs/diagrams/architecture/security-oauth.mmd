@@ -1,0 +1,13 @@
+flowchart LR
+    Browser["Browser or WebView"] --> Controller["OAuth BFF Controller"]
+    Mobile["Native Mobile App"] --> Controller
+    Controller --> State["State Cookie and PKCE Flow"]
+    Controller --> Service["OAuth BFF Service"]
+    Service --> Identity["Identity Provider"]
+    Service --> AuthServer["OpenFrame Authorization Server"]
+    Controller --> Redirect["Redirect Target Resolver"]
+    Controller --> Tickets["Single-Use Dev Ticket Store"]
+    Controller --> Cookies["Cookie Service"]
+    AuthServer --> Controller
+    Controller --> Browser
+    Controller --> Mobile

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Person
+    participant Card as "Approval Batch"
+    participant Host as "Host Extension"
+    participant Backend as "Approval Backend"
+
+    Person->>Card: Expand tool row
+    Card->>Host: Request summary or details
+    Host-->>Card: Render host-specific view
+    Person->>Card: Provide confirmation or editor input
+    Person->>Card: Select Approve or Reject
+    Card->>Backend: Submit approval options
+    Backend-->>Card: Return status and execution state
+    Card-->>Person: Announce result in status region

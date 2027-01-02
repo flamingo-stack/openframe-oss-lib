@@ -1,0 +1,40 @@
+classDiagram
+    class PackageSearchResult {
+        List hits
+        Integer total
+        boolean hasMore
+    }
+    class PackageSearchHit {
+        Search hit projection
+    }
+    class PackageDetails {
+        String id
+        PackageManagerType packageManager
+        String name
+        String description
+        String publisher
+        String homepage
+        String iconUrl
+        String license
+        String installCommand
+        BrewPackageType packageType
+        Integer popularity
+        List tags
+        List versions
+    }
+    class PackageVersion {
+        String version
+        Instant releasedAt
+        Boolean prerelease
+    }
+    class PackageManagerType {
+        Package manager classification
+    }
+    class BrewPackageType {
+        Homebrew package classification
+    }
+
+    PackageSearchResult --> PackageSearchHit : contains
+    PackageDetails --> PackageVersion : contains
+    PackageDetails --> PackageManagerType : classifies
+    PackageDetails --> BrewPackageType : classifies

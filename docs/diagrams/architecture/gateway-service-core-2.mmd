@@ -1,0 +1,11 @@
+flowchart TD
+    Request["Incoming Request"] --> Origin["Origin Sanitization"]
+    Origin --> Credential["Credential Normalization"]
+    Credential --> Version["Client Version Metrics and Upgrade Gate"]
+    Version --> Auth["JWT or API Key Authentication"]
+    Auth --> Access["Path Access Rules"]
+    Access --> Route["HTTP or WebSocket Route"]
+    Route --> Tenant["Tenant-Aware Upstream Resolution"]
+    Tenant --> Validation["NATS Command Validation When Applicable"]
+    Validation --> Upstream["Tool, Service, or NATS Upstream"]
+    Upstream --> Observability["Audit, Metrics, and Safe Logging"]

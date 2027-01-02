@@ -1,0 +1,14 @@
+flowchart LR
+    GraphQLResolver["GraphQL field resolver"] --> DgsRegistry["DGS DataLoader registry"]
+    DgsRegistry --> BatchWindow["Request batch window"]
+    BatchWindow --> DomainLoader["Domain and aggregation loaders"]
+    BatchWindow --> EntityLoader["Entity and relationship loaders"]
+    DomainLoader --> ApiServices["API service layer"]
+    EntityLoader --> Repositories["Mongo repositories"]
+    DomainLoader --> Pinot["Pinot audit-event queries"]
+    DomainLoader --> FleetMdm["Fleet MDM integration"]
+    ApiServices --> DataStores["Tenant-scoped data stores"]
+    Repositories --> DataStores
+    DomainLoader --> OrderedResults["Results aligned to input keys"]
+    EntityLoader --> OrderedResults
+    OrderedResults --> GraphQLResolver

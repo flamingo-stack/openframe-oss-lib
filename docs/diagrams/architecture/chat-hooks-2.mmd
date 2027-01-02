@@ -1,0 +1,8 @@
+flowchart LR
+    Component["Chat Component"] --> Hook["Chat Hook"]
+    Hook --> RuntimeEndpoints["Runtime Endpoints"]
+    Hook --> AuthFetch["Authenticated Fetch"]
+    AuthFetch --> HostAuth["Host Auth Adapter"]
+    AuthFetch --> Backend["Chat Backend"]
+    Backend --> Hook
+    Hook --> Component

@@ -1,0 +1,10 @@
+flowchart LR
+    Embedder["Client-only embedder"] --> Hook["useWalkthroughVideo"]
+    Hook --> Scope["Loading scope"]
+    Hook --> Query["TanStack React Query"]
+    Query --> Endpoint["Public walkthrough endpoint"]
+    Hook --> Captions["useCaptions"]
+    Captions --> Runtime["Chat runtime caption base"]
+    Query --> Select["Per-observer URL selection"]
+    Select --> Result["UseWalkthroughVideoResult"]
+    Result --> Widget["Walkthrough video widget"]

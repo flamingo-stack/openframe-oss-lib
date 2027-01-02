@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant UI as History client
+    participant Repo as Execution repository
+    participant Mongo as MongoDB
+    UI->>Repo: Request page with owner, filters, sort, cursor
+    Repo->>Repo: Build tenant, owner, filter, and search criteria
+    Repo->>Repo: Add keyset boundary and tie-breaker
+    Repo->>Mongo: Find limit plus one rows
+    Mongo-->>Repo: Ordered rows
+    Repo->>Repo: Encode boundary cursor
+    Repo-->>UI: Items, cursor, and has-next information

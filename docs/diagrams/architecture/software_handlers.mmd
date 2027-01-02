@@ -1,0 +1,10 @@
+flowchart LR
+    FleetCDC["Fleet host software CDC"] --> Debezium["Deserialized Debezium message"]
+    Debezium --> Handler["Device Software Handler"]
+    Handler --> Resolver["Fleet host resolver"]
+    Handler --> Membership["Machine Fleet membership"]
+    Handler --> SoftwareCache["Fleet host software cache"]
+    Handler --> Repository["Device software repository"]
+    Handler --> Projection["Software projection trigger"]
+    Repository --> Inventory["Mongo device software inventory"]
+    Projection --> Indexes["Title and CVE projections"]

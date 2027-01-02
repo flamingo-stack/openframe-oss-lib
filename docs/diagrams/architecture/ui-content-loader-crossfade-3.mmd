@@ -1,0 +1,8 @@
+flowchart LR
+    State["Active id changes"] --> Match["Compare each panel id"]
+    Match --> Incoming["Matching panel becomes visible and opaque"]
+    Match --> Outgoing["Other panels become invisible and transparent"]
+    Incoming --> Layer["Active panel receives stacking priority"]
+    Outgoing --> Semantics["Inactive panels become inert and aria-hidden"]
+    Layer --> Stable["Grid retains the tallest panel height"]
+    Semantics --> Stable

@@ -1,0 +1,10 @@
+flowchart TD
+    Source["Markdown Source"] --> Scanner["scanHeadings"]
+    Scanner --> HeadingRecords["Scanned Heading Records"]
+    HeadingRecords --> Normalizer["slugifyHeadingText"]
+    Normalizer --> Deduper["createHeadingIdDeduper"]
+    Deduper --> IdMap["Stable Heading ID Map"]
+    IdMap --> Extractor["Section Extractor"]
+    IdMap --> SimpleRenderer["Simple Markdown Renderer"]
+    IdMap --> RichRenderer["Rich Markdown Renderer"]
+    FenceTracker["Fence Tracker"] --> Scanner

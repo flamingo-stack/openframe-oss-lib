@@ -1,0 +1,12 @@
+flowchart LR
+    Query["SoftwareTitleQuery"] --> Filter["Title filtering criteria"]
+    Filter --> Repository["DeviceSoftwareAggregationRepositoryImpl"]
+    Repository --> TitlePipeline["Title rollup pipeline"]
+    Repository --> CvePipeline["CVE rollup pipeline"]
+    Repository --> DistinctQueries["Distinct machine queries"]
+    TitlePipeline --> TitleValue["SoftwareTitleRollup"]
+    CvePipeline --> CveValue["CveRollup"]
+    DistinctQueries --> MachineIds["Machine identifier lists and maps"]
+    Repository --> Helpers["Mongo aggregation helpers"]
+    Helpers --> Mongo["MongoTemplate and DeviceSoftware"]
+    Replacement["MongoReplacements"] --> Mongo

@@ -1,0 +1,14 @@
+flowchart TD
+    Host["Host application"] --> Data["WalkthroughVideoData"]
+    Host --> Floating["FloatingWalkthroughVideo"]
+    Host --> Inline["InlineWalkthroughVideo"]
+    Floating --> Engine["Internal WalkthroughVideo engine"]
+    Inline --> Engine
+    Engine --> Card["Collapsed card"]
+    Engine --> Theater["Radix theater dialog"]
+    Card --> Preview["VideoHoverPreviewSurface"]
+    Theater --> Player["Shared Video player"]
+    Preview --> Handle["VideoPlayerHandle"]
+    Player --> Handle
+    Engine --> Storage["Dismissal storage"]
+    Engine --> Preferences["Hydration and browser preferences"]

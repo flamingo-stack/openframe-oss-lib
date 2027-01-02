@@ -1,0 +1,7 @@
+flowchart TD
+    Input["Field Path And Typed Value"] --> Lookup["Select MachineField<T>"]
+    Lookup --> Apply["Apply Descriptor Updater"]
+    Apply --> Scalar["Set Machine Scalar Property"]
+    Apply --> Nested["Set Nested Device Property"]
+    Scalar --> Machine["Updated Machine"]
+    Nested --> Machine

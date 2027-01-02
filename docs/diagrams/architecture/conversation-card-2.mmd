@@ -1,0 +1,37 @@
+classDiagram
+    class ConversationCardProps {
+        requester: ConversationCardSpeaker
+        request: string
+        responder: ConversationCardSpeaker
+        outcome: string
+        outcomeAside: ReactNode
+        context: ContextPart
+        footerLabel: string
+        footerValue: string
+        footerTone: default or attention
+        agent: string or null
+        selection: SelectionState
+        lines: ConversationCardLines
+        loading: boolean
+    }
+    class ConversationCardSpeaker {
+        avatar: ReactNode
+        name: string
+        meta: string
+        time: string
+    }
+    class ConversationCardLines {
+        context: ConversationCardPartLines
+        outcome: ConversationCardPartLines
+    }
+    class ConversationCardPartLines {
+        phone: number
+        wide: number
+    }
+    class SelectionState {
+        pressed: boolean
+        onToggle: function
+    }
+    ConversationCardProps --> ConversationCardSpeaker : requester and responder
+    ConversationCardProps --> ConversationCardLines : optional height contract
+    ConversationCardProps --> SelectionState : optional pick action

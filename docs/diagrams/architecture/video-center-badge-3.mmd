@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User as User
+    participant Card as Card Host
+    participant Badge as Card Hover Play
+    participant Icon as Play Filled Icon
+    participant Player as Media Owner
+    User->>Card: Hover or focus the card
+    Card->>Badge: Expose the hover or focus state
+    Badge->>Icon: Render the play glyph with selected size
+    Icon-->>User: Show the bare glyph
+    User->>Card: Activate the card control
+    Card->>Player: Start or reveal playback
+    Player-->>Card: Update the media surface

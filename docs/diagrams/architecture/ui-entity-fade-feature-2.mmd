@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Render EntityImage"] --> Loading{{"Loading Scope Active?"}}
+    Loading -->|"Yes"| ImageSkeleton["Render Same-Size Skeleton"]
+    Loading -->|"No"| Resolve["Resolve Authenticated Source"]
+    Resolve --> Source{{"Source Available?"}}
+    Source -->|"No"| Initials["Render Initials or Question Mark"]
+    Source -->|"Yes"| RenderImage["Render Unoptimized Image"]
+    RenderImage --> Error{{"Image Load Error?"}}
+    Error -->|"Yes"| Fallback["Use Image Fallback Handler"]
+    Error -->|"No"| Complete["Display Entity Image"]

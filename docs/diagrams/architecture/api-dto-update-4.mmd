@@ -1,0 +1,18 @@
+classDiagram
+    class ForceClientUpdateRequest {
+        +List~String~ machineId
+    }
+    class ForceToolAgentUpdateAllRequest {
+        +String toolAgentId
+    }
+    class ForceToolAgentUpdateRequest {
+        +List~String~ machineIds
+        +String toolAgentId
+    }
+    class UpdateHandler {
+        +handleClientUpdate()
+        +handleToolAgentUpdate()
+    }
+    UpdateHandler ..> ForceClientUpdateRequest : consumes
+    UpdateHandler ..> ForceToolAgentUpdateAllRequest : consumes
+    UpdateHandler ..> ForceToolAgentUpdateRequest : consumes

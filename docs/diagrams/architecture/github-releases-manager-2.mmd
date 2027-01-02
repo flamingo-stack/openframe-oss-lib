@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Parent as Parent Form
+    participant Manager as Github Releases Manager
+    participant Entries as ArrayEntryManager
+    participant User as Editor
+    Parent->>Manager: Pass releases and onChange
+    Manager->>Entries: Pass items, fieldKey, labels, and callback
+    Entries-->>User: Render release list editor
+    User->>Entries: Add or edit release URL
+    Entries->>Manager: Call callback with updated list
+    Manager->>Parent: Call onChange(updated releases)
+    Parent->>Manager: Re-render with updated releases

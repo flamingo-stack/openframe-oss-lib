@@ -1,0 +1,27 @@
+classDiagram
+    class MediaItem {
+        +string id
+        +MediaType type
+        +string src
+        +string alt
+        +string title
+        +string caption
+        +string poster
+        +string thumbnail
+        +number width
+        +number height
+        +number duration
+    }
+    class MediaCarouselUtils {
+        +getMediaType(item) MediaType
+        +getMediaSrc(item) string
+        +getMediaPoster(item) string
+    }
+    class CarouselRenderer {
+        +render(item)
+        +select(index)
+        +navigate(direction)
+    }
+    MediaCarouselUtils ..> MediaItem : reads
+    CarouselRenderer ..> MediaItem : consumes
+    CarouselRenderer ..> MediaCarouselUtils : calls

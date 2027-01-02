@@ -1,0 +1,7 @@
+flowchart LR
+    request["Filter or Mutation Request"] --> scope["Tenant and Owner Scope"]
+    scope --> criteria["Mongo Criteria"]
+    criteria --> operation["Query, Aggregation, or Targeted Update"]
+    operation --> ticket_doc["Ticket Document"]
+    ticket_doc --> response["Ticket or Aggregate Result"]
+    operation --> event["Optional Outbox Change"]

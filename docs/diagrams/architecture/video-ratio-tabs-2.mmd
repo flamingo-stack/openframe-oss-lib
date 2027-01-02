@@ -1,0 +1,8 @@
+flowchart TD
+    Input["RatioTabs groups"] --> Filter["Filter groups with count greater than zero"]
+    Filter --> Decision{{"More than one populated group?"}}
+    Decision -->|"No"| Direct["Render the only populated group"]
+    Decision -->|"Yes"| Default["Resolve default tab"]
+    Default --> TabList["Render ratio tab triggers"]
+    TabList --> Panels["Render force-mounted content panels"]
+    Panels --> Hidden["Hide inactive panel with data state"]

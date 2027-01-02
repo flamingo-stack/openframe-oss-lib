@@ -1,0 +1,12 @@
+flowchart LR
+    Agent["OpenFrame Agent"] -->|"HTTP enrollment and token calls"| Http["Client Core HTTP Controllers"]
+    Agent -->|"NATS events and results"| Nats["NATS and JetStream Listeners"]
+    Tenant["Tenant Service"] -->|"Optional Kafka delivery handoff"| Kafka["Delivery Dispatch Listener"]
+    Http --> Services["Client Core Domain Services"]
+    Nats --> Services
+    Kafka --> Services
+    Schedules["Scheduled Sweeps"] --> Services
+    Services --> Mongo["Mongo and Domain Repositories"]
+    Services --> Redis["Redis Locks and Cache"]
+    Services --> Audit["Audit and Event Publishing"]
+    Services -->|"NATS commands and deliveries"| Agent

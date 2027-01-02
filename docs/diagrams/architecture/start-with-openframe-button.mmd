@@ -1,0 +1,8 @@
+flowchart LR
+    Consumer["Page or Header Consumer"] --> StartButton["Start With Openframe Button"]
+    StartButton --> SharedButton["Shared Button Primitive"]
+    StartButton --> OpenframeLogo["OpenFrame Logo Icon"]
+    StartButton --> StatusBadge["Status Badge"]
+    SharedButton --> Browser["Rendered Button"]
+    OpenframeLogo --> Browser
+    StatusBadge --> Browser

@@ -1,0 +1,9 @@
+flowchart TD
+    Render["Render ApprovalLevelView"] --> LoadingCheck{{"Loading scope or loading prop?"}}
+    LoadingCheck -->|"Yes"| SkeletonMode["Render ApprovalLevelSkeleton"]
+    LoadingCheck -->|"No"| ModeCheck{{"Editable?"}}
+    ModeCheck -->|"No"| ReadMode["Render current level"]
+    ModeCheck -->|"Yes"| EditMode["Render selector"]
+    SkeletonMode --> SkeletonModeCheck{{"Editable skeleton?"}}
+    SkeletonModeCheck -->|"No"| ReadSkeleton["Icon and label placeholders"]
+    SkeletonModeCheck -->|"Yes"| EditSkeleton["Inert disabled selector"]

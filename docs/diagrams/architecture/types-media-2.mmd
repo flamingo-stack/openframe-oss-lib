@@ -1,0 +1,11 @@
+flowchart TD
+    Source["Content Or Upload Source"] --> Normalize["Create Media Value"]
+    Normalize --> Identity["Read id And src"]
+    Normalize --> Kind["Inspect type"]
+    Normalize --> Presentation["Read Optional Metadata"]
+    Kind --> ImagePath["Render Image Path"]
+    Kind --> VideoPath["Render Video Path"]
+    Presentation --> ImagePath
+    Presentation --> VideoPath
+    ImagePath --> Display["Display Media"]
+    VideoPath --> Display

@@ -1,0 +1,10 @@
+flowchart TD
+    Incoming["Incoming ChatStreamEntry"] --> Valid{"Exactly One Delta Chunk?"}
+    Valid -->|"No"| Reject["Return false"]
+    Valid -->|"Yes"| Tail["Inspect Pending Tail"]
+    Tail --> Compatible{"Same Type, Same ID, Advancing Sequence?"}
+    Compatible -->|"Yes"| Merge["Concatenate Delta Text"]
+    Compatible -->|"No"| Append["Append Separate DeltaEntry"]
+    Merge --> Schedule["Schedule Flush"]
+    Append --> Schedule
+    Reject --> Caller["Caller Flushes and Applies Directly"]

@@ -1,0 +1,13 @@
+flowchart TD
+    Input["CSV Text"] --> Scan["Scan Characters"]
+    Scan --> Quoted{{"Inside Quoted Cell?"}}
+    Quoted -->|"Yes"| QuotedRules["Collect Text or Decode Doubled Quote"]
+    Quoted -->|"No"| Delimiter{{"Comma or Row Ending?"}}
+    Delimiter -->|"Comma"| Cell["Trim and Append Cell"]
+    Delimiter -->|"Row Ending"| Row["Trim and Append Cell, Then Append Row"]
+    Delimiter -->|"Other Text"| Text["Append Character"]
+    QuotedRules --> Scan
+    Cell --> Scan
+    Row --> Scan
+    Text --> Scan
+    Scan --> Result["String Cell Matrix"]

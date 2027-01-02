@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Hub as Sources hub
+    participant Grouping as Utils Source Grouping
+    participant Parser as Record link parser
+    participant Icons as Source table utilities
+    Hub->>Grouping: groupSourcesByTable(sourceRows)
+    loop Each unique source row
+        Grouping->>Parser: parseRecordHref(sourceId)
+        Parser-->>Grouping: record type and ID
+        Grouping->>Icons: defaultTableIdForDocumentType(type)
+        Icons-->>Grouping: table ID or null
+    end
+    loop Each table-backed group
+        Grouping->>Icons: getSourceLabel(tableId)
+        Icons-->>Grouping: display label
+    end
+    Grouping-->>Hub: ordered SourceGroup list
+    Hub->>Grouping: formatCitationIndices(indices)
+    Grouping-->>Hub: compact citation text

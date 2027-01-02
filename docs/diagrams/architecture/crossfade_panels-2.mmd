@@ -1,0 +1,10 @@
+flowchart LR
+    PanelInput["Panel Array"] --> EmptyCheck{"Any Panels?"}
+    EmptyCheck -->|"No"| NullRender["Render Nothing"]
+    EmptyCheck -->|"Yes"| GridStack["Outer Grid Stack"]
+    GridStack --> PanelMap["Map Each Panel"]
+    PanelMap --> ActiveCompare["Compare Panel ID with Active ID"]
+    ActiveCompare --> ActiveWrapper["Active Wrapper"]
+    ActiveCompare --> HiddenWrapper["Hidden Wrapper"]
+    ActiveWrapper --> MountedContent["Mounted Content"]
+    HiddenWrapper --> MountedContent

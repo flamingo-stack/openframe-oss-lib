@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Title and tenant requested"] --> Match["Match tenantId, softwareTitleId, machineConnected"]
+    Match --> Sort["Sort by machineId"]
+    Sort --> Facet["Run summary and devicesByVersion facets"]
+    Facet --> SummaryGroup["Group all matching documents"]
+    SummaryGroup --> SummaryProject["Project normalized summary fields"]
+    Facet --> VersionUnwind["Unwind versions"]
+    VersionUnwind --> VersionMatch["Keep string versions"]
+    VersionMatch --> VersionGroup["Count devices by version"]
+    SummaryProject --> EmptyCheck{{"Summary exists?"}}
+    EmptyCheck -->|"No"| Empty["Return Optional.empty"]
+    EmptyCheck -->|"Yes"| Map["Map BSON documents to SoftwareTitleRollup"]
+    VersionGroup --> Map
+    Map --> Result["Return Optional.of rollup"]

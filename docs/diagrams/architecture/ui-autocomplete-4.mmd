@@ -1,0 +1,11 @@
+flowchart TD
+    Props["Props and Current Value"] --> Normalize["Normalize Single or Multiple Value"]
+    Options["Options"] --> Resolve["Resolve Listed and Selected Options"]
+    Query["Input Query"] --> Filter["Filter or Server Result"]
+    Resolve --> Filter
+    Filter --> Rows["Render Rows"]
+    Rows --> Select["Select or Toggle"]
+    Select --> Change["onChange"]
+    Query --> InputEvent["onInputChange and onSearchChange"]
+    Change --> HostState["Consumer Updates Value"]
+    HostState --> Props

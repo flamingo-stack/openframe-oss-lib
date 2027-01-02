@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Caller as "OpenFrame Caller"
+    participant Client as "FleetMdmClient"
+    participant Fleet as "Fleet MDM"
+    Caller->>Client: Invoke typed operation
+    Client->>Client: Validate arguments and build URL
+    Client->>Fleet: HTTP request with bearer and optional tenant header
+    Fleet-->>Client: JSON response and status
+    Client->>Client: Check status and parse response
+    Client-->>Caller: Model, result, or FleetMdmException

@@ -1,0 +1,16 @@
+flowchart TD
+    Request["Get Object"] --> Info["Read ObjectInfo"]
+    Info --> Deleted{{"Deleted?"}}
+    Deleted -->|"Yes"| NotFound["Return NotFound"]
+    Deleted -->|"No"| Link{{"Link Present?"}}
+    Link -->|"Yes"| Resolve["Resolve Same or Other Bucket"]
+    Link -->|"No"| Reader["Create AsyncRead Object"]
+    Resolve --> Reader
+    Reader --> Consumer["Ordered Chunk Consumer"]
+    Consumer --> Buffer["Fill ReadBuf and Retain Remainder"]
+    Buffer --> Pending{{"Chunks Pending?"}}
+    Pending -->|"Yes"| Consumer
+    Pending -->|"No"| Digest["Finalize SHA-256"]
+    Digest --> Verify{{"Digest Matches?"}}
+    Verify -->|"Yes"| Complete["Complete Read"]
+    Verify -->|"No"| Invalid["Return InvalidData"]

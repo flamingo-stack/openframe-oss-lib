@@ -1,0 +1,17 @@
+flowchart LR
+    User["User selects files"] --> Check["Validate by profile"]
+    Check -->|"Rejected"| ErrorTile["Error tile and note"]
+    Check -->|"Accepted"| Staged["Staged uploading tile"]
+    Check -->|"Limit only"| Waiting["Waiting limit tile"]
+    Staged --> Queue["UploadQueue"]
+    Queue --> Draft["Create server draft"]
+    Draft --> Put["PUT bytes with progress"]
+    Put --> Complete["Complete upload"]
+    Complete --> Poll["Read server status"]
+    Poll -->|"Scanning"| ScanTile["Scanning tile"]
+    Poll -->|"Ready"| Ready["Ready tile"]
+    Poll -->|"Blocked or failed"| ErrorTile
+    Waiting --> Refill["Recalculate free slots"]
+    Refill --> Staged
+    Ready --> Send["Serialize on Send"]
+    Send --> Count["Update local chat tally"]

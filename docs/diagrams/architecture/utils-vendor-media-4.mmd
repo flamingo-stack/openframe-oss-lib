@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Ui as "UI Editor"
+    participant Utils as "Utils Vendor Media"
+    participant State as "Local Vendor State"
+    participant Api as "Vendor API"
+    Ui->>Utils: "addVendorMedia or removeVendorMedia"
+    Utils-->>Ui: "New media array"
+    Ui->>State: "Store updated array"
+    Ui->>Api: "Persist vendor media"
+    Api-->>Ui: "Saved vendor response"

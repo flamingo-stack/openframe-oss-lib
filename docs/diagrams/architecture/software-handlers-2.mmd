@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Receive Debezium event"] --> Payload{"Payload present?"}
+    Payload -->|"No"| Ignore["Ignore event"]
+    Payload -->|"Yes"| SelectRow["Select before row for delete, otherwise after row"]
+    SelectRow --> Host["Read host identifier"]
+    Host --> Eligible{"Host eligible?"}
+    Eligible -->|"No"| Ignore
+    Eligible -->|"Yes"| Duplicate{"Duplicate or ignorable update?"}
+    Duplicate -->|"Yes"| Ignore
+    Duplicate -->|"No"| Resolve{"Fleet host resolvable?"}
+    Resolve -->|"No"| Unresolved["Record temporary unresolved state"]
+    Resolve -->|"Yes"| InFleet{"Machine belongs to Fleet?"}
+    InFleet -->|"No"| Ignore
+    InFleet -->|"Yes"| Reconcile["Reconcile complete host inventory"]
+    Reconcile --> Persist["Upsert changes and delete stale rows"]
+    Persist --> Notify["Trigger title and CVE projections"]
+    Notify --> Mark["Record reconciliation caches"]

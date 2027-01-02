@@ -1,0 +1,8 @@
+flowchart TD
+    Start["Product Demo Starts"] --> CastReady["Create Shared Demo Cast"]
+    CastReady --> Build["Build Requested Fixture"]
+    Build --> Resolve["Resolve Cast Identities"]
+    Resolve --> Derive["Derive Counts Statuses And Labels"]
+    Derive --> Contract["Return Feature-Shaped Data"]
+    Contract --> Render["Render Demo Screen"]
+    Render --> EndState["Display Stable Scenario"]

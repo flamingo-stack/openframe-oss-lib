@@ -1,0 +1,8 @@
+flowchart TD
+    Request["Incoming Shared Runtime Request"] --> TenantInput["Read Explicit Tenant Identifier"]
+    TenantInput --> TenantQuery["findByTenantId"]
+    TenantInput --> UserQuery["findByUserIdAndTenantId"]
+    TenantQuery --> TenantMatch["Tenant-Scoped Mongo Query"]
+    UserQuery --> UserMatch["User and Tenant-Scoped Mongo Query"]
+    TenantMatch --> Result["Reactive Onboarding Progress Result"]
+    UserMatch --> Result

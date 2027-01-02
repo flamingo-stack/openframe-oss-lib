@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Load EventJob checkpoint"] --> Read["Read identifiers after lastId"]
+    Read --> Empty{{"Identifiers remain?"}}
+    Empty -->|"No"| Done["Mark run DONE"]
+    Empty -->|"Yes"| Publish["Publish current aggregate state"]
+    Publish --> Changed["Find documents changed during the batch"]
+    Changed --> Republish["Re-publish changed documents, up to five passes"]
+    Republish --> Save["Save lastId and processed count"]
+    Save --> Metric["Record document metric"]
+    Metric --> Pause["Pause before next batch"]
+    Pause --> Read

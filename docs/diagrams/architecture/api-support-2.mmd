@@ -1,0 +1,5 @@
+flowchart TD
+    AuthPrincipal["AuthPrincipal"] --> CurrentPrincipalSupport["CurrentPrincipalSupport"]
+    ActorType["ActorType"] --> CurrentPrincipalSupport
+    UnauthorizedException["UnauthorizedException"] --> CurrentPrincipalSupport
+    CurrentPrincipalSupport --> ApiFetchers["API Data Fetchers"]

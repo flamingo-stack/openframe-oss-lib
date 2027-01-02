@@ -1,0 +1,13 @@
+flowchart TD
+    Button["Download Button"] --> VisitorOs["Resolve Visitor OS"]
+    Button --> ServerList["Load Server Downloads Projection"]
+    VisitorOs --> Ready{{"OS Known?"}}
+    ServerList --> DataReady{{"Data or Error Known?"}}
+    Ready -->|"No"| Unknown["known: false"]
+    DataReady -->|"No"| Unknown
+    Ready -->|"Yes"| Normalize["Normalize Desktop OS"]
+    DataReady -->|"Yes"| Normalize
+    Normalize --> Match["Find First Binary With URL"]
+    Match --> Compatible{{"Matching Installer Exists?"}}
+    Compatible -->|"Yes"| Offer["known: true, Return Installer"]
+    Compatible -->|"No"| None["known: true, download: null"]

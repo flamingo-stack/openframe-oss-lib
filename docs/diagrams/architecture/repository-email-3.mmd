@@ -1,0 +1,9 @@
+flowchart TD
+    DomainInput["Canonical Email Domain"] --> DomainSource["Stored Blocked Email Domain Source"]
+    DomainSource --> DomainLookup["Repository existsById"]
+    DomainLookup --> DomainDecision{{"Domain Found?"}}
+    DomainDecision -->|"Yes"| DomainBlocked["Return true: blocked"]
+    DomainDecision -->|"No"| DomainAllowed["Return false: allowed"]
+    DomainLookup --> DomainFailure{{"Data Access Error?"}}
+    DomainFailure -->|"Yes"| DomainWarning["Log Domain Lookup Warning"]
+    DomainWarning --> DomainFailOpen["Return false: fail open"]

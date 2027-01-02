@@ -1,0 +1,11 @@
+flowchart TD
+    Gateway["Gateway OAuth Request"] --> AuthMethod{"Client Authentication"}
+    AuthMethod -->|"client_secret_basic"| GrantCheck["Validate Requested Grant"]
+    AuthMethod -->|"none or unsupported"| RejectClient["Reject Client Authentication"]
+    GrantCheck --> Standard["Authorization Code or Refresh Token"]
+    GrantCheck --> Apple["Apple Native Grant"]
+    GrantCheck --> Signup["Signup Ticket Grant"]
+    Standard --> Proof["Apply Proof-Key and Client Policy"]
+    Apple --> Proof
+    Signup --> Proof
+    Proof --> Token["Issue or Refresh Token"]

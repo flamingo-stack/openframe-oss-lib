@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Command Box receives props"] --> Normalize["Normalize boolean loading"]
+    Normalize --> Scope["Read loading scope"]
+    Scope --> Active{{"Scope active or wait.active?"}}
+    Active -->|"No"| RenderLoaded["Render command text and controls"]
+    Active -->|"Yes"| Fixed{{"Positive visibleLines?"}}
+    Fixed -->|"Yes"| FixedSkeleton["Render fixed code rows and hidden toggle"]
+    Fixed -->|"No"| Held{{"Known held command?"}}
+    Held -->|"Yes"| HeldSkeleton["Render held command-shaped skeleton"]
+    Held -->|"No"| DefaultSkeleton["Render default code rows"]
+    FixedSkeleton --> Preserve["Preserve title, actions, and copy slot"]
+    HeldSkeleton --> Preserve
+    DefaultSkeleton --> Preserve

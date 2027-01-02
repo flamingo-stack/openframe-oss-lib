@@ -1,0 +1,9 @@
+flowchart LR
+    Surface["Scrollable Surface"] --> Provider["Registry Provider"]
+    Provider --> Context["Stable Registry Context"]
+    Context --> MenuA["Menu A"]
+    Context --> MenuB["Menu B"]
+    MenuA --> Acquire["Acquire and Release"]
+    MenuB --> Acquire
+    Acquire --> Callback["Surface Open-State Callback"]
+    Callback --> Pause["Suspend Ground Movement"]

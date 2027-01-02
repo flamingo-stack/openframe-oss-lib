@@ -1,0 +1,10 @@
+flowchart TD
+    Props["Warning Block Props"] --> Container["Outer Card Container"]
+    Container --> Banner["Warning Banner"]
+    Banner --> IconDecision{{"Icon Provided?"}}
+    IconDecision -->|"Yes"| CustomIcon["Custom Icon"]
+    IconDecision -->|"No"| DefaultIcon["Alert Triangle"]
+    IconDecision -->|"Null"| NoIcon["No Icon"]
+    Banner --> Title["Title"]
+    Container --> Body["Optional Children"]
+    Body --> Content["Description, Paths, Commands, or Other React Nodes"]

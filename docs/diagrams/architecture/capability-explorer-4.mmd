@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> LoadingScope
+    LoadingScope --> Skeleton: scope active or loading true
+    LoadingScope --> MeasureBreakpoint: data available
+    MeasureBreakpoint --> Skeleton: width unknown
+    MeasureBreakpoint --> Empty: items empty
+    MeasureBreakpoint --> LargeLayout: width is large
+    MeasureBreakpoint --> SmallLayout: width is small
+    Skeleton --> LargeLayout: data and width available
+    Skeleton --> SmallLayout: data and width available
+    Empty --> [*]
+    LargeLayout --> [*]
+    SmallLayout --> [*]

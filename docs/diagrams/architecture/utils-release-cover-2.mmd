@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Receive release cover sources"] --> Featured{"featured_image available?"}
+    Featured -->|"Yes"| Still["Use featured_image"]
+    Featured -->|"No"| Highlight{"highlight_video_thumbnail available?"}
+    Highlight -->|"Yes"| HighlightCover["Use highlight video thumbnail"]
+    Highlight -->|"No"| Main{"main_video_thumbnail available?"}
+    Main -->|"Yes"| MainCover["Use main video thumbnail"]
+    Main -->|"No"| OpenGraph{"og_image_url available?"}
+    OpenGraph -->|"Yes"| OpenGraphCover["Use Open Graph image"]
+    OpenGraph -->|"No"| Empty["Return null cover"]
+    Still --> Result["Return normalized result"]
+    HighlightCover --> Result
+    MainCover --> Result
+    OpenGraphCover --> Result
+    Empty --> Result

@@ -1,0 +1,10 @@
+flowchart TD
+    Fetch["Fetch FAQ Records"] --> Normalize["Normalize Faq Values"]
+    Normalize --> Active{{"Is Active?"}}
+    Active -->|"No"| Exclude["Exclude From Published View"]
+    Active -->|"Yes"| Topic["Match Page Topics"]
+    Topic --> Order["Sort By Display Order"]
+    Order --> Render["Render Markdown Answer"]
+    Render --> Surface["Display FAQ Surface"]
+    Surface --> Metadata["Build FAQ Structured Metadata"]
+    AskPrompt["Read Assistant Ask Prompts"] --> Chat["Render Conversational Quick Action"]

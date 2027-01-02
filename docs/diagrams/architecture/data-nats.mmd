@@ -1,0 +1,12 @@
+flowchart LR
+    Domain["OpenFrame domain and delivery seeds"] --> Specs["Delivery specifications"]
+    Specs --> Routes["Delivery routes"]
+    Routes --> Publisher["NATS message publisher"]
+    Publisher --> NATS["NATS and JetStream"]
+    NATS --> Listener["Durable JetStream push listeners"]
+    Listener --> Models["Inbound wire models"]
+    Models --> Processing["OpenFrame result and event processing"]
+    Config["Spring NATS properties"] --> Connection["Lazy NATS connection"]
+    Connection --> Publisher
+    Connection --> Listener
+    Crypto["Tenant encryption service"] --> Specs

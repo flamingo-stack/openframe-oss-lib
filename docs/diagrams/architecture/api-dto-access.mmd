@@ -1,0 +1,9 @@
+flowchart LR
+    Client["GraphQL Client"] --> Mutation["Role or Access Mutation"]
+    Mutation --> Validation["Jakarta Bean Validation"]
+    Validation --> Inputs["Api Dto Access Inputs"]
+    Inputs --> AreaLevels["AreaLevelInput normalization"]
+    AreaLevels --> AccessLevels["Security AccessLevels"]
+    Inputs --> AccessService["Access service and authorization"]
+    AccessLevels --> AccessService
+    AccessService --> Persistence["Role and user access persistence"]

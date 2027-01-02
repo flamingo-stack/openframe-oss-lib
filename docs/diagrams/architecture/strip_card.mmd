@@ -1,0 +1,7 @@
+flowchart TD
+    FrontendCore["Frontend Core"] --> UiComponents["UI Components"]
+    UiComponents --> StickyGroup["Sticky, Store, and Strip UI"]
+    StickyGroup --> StripCard["Strip Card"]
+    StripCard --> LoadingScope["Loading Scope Context"]
+    StripCard --> Skeleton["Text Line Skeleton"]
+    StripCard --> ClassNames["Class Name Utility"]

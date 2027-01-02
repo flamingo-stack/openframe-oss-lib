@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Render DropdownButton"] --> HasAction{{"Primary action configured?"}}
+    HasAction -->|"Yes"| Split["Render label Button and chevron menu trigger"]
+    HasAction -->|"No"| HasVariant{{"Button variant configured?"}}
+    HasVariant -->|"Yes"| Standard["Render standard Button with right chevron"]
+    HasVariant -->|"No"| Seam["Render outline Button with split chevron slot"]
+    Split --> Menu["Open ActionsMenuDropdown from chevron"]
+    Standard --> Menu
+    Seam --> Menu

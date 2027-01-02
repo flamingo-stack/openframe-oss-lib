@@ -1,0 +1,12 @@
+flowchart LR
+    Client["NATS Client"] --> Init["Jetstream Init"]
+    Init --> DefaultContext["Default Context"]
+    Init --> DomainContext["Domain Context"]
+    Init --> PrefixContext["Prefixed Context"]
+    DefaultContext --> JetStreamApi["JetStream Context API"]
+    DomainContext --> JetStreamApi
+    PrefixContext --> JetStreamApi
+    JetStreamApi --> Streams["Streams and Consumers"]
+    JetStreamApi --> Messages["Messages and Publishing"]
+    JetStreamApi --> KeyValue["Key Value Store"]
+    JetStreamApi --> ObjectStore["Object Store"]

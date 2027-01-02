@@ -1,0 +1,11 @@
+flowchart LR
+    Producer["Log Producer"] --> Entry["LogEntry"]
+    Tool["ToolType"] --> Entry
+    Entry --> List["LogsListProps"]
+    List --> View["Log List View"]
+    Severity["LogSeverity"] --> Entry
+    Severity --> Colors["Severity Colors"]
+    Severity --> Labels["Severity Labels"]
+    Colors --> View
+    Labels --> View
+    View --> Handler["Optional Log Click Handler"]

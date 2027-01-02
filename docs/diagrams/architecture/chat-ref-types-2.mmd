@@ -1,0 +1,14 @@
+flowchart TD
+    Message["Chat Message"] --> SourcePart["Message Source Part"]
+    SourcePart --> TitleUrl["Title and URL"]
+    RecordRow["Resolved Record Row"] --> RowValues["ID, Date, Preview, Metadata"]
+    RagConfig["Host RAG Configuration"] --> TypeValue["Opaque Type"]
+    RagConfig --> RepoValue["Source Repository"]
+    Composer["Host URL Composer"] --> PlatformValue["Target Platform"]
+    RecordRow --> ClickupValue["ClickUp URL"]
+    TypeValue --> Ref["ChatRef"]
+    RepoValue --> Ref
+    RowValues --> Ref
+    TitleUrl --> Ref
+    PlatformValue --> Ref
+    ClickupValue --> Ref

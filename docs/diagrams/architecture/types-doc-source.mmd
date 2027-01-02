@@ -1,0 +1,11 @@
+flowchart LR
+    SourceRecords["Document Source Records"] -->|"adapt"| SourceDal["DocSourceDal<Client>"]
+    SourceDal -->|"getStructure"| DocTree["DocNode Tree"]
+    SourceDal -->|"getContent"| Content["DocContent"]
+    DocTree --> Viewer["Document Viewer"]
+    Content --> Viewer
+    Viewer -->|"provide context"| RenderHandlers["DocRenderHandlers"]
+    RenderHandlers --> Renderer["Markdown or Rich Renderer"]
+    Renderer -->|"resolve href"| LinkEndpoint["Resolve Link Endpoint"]
+    LinkEndpoint --> ResolveResult["ResolveLinkResult"]
+    ResolveResult --> Renderer

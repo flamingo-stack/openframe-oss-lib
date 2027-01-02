@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Source as ClickUp or Cache
+    participant Producer as Delivery Producer
+    participant Contract as Types Delivery
+    participant Surface as Delivery Surface
+    Source->>Producer: Provide task records
+    Producer->>Producer: Resolve safe assignee display data
+    Producer->>Contract: Build DeliveryItem records
+    Producer->>Contract: Group completed and in-progress items
+    Contract-->>Surface: Deliver DeliveryResponse
+    Surface->>Contract: Read task, list, time, and assignee fields
+    Surface->>Contract: Apply task type labels and colors
+    Surface-->>Surface: Render delivery content

@@ -1,0 +1,9 @@
+flowchart LR
+    Filters["Table Filters"] --> Params["URL Parameter State"]
+    Params --> Pager["Cursor Pager"]
+    Pager --> Variables["Query Variables"]
+    Variables --> Query["Cursor Paginated Query"]
+    Query --> PageInfo["Relay Page Info"]
+    PageInfo --> Footer["Pagination Footer"]
+    Footer --> Pager
+    Pager --> Params

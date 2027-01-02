@@ -1,0 +1,8 @@
+flowchart LR
+    Transport["Raw Chat Transport"] --> Host["Stream Host"]
+    Host -->|"Delta Entry"| Batcher["Delta Batcher"]
+    Host -->|"Control or Completion Entry"| Flush["Flush Pending Deltas"]
+    Batcher -->|"Coalesced DeltaEntry"| Apply["applyOne"]
+    Flush --> Apply
+    Apply --> Reducer["Chat Stream Reducer"]
+    Reducer --> State["Chat Thread State"]

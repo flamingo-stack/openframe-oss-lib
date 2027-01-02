@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as Navigation Consumer
+    participant Extractor as Utils Markdown Section Extractor
+    participant Scanner as Shared Heading Scanner
+    participant Renderer as Markdown Renderer
+    Consumer->>Extractor: Request sections from Markdown
+    Extractor->>Scanner: Scan eligible headings
+    Scanner-->>Extractor: Ordered heading records
+    Extractor-->>Consumer: MarkdownSection records with IDs
+    Consumer->>Renderer: Render the same Markdown
+    Renderer->>Scanner: Apply shared heading rules
+    Scanner-->>Renderer: The same heading positions and levels
+    Renderer-->>Consumer: Anchors matching extracted IDs

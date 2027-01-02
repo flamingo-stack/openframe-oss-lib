@@ -1,0 +1,6 @@
+flowchart TD
+    Request["Incoming API Request"] --> Deserialize["Deserialize Filter Values"]
+    Deserialize --> Input["ToolFilterInput"]
+    Input --> Apply["Apply Tool Criteria"]
+    Apply --> Results["Matching Tool Results"]
+    Results --> Response["API Response"]

@@ -1,0 +1,7 @@
+flowchart LR
+    InboundRequest["Inbound Server HTTP Request"] --> OAuthFlow["OAuth Outbound Request Flow"]
+    OAuthFlow --> HeaderContract["Forwarded Headers Contributor"]
+    HeaderContract --> HeaderSet["Mutable HTTP Headers"]
+    HeaderSet --> Downstream["Downstream OAuth Service"]
+    DefaultPolicy["Noop Forwarded Headers Contributor"] -.-> HeaderContract
+    CustomPolicy["Application Forwarded Headers Contributor"] -.-> HeaderContract

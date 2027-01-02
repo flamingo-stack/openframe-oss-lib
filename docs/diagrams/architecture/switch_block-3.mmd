@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Consumer as Consumer
+    participant Block as Switch Block
+    participant React as React useId
+    participant Control as Switch
+    participant Assistive as Assistive technology
+    Consumer->>Block: Render with props
+    alt id is provided
+        Block->>Block: Use supplied id
+    else id is omitted
+        Block->>React: Request generated id
+        React-->>Block: Return switch id
+    end
+    Block->>Control: Set id and controlled state
+    Block->>Control: Set aria-describedby when description exists
+    Assistive->>Control: Read label and optional description relationship

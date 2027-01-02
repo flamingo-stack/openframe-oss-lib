@@ -1,0 +1,10 @@
+flowchart TD
+    Input["Pathname Or Topic"] --> Normalize["Normalize Path Or Topic"]
+    Normalize --> Page["Page Topic"]
+    Normalize --> SectionCheck{"Section Anchor Present?"}
+    SectionCheck -->|"No"| Page
+    SectionCheck -->|"Yes"| Section["Section Topic"]
+    Page --> Candidate["Generate Parent Candidates"]
+    Section --> Candidate
+    Candidate --> Select["Select Deepest Matching Tag"]
+    Select --> Surface["FAQ, Assistant, Or Quick Actions"]

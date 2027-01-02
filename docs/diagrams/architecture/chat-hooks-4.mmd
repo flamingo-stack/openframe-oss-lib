@@ -1,0 +1,10 @@
+flowchart LR
+    Engine["Shared Chat Engine"] --> SseAdapter["SSE Adapter"]
+    Engine --> NatsAdapter["NATS Adapter"]
+    SseAdapter --> SseTransport["Stream Transport"]
+    SseAdapter --> HubHistory["Hub History API"]
+    NatsAdapter --> NatsTail["NATS WebSocket Tail"]
+    NatsAdapter --> CallbackPorts["Host Callback Ports"]
+    SseTransport --> Hub["Chat Stream Backend"]
+    NatsTail --> Nats["NATS Server"]
+    CallbackPorts --> HostBackend["Host Backend"]

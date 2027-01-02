@@ -1,0 +1,9 @@
+stateDiagram-v2
+    state "Interactive" as Interactive
+    state "Loading scope active" as Loading
+    [*] --> Interactive
+    Interactive --> Loading: loading becomes true
+    Loading --> Interactive: loading becomes false
+    Interactive: Controls available
+    Loading: Controls inert
+    Loading: Bar remains visible

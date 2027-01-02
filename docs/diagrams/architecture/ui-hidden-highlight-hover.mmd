@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Hidden["HiddenTagsPopup"]
+    Consumer --> Highlight["HighlightCard or HighlightCardGrid"]
+    Consumer --> Hover["HoverDropdown"]
+    Hidden --> SharedButton["Shared Button"]
+    Hidden --> Escape["EscapeLayer"]
+    Hidden --> Styling["cn and ODS Styling"]
+    Highlight --> Styling
+    Hover --> SharedButton
+    Hover --> Link["Link or Consumer Anchor Renderer"]
+    Hover --> Layout["Layout Effect and Portal"]

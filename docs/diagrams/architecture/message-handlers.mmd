@@ -1,0 +1,17 @@
+flowchart TD
+    Listener["Kafka Listener"] --> Contract["MessageHandler"]
+    Contract --> Generic["GenericMessageHandler"]
+    Generic --> Validate["Validate Message"]
+    Validate --> Transform["Transform With Enrichment"]
+    Transform --> Operation["Resolve Debezium Operation"]
+    Operation --> Create["Create"]
+    Operation --> Read["Read"]
+    Operation --> Update["Update"]
+    Operation --> Delete["Delete"]
+    Create --> Kafka["Kafka Handler"]
+    Read --> Kafka
+    Update --> Kafka
+    Create --> Loki["Loki Handler"]
+    Read --> Loki
+    Update --> Loki
+    Delete --> Drop["No Destination Action"]

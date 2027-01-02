@@ -1,0 +1,8 @@
+flowchart TD
+    HostScreen["Host Screen"] --> ContentLoader["Content Loader"]
+    ContentLoader --> LoadingRegion["Loading Region"]
+    ContentLoader --> VariantRenderer["Selected Variant Renderer"]
+    VariantRenderer --> UnifiedSkeleton["Unified Skeleton"]
+    VariantRenderer --> LoadingItems["Loading Items"]
+    ContentLoader --> ClassUtility["cn Class Utility"]
+    LoadingRegion --> ScreenReader["Screen Reader Announcement"]

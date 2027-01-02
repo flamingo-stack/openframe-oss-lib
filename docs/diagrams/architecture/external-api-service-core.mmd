@@ -1,0 +1,12 @@
+flowchart LR
+    Client["External Integration"] --> Gateway["Kubernetes Gateway"]
+    Gateway --> Security["API Key Security"]
+    Security --> Rest["Versioned REST Controllers"]
+    Security --> Proxy["Integration Proxy"]
+    Rest --> Domain["Shared OpenFrame Domain Services"]
+    Domain --> Data["Mongo and Analytics Data Services"]
+    Proxy --> Policy["Tool Proxy Policy and Tenant Guard"]
+    Policy --> Http["Pooled Outbound HTTP Client"]
+    Http --> Tool["Approved Integrated Tool"]
+    Rest --> Dto["External Response DTOs and Mappers"]
+    Dto --> Gateway

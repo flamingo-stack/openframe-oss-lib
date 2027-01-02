@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Component as "React component"
+    participant Hook as "useNatsClient"
+    participant Client as "NATS client"
+    participant Transport as "NATS integration layer"
+
+    Component->>Hook: Render with memoized client options
+    Hook->>Client: createNatsClient(options)
+    Hook->>Client: Register onStatus listener
+    Hook->>Client: connect() when autoConnect is enabled
+    Client->>Transport: Establish shared WebSocket connection
+    Transport-->>Client: Emit status event
+    Client-->>Hook: status and event data
+    Hook-->>Component: client, status, isConnected, lastError
+    Component->>Hook: Unmount or replace client
+    Hook->>Client: Remove status listener
+    Hook->>Client: close()

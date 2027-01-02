@@ -1,0 +1,12 @@
+flowchart TD
+    Domain["Domain Event"] --> Seed["Notification Seed"]
+    Seed --> Spec["Notification Type Spec"]
+    Spec --> Command["Validated Notification Command"]
+    Command --> Transaction["Programmatic Transaction"]
+    Transaction --> Stored["Stored Notification"]
+    Stored --> Delivery["Channel Delivery"]
+    Delivery --> Provider["Mail, Push, or Other Provider"]
+    Stored --> ReadAction["User Read or Dismiss Action"]
+    ReadAction --> ReadWrite["Persist Read State"]
+    ReadWrite --> Relay["Optional NATS Relay"]
+    Relay --> Clients["Open User Clients"]

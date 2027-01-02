@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Host component"
+    participant Editor as "ChipTextarea"
+    participant DOM as "Content editable DOM"
+    participant Parser as "Host parse and write"
+
+    Host->>Editor: Provide value and grammar functions
+    Editor->>Parser: parse(value)
+    Parser-->>Editor: Text and chip segments
+    Editor->>DOM: Draw text nodes and atomic chip spans
+    DOM-->>Editor: Input, paste, key events
+    Editor->>DOM: Preserve chip and caret behavior
+    Editor->>Parser: write(token) for each rendered chip
+    Editor-->>Host: onChange(serialized value)
+    Host->>Editor: Render controlled value

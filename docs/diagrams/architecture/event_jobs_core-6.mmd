@@ -1,0 +1,12 @@
+flowchart TD
+    Tick["Job Tick Begins"] --> Read["Read EventJobProgress"]
+    Read --> Lock["Acquire Job Lock"]
+    Lock --> Allowed{{"Can Process?"}}
+    Allowed -->|"No"| Pause["Apply Pause Policy"]
+    Allowed -->|"Yes"| Batch["Invoke EventJobBatch.next()"]
+    Batch --> Save["Save Updated Progress"]
+    Save --> Status["Inspect Status and Failures"]
+    Status --> Limit{{"Failure Limit Reached?"}}
+    Limit -->|"Yes"| Stop["Stop or Mark Failed"]
+    Limit -->|"No"| Continue["Schedule Next Tick"]
+    Pause --> Continue

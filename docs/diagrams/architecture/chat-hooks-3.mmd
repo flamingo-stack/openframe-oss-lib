@@ -1,0 +1,9 @@
+flowchart TD
+    DialogList["Managed Dialog List"] --> CurrentDialogs["Active Dialogs"]
+    DialogList --> ArchiveData["Archived Dialogs"]
+    CurrentDialogs --> DialogManager["Dialog Manager"]
+    ArchiveData --> DialogManager
+    DialogManager --> ActiveDialog["Active Dialog Resolution"]
+    DialogManager --> ModalActions["Rename Archive Restore"]
+    ActiveDialog --> ComposerScope["Composer Scope"]
+    ActiveDialog --> History["Message History"]

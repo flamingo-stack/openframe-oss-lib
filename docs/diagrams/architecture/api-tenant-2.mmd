@@ -1,0 +1,22 @@
+classDiagram
+    class RequestTenantDomainProvider {
+        <<interface>>
+        +currentTenantDomain() Optional~String~
+    }
+    class GatewayTenantDomainProvider {
+        -TENANT_DOMAIN_HEADER String
+        +currentTenantDomain() Optional~String~
+    }
+    class RequestContextHolder {
+        +getRequestAttributes() RequestAttributes
+    }
+    class ServletRequestAttributes {
+        +getRequest() HttpServletRequest
+    }
+    class HttpServletRequest {
+        +getHeader(name) String
+    }
+    GatewayTenantDomainProvider ..|> RequestTenantDomainProvider
+    GatewayTenantDomainProvider ..> RequestContextHolder
+    GatewayTenantDomainProvider ..> ServletRequestAttributes
+    ServletRequestAttributes --> HttpServletRequest

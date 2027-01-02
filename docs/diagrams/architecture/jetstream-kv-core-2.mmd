@@ -1,0 +1,7 @@
+flowchart LR
+    Key["Logical Key"] --> Prefix["Bucket Subject Prefix"]
+    Prefix --> Subject["Key Subject"]
+    Value["Value Bytes"] --> Message["JetStream Message"]
+    Subject --> Message
+    Message --> Sequence["Stream Sequence Revision"]
+    Message --> Headers["Operation And Concurrency Headers"]

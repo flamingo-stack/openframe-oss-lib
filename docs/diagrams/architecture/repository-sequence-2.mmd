@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "Application caller"
+    participant Repository as "Active sequence repository"
+    participant Mongo as "MongoDB template"
+    participant Store as "TenantSequence document"
+
+    Caller->>Repository: getNextValue(sequenceName)
+    Repository->>Repository: Build query matching sequence name
+    Repository->>Repository: Build increment update for value
+    Repository->>Mongo: findAndModify with returnNew and upsert
+    Mongo->>Store: Atomically increment or create counter
+    Store-->>Mongo: Updated document
+    Mongo-->>Repository: TenantSequence with new value
+    Repository-->>Caller: Return updated integer

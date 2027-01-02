@@ -1,0 +1,13 @@
+flowchart LR
+    FilterInput["Invitation Filter Input"] --> Statuses["Statuses"]
+    Statuses --> PendingOnly["Pending Only"]
+    Statuses --> ExpiredOnly["Expired Only"]
+    Statuses --> Both["Both or Unspecified"]
+    PendingOnly --> QueryFlag["expiredOnly = false"]
+    ExpiredOnly --> QueryFlagTrue["expiredOnly = true"]
+    Both --> QueryFlagNull["expiredOnly = null"]
+    QueryFlag --> InvitationQuery["Invitation Query"]
+    QueryFlagTrue --> InvitationQuery
+    QueryFlagNull --> InvitationQuery
+    Roles["Role Filter"] --> InvitationQuery
+    Search["GraphQL Search"] --> InvitationQuery

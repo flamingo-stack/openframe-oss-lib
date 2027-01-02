@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Service as "Encryption Service"
+    participant Aes as "AesGcm"
+    participant Kms as "KMS Client"
+    participant Store as "Protected Value Store"
+
+    Service->>Aes: Generate data-encryption key
+    Service->>Aes: Encrypt plaintext with associated data
+    Aes-->>Service: Nonce, ciphertext, and tag
+    Service->>Kms: Wrap data-encryption key
+    Kms-->>Service: Wrapped key
+    Service->>Store: Persist wrapped key and encrypted value
+    Store-->>Service: Load wrapped key and encrypted value
+    Service->>Kms: Unwrap data-encryption key
+    Kms-->>Service: Data-encryption key
+    Service->>Aes: Decrypt and authenticate value
+    Aes-->>Service: Plaintext

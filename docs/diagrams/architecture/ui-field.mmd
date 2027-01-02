@@ -1,0 +1,11 @@
+flowchart TD
+    Consumer["Form Consumer"] --> Field["Field Component"]
+    Field --> Identity["Generated Control ID"]
+    Field --> Label["Label Primitive"]
+    Field --> Hint["InfoHint Primitive"]
+    Field --> Required["RequiredMark Primitive"]
+    Field --> Control["Caller-Owned Control"]
+    Field --> Error["Validation Message"]
+    Identity --> Control
+    Label --> Control
+    Error --> Control

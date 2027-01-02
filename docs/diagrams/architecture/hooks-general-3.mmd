@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Component as "React Component"
+    participant Hook as "Hook"
+    participant Runtime as "Runtime or Endpoint Context"
+    participant Transport as "Content Fetch"
+    participant Server as "Host API"
+    Component->>Hook: Render with URL or options
+    Hook->>Runtime: Resolve endpoint and auth policy
+    Hook->>Transport: Start or join request
+    Transport->>Server: Send request through host boundary
+    Server-->>Transport: Response or failure
+    Transport-->>Hook: Data, blob, or classified error
+    Hook-->>Component: Stable state and recovery controls

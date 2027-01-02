@@ -1,0 +1,15 @@
+flowchart LR
+    Publisher["Event Publishing"] -->|"published aggregate records"| Kafka["Kafka Event Topics"]
+    Kafka --> Listener["Published Event Listeners"]
+    Listener --> Runner["Projection Runner"]
+    Runner --> Mongo["MongoDB Projection State"]
+    Runner --> Version["Projection Version Repository"]
+    Runner --> Transaction["Mongo Transaction Runner"]
+    Listener -->|"retryable failures"| Retry["Exponential Backoff"]
+    Retry --> Kafka
+    Listener -->|"non-retryable or exhausted"| DLT["Dead-Letter Topic"]
+    DLT --> Kafka
+    Registry["Aggregate Specification Registry"] --> Listener
+    Registry --> TopicCheck["Event Topic Check"]
+    Topics["Published Aggregate Topics"] --> TopicCheck
+    TopicCheck --> Kafka

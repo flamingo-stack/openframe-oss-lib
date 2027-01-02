@@ -1,0 +1,18 @@
+flowchart TD
+    Client["OpenFrame Client"] --> Rest["REST Controllers"]
+    Client --> Graphql["GraphQL Schema and DGS Fetchers"]
+    Rest --> Security["API Security and Authentication"]
+    Graphql --> Security
+    Security --> Dto["API DTOs and Relay Types"]
+    Rest --> Services["API Services and Processors"]
+    Graphql --> Services
+    Dto --> Services
+    Graphql --> Loaders["GraphQL DataLoaders"]
+    Loaders --> Services
+    Services --> Data["Mongo, Redis, Pinot, NATS, and Other Data Modules"]
+    Services --> Audit["Audit and Notification Components"]
+    Services --> External["External Providers and Package Sources"]
+    Config["Api Config"] --> Rest
+    Config --> Graphql
+    Config --> Security
+    Config --> Services

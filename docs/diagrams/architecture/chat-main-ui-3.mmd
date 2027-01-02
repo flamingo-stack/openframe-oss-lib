@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant User as "User"
+    participant Panel as "Chat panel"
+    participant Engine as "Chat engine"
+    participant Transport as "Chat transport"
+    participant Thread as "Message thread"
+
+    User->>Panel: Open chat or start a new chat
+    Panel->>Engine: Read dialogs and active conversation
+    Engine->>Transport: Fetch history or create dialog
+    Transport-->>Engine: Dialog and message data
+    Engine-->>Panel: Loading, empty, or conversation state
+    User->>Panel: Send prompt
+    Panel->>Engine: Send text and optional context
+    Engine->>Transport: Publish request
+    Transport-->>Engine: Stream chunks and status changes
+    Engine-->>Thread: Incremental message state
+    Thread-->>User: Render answer, cards, sources, and working state

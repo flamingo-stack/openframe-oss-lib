@@ -1,0 +1,7 @@
+flowchart LR
+    State["Application State"] --> Badge["StatusBadge"]
+    State --> Indicator["StatusIndicator"]
+    State --> Line["StatusLine"]
+    Badge --> Chip["Categorical or Generation Chip"]
+    Indicator --> Dot["Linked Dot and Label"]
+    Line --> Lifecycle["Working, Waiting, or Outcome Text"]

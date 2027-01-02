@@ -1,0 +1,23 @@
+stateDiagram-v2
+    [*] --> connecting
+    connecting --> open: HTTP 2xx with body
+    connecting --> no_stream: HTTP 204
+    connecting --> reconnecting: Network error, 408, 429, or 5xx
+    connecting --> terminal: Other nonretryable 4xx
+    open --> open: Bytes received
+    open --> reconnecting: Stream closes or transport fails
+    open --> reconnecting: Silence timeout
+    open --> reconnecting: Subscribe confirmation timeout
+    open --> open: Server subscribed
+    open --> reconnecting: Server reconnect failed
+    reconnecting --> connecting: Backoff expires
+    terminal --> connecting: Presence signal when enabled
+    no_stream --> [*]: Caller chooses next attempt
+    connecting --> suspended: Hidden grace expires
+    open --> suspended: Hidden grace expires
+    suspended --> connecting: Page becomes visible
+    connecting --> closed: close()
+    open --> closed: close()
+    reconnecting --> closed: close()
+    terminal --> closed: close()
+    suspended --> closed: close()

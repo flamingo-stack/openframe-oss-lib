@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User
+    participant Select as "Searchable Select"
+    participant Host as "Feature Or Data Hook"
+    participant Server
+
+    User->>Select: Open dropdown
+    User->>Select: Type query
+    Select->>Host: onSearchChange(query)
+    Host->>Server: Fetch matching options
+    Server-->>Host: Return options
+    Host-->>Select: Update options and loading state
+    Select-->>User: Keep settled rows or show loading rows
+    User->>Select: Choose option
+    Select->>Host: onValueChange(value)
+    Select->>Host: onSearchChange(empty query) when needed

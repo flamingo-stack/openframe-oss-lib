@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Caller
+    participant Builder as Utils Cover Image
+    participant Runtime as Endpoint Configuration
+    Caller->>Builder: Provide endpoints, title, and options
+    Builder->>Runtime: Resolve imagesUrl or image-proxy prefix
+    Runtime-->>Builder: Generated-image folder
+    Builder->>Builder: Select wide or square filename
+    Builder->>Builder: Encode title and optional identity fields
+    Builder-->>Caller: Generated cover URL
+    Caller->>Caller: Render image and handle onError

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as Application Operation
+    participant Aspect as TimeEntryCascadeAspect
+    participant Ticket as TicketRepository
+    participant Service as TimeEntryCascadeService
+    participant Entry as TimeEntryRepository
+    participant Topics as PublishedAggregateTopics
+
+    App->>Aspect: Enter intercepted operation
+    Aspect->>Ticket: Read ticket context
+    Aspect->>Service: Apply time-entry cascade
+    Service->>Entry: Read or update time-entry state
+    Service-->>Aspect: Return cascade result
+    Aspect->>Topics: Resolve aggregate topic configuration
+    Aspect-->>App: Complete operation

@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> CollapsedList
+    CollapsedList --> ExpandedCard: User expands an entry
+    ExpandedCard --> CollapsedList: User collapses the entry
+    CollapsedList --> AllExpanded: expandAll enabled
+    ExpandedCard --> AllExpanded: expandAll enabled
+    AllExpanded --> ExpandedCard: expandAll disabled
+    CollapsedList --> ExpandedCard: New entry added
+    ExpandedCard --> ExpandedCard: Field updated
+    ExpandedCard --> CollapsedList: Entry removed
+    AllExpanded --> AllExpanded: Entry count changes while enabled

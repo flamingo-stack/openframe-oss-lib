@@ -1,0 +1,11 @@
+flowchart LR
+    Registry["Aggregate Specification Registry"] --> Types["Aggregate Types"]
+    Topics["Published Aggregate Topics"] --> Filter["Enabled Type Filter"]
+    Types --> Filter
+    Filter --> Projections["Enabled Projections"]
+    Projections --> Runner["Reconciliation Runner"]
+    Runner --> Repository["Projected Item Repository"]
+    Runner --> Published["Published Aggregates"]
+    Runner --> Metrics["Reconciliation Metrics"]
+    Job["Reconciliation Job"] --> Runner
+    Lock["Event Job Lock"] --> Job

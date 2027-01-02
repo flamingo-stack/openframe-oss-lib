@@ -1,0 +1,10 @@
+flowchart TD
+    Extracted["Extracted prose"] --> SelectMode["Select output mode"]
+    SelectMode --> ArticleMode["Article: preserve paragraph breaks"]
+    SelectMode --> PreviewMode["Preview: collapse whitespace"]
+    ArticleMode --> Trimmed["Trim output"]
+    PreviewMode --> Trimmed
+    Trimmed --> HasLimit{{"Output exceeds maxChars?"}}
+    HasLimit -->|"No"| ReturnFull["Return formatted text"]
+    HasLimit -->|"Yes"| SliceOutput["Slice from the beginning"]
+    SliceOutput --> ReturnLimited["Return limited text without ellipsis"]

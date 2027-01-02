@@ -1,0 +1,8 @@
+flowchart TD
+    Large["Large content width"] --> TabList["Vertical tab list"]
+    TabList --> Selected["Selected capability"]
+    Selected --> Top["Title, intro, highlights, and example"]
+    Selected --> Product["Full product screen"]
+    Selected --> Footer["Optional footer"]
+    TabList -->|"Arrow keys, Home, End, or click"| Change["onActiveChange"]
+    Change --> Selected

@@ -1,0 +1,5 @@
+flowchart TD
+    ClientRequests["Client Force Requests"] --> MachineIds["machineIds: List of String"]
+    ToolAllRequest["Tool Installation All Request"] --> ToolAgentId["toolAgentId: String"]
+    ToolTargetedRequests["Targeted Tool Requests"] --> MachineIds
+    ToolTargetedRequests --> ToolAgentId

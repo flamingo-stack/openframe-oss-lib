@@ -1,0 +1,13 @@
+flowchart TD
+    Calendar["Meeting Calendar"] --> Month["Select Month Offset"]
+    Month --> QueryKey["Build Meeting and Month Query Key"]
+    QueryKey --> Availability["Fetch Live Availability"]
+    Availability --> Slots["Render Available Slots"]
+    Slots --> Submit["Submit Booking Payload"]
+    Submit --> Lock{{"Submission Already In Flight?"}}
+    Lock -->|"Yes"| Reject["Return Validation Result"]
+    Lock -->|"No"| Post["POST Booking Request"]
+    Post --> Result{{"Booking Accepted?"}}
+    Result -->|"Yes"| Confirmation["Return Confirmation"]
+    Result -->|"No"| TypedError["Return Typed Error Code"]
+    TypedError --> Refresh["Optionally Invalidate Current Month"]

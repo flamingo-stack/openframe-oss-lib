@@ -1,0 +1,9 @@
+flowchart LR
+    SourceEvent["Source Event"] --> Deserializer["Source Deserializer"]
+    Deserializer --> Handler["Stream Message Handler"]
+    Handler --> Mapper["Event Type Mapper"]
+    Mapper --> UnifiedType["Unified Event Type"]
+    UnifiedType --> Enrichment["Enrichment and Audit Processing"]
+    Enrichment --> Storage["Event Storage or Publication"]
+    FleetActivity["Fleet Activity Identifier"] --> FleetMessage["Fleet Activity Message Mapping"]
+    FleetMessage --> AuditView["Human-Readable Audit Message"]

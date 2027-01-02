@@ -1,0 +1,8 @@
+flowchart LR
+    Application["Application"] --> PurgeBuilder["Purge Builder"]
+    PurgeBuilder --> Filter["Optional Subject Filter"]
+    PurgeBuilder --> Limit["Sequence or Keep Constraint"]
+    Filter --> PurgeRequest["PurgeRequest"]
+    Limit --> PurgeRequest
+    PurgeRequest --> Server["STREAM.PURGE"]
+    Server --> PurgeResponse["PurgeResponse"]

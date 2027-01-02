@@ -1,0 +1,10 @@
+flowchart TD
+    Parent["Parent Entity Editor"] -->|"values and metadata"| TranscriptEditor["Transcript Summary Editor"]
+    TranscriptEditor --> SummaryField["Video Summary Textarea"]
+    TranscriptEditor --> TranscriptField["Transcript Textarea"]
+    TranscriptEditor --> SubtitleEditor["Shared Subtitles Editor"]
+    TranscriptEditor --> AIBadge["AI Generated Badge"]
+    TranscriptEditor --> Confidence["Confidence Badge"]
+    SummaryField -->|"onVideoSummaryChange"| Parent
+    TranscriptField -->|"onTranscriptChange"| Parent
+    SubtitleEditor -->|"onSubtitlesChange"| Parent

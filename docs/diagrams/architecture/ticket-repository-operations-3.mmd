@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Service as Ticket Service
+    participant Repo as Repository Operations
+    participant Mongo as MongoDB
+    Service->>Repo: Request page with cursor, sort, direction, and limit
+    Repo->>Repo: Validate cursor and derive keyset anchor
+    Repo->>Repo: Add anchor and ID tie-breaker to query
+    Repo->>Mongo: Execute bounded sorted query
+    Mongo-->>Repo: Return ticket page
+    Repo->>Repo: Build cursor from final ticket
+    Repo-->>Service: Return tickets and next cursor

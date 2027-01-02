@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Consumer as Form Consumer
+    participant Field as Field
+    participant Control as Form Control
+    participant Assistive as Assistive Technology
+    Consumer->>Field: Provide label, state, and render function
+    Field->>Field: Generate control ID and error ID
+    Field->>Control: Supply id and conditional ARIA attributes
+    Field->>Control: Associate label with control ID
+    Field->>Assistive: Expose label and required state
+    Field->>Assistive: Expose validation message when present

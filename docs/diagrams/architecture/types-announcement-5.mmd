@@ -1,0 +1,12 @@
+flowchart LR
+    Admin["Administrator"] --> Form["Announcement Form"]
+    Form --> Validate["Validation Metadata"]
+    Validate -->|"Valid"| CreateOrUpdate{"Create or update?"}
+    CreateOrUpdate -->|"Create"| CreatePayload["CreateAnnouncementData"]
+    CreateOrUpdate -->|"Update"| UpdatePayload["UpdateAnnouncementData"]
+    CreatePayload --> API["Announcement API"]
+    UpdatePayload --> API
+    API --> Record["Announcement"]
+    Record --> List["Announcement List"]
+    Record --> Bar["Announcement Bar"]
+    Validate -->|"Invalid"| Form

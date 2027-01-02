@@ -1,0 +1,8 @@
+flowchart TD
+    Input["Authored rel and new-tab flag"] --> Normalize["Normalize allowlisted authored tokens"]
+    Normalize --> NewTab{"Opens in new tab?"}
+    NewTab -->|"Yes"| Append["Append noopener noreferrer"]
+    NewTab -->|"No"| Check["Check token count"]
+    Append --> Check
+    Check -->|"Tokens exist"| StringValue["Return space-separated rel"]
+    Check -->|"No tokens"| Undefined["Return undefined"]

@@ -1,0 +1,15 @@
+flowchart LR
+    Producer["Delivery Producer"] --> Seed["Delivery Seed"]
+    Seed --> Policy["Policy Resolution"]
+    Policy --> Store["Delivery Persistence"]
+    Store --> Sweep["Retry and Watchdog Sweeps"]
+    Store --> Rollout["Rollout Scheduler"]
+    Sweep --> Dispatch["Delivery Dispatch"]
+    Rollout --> Dispatch
+    Dispatch --> Sink["Delivery Sink"]
+    Sink --> Kafka["Tenant Kafka"]
+    Sink --> Client["Client Delivery Service"]
+    Client --> Machine["OpenFrame Machine"]
+    Sweep --> Audit["Delivery Audit Entry"]
+    Dispatch --> Metrics["Delivery Metrics"]
+    Rollout --> Metrics

@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant User
+    participant Manager as ChangelogManager
+    participant Form as Parent Form
+    User->>Manager: Select Add Entry
+    Manager->>Manager: Create blank entry and optional defaults
+    Manager->>Form: onChange(entries plus new entry)
+    Manager->>Manager: Expand new entry index
+    Form-->>Manager: Render updated entries

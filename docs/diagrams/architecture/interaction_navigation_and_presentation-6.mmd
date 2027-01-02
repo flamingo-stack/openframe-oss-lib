@@ -1,0 +1,11 @@
+flowchart TD
+    Hash["Deep Link Hash"] --> Section["Section Becomes Addressable"]
+    Section --> Scroll["Scroll To Target"]
+    Card["Card Mounts"] --> Near["useNearViewport"]
+    Near --> Player["useScenarioPlayer"]
+    Player --> Visibility["Visible Playback"]
+    Pointer["Pointer And Keyboard Input"] --> Interactive["useInteractiveState"]
+    Interactive --> Controls["Accessible Visual Feedback"]
+    ThemeConfig["Theme Configuration"] --> ThemeRender["Colors And Contrast Inputs"]
+    ThemeRender --> Controls
+    Visibility --> ThemeRender

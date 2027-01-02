@@ -1,0 +1,6 @@
+flowchart LR
+    SpringContext["Spring Application Context"] --> KafkaConfig["KafkaConfig"]
+    KafkaConfig --> ConverterBean["Converter<byte[], MessageType>"]
+    ConverterBean --> KafkaHeader["Kafka Header Bytes"]
+    ConverterBean --> MessageType["MessageType Enum"]
+    ConverterBean --> WarningLog["Warning Log For Unknown Values"]

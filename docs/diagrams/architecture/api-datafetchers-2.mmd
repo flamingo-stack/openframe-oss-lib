@@ -1,0 +1,8 @@
+flowchart TD
+    Request["GraphQL Request"] --> Guard["Validation and Authorization"]
+    Guard --> Decode["Decode Relay IDs and Normalize Inputs"]
+    Decode --> Dispatch["Dispatch to Application Service"]
+    Dispatch --> Query["Query or Mutation"]
+    Query --> Nested["Resolve Nested Fields"]
+    Nested --> Batch["Batch Through DataLoader When Needed"]
+    Batch --> Response["Mapped GraphQL Response"]

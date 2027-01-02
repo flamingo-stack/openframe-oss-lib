@@ -1,0 +1,8 @@
+flowchart LR
+    Consumers["Frontend Consumers"] --> Catalog["OS_PLATFORMS Catalog"]
+    Catalog --> Option["OSPlatformOption"]
+    Option --> Identifier["OSPlatformId"]
+    Option --> WindowsIcon["WindowsClassicIcon"]
+    Option --> LinuxIcon["LinuxIcon"]
+    Option --> MacosIcon["MacosIcon"]
+    Default["DEFAULT_OS_PLATFORM"] --> Identifier

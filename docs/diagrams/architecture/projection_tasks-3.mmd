@@ -1,0 +1,8 @@
+flowchart TD
+    Registry["Aggregate Spec Registry"] --> ProjectionList["Registered Projection List"]
+    ProjectionList --> Metrics["Metrics"]
+    ProjectionList --> Runner["Runner"]
+    ProjectionList --> Job["Job Coordinator"]
+    Metrics --> Observability["Projection Observability"]
+    Runner --> Processing["Projection Processing"]
+    Job --> Scheduling["Job Coordination"]

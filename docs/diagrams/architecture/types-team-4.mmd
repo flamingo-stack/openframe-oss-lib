@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant View as Team View
+    participant Loader as Team Retrieval Layer
+    participant Source as Team Data Source
+    View->>Loader: Request team with GetTeamOptions
+    Loader->>Source: Apply optional activity and department filters
+    Source-->>Loader: Member records
+    Loader-->>View: TeamData with founder and sections
+    View->>View: Use section key for stable rendering identity
+    View->>View: Use display_order for section order
+    View->>View: Render member profile and visibility fields

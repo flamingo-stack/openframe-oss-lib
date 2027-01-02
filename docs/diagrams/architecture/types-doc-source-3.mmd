@@ -1,0 +1,17 @@
+flowchart TD
+    Start["Select a document path"] --> Load["Call getContent"]
+    Load --> Found{{"Content found?"}}
+    Found -->|"No"| Missing["Show missing document state"]
+    Found -->|"Yes"| Type["Normalize documentType"]
+    Type --> Markdown{{"Markdown document?"}}
+    Markdown -->|"Yes"| MarkdownRenderer["Render markdown and sections"]
+    Markdown -->|"No"| RichRenderer["Render rich-content metadata or file"]
+    MarkdownRenderer --> Link{{"Internal href?"}}
+    Link -->|"No"| Done["Keep rendered content"]
+    Link -->|"Yes"| Resolve["Call onResolveLink"]
+    Resolve --> Resolved{{"Resolved?"}}
+    Resolved -->|"Yes"| Navigate["Call onInternalLinkClick"]
+    Resolved -->|"No"| Broken["Show broken-link feedback"]
+    RichRenderer --> Done
+    Navigate --> Done
+    Broken --> Done

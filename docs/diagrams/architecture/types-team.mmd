@@ -1,0 +1,7 @@
+flowchart LR
+    Consumer["Team View or Embed"] -->|"reads"| TeamData["TeamData"]
+    TeamData --> Founder["founder: TeamMember or null"]
+    TeamData --> Sections["sections: TeamSection[]"]
+    Sections --> Members["members: TeamMember[]"]
+    Retrieval["Team Retrieval Layer"] -->|"accepts"| Options["GetTeamOptions"]
+    Retrieval -->|"returns"| TeamData

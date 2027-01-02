@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Client as OpenFrame Client
+    participant JetStream as JetStream Context
+    participant Server as JetStream Server
+    participant Decoder as Serde Decoder
+    Client->>JetStream: Request account information
+    JetStream->>Server: Send account API request
+    Server-->>JetStream: Return account payload
+    JetStream->>Decoder: Decode response
+    Decoder-->>JetStream: Produce Account
+    JetStream-->>Client: Expose usage and limits

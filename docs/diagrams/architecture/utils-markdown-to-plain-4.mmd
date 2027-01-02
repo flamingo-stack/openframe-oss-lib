@@ -1,0 +1,28 @@
+classDiagram
+    class MarkdownToPlainOptions {
+        +mode: article or preview
+        +maxChars: number
+    }
+    class MarkdownToPlain {
+        +markdownToPlainText(markdown, options): string
+        -htmlTree(markdown): Root
+        -proseTree(markdown): Root
+        -toTextBreaksBetweenSections(): boolean
+    }
+    class MarkdownParser {
+        +fromMarkdown()
+        +gfm()
+        +gfmFromMarkdown()
+    }
+    class HASTPipeline {
+        +newlineToBreak()
+        +toHast()
+        +raw()
+    }
+    class TextExtractor {
+        +toText()
+    }
+    MarkdownToPlain --> MarkdownToPlainOptions
+    MarkdownToPlain --> MarkdownParser
+    MarkdownToPlain --> HASTPipeline
+    MarkdownToPlain --> TextExtractor

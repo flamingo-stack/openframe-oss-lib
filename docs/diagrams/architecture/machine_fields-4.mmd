@@ -1,0 +1,9 @@
+flowchart TD
+    Descriptor["Nested MachineField"] --> ParentCheck{{"Parent Object Exists?"}}
+    ParentCheck -->|"Lock, Wipe, Or MDM"| DirectGetter["Use Existing Parent Getter"]
+    ParentCheck -->|"Disk Encryption"| LazyHelper["diskEncryptionOf(machine)"]
+    LazyHelper --> Existing["Return Existing Object"]
+    LazyHelper --> Create["Create DeviceDiskEncryption"]
+    DirectGetter --> NestedSetter["Set Nested Property"]
+    Existing --> NestedSetter
+    Create --> NestedSetter

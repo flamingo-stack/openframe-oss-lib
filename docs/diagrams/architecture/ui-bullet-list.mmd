@@ -1,0 +1,9 @@
+flowchart TD
+    Consumer["React Consumer"] --> Props["BulletListProps"]
+    Props --> Normalize["Normalize Items"]
+    Normalize --> Rows["Render Item Rows"]
+    Rows --> Icon["Bullet Icon"]
+    Rows --> Text["Text Paragraph"]
+    Props --> Spacing["Spacing Preset"]
+    Spacing --> Container["List Container"]
+    Icon --> DefaultIcon["Shape Circle Dash Classic Icon"]

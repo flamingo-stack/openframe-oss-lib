@@ -1,0 +1,12 @@
+flowchart TD
+    Start["Public Client Method"] --> Validate["Validate Arguments and Tenant Scope"]
+    Validate --> Build["Build Path, Query Parameters, and JSON Body"]
+    Build --> Headers["Add Bearer and Optional Tenant Headers"]
+    Headers --> Send["Send Request with Java HttpClient"]
+    Send --> Status{"HTTP Status Successful?"}
+    Status -->|"Yes"| Parse["Parse JSON into SDK Model or Primitive"]
+    Status -->|"No"| ApiError["Create FleetMdmApiException"]
+    Parse --> Return["Return Typed Result"]
+    ApiError --> Wrap["Preserve or Wrap in FleetMdmException"]
+    Wrap --> Failure["Propagate Failure"]
+    Return --> End["Complete Operation"]

@@ -1,0 +1,6 @@
+flowchart LR
+    Parent["Feature Container"] -->|"onExtractClips and state"| Wrapper["Video Clips Section"]
+    Wrapper -->|"onEnrich and display configuration"| Shared["AIEnrichSection"]
+    Shared -->|"user action"| Parent
+    Parent -->|"async extraction"| Service["Video Processing Workflow"]
+    Service -->|"status and result state"| Parent

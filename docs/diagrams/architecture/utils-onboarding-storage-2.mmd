@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Consumer as Onboarding Consumer
+    participant Transition as State Transition
+    participant Storage as localStorage
+    participant Window as Browser Window
+    Consumer->>Transition: Request onboarding update
+    Transition->>Storage: Read state by key
+    Storage-->>Transition: JSON value or missing value
+    Transition->>Transition: Build complete next state
+    Transition->>Storage: Write serialized next state
+    Transition->>Window: Dispatch localStorageUpdate
+    Transition-->>Consumer: Return next state

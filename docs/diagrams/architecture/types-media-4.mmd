@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> ReadyToLoad
+    ReadyToLoad --> Loading: source requested
+    Loading --> Displayed: source available
+    Loading --> Failed: source unavailable
+    Failed --> Fallback: fallback selected
+    Displayed --> Playing: video starts
+    Displayed --> [*]: image remains visible
+    Playing --> Displayed: playback pauses
+    Fallback --> [*]

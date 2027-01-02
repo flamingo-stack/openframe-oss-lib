@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Reader
+    participant Host
+    participant Mingo
+    participant StoryData
+    Reader->>Host: Open story and read provider guidance
+    Host->>StoryData: Load optional SecurityStoryScript
+    Reader->>Mingo: Send command
+    Mingo->>Mingo: Execute playbook steps
+    Mingo-->>Reader: Return result and approval state
+    Host-->>Reader: Show fix example or remediation outcome

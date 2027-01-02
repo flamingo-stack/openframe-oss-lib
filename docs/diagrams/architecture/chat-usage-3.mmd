@@ -1,0 +1,10 @@
+flowchart TD
+    ContextValues["Used Tokens And Limit"] --> Ratio["Calculate Context Ratio"]
+    Ratio --> Known{{"Ratio Known?"}}
+    Known -->|"No"| DefaultTone["Default Tone"]
+    Known -->|"Yes"| Threshold["Resolve Effective Threshold"]
+    Threshold --> Above{{"Ratio Greater Than Threshold?"}}
+    Above -->|"Yes"| ErrorTone["Error Tone"]
+    Above -->|"No"| WarningBand{{"Ratio At Least Threshold Minus 0.1?"}}
+    WarningBand -->|"Yes"| WarningTone["Warning Tone"]
+    WarningBand -->|"No"| DefaultTone

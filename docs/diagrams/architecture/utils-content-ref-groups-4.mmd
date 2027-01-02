@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Receive content_ref type"] --> Lookup["Check CONTENT_REF_GROUPS"]
+    Lookup --> Known{{"Registered type?"}}
+    Known -->|"Yes"| Configured["Return configured label"]
+    Known -->|"No"| Fallback["Replace underscores and title-case"]
+    Fallback --> ReturnFallback["Return fallback label"]

@@ -1,0 +1,10 @@
+flowchart LR
+    TargetElement["Target Element"] --> Parent["Walk Parent Elements"]
+    Parent --> Overflow{{"Overflow Is Auto, Scroll, Or Overlay?"}}
+    Overflow -->|"No"| Next["Continue To Parent"]
+    Next --> Parent
+    Overflow -->|"Yes"| Capacity{{"Scroll Height Exceeds Client Height?"}}
+    Capacity -->|"No"| Next
+    Capacity -->|"Yes"| Container["Use Ancestor As Scroller"]
+    Parent --> None["No Qualifying Ancestor"]
+    None --> WindowScroller["Use Window"]

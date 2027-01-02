@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Timer Start Request"] --> StartInput["StartTimerInput"]
+    StartInput --> Active["Active Timer"]
+    Active --> Stop["Timer Stop Request"]
+    Stop --> StopInput["StopTimerInput"]
+    StopInput --> Completed["Completed Time Entry"]
+    Create["Create Request"] --> CreateInput["CreateTimeEntryInput"]
+    CreateInput --> Completed
+    Completed --> Update["Update Request"]
+    Update --> UpdateInput["UpdateTimeEntryInput"]
+    UpdateInput --> Revised["Revised Time Entry"]

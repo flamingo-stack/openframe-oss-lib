@@ -1,0 +1,10 @@
+flowchart TD
+    SourceMarkdown["Markdown source"] --> ParseMarkdown["Parse GFM with mdast-util-from-markdown"]
+    ParseMarkdown --> NewlineTransform["Apply newlineToBreak"]
+    NewlineTransform --> ConvertHast["Convert mdast to HAST"]
+    ConvertHast --> ParseRawHtml["Parse raw HTML with hast-util-raw"]
+    ParseRawHtml --> RemoveNonProse["Remove pre and img elements"]
+    RemoveNonProse --> ExtractText["Extract reader-visible text"]
+    ExtractText --> FormatOutput["Apply article or preview whitespace"]
+    FormatOutput --> ApplyLimit["Apply optional maxChars cap"]
+    ApplyLimit --> PlainText["Plain-text result"]

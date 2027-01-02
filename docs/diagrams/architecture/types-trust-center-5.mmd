@@ -1,0 +1,7 @@
+flowchart TD
+    Input["User Types Search"] --> Normalize["Trim and Cap at 100 Characters"]
+    Normalize --> Debounce["Wait 250 Milliseconds"]
+    Debounce --> Url["Build Controls URL"]
+    Url --> Server["Server Filters by Domain and Query"]
+    Server --> Response["Return Categories, Counts, Controls, and Total"]
+    Response --> Render["Render Server Response"]

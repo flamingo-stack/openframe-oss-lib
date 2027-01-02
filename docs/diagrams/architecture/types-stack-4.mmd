@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as User
+    participant Builder as Stack Builder
+    participant API as Stack API
+    participant Calculator as Cost Calculator
+
+    User->>Builder: Select current and alternative vendors
+    Builder->>API: Send StackVendorSelectionRequest
+    API-->>Builder: Return updated UserStack
+    Builder->>API: Request stack detail
+    API->>Calculator: Calculate cost and margin results
+    Calculator-->>API: Return StackCostCalculation and MarginAnalysis
+    API-->>Builder: Return StackDetailResponse
+    Builder-->>User: Render selections, savings, and margin impact

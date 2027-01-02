@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Producer as Content Producer
+    participant Contract as Types Entity List
+    participant Consumer as List Consumer
+    Producer->>Producer: Load content references
+    Producer->>Contract: Project selected ContentRef fields
+    Contract-->>Producer: EntityListItem values
+    Producer->>Contract: Assemble group metadata and items
+    Contract-->>Producer: EntityListGroupData shape
+    Producer-->>Consumer: Provide grouped list data
+    Consumer->>Consumer: Render label, count, title, media, and date
+    Consumer->>Consumer: Navigate using item URL

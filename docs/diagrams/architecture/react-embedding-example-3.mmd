@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Surface as "Shared Ask Surface"
+    participant Context as "Assistant Runtime Context"
+    participant Provider as "Assistant Runtime Provider"
+    participant Chat as "Embed Chat Opener"
+
+    Surface->>Context: Read assistant runtime
+    Context-->>Surface: Return name, icon, prompts URL, and opener
+    Surface->>Chat: Invoke embed opener
+    Chat-->>Surface: Open embed chat experience

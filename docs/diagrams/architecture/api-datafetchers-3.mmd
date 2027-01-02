@@ -1,0 +1,7 @@
+flowchart TD
+    Principal["Authenticated Principal"] --> Permission["Permission Annotation"]
+    Permission --> Scope["Caller or Tenant Scope"]
+    Scope --> Grant["Grant or Entity Rule"]
+    Grant --> ServiceCall["Service Call"]
+    Permission -->|"Denied"| Error["Authorization Error"]
+    Grant -->|"Denied"| Error

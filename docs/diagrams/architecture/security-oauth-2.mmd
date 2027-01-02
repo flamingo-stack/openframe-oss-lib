@@ -1,0 +1,25 @@
+sequenceDiagram
+    participant Client as "Browser or App"
+    participant Bff as "OAuth BFF"
+    participant Idp as "Identity Provider"
+    participant Auth as "OpenFrame Authorization Server"
+    participant Store as "Ticket Store"
+
+    Client->>Bff: GET /oauth/login
+    Bff->>Bff: Build state and PKCE authorization request
+    Bff-->>Client: 302 redirect and state cookie
+    Client->>Idp: Authorize user
+    Idp-->>Bff: GET /oauth/callback with code and state
+    Bff->>Auth: Validate state and exchange code
+    Auth-->>Bff: Access and refresh tokens
+    alt Native mobile handoff
+        Bff->>Store: Create single-use dev ticket
+        Store-->>Bff: Opaque ticket
+        Bff-->>Client: 302 redirect with devTicket
+        Client->>Bff: GET /oauth/dev-exchange
+        Bff->>Store: Consume ticket
+        Store-->>Bff: Tokens
+        Bff-->>Client: 204 with token headers
+    else Browser session
+        Bff-->>Client: 302 redirect with auth cookies
+    end

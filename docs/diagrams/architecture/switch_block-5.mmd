@@ -1,0 +1,9 @@
+flowchart TD
+    Render["Render Switch Block"] --> ResolveId["Resolve supplied or generated id"]
+    ResolveId --> RenderControl["Render controlled Switch"]
+    RenderControl --> Wait["Wait for user interaction"]
+    Wait --> Toggle["User toggles switch or label"]
+    Toggle --> Callback["Switch calls onCheckedChange"]
+    Callback --> Owner["Consumer updates state"]
+    Owner --> Rerender["Switch Block re-renders with new checked value"]
+    Rerender --> Wait

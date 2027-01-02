@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as "Message Host"
+    participant Author as "Author Classifier"
+    participant Header as "Message Header"
+    participant Body as "Message Body"
+    participant Part as "Part Renderer"
+    participant Cards as "Record Card Hook"
+
+    Host->>Author: Provide role and author metadata
+    Author-->>Host: Return display flags and name
+    Host->>Header: Render author and timestamp
+    Host->>Cards: Provide parts, sources, and card renderers
+    Cards-->>Host: Return cards grouped by part index
+    Host->>Body: Provide MessageBodyView and interruption state
+    Body->>Part: Render unplaced part
+    Body->>Part: Render folded part inside ActivityRow
+    Body-->>Host: Render interruption notice when required

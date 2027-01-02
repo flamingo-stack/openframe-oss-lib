@@ -1,0 +1,21 @@
+flowchart TD
+    Consumer["Screen or Form"] --> DatePicker["DatePicker"]
+    Consumer --> DateInput["DatePickerInput"]
+    Consumer --> SimpleInput["DatePickerInputSimple"]
+    Consumer --> FilterMenu["DateFilterMenu"]
+    FilterMenu --> FilterPanel["DateFilterPanel"]
+    DatePicker --> Calendar["DatePickerCalendar"]
+    DateInput --> Calendar
+    SimpleInput --> Calendar
+    FilterPanel --> Calendar
+    Calendar --> DayPicker["react-day-picker"]
+    DatePicker --> Radix["Radix Popover"]
+    DateInput --> Radix
+    SimpleInput --> Radix
+    FilterMenu --> Radix
+    DateInput --> Select["Select controls"]
+    SimpleInput --> Select
+    Calendar --> Format["Date formatting utilities"]
+    DatePicker --> Field["FieldWrapper and Button"]
+    DateInput --> Field
+    SimpleInput --> Field

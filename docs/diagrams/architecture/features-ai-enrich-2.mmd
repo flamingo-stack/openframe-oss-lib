@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Loading: onEnrich
+    Loading --> Success: result accepted
+    Loading --> Error: request failed
+    Loading --> Idle: cancelled or reset
+    Success --> Idle: clear results
+    Error --> Idle: clear results
+    Success --> Loading: enrich again
+    Error --> Loading: retry

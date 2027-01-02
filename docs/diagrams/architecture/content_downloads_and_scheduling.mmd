@@ -1,0 +1,19 @@
+flowchart TD
+    Host["Embedded Host"] --> Runtime["Runtime Contexts and Proxy Endpoints"]
+    Runtime --> Mirror["useClaudeMirrorSrc"]
+    Runtime --> Cover["useCoverImageUrl"]
+    Runtime --> Fetch["contentFetch"]
+    Fetch --> Downloads["useDownloads"]
+    Fetch --> Meetings["useMeetingBooking"]
+    Fetch --> Self["useSelfFetch"]
+    Visitor["Visitor OS"] --> Desktop["useVisitorDesktopDownload"]
+    Downloads --> Desktop
+    MeetingClient["Query Client Provider"] --> Meetings
+    Scope["Loading Scope"] --> Downloads
+    Scope --> Meetings
+    Scope --> Self
+    Mirror --> MediaView["Media or Embed View"]
+    Cover --> ContentCard["Content Card"]
+    Desktop --> DownloadButton["Download Button"]
+    Meetings --> Scheduler["Meeting Scheduler"]
+    Self --> ContentView["Content View"]

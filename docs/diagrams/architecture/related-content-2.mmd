@@ -1,0 +1,24 @@
+sequenceDiagram
+    participant Page as "Host Page"
+    participant Section as "Related Content Section"
+    participant Hook as "Related References Hook"
+    participant Endpoint as "Related Content Endpoint"
+    participant Grouping as "Grouping Helpers"
+    participant List as "Entity List"
+
+    Page->>Section: Render with contentRefs or record identity
+    Section->>Hook: Resolve references and loading state
+    alt Caller supplied contentRefs
+        Hook-->>Section: Return supplied references
+    else Record suggestions are enabled
+        Hook->>Endpoint: Request entity, counts, and type filters
+        Endpoint-->>Hook: Return refs array
+        Hook-->>Section: Return fetched references
+    else No usable source
+        Hook-->>Section: Return empty references
+    end
+    Section->>Grouping: Group references by type
+    Grouping-->>Section: Ordered groups with labels and image URLs
+    Section->>List: Render first page of each group
+    List-->>Section: Request later page locally
+    Section-->>Page: Render related content section

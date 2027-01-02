@@ -1,0 +1,9 @@
+flowchart TD
+    TagCaller["Caller"] --> TypeValue["Event Type"]
+    TagCaller --> TagValue["Metadata Tag Map"]
+    TypeValue --> ExplicitQuery["Explicit MongoDB Query"]
+    TagValue --> ExplicitQuery
+    ExplicitQuery --> TypeCriterion["type Equals Parameter"]
+    ExplicitQuery --> TagCriterion["metadata.tags Equals Parameter"]
+    TypeCriterion --> MatchingEvents["Matching Events"]
+    TagCriterion --> MatchingEvents

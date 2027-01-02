@@ -1,0 +1,12 @@
+flowchart LR
+    Config["Events Configuration"] --> Registry["Aggregate Spec Registry"]
+    Registry --> Catalog["Event Topic Catalog"]
+    Registry --> Interceptor["Publishing Repository Interceptor"]
+    Repository["Spring Data Repository"] --> Interceptor
+    Interceptor --> Transaction["Mongo Transaction Runner"]
+    Transaction --> Document["Aggregate Document"]
+    Transaction --> Outbox["MongoDB Event Outbox"]
+    Outbox --> Debezium["Debezium Outbox Router"]
+    Debezium --> Topics["Event Topics"]
+    Topics --> Consumers["Downstream Consumers"]
+    Topics --> DeadLetter["Dead Letter Topics"]

@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Service as API Service Layer
+    participant Response as Response DTO
+    participant Serializer as API Serializer
+    participant Client as API Client
+    Service->>Response: Populate items
+    Response-->>Serializer: Expose items
+    Serializer-->>Client: Emit serialized response

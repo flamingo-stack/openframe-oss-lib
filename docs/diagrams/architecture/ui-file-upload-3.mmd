@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant User
+    participant Upload as Ui File Upload
+    participant Host as Host Upload Workflow
+    participant State as Managed File State
+
+    User->>Upload: Select or drop files
+    Upload->>Upload: Validate type, size, and count
+    Upload-->>Host: onChange with accepted files
+    Host->>Host: Start upload and track identifier
+    Host->>State: Update uploading entry
+    State-->>Upload: managedFiles
+    Host->>State: Update uploaded or error status
+    State-->>Upload: managedFiles
+    User->>Upload: Remove or download entry
+    Upload-->>Host: Callback with managed entry id

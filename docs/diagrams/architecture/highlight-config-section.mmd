@@ -1,0 +1,7 @@
+flowchart LR
+    ParentScreen["Parent Screen"] -->|"targetDurationSeconds"| HighlightConfig["Highlight Config Section"]
+    ParentScreen -->|"onTargetDurationChange"| HighlightConfig
+    HighlightConfig --> FieldPrimitive["Field Primitive"]
+    FieldPrimitive --> SelectPrimitive["Select Primitive"]
+    SelectPrimitive --> DurationOptions["Duration Options"]
+    SelectPrimitive -->|"numeric seconds"| ParentScreen

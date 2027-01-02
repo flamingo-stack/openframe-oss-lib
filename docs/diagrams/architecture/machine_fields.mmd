@@ -1,0 +1,7 @@
+flowchart LR
+    UpdateWorkflow["Machine Update Workflow"] --> FieldRegistry["Machine Fields"]
+    FieldRegistry --> FieldAbstraction["MachineField<T>"]
+    FieldAbstraction --> MachineDocument["Machine Device Document"]
+    MachineDocument --> Persistence["Mongo Persistence Layer"]
+    FieldRegistry --> DeviceTypes["Device State Types"]
+    FieldRegistry --> PackageTypes["Package Manager Types"]

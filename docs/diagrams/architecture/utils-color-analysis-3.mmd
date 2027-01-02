@@ -1,0 +1,11 @@
+flowchart TD
+    Canvas["Image canvas"] --> Context["Get 2D context"]
+    Context --> Available{{"Context available?"}}
+    Available -->|"No"| Gray["Return fallback gray"]
+    Available -->|"Yes"| Pixels["Read image pixels"]
+    Pixels --> Sample["Sample pixel grid"]
+    Sample --> Alpha{{"Alpha at least 128?"}}
+    Alpha -->|"No"| Skip["Skip pixel"]
+    Alpha -->|"Yes"| Bucket["Round channels into 32-step buckets"]
+    Bucket --> Count["Count bucket frequency"]
+    Count --> Dominant["Return most frequent color"]

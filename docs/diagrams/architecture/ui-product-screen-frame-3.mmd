@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Page as "Page"
+    participant Frame as "ProductScreenFrame"
+    participant Observer as "ResizeObserver"
+    participant Layer as "ScreenLayer"
+    participant Screen as "Product screen"
+    Page->>Frame: Render layouts and frame props
+    Frame->>Layer: Render pending layer
+    Layer->>Screen: Render loading state
+    Frame->>Frame: Measure in useLayoutEffect
+    Frame->>Frame: Set selected layout and CSS scale
+    Frame->>Layer: Render selected layer
+    Layer->>Screen: Render real screen
+    Observer-->>Frame: Report frame resize
+    Frame->>Frame: Recalculate fit and scale variable
+    Frame->>Layer: Change layer only when fit changes

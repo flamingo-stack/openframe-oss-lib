@@ -1,0 +1,9 @@
+flowchart TD
+    SourceVideo["Main Video and YouTube URL"] --> Transcript["Transcript and Subtitle Data"]
+    Transcript --> WordData["Word Timing and Speaker Mapping"]
+    Transcript --> VideoSummary["AI Video Summary"]
+    SourceVideo --> Highlight["Highlight Video"]
+    SourceVideo --> Bites["Video Teasers"]
+    VideoSummary --> ReleaseContent["Product Release Presentation"]
+    Highlight --> ReleaseContent
+    Bites --> ReleaseContent

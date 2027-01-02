@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Running: start
+    Running --> Held: setHeld(true)
+    Held --> Running: setHeld(false)
+    Running --> Ready: stop
+    Held --> Ready: stop
+    Ready --> Running: start

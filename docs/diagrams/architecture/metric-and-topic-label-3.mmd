@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Render PageTopicLabel"] --> Read["Read Page Topic and Page Address"]
+    Read --> Complete{{"Both Values Present?"}}
+    Complete -->|"No"| Null["Render Nothing"]
+    Complete -->|"Yes"| Compare{{"Address Equals Topic?"}}
+    Compare -->|"Yes"| SameTitle["Use Page Topic Title"]
+    Compare -->|"No"| TaggedTitle["Use Tagged As Topic Title"]
+    SameTitle --> Output["Render Address Stamp"]
+    TaggedTitle --> Output

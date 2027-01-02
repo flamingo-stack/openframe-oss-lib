@@ -1,0 +1,12 @@
+flowchart TD
+    Identifier["Encoded Relay ID"] --> Decode["Decode Node Type and Raw ID"]
+    Decode --> Select["Select NodeLoader"]
+    Select --> Lookup["Delegate to Service or Repository"]
+    Lookup --> Found{{"Object Found?"}}
+    Found -->|"Yes"| Result["Return Domain Object or DTO"]
+    Found -->|"No"| Empty["Return Empty Optional"]
+    Result --> Poly{{"AssignableTarget?"}}
+    Poly -->|"Yes"| Concrete["Resolve Concrete GraphQL Type"]
+    Poly -->|"No"| Response["Build GraphQL Response"]
+    Concrete --> Response
+    Empty --> Response

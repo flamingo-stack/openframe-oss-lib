@@ -1,0 +1,8 @@
+flowchart LR
+    Client["API Client"] --> Boundary["API Boundary"]
+    Boundary --> Commands["User Command Inputs"]
+    Boundary --> Filters["User Filter Input"]
+    Commands --> Validation["Jakarta Validation"]
+    Validation --> UserLogic["User Processing and Services"]
+    Filters --> UserLogic
+    UserLogic --> UserModel["User Document Model"]

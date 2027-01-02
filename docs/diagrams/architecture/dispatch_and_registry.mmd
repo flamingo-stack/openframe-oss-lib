@@ -1,0 +1,13 @@
+flowchart TD
+    Start["ChatRef arrives"] --> Lookup["Look up registry entry"]
+    Lookup --> Resolve["Resolve destination once"]
+    Resolve --> Fetch["Fetch hydrated row when required"]
+    Fetch --> Loading{{"Still loading?"}}
+    Loading -->|"Yes"| Skeleton["Render type skeleton"]
+    Loading -->|"No"| Present{{"Row available?"}}
+    Present -->|"No"| Failure["Render source chip or failure card"]
+    Present -->|"Yes"| Render["Render registered card"]
+    Render --> Media{{"Disclosure available?"}}
+    Media -->|"Yes"| Reserve["Reserve footer action"]
+    Media -->|"No"| Complete["Finish card"]
+    Reserve --> Complete

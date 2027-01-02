@@ -1,0 +1,7 @@
+flowchart LR
+    Query["Search Input"] -->|"onChange or onSearch"| SearchState["Host Search State"]
+    SearchState --> Request["Local Filter or Provider Request"]
+    Request --> Results["FileItem Results"]
+    Results --> Table["File Table"]
+    Table -->|"onSort"| SortState["Host Sort State"]
+    SortState --> Request

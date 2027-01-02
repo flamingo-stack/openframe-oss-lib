@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Scheduler as "Backfill Scheduler"
+    participant Lock as "Event Job Lock"
+    participant Service as "Backfill Service"
+    participant Runner as "Backfill Runner"
+    participant Published as "Published Aggregates"
+    participant Ticker as "Event Job Ticker"
+    participant Mongo as "MongoDB"
+
+    Scheduler->>Lock: Acquire distributed lock
+    Lock-->>Scheduler: Lock granted
+    Scheduler->>Service: Start or resume backfill
+    Service->>Runner: Run bounded work
+    Runner->>Mongo: Load persisted progress
+    Runner->>Published: Publish aggregate batch
+    Published-->>Runner: Batch result
+    Runner->>Mongo: Save progress and status
+    Runner->>Ticker: Continue when work remains
+    Ticker-->>Service: Pause or finish

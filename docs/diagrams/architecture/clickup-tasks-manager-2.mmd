@@ -1,0 +1,26 @@
+classDiagram
+    class ClickUpTaskLink {
+        +string clickup_task_id
+        +number display_order
+    }
+    class ClickUpTasksManager {
+        +ClickUpTaskLink[] tasks
+        +onChange(tasks)
+        +ReactNode title
+        +string className
+        +renderLabel(item, index)
+    }
+    class ArrayEntryManager {
+        +ReactNode title
+        +items
+        +onChange
+        +string fieldKey
+        +string placeholder
+        +string emptyMessage
+        +string addButtonText
+        +ReactNode icon
+        +string className
+        +renderLabel
+    }
+    ClickUpTasksManager --> ClickUpTaskLink : edits
+    ClickUpTasksManager --> ArrayEntryManager : configures

@@ -1,0 +1,10 @@
+flowchart LR
+    OpenFrameClient["OpenFrame Client"] --> AsyncNats["async_nats JetStream API"]
+    AsyncNats --> Context["JetStream Context"]
+    Context --> Stream["Jetstream Stream"]
+    Stream --> Config["Stream Config and State"]
+    Stream --> Consumers["Consumer Management"]
+    Stream --> Reads["Direct and Raw Reads"]
+    Stream --> NatsServer["NATS JetStream Server"]
+    Consumers --> ConsumerApi["Consumer APIs"]
+    Reads --> MessageApi["Stream Message APIs"]

@@ -1,0 +1,9 @@
+flowchart LR
+    VocabularyTable["Design Doc Vocabulary Table"] --> VocabularyApi["Vocabulary API And DAL"]
+    VocabularyApi --> TypesBoundary["Types Design Doc Boundary"]
+    HubGate["Design Doc Gate Rules"] --> TypesBoundary
+    SharedModels["Shared Employee Department Delivery And Roadmap Models"] --> TypesBoundary
+    TypesBoundary --> AdminWizard["Admin Create And Edit Flows"]
+    TypesBoundary --> DetailSurface["Document Detail Surface"]
+    TypesBoundary --> DashboardSurface["Dashboard And Filters"]
+    TypesBoundary --> PhaseSurface["Phase Navigation And Summaries"]

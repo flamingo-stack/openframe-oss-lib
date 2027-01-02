@@ -1,0 +1,10 @@
+flowchart LR
+    Config["Chat Configuration"] --> Resolve["Identity Resolver"]
+    Agent["Administrator AI Agent"] --> Resolve
+    Resolve --> Name["Resolved Name"]
+    Resolve --> Icon["Resolved Icon Node"]
+    Name --> Runtime["Assistant Runtime"]
+    Icon --> Runtime
+    PromptRoute["Prompt Endpoint"] --> Runtime
+    OpenRoute["Embed Chat Opener"] --> Runtime
+    Runtime --> Components["FAQ and Launcher Components"]

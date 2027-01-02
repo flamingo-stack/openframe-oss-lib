@@ -1,0 +1,12 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> Responsive["ResponsiveIconsBlock"]
+    Consumer --> ScrollShadow["ScrollShadow"]
+    Consumer --> SearchInput["SearchInput"]
+    ScrollShadow --> ScrollFade["useScrollFade"]
+    ScrollFade --> FadeMask["Directional Edge Fade"]
+    SearchInput --> QueryState["Controlled Or Uncontrolled Query"]
+    SearchInput --> Debounce["Debounced Query"]
+    SearchInput --> Popover["Radix Popover Results"]
+    SearchInput --> Chips["Visible And Hidden Filter Chips"]
+    SearchInput --> Keyboard["Keyboard And Selection Handling"]
+    SearchInput --> Results["SearchInputResults"]

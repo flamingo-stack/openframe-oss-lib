@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as "Repository Caller"
+    participant Repo as "CustomIntegratedToolRepositoryImpl"
+    participant Mongo as "MongoTemplate"
+    participant Store as "IntegratedTool Collection"
+
+    Caller->>Repo: findToolsWithFiltersAndSort(filter, search, field, direction)
+    Repo->>Repo: Build filter and search criteria
+    Repo->>Repo: Map DESC or default to sort direction
+    Repo->>Repo: Add primary field and _id tie-breaker
+    Repo->>Mongo: find(query, IntegratedTool.class)
+    Mongo->>Store: Execute MongoDB read
+    Store-->>Mongo: Matching documents
+    Mongo-->>Repo: List of IntegratedTool
+    Repo-->>Caller: Sorted tool results

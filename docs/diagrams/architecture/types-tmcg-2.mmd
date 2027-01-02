@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Loading: initial hook use
+    Loading --> Ready: member data received
+    Loading --> Failed: request fails
+    Ready --> Loading: refetch
+    Failed --> Loading: refetch
+    Ready --> Empty: no member or empty collection
+    Empty --> Loading: refetch
+    Empty --> Ready: data received

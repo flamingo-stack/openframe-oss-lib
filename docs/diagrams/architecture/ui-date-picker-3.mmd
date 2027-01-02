@@ -1,0 +1,9 @@
+flowchart TD
+    Layout["Calendar request"] --> Viewport{{"Medium viewport?"}}
+    Viewport -->|"No"| OneMonth["Render one month"]
+    Viewport -->|"Yes"| Requested{{"Requested two months?"}}
+    Requested -->|"No"| OneMonth
+    Requested -->|"Yes"| TwoMonths["Render adjacent months"]
+    OneMonth --> Geometry["Apply standard, fluid, or bare geometry"]
+    TwoMonths --> Geometry
+    Geometry --> States["Paint selection, today, disabled, and range states"]

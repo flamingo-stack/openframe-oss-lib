@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User
+    participant Bar as "Tab Navigation"
+    participant Router
+    participant Body as "Deferred Tab Body"
+
+    User->>Bar: Select tab
+    Bar->>Bar: Update active tab immediately
+    Bar->>Router: Replace or push query parameter
+    Bar->>Body: Defer panel selection
+    Router-->>Bar: URL state arrives
+    Bar->>Bar: Reconcile owned navigation
+    Body-->>User: Render new panel when ready

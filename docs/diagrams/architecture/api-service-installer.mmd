@@ -1,0 +1,9 @@
+flowchart LR
+    Workflow["Installer Workflow"] --> Link["NewInstallerLink"]
+    Workflow --> Download["InstallerDownload"]
+    Workflow --> Code["InstallerLinkCode"]
+    Workflow --> Hosts["InstallerHosts"]
+    Code --> Secret["SecretKeyGenerator"]
+    Link --> Persist["Link Persistence"]
+    Download --> Response["Installer Response"]
+    Hosts --> Workflow

@@ -1,0 +1,8 @@
+flowchart LR
+    SpringApp["Spring Boot Application"] -->|"ApplicationReadyEvent"| Initializer["PinotConfigInitializer"]
+    ConfigBeans["PinotConfig Definitions"] --> Initializer
+    Resources["Classpath Pinot JSON"] -->|"Load and resolve placeholders"| Initializer
+    Initializer -->|"HTTP JSON API"| Controller["Pinot Controller"]
+    Controller --> Schemas["Schemas"]
+    Controller --> Tables["Realtime and Offline Tables"]
+    Controller --> Reloads["Segment Reload Jobs"]

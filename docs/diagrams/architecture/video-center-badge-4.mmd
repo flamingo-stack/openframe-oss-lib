@@ -1,0 +1,5 @@
+flowchart TD
+    Button["Unmute Button"] --> Glyph["VideoUnmuteGlyph"]
+    Glyph --> Volume["Volume Off Filled Icon"]
+    Button -->|"Owns accessible name and click"| AudioState["Muted Media State"]
+    AudioState -->|"On activation"| AudioStateNext["Audible Media State"]

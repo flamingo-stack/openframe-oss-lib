@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Ready
+    Ready --> Waiting: Split requested
+    Waiting --> Ready: Split returned
+    Waiting --> TimeoutPause: Four second timeout
+    Waiting --> RefusalPause: Schema refusal
+    Waiting --> Ready: Temporary failure
+    TimeoutPause --> Ready: One minute elapsed
+    RefusalPause --> Ready: Thirty minutes elapsed

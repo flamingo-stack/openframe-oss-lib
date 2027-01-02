@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> UnreadUnsettled
+    UnreadUnsettled --> UnreadSettled: Popup activation or settle action
+    UnreadUnsettled --> ReadUnsettled: Complete action
+    UnreadSettled --> ReadSettled: Complete action
+    ReadUnsettled --> ReadSettled: Settle action
+    ReadUnsettled --> UnreadUnsettled: External refresh cannot clear read
+    ReadSettled --> ReadSettled: Merge or refresh

@@ -1,0 +1,12 @@
+flowchart LR
+    SourceSystems["Source Systems"] --> SourceOptions["Content Source Options"]
+    SourceOptions --> Campaigns["Marketing Campaigns"]
+    Campaigns --> Generation["AI Generation Workflows"]
+    Generation --> Content["AI Content"]
+    Generation --> Media["AI Media"]
+    Content --> Publishing["Publication Integrations"]
+    Media --> Publishing
+    TypesMarketing["Types Marketing"] -.-> SourceOptions
+    TypesMarketing -.-> Campaigns
+    TypesMarketing -.-> Content
+    TypesMarketing -.-> Media

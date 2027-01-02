@@ -1,0 +1,12 @@
+flowchart LR
+    Entity["Entity data"] --> Fields["ID and SRT fields"]
+    Fields --> ForEntity["forEntity"]
+    Identity["Entity type and ID"] --> ForId["forEntityId"]
+    Runtime["Chat runtime"] --> Prefix["captionsUrlPrefix"]
+    Prefix --> ForEntity
+    Prefix --> ForId
+    ForEntity --> Result["Caption URL result"]
+    ForId --> Result
+    Existing["Existing relative URL"] --> Rebase["rebase"]
+    Prefix --> Rebase
+    Rebase --> Result

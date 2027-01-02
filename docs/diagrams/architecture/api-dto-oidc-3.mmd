@@ -1,0 +1,10 @@
+flowchart TD
+    Discovery["Provider discovery response"] --> Configuration["OpenIDConfiguration"]
+    Configuration --> ClientSetup["OIDC client setup"]
+    AccessToken["Access token"] --> UserInfoCall["UserInfo request"]
+    UserInfoCall --> ProviderClaims["Provider claims response"]
+    ProviderClaims --> UserInfoModel["UserInfo"]
+    UserInfoModel --> IdentityMapping["Application identity mapping"]
+    IdentityInput["Application user identity"] --> UserInfoRequestModel["UserInfoRequest"]
+    UserInfoRequestModel --> IdentityMapping
+    IdentityMapping --> ApplicationUser["Application user context"]

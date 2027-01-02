@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Parent component"] --> Props["TabSelectorProps"]
+    Props --> Selector["TabSelector"]
+    Selector --> Context["Actions Menu header context"]
+    Selector --> Label["Shared Label primitive"]
+    Selector --> Segment["Shared Button primitive"]
+    Selector --> Item["TabSelectorItem data"]
+    Segment --> Browser["Rendered button segments"]
+    Browser --> Callback["onValueChange callback"]
+    Callback --> Consumer

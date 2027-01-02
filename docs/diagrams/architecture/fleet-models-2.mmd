@@ -1,0 +1,30 @@
+classDiagram
+    class DebeziumMessage~T~ {
+        +T before
+        +T after
+        +metadata
+    }
+
+    class ActivityMessage {
+        +Activity before
+        +Activity after
+    }
+
+    class HostActivityMessage {
+        +HostActivity before
+        +HostActivity after
+    }
+
+    class Activity {
+        <<external fleet model>>
+    }
+
+    class HostActivity {
+        +Integer hostId
+        +Integer activityId
+    }
+
+    DebeziumMessage~T~ <|-- ActivityMessage
+    DebeziumMessage~T~ <|-- HostActivityMessage
+    ActivityMessage --> Activity
+    HostActivityMessage --> HostActivity

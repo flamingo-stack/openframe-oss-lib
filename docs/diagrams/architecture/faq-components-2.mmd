@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Host Page"
+    participant Section as "FaqSection"
+    participant Runtime as "Endpoint Runtime"
+    participant Fetch as "Self Fetch"
+    participant Group as "FAQ Grouping"
+    participant View as "Accordion View"
+
+    Host->>Section: Pass configuration and optional initialFaqs
+    Section->>Runtime: Read configured FAQ endpoint
+    Section->>Fetch: Request FAQ data when initial data is absent
+    Fetch-->>Section: Return faqs response or error
+    Section->>Group: Group records by section
+    Group-->>View: Supply ordered category groups
+    View-->>Host: Render category navigation and accordions

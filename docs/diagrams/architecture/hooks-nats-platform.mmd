@@ -1,0 +1,13 @@
+flowchart LR
+    Consumer["React consumer"] --> NatsHook["useNatsClient"]
+    Consumer --> PlatformHook["usePlatformConfig"]
+
+    NatsHook --> NatsFactory["createNatsClient"]
+    NatsFactory --> SharedNats["NATS integration layer"]
+    NatsHook --> NatsState["status, connection, and error state"]
+
+    PlatformHook --> PlatformApi["/api/config/platforms"]
+    PlatformApi --> Decoder["runtime payload decoder"]
+    Decoder --> PlatformCache["module-level platform cache"]
+    PlatformCache --> PlatformTransforms["platform option utilities"]
+    PlatformTransforms --> PlatformState["configs and selectable options"]

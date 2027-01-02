@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Application Startup"] --> Enabled{"Initializer Enabled?"}
+    Enabled -->|"No"| Skip["Do Not Initialize OAuth Client"]
+    Enabled -->|"Yes"| Delay["Wait Five Seconds"]
+    Delay --> Lock["Acquire ShedLock"]
+    Lock --> Lookup["Find Client by Configured Client ID"]
+    Lookup --> Exists{"Client Found?"}
+    Exists -->|"No"| Create["Create Registered Client"]
+    Exists -->|"Yes"| Reconcile["Reconcile Existing Client"]
+    Create --> Save["Save Client to MongoDB"]
+    Reconcile --> Changes{"State Changed?"}
+    Changes -->|"No"| Complete["Log Already Configured"]
+    Changes -->|"Yes"| Save
+    Save --> Complete

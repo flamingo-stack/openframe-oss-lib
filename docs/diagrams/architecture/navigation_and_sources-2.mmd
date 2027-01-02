@@ -1,0 +1,12 @@
+flowchart LR
+    Protocol["Chat protocol parts"] --> CitationSplit["Citation splitting"]
+    CitationSplit --> SourceRow["SourceRowInput"]
+    CardRef["ChatRef and fetched item"] --> SourceRow
+    SourceRow --> CTA["resolveSourceRowCTA"]
+    CTA --> SafeURL["Safe href and ChatRef"]
+    CTA --> Destination["resolveRecordDestination"]
+    Destination --> LinkPolicy["navLinkTarget"]
+    LinkPolicy --> Anchor["Anchor attributes"]
+    LinkPolicy --> Executor["executeNavigation"]
+    Executor --> Host["Host navigation"]
+    Executor --> Browser["Browser navigation"]

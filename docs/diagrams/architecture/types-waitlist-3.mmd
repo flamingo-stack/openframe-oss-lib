@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Visitor as "Visitor"
+    participant Form as "Signup Form"
+    participant Service as "Waitlist Service"
+    participant Store as "Waitlist Store"
+    participant Integrations as "Enrichment Services"
+    Visitor->>Form: Enter contact and waitlist details
+    Form->>Service: Submit CreateWaitlistEntry
+    Service->>Store: Persist waitlist fields
+    Store-->>Service: Return persisted row
+    Service->>Integrations: Enrich platform, cohort, and HubSpot data
+    Integrations-->>Service: Return optional relationship data
+    Service-->>Form: Return WaitlistResponse
+    Form-->>Visitor: Show signup result

@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User
+    participant Toggle as View Toggle
+    participant Group as Toggle Group
+    participant Parent as Parent Feature
+    User->>Group: Select grid or table
+    Group->>Toggle: Emit selected string
+    Toggle->>Toggle: Validate against grid and table
+    alt Different valid option
+        Toggle->>Parent: Call onValueChange(new mode)
+        Parent->>Toggle: Render with updated value
+        Toggle->>Group: Mark selected item active
+    else Active option selected again
+        Toggle->>Toggle: Ignore empty or unchanged selection
+    else Invalid value
+        Toggle->>Toggle: Ignore the event
+    end

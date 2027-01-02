@@ -1,0 +1,6 @@
+flowchart TD
+    Announcement["Announcement"] --> SurfaceCheck{"Surface list present?"}
+    SurfaceCheck -->|"No, null, or empty"| EverySurface["Eligible on every surface"]
+    SurfaceCheck -->|"Yes"| MatchSurface{"Host surface included?"}
+    MatchSurface -->|"Yes"| SurfaceVisible["Eligible on this surface"]
+    MatchSurface -->|"No"| SurfaceHidden["Collapsed on this surface"]

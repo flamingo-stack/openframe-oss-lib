@@ -1,0 +1,7 @@
+flowchart TD
+    Fragment["Incoming fragment"] --> HasExtra{"Contains another hash?"}
+    HasExtra -->|"No"| Keep["Keep fragment"]
+    HasExtra -->|"Yes"| First["Keep first hash segment"]
+    Keep --> URL["Use normalized URL"]
+    First --> Warning["Warn in development"]
+    Warning --> URL

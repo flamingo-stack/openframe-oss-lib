@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Scheduler
+    participant Job as EventBackfillJob
+    participant Lock as EventJobLock
+    participant Service as EventBackfillService
+    participant Runner as EventBackfillRunner
+    Scheduler->>Job: runAll()
+    loop Each configured type
+        Job->>Lock: runExclusively(backfill:type)
+        Lock->>Service: backfill(type, runId, jobId)
+        Service->>Runner: writeBatches(type, job)
+        Runner-->>Service: Continue until tick limit or completion
+        Lock-->>Job: Release or expire lock
+    end

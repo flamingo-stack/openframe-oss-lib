@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Receive Timeline Props"] --> Scope{"Loading Scope or Loading Prop?"}
+    Scope -->|"Yes"| FullSkeleton["Render Full Timeline Skeleton"]
+    Scope -->|"No"| Hydration["Check Hydration State"]
+    Hydration --> Rows["Render Event Rows"]
+    Rows --> Time{"Timestamp Present?"}
+    Time -->|"Yes"| Relative["Show Relative Time After Hydration"]
+    Time -->|"No"| Details["Render Event Details"]
+    Relative --> Details
+    Details --> Reserve{"Reserved Rows Remaining?"}
+    Reserve -->|"Yes"| Placeholder["Append Invisible Placeholder Rows"]
+    Reserve -->|"No"| End["Finish Timeline"]
+    Placeholder --> End

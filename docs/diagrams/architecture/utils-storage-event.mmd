@@ -1,0 +1,5 @@
+flowchart LR
+    EventSource["Page Event Source"] -->|"localStorageUpdate"| Decoder["readLocalStorageUpdateDetail"]
+    Decoder -->|"valid detail"| Contract["LocalStorageUpdateDetail"]
+    Decoder -->|"invalid detail"| Rejected["null"]
+    Contract --> Consumer["Storage-Aware Consumer"]

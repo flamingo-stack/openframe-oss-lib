@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant View as Comparison View
+    participant Search as Vendor Search Data
+    participant Detail as Vendor Detail Data
+    participant Features as Feature Comparison Data
+    View->>Search: Request vendor candidates
+    Search-->>View: Return VendorSearchResult entries
+    View->>Detail: Load selected vendor projections
+    Detail-->>View: Return Vendor with normalized relations
+    View->>Features: Load category and feature values
+    Features-->>View: Return CategoryWithFeatures or detailed features
+    View->>View: Render scores, relations, and comparison explanations

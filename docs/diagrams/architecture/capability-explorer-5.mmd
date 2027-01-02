@@ -1,0 +1,11 @@
+flowchart LR
+    Source["Host data source"] --> Items["CapabilityExplorerItem[]"]
+    Source --> Active["URL or page state"]
+    Items --> Content["Titles, copy, examples, footer"]
+    Active --> Selection["activeId"]
+    Content --> Explorer["Capability Explorer"]
+    Selection --> Explorer
+    Explorer --> Callback["onActiveChange"]
+    Callback --> Active
+    Explorer --> Render["renderScreen"]
+    Render --> Screen["Host-owned product screen"]

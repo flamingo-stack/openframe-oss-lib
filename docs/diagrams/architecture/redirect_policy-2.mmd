@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Resolve redirect target"] --> Requested["Requested redirect contains text?"]
+    Requested -->|"Yes"| SelectRequested["Use requested redirect"]
+    Requested -->|"No"| Referer["Read first Referer header"]
+    SelectRequested --> HasTarget["Target contains text?"]
+    Referer --> HasTarget
+    HasTarget -->|"No"| Root["Return /"]
+    HasTarget -->|"Yes"| Given["Safe as given?"]
+    Given -->|"Yes"| ReturnGiven["Return original target"]
+    Given -->|"No"| SameOrigin["Absolute URL on same origin?"]
+    SameOrigin -->|"Yes"| Extract["Extract path and query"]
+    SameOrigin -->|"No"| Fallback["Return /"]
+    Extract --> SafePath["Extracted path is safe?"]
+    SafePath -->|"Yes"| ReturnPath["Return path and query"]
+    SafePath -->|"No"| Fallback

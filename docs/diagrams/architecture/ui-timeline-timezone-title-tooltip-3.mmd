@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer
+    participant Select as "Timezone Select"
+    participant Runtime as "Intl Runtime"
+    participant Auto as "Autocomplete"
+
+    Consumer->>Select: Provide value and onChange
+    Select->>Runtime: Enumerate supported IANA zones
+    Runtime-->>Select: Return zone identifiers or fallback
+    Select->>Runtime: Format current short GMT offsets
+    Runtime-->>Select: Return readable labels
+    Select->>Auto: Pass options and controlled value
+    Auto-->>Consumer: Return selected zone or clear action

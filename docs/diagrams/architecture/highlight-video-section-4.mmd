@@ -1,0 +1,11 @@
+flowchart TD
+    Start["User selects Upload Highlight"] --> Input["Create temporary file input"]
+    Input --> Choose["User chooses a video file"]
+    Choose --> HasFile{{"File selected?"}}
+    HasFile -->|"No"| Stop["Stop without changing state"]
+    HasFile -->|"Yes"| Clear["Clear previous upload error"]
+    Clear --> Callback["Call onUploadHighlight(file)"]
+    Callback --> Success{{"Upload succeeds?"}}
+    Success -->|"Yes"| ParentState["Parent refreshes video props"]
+    Success -->|"No"| Error["Show upload error message"]
+    ParentState --> Preview["Render uploaded video"]

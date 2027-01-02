@@ -1,0 +1,9 @@
+flowchart LR
+    Request["Icon Name Or IconRef"] --> NameSet{{"Known Name?"}}
+    NameSet -->|"No"| Missing["Undefined Or Null"]
+    NameSet -->|"Generated Set"| SetTable["Shared Generated Loader Table"]
+    NameSet -->|"Lucide"| LucideTable["Shared Lucide Loader Table"]
+    SetTable --> Module["One Icon Module"]
+    LucideTable --> Module
+    Module --> Cache["Loaded Icon Cache"]
+    Cache --> Render["Rendered Icon Component"]

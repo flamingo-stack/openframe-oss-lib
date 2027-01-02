@@ -1,0 +1,12 @@
+flowchart LR
+    MachineRepo["Machine Repository"] --> Aspect["Machine Tag Event Aspect"]
+    MachineWriter["Machine Writer"] --> Aspect
+    TagRepo["Tag Repository"] --> Aspect
+    AssignmentRepo["Tag Assignment Repository"] --> Aspect
+    Aspect --> Service["Machine Tag Event Service"]
+    Service --> MachineRepo
+    Service --> AssignmentRepo
+    Service --> TagRepo
+    Service --> Message["Machine Pinot Message"]
+    Service --> Producer["Tenant Retrying Kafka Producer"]
+    Producer --> Topic["Configured Devices Topic"]

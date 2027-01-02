@@ -1,0 +1,8 @@
+flowchart LR
+    Input["Framework Name Or System Identifier"] --> Resolver["complianceStandardForName"]
+    Resolver --> Fold["foldStandardName"]
+    Fold --> Match["standardForFolded"]
+    Registry["COMPLIANCE_STANDARDS Registry"] --> Match
+    Match --> Result["ComplianceStandard Or Null"]
+    Result --> Badge["Badge Or Trust Center Surface"]
+    Result --> Logic["Application Logic"]

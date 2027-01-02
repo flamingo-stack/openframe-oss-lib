@@ -1,0 +1,47 @@
+classDiagram
+    class AreaLevelInput {
+        +Area area
+        +Level level
+        +toLevels(List~AreaLevelInput~) AccessLevels
+    }
+    class CreateRoleInput {
+        +String name
+        +String description
+        +String template
+        +List~AreaLevelInput~ levels
+        +levelsToCheck() AccessLevels
+        +toLevels() AccessLevels
+    }
+    class UpdateRoleInput {
+        +String id
+        +Long version
+        +String name
+        +String description
+        +List~AreaLevelInput~ levels
+        +levelsToCheck() AccessLevels
+        +toLevels() AccessLevels
+    }
+    class AccessLevels {
+        +of(Map~Area, Level~) AccessLevels
+        +none() AccessLevels
+        +has(Area, Level) boolean
+        +isWithin(AccessLevels) boolean
+    }
+    class Area {
+        +canSet(Level) boolean
+        +allowedLevels() Set~Level~
+        +permission(Level) String
+    }
+    class Level {
+        <<enumeration>>
+        NONE
+        VIEW
+        MANAGE
+    }
+    CreateRoleInput --> AreaLevelInput : contains
+    UpdateRoleInput --> AreaLevelInput : contains
+    AreaLevelInput --> Area : selects
+    AreaLevelInput --> Level : selects
+    AreaLevelInput --> AccessLevels : creates
+    AccessLevels --> Area : indexes by
+    AccessLevels --> Level : stores

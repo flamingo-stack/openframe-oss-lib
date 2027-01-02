@@ -1,0 +1,6 @@
+flowchart LR
+    ApiOperation["API Operation"] --> ToolFilter["ToolFilterInput"]
+    ToolFilter --> ToolQuery["Tool Query Component"]
+    ToolQuery --> ToolData["Tool Data Source"]
+    ToolData --> ToolQuery
+    ToolQuery --> ApiOperation

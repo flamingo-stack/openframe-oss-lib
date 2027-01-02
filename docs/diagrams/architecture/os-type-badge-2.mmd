@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Render Os Type Badge"] --> HasLoading["Loading scope active and OS missing?"]
+    HasLoading -->|"Yes"| Mode["Select requested mode"]
+    HasLoading -->|"No"| HasValue["OS value present?"]
+    Mode -->|"Icon only"| IconSkeleton["UnifiedSkeleton with icon size"]
+    Mode -->|"Label only"| LabelSkeleton["TextLineSkeleton with label width"]
+    Mode -->|"Full badge"| FullSkeleton["Icon skeleton and text skeleton"]
+    HasValue -->|"No"| Empty["Unknown for label only, otherwise null"]
+    HasValue -->|"Yes"| Resolve["Normalize and resolve label and icon"]
+    Resolve --> Render["Render selected output"]

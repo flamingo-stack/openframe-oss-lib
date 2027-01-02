@@ -1,0 +1,11 @@
+flowchart TD
+    Runtime["Assistant Runtime"] --> AskSurface["Assistant Ask Surface"]
+    Protocol["Chat Protocol Data"] --> MessageSurfaces["Message And Activity Surfaces"]
+    Host["Host Extensions And Callbacks"] --> Approval["Approval Batch Message"]
+    Shared["Shared UI Primitives"] --> QuickActions["Quick Actions And Suggestions"]
+    Shared --> Activity["Activity Rows"]
+    Shared --> Approval
+    AskSurface --> PromptChips["Prompt Chips"]
+    PromptChips --> ChatOpen["Open Chat And Send Prompt"]
+    MessageSurfaces --> ChatThread["Chat Thread"]
+    Approval --> ToolExecution["Tool Execution Feedback"]

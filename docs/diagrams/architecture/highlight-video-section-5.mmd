@@ -1,0 +1,8 @@
+flowchart TD
+    ParentState["Parent-controlled state"] --> Props["Component props"]
+    Props --> Render["Rendered controls and preview"]
+    Render --> UserAction["User action"]
+    UserAction --> Callback["Parent callback"]
+    Callback --> ParentState
+    UploadFailure["Upload exception"] --> LocalError["Local uploadError state"]
+    LocalError --> ErrorText["Inline error text"]

@@ -1,0 +1,11 @@
+flowchart LR
+    Transport["SSE or NATS Transport"] --> Decoder["UI Chunk Decoder"]
+    History["Historical Messages"] --> Hydration["Reducer Hydration"]
+    Decoder --> Batcher["Delta Batcher"]
+    Batcher --> Store["Chat Dialog Store"]
+    Decoder --> Store
+    Hydration --> Reducer["Chat Stream Reducer"]
+    Store --> Reducer
+    Reducer --> Snapshot["Immutable Chat Snapshot"]
+    Snapshot --> Thread["Chat Thread Consumer"]
+    Reducer --> Effects["Model Metadata Effects"]

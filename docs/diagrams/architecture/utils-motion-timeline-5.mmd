@@ -1,0 +1,7 @@
+flowchart LR
+    Playing["Playing"] -->|"setHeld(true)"| Held["Held"]
+    Held -->|"clock stays fixed"| Held
+    Held -->|"setHeld(false)"| Playing
+    Playing -->|"clock advances and timer wakes"| Beats["Due beats run"]
+    Held -->|"queued beats remain"| Queue["Beat queue"]
+    Beats --> Playing

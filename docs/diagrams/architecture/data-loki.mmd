@@ -1,0 +1,11 @@
+flowchart LR
+    Config["LokiConfig"] --> Properties["LokiProperties"]
+    Config --> Client["LokiClient"]
+    Config --> Repository["LokiLogEventRepository"]
+    Repository --> Client
+    Client --> Loki["Loki Gateway"]
+    Query["LogQL Query Input"] --> LogQl["LogQl Escaping"]
+    LogQl --> Client
+    Event["LokiLogEvent"] --> Repository
+    Stream["Stream Event Handler"] --> Repository
+    Api["API Log Details Service"] --> Repository

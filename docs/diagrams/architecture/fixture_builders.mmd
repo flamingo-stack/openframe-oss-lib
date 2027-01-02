@@ -1,0 +1,11 @@
+flowchart TD
+    Cast["Resolved Demo Cast"] --> Builders["Fixture Builders"]
+    Shared["Shared Fleet And Time Constants"] --> Builders
+    FeatureTypes["Feature View Contracts"] --> Builders
+    Builders --> Cloud["Cloud Tenants"]
+    Builders --> Devices["Devices"]
+    Builders --> Knowledge["Knowledge Base"]
+    Builders --> Logs["Logs"]
+    Builders --> Policies["Policies"]
+    Builders --> Remote["Remote Session"]
+    Builders --> Scripts["Scripts"]

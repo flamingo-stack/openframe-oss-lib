@@ -1,0 +1,10 @@
+flowchart LR
+    Consumer["Frontend consumer"] --> PublicApi["Utils Country Phone functions"]
+    PublicApi --> CountryData["Country data builder"]
+    PublicApi --> NameResolver["Name and alias resolver"]
+    PublicApi --> PhoneLogic["Phone validation and formatting"]
+    CountryData --> Metadata["libphonenumber-js metadata"]
+    CountryData --> DisplayNames["Intl.DisplayNames"]
+    CountryData --> FlagBuilder["Regional-indicator flag builder"]
+    PhoneLogic --> Parser["libphonenumber-js parser and validator"]
+    CountryData --> Cache["Module-level country data cache"]

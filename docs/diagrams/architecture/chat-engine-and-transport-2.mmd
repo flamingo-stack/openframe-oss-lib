@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Surface as "Chat Surface"
+    participant Engine as "Chat Engine"
+    participant Backend as "Backend"
+    participant Store as "Thread Store"
+
+    Surface->>Engine: Send text or approval
+    Engine->>Store: Add optimistic row and lock phase
+    Engine->>Backend: Publish or open turn
+    Backend-->>Engine: History page and live or streamed chunks
+    Engine->>Store: Decode, deduplicate, reduce, and project
+    Store-->>Engine: Stable thread snapshot
+    Engine-->>Surface: Unified chat state

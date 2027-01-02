@@ -1,0 +1,9 @@
+sequenceDiagram
+    participant Request as "Server Request"
+    participant Detector as "Utils Visitor Os"
+    participant Consumer as "Server Consumer"
+    Request->>Detector: "User-Agent and Sec-CH-UA-Platform"
+    Detector->>Detector: "Resolve Client Hint first"
+    Detector->>Detector: "Fall back to User-Agent"
+    Detector-->>Consumer: "VisitorOs or DesktopOs"
+    Consumer-->>Request: "Render installer or platform hint"

@@ -1,0 +1,13 @@
+flowchart TD
+    Start["Start with Query Variables"] --> NextVariable["Inspect One Variable"]
+    NextVariable --> Primitive{{"Primitive or Array?"}}
+    Primitive -->|"Yes"| KeepTopLevel["Create Top-Level Mapping"]
+    Primitive -->|"No"| IntrospectionReady{{"Schema Loaded and Type Exists?"}}
+    IntrospectionReady -->|"Yes"| ReadFields["Read Input Object Fields"]
+    ReadFields --> FlattenFields["Create Field-Level Mappings"]
+    IntrospectionReady -->|"No"| KeepObject["Keep Object Mapping"]
+    KeepTopLevel --> MoreVariables{{"More Variables?"}}
+    FlattenFields --> MoreVariables
+    KeepObject --> MoreVariables
+    MoreVariables -->|"Yes"| NextVariable
+    MoreVariables -->|"No"| ReturnSchema["Return Flattened Schema"]

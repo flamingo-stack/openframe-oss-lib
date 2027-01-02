@@ -1,0 +1,8 @@
+flowchart TD
+    Entry["Chat Stream Entry"] --> Gate{{"Sequence Already Applied?"}}
+    Gate -->|"Yes"| Drop["Drop Entry"]
+    Gate -->|"No"| Chunks["Apply UiChunk Values In Order"]
+    Chunks --> Policy["Lifecycle, Ownership, And Dedup Policy"]
+    Policy --> Accumulator["Shared Message Accumulator"]
+    Accumulator --> Snapshot["Invalidate Cached State"]
+    Snapshot --> Notify["Optional onChange"]

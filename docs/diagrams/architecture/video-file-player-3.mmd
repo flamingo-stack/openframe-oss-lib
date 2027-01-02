@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant Host as Host Video Entry
+    participant Player as File Player
+    participant Mux as Mux Player
+    participant Sound as Sound Hook
+    participant Health as Health Hook
+    participant Browser as Browser Policy
+
+    Host->>Player: Render with URL and playback props
+    Player->>Mux: Configure source and on-demand mode
+    Player->>Health: Register playback event handlers
+    Player->>Mux: Request autoplay or remain paused
+    Mux->>Browser: Attempt requested playback
+    Browser-->>Sound: Resolve play request
+    alt Sound is allowed
+        Sound-->>Player: Continue with sound
+    else Sound is rejected
+        Sound->>Mux: Retry playback muted
+        Sound-->>Player: Set muted fallback state
+        Player-->>Host: Render unmute affordance
+    end
+    Mux-->>Health: Emit playing, waiting, stalled, or error
+    alt Playback fails
+        Health-->>Player: Mark failed
+        Player-->>Host: Render retry overlay
+    else Playback recovers
+        Health-->>Player: Clear failure state
+    end

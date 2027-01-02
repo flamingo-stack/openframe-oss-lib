@@ -1,0 +1,30 @@
+sequenceDiagram
+    participant Embed as Embed client
+    participant Cache as SocialEmbedCache
+    participant Memory as Memory cache
+    participant Proxy as Server proxy
+    participant Provider as Social provider
+
+    Embed->>Cache: fetchWithHierarchy(options)
+    Cache->>Memory: get URL
+    alt Cached value passes validator
+        Memory-->>Cache: Valid payload
+        Cache-->>Embed: onDataUpdate(payload)
+        Cache-->>Embed: onLoading(false)
+    else Cache miss or invalid cached value
+        Cache->>Proxy: GET apiEndpoint?url=encoded URL
+        Proxy->>Provider: Authenticated upstream fetch when needed
+        Provider-->>Proxy: Embed payload
+        Proxy-->>Cache: 2xx JSON, 404, or failure
+        alt 2xx and payload passes validator
+            Cache->>Memory: Store payload by URL
+            Cache-->>Embed: onDataUpdate(payload)
+            Cache-->>Embed: onLoading(false)
+        else Structured 404
+            Cache-->>Embed: onError(unavailable message)
+            Cache-->>Embed: onLoading(false)
+        else Other failure or invalid shape
+            Cache-->>Embed: onError(generic load message)
+            Cache-->>Embed: onLoading(false)
+        end
+    end

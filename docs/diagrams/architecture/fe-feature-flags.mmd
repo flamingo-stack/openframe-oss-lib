@@ -1,0 +1,9 @@
+flowchart TD
+    HostApp["Spring Boot Host Application"] --> AutoConfig["FeFeatureFlagAutoConfiguration"]
+    AutoConfig --> DgsCheck{{"Netflix DGS Present?"}}
+    DgsCheck -->|"yes"| Registration["Enable Properties and Component Scan"]
+    Registration --> Fetcher["FeFeatureFlagDataFetcher"]
+    Fetcher --> Service["FeFeatureFlagService"]
+    Service --> EffectiveFlags["Effective Flag Map"]
+    Fetcher --> Model["FeFeatureFlag"]
+    Model --> GraphQL["feFeatureFlags GraphQL Result"]

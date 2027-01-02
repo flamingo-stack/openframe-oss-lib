@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Caller as "API Caller"
+    participant Boundary as "API Boundary"
+    participant DTO as "Force Request DTO"
+    participant Service as "Force Operation Service"
+    participant Target as "Target System"
+
+    Caller->>Boundary: Submit force-operation payload
+    Boundary->>DTO: Bind machineIds or toolAgentId
+    Boundary->>Service: Pass populated request object
+    Service->>Service: Validate scope and permissions
+    Service->>Target: Dispatch requested operation
+    Target-->>Service: Return operation result
+    Service-->>Boundary: Return outcome
+    Boundary-->>Caller: Return API response

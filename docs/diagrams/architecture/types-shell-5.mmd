@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Identify supported shell"] --> Icon["Provide or select icon component"]
+    Icon --> Values["Add identifier to ShellTypeValues"]
+    Values --> Registry["Add ShellTypeDefinition record"]
+    Registry --> Labels["Add shellLabels entry"]
+    Labels --> Compile["Compile consumers"]
+    Compile --> Verify["Verify selectors, badges, and script surfaces"]

@@ -1,0 +1,10 @@
+flowchart LR
+    Database["Platforms Table"] --> Record["PlatformRecord"]
+    Record --> Config["PlatformConfig"]
+    Config --> Option["PlatformOption"]
+    Filter["PlatformFilter"] --> Selector["Dropdowns and Filters"]
+    Record --> Stats["PlatformStats"]
+    Stats --> Reporting["Announcement and Blog Reporting"]
+    Name["PlatformName"] --> Record
+    Name --> Filter
+    Name --> Stats

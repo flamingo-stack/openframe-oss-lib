@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant App as Application
+    participant Store as ObjectStore
+    participant Reader as AsyncRead Source
+    participant JS as JetStream Stream
+    participant Ack as Publish Acknowledgement
+
+    App->>Store: put metadata and reader
+    Store->>Store: generate nuid and chunk subject
+    loop Until EOF
+        Store->>Reader: read next chunk
+        Reader-->>Store: bytes or EOF
+        Store->>JS: publish chunk
+        JS-->>Ack: chunk acknowledgement
+        Ack-->>Store: confirmed chunk
+    end
+    Store->>Store: compute SHA-256 and build ObjectInfo
+    Store->>JS: publish rolled-up metadata
+    JS-->>Ack: metadata acknowledgement
+    Ack-->>Store: confirmed metadata
+    Store->>JS: purge prior version chunks when present
+    Store-->>App: ObjectInfo

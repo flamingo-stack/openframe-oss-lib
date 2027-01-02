@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as Host feature
+    participant CmdBox as Command Box
+    participant Preview as Fade Preview
+    participant Button as Shared Button
+
+    Host->>CmdBox: Provide command, actions, and callbacks
+    CmdBox->>CmdBox: Resolve loading scope and loading props
+    alt Loaded presentation
+        CmdBox->>Preview: Wrap fixed-height command when needed
+        Host->>Button: User selects copy or action
+        Button->>Host: Invoke supplied callback
+        Host->>Host: Copy, execute, or report result
+    else Loading presentation
+        CmdBox->>CmdBox: Render inert skeleton with final labels
+        CmdBox-->>Host: Preserve layout until data is ready
+    end

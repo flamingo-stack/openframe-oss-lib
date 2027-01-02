@@ -1,0 +1,7 @@
+flowchart LR
+    Surface["Product surface"] --> Frame["AppWindowFrame"]
+    Frame --> Body["Body content"]
+    Body --> Analysis["AnalyzingState when work is active"]
+    Surface --> Banner["AnnouncementBarView for contextual message"]
+    Banner --> Action["Consumer-owned CTA"]
+    Banner --> Dismiss["Consumer-owned dismiss control"]

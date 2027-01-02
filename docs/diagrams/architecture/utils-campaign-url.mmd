@@ -1,0 +1,6 @@
+flowchart TD
+    Consumer["Frontend Consumer"] --> CampaignFunction["withCampaignTags()"]
+    CampaignFunction --> CampaignTags["CampaignTags"]
+    CampaignFunction --> QueryHelper["queryString()"]
+    QueryHelper --> EncodedQuery["Encoded UTM Query"]
+    CampaignFunction --> Result["Tagged URL"]

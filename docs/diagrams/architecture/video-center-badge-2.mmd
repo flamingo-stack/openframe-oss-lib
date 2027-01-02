@@ -1,0 +1,5 @@
+flowchart LR
+    Host["Interactive Host"] -->|"Provides group and activation"| Badge["Video Center Badge"]
+    Badge -->|"Uses currentColor"| Glyph["Filled Media Glyph"]
+    Badge -->|"Applies filter"| Contrast["Glyph Legibility"]
+    Host -->|"Owns click and focus semantics"| Media["Video Playback or Unmute"]

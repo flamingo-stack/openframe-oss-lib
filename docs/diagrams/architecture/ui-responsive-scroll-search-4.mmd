@@ -1,0 +1,9 @@
+flowchart TD
+    HostState["Host Query And Filter State"] --> SearchInputState["SearchInput Presentation State"]
+    SearchInputState --> Query["Text And Debounced Text"]
+    SearchInputState --> Dropdown["Popover Visibility"]
+    SearchInputState --> Highlight["Highlighted Index"]
+    SearchInputState --> ChipLayout["Visible Chip Count"]
+    HostState --> Results["Results And Loading"]
+    HostState --> Callbacks["Submit Select And Remove"]
+    SearchInputState --> Callbacks

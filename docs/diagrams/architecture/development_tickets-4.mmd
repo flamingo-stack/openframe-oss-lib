@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as Caller
+    participant Store as InMemoryOAuthDevTicketStore
+    participant Map as ConcurrentHashMap
+    participant Clock as Clock
+    Caller->>Store: consumeTicket(ticketId)
+    Store->>Map: remove(ticketId)
+    alt Entry missing
+        Map-->>Store: null
+        Store-->>Caller: Empty Mono
+    else Entry found
+        Store->>Clock: instant()
+        alt Ticket expired
+            Store-->>Caller: Empty Mono
+        else Ticket valid
+            Store-->>Caller: Mono<TokenResponse>
+        end
+    end

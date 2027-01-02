@@ -1,0 +1,10 @@
+flowchart LR
+    Entity["Video-enabled entity"] --> Fields["VideoProcessingFields"]
+    Fields --> Transcript["TranscriptWord and SpeakerMapping"]
+    Fields --> Highlight["Highlight video metadata"]
+    Fields --> Teasers["VideoTeaser collection"]
+    MediaPipeline["Media and AI pipelines"] --> Fields
+    MediaPipeline --> Clips["VideoClip results"]
+    Clips --> Editor["Clip and transcript editors"]
+    Teasers --> Preview["Preview and featured surfaces"]
+    Transcript --> Viewer["Transcript and caption viewers"]

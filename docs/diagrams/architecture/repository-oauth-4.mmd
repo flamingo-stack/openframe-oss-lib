@@ -1,0 +1,10 @@
+flowchart TD
+    Refresh["Refresh request"] --> Service["OAuth-aware service"]
+    Service --> Lookup["findByRefreshToken"]
+    Lookup --> Match{{"Token document found?"}}
+    Match -->|"Yes"| Check["Apply refresh and expiration rules"]
+    Match -->|"No"| Invalid["Reject refresh request"]
+    Check --> Rotate{{"Refresh is allowed?"}}
+    Rotate -->|"Yes"| Save["Persist token changes"]
+    Rotate -->|"No"| Invalid
+    Save --> Response["Return refreshed credentials"]

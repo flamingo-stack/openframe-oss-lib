@@ -1,0 +1,11 @@
+flowchart TD
+    Caller["RMM software service or projection job"] --> Contracts["Repository contracts"]
+    Contracts --> SoftwareRepo["CustomSoftwareRepositoryImpl"]
+    Contracts --> DeviceRepo["CustomDeviceSoftwareRepositoryImpl"]
+    Contracts --> VulnerabilityRepo["CustomVulnerabilityRepositoryImpl"]
+    SoftwareRepo --> Template["Spring MongoTemplate"]
+    DeviceRepo --> Template
+    VulnerabilityRepo --> Template
+    Template --> SoftwareCollection["Software collection"]
+    Template --> DeviceCollection["DeviceSoftware collection"]
+    Template --> VulnerabilityCollection["Vulnerability collection"]

@@ -1,0 +1,7 @@
+flowchart TD
+    Start["getExtraParams called"] --> IsNull{{"Message is null?"}}
+    IsNull -->|"Yes"| Empty["Return empty enrichment"]
+    IsNull -->|"No"| MachineStage["Resolve machine and organization"]
+    MachineStage --> ExecutionStage["Resolve execution and script metadata"]
+    ExecutionStage --> TenantStage["Resolve canonical tenant"]
+    TenantStage --> Return["Return enriched data"]

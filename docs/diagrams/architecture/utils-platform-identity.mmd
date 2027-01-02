@@ -1,0 +1,12 @@
+flowchart LR
+    PlatformName["PlatformName type"] --> Identity["Utils Platform Identity"]
+    Identity --> Copy["Names, descriptions, slogans"]
+    Identity --> Brand["Platform brand records"]
+    Identity --> Tokens["ODS tokens and CSS variables"]
+    Identity --> Classes["Tailwind brand classes"]
+    Identity --> Hex["Default hexadecimal colours"]
+    Copy --> UI["Platform UI and metadata"]
+    Brand --> Config["Platform configuration"]
+    Tokens --> Theme["Theme and manifest colour values"]
+    Classes --> Badges["Badges and themed components"]
+    Hex --> DataConsumers["Database and JavaScript colour consumers"]

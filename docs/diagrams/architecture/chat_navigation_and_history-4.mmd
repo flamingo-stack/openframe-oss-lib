@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> Initial
+    Initial --> Loading: first page requested
+    Loading --> Loaded: dialogs received
+    Loading --> Error: request failed with no cached data
+    Loaded --> LoadingMore: next page requested
+    LoadingMore --> Loaded: page appended
+    Loaded --> Empty: no dialogs
+    Empty --> Loaded: dialog created or scope changed
+    Loaded --> SearchEmpty: search has no matches
+    SearchEmpty --> Loaded: query changed or cleared
+    Error --> Loading: retry requested

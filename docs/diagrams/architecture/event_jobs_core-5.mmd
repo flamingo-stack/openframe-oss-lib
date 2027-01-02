@@ -1,0 +1,7 @@
+flowchart TD
+    Context["Spring Context Refresh"] --> Start["EventJobRunIndexInitializer.start()"]
+    Start --> Definition["jobId ASC, startedAt DESC"]
+    Definition --> Create["MongoOperations.createIndex()"]
+    Create --> Ready["Newest Run Lookup Ready"]
+    Start --> Running["Set running to true"]
+    Stop["stop()"] --> NotRunning["Set running to false"]

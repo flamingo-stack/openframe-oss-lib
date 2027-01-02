@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Source as "Content reference source"
+    participant Related as "Related-content section"
+    participant Email as "Investor-email builder"
+    participant Groups as "Utils Content Ref Groups"
+    Source->>Related: "Provide present content_ref types"
+    Related->>Groups: "Resolve labels and canonical order"
+    Groups-->>Related: "Labels and ordered types"
+    Source->>Email: "Provide present content_ref types"
+    Email->>Groups: "Resolve fallback labels and canonical order"
+    Groups-->>Email: "Consistent labels and ordered types"

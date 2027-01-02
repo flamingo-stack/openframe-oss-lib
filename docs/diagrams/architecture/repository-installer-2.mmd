@@ -1,0 +1,10 @@
+flowchart LR
+    Start["Install-code request"] --> Operation{"Operation"}
+    Operation -->|"mark used"| MarkUsed["Match by _id"]
+    MarkUsed --> SetUsed["Set lastUsedAt"]
+    Operation -->|"record enrolment"| CountEnrolment["Match by _id"]
+    CountEnrolment --> Increment["Increment enrolledCount"]
+    Operation -->|"revoke organization"| ActiveFilter["Filter organizationId and revokedAt null"]
+    ActiveFilter --> Revoke["Set revokedAt"]
+    Operation -->|"count active"| CountFilter["Filter organizationId and revokedAt null"]
+    CountFilter --> ActiveCount["Return matching count"]

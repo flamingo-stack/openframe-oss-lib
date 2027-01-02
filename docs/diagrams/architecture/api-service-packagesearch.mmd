@@ -1,0 +1,14 @@
+flowchart LR
+    ApiLayer["API Search or Details Request"] --> ClientContract["PackageManagerClient"]
+    ClientContract --> BrewClient["BrewPackageClient"]
+    ClientContract --> ChocoClient["ChocoPackageClient"]
+    ClientContract --> WingetClient["WingetPackageClient"]
+    BrewClient --> CatalogRepo["PackageCatalogRepository"]
+    WingetClient --> CatalogRepo
+    ChocoClient --> ChocoFeed["Chocolatey OData Feed"]
+    WingetClient --> WingetCdn["winget Catalog CDN"]
+    WingetClient --> MszipDecoder["Mszip Decoder"]
+    WingetClient --> ManifestParser["YAML Manifest Parser"]
+    BrewClient --> ApiDtos["Package Search DTOs"]
+    ChocoClient --> ApiDtos
+    WingetClient --> ApiDtos

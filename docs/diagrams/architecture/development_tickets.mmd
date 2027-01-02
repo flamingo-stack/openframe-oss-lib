@@ -1,0 +1,8 @@
+flowchart TD
+    Caller["OAuth Flow Caller"] --> Store["InMemoryOAuthDevTicketStore"]
+    Store --> Contract["OAuthDevTicketStore Contract"]
+    Store --> Map["ConcurrentHashMap Ticket Store"]
+    Map --> Ticket["Ticket Record"]
+    Ticket --> Tokens["TokenResponse"]
+    Ticket --> Expiry["Expiration Instant"]
+    Store --> Clock["UTC Clock"]

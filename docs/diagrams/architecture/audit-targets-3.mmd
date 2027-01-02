@@ -1,0 +1,11 @@
+flowchart TD
+    ChangedObject["Changed Domain Object"] --> FieldClassifier["Field Policy Classifier"]
+    FieldClassifier --> Ignored["Ignored Field"]
+    FieldClassifier --> Masked["Masked Field"]
+    FieldClassifier --> Visible["Visible Field"]
+    Ignored --> Omitted["Omit From Audit Representation"]
+    Masked --> Redacted["Redact Value"]
+    Visible --> Retained["Retain Value"]
+    Omitted --> AuditRecord["Safe Audit Representation"]
+    Redacted --> AuditRecord
+    Retained --> AuditRecord

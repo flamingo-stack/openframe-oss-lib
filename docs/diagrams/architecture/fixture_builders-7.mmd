@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User as End User
+    participant Screen as Remote Session Screen
+    participant Tech as Technician
+    participant Desktop as Remote Desktop Fixture
+    User->>Screen: Reports printer is offline
+    Screen->>Tech: Displays session chat
+    Tech->>Desktop: Restarts print spooler
+    Tech->>Screen: Sends resolution message
+    Screen-->>User: Displays test result
+    User->>Screen: Confirms printing works

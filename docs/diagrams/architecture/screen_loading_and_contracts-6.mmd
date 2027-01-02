@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant Host as Product Demo Host
+    participant Screen as ProductScreen
+    participant Scope as Loading Scope
+    participant Registry as Screen Registry
+    participant Frame as Product Screen Frame
+    participant View as Loaded Screen View
+
+    Host->>Screen: Provide screen key and frame props
+    Screen->>Scope: Read loading scope
+    Screen->>Screen: Read product-demo cast context
+    Screen->>Registry: Start screen loader when outside loading scope
+    Screen->>Frame: Provide label, height, and layout callback
+    Frame->>Screen: Render loading layout while module is pending
+    Screen-->>Frame: Render custom loading view or unified skeleton
+    Registry-->>Screen: Resolve screen module
+    Screen->>Screen: Cache module default component
+    Screen->>Frame: Re-render with loaded component
+    Frame->>View: Create screen with compact flag
+    View-->>Frame: Render fixture-backed product view

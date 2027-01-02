@@ -1,0 +1,4 @@
+flowchart TD
+    SvgProps["SVGProps<SVGSVGElement>"] --> RemoveSizeAttrs["Omit width and height"]
+    RemoveSizeAttrs --> AddIconAttrs["Add className, size, and color"]
+    AddIconAttrs --> IconPropsType["IconProps"]

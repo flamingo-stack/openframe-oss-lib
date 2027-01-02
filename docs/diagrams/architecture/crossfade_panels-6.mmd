@@ -1,0 +1,8 @@
+flowchart LR
+    Selection["Selection State"] --> Crossfade["Crossfade Panels"]
+    PanelData["Panel Definitions"] --> Crossfade
+    Crossfade --> HeightLock["Height Stability"]
+    Crossfade --> SmoothSwitch["Opacity Crossfade"]
+    Crossfade --> A11ySafety["Inert and Hidden Inactive Content"]
+    Crossfade --> ReducedMotion["Reduced Motion Support"]
+    Crossfade --> MountedState["Preserved Panel State"]

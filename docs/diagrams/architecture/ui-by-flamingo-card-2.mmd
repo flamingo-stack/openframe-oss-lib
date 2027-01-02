@@ -1,0 +1,13 @@
+flowchart TD
+    Props["ByFlamingo Props"] --> Profile["Select Caption or Footer Profile"]
+    Profile --> MarkConfig["Resolve Mark Size and Color"]
+    Props --> Lead["Render Lead Text"]
+    BrandIdentity["BRAND_NAME"] --> BrandText["Render Brand Name as Text"]
+    Props --> LinkChoice{{"Linked?"}}
+    LinkChoice -->|"No"| InlineBrand["Render Mark and Name Inline"]
+    LinkChoice -->|"Yes"| PlatformUrl["Resolve Flamingo Platform URL"]
+    PlatformUrl --> NavLink["Render Through Site Navigation Link"]
+    InlineBrand --> Byline["Inline Non-Wrapping Byline"]
+    NavLink --> Byline
+    Lead --> Byline
+    BrandText --> Byline

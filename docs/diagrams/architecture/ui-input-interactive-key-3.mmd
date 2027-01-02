@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Static
+    Static --> Clickable: onClick or clickable true
+    Clickable --> Hovered: pointer enters
+    Hovered --> Clickable: pointer leaves
+    Clickable --> Activated: click
+    Activated --> Clickable: handler returns
+    Static --> [*]

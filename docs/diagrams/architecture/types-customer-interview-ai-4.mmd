@@ -1,0 +1,13 @@
+flowchart TD
+    Request["AIProcessingRequest"] --> Job["Asynchronous Job"]
+    Job --> ProviderTranscript["AssemblyAI Transcript"]
+    Job --> ProviderSearch["Twelve Labs Search Results"]
+    ProviderTranscript --> Utterances["Timed Utterances"]
+    ProviderTranscript --> Summary["Summary Output"]
+    Utterances --> NormalizedTranscript["TranscriptionResult"]
+    Summary --> NormalizedTranscript
+    ProviderSearch --> NormalizedClips["VideoClipsResult"]
+    NormalizedTranscript --> Combined["VideoProcessingResult"]
+    NormalizedClips --> Combined
+    Combined --> StatusResponse["AIStatusResponse"]
+    Combined --> Viewer["Transcript Viewer And Clip Cards"]

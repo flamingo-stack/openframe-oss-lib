@@ -1,0 +1,6 @@
+flowchart TD
+    Application["Application Service"] --> Onboarding["Repository Onboarding"]
+    Onboarding --> SpringData["Spring Data MongoDB"]
+    SpringData --> Mongo["MongoDB"]
+    Onboarding --> TenantScope["Explicit Tenant Identifier"]
+    TenantScope --> Application

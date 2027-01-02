@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> Hidden
+    Hidden --> Active: activeId matches panel id
+    Active --> FadingOut: activeId changes
+    FadingOut --> Hidden: opacity and visibility transition completes
+    FadingOut --> Active: panel becomes selected again

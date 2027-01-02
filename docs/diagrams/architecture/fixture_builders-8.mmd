@@ -1,0 +1,9 @@
+flowchart TD
+    ScriptSource["PowerShell Source"] --> ScriptDefinition["Demo Script"]
+    Approval["Cast Approver"] --> ScriptDefinition
+    Schedule["Nightly Schedule"] --> RunList["Execution Scenarios"]
+    ScriptDefinition --> RunList
+    CastDevices["Cast Devices"] --> ExecutionRows["Execution Table Rows"]
+    RunList --> ExecutionRows
+    ExecutionRows --> History["Execution History"]
+    History --> OpenRun["Open Execution Output"]

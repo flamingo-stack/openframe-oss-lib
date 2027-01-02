@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Workflow as "MDM workflow"
+    participant Recorder as "MdmRequestRecorder"
+    participant Writer as "MachineWriter"
+    participant Events as "MdmDeviceEventRecorder"
+    participant Mongo as "MongoDB"
+
+    Workflow->>Recorder: recordRequested(machineId, request, stillInFlightSince)
+    Recorder->>Writer: Conditional update for connected device
+    Writer->>Mongo: Store request if requestable
+    Mongo-->>Writer: Machine write result or no match
+    Writer-->>Recorder: Started request
+    Recorder->>Events: Record sent event
+    Events->>Mongo: Insert deterministic event ID
+    Recorder-->>Workflow: MachineWriteResult
+    Workflow->>Recorder: answer(...)
+    Recorder->>Writer: Tenant and request guarded update
+    Writer->>Mongo: Store device answer
+    Recorder->>Events: Record answer event on successful update

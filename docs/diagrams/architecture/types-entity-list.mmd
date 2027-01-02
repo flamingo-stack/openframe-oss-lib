@@ -1,0 +1,5 @@
+flowchart LR
+    ContentRef["Content Reference"] -->|"Pick selected fields"| EntityListItem["Entity List Item"]
+    EntityListItem --> GroupData["Entity List Group Data"]
+    GroupData --> ListResponse["Grouped List Consumer"]
+    ListResponse --> ListView["List or Card View"]

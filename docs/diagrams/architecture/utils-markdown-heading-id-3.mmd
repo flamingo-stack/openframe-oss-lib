@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Document as Markdown Document
+    participant Scanner as Heading Scanner
+    participant Slugger as Slug Functions
+    participant Counter as ID Deduper
+    participant Consumers as Extractor and Renderers
+    Document->>Scanner: Provide source text
+    Scanner->>Scanner: Skip frontmatter and fenced code
+    Scanner->>Scanner: Recognize heading forms
+    Scanner-->>Slugger: Return raw heading records
+    Slugger->>Slugger: Strip emoji and normalize title
+    Slugger-->>Counter: Provide clean slug
+    Counter->>Counter: Add duplicate suffix when needed
+    Counter-->>Consumers: Return stable heading ID
+    Consumers->>Consumers: Build sections, anchors, and scroll targets

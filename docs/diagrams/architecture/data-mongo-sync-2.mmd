@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Caller as Application Caller
+    participant Contract as Repository Contract
+    participant Impl as Repository Implementation
+    participant Support as Tenant-aware Support
+    participant Template as Tenant-aware MongoTemplate
+    participant Mongo as MongoDB
+
+    Caller->>Contract: Request query or update
+    Contract->>Impl: Invoke persistence operation
+    Impl->>Support: Build tenant-scoped criteria
+    Support->>Template: Execute query or update
+    Template->>Mongo: Read or write tenant-scoped document
+    Mongo-->>Template: Persistence result
+    Template-->>Impl: Map result
+    Impl-->>Caller: Return domain result

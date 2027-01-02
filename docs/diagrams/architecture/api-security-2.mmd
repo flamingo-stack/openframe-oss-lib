@@ -1,0 +1,14 @@
+flowchart TD
+    Start["Authentication"] --> HasAuthentication{{"Authentication present?"}}
+    HasAuthentication -->|"No"| NoPerson["No access and no person"]
+    HasAuthentication -->|"Yes"| ResolvedAccess{{"Has resolved access?"}}
+    ResolvedAccess -->|"Yes"| UseAccess["Use Access"]
+    ResolvedAccess -->|"No"| Legacy["Read legacy authorities"]
+    Legacy --> LegacyRole{{"OWNER or ADMIN?"}}
+    LegacyRole -->|"Yes"| BuiltIn["Create built-in staff role"]
+    LegacyRole -->|"No"| NoAccess["No access"]
+    UseAccess --> Principal["Inspect principal"]
+    BuiltIn --> Principal
+    Principal --> Person{{"Person principal?"}}
+    Person -->|"Yes"| PersonId["Expose person ID"]
+    Person -->|"No"| NonPerson["Treat as device or agent"]

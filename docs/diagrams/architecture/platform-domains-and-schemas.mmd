@@ -1,0 +1,13 @@
+flowchart TD
+    Registry["Platform Domain Registry"] --> URLHelpers["URL and Host Helpers"]
+    Registry --> ReverseMap["Hostname to Platform Resolver"]
+    URLHelpers --> Deployment["Deployment and Request Origins"]
+    ReverseMap --> Cookies["Cookie Base Domain Matching"]
+    Contact["Contact Schemas"] --> ContactForms["Contact Form Consumers"]
+    MeetingTypes["Meeting Booking Wire Types"] --> Scheduler["Meeting Scheduler"]
+    MeetingTypes --> BookingRoute["Host Booking Route"]
+    FieldRegistry["Form Field Control Registry"] --> MeetingTypes
+    FieldRegistry --> Scheduler
+    Metadata["Host-Fetched Meeting Metadata"] --> BookingRoute
+    Metadata --> Scheduler
+    BookingRoute --> HubSpot["HubSpot Booking API"]

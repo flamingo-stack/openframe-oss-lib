@@ -1,0 +1,8 @@
+flowchart LR
+    PlatformTypes["Platform Types"] --> AnnouncementTypes["Types Announcement"]
+    EntityPlatform["Entity Platform Association"] --> AnnouncementTypes
+    AnnouncementTypes --> ApiLayer["Announcement API Client"]
+    AnnouncementTypes --> AdminUI["Announcement Administration UI"]
+    AnnouncementTypes --> BarUI["Announcement Bar"]
+    AnnouncementTypes --> IconRegistry["Icon Registry and Resolver"]
+    AnnouncementTypes --> HostShell["Web, Desktop, or Mobile Host"]

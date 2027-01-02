@@ -1,0 +1,10 @@
+flowchart LR
+    Surface["Embedded Surface"] --> Wrapper["Utils Embed Authed Fetch"]
+    Wrapper --> Guard["Same-Origin Guard"]
+    Wrapper --> Proxy["Proxy Auth Storage"]
+    Wrapper --> Adapter["Registered Auth Adapter"]
+    Wrapper --> Browser["Browser Fetch"]
+    Adapter --> Headers["Headers And Credentials"]
+    Adapter --> Refresh["Refresh And Retry"]
+    Adapter --> Assets["Asset URL Resolution"]
+    Browser --> Gateway["OpenFrame Gateway Or Same-Origin API"]

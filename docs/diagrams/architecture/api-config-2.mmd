@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant Spring as "Spring Security"
+    participant Dgs as "DGS Request Pipeline"
+    participant Resolver as "DGS Principal Resolver"
+    participant Fetcher as "GraphQL Data Fetcher"
+
+    Client->>Spring: Send authenticated request
+    Spring->>Dgs: Continue with JWT authentication
+    Dgs->>Resolver: Contribute GraphQL context
+    Resolver->>Resolver: Convert JWT to AuthPrincipal
+    Resolver-->>Dgs: Store principal in context
+    Dgs->>Fetcher: Resolve annotated principal argument
+    Fetcher-->>Client: Return authorized GraphQL result

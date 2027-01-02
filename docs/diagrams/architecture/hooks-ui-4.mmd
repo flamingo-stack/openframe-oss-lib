@@ -1,0 +1,7 @@
+flowchart TD
+    Html["HTML CSS Variables"] --> Measure["Measure Safe Top and Keyboard Inset"]
+    VisualViewport["Visual Viewport"] --> Measure
+    Composer["Composer Dock Height"] --> Combine["Choose Larger Bottom Inset"]
+    Measure --> Combine
+    Combine --> Padding["Viewport Collision Padding"]
+    Padding --> Popper["Radix Popper"]

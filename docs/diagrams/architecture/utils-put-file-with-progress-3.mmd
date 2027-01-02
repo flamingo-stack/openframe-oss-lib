@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> Configuring
+    Configuring --> Uploading: send Blob
+    Configuring --> Cancelled: signal already aborted
+    Uploading --> Uploading: progress event
+    Uploading --> Succeeded: load with 2xx
+    Uploading --> Failed: load with non-2xx
+    Uploading --> Failed: network error
+    Uploading --> TimedOut: timeout event
+    Uploading --> Cancelled: caller aborts signal
+    Succeeded --> CleanedUp
+    Failed --> CleanedUp
+    TimedOut --> CleanedUp
+    Cancelled --> CleanedUp
+    CleanedUp --> [*]

@@ -1,0 +1,7 @@
+flowchart TD
+    Source["Entity and platform records"] --> Junction["entity_platforms association"]
+    Junction --> Embed["PLATFORM_EMBED field projection"]
+    Embed --> Order["Featured-first ordering"]
+    Order --> Hydrated["Hydrated EntityPlatformAssoc array"]
+    Hydrated --> Consumer["Entity-specific frontend consumer"]
+    Consumer --> Display["Platform label, badge, link, or URL"]

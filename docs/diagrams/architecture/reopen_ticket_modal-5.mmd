@@ -1,0 +1,14 @@
+flowchart TD
+    Defaults["Consumer defaults"] --> LocalState["Modal local selection state"]
+    StatusOptions["Status option list"] --> StatusField["Status autocomplete"]
+    AssigneeOptions["Assignee option list"] --> AssigneeField["Assigned autocomplete"]
+    Query["Raw assignee query"] --> SearchCallback["onAssigneeSearchChange"]
+    SearchCallback --> ConsumerSearch["Consumer search and debounce"]
+    ConsumerSearch --> AssigneeOptions
+    LocalState --> Validate["Required selection validation"]
+    StatusField --> LocalState
+    AssigneeField --> LocalState
+    ReasonField["Reason input"] --> Normalize["Trim and cap"]
+    Normalize --> Validate
+    Validate --> Selection["ReopenTicketSelection"]
+    Selection --> Confirm["onConfirm"]

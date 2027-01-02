@@ -1,0 +1,13 @@
+flowchart TD
+    Consumer["OpenFrame Feature"] --> SearchableSelect["Searchable Select"]
+    Consumer --> ServiceCard["Service Card"]
+    Consumer --> SlackChip["Slack Channel Chip"]
+    Consumer --> Slider["Slider"]
+    Consumer --> SortItem["Sort Column Item"]
+    SearchableSelect --> Popover["Radix Popover"]
+    SearchableSelect --> SearchState["Local Or Server Search"]
+    ServiceCard --> LoadingScope["Loading Scope"]
+    ServiceCard --> ChatRuntime["Chat Runtime Navigation"]
+    SlackChip --> LinkShim["Link Shim"]
+    Slider --> NativeRange["Native Range Input"]
+    SortItem --> SortState["Sort Direction Callback"]

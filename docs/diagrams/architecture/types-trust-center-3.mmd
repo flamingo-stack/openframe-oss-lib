@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Monitoring Status Request"] --> Connected{"Connected and Synced?"}
+    Connected -->|"No"| Missing["Missing: Monitoring Not Enabled"]
+    Connected -->|"Yes"| Parse["Parse syncedAt"]
+    Parse --> Valid{"Timestamp Valid?"}
+    Valid -->|"No"| Paused["Pending: Monitoring Paused"]
+    Valid -->|"Yes"| Fresh{"Within monitoredWindowMs?"}
+    Fresh -->|"Yes"| Success["Success: Controls Continuously Monitored"]
+    Fresh -->|"No"| Paused

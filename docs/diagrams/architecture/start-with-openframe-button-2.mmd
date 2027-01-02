@@ -1,0 +1,16 @@
+flowchart TD
+    Props["Component Props"] --> Defaults["Apply Defaults"]
+    Defaults --> Mode["Resolve Mode"]
+    Defaults --> Size["Map buttonSize"]
+    Mode --> Styling["Select Variant, Classes, and Logo Colors"]
+    Mode --> CustomStyle["Apply Optional Cyan Colors"]
+    Size --> Shared["Configure Shared Button"]
+    Styling --> Shared
+    CustomStyle --> Shared
+    Loading["loading"] --> Shared
+    Shared --> LeftIcon["OpenFrame Logo when Not Loading"]
+    Shared --> Label["children"]
+    Shared --> RightIcon["Beta Status Badge"]
+    LeftIcon --> Output["Rendered Call-to-Action"]
+    Label --> Output
+    RightIcon --> Output

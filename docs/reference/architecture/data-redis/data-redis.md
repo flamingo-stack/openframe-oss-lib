@@ -1,0 +1,208 @@
+# Data Redis
+
+The Data Redis module provides the shared Redis integration used by OpenFrame services. It supplies Spring Boot configuration for imperative and reactive Redis access, Spring Cache integration, Redis repository discovery, tenant-aware key namespacing, and an atomic fixed-window counter primitive.
+
+The module is published as `com.openframe.oss:openframe-data-redis` at version `7.3.41`.
+
+## Purpose and Scope
+
+Data Redis standardizes how OpenFrame services connect to Redis or Valkey and how they construct keys. Its responsibilities are deliberately infrastructure-focused:
+
+- Enable Redis-backed features only when `spring.redis.enabled` is `true`.
+- Expose string-oriented `RedisTemplate`, `ReactiveStringRedisTemplate`, and `ReactiveRedisTemplate` beans when no application-specific bean already exists.
+- Enable Redis repositories under `com.openframe.data.repository.redis`.
+- Configure Spring Cache with JSON values, string keys, tenant-aware prefixes, and cache-specific time-to-live values.
+- Disable Lettuce maintenance notifications that are unsupported by Valkey and produce avoidable command errors in some managed Redis-compatible services.
+- Register the shared `OpenframeRedisKeyBuilder` from `openframe.redis` properties.
+- Provide an atomic Lua-backed increment operation for fixed-window counters such as rate limits.
+
+The module does not define business repositories or application-specific cache consumers. Those are supplied by services that depend on this library.
+
+## Architecture Overview
+
+The module has four cooperating areas:
+
+1. **Connection and template configuration** — `RedisConfig` creates imperative and reactive string templates and enables Redis repositories.
+2. **Cache configuration** — `CacheConfig` creates a `RedisCacheManager` with JSON serialization, tenant-aware key prefixes, and default or Fleet-specific TTLs.
+3. **Client compatibility** — `LettuceClientConfig` customizes Lettuce so new connections do not send `CLIENT MAINT_NOTIFICATIONS ON`.
+4. **Key and counter utilities** — `OpenframeRedisKeyConfiguration`, `OpenframeRedisProperties`, and `RedisWindowCounts` provide consistent namespacing and atomic window counting.
+
+```mermaid
+flowchart TD
+    Application["OpenFrame Service"] -->|"Spring Boot auto-configuration"| RedisConfig["RedisConfig"]
+    Application -->|"Spring Cache"| CacheConfig["CacheConfig"]
+    Application -->|"Shared key settings"| KeyConfig["OpenframeRedisKeyConfiguration"]
+    RedisConfig -->|"Creates"| Templates["Redis Templates"]
+    RedisConfig -->|"Enables"| Repositories["Redis Repositories"]
+    CacheConfig -->|"Uses"| KeyBuilder["Openframe Redis Key Builder"]
+    KeyConfig -->|"Creates"| KeyBuilder
+    KeyBuilder -->|"Tenant-aware prefixes"| Redis["Redis or Valkey"]
+    Templates -->|"String operations"| Redis
+    Repositories -->|"Repository operations"| Redis
+    CacheConfig -->|"Cache entries"| Redis
+    Counter["Redis Window Counts"] -->|"Atomic Lua increment"| Redis
+    Lettuce["Lettuce Client Config"] -->|"Disables maintenance notifications"| Redis
+```
+
+## Activation Model
+
+`RedisConfig` and `CacheConfig` are conditional on the property `spring.redis.enabled=true`. This makes Redis-backed functionality opt-in for applications that include the library but do not require Redis at runtime.
+
+`LettuceClientConfig` is intentionally not gated by that property. Spring Boot can construct a Lettuce connection whenever a Redis host is configured, and the customization must be applied at connection-client construction time to prevent unsupported maintenance-notification commands from being sent to Valkey-compatible services.
+
+The configuration uses `@ConditionalOnMissingBean` for the primary templates, cache manager, and key builder. Applications can therefore replace the defaults with specialized beans without changing the library.
+
+## Configuration Components
+
+### Redis Configuration
+
+`RedisConfig` is the main Spring Data Redis integration point.
+
+- Enables Redis repositories in `com.openframe.data.repository.redis`.
+- Creates a synchronous `RedisTemplate<String, String>`.
+- Creates a `ReactiveStringRedisTemplate`.
+- Creates a typed `ReactiveRedisTemplate<String, String>` with string serialization for keys, values, hash keys, and hash values.
+- Uses `StringRedisSerializer` for the synchronous template's keys, values, hash keys, and hash values.
+
+The synchronous template and both reactive templates are only registered when Redis is enabled and an equivalent bean is not already present.
+
+### Cache Configuration
+
+`CacheConfig` enables Spring's caching abstraction and creates a `RedisCacheManager` when Redis is enabled and no other `CacheManager` exists.
+
+The default cache policy is:
+
+| Setting | Behavior |
+| --- | --- |
+| Entry TTL | Six hours |
+| Null values | Not cached |
+| Keys | `StringRedisSerializer` |
+| Values | `GenericJacksonJsonRedisSerializer` with type metadata |
+| Key prefix | Generated by `OpenframeRedisKeyBuilder` |
+| Fleet cache TTL | One hour |
+
+The initial cache configurations named `fleetPolicyCache` and `fleetQueryCache` use the shorter one-hour TTL because policies and queries can be renamed or deleted. All other caches use the six-hour default unless an application overrides the cache configuration.
+
+The JSON serializer is configured to preserve Spring Cache null-value compatibility and to tolerate a primitive field being absent or null when reading an older cached object. This supports rolling deployments where the shape of a cached class may change before existing entries expire.
+
+### Lettuce Client Compatibility
+
+`LettuceClientConfig` registers a `LettuceClientOptionsBuilderCustomizer` that disables Lettuce maintenance notifications.
+
+Lettuce 7 sends `CLIENT MAINT_NOTIFICATIONS ON` on every new connection by default. Valkey does not implement that subcommand. Although Lettuce ignores the resulting error, some managed services count it as a command error and can trigger command-error alerts during rollouts. Disabling the feature avoids that compatibility and observability problem.
+
+## Key Namespacing
+
+`OpenframeRedisProperties` binds configuration under `openframe.redis`. The defaults are:
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `openframe.redis.key-prefix` | `of` | Global prefix that prevents collisions with other applications sharing Redis |
+| `openframe.redis.tenant-id` | unset | Required tenant namespace; shared services should use `shared` |
+| `openframe.redis.tenant-hash-tag` | `true` | Wraps the tenant ID in Redis Cluster hash-tag braces |
+| `openframe.redis.keys.password-reset-prefix` | `pwdreset` | Password reset key namespace |
+| `openframe.redis.keys.email-verify-prefix` | `emailverify` | Email verification key namespace |
+| `openframe.redis.keys.login-assert-prefix` | `loginassert` | Login assertion key namespace |
+| `openframe.redis.keys.oauth-dev-ticket-prefix` | `oauth:devticket` | OAuth development ticket namespace |
+| `openframe.redis.keys.rate-limit-prefix` | `rate_limit` | Rate-limit key namespace |
+| `openframe.redis.keys.api-key-stats-prefix` | `stats` | API-key statistics namespace |
+| `openframe.redis.keys.gateway-prefix` | `gateway` | Gateway-related key namespace |
+| `openframe.redis.keys.ai-agent-prefix` | `ai-agent` | AI-agent-related key namespace |
+
+The tenant ID is mandatory to the key builder. A missing tenant ID is intended to fail fast rather than silently placing tenant data in a shared namespace. When `tenant-hash-tag` is enabled, a tenant segment is represented as `{tenantId}`, causing all keys for that tenant to map to the same Redis Cluster hash slot.
+
+Cache key prefixes are obtained through the key builder, so Spring Cache keys inherit the same application and tenant isolation policy. The cache configuration documents the resulting shape as:
+
+```text
+<global-prefix>:<tenant-scope>:<cache-name>::<key>
+```
+
+The exact tenant-scope formatting is owned by `OpenframeRedisKeyBuilder`; callers should use the builder instead of assembling Redis keys manually.
+
+## Fixed-Window Counters
+
+`RedisWindowCounts` provides a single operation:
+
+`increment(StringRedisTemplate stringRedisTemplate, String key, Duration window)`
+
+The operation executes a Redis Lua script so incrementing a counter and assigning its expiry are coordinated atomically:
+
+1. Increment the key with `INCR`.
+2. If the increment produces the first value, set the expiration.
+3. If the key has no expiration, restore the requested expiration.
+4. Return the resulting count.
+
+The requested duration is converted to seconds and clamped to a minimum of one second. A null script result is normalized to `0`.
+
+```mermaid
+flowchart TD
+    Start["Increment Window Counter"] --> Convert["Convert Duration to Seconds"]
+    Convert --> Clamp["Clamp to At Least One Second"]
+    Clamp --> Lua["Execute Redis Lua Script"]
+    Lua --> Increment["INCR Counter Key"]
+    Increment --> Decision{{"First Count or Missing TTL?"}}
+    Decision -->|"Yes"| Expire["Set EXPIRE"]
+    Decision -->|"No"| Return["Return Current Count"]
+    Expire --> Return
+```
+
+This primitive is suitable for counters that must not lose their expiry between an increment and an expiration update, including rate-limiting windows. The key passed to the method should already be tenant-aware, normally by using the shared key-building conventions.
+
+## Runtime Data Flow
+
+```mermaid
+sequenceDiagram
+    participant Service as "OpenFrame Service"
+    participant Spring as "Spring Boot"
+    participant Config as "Data Redis Configuration"
+    participant Redis as "Redis or Valkey"
+
+    Service->>Spring: Load application configuration
+    Spring->>Config: Evaluate spring.redis.enabled
+    Config->>Spring: Register templates, cache manager, and repositories
+    Service->>Spring: Request cache or Redis operation
+    Spring->>Config: Resolve tenant-aware key settings
+    Config->>Redis: Execute string, cache, repository, or script operation
+    Redis-->>Config: Return result
+    Config-->>Service: Return deserialized value or count
+```
+
+## Serialization and Compatibility
+
+The module uses two serialization policies for different access patterns:
+
+- Direct synchronous and reactive templates use strings for keys, values, and hash fields. This keeps low-level Redis operations predictable and interoperable with other clients.
+- Spring Cache uses JSON values with type metadata so cached objects can be reconstructed. Null values are disabled at the cache-entry level, while the serializer retains Spring Cache null-value support for compatibility with the cache serialization protocol.
+
+Because cached values can outlive a deployment, cache consumers should treat the six-hour default and one-hour Fleet TTL as compatibility boundaries rather than permanent storage guarantees.
+
+## Extension and Override Points
+
+Applications can customize the module without modifying it:
+
+- Provide a `CacheManager` to replace the default Redis cache manager.
+- Provide a `RedisTemplate`, `ReactiveStringRedisTemplate`, or `ReactiveRedisTemplate` to replace the corresponding default.
+- Provide an `OpenframeRedisKeyBuilder` to replace the default key builder.
+- Configure `openframe.redis` properties for application and tenant namespacing.
+- Disable Redis-backed configuration by leaving `spring.redis.enabled` unset or setting it to `false`.
+
+The Lettuce maintenance-notification customization is always registered when the configuration class is loaded, because its purpose applies whenever a Lettuce client is created from Redis connection properties.
+
+## Operational Considerations
+
+- Set `openframe.redis.tenant-id` explicitly for every service using Redis. Use `shared` for shared services and the actual tenant identifier for tenant services.
+- Keep the global key prefix distinct when multiple applications share one Redis deployment.
+- Preserve tenant hash tags when Redis Cluster co-location of a tenant's keys is required.
+- Treat cache contents as disposable and bounded by their TTLs. Redis cache entries are not the system of record.
+- Monitor Redis or Valkey connectivity and command errors, especially during deployments.
+- Prefer the provided templates and key builder over manually constructed keys so serialization and isolation remain consistent.
+
+## Published Artifact
+
+Data Redis is published by the OpenFrame OSS Library repository as:
+
+```text
+com.openframe.oss:openframe-data-redis:7.3.41
+```
+
+The library is consumed by OpenFrame services that need the shared Redis infrastructure. The module itself does not publish an HTTP endpoint or a standalone process; it contributes Spring configuration and reusable Java utilities to the consuming application.

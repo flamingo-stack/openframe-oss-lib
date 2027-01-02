@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Client as Query Consumer
+    participant Repo as Aggregation Repository
+    participant Mongo as MongoDB
+    Client->>Repo: Request page with filters, sort, offset, and limit
+    Repo->>Repo: Build match, lookup, reconcile, and project stages
+    Repo->>Mongo: Aggregate parent and device records
+    Mongo-->>Repo: Reconciled documents
+    Repo->>Repo: Add status rank when requested
+    Repo->>Repo: Sort, skip, and limit
+    Repo-->>Client: Software action summaries

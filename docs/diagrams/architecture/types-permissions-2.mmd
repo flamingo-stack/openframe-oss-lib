@@ -1,0 +1,27 @@
+classDiagram
+    class PermissionCategory {
+        +string id
+        +string name
+        +ReactNode icon
+        +PermissionPolicy[] policies
+    }
+    class PermissionPolicy {
+        +string id
+        +string name
+        +string naturalKey
+        +string commandPattern
+        +ToolType toolName
+        +ApprovalLevel approvalLevel
+    }
+    class PolicyConfigurationPanelProps {
+        +PermissionCategory[] categories
+        +boolean editMode
+        +boolean loading
+        +number skeletonCount
+        +string className
+        +onPolicyPermissionChange()
+        +onCategoryPermissionChange()
+    }
+    PermissionCategory "1" o-- "many" PermissionPolicy
+    PolicyConfigurationPanelProps "1" --> "many" PermissionCategory
+    PermissionPolicy --> ApprovalLevel

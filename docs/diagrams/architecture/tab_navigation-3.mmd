@@ -1,0 +1,9 @@
+flowchart LR
+    Definitions["TabItem Definitions"] --> Selection["Active Tab Resolution"]
+    Selection --> Presentation["Horizontal Bar Or Vertical List"]
+    Presentation --> Interaction["Click, Wheel, Focus, Tooltip"]
+    Interaction --> Selection
+    Selection --> Url["Optional Query Parameter"]
+    Selection --> Body["Deferred Panel Render Prop"]
+    Loading["Loading Scope Or Loading Prop"] --> Presentation
+    Variant["Variant Provider"] --> Presentation

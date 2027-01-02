@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as Usage Host
+    participant Rules as Chat Usage Rules
+    participant Panel as Usage Panel
+    participant Ring as Token Counter
+    Host->>Rules: Build ChatUsagePanelData
+    Rules-->>Host: Preserve known and unknown values
+    Host->>Panel: Provide company and chat figures
+    Panel->>Rules: Format tokens and USD values
+    Panel->>Rules: Classify context tone
+    Rules-->>Panel: Display strings and tone
+    Host->>Ring: Provide current context figures
+    Ring->>Rules: Calculate ratio and tone
+    Rules-->>Ring: Shared ring colour and counter state

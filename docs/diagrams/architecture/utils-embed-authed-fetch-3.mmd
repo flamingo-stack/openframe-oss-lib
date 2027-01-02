@@ -1,0 +1,8 @@
+flowchart TD
+    Asset["Asset URL"] --> Resolve["resolveAssetUrl"]
+    Resolve --> Mode["assetLoadMode"]
+    Mode --> Native["native: Let Browser Load"]
+    Mode --> Bearer["bearer: Fetch With Auth And Draw Blob"]
+    Mode --> Waiting["awaiting-credential: Wait For Credential Change"]
+    Waiting --> Subscribe["subscribeEmbedCredentialSource"]
+    Subscribe --> Mode

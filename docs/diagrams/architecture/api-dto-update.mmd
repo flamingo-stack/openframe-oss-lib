@@ -1,0 +1,6 @@
+flowchart LR
+    Client["API Client"] --> Transport["API Transport Layer"]
+    Transport --> Requests["Api Dto Update Requests"]
+    Requests --> Controller["Update Controller or Resolver"]
+    Controller --> Service["Update Service"]
+    Service --> Execution["Agent or Machine Update Execution"]

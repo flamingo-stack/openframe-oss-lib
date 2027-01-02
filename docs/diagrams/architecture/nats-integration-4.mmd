@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Component Mounts"] --> Ready{{"Client ready?"}}
+    Ready -->|"No"| Wait["Wait for Provider State"]
+    Ready -->|"Yes"| Subscribe["Create Subject Subscription"]
+    Subscribe --> Message["Decode and Handle Message"]
+    Message --> Continue["Continue Async Iterator"]
+    Continue --> Disconnect{{"Connection recovered?"}}
+    Disconnect -->|"No"| Continue
+    Disconnect -->|"Yes"| Cleanup["Unsubscribe Old Tail"]
+    Cleanup --> Subscribe
+    Wait --> Ready

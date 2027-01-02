@@ -1,0 +1,21 @@
+erDiagram
+    DEMO_CONVERSATION_DATA ||--o| DEMO_RUN : contains
+    DEMO_RUN ||--o{ DEMO_CONVERSATION_STEP : orders
+    DEMO_CONVERSATION_DATA ||--o| DEMO_APPROVAL : contains
+    DEMO_CONVERSATION_DATA ||--o{ DEMO_CONVERSATION_FOLLOW_UP : appends
+    DEMO_APPROVAL {
+        string question
+        string approvedBy
+        string approved
+    }
+    DEMO_RUN {
+        string title
+    }
+    DEMO_CONVERSATION_STEP {
+        string text
+        boolean waitsForOk
+    }
+    DEMO_CONVERSATION_FOLLOW_UP {
+        string request
+        string reply
+    }

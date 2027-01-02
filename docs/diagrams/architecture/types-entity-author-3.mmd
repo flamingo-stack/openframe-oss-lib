@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Hub as Content Hub
+    participant Hydrator as Author Hydrator
+    participant Record as Content Record
+    participant View as Frontend View
+    participant Profile as Author Detail View
+
+    Hub->>Hydrator: Supply content and profile data
+    Hydrator->>Record: Attach EntityAuthor
+    Record->>View: Render author name, avatar, and metadata
+    View->>Profile: Follow slug when a public author page exists
+    Profile->>Profile: Render AuthorProfile and ordered socialLinks

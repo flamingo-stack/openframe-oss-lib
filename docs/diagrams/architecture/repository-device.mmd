@@ -1,0 +1,12 @@
+flowchart LR
+    Caller["Application Service"] --> Contract["CustomMachineRepository"]
+    Contract --> Implementation["CustomMachineRepositoryImpl"]
+    Implementation --> QueryBuilder["Tenant and Device Query Builder"]
+    Implementation --> Aggregations["Search Facets and Keyset Aggregations"]
+    Implementation --> FieldUpdates["Field Level Updates"]
+    QueryBuilder --> Mongo["MongoDB Machine Collection"]
+    Aggregations --> Mongo
+    FieldUpdates --> Mongo
+    Caller --> OrganizationLookup["MachineOrganizationLookup"]
+    OrganizationLookup --> Mongo
+    Implementation --> DomainTypes["Machine and Device Filter Types"]

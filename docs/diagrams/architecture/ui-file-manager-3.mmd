@@ -1,0 +1,9 @@
+flowchart TD
+    User["User Selects Items"] --> Row["Table Row"]
+    Row -->|"onSelectFile"| Host["Host Selection State"]
+    Host --> Table["Updated File Table"]
+    Table --> ActionBar["Action Bar"]
+    User -->|"Copy, Cut, or Delete"| ActionBar
+    ActionBar -->|"onFileAction"| Operation["Host Operation"]
+    Operation --> Refresh["Refresh or Update Files"]
+    Refresh --> Host

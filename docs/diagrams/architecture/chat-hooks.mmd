@@ -1,0 +1,10 @@
+flowchart TD
+    HostApp["Host Application"] --> Runtime["Chat Runtime Context"]
+    HostApp --> AdapterConfig["Adapter Callbacks"]
+    Runtime --> CapabilityHooks["Capability and Data Hooks"]
+    AdapterConfig --> TransportHooks["Transport Adapter Hooks"]
+    CapabilityHooks --> Composer["Composer and Chat UI"]
+    TransportHooks --> Engine["Shared Chat Engine"]
+    Engine --> Thread["Messages and Thread State"]
+    Composer --> Thread
+    Thread --> AttachmentViews["Attachment and Card Views"]

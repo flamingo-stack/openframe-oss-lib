@@ -1,0 +1,12 @@
+flowchart TD
+    Input["Unknown Custom Field Payload"] --> FieldLookup["Find Field By Field Identifier"]
+    FieldLookup --> ValueRead["Read Selected Value"]
+    ValueRead --> EmptyCheck{{"Value Missing Or Empty?"}}
+    EmptyCheck -->|"Yes"| NullResult["Return null"]
+    EmptyCheck -->|"No"| OptionsRead["Read Field Options"]
+    OptionsRead --> IdMatch["Try Stable Option Identifier"]
+    IdMatch --> PositionMatch["Try Numeric Order Index"]
+    PositionMatch --> OptionCheck{{"Option Has An Identifier?"}}
+    OptionCheck -->|"No"| NullResult
+    OptionCheck -->|"Yes"| NormalizeName["Trim Name Or Use null"]
+    NormalizeName --> ResolvedResult["Return id And name"]

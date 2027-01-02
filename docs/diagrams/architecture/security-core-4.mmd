@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Client as "OAuth Client"
+    participant Browser as "Browser"
+    participant Auth as "Authorization Server"
+    participant Token as "Token Endpoint"
+
+    Client->>Client: Generate state and code verifier
+    Client->>Client: Hash verifier into code challenge
+    Client->>Browser: Redirect with state and code challenge
+    Browser->>Auth: Authorize request
+    Auth-->>Browser: Authorization code
+    Browser-->>Client: Return code and state
+    Client->>Client: Verify returned state
+    Client->>Token: Exchange code and code verifier
+    Token-->>Client: Access token and refresh token

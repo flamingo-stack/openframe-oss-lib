@@ -1,0 +1,7 @@
+flowchart TD
+    Render["Render Checkbox"] --> Scope["Loading Scope Active?"]
+    Scope -->|"Yes"| Skeleton["Render Unified Skeleton"]
+    Scope -->|"No"| Local["Local loading Prop True?"]
+    Local -->|"Yes"| Skeleton
+    Local -->|"No"| Root["Render Radix Checkbox Root"]
+    Root --> Indicator["Render Checkmark Indicator"]

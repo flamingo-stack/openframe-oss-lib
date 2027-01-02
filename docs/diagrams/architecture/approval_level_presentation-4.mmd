@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant Parent as "Parent settings surface"
+    participant View as "ApprovalLevelView"
+    participant Scope as "Loading scope"
+    participant Selector as "TabSelector"
+    participant Callback as "Parent change handler"
+
+    Parent->>View: Pass value and presentation props
+    View->>Scope: Read loading state
+    alt loading
+        Scope-->>View: Loading is active
+        View-->>Parent: Render inert skeleton
+    else ready
+        View-->>Parent: Render read-only view or selector
+        opt editable selection
+            Selector->>View: Report selected value
+            View->>View: Compare with current value
+            View->>Callback: Call onChange for a different level
+            Callback-->>Parent: Update controlled value
+            Parent->>View: Render updated selection
+        end
+    end

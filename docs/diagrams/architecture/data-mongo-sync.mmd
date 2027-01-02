@@ -1,0 +1,12 @@
+flowchart TD
+    Application[\"OpenFrame Services and API\"] --> Repositories[\"Domain Repositories\"]
+    Application --> Services[\"Mongo-backed Domain Services\"]
+    Repositories --> RepositoryCore[\"Repository Core\"]
+    Services --> RepositoryCore
+    RepositoryCore --> TenantSupport[\"Tenant-aware Repository Support\"]
+    TenantSupport --> MongoTemplate[\"Tenant-aware MongoTemplate\"]
+    Config[\"Mongo Config\"] --> MongoTemplate
+    Config --> Repositories
+    MongoTemplate --> MongoDB[\"MongoDB Collections\"]
+    Retry[\"Retry Listener\"] --> Repositories
+    Audit[\"Audit Logger\"] --> MongoDB

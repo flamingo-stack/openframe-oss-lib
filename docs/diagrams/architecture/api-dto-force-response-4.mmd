@@ -1,0 +1,6 @@
+flowchart TD
+    Start["Update Workflow Completes"] --> Results["Obtain Response Items"]
+    Results --> Envelope["Create ForceToolAgentUpdateResponse"]
+    Envelope --> Collection["Assign items"]
+    Collection --> Boundary["Pass to API Boundary"]
+    Boundary --> EndNode["Response Available to Consumer"]

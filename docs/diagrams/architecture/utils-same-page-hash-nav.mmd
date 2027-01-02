@@ -1,0 +1,12 @@
+flowchart TD
+    Caller["In-page link or CTA"] --> Navigator["navigateSamePageHash"]
+    Navigator --> Parser["Parse target URL"]
+    Parser --> SamePage{"Same origin, pathname, and query?"}
+    SamePage -->|"No"| Router["Caller falls back to router"]
+    SamePage -->|"Yes"| Normalizer["normalizeHashFragment"]
+    Normalizer --> History["pushState or replaceState"]
+    History --> Event["Synthetic hashchange"]
+    Normalizer --> Resolver["getHashTargetElement"]
+    Resolver --> Anchor["DOM anchor resolver"]
+    Resolver --> Scroll["scrollElementIntoView"]
+    Scroll --> Viewport["Visible destination section"]

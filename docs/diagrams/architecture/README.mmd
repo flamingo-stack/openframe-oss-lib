@@ -1,0 +1,31 @@
+flowchart LR
+    Hosts["OpenFrame Applications and Embedded Hosts"] --> Services["Service Core Modules"]
+    Hosts --> Frontend["Frontend Core"]
+    Hosts --> Rust["Rust Agent Libraries"]
+
+    Services --> Api["API and GraphQL"]
+    Services --> Security["Security and Authorization"]
+    Services --> Data["Persistence and Analytics"]
+    Services --> Messaging["Kafka and NATS Integration"]
+    Services --> Events["Event Publishing and Processing"]
+    Services --> Operations["Management and Device Delivery"]
+
+    Api --> Security
+    Api --> Data
+    Api --> Events
+    Security --> Data
+    Operations --> Messaging
+    Operations --> Data
+    Events --> Data
+    Events --> Messaging
+
+    Data --> Mongo["MongoDB"]
+    Data --> Redis["Redis or Valkey"]
+    Data --> Pinot["Apache Pinot"]
+    Messaging --> Kafka["Kafka"]
+    Messaging --> Nats["NATS and JetStream"]
+
+    Rust --> NatsClient["async_nats Rust Client"]
+    NatsClient --> Nats
+    Frontend --> Api
+    Frontend --> Nats

@@ -1,0 +1,6 @@
+flowchart TD
+    Framework["Trust Center Framework"] --> State{"Monitoring State"}
+    State -->|"monitored with percent"| Complete["Percent Complete Badge"]
+    State -->|"not monitored"| Planned["Planned Badge"]
+    Complete --> Summary["Framework Summary"]
+    Planned --> Summary

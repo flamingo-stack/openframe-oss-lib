@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Cursor-Paginated Request"] --> HasCursor{{"Cursor Present?"}}
+    HasCursor -->|"No"| LimitAndSort["Apply Limit and Deterministic Sort"]
+    HasCursor -->|"Yes"| BareId{{"Bare ID with Value Sort?"}}
+    BareId -->|"Yes"| LoadAnchor["Load Anchor Organization by ID"]
+    LoadAnchor --> AnchorFound{{"Anchor Found?"}}
+    AnchorFound -->|"No"| Invalid["Throw InvalidCursorException"]
+    AnchorFound -->|"Yes"| Encode["Encode Sort Value and ID"]
+    BareId -->|"No"| Parse["Parse Compound Cursor"]
+    Encode --> Keyset["Apply Keyset Predicate"]
+    Parse --> Keyset
+    Keyset --> LimitAndSort
+    LimitAndSort --> Execute["Execute MongoDB Find"]

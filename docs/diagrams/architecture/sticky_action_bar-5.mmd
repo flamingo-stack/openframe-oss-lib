@@ -1,0 +1,9 @@
+flowchart LR
+    React["React hooks and nodes"] --> Hook["Anchor visibility hook"]
+    DOM["DOM getBoundingClientRect"] --> Hook
+    Window["Window scroll and resize"] --> Hook
+    Hook --> State["Boolean visibility state"]
+    State --> Component["Sticky Action Bar"]
+    Content["Caller-provided React content"] --> Component
+    CN["cn class utility"] --> Component
+    Component --> CSS["Utility classes and design tokens"]

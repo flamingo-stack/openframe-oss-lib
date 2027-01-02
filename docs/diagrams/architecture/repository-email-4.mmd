@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Policy as "Registration Policy"
+    participant Source as "Repository Email Source"
+    participant Store as "Mongo Repository"
+
+    Policy->>Source: Check address or domain
+    Source->>Store: existsById(identifier)
+    alt identifier exists
+        Store-->>Source: true
+        Source-->>Policy: blocked
+    else identifier does not exist
+        Store-->>Source: false
+        Source-->>Policy: allowed
+    else datastore failure
+        Store-->>Source: DataAccessException
+        Source-->>Source: Log warning with limited identifier
+        Source-->>Policy: allowed, fail open
+    end

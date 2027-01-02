@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant User as User
+    participant View as Section View
+    participant Registry as Dev Section Registry
+    participant Url as URL State
+    participant List as Section List
+
+    User->>View: Enter search or choose filter
+    View->>Registry: Read search or filter metadata
+    Registry-->>View: Return parameter key and options
+    View->>Url: Write or remove query parameter
+    Url-->>View: Provide current section state
+    View->>List: Fetch records using normalized state
+    List-->>View: Return filtered records
+    View-->>User: Render results and active controls

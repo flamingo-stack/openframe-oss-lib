@@ -1,0 +1,5 @@
+flowchart TD
+    FeatureGroup["Approval Level And Auth Providers"] --> AuthPresentation["Authentication Provider Presentation"]
+    AuthPresentation --> ProviderButton["Provider Button"]
+    Consumer["Authentication Surface"] --> AuthPresentation
+    AuthPresentation --> Callback["Consumer Authentication Callback"]

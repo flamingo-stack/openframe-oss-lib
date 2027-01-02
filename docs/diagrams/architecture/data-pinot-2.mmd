@@ -1,0 +1,9 @@
+flowchart TD
+    Query["Repository Query"] --> Execute["AbstractPinotRepository.executeQuery"]
+    Execute --> ResultGroup["Pinot ResultSetGroup"]
+    ResultGroup --> ResultSet["First ResultSet"]
+    ResultSet --> IndexMap["Column Index Map"]
+    IndexMap --> RowMapper["Projection Row Mapper"]
+    RowMapper --> Projection["Domain Projection List"]
+    Execute --> Failure["Query Failure"]
+    Failure --> PinotException["PinotQueryException"]

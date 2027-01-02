@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Caller as Demo caller
+    participant Clock as demoClockTimes
+    participant Generator as seededRandom
+    participant Formatter as formatDemoClock
+
+    Caller->>Clock: Provide seed and options
+    Clock->>Generator: Initialize generator from seed
+    Generator-->>Clock: Return deterministic random function
+    Clock->>Generator: Request initial value
+    Generator-->>Clock: Starting offset
+    loop For each requested turn
+        Clock->>Formatter: Format accumulated minute value
+        Formatter-->>Clock: Display string
+        Clock->>Generator: Request gap for next turn
+        Generator-->>Clock: Gap value
+    end
+    Clock-->>Caller: Ordered timestamp array

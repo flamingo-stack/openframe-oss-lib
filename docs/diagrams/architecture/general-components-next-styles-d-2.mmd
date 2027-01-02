@@ -1,0 +1,10 @@
+flowchart LR
+    HostPage["Host Page"] --> PageShellNode["PageShell or ArticleDetailLayout"]
+    PageShellNode --> PageLayoutNode["PageLayout"]
+    PageLayoutNode --> TitleBlockNode["TitleBlock"]
+    TitleBlockNode --> BackNode["BackButton"]
+    TitleBlockNode --> ColumnNode["ColumnBackSlot"]
+    PageLayoutNode --> ContentStack["Content Stack"]
+    ContentStack --> PageSync["PageDataSyncProvider"]
+    PageSync --> ListSurface["List or Detail Surface"]
+    ListSurface --> PageSyncRow["PageDataSyncRow"]

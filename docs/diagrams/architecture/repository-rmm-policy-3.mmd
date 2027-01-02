@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant Client as "RMM client"
+    participant Service as "RMM service"
+    participant Repository as "Mongo repository"
+    participant Mongo as "MongoDB"
+
+    Client->>Service: Request first page with filters and sort
+    Service->>Repository: Find page with no cursor
+    Repository->>Mongo: Match, sort, and limit
+    Mongo-->>Repository: Page plus boundary row
+    Repository-->>Service: Rows and encoded cursor
+    Service-->>Client: Connection page and counts
+    Client->>Service: Request next page with cursor
+    Service->>Repository: Find page with keyset cursor
+    Repository->>Mongo: Apply strict boundary predicate
+    Mongo-->>Repository: Next stable page
+    Repository-->>Service: Rows and next cursor
+    Service-->>Client: Continuation page

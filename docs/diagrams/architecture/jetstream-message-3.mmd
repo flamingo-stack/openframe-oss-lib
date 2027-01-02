@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as Consumer API
+    participant Message as Jetstream Message
+    participant Worker as Application Worker
+    participant Acker as Acker
+    participant Server as JetStream Server
+    Consumer->>Message: Deliver message with reply subject
+    Message->>Worker: split()
+    Message-->>Worker: Core message
+    Message-->>Acker: Context and reply subject
+    Worker->>Acker: Process or transform payload
+    Acker->>Server: Publish acknowledgement
+    Server-->>Acker: Acknowledgement accepted

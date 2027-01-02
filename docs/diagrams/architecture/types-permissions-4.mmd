@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Operator chooses a category action"] --> Check{"Is edit mode enabled?"}
+    Check -->|"No"| ReadOnly["Keep policy configuration read-only"]
+    Check -->|"Yes"| Select["Select an Approval Level"]
+    Select --> Emit["Emit categoryId and level"]
+    Emit --> Host["Host updates category policies"]
+    Host --> Refresh["Panel receives refreshed categories"]

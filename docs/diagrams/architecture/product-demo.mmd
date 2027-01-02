@@ -1,0 +1,11 @@
+flowchart TD
+    Host["Demo Host"] --> Provider["ProductDemoCastProvider"]
+    Provider --> Cast["Product Demo Cast"]
+    Cast --> Resolver["Screen Cast Resolver"]
+    Resolver --> Fixtures["Deterministic Fixtures"]
+    Fixtures --> Screens["Product Screen Views"]
+    Registry["Screen Registry"] --> Loader["Lazy Screen Loader"]
+    Loader --> Screens
+    Screens --> Frame["Product Screen Frame"]
+    Frame --> Full["Readable Rendering"]
+    Frame --> Compact["Compact Rendering"]

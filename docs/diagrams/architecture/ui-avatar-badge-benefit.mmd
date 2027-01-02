@@ -1,0 +1,17 @@
+flowchart TD
+    Consumer["Feature or page consumer"] --> Avatar["AvatarStack"]
+    Consumer --> Badge["Badge"]
+    Consumer --> Card["BenefitCard or BenefitCardGrid"]
+    Consumer --> List["BenefitList"]
+    Avatar --> AvatarData["AvatarStackPerson and AvatarStackProps"]
+    Avatar --> Loading["Loading scope and skeleton primitives"]
+    Avatar --> Square["SquareAvatar"]
+    Badge --> Variants["Badge variants"]
+    Badge --> Loading
+    Card --> Border["Responsive border calculation"]
+    List --> Trial["Trial terms and trialLabels"]
+    List --> Loading
+    Avatar --> Tokens["OpenFrame design tokens"]
+    Badge --> Tokens
+    Card --> Tokens
+    List --> Tokens

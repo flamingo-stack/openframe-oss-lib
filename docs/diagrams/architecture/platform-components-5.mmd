@@ -1,0 +1,11 @@
+flowchart TD
+    ToolInput["Tool Type, Label, or Icon"] --> ResolveTool["Resolve Text and Mark"]
+    ResolveTool --> LoadingCheck{{"Loading Scope Active?"}}
+    LoadingCheck -->|"Yes"| Skeleton["Variant Skeleton"]
+    LoadingCheck -->|"No"| LinkCheck{{"Navigation Target Provided?"}}
+    LinkCheck -->|"Platform Target"| RuntimeLink["Runtime Navigation Link"]
+    LinkCheck -->|"Href Only"| ExternalLink["New-Tab Link"]
+    LinkCheck -->|"No Href"| PlainBadge["Plain Badge"]
+    RuntimeLink --> Variant["Inline or Chip Layout"]
+    ExternalLink --> Variant
+    PlainBadge --> Variant

@@ -1,0 +1,8 @@
+flowchart TD
+    Consumers["RMM software services and repository callers"] --> Repository["DeviceSoftwareAggregationRepositoryImpl"]
+    Repository --> Template["Spring Data MongoTemplate"]
+    Template --> Collection["DeviceSoftware collection"]
+    Collection --> TitleRollup["SoftwareTitleRollup"]
+    Collection --> CveRollup["CveRollup"]
+    Criteria["SoftwareTitleQuery"] --> Repository
+    Replacement["MongoReplacements"] --> Template

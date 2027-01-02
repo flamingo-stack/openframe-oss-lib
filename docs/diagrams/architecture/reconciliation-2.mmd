@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Start Projection Selection"] --> Types["Read Aggregate Types"]
+    Types --> Publishing{{"Type Is Publishing?"}}
+    Publishing -->|"No"| Skip["Exclude Type"]
+    Publishing -->|"Yes"| Read["Read Type Projections"]
+    Read --> Append["Append Projections"]
+    Skip --> More{{"More Types?"}}
+    Append --> More
+    More -->|"Yes"| Types
+    More -->|"No"| Result["Return Enabled Projection List"]

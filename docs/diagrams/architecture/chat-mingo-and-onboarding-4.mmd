@@ -1,0 +1,14 @@
+flowchart TD
+    Load["Load dialog page"] --> Loading["First-page loading"]
+    Loading --> Loaded["Render dialogs"]
+    Loaded --> Observe["Observe list sentinel"]
+    Observe --> More{{"More pages?"}}
+    More -->|"Yes"| Request["Request next cursor page"]
+    Request --> Append["Append or replace host data"]
+    Append --> Loaded
+    More -->|"No"| Stable["Keep current list"]
+    Loaded --> Action["User selects row action"]
+    Action --> Modal["Open confirmation or rename modal"]
+    Modal --> Mutation["Host performs mutation"]
+    Mutation --> Refresh["Refresh dialog data"]
+    Refresh --> Loaded

@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant User
+    participant Select as "ColorPresetSelect"
+    participant Menu as "ActionsMenuDropdown"
+    participant Host as "Host component"
+
+    User->>Select: Open color menu
+    Select->>Menu: Render named presets and Custom
+    User->>Menu: Choose named preset
+    Menu->>Host: onChange with color and preset key
+    Host->>Select: Render updated value and presetKey

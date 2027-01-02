@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Parent as Loading Scope Provider
+    participant Card as Strip Card
+    participant Scope as Loading Scope Hook
+    participant Skeleton as Card Skeleton
+    participant Body as Caller Body
+
+    Parent->>Card: Render with title unavailable
+    Card->>Scope: Read loading state
+    Scope-->>Card: Loading scope is active
+    Card->>Skeleton: Render matching frame and header
+    Skeleton->>Body: Render children with inert body
+    Skeleton-->>Card: Heading and caption placeholders

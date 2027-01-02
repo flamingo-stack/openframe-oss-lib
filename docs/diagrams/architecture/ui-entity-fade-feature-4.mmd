@@ -1,0 +1,11 @@
+flowchart TD
+    GridStart["FeatureCardGrid Receives Props"] --> LoadingScopeCheck{{"Loading Scope Active and Items Empty?"}}
+    LoadingScopeCheck -->|"Yes"| Shape["Build Skeleton Items from Shape"]
+    LoadingScopeCheck -->|"No"| Existing["Render Supplied Items"]
+    Shape --> GridView["Render Responsive Grid View"]
+    Existing --> GridView
+    GridView --> CardSurface["Create Card Surface"]
+    CardSurface --> Rows["Split Items into Rows"]
+    Rows --> Borders["Calculate Responsive Hairlines"]
+    Borders --> Content["Render Icon, Media, Text, Content, and Footer"]
+    Content --> Complete["Return Feature Card Grid"]

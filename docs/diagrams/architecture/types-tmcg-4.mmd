@@ -1,0 +1,11 @@
+flowchart TD
+    HookResult["UseTMCGMembersResult or UseTMCGMemberResult"] --> StateDecision{{"Loading or error?"}}
+    StateDecision -->|"Loading"| LoadingView["Loading presentation"]
+    StateDecision -->|"Error"| ErrorView["Error presentation"]
+    StateDecision -->|"Ready"| MemberData["TMCGMember data"]
+    MemberData --> GridProps["TMCGMembersGridProps"]
+    MemberData --> LinkProps["TMCGSocialLinksProps"]
+    MemberData --> RoleLookup["TMCG_ROLE_DISPLAY_NAMES lookup"]
+    GridProps --> GridView["Member grid presentation"]
+    LinkProps --> LinkView["Social links presentation"]
+    RoleLookup --> RoleView["Role labels"]

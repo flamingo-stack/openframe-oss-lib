@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Parent as Release Editor Parent
+    participant Sections as Changelog Sections Manager
+    participant Manager as Category Changelog Manager
+
+    Parent->>Sections: Render entries and change callbacks
+    Sections->>Manager: Pass category entries and expandAll
+    Manager->>Manager: Edit or reorder category entries
+    Manager-->>Sections: Invoke category change callback
+    Sections-->>Parent: Forward updated ChangelogEntry collection
+    Parent->>Sections: Re-render with updated state

@@ -1,0 +1,24 @@
+flowchart TD
+    Host["Host Application"] --> View["Security Stories View"]
+    Host --> Detail["Security Story Detail Page"]
+    Host --> Cve["Security Story CVE Page"]
+    Host --> Fix["Security Story Fix Page"]
+    View --> Fetch["useSelfFetch and URL Query"]
+    Detail --> Fetch
+    Cve --> Fetch
+    Fetch --> Api["Host Story API"]
+    View --> Grid["Security Story Grid"]
+    Grid --> Card["Security Story Card"]
+    Card --> ContentLink["Host Content Link Rule"]
+    Detail --> Card
+    Cve --> CardList["Security Story Card List"]
+    CardList --> Card
+    Detail --> Facts["Security Story Facts"]
+    Detail --> Figures["Impact Figures and Meters"]
+    Cve --> Facts
+    Cve --> Figures
+    View --> Urgency["Urgency Cards"]
+    Detail --> HostActions["Host Facts and Actions"]
+    Fix --> HostActions
+    Evidence["Evidence Strip"] --> EvidenceCard["Evidence Card"]
+    EvidenceCard --> ContentLink

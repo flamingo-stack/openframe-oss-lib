@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant App as "Application"
+    participant Core as "Consumer Core"
+    participant Server as "JetStream Server"
+    App->>Core: "reset sequence"
+    Core->>Server: "CONSUMER.RESET stream consumer"
+    alt "Reset succeeds"
+        Server-->>Core: "ConsumerResetResponse with Info"
+        Core->>Core: "Replace cached Info"
+        Core-->>App: "Reset response"
+    else "Reset fails"
+        Server-->>Core: "Error response"
+        Core-->>App: "ConsumerResetError"
+    end

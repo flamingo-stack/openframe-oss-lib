@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Entity icon value"] --> Uploaded{{"Has uploaded URL?"}}
+    Uploaded -->|"Yes"| Detect["Extract file extension"]
+    Detect --> Mime["Add known MIME type when available"]
+    Mime --> One["Return one uploaded StandardIcon"]
+    Uploaded -->|"No"| Named{{"Has library name?"}}
+    Named -->|"No"| Empty["Return empty array"]
+    Named -->|"Yes"| Themes["Create light and dark URLs"]
+    Themes --> Two["Return two themed StandardIcon records"]

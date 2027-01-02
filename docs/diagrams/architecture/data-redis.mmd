@@ -1,0 +1,14 @@
+flowchart TD
+    Application["OpenFrame Service"] -->|"Spring Boot auto-configuration"| RedisConfig["RedisConfig"]
+    Application -->|"Spring Cache"| CacheConfig["CacheConfig"]
+    Application -->|"Shared key settings"| KeyConfig["OpenframeRedisKeyConfiguration"]
+    RedisConfig -->|"Creates"| Templates["Redis Templates"]
+    RedisConfig -->|"Enables"| Repositories["Redis Repositories"]
+    CacheConfig -->|"Uses"| KeyBuilder["Openframe Redis Key Builder"]
+    KeyConfig -->|"Creates"| KeyBuilder
+    KeyBuilder -->|"Tenant-aware prefixes"| Redis["Redis or Valkey"]
+    Templates -->|"String operations"| Redis
+    Repositories -->|"Repository operations"| Redis
+    CacheConfig -->|"Cache entries"| Redis
+    Counter["Redis Window Counts"] -->|"Atomic Lua increment"| Redis
+    Lettuce["Lettuce Client Config"] -->|"Disables maintenance notifications"| Redis

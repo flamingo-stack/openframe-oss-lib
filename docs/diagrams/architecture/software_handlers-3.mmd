@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Event as CDC Event
+    participant Handler as Device Software Handler
+    participant Cache as Fleet Software Cache
+    participant Repo as Device Software Repository
+    participant Machine as Machine Repository
+    participant Trigger as Projection Trigger
+
+    Event->>Handler: handle(deserialized message)
+    Handler->>Cache: hostSoftware(tenant, host, commit)
+    Cache-->>Handler: titles and completeness
+    Handler->>Repo: find existing rows by tenant and machine
+    Handler->>Machine: find current organization
+    Machine-->>Handler: organization mapping
+    Handler->>Handler: build and compare DeviceSoftware rows
+    Handler->>Repo: upsert changed rows
+    Handler->>Repo: delete stale rows when complete
+    Handler->>Trigger: titlesChanged(tenant, affected titles)
+    Handler->>Trigger: cvesChanged(tenant, affected CVEs)

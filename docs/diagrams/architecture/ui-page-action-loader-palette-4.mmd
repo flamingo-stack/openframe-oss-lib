@@ -1,0 +1,6 @@
+flowchart TD
+    Input["PaletteBadge properties"] --> KeyCheck{{"Recognized palette key?"}}
+    KeyCheck -->|"Yes"| Approved["Use supplied palette key"]
+    KeyCheck -->|"No"| Fallback["Use default palette scheme"]
+    Approved --> Badge["Render StatusBadge"]
+    Fallback --> Badge

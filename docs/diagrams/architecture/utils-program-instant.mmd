@@ -1,0 +1,10 @@
+flowchart LR
+    Row["Program row"] --> Fields["ProgramDateFields"]
+    Fields --> Resolver["programDateInstant"]
+    Fields --> Timing["webinarTiming"]
+    Resolver --> Instant["ProgramInstant"]
+    Instant --> Meta["programMetaLine"]
+    Timing --> Meta
+    Renderers["Injected formatters"] --> Adapter["programMetaFormatters"]
+    Adapter --> Meta
+    Meta --> Output["Compact metadata line"]

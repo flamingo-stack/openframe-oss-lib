@@ -1,0 +1,7 @@
+flowchart TD
+    Start["Revoke request"] --> Bind["Bind Revoke Installer Files Request"]
+    Bind --> Validate["Validate organizationId"]
+    Validate --> Service["Invoke installer revocation service"]
+    Service --> Count["Calculate revoked count"]
+    Count --> Result["Create Revoked Installer Files Response"]
+    Result --> EndNode["Return API response"]

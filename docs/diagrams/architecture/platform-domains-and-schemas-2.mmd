@@ -1,0 +1,10 @@
+flowchart TD
+    Start["Resolve Running App Origin"] --> Browser{{"Browser origin available?"}}
+    Browser -->|"Yes"| BrowserOrigin["Use window origin"]
+    Browser -->|"No"| Configured{{"Configured URL present?"}}
+    Configured -->|"Yes"| ConfiguredOrigin["Normalize configured URL"]
+    Configured -->|"No"| Preview{{"Vercel preview URL present?"}}
+    Preview -->|"Yes"| PreviewOrigin["Use immutable preview URL"]
+    Preview -->|"No"| Production{{"Production build?"}}
+    Production -->|"Yes"| ProductionOrigin["Use platform production URL"]
+    Production -->|"No"| DevelopmentOrigin["Use development URL or localhost"]

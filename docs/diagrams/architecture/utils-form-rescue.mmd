@@ -1,0 +1,12 @@
+flowchart LR
+    Form["Public Form"] --> Registry["Form Registry"]
+    Form --> Browser["Browser Draft Client"]
+    Browser --> Filter["Shared Sanitization Rules"]
+    Filter --> DraftEndpoint["Host Draft Endpoint"]
+    DraftEndpoint --> ServerFilter["Server Revalidation"]
+    ServerFilter --> Storage["Draft Storage"]
+    Browser --> Analytics["Privacy Safe Analytics"]
+    Storage --> Resume["Resume Response"]
+    Resume --> Form
+    Form --> Submit["Submission Body"]
+    Submit --> Close["Draft Closure"]

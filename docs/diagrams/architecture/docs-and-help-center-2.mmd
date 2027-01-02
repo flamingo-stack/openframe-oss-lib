@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant Viewer as "Doc Viewer"
+    participant Tree as "Document Tree"
+    participant API as "Documentation API"
+    participant Renderer as "Selected Renderer"
+
+    Host->>Viewer: Mount with source and route configuration
+    Viewer->>Tree: Start structure and initial content reads
+    Tree->>API: GET structure endpoint
+    Tree->>API: GET content endpoint
+    API-->>Tree: Validated tree and document payloads
+    Tree-->>Viewer: Selection, expansion, content, and loading state
+    Viewer->>Renderer: Render content and handlers
+    Renderer-->>Viewer: Markdown or rich document output
+    Viewer-->>Host: Complete page with navigation and section state

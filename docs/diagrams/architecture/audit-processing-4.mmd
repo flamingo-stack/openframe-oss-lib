@@ -1,0 +1,10 @@
+flowchart TD
+    Event["Audit Event"] --> Mapper["Audit Event Message Mapper"]
+    Mapper --> Json["JSON Message"]
+    Json --> Send["Kafka Send"]
+    Send --> Accepted["Accepted"]
+    Send --> Failure{{"Permanent Failure?"}}
+    Failure -->|"Yes"| Lost["Log Rejection"]
+    Failure -->|"No"| Resend["Save Unsent Audit Event"]
+    Resend --> ResendOk["Available for Resend"]
+    Resend --> ResendFailed["Log Kafka and Mongo Failure"]

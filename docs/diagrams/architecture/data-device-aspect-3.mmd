@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Caller
+    participant Aspect as "Machine Tag Event Aspect"
+    participant Service as "Machine Tag Event Service"
+    participant Repositories as "Device Repositories"
+    participant Kafka as "Tenant Kafka Producer"
+
+    Caller->>Aspect: Delete device tag assignment
+    Aspect->>Service: Resolve expected post-delete state
+    Service->>Repositories: Load machine and current assignments
+    Service->>Repositories: Load remaining tag documents
+    Service->>Kafka: Publish projection without removed tag
+    Aspect->>Caller: Proceed with repository deletion

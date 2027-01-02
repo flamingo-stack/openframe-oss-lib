@@ -1,0 +1,11 @@
+flowchart TD
+    Bytes["Response Bytes"] --> Decode["TextDecoder"]
+    Decode --> Normalize["Normalize Line Terminators"]
+    Normalize --> Buffer["Append To Buffer"]
+    Buffer --> Boundary{{"Blank Line Found?"}}
+    Boundary -->|"No"| Buffer
+    Boundary -->|"Yes"| Fields["Read event: and data: Fields"]
+    Fields --> Comment["Ignore Comment Lines"]
+    Comment --> Json["Parse JSON When Possible"]
+    Json --> Lifecycle["Handle status Lifecycle"]
+    Lifecycle --> Handler["Call onEvent"]

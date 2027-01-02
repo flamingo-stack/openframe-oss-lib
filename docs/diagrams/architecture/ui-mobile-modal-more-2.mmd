@@ -1,0 +1,11 @@
+flowchart LR
+    FormState["Form Dirty State"] --> Guard["useGuardedClose"]
+    Guard --> Confirm["useConfirm"]
+    Confirm --> ConfirmDialog["ModalV2 Confirmation"]
+    Guard --> Close["Host onClose"]
+    FormState --> Chip["UnsavedChangesChip"]
+    Install["MobileAppInstallLink"] --> Qr["MobileAppQr"]
+    Qr --> Surface["Card, Page, or Modal Surface"]
+    Items["MoreActionsItem Array"] --> Menu["MoreActionsMenu"]
+    Menu --> Callback["Callback Item"]
+    Menu --> Link["Link Item"]

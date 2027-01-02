@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Agent as "OpenFrame Agent"
+    participant NATS as "NATS JetStream"
+    participant Listener as "Client Core Listener"
+    participant Service as "Domain Service"
+    participant Store as "Mongo Repository"
+
+    Agent->>NATS: Publish machine event
+    NATS->>Listener: Deliver subject and payload
+    Listener->>Listener: Extract machine ID and parse JSON
+    Listener->>Service: Apply machine or tool change
+    Service->>Store: Persist change
+    Store-->>Service: Success
+    Service-->>Listener: Processing complete
+    Listener->>NATS: Acknowledge message

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Consumer as UI consumer
+    participant Loader as Image loader
+    participant Canvas as Canvas analyzer
+    participant Palette as Palette selector
+    Consumer->>Loader: analyzeImageColor(image source)
+    Loader->>Loader: Load cross-origin image
+    Loader->>Canvas: Draw image at max size 100
+    Canvas->>Canvas: Sample pixels and find dominant color
+    Canvas-->>Palette: Dominant RGB color
+    Palette->>Palette: Compare against design palette
+    Palette-->>Loader: ColorPalette result
+    Loader-->>Consumer: Resolve promise

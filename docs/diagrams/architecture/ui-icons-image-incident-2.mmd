@@ -1,0 +1,6 @@
+flowchart LR
+    IconInput["icons string array"] --> Map["Map each entry"]
+    Size["size sm, md, or lg"] --> Tile["Sized secondary tile"]
+    Map --> Tile
+    Tile --> Placeholder["Primary-tinted placeholder"]
+    Placeholder --> IconRow["Inline icon row"]

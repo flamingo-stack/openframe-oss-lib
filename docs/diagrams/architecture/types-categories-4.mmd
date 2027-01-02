@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant Data as Category Data
+    participant Adapter as Compatibility Adapter
+    participant Card as Legacy Card
+    Data->>Adapter: Provide RealCategory Or CategoryWithStats
+    Adapter->>Adapter: Map name and counts to legacy fields
+    Adapter->>Card: Provide CategoryCardProps
+    Card-->>Data: Render legacy category presentation

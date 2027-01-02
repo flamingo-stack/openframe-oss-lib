@@ -1,0 +1,8 @@
+flowchart TD
+    Config["Integrated Tool Configuration"] --> ToolService["IntegratedToolService"]
+    Config --> UrlService["ToolUrlService"]
+    ToolService --> Retriever["Fleet MDM Secret Retriever"]
+    UrlService --> Retriever
+    Retriever --> Sdk["FleetMdmClient from Fleet MDM SDK"]
+    Sdk --> ExternalApi["Fleet MDM API"]
+    Retriever --> ErrorModel["OpenFrame InternalException and ErrorCode"]

@@ -1,0 +1,9 @@
+flowchart LR
+    Consumer["SDK Consumer"] --> Client["Fleet MDM Client"]
+    Client --> RequestModels["Request Models"]
+    RequestModels --> FleetApi["Fleet MDM API"]
+    FleetApi --> ResponseModels["Response Models"]
+    ResponseModels --> Client
+    Client --> Consumer
+    ResponseModels --> NestedModels["Nested and Related Models"]
+    NestedModels --> Consumer

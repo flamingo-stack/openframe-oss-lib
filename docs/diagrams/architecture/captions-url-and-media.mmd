@@ -1,0 +1,11 @@
+flowchart TD
+    Host["Host Runtime"] --> Endpoints["CaptionsEndpoints"]
+    Entity["Video Entity"] --> EntityUrls["getEntityCaptionUrls"]
+    Identity["Entity Type and ID"] --> IdentityUrls["getEntityCaptionUrlsById"]
+    Endpoints --> Build["buildCaptionsUrl"]
+    EntityUrls --> Build
+    IdentityUrls --> Resolve["resolveCaptionsBase"]
+    Build --> Get["getCaptionsUrl"]
+    Get --> Rebase["rebaseCaptionsUrl"]
+    Rebase --> Track["Video Track URL"]
+    Resolve --> Track

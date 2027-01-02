@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Control as Tab Control
+    participant Stack as Crossfade Panels
+    participant OldPanel as Outgoing Panel
+    participant NewPanel as Incoming Panel
+    Control->>Stack: Set activeId to new panel id
+    Stack->>OldPanel: Apply opacity 0 and visibility transition
+    Stack->>NewPanel: Apply opacity 100, visibility visible, and z-index 1
+    OldPanel-->>Stack: Remains mounted during fade
+    NewPanel-->>Stack: Paints above outgoing layer
+    Stack->>OldPanel: Settle as hidden, inert, and pointer-disabled

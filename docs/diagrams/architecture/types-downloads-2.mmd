@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Visitor
+    participant Host as Download page host
+    participant API as Downloads API
+    participant Installer as Installer or store
+    Visitor->>Host: Open downloads page
+    Host->>API: GET /api/downloads or proxy route
+    API-->>Host: DownloadsPublic projection
+    Host-->>Visitor: Render available desktop and mobile options
+    Visitor->>Host: Select installer, command, store, or QR link
+    Host->>Installer: Start download, copy command, or open destination
+    Host-->>Host: Emit DownloadActionEvent for desktop actions

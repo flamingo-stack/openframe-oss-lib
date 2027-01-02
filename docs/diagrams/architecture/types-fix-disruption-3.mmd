@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Story as Story Content
+    participant Builder as Assessment Builder
+    participant Contract as FixDisruption
+    participant Owner as Owner View
+    participant Action as Remediation Action
+    Story->>Builder: Provide fix details and source positions
+    Builder->>Contract: Create typed disruption assessment
+    Contract-->>Owner: Supply level, restart, impact, timing, and undo
+    Owner->>Action: Approve or schedule the fix
+    Action-->>Owner: Report execution outcome separately

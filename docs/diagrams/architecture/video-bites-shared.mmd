@@ -1,0 +1,7 @@
+flowchart LR
+    ContentData["Author, host, and video teaser data"] --> SharedRules["Video Bites Shared"]
+    SharedRules --> ProfileData["VideoBiteStripProfile"]
+    SharedRules --> OrderedBites["Ordered VideoTeaser arrays"]
+    ProfileData --> ClientStrip["Client video-bites strip"]
+    OrderedBites --> ServerDal["Featured or hub data access"]
+    OrderedBites --> AdminEditor["Hub admin editor"]

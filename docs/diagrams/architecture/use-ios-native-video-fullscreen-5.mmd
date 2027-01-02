@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> NotInstalled
+    NotInstalled --> NotInstalled: "Not native iOS shell"
+    NotInstalled --> Listening: "Valid EventTarget in native iOS shell"
+    Listening --> Listening: "Fullscreen request received"
+    Listening --> NativePlayback: "Supported video uses WebKit API"
+    Listening --> MediaChromePath: "Video missing or unsupported"
+    NativePlayback --> Listening: "System player exits"
+    MediaChromePath --> Listening: "Request completes"
+    Listening --> Removed: "Effect cleanup"
+    Removed --> [*]

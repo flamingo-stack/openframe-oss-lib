@@ -1,0 +1,8 @@
+flowchart TD
+    Filter["User Filter Input"] --> Statuses["Optional Statuses"]
+    Filter --> Roles["Optional Effective Roles"]
+    Filter --> Exclusions["Optional Excluded IDs"]
+    Statuses --> Query["User Query Service"]
+    Roles --> Query
+    Exclusions --> Query
+    Query --> Results["Filtered User Results"]

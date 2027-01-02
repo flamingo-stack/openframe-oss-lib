@@ -1,0 +1,7 @@
+flowchart TD
+    Registration["Registration Request"] --> MachineFacts["Machine Hardware Facts"]
+    FleetHost["Fleet Host"] --> Backfill["Fleet Facts Backfill"]
+    Backfill --> MachineFacts
+    MachineFacts --> FactCheck["Check FLEET_HOST_FACTS"]
+    FactCheck --> Complete["Facts Complete"]
+    FactCheck --> Missing["Fact Missing, Read Fleet"]

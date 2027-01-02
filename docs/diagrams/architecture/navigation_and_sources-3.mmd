@@ -1,0 +1,16 @@
+flowchart TD
+    Row["Source row input"] --> RepoCheck{{"sourceRepo present?"}}
+    RepoCheck -->|"Yes"| Repo["Use sourceRepo"]
+    RepoCheck -->|"No"| ReverseMap{{"Reverse map available?"}}
+    ReverseMap -->|"Yes"| DerivedRepo["Derive sourceRepo from documentType"]
+    ReverseMap -->|"No"| DefaultIcon["Use FileText icon"]
+    Repo --> Icon["Resolve icon and label"]
+    DerivedRepo --> Icon
+    DefaultIcon --> URL["Resolve URL"]
+    Icon --> URL
+    URL --> Safe["Apply safeHref"]
+    Safe --> Ask{{"id and documentType present?"}}
+    Ask -->|"Yes"| ChatRef["Build Ask ChatRef"]
+    Ask -->|"No"| NoChatRef["No ChatRef"]
+    ChatRef --> Result["Return SourceRowCTA"]
+    NoChatRef --> Result

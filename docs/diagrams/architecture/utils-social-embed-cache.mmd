@@ -1,0 +1,11 @@
+flowchart LR
+    EmbedClient["Reddit or Twitter embed client"] -->|"FetchOptions"| SocialCache["socialCache singleton"]
+    SocialCache -->|"validated lookup"| MemoryCache["dataCache: URL to unknown"]
+    SocialCache -->|"shared concurrent GET"| Inflight["inflightRequests: URL to Promise"]
+    SocialCache -->|"GET apiEndpoint?url=encoded URL"| Proxy["Caller-selected server proxy"]
+    Proxy --> ServerCache["Durable server cache"]
+    Proxy --> Upstream["Authenticated social upstream"]
+    ServerCache --> Proxy
+    Upstream --> Proxy
+    Proxy --> SocialCache
+    SocialCache -->|"onDataUpdate, onLoading, onError"| EmbedClient

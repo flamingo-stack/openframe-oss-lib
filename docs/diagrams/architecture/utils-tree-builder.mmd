@@ -1,0 +1,7 @@
+flowchart LR
+    SourceRecords["Flat Document Records"] --> Mapping["Consumer mapFn"]
+    Mapping --> TreeBuilder["Utils Tree Builder"]
+    ParentResolver["Consumer getParentPath"] --> TreeBuilder
+    PathResolver["Consumer getPath"] --> TreeBuilder
+    TreeBuilder --> OrderedTree["Ordered Document Tree"]
+    OrderedTree --> Consumers["Document Navigation and Rendering"]

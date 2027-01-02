@@ -1,0 +1,10 @@
+flowchart LR
+    UrlSearch["URLSearchParams"] --> FirstRule["First-Value Rule"]
+    RecordInput["Plain Record"] --> FirstRule
+    FirstRule --> Scalar["Scalar Coercion"]
+    UrlSearch --> AllRule["All-Values Rule"]
+    RecordInput --> AllRule
+    AllRule --> Array["Array Collection"]
+    Scalar --> Defaults["Declared Default or Absent Value"]
+    Array --> Defaults
+    Defaults --> Typed["InferParsedParams Result"]

@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Feature as Parent Feature
+    participant Block as Warning Block
+    participant Utility as cn Utility
+    participant React as React Renderer
+    Feature->>Block: Provide title, icon, children, and className
+    Block->>Utility: Compose outer-card classes
+    Utility-->>Block: Return merged class string
+    Block->>Block: Resolve default icon when icon is undefined
+    Block->>Block: Omit icon when icon is null
+    Block->>React: Return card, banner, title, and children
+    React-->>Feature: Display warning block

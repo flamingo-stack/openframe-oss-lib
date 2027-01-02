@@ -1,0 +1,11 @@
+flowchart LR
+    Source["Image URL"] --> DominantPath["Dominant-color workflow"]
+    Source --> EdgePath["Edge-color workflow"]
+    DominantPath --> DownsampleA["Downscale to max 100 px"]
+    DownsampleA --> Dominant["Find dominant sampled color"]
+    Dominant --> Contrast["Choose design palette color"]
+    Contrast --> Badge["Badge or theme treatment"]
+    EdgePath --> DownsampleB["Downscale to max 50 px"]
+    DownsampleB --> Edges["Analyze 15 percent edge band"]
+    Edges --> Hex["Average winning bucket"]
+    Hex --> Fill["Image background fill"]

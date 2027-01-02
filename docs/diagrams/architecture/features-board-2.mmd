@@ -1,0 +1,9 @@
+flowchart LR
+    Pointer["Pointer Target"] --> TargetAim["aimFromTarget"]
+    Keyboard["Arrow Key"] --> KeyboardAim["moveAim"]
+    TargetAim --> Aim["Board Aim"]
+    KeyboardAim --> Aim
+    Aim --> Anchor["aimAnchor"]
+    Aim --> Change["aimToChange"]
+    Change --> Resolve["resolveBoardDrop Or Board Drop Handler"]
+    Resolve --> Host["Host OnChange"]

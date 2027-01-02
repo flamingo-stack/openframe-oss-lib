@@ -1,0 +1,6 @@
+flowchart TD
+    Request["Requested Page and Page Size"] --> Parse["positiveInt"]
+    Parse --> Count["pageCount"]
+    Count --> Clamp["clampPageToTotal"]
+    Clamp --> Address["pagedHref"]
+    Address --> Link["Canonical Page Link"]

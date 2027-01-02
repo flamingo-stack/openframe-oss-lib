@@ -1,0 +1,6 @@
+flowchart LR
+    Editor["Release Editor"] --> CreateInput["CreateProductReleaseData"]
+    CreateInput --> Service["Release Service"]
+    Service --> Stored["Persisted ProductRelease"]
+    Stored --> UpdateInput["UpdateProductReleaseData"]
+    UpdateInput --> Service

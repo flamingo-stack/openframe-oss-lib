@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as "Host Application"
+    participant Layout as "AppLayout"
+    participant Header as "AppHeader"
+    participant Sidebar as "NavigationSidebar"
+    participant Page as "Page Content"
+    participant Panel as "Drawer or Side Panel"
+
+    Host->>Layout: Provide navigation config and slots
+    Layout->>Sidebar: Render route-aware navigation
+    Layout->>Header: Render responsive header controls
+    Layout->>Page: Render adaptive page column
+    Host->>Header: Toggle search, notifications, or Mingo
+    Header->>Panel: Open coordinated in-layout surface
+    Panel-->>Layout: Register and notify open state
+    Layout-->>Sidebar: Keep chrome visible or close conflicting panel
+    Sidebar-->>Host: Report navigation or collapse changes

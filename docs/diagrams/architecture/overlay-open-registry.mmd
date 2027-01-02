@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Surface as "Surface"
+    participant Provider as "Registry Provider"
+    participant Overlay as "Overlay"
+    Surface->>Provider: Render provider with callback
+    Provider-->>Overlay: Expose stable registry context
+    Overlay->>Overlay: Open state becomes true
+    Overlay->>Provider: Acquire registration
+    Provider->>Surface: Report hasOpenOverlay true
+    Overlay->>Overlay: Open state becomes false
+    Overlay->>Provider: Release registration
+    Provider->>Surface: Report hasOpenOverlay false after final release

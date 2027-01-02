@@ -1,0 +1,9 @@
+flowchart TD
+    Open["Open Modal"] --> HandoffShown{{"Handoff Option Shown?"}}
+    HandoffShown -->|"No"| TechnicianMessage["Show Technician Reply Message"]
+    HandoffShown -->|"Yes"| HandoffChecked{{"Handoff Checked?"}}
+    HandoffChecked -->|"No"| AssistantMessage["Show AI Assistant Message"]
+    HandoffChecked -->|"Yes"| TechnicianMessage
+    AssistantMessage --> Collect["Collect Optional Reason"]
+    TechnicianMessage --> Collect
+    Collect --> Confirm["Emit Normalized Selection"]

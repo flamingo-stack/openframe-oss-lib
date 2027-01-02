@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Editor as Campaign Editor
+    participant Contract as Types Marketing
+    participant Workflow as Generation Workflow
+    participant Review as Review Surface
+    participant Channel as Distribution Channel
+    Editor->>Contract: Construct campaign and source shapes
+    Editor->>Workflow: Request copy and media generation
+    Workflow-->>Contract: Return AIContent and AIMedia records
+    Contract-->>Review: Provide typed lifecycle and provenance fields
+    Review->>Workflow: Approve, reject, or request revision
+    Review->>Channel: Publish selected content with attached media
+    Channel-->>Contract: Return publication timestamp and external identifiers

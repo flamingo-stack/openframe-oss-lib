@@ -1,0 +1,9 @@
+flowchart TD
+    Consumer["Feature or Page"] --> Items["BrandAssociationItem[]"]
+    Items --> Grid["BrandAssociationGrid"]
+    Grid --> Card["BrandAssociationCard"]
+    Card --> Icon["Icon element or component"]
+    Card --> Button["Browse action"]
+    Button --> Decision{{"Named platform?"}}
+    Decision -->|"Yes"| Runtime["Shared navigation runtime"]
+    Decision -->|"No"| External["External link in new tab"]

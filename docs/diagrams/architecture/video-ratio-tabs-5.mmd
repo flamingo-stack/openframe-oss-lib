@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Surface as Video surface
+    participant Classifier as Ratio classifier
+    participant Grouper as Aspect grouper
+    participant Tabs as RatioTabs
+    participant Child as Category renderer
+    Surface->>Classifier: Provide ratio metadata and dimensions
+    Classifier-->>Surface: Return Vizard aspect ratio
+    Surface->>Grouper: Group items with ratio accessor
+    Grouper-->>Surface: Return three buckets and hasMultiple
+    Surface->>Tabs: Provide counts and render callbacks
+    Tabs->>Tabs: Filter empty categories
+    Tabs->>Child: Render active category content
+    Child-->>Surface: Display ratio-specific video content

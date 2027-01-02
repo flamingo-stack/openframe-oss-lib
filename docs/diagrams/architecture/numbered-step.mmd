@@ -1,0 +1,6 @@
+flowchart LR
+    Number["Step Number"] --> Current["Current Accent State"]
+    Number --> Rest["Resting Secondary State"]
+    Current --> Title["Title and Description"]
+    Rest --> Title
+    Loading["Loading Configuration"] --> Skeleton["Number Plus Text Skeletons"]

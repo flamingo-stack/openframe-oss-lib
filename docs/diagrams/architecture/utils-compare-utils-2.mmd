@@ -1,0 +1,6 @@
+flowchart TD
+    Input["Vendor Input Of Any Shape"] --> Boundary["Unknown Parameter Boundary"]
+    Boundary --> Ignore["Input Is Not Inspected"]
+    Ignore --> FixedRange["Create Fixed USD Range"]
+    FixedRange --> FixedSummary["Create Fixed Structured Summary"]
+    FixedSummary --> Output["Return StructuredPricingSummary"]

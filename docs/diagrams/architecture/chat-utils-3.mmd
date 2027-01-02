@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Transport as "Stream or History"
+    participant Normalize as "Message Normalizer"
+    participant Merge as "History Merge"
+    participant Display as "Thread Display"
+    participant Source as "Source Resolver"
+    participant Host as "Host Router"
+
+    Transport->>Normalize: Deliver rows or chunks
+    Normalize->>Merge: Produce ChatMessage values
+    Merge->>Display: Provide deduplicated thread
+    Display->>Source: Resolve cards, citations, and links
+    Source->>Host: Navigate with href, path, and target

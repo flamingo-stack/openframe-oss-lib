@@ -1,0 +1,10 @@
+flowchart LR
+    Client["API Client"] --> Boundary["API Boundary"]
+    Boundary --> DeviceInput["DeviceFilterInput"]
+    Boundary --> LogInput["DeviceLogFilterInput"]
+    DeviceInput --> DeviceFetcher["Device Data Fetching"]
+    LogInput --> LogFetcher["Device Log Data Fetching"]
+    DeviceFetcher --> DeviceQuery["Device Query And Access Logic"]
+    LogFetcher --> LogQuery["Log Query And Access Logic"]
+    DeviceQuery --> DeviceStore["Device Data Sources"]
+    LogQuery --> LogStore["Log Data Sources"]

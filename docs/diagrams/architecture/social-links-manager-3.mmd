@@ -1,0 +1,8 @@
+sequenceDiagram
+    participant User
+    participant Manager as Social Links Manager
+    participant Parent as Parent Form
+    User->>Manager: Change platform, address, or visibility
+    Manager->>Manager: Map links and merge the changed fields
+    Manager-->>Parent: onChange(updated links)
+    Parent->>Manager: Render with the new links prop

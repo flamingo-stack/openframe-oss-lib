@@ -1,0 +1,8 @@
+flowchart LR
+    AuditCore["Audit Core"] --> DataModel["Audit data model and repositories"]
+    AuditCore --> Spring["Spring AOP and servlet context"]
+    AuditCore --> KafkaApi["Spring Kafka"]
+    AuditCore --> Security["Gateway access-denied observer"]
+    AuditCore --> Caffeine["Caffeine failure cache"]
+    DataModel --> Storage["Mongo-backed unsent event storage"]
+    KafkaApi --> Kafka["Kafka audit topic"]

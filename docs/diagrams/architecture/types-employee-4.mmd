@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Directory as Employee Directory
+    participant Contract as Types Employee
+    participant Picker as People Picker
+    participant Embed as Person Embed
+    participant Profile as Profile View
+
+    Directory->>Contract: Provide Employee or EmployeeDirectoryRow data
+    Contract-->>Picker: Stable id and display fields
+    Contract-->>Embed: Stable person projection
+    Contract-->>Profile: Profile identity and organization fields
+    Picker-->>Directory: Selected employee id
+    Embed-->>Directory: Referenced employee identity

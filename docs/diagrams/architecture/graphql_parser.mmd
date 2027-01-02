@@ -1,0 +1,8 @@
+flowchart LR
+    QueryDocument["GraphQL DocumentNode"] --> Visitor["GraphQL AST visitor"]
+    Visitor --> TypeParser["Graphql type parser"]
+    TypeParser --> TypeMapper["Graphql to JavaScript mapper"]
+    TypeMapper --> VariableRecord["VariableDefinition record"]
+    VariableRecord --> UrlState["URL parameter state"]
+    TypeMapper --> JSType["Shared JSType definition"]
+    Introspection["Schema introspection"] --> UrlState

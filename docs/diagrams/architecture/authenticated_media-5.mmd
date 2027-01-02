@@ -1,0 +1,9 @@
+flowchart TD
+    Candidates["Ordered Image Candidates"] --> Select["Find First Candidate Not In Failed Set"]
+    Select --> Picture["Render Selected Picture"]
+    Picture --> Error{{"Load Error?"}}
+    Error -->|"No"| Keep["Keep Current Candidate"]
+    Error -->|"Yes"| Record["Add URL To Failed Set"]
+    Record --> Select
+    Select --> Empty{{"Candidate Available?"}}
+    Empty -->|"No"| Placeholder["Render Caller Fallback"]

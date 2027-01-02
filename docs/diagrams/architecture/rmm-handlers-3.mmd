@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running
+    Queued --> Terminal: "Agent result"
+    Running --> Terminal: "Agent result"
+    Terminal --> Terminal: "Duplicate or late result rejected"
+    Queued --> Terminal: "Watchdog or cancellation"
+    Running --> Terminal: "Watchdog or cancellation"

@@ -1,0 +1,11 @@
+flowchart LR
+    DevicesScreen["DevicesScreenView"] --> Toolbar["Windows Search Toolbar"]
+    DevicesScreen --> Rows["Fixture Device Rows"]
+    DevicesScreen --> Grid["Grid Table Form"]
+    DevicesScreen --> Cards["Phone Card Form"]
+    Grid --> Breakpoint["Content Medium Breakpoint"]
+    Cards --> Breakpoint
+    Breakpoint --> Visible["One Visible Form"]
+    DevicesScreen --> Panel["DevicesPanelView"]
+    Panel --> Loading["Panel Loading State"]
+    Panel --> Results["Search Result Rows"]

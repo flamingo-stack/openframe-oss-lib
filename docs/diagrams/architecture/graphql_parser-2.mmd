@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Receive DocumentNode"] --> Visit["Visit variable definitions"]
+    Visit --> ReadName["Read variable name"]
+    ReadName --> ParseType["Parse TypeNode wrappers"]
+    ParseType --> MapType["Map named type to JSType"]
+    MapType --> Store["Store VariableDefinition"]
+    Store --> More{{"More definitions?"}}
+    More -->|"Yes"| Visit
+    More -->|"No"| Return["Return variable record"]

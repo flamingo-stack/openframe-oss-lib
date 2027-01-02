@@ -1,0 +1,13 @@
+flowchart TD
+    Request["Incoming Filter Request"] --> Bind["Bind Request Fields"]
+    Bind --> DeviceDecision{{"Device Inventory Filter?"}}
+    DeviceDecision -->|"Yes"| DeviceDto["Create DeviceFilterInput"]
+    DeviceDecision -->|"No"| LogDto["Create DeviceLogFilterInput"]
+    DeviceDto --> ValidateDevice["Apply Boundary And Access Validation"]
+    LogDto --> ValidateLog["Apply Bean Validation And Access Validation"]
+    ValidateDevice --> TranslateDevice["Translate Device Criteria"]
+    ValidateLog --> TranslateLog["Translate Log Criteria"]
+    TranslateDevice --> ExecuteDevice["Execute Device Query"]
+    TranslateLog --> ExecuteLog["Execute Device Log Query"]
+    ExecuteDevice --> Response["Return API Response"]
+    ExecuteLog --> Response

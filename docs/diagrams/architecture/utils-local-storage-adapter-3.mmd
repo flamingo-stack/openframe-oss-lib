@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Caller as "Feature Consumer"
+    participant Adapter as "LocalStorageAdapter"
+    participant Browser as "Web Storage"
+    participant Validator as "Runtime Validator"
+    Caller->>Adapter: load()
+    Adapter->>Adapter: getStorage(backend)
+    Adapter->>Adapter: resolveKey()
+    Adapter->>Browser: getItem(resolved key)
+    Browser-->>Adapter: JSON string or null
+    Adapter->>Adapter: JSON.parse(raw value)
+    Adapter->>Validator: validate(parsed value)
+    Validator-->>Adapter: true or false
+    Adapter-->>Caller: T or null

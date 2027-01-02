@@ -1,0 +1,11 @@
+flowchart LR
+    GoogleSync["Google Workspace Sync"] --> DepartmentTable["departments Table"]
+    DepartmentTable --> HubUtils["Department Utilities"]
+    DepartmentTable --> PostgREST["PostgREST Readers"]
+    Profiles["profiles Table"] --> PostgREST
+    PostgREST --> Department["Department Type"]
+    PostgREST --> DepartmentRef["DepartmentRef Type"]
+    PostgREST --> DepartmentSummary["DepartmentSummary Type"]
+    Department --> Frontend["Frontend Consumers"]
+    DepartmentRef --> Frontend
+    DepartmentSummary --> Admin["Administration Views"]

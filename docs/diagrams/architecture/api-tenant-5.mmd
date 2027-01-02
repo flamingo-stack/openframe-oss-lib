@@ -1,0 +1,7 @@
+flowchart TD
+    Background["Background or local execution"] --> Provider["GatewayTenantDomainProvider"]
+    Provider --> Context["RequestContextHolder"]
+    Context --> RequestCheck{"Servlet request available?"}
+    RequestCheck -->|"No"| Empty["Return Optional.empty"]
+    Empty --> Fallback["Tenant service uses tenant-record fallback"]
+    RequestCheck -->|"Yes"| Header["Read gateway header"]

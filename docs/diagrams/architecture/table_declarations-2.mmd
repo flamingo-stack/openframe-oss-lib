@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant Spring as Spring Context
+    participant Tables as OssPinotTables
+    participant Builder as PinotConfig Builder
+    participant Init as Pinot Initializer
+    participant Resources as Pinot Resource Files
+
+    Spring->>Tables: Process @Configuration
+    Spring->>Tables: Invoke devicesPinotTable()
+    Tables->>Builder: Set name and resource file names
+    Builder-->>Tables: Return devices PinotConfig
+    Tables-->>Spring: Register devices bean
+    Spring->>Tables: Invoke logsPinotTable()
+    Tables->>Builder: Set name and resource file names
+    Builder-->>Tables: Return logs PinotConfig
+    Tables-->>Spring: Register logs bean
+    Spring->>Tables: Evaluate audit condition
+    alt openframe.audit.enabled equals true
+        Spring->>Tables: Invoke auditEventsPinotTable()
+        Tables->>Builder: Set audit table and resource file names
+        Builder-->>Tables: Return audit_events PinotConfig
+        Tables-->>Spring: Register audit bean
+    else Audit is disabled
+        Spring-->>Tables: Skip audit bean
+    end
+    Init->>Spring: Consume PinotConfig beans
+    Init->>Resources: Resolve schema and table configuration resources
+    Resources-->>Init: Return Pinot definitions

@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Sibling Nodes"] --> ReadmeCheck{"README Node?"}
+    ReadmeCheck -->|"Yes"| First["Place Before Other Nodes"]
+    ReadmeCheck -->|"No"| FolderCheck{"Folder Versus File?"}
+    FolderCheck -->|"Folder"| FolderFirst["Place Folder First"]
+    FolderCheck -->|"Same Type"| OrderCheck["Compare sortOrder"]
+    FolderFirst --> OrderCheck
+    First --> Recursive["Sort Folder Children Recursively"]
+    OrderCheck --> NameCheck["Compare Names"]
+    NameCheck --> Recursive
+    Recursive --> End["Ordered Tree"]

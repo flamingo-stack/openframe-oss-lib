@@ -1,0 +1,7 @@
+flowchart LR
+    JunctionData["entity_platforms junction row"] --> Hydration["Hub hydration and PLATFORM_EMBED"]
+    Hydration --> Association["EntityPlatformAssoc"]
+    Association --> CaseStudy["Case study platform associations"]
+    Association --> BlogPost["Blog post platform associations"]
+    Association --> Interview["Customer interview platform associations"]
+    Association --> UrlLogic["Content URL and platform display logic"]

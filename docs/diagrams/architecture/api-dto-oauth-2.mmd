@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Client as "API Client"
+    participant API as "OpenFrame API"
+    participant Provider as "Identity Provider"
+
+    Client->>API: Submit social-auth or token request
+    API->>API: Bind request DTO and process authentication
+    API->>Provider: Exchange authorization code
+    Provider-->>API: Return authorization or token data
+    API-->>Client: Serialize response DTO

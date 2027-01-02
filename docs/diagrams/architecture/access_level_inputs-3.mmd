@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant Client as GraphQL Client
+    participant Input as Role Input DTO
+    participant Grants as Grant Rules
+    participant Resolver as Resolver
+    participant Service as Role Service
+
+    Client->>Input: Submit role mutation
+    Input->>Grants: levelsToCheck()
+    alt List is valid
+        Grants->>Grants: Evaluate requested levels
+    else List is malformed
+        Input-->>Grants: AccessLevels.none()
+        Grants->>Grants: Do not grant from malformed input
+    end
+    Input->>Resolver: Bean-validated input
+    Resolver->>Resolver: Reject malformed semantic list as bad request
+    Resolver->>Service: toLevels()
+    Service->>Service: Create or replace role levels

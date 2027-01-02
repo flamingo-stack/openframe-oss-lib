@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Kafka as Kafka Broker
+    participant Listener as JsonKafkaListener
+    participant Processor as GenericJsonMessageProcessor
+    participant Pipeline as Stream Processing Pipeline
+
+    Kafka->>Listener: Payload and message type header
+    Listener->>Processor: process(debeziumMessage, messageType)
+    Processor->>Pipeline: Select deserializer and handler
+    Pipeline-->>Processor: Processing result or failure
+    Processor-->>Listener: Return from delegation

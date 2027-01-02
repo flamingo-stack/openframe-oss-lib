@@ -1,0 +1,10 @@
+flowchart LR
+    FleetActivity["Fleet activity"] --> ActivityTopology["Activity Kafka topology"]
+    FleetHost["Fleet host activity"] --> ActivityTopology
+    ActivityTopology --> FleetEvent["Enriched fleet event"]
+    ToolDebezium["Integrated-tool Debezium event"] --> ToolService["Integrated tool enrichment"]
+    DirectoryEvent["Pre-enriched directory event"] --> PreService["Pre-enriched enrichment"]
+    ToolService --> CommonContext["Tenant, machine, organization, and user context"]
+    PreService --> CommonContext
+    FleetEvent --> Consumers["Stream consumers and projections"]
+    CommonContext --> Consumers

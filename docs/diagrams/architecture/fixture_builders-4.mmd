@@ -1,0 +1,8 @@
+flowchart TD
+    Fleet["Demo Fleet"] --> DeviceMapper["Device Mapper"]
+    CastDevice["Cast Device Identity"] --> DeviceMapper
+    DeviceMapper --> Rows["Device Rows"]
+    Rows --> Facets["Facet Counts"]
+    Rows --> Total["Total Count"]
+    Rows --> WindowsFilter["Windows Search Filter"]
+    WindowsFilter --> WindowsFixture["Windows Devices Fixture"]

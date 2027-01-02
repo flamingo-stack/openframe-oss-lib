@@ -1,0 +1,11 @@
+flowchart LR
+    ExistingCodec{{"Existing RelayIdCodec bean?"}} -->|"yes"| UseCodec["Use application codec"]
+    ExistingCodec -->|"no"| DefaultCodec["Create RelayIdCodec"]
+    DgsPresent{{"DGS class present?"}} -->|"no"| NoWiring["No RelayNodeIdWiring defaults"]
+    DgsPresent -->|"yes"| ExistingPolicy{{"Existing policy bean?"}}
+    ExistingPolicy -->|"yes"| UsePolicy["Use application policy"]
+    ExistingPolicy -->|"no"| DefaultPolicy["Create AlwaysEncodeRelayIds"]
+    UseCodec --> Wiring["Create or use node-ID wiring"]
+    DefaultCodec --> Wiring
+    UsePolicy --> Wiring
+    DefaultPolicy --> Wiring

@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant User as User
+    participant Wizard as Margin Analysis Wizard
+    participant Boundary as Report Generation Boundary
+    participant Vendors as Vendor Data Access
+    participant Result as Report View
+    User->>Wizard: Select current stack and alternatives
+    Wizard->>Boundary: Submit CreateMarginReportPayload
+    Boundary->>Vendors: Resolve vendor slugs
+    Vendors-->>Boundary: Return lightweight vendor projections
+    Boundary-->>Result: Return MarginReport
+    Result->>Result: Render cost structure
+    Result->>Result: Render replacement entries
+    Result->>Result: Render recommendation cards

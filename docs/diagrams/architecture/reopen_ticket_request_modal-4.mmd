@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant User
+    participant Modal as Reopen Ticket Request Modal
+    participant Consumer as Consumer Handler
+    participant Backend as Ticket Reopen Backend
+
+    User->>Modal: Open closed-ticket reopen dialog
+    Modal->>Modal: Reset reason and seed handoff choice
+    Modal-->>User: Render routing message and optional controls
+    User->>Modal: Enter or edit optional reason
+    User->>Modal: Select or clear technician handoff
+    User->>Modal: Select Reopen Ticket
+    Modal->>Modal: Trim, cap, and normalize reason
+    Modal->>Consumer: Call onConfirm with selection
+    Consumer->>Backend: Submit ticket reopen request
+    Consumer->>Modal: Set isPending while request is active
+    Modal-->>User: Lock controls and show confirmation loading

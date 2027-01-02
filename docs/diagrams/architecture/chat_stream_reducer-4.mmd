@@ -1,0 +1,6 @@
+flowchart TD
+    Incoming["Incoming UiChunk"] --> Barrier{{"Direct Mode Active?"}}
+    Barrier -->|"No"| Normal["Normal Chunk Dispatch"]
+    Barrier -->|"Yes"| Allowed{{"Participant, Dialog Closed, Or Ticket Event?"}}
+    Allowed -->|"Yes"| Direct["Apply Allowed Chunk"]
+    Allowed -->|"No"| Teardown["Finish Partial Assistant And Set Idle"]

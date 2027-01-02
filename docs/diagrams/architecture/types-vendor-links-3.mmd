@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Consumer as "Vendor Consumer"
+    participant Resolver as "Link Resolver"
+    participant Vendor as "VendorWithLinks"
+    participant Config as "Display Configuration"
+    Consumer->>Resolver: "Request links for vendor"
+    Resolver->>Vendor: "Inspect vendor_links and legacy fields"
+    alt "Normalized link exists"
+        Vendor-->>Resolver: "VendorLink records"
+        Resolver-->>Consumer: "VendorLinkFallback source new"
+    else "Only legacy value exists"
+        Vendor-->>Resolver: "Legacy URL column"
+        Resolver-->>Consumer: "VendorLinkFallback source legacy"
+    end
+    Consumer->>Config: "Resolve icon, label, color, priority"
+    Config-->>Consumer: "LinkDisplayConfig"

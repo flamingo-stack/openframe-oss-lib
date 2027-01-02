@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> NeverRun
+    NeverRun --> Running: New run identifier
+    Running --> Running: Batch succeeds
+    Running --> Done: No identifiers remain
+    Running --> Failed: Failure limit reached
+    Failed --> Running: Later pod resumes
+    Failed --> Failed: Same pod tries again
+    Running --> Replaced: Newer run starts
+    Done --> Done: Same run identifier
+    Replaced --> Replaced: Stale configuration

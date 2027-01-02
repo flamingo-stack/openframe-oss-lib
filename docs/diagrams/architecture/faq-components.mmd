@@ -1,0 +1,14 @@
+flowchart TD
+    HostPage["Host Page"] --> DocumentPage["FaqDocumentPage"]
+    HostPage --> Section["FaqSection"]
+    ServerData["SSR FAQ Data"] --> Section
+    EndpointRuntime["Endpoints Runtime"] --> Section
+    TopicRuntime["Page Topic Runtime"] --> Section
+    AssistantRuntime["Assistant Runtime"] --> AskCard["FaqAskCard"]
+    Section --> AskCard
+    Section --> Grouping["Category Grouping"]
+    Grouping --> CategoryNav["Category Jump Navigation"]
+    Grouping --> Accordions["FAQ Accordions"]
+    Section --> Loading["Loading Skeleton"]
+    FaqRecords["Faq Records"] --> JsonLd["FAQ JSON-LD Builder"]
+    JsonLd --> SearchSchema["FAQPage Schema"]

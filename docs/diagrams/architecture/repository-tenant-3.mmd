@@ -1,0 +1,10 @@
+sequenceDiagram
+    participant Service as "Calling service"
+    participant Repo as "TenantRepository"
+    participant Mongo as "MongoDB"
+
+    Service->>Repo: updateProfile or updateOwnerId
+    Repo->>Mongo: Match tenant by _id
+    Mongo->>Mongo: Set only requested fields and updatedAt
+    Mongo-->>Repo: Updated document count
+    Repo-->>Service: Return update count

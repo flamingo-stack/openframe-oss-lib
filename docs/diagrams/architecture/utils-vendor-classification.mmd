@@ -1,0 +1,12 @@
+flowchart LR
+    ServerData["Server Vendor Data"] --> ClassificationValue["Classification Value"]
+    ClassificationValue --> Lookup["Classification Enrichment"]
+    Lookup --> Copy["Label and Description"]
+    Lookup --> Group["License, Lifecycle, or OpenFrame Group"]
+    Lookup --> Icon["Icon Configuration"]
+    Lookup --> Sort["Filter Ordering"]
+    Copy --> Surfaces["Tags, Filters, Tooltips, and Plain Text"]
+    Group --> Surfaces
+    Icon --> IconResolver["Shared Icon Resolver"]
+    IconResolver --> Surfaces
+    Sort --> Filter["Classification Filter List"]

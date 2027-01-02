@@ -1,0 +1,8 @@
+flowchart TD
+    RenderedPage["Server-Rendered Page"] --> InlineScript["Run Pre-Paint Detection Script"]
+    InlineScript --> DetectSignals["Read Browser Signals"]
+    DetectSignals --> DesktopResult{{"Desktop System Detected?"}}
+    DesktopResult -->|"Yes"| SetAttribute["Set Document Desktop Attribute"]
+    DesktopResult -->|"No"| Unmarked["Leave Document Unmarked"]
+    SetAttribute --> CssChoice["Host CSS Shows Matching Variant"]
+    Unmarked --> DefaultChoice["Host Shows No-System Variant"]

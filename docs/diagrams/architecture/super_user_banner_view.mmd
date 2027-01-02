@@ -1,0 +1,8 @@
+flowchart LR
+    Host["Host Page"] -->|"tenantName, environmentLabel, loading"| Banner["Super User Banner View"]
+    Scope["Loading Scope"] -->|"loading state"| Banner
+    Banner -->|"layout and slots"| Announcement["Announcement Bar View"]
+    Banner -->|"start adornment"| Alert["Alert Triangle Icon"]
+    Banner -->|"loading tenant text"| Skeleton["Text Line Skeleton"]
+    Banner -->|"environment adornment"| Chip["Critical Tag"]
+    Announcement -->|"rendered strip"| Page["Current Tenant Page"]

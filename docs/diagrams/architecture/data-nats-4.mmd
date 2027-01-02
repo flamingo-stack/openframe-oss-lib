@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant Domain as "OpenFrame delivery logic"
+    participant Spec as "Delivery specification"
+    participant Route as "Engine or legacy route"
+    participant Publisher as "NATS publisher"
+    participant Agent as "OpenFrame agent"
+    participant Result as "JetStream result consumer"
+
+    Domain->>Spec: Create delivery request from seed
+    Spec->>Spec: Build payload and subject
+    Spec->>Route: Return typed DeliveryRequest
+    Route->>Publisher: Publish on machine subject
+    Publisher->>Agent: Deliver command or state
+    Agent-->>Publisher: Publish result or status
+    Publisher-->>Result: Store in JetStream stream
+    Result->>Result: Dispatch and acknowledge message

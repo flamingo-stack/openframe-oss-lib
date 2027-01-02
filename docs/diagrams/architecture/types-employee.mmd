@@ -1,0 +1,12 @@
+flowchart LR
+    Api["Employee Directory Endpoints"] --> Row["EmployeeDirectoryRow"]
+    Api --> Record["Employee"]
+    Record --> Envelope["EmployeeResponse"]
+    Row --> Picker["Employee Selector"]
+    Row --> Embed["Person Embeds"]
+    Row --> Design["Design Document References"]
+    Record --> Profile["Employee Profile Views"]
+    Profile --> UI["Profile Presentation"]
+    Department["DepartmentRef"] --> Row
+    Department --> Record
+    Department --> Profile

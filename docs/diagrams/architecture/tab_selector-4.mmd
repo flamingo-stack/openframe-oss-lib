@@ -1,0 +1,17 @@
+flowchart LR
+    ItemData["TabSelectorItem[]"] --> Map["Map items to segments"]
+    Value["Controlled value"] --> ActiveState["Compute active state"]
+    DisabledProp["Selector disabled"] --> DisabledState["Compute disabled state"]
+    ItemDisabled["Item disabled"] --> DisabledState
+    ContextValue["Actions Menu context"] --> Frame["Choose framed or flush row"]
+    Variant["Visual variant"] --> Tone["Set segment tone"]
+    Size["Size option"] --> Dimensions["Choose segment and icon dimensions"]
+    Scrollable["Scrollable option"] --> Width["Choose equal or intrinsic widths"]
+    Map --> Segment["Button segment"]
+    ActiveState --> Segment
+    DisabledState --> Segment
+    Tone --> Segment
+    Dimensions --> Segment
+    Width --> Segment
+    Frame --> SegmentRow["Segment row"]
+    Segment --> SegmentRow

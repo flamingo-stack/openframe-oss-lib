@@ -1,0 +1,10 @@
+flowchart LR
+    ServerRequest["Server Request"] --> ServerSignals["User-Agent and Client Hint"]
+    BrowserRuntime["Browser Runtime"] --> BrowserSignals["User-Agent, Client Hint, and Touch Points"]
+    ServerSignals --> Detector["detectVisitorOs"]
+    BrowserSignals --> Detector
+    Detector --> VisitorOs["VisitorOs"]
+    VisitorOs --> DesktopFilter["desktopOsOf"]
+    VisitorOs --> ShortcutFormatter["usesCommandKey and shortcutLabel"]
+    BrowserRuntime --> PaintScript["desktopOsBeforePaintScript"]
+    PaintScript --> DocumentAttribute["Document Desktop Attribute"]

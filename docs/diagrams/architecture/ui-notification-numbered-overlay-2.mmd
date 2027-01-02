@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as "Notification Host"
+    participant Stack as "Notification Stack"
+    participant Motion as "Animation Layer"
+    Host->>Stack: Pass oldest-first items
+    Stack->>Stack: Derive visible whole-card count
+    Stack->>Motion: Animate newest item from above
+    Motion->>Motion: Push existing whole cards down
+    Stack->>Stack: Wait linger interval
+    Stack->>Motion: Fold oldest whole card
+    Motion->>Motion: Reveal pile edge
+    Stack->>Stack: Repeat at fold interval

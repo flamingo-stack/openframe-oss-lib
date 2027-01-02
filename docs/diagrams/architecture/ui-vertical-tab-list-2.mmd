@@ -1,0 +1,8 @@
+flowchart LR
+    TabsInput["Tabs with href on Every Row"] --> Narrow["Below content-lg"]
+    TabsInput --> Wide["At content-lg and Above"]
+    Narrow --> LinkNav["Navigation with Link Rows"]
+    Wide --> TabNav["Vertical role=tablist"]
+    LinkNav --> Page["Navigate to the Row's href"]
+    TabNav --> Selection["Call onTabChange"]
+    Selection --> Content["Caller Updates the Panel"]

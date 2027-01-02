@@ -1,0 +1,12 @@
+flowchart LR
+    DateInput["Date Input"] --> ValidDate["Validate And Normalize"]
+    ValidDate --> ZoneRule["Resolve Explicit Zone"]
+    ZoneRule --> FormatterCache["Reuse Intl Formatter"]
+    FormatterCache --> DateOutput["Date Or Time Output"]
+    ProgramInput["ProgramInstant Input"] --> ProgramDate["Program Date"]
+    ProgramInput --> ProgramClock["Program Time Range"]
+    ProgramClock --> WebinarMeta["Webinar Time Metadata"]
+    RangeInput["Start And End"] --> OrderedRange["Require Forward Range"]
+    OrderedRange --> DurationOutput["Duration Output"]
+    NameInput["Name Input"] --> NamePolicy["Select Initial Letters"]
+    NamePolicy --> AvatarOutput["Avatar Or Person Output"]

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Host as "Detail Page"
+    participant Section as "EntityVideoSection"
+    participant Captions as "useCaptions"
+    participant Player as "Video"
+    participant Bites as "VideoBitesStrip"
+
+    Host->>Section: Provide entity props
+    Section->>Captions: Resolve explicit or derived caption URLs
+    Captions-->>Section: Return full and highlight tracks
+    Section->>Section: Select YouTube, upload, or highlight source
+    Section->>Player: Render selected source and captions
+    Section->>Bites: Render bites when available
+    Host->>Section: Change active video tab
+    Section->>Player: Display selected player

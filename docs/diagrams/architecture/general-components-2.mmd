@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant Host as OpenFrame Host
+    participant View as Security Stories View
+    participant Api as Host Configured API
+    participant User as User
+
+    Host->>View: Provide endpoint and initial configuration
+    View->>Api: Request stories with filters and pagination
+    Api-->>View: Return story data and metadata
+    View-->>User: Render list, grid, or detail surface
+    User->>View: Change search, urgency, tag, or page
+    View->>Api: Request updated story results
+    Api-->>View: Return filtered results
+    View-->>User: Update the presentation

@@ -1,0 +1,15 @@
+flowchart TD
+    Consumer["Feature Consumer"] --> People["People Presentation"]
+    Consumer --> PhoneInput["Phone Input"]
+    Consumer --> PhoneFrame["Phone Frame"]
+    Consumer --> PhotoWall["Photo Wall"]
+
+    People --> SharedUi["Shared UI Primitives"]
+    PhoneInput --> CountryData["Country Phone Utilities"]
+    PhoneInput --> SharedUi
+    PhoneFrame --> DeviceVisuals["Device Wallpaper and Glyphs"]
+    PhotoWall --> ImageSizing["Image Sizing and Image Loader"]
+    PhotoWall --> Marquee["Marquee Wall"]
+    PhotoWall --> SharedUi
+
+    SharedUi["Shared UI Primitives"] --> Loading["Loading Scope and Skeletons"]

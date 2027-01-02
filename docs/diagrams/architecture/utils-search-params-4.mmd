@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant Browser
+    participant Reader as Schema Reader
+    participant App as Application State
+    participant Writer as Schema Writer
+    Browser->>Reader: URL input
+    Reader->>Reader: Read values and coerce types
+    Reader-->>App: Typed parameters
+    App->>Writer: Updated parameter values
+    Writer->>Writer: Apply omission and default rules
+    Writer-->>Browser: Canonical query string

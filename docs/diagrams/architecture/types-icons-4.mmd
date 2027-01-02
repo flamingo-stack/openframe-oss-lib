@@ -1,0 +1,7 @@
+flowchart TD
+    Contract["IconProps Contract"] --> Implementation["Icon Implementation"]
+    Implementation --> Defaults["Defaults and Attribute Mapping"]
+    Caller["Component Caller"] --> Inputs["Icon Inputs"]
+    Inputs --> Implementation
+    Defaults --> Render["SVG Render"]
+    Implementation --> Render

@@ -1,0 +1,9 @@
+flowchart TD
+    Start["Consumer renders active work state"] --> Status["Accessible status region"]
+    Status --> Rows["Three decorative scan rows"]
+    Rows --> Dot["Pulsing live dot"]
+    Rows --> Bars["Two pulsing row bars"]
+    Status --> Label["Caller label"]
+    Label --> Typing["Chat typing dots"]
+    Dot --> Reduced["Reduced motion is respected"]
+    Typing --> Reduced

@@ -1,0 +1,8 @@
+flowchart LR
+    BillingHost["Billing Data Host"] --> UsageData["ChatUsagePanelData"]
+    ChatState["Dialog Token Usage"] --> UsageData
+    UsageData --> UsagePanel["Usage Panel"]
+    UsageData --> TokenCounter["Token Counter Ring"]
+    UsageRules["Pure Usage Rules"] --> UsagePanel
+    UsageRules --> TokenCounter
+    UsageRules --> UsageData

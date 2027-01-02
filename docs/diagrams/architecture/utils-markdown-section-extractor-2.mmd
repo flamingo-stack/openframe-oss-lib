@@ -1,0 +1,15 @@
+flowchart TD
+    Start["Receive Markdown and Options"] --> MergeOptions["Merge Caller Options with Defaults"]
+    MergeOptions --> Scan["Scan Headings with Shared Scanner"]
+    Scan --> LevelCheck{"Heading Level Within Limit?"}
+    LevelCheck -->|"No"| NextHeading["Consider Next Heading"]
+    LevelCheck -->|"Yes"| CleanTitle["Optionally Strip Inline Markdown"]
+    CleanTitle --> RemoveEmoji["Optionally Remove Heading Emojis"]
+    RemoveEmoji --> CreateSlug["Create Slug Base"]
+    CreateSlug --> EmptyCheck{"Slug Empty?"}
+    EmptyCheck -->|"Yes"| Fallback["Use section-N Fallback"]
+    EmptyCheck -->|"No"| KeepSlug["Use Slug Base"]
+    Fallback --> Dedupe["Optionally Deduplicate Identifier"]
+    KeepSlug --> Dedupe
+    Dedupe --> Append["Append MarkdownSection"]
+    Append --> NextHeading

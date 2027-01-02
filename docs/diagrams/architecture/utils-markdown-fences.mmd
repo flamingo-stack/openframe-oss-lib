@@ -1,0 +1,9 @@
+flowchart TD
+    SourceLines["Raw Markdown Lines"] --> Tracker["FenceTracker State Machine"]
+    Tracker --> Roles["FenceLineRole Classification"]
+    Roles --> HeadingScanner["Markdown Heading Scanner"]
+    Roles --> StreamingSplitter["Streaming Markdown Block Splitter"]
+    Tracker --> FenceMetadata["Open Marker and Run Length"]
+    FenceMetadata --> ClosingValidation["Closing Fence Validation"]
+    HeadingScanner --> HeadingOutput["Heading Candidates"]
+    StreamingSplitter --> MarkdownBlocks["Streaming Markdown Blocks"]

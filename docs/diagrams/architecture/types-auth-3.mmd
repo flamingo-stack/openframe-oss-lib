@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> Authenticated: "Session resolved"
+    Loading --> Unauthenticated: "No valid session"
+    Authenticated --> Loading: "Session refresh"
+    Unauthenticated --> Loading: "Sign-in started"
+    Loading --> Authenticated: "SSO succeeds"
+    Loading --> Unauthenticated: "SSO fails or is cancelled"
+    Authenticated --> Unauthenticated: "Sign-out succeeds"

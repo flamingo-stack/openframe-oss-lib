@@ -1,0 +1,9 @@
+flowchart LR
+    Input["Caller data"] --> Shape["Public props and data contracts"]
+    Shape --> Decision{{"Loading state?"}}
+    Decision -->|"No"| Content["Render supplied values and controls"]
+    Decision -->|"Yes"| Stable["Keep the same layout"]
+    Stable --> Bars["Render skeleton bars or control skeletons"]
+    Content --> Responsive["Apply responsive layout and truncation"]
+    Bars --> Responsive
+    Responsive --> Surface["Accessible UI surface"]

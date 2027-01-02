@@ -1,0 +1,12 @@
+flowchart TD
+    Candidate["Marquee Candidate"] --> Motion{"Reduced Motion?"}
+    Motion -->|"Yes"| Disabled["Animation Disabled"]
+    Motion -->|"No"| WidthGate{"Marquee Eligible?"}
+    WidthGate -->|"No"| Disabled
+    WidthGate -->|"Yes"| ViewGate{"Near Viewport And Autoplay Allowed?"}
+    ViewGate -->|"No"| Disabled
+    ViewGate -->|"Yes"| PauseSet{"Pause Set Empty?"}
+    PauseSet -->|"No"| Disabled
+    PauseSet -->|"Yes"| Suppression{"Past Interaction Suppression Windows?"}
+    Suppression -->|"No"| Disabled
+    Suppression -->|"Yes"| Frame["Advance Through requestAnimationFrame"]

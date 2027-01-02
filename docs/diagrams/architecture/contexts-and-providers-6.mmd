@@ -1,0 +1,9 @@
+flowchart TD
+    Page["Page"] --> Declare["Render PageRecord"]
+    Declare --> Normalize["Parse and Normalize record URI"]
+    Normalize --> Store["Stated Record Map"]
+    Store --> Front["Select Highest Mounted Place"]
+    Front --> Hook["usePageRecord"]
+    Hook --> Chat["Record-Aware Chat or Command"]
+    Declare --> Unmount["Unmount"]
+    Unmount --> Remove["Remove Entry and Notify Subscribers"]

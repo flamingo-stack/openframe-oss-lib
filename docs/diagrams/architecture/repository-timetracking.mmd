@@ -1,0 +1,7 @@
+flowchart LR
+    Consumer["API or service consumer"] --> Contract["CustomTimeEntryRepository"]
+    Contract --> Implementation["CustomTimeEntryRepositoryImpl"]
+    Implementation --> TenantSupport["TenantAwareRepositorySupport"]
+    Implementation --> MongoTemplate["TenantAwareMongoTemplate"]
+    MongoTemplate --> MongoDB["Tenant-scoped TimeEntry documents"]
+    Implementation --> Cursor["CursorPosition and KeysetCursor"]

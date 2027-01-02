@@ -1,0 +1,12 @@
+flowchart TD
+    Client["NATS Client"] --> Init["JetStream Initialization"]
+    Init --> Context["Jetstream Context"]
+    Context --> Api["JetStream JSON API"]
+    Context --> Publish["Publish Acknowledgment Path"]
+    Context --> Stream["Stream Handles"]
+    Context --> Consumer["Consumer Handles"]
+    Context --> KeyValue["Key-Value Store"]
+    Context --> ObjectStore["Object Store"]
+    Stream --> Consumer
+    KeyValue --> Stream
+    ObjectStore --> Stream

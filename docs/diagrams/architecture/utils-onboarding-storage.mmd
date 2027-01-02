@@ -1,0 +1,10 @@
+flowchart TD
+    Consumer["Onboarding Consumer"] --> Transitions["State Transitions"]
+    Consumer --> Queries["Status Queries"]
+    Transitions --> Loader["loadOnboardingState"]
+    Transitions --> Saver["saveOnboardingState"]
+    Queries --> Loader
+    Loader --> State["OnboardingState"]
+    State --> Saver
+    Saver --> BrowserStorage["Browser localStorage"]
+    Saver --> SyncEvent["localStorageUpdate CustomEvent"]

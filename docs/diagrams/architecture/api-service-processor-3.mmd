@@ -1,0 +1,7 @@
+flowchart TD
+    Scan["Spring Component Scan"] --> HasCustom{{"Custom Processor Bean Present?"}}
+    HasCustom -->|"Yes"| Custom["Use Application Processor"]
+    HasCustom -->|"No"| Default["Register Default Processor"]
+    Custom --> Callback["Invoke Post-Processing Callback"]
+    Default --> Callback
+    Callback --> Outcome["Complete Callback Handling"]

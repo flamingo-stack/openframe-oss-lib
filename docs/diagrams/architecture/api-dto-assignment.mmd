@@ -1,0 +1,4 @@
+flowchart LR
+    AssignmentLogic["Assignment Logic"] -->|"target type and count"| AssignedItemCount["AssignedItemCount DTO"]
+    AssignmentTargetType["AssignmentTargetType Enum"] -->|"targetType field"| AssignedItemCount
+    AssignedItemCount -->|"API payload"| ApiConsumer["API Consumer"]

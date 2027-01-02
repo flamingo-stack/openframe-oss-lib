@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant Worker as Update Worker
+    participant Repository as Device State Repository
+    participant Mongo as MongoDB
+    Worker->>Repository: finishInProgress(tenant, request, machine, status)
+    Repository->>Mongo: Match IN_PROGRESS state
+    alt Matching state is still in progress
+        Mongo-->>Repository: Modify one document
+        Repository-->>Worker: true
+    else State already completed or not found
+        Mongo-->>Repository: Modify zero documents
+        Repository-->>Worker: false
+    end

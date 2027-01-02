@@ -1,0 +1,13 @@
+flowchart TD
+    HostFeature["Host Feature"] --> Capability["Capability And Card Components"]
+    HostFeature --> Callbacks["Data, State, And Callbacks"]
+    Capability --> Layout["Responsive Layout Components"]
+    Capability --> Media["Media And Video Components"]
+    Capability --> Editors["Editors And Configuration Sections"]
+    Capability --> Selectors["Filters And Selectors"]
+    Capability --> SharedUI["Shared UI Primitives"]
+    Media --> Playback["Playback And Caption Hooks"]
+    Media --> Cards["Cards Strip Engine"]
+    Editors --> SharedUI
+    Selectors --> SharedUI
+    Capability --> RenderedSurface["Feature Surface"]

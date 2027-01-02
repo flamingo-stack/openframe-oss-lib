@@ -1,0 +1,11 @@
+flowchart TD
+    Start["Measure Wrapper And Track"] --> Copies["Determine Copy Count"]
+    Copies --> Width["Calculate Single Copy Width"]
+    Width --> Overflow{"Single Copy Exceeds Wrapper?"}
+    Overflow -->|"No"| Static["One Copy, No Chevrons"]
+    Overflow -->|"Yes"| Bleed["Measure Page Edge Insets"]
+    Bleed --> Chevrons["Enable Overflow Navigation"]
+    Chevrons --> Eligible{"Enough Width For Joining Gap?"}
+    Eligible -->|"No"| StaticNav["Static Scrollable Row"]
+    Eligible -->|"Yes"| Clone["Render Two Copies"]
+    Clone --> Animate["Enable Marquee When Other Gates Pass"]

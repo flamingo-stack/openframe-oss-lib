@@ -1,0 +1,13 @@
+flowchart LR
+    Attachments["Composer attachments"] --> FileParts["Chat file parts"]
+    Text["User text"] --> Turn["Chat stream turn"]
+    FileParts --> Turn
+    Turn --> OpenTurn["openTurn"]
+    OpenTurn --> UiChunk["UI chunk stream"]
+    UiChunk --> DialogId["Optional dialogIdOf"]
+    UiChunk --> Engine["Chat engine"]
+    Engine --> HistoryRead["fetchDialogMessages"]
+    HistoryRead --> Page["Historical page"]
+    Page --> Engine
+    Refusal["Server refusal"] --> Error["ChatTurnRefused"]
+    OpenTurn --> Error

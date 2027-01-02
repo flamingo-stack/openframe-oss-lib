@@ -1,0 +1,12 @@
+flowchart LR
+    Caller["API Service Caller"] --> Provider["AgentKeyProvider"]
+    Provider --> Type["AgentKeyType"]
+    Provider --> LogProvider["LogAgentKeyProvider"]
+    Provider --> RegistrationProvider["RegistrationAgentKeyProvider"]
+    LogProvider --> LogService["AgentLogKeyService"]
+    RegistrationProvider --> SecretService["AgentRegistrationSecretService"]
+    LogService --> LogResponse["AgentKeyResponse"]
+    SecretService --> SecretResponse["AgentRegistrationSecretResponse"]
+    SecretResponse --> Mapping["Response Mapping"]
+    Mapping --> RegistrationResponse["AgentKeyResponse"]
+    LogProvider --> Audit["Audit Events"]

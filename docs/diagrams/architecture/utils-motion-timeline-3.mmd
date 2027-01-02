@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant Host as Scene host
+    participant Timeline as Motion Timeline
+    participant Timer as Timeout
+    participant Beat as Scheduled beat
+    Host->>Timeline: start()
+    Host->>Timeline: at(delay, callback)
+    Timeline->>Timer: schedule timeout for next target
+    Timer->>Timeline: wake(target)
+    Timeline->>Timeline: catchUp with lateness cap
+    Timeline->>Beat: invoke due callbacks in time order
+    Timeline->>Timer: schedule the next target

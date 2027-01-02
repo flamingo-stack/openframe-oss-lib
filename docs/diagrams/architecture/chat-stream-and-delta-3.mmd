@@ -1,0 +1,17 @@
+sequenceDiagram
+    participant Host as "Chat Host"
+    participant Batch as "Delta Batcher"
+    participant Store as "Dialog Store"
+    participant Reducer as "Stream Reducer"
+    participant View as "Thread View"
+
+    Host->>Store: Get reducer for dialog and side
+    Host->>Reducer: Push optimistic send
+    Host->>Batch: Push text or reasoning delta
+    Batch->>Store: Flush coalesced entry
+    Store->>Reducer: Apply entry
+    Reducer->>Reducer: Check sequence and deduplication
+    Reducer->>View: Publish immutable snapshot
+    Host->>Store: Apply completion or tool entry
+    Store->>Reducer: Apply synchronously after delta flush
+    Reducer->>View: Publish final turn state

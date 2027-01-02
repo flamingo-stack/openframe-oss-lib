@@ -1,0 +1,7 @@
+flowchart LR
+    EventModel["Stream Event Models"] --> Service["Rmm Enrichment Service"]
+    MachineCache["Redis Machine and Organization Cache"] --> Service
+    ExecutionStore["RMM Execution Repositories"] --> Service
+    ScriptStore["RMM Script Repository"] --> Service
+    Service --> EnrichedModel["IntegratedToolEnrichedData"]
+    Service --> EventMutation["Excluded Destinations and Tenant on Message"]

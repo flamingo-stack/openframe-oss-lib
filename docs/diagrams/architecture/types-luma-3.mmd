@@ -1,0 +1,54 @@
+classDiagram
+    class LumaEvent {
+        +string id
+        +string luma_api_id
+        +string name
+        +string start_at
+        +string end_at
+        +string timezone
+        +PlatformName platform
+        +LumaEventHost[] hosts
+    }
+    class LumaEventHost {
+        +string id
+        +string name
+        +string avatar_url
+        +string email
+    }
+    class LumaEventGuest {
+        +string id
+        +string name
+        +string registration_date
+        +GuestStatus status
+    }
+    class EventFilters {
+        +PlatformName platform
+        +EventStatus status
+        +string search
+        +number page
+        +number pageSize
+    }
+    class EventTimeInfo {
+        +boolean isUpcoming
+        +boolean isPast
+        +boolean isLive
+        +string displayDate
+        +string displayTime
+    }
+    class EventLocationInfo {
+        +boolean isOnline
+        +boolean isInPerson
+        +string displayLocation
+    }
+    class EventMedia {
+        +string event_id
+        +MediaType media_type
+        +string media_url
+        +number display_order
+    }
+    LumaEvent "1" o-- "0..*" LumaEventHost : includes
+    LumaEvent "1" o-- "0..*" EventMedia : has
+    EventFilters ..> LumaEvent : selects
+    EventTimeInfo ..> LumaEvent : derives from
+    EventLocationInfo ..> LumaEvent : derives from
+    LumaEventGuest ..> LumaEvent : registers for

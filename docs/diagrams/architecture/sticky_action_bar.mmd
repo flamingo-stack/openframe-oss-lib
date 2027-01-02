@@ -1,0 +1,6 @@
+flowchart LR
+    Page["Page or feature"] -->|"Refs and thresholds"| Hook["useBetweenAnchors"]
+    Hook -->|"between boolean"| Bar["StickyActionBar"]
+    Page -->|"Action content"| Bar
+    Bar -->|"Class composition"| CN["cn utility"]
+    Bar -->|"Fixed visual surface"| Viewport["Browser viewport"]
