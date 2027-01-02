@@ -20,7 +20,7 @@ pub(crate) use windows::execute_cancellable_script;
 #[cfg(windows)]
 pub use windows::execute_script;
 #[cfg(windows)]
-pub(crate) use windows::{cannot_elevate, console_user_present};
+pub(crate) use windows::{cannot_elevate, console_user_present, refused_from_admin_context};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Privilege {
