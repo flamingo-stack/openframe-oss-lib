@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useEffect, useId, useState } from 'react';
+import { forwardRef, useId, useState } from 'react';
 
 import { cn } from '../../utils/cn';
 import { Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
@@ -33,19 +33,12 @@ const LOCKED_HINT = 'This question was already answered';
  * absent entirely — there is nothing to page through.
  */
 const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, cards, onSelect, ...props }, ref) => {
-  const [index, setIndex] = useState(0);
+  const [picked, setPicked] = useState(0);
   const lockedHintId = useId();
 
-  // A shrinking run (parts replaced mid-stream) must not strand the pager
-  // past the end — clamp instead of rendering an undefined card.
-  useEffect(() => {
-    /* oxlint-disable-next-line react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads
-     * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when
-     * you work on this component. */
-    setIndex(current => (current < cards.length ? current : Math.max(0, cards.length - 1)));
-  }, [cards.length]);
-
-  const active = cards[Math.min(index, cards.length - 1)];
+  // A shrinking run (parts replaced mid-stream) must not strand the pager past the end.
+  const index = Math.min(picked, cards.length - 1);
+  const active = cards[index];
   if (!active) return null;
 
   const showPager = cards.length > 1;
@@ -76,7 +69,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
               size="icon-sm"
               type="button"
               aria-label="Previous question"
-              onClick={() => setIndex(current => (current > 0 ? current - 1 : cards.length - 1))}
+              onClick={() => setPicked(index > 0 ? index - 1 : cards.length - 1)}
             >
               <Chevron02LeftIcon size={16} />
             </Button>
@@ -88,7 +81,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
               size="icon-sm"
               type="button"
               aria-label="Next question"
-              onClick={() => setIndex(current => (current < cards.length - 1 ? current + 1 : 0))}
+              onClick={() => setPicked(index < cards.length - 1 ? index + 1 : 0)}
             >
               <Chevron02RightIcon size={16} />
             </Button>

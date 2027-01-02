@@ -73,22 +73,18 @@ export interface JsonDetailListProps {
   depth?: number;
 }
 
+/** What a string holds as JSON; `parseFailed` when it is not JSON at all. Anything else is taken as it is. */
+function parseDetail(data: unknown): { obj: unknown; parseFailed: boolean } {
+  if (typeof data !== 'string') return { obj: data, parseFailed: false };
+  try {
+    return { obj: JSON.parse(data) as unknown, parseFailed: false };
+  } catch {
+    return { obj: null, parseFailed: true };
+  }
+}
+
 export function JsonDetailList({ data, depth = 0 }: JsonDetailListProps) {
-  let parseFailed = false;
-  const obj =
-    typeof data === 'string'
-      ? (() => {
-          try {
-            return JSON.parse(data) as unknown;
-          } catch {
-            /* oxlint-disable-next-line react/immutability -- Older than the rule: Oxlint's React Compiler reads
-             * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do
-             * it when you work on this component. */
-            parseFailed = true;
-            return null;
-          }
-        })()
-      : data;
+  const { obj, parseFailed } = parseDetail(data);
 
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     // A string that ISN'T JSON is prose — show it as-is.

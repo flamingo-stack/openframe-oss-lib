@@ -107,9 +107,9 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
     // of its `position: fixed` layer, and the modal is clipped to that box. Set
     // after mount, so the server renders nothing and hydration matches.
     const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-    /* oxlint-disable-next-line react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads
-     * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it when
-     * you work on this component. */
+    /* oxlint-disable-next-line react/set-state-in-effect -- A step of its own on purpose: the panel mounts after
+     * the focus effect below has read what opened the modal. In one step, a field with `autoFocus` has the focus by
+     * then, and the modal gives it back to its own field on close. */
     useLayoutEffect(() => setPortalTarget(document.body), []);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -203,9 +203,8 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
 
     useEffect(() => {
       if (isOpen) {
-        /* oxlint-disable-next-line react/set-state-in-effect -- Older than the rule: Oxlint's React Compiler reads
-         * components ESLint's gave up on (2026-12-31). Fixing it changes how a live component renders, so do it
-         * when you work on this component. */
+        /* oxlint-disable-next-line react/set-state-in-effect -- A step of its own on purpose, as for the portal above:
+         * what opened the modal is read before the panel, and a field of it with `autoFocus`, is there. */
         setIsMounted(true);
         return undefined;
       }

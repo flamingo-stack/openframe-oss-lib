@@ -186,4 +186,35 @@ describe('the focus after a dialog closes', () => {
     await closeBy(() => fireEvent.click(button('Cancel')));
     expect(row).toHaveFocus();
   });
+
+  // React gives an `autoFocus` field the focus as it mounts: what opened the dialog has to be known before that.
+  it.each([
+    ['stays on the page while it is closed', true],
+    ['is mounted only while it is open', false],
+  ])('goes to the button that opened it when a field of its own takes the focus and it %s', async (_name, kept) => {
+    function RenamePage() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Rename
+          </button>
+          {(kept || open) && (
+            <ModalV2 isOpen={open} onClose={() => setOpen(false)}>
+              <ModalV2Header>
+                <ModalV2Title>Rename Chat</ModalV2Title>
+              </ModalV2Header>
+              <input aria-label="Name" autoFocus />
+            </ModalV2>
+          )}
+        </>
+      );
+    }
+    render(<RenamePage />);
+    button('Rename').focus();
+    fireEvent.click(button('Rename'));
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveFocus();
+    await closeBy(() => fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Escape' }));
+    expect(button('Rename')).toHaveFocus();
+  });
 });
