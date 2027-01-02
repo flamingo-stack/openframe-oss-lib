@@ -8,6 +8,7 @@ import type { MessageAuthor } from './message-author';
 import type { MessageBodyView } from './message-body.types';
 import { MessagePart } from './message-part';
 import { groupAskRuns, groupBatches } from './part-groups';
+import { useLinkRepeatedNames } from './use-link-repeated-names';
 import { useMessageMarkdown } from './use-message-markdown';
 import { useRecordCards } from './use-record-cards';
 
@@ -31,6 +32,7 @@ export function useMessageBodyView(
   const email = useMemo(() => emailEnvelopeOf({ parts: allParts }), [allParts]);
   const recordCards = useRecordCards({ parts, sources, isHuman: author.isHuman, renderEntityCard });
   const markdown = useMessageMarkdown({ renderRecordChip, NavLinkAnchor });
+  const linkRepeatedNames = useLinkRepeatedNames(parts, !author.isUser);
 
   const view: MessageBodyView = {
     parts,
@@ -40,6 +42,7 @@ export function useMessageBodyView(
     recordCards,
     citationNumbers: numbers,
     markdown,
+    linkRepeatedNames,
     files: parts.filter((part): part is ChatFilePart => part.type === 'file'),
     lastTextIndex: parts.reduce(
       (last, part, index) => (part.type === 'text' && part.text.trim() !== '' ? index : last),

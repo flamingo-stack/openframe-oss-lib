@@ -28,6 +28,7 @@ import type {
   TicketEventData,
 } from '../components/chat/types/message.types';
 import type { ChatAppliedRulesPart } from './applied-rules';
+import { parseAsk } from './ask';
 import type { OpenFrameMessageAttachment } from './attachment-profiles';
 import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from './playbook';
 import { parsePlaybookInputs, parsePlaybookSteps, playbookPlanId } from './playbook';
@@ -130,7 +131,8 @@ export type ChatApprovalToolCallInput =
 export interface ChatAskPart {
   type: 'data-ask';
   id?: string;
-  data: { question: string; options: AskOptionData[] };
+  /** `listedOnly`: the playbook it is asked in takes only its options, never the person's own words. */
+  data: { question: string; options: AskOptionData[]; listedOnly?: boolean };
 }
 
 export interface ChatEscalationOfferData {
@@ -761,6 +763,7 @@ type StoredPartType =
   | 'source-document'
   | 'file'
   | 'data-record-cards'
+  | 'data-ask'
   | 'data-suggestions'
   | 'data-playbook-inputs'
   | 'data-playbook-steps';
@@ -801,6 +804,10 @@ const STORED_PART_READERS: { [T in StoredPartType]: StoredPartReader<T> } = {
   'data-record-cards': raw => {
     const records = normalizeRecordUris(isRecord(raw.data) ? raw.data.records : undefined);
     return records.length > 0 ? { type: 'data-record-cards', data: { records } } : null;
+  },
+  'data-ask': raw => {
+    const data = parseAsk(raw.data);
+    return data ? { type: 'data-ask', data } : null;
   },
   'data-suggestions': raw => {
     const groups = parseSuggestionGroups(isRecord(raw.data) ? raw.data.groups : undefined);

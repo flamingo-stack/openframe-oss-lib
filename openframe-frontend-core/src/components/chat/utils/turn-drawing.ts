@@ -8,7 +8,7 @@ import {
   isSourcePart,
   isToolPart,
 } from '../../../chat-protocol/chat-message';
-import { currentPlanOf, isActiveStep, isPlaybookPlan } from '../../../chat-protocol/playbook-run';
+import { currentPlanOf, isActiveStep, isPlaybookPlan, planAsDrawn } from '../../../chat-protocol/playbook-run';
 import { chatProgressLabel } from '../../../chat-protocol/progress';
 import type { ApprovalBlockVariant } from '../types';
 import { toolPartsWaitingOnAnotherTier } from './tool-part-display';
@@ -20,15 +20,17 @@ export function hasVisibleText(parts: readonly ChatPart[]): boolean {
   return parts.some(part => part.type === 'text' && part.text.length > 0);
 }
 
-/** A turn that has drawn nothing of its own yet: only sources (which the body does not draw), text with nothing to show
- *  and, in the end client's chat, the assistant's reasoning. Its stages are the thread's working line, never a row. */
+/** A part the body never draws: a source, and text with nothing to show. */
+const isUndrawn = (part: ChatPart): boolean => isSourcePart(part) || (part.type === 'text' && part.text.trim() === '');
+
+/** The last part of a turn that is on the page: what the reader sees it doing. */
+export const lastDrawnPart = (parts: readonly ChatPart[]): ChatPart | undefined =>
+  parts.filter(part => !isUndrawn(part)).slice(-1)[0];
+
+/** A turn that has drawn nothing of its own yet: only parts that are never drawn and, in the end client's chat, the
+ *  assistant's reasoning. Its stages are the thread's working line, never a row. */
 export function hasDrawnNothing(message: ChatMessage, variant: ApprovalBlockVariant | undefined): boolean {
-  return message.parts.every(
-    part =>
-      isSourcePart(part) ||
-      (part.type === 'text' && part.text.trim() === '') ||
-      (part.type === 'reasoning' && variant === 'client'),
-  );
+  return message.parts.every(part => isUndrawn(part) || (part.type === 'reasoning' && variant === 'client'));
 }
 
 /** An answer that went on with a playbook run and wrote nothing of its own: its work is drawn under the plan, in an
@@ -55,12 +57,15 @@ export function holdsOnlyCardsOfAnotherTier(
 
 /**
  * The last part of a turn still working, when it does not say so. A single card that was approved and whose tool has not
- * answered: unlike a batch's row it has no icon of its own. A plan with no step under way: the first has not begun, or the
- * last is done. A tool that has answered: its row is done, and what follows it has not come yet.
+ * answered: unlike a batch's row it has no icon of its own. A plan that draws no step at work: the last is done, or one has
+ * failed. A tool that has answered: its row is done, and what follows it has not come yet. Record cards: they are finished
+ * the moment they are drawn.
  */
-function leavesTurnUnsaid(part: ChatPart | undefined): boolean {
+function leavesTurnUnsaid(parts: readonly ChatPart[]): boolean {
+  const part = lastDrawnPart(parts);
   if (!part) return false;
-  if (isPlaybookPlan(part)) return !part.data.steps.some(isActiveStep);
+  if (part.type === 'data-record-cards') return true;
+  if (isPlaybookPlan(part)) return !planAsDrawn(part, parts, true).data.steps.some(isActiveStep);
   if (!isToolPart(part)) return false;
   const callEnded =
     part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied';
@@ -78,6 +83,10 @@ function isPausedOnApproval(part: ChatPart | undefined): boolean {
   if (part?.type === 'data-escalation-offer') return part.data.status === 'pending';
   return !!part && isToolPart(part) && approvalStatusOf(part) === 'pending';
 }
+
+/** Whether the thread's last message ends on a card that waits for its reader. */
+export const pausedOnReader = (messages: readonly ChatMessage[]): boolean =>
+  isPausedOnApproval(messages[messages.length - 1]?.parts.slice(-1)[0]);
 
 /** A plan nothing has moved yet: it says what will be done, so what the turn is doing now is still the stage's to say. */
 const isUntouchedPlan = (part: ChatPart): boolean =>
@@ -102,18 +111,21 @@ export function workingLineOf(
 /**
  * Whether a turn at work needs the thread to say so. Only while nothing it has drawn does: once a row at work lands (a
  * running tool, thinking, text), that row says what the turn is doing, and a second indicator under it only repeats it. A
- * tool that has ended says nothing of the kind, and neither does the reasoning an end client is not shown.
+ * tool that has ended says nothing of the kind, and neither does the reasoning an end client is not shown, nor text that
+ * has stopped growing (`textStands`).
  */
 export function turnNeedsLoader(
   messages: readonly ChatMessage[],
   writingIndex: number,
   variant: ApprovalBlockVariant | undefined,
+  textStands = false,
 ): boolean {
   const writing: ChatMessage | undefined = messages[writingIndex];
-  const last = writing?.parts[writing.parts.length - 1];
+  const last = lastDrawnPart(writing?.parts ?? []);
   const waitingOnApproval = isPausedOnApproval(last) || holdsAnswerInFlight(messages);
   if (waitingOnApproval) return false;
   const noVisibleAnswer = writing?.role !== 'assistant' || hasDrawnNothing(writing, variant);
-  if (noVisibleAnswer) return true;
-  return leavesTurnUnsaid(last) || (variant === 'client' && last?.type === 'reasoning');
+  if (noVisibleAnswer || workingLineOf(writing, variant) !== undefined) return true;
+  if (last?.type === 'text') return textStands;
+  return leavesTurnUnsaid(writing.parts) || (variant === 'client' && last?.type === 'reasoning');
 }

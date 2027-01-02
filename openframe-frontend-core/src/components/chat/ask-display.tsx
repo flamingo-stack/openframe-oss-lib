@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useId, useState } from 'react';
 import { cn } from '../../utils/cn';
 import { Chevron02LeftIcon, Chevron02RightIcon } from '../icons-v2-generated';
 import { Button } from '../ui/button';
+import { OwnAnswerRow } from './own-answer-row';
 import type { AskDisplayProps } from './types';
 
 /** Why the card is locked. Surfaced twice on purpose: as the veil's `title`
@@ -15,11 +16,11 @@ const LOCKED_HINT = 'This question was already answered';
 /**
  * `data-ask` part — the assistant asking WHICH reading of an ambiguous question it
  * should answer, as a card of numbered options instead of prose bullets
- * (Figma 1:13775).
+ * (Figma 687:153561).
  *
- * Picking a row sends its `label` verbatim as the user's next message: the
- * backend's guide classifier resolves that reply against the labels it offered,
- * so the row text IS the protocol.
+ * The one card for it in every chat: the hub's and OpenFrame's. Picking a row
+ * sends its `label` verbatim as the user's next message, so the row text IS the
+ * protocol.
  *
  * Without `onSelect` the card renders LOCKED — dimmed under a veil, rows
  * `disabled`, not-allowed cursor. That is the normal end state: `ChatMessageList`
@@ -31,6 +32,8 @@ const LOCKED_HINT = 'This question was already answered';
  * A run of consecutive `data-ask` parts is one card with a pager ("1 of 2"), so a
  * turn that asks twice reads as a single block. With one card the pager is
  * absent entirely — there is nothing to page through.
+ *
+ * Its last row takes the person's own words, unless the question is `listedOnly`: its playbook takes only what it lists.
  */
 const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, cards, onSelect, ...props }, ref) => {
   const [index, setIndex] = useState(0);
@@ -70,7 +73,9 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
       <div className="flex items-center gap-[var(--spacing-system-m)]">
         <p className="min-w-0 flex-1 break-words text-ods-text-primary text-h4">{active.question}</p>
         {showPager && (
-          <div className="flex shrink-0 items-center gap-[var(--spacing-system-xxs)]">
+          // 32px targets around 16px glyphs: the margins take their empty sides back, so the glyphs stand 4px from the
+          // count and flush with the answers, and the question's line keeps its height.
+          <div className="-my-1.5 -mr-2 flex shrink-0 items-center">
             <Button
               variant="bare"
               size="icon-sm"
@@ -80,7 +85,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
             >
               <Chevron02LeftIcon size={16} />
             </Button>
-            <span className="whitespace-nowrap text-ods-text-secondary text-h6">
+            <span className="-mx-1 whitespace-nowrap text-ods-text-secondary text-h6">
               {index + 1} of {cards.length}
             </span>
             <Button
@@ -105,13 +110,11 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
             list, not just on a row. The pager stays live above it: paging is
             reading, not answering. */}
       <div className="relative">
-        <div className="flex flex-col overflow-hidden rounded-md border border-ods-border">
-          {/* Rows carry the divider on their TOP edge except the first, so the
-                list never ends on a hanging border (the design's trailing rule
-                belongs to the custom-answer input, which this card does not have). */}
+        <div className="flex flex-col divide-y divide-ods-border overflow-hidden rounded-md border border-ods-border bg-ods-card">
           {active.options.map((option, optionIndex) => (
             <Button
               variant="row"
+              data-tone="list"
               key={`${option.label}-${optionIndex}`}
               type="button"
               disabled={!isInteractive}
@@ -126,6 +129,7 @@ const AskDisplay = forwardRef<HTMLDivElement, AskDisplayProps>(({ className, car
               </span>
             </Button>
           ))}
+          {!active.listedOnly && <OwnAnswerRow key={active.question} onSend={onSelect} />}
         </div>
         {!isInteractive && (
           <>

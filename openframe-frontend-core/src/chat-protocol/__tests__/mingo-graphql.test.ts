@@ -56,6 +56,15 @@ describe('the document', () => {
     expect(validate(subgraphSchema(base), parse(email)).length).toBeGreaterThan(0);
   });
 
+  it("asks whether a question takes only its options on request, and then against that backend's schema", () => {
+    expect(MINGO_MESSAGES_QUERY).not.toContain('listedOnly');
+    const asked = mingoMessagesQuery({ askListedOnly: true });
+    const base = readFileSync(resolve(__dirname, '../__fixtures__/ai-agent-schema.graphqls'), 'utf8');
+    const feature = 'extend type AskData { listedOnly: Boolean }';
+    expect(validate(subgraphSchema(`${base}\n${feature}`), parse(asked)).map(error => error.message)).toEqual([]);
+    expect(validate(subgraphSchema(base), parse(asked)).length).toBeGreaterThan(0);
+  });
+
   it('asks for one page newest first', () => {
     expect(mingoMessagesVariables({ dialogId: 'd', limit: 20 })).toEqual({
       dialogId: 'd',

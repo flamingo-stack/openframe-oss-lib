@@ -8,7 +8,12 @@ import type {
   OpenFrameAttachmentProfile,
   OpenFrameMessageAttachment,
 } from '../../../chat-protocol/attachment-profiles';
-import type { ChatMessage, ChatPart, OpenFrameTicketFilesReceipt } from '../../../chat-protocol/chat-message';
+import type {
+  ChatAskPart,
+  ChatMessage,
+  ChatPart,
+  OpenFrameTicketFilesReceipt,
+} from '../../../chat-protocol/chat-message';
 import type { SlashCommandSection } from '../../../chat-protocol/slash-command-sections';
 import type { ActionsMenuGroup } from '../../ui/actions-menu';
 import type { AvatarStackPerson } from '../../ui/avatar-stack';
@@ -17,7 +22,7 @@ import type { MspOrganizationCardProps } from '../msp-organization-card';
 import type { ChatUsagePanelData } from '../usage/chat-usage';
 import type { ApprovalBlockVariant, AssistantType, AuthorType, ConnectionStatus } from './chat.types';
 import type { ChatContextItem, PickedRecord } from './context-item.types';
-import type { AskOptionData, ChatMessageActions, ToolExecutionData } from './message.types';
+import type { ChatMessageActions, ToolExecutionData } from './message.types';
 
 /**
  * Anchor component supplied by the host (or the lib's
@@ -704,7 +709,7 @@ export interface AskDisplayProps extends Omit<HTMLAttributes<HTMLDivElement>, 'o
   /** The clarification cards to show. One entry per `data-ask` part; a run of
    *  consecutive parts is passed as ONE card with a pager, so a multi-question
    *  turn reads as a single block instead of a stack of near-identical cards. */
-  cards: Array<{ question: string; options: AskOptionData[] }>;
+  cards: ChatAskPart['data'][];
   /** Picks an option. Receives the option's `label` VERBATIM — that string is
    *  sent as the user's next message and the backend's classifier resolves it
    *  against the labels it offered, so it must not be reworded. Omit to render

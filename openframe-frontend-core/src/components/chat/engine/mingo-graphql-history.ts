@@ -86,6 +86,11 @@ export interface MingoGraphqlHistoryOptions {
    * message's time. Only for an operator's chat on a backend with playbooks. A function is asked on every page.
    */
   playbookCommand?: boolean | (() => boolean);
+  /**
+   * Whether each question takes only its options (`AskData.listedOnly`). A backend that does not have the field yet
+   * refuses the document: the page is read again without it, and so is every later one.
+   */
+  askListedOnly?: boolean | (() => boolean);
 }
 
 const asked = (option: boolean | (() => boolean)): boolean => (typeof option === 'function' ? option() : option);
@@ -100,10 +105,12 @@ export function createMingoGraphqlHistory(
     appliedSessionNotes = false,
     approvalRuleScopes = false,
     playbookCommand = false,
+    askListedOnly = false,
   }: MingoGraphqlHistoryOptions = {},
 ): (params: FetchDialogMessagesParams) => Promise<FetchDialogMessagesResult> {
-  return async ({ dialogId, cursor, limit = 50 }) => {
-    const data = await post<{ messages: MingoMessagesConnection | null }>(
+  let knowsListedOnly = true;
+  const readPage = ({ dialogId, cursor, limit = 50 }: FetchDialogMessagesParams) =>
+    post<{ messages: MingoMessagesConnection | null }>(
       mingoMessagesQuery({
         email: asked(email),
         attachments: asked(attachments),
@@ -111,9 +118,17 @@ export function createMingoGraphqlHistory(
         appliedSessionNotes: asked(appliedSessionNotes),
         approvalRuleScopes: asked(approvalRuleScopes),
         playbookCommand: asked(playbookCommand),
+        askListedOnly: knowsListedOnly && asked(askListedOnly),
       }),
       mingoMessagesVariables({ dialogId, chatType, cursor, limit }),
     );
+  return async params => {
+    const data = await readPage(params).catch((error: unknown) => {
+      const lacksField = isRefusal(error) && (error as Error).message.includes('listedOnly');
+      if (!knowsListedOnly || !lacksField) throw error;
+      knowsListedOnly = false;
+      return readPage(params);
+    });
     if (!data.messages) return { messages: [], nextCursor: null };
     return mingoMessagesPage(data.messages);
   };

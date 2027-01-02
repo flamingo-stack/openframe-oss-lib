@@ -40,15 +40,19 @@ const QUICK_START: ChatRef = { type: 'markdown', id: 'kb-1', title: 'quick-start
 function Host({
   initialDialogId,
   onAsk,
+  messages = [],
+  archived = false,
 }: {
   initialDialogId: string | null;
   onAsk: (dialogId: string | null) => void;
+  messages?: UnifiedChatState['messages'];
+  archived?: boolean;
 }) {
   const [activeDialogId, setActiveDialogId] = useState<string | null>(initialDialogId);
   const noop = () => {};
   const asyncNoop = async () => {};
   const state: UnifiedChatState = {
-    messages: [],
+    messages,
     isLoading: false,
     streamingPhase: 'idle',
     sendMessage: asyncNoop,
@@ -65,6 +69,7 @@ function Host({
     currentUsageBreakdown: null,
     dialogs: [{ id: 'd-1', title: 'Open chat' }],
     activeDialogId,
+    ...(archived ? { activeDialog: { id: 'a-1', title: 'Archived chat', archived } } : {}),
     selectDialog: setActiveDialogId,
     startNewDialog: () => Promise.resolve(null),
     deleteDialog: asyncNoop,
@@ -126,5 +131,24 @@ describe('EmbeddableChat: Ask Mingo and archived chats', () => {
     await waitFor(() => expect(onAsk).toHaveBeenCalledTimes(1));
     expect(onAsk).toHaveBeenCalledWith(null);
     expect(onAsk).not.toHaveBeenCalledWith('a-1');
+  });
+
+  it('takes an answer to its last question in an open chat, and none in an archived one', async () => {
+    const question: UnifiedChatState['messages'] = [
+      {
+        id: 'm-1',
+        role: 'assistant',
+        parts: [{ type: 'data-ask', data: { question: 'Which one?', options: [{ label: 'Low' }, { label: 'High' }] } }],
+      },
+    ];
+    const { unmount } = render(<Host initialDialogId="d-1" onAsk={vi.fn()} messages={question} />);
+    expect(await screen.findByRole('button', { name: /Low/ })).toBeEnabled();
+    unmount();
+
+    // Opened by its address: only the dialog's record says that it is archived.
+    render(<Host initialDialogId="a-1" onAsk={vi.fn()} messages={question} archived />);
+    await screen.findByText('Unarchive the chat to continue');
+    expect(screen.getByRole('button', { name: /Low/ })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Your own answer' })).toBeDisabled();
   });
 });

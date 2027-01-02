@@ -47,13 +47,37 @@ describe('AskDisplay', () => {
     expect(onSelect).toHaveBeenCalledWith('Find documentation');
   });
 
+  it("takes the person's own words as the last answer, trimmed, and never an empty one", () => {
+    const onSelect = vi.fn();
+    render(<AskDisplay cards={[card('Which one?')]} onSelect={onSelect} />);
+    const own = screen.getByLabelText('Your own answer');
+    const send = screen.getByRole('button', { name: 'Send your answer' });
+
+    expect(screen.queryByText('3.')).toBeNull();
+    expect(own).toHaveAttribute('placeholder', 'Custom Answer');
+    fireEvent.click(send);
+    expect(own).toHaveFocus();
+    fireEvent.change(own, { target: { value: '  the front desk PC ' } });
+    fireEvent.click(send);
+
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('the front desk PC');
+  });
+
+  it('has no row for own words where only the listed answers are taken', () => {
+    render(<AskDisplay cards={[{ ...card('Which one?'), listedOnly: true }]} onSelect={vi.fn()} />);
+
+    expect(screen.queryByLabelText('Your own answer')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+  });
+
   it('renders locked without a handler: options disabled and veiled', () => {
     render(<AskDisplay cards={[card('Which one?')]} />);
 
     // Kept as buttons on purpose — assistive tech should hear "dimmed button",
     // not read the options as prose that was never actionable.
     const options = screen.getAllByRole('button');
-    expect(options).toHaveLength(2);
+    expect(options).toHaveLength(3);
+    expect(screen.getByLabelText('Your own answer')).toBeDisabled();
     for (const option of options) expect(option).toBeDisabled();
 
     // The veil carries the visible lock: it dims the block, owns the pointer

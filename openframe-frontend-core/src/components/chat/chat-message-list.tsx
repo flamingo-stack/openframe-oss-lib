@@ -29,6 +29,7 @@ import {
 } from './chat-message-layout';
 import { CHAT_MESSAGE_LIST_SKELETON_MESSAGES, ChatMessageListSkeleton } from './chat-message-skeleton';
 import { useEasedGrowth } from './hooks/use-eased-growth';
+import { useTextStands } from './hooks/use-text-stands';
 import { useThreadPlaybooks } from './hooks/use-thread-playbooks';
 import { PlaybookPinnedStep } from './playbook-pinned-step';
 import { PlaybookRunsProvider } from './playbook-runs-context';
@@ -949,6 +950,9 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
       [contentRef],
     );
 
+    const writingIndex = writingMessageIndex(messages, writingMessageId);
+    const textStands = useTextStands(messages[writingIndex], isTyping);
+
     if (isLoading) {
       return (
         <ChatMessageListSkeleton
@@ -964,12 +968,11 @@ const ChatMessageList = forwardRef<HTMLDivElement, ChatMessageListProps>(
     }
 
     // Rendered OUTSIDE the scroller (a sibling of the scroll div), so it stays put while messages stream and grow.
-    const writingIndex = writingMessageIndex(messages, writingMessageId);
     // Only the run this turn works on speaks for it: an approval left pending in an older run does not.
     const { pinned, runs } = playbooks;
     const runAwaitsApproval = !!pinned?.awaitsApproval && runs[pinned.plan.id] === 'running';
     const showStreamingLoader =
-      isTyping && !runAwaitsApproval && turnNeedsLoader(messages, writingIndex, approvalVariant);
+      isTyping && !runAwaitsApproval && turnNeedsLoader(messages, writingIndex, approvalVariant, textStands);
     const workingLine = typingMessage ?? workingLineOf(messages[writingIndex], approvalVariant);
 
     return (

@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ChatPlaybookInputsPart, ChatPlaybookStepsPart } from '../../../chat-protocol/playbook';
+import {
+  type ChatPlaybookInputsPart,
+  type ChatPlaybookStepsPart,
+  PLAYBOOK_STEP_STATES,
+} from '../../../chat-protocol/playbook';
 import { PlaybookInputsCard, playbookStartOf } from '../playbook-inputs-card';
 import { PlaybookStepsCard } from '../playbook-steps-card';
 
@@ -144,6 +148,13 @@ describe('PlaybookStepsCard', () => {
     version: 1,
     steps,
     openUrl,
+  });
+
+  it("states each step's state, which the end-to-end tests read", () => {
+    const steps = PLAYBOOK_STEP_STATES.map(state => ({ text: `A step that is ${state}`, state }));
+    render(<PlaybookStepsCard data={run(steps)} />);
+    const stated = screen.getAllByRole('listitem').map(step => step.getAttribute('data-step-state'));
+    expect(stated).toEqual([...PLAYBOOK_STEP_STATES]);
   });
 
   it('says that a step waits for an answer, and offers no OK of its own', () => {
