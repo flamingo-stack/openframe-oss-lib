@@ -1,8 +1,0 @@
-flowchart LR
-    Provider["Slack API or adapter"] --> Response["SlackApiResponse"]
-    Response --> Hook["Community hook state"]
-    Hook --> View["Community UI"]
-    View --> Send["SlackMessageSendRequest"]
-    Send --> Provider
-    Provider --> Typing["SlackTypingIndicator"]
-    Typing --> View

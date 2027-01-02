@@ -1,5 +1,0 @@
-flowchart LR
-    Caller["Onboarding Service or Application Caller"] --> Repository["UserOnboardingProgressRepository"]
-    Repository --> SpringData["Spring Data MongoRepository"]
-    SpringData --> Mongo["MongoDB UserOnboardingProgress Document"]
-    Repository -.-> Model["UserOnboardingProgress Model"]
