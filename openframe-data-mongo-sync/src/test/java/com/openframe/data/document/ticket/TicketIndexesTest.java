@@ -59,6 +59,7 @@ class TicketIndexesTest {
                 TENANT_REQUESTER_ACCOUNT,
                 TENANT_EXTERNAL_REF,
                 TENANT_REQUESTER_PROFILE,
+                "tenant_owner_person",
                 TENANT_OPEN_DEDUP_KEY);
         assertIndex(indexes, "tenant_ticketNumber_idx", true, "tenantId:1", "ticketNumber:1");
         assertIndex(indexes, "status_kind", false, "statusKind:1");

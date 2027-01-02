@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 import java.time.Instant;
@@ -47,6 +48,7 @@ class AuditEventPersonFilterTest {
     @Mock private TenantIdProvider tenantIdProvider;
     @Mock private AuditClock clock;
     @Mock private AuditPersonIds personIds;
+    @Mock private AuditSignInsTable auditSignInsTable;
     @Mock private PinotAuditEventRepository auditEventRepository;
     @Mock private OrganizationRepository organizationRepository;
     @Captor private ArgumentCaptor<AuditEventQueryFilter> filterCaptor;
@@ -186,8 +188,9 @@ class AuditEventPersonFilterTest {
     }
 
     private AuditEventQueryFilterFactory factoryWith(StaticListableBeanFactory beans) {
+        ObjectProvider<AuditPersonIds> provider = beans.getBeanProvider(AuditPersonIds.class);
         return new AuditEventQueryFilterFactory(machineRepository, tenantIdProvider, new AuditEventViewMapperImpl(),
-                clock, beans.getBeanProvider(AuditPersonIds.class));
+                clock, provider, auditSignInsTable);
     }
 
     private static AuditEventFilterCriteria criteria(List<String> targetTypes, List<String> targetIds) {

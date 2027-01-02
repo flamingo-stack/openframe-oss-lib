@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 import java.util.HashSet;
 import java.util.Set;
 
+import static com.openframe.core.constants.PersonGrantNames.CLIENT_ACCOUNT_GRANT;
+import static com.openframe.core.constants.PersonGrantNames.CLIENT_ACCOUNT_REFRESH_GRANT;
+
 /**
  * Creates the gateway's OAuth client on first start and keeps an existing one in line with the
  * current configuration: custom grants, authentication methods and client secret.
@@ -29,8 +32,9 @@ public class IdpConfigurationScheduler {
     /** Grant that redeems a bound mobile signup ticket (see SignupTicketGrantAuthenticationToken). */
     private static final String SIGNUP_TICKET_GRANT = "urn:openframe:params:oauth:grant-type:signup-ticket";
 
+    private static final Set<String> STANDARD_GRANTS = Set.of("authorization_code", "refresh_token");
     private static final Set<String> CUSTOM_GRANTS = Set.of(APPLE_NATIVE_GRANT, SIGNUP_TICKET_GRANT);
-    private static final Set<String> GRANTS = Set.of("authorization_code", "refresh_token", APPLE_NATIVE_GRANT, SIGNUP_TICKET_GRANT);
+    private static final Set<String> CLIENT_SIGN_IN_GRANTS = Set.of(CLIENT_ACCOUNT_GRANT, CLIENT_ACCOUNT_REFRESH_GRANT);
     /**
      * The gateway is a confidential client and always sends Basic auth. {@code none} is deliberately
      * absent: it would let anyone redeem an authorization code for this client with PKCE alone.
@@ -56,6 +60,9 @@ public class IdpConfigurationScheduler {
     @Value("${security.oauth2.token.refresh.expiration-seconds}")
     private long refreshTokenExpirationSeconds;
 
+    @Value("${openframe.features.client-sign-in.enabled:false}")
+    private String clientSignInEnabled;
+
     @Scheduled(fixedDelay = Long.MAX_VALUE, initialDelay = 5000)
     @SchedulerLock(name = "IdpConfigurationScheduler_initializeDefaultIdp", lockAtMostFor = "10m", lockAtLeastFor = "1m")
     public void initializeDefaultIdp() {
@@ -69,11 +76,14 @@ public class IdpConfigurationScheduler {
     }
 
     private void create() {
+        Set<String> grants = new HashSet<>(STANDARD_GRANTS);
+        Set<String> customGrants = customGrants();
+        grants.addAll(customGrants);
         MongoRegisteredClient client = MongoRegisteredClient.builder()
                 .clientId(gatewayClientId)
                 .clientSecret(passwordEncoder.encode(gatewayClientSecret))
                 .authenticationMethods(AUTHENTICATION_METHODS)
-                .grantTypes(GRANTS)
+                .grantTypes(grants)
                 .redirectUris(Set.of(gatewayRedirectUri))
                 .scopes(SCOPES)
                 .requireProofKey(true)
@@ -108,11 +118,24 @@ public class IdpConfigurationScheduler {
      */
     private boolean addMissingCustomGrants(MongoRegisteredClient client) {
         Set<String> grants = client.getGrantTypes() == null ? new HashSet<>() : new HashSet<>(client.getGrantTypes());
-        if (!grants.addAll(CUSTOM_GRANTS)) {
+        Set<String> customGrants = customGrants();
+        if (!grants.addAll(customGrants)) {
             return false;
         }
         client.setGrantTypes(grants);
         return true;
+    }
+
+    private Set<String> customGrants() {
+        Set<String> grants = new HashSet<>(CUSTOM_GRANTS);
+        if (isClientSignInEnabled()) {
+            grants.addAll(CLIENT_SIGN_IN_GRANTS);
+        }
+        return grants;
+    }
+
+    private boolean isClientSignInEnabled() {
+        return Boolean.parseBoolean(clientSignInEnabled);
     }
 
     /** Existing deployments were registered with {@code none} as well — replace them with the configured set. */

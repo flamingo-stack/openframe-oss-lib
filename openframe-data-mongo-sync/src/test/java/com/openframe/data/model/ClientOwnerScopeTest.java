@@ -44,15 +44,15 @@ class ClientOwnerScopeTest {
     })
     void allows_machineUnderOrganization_onlyItsOwnItemsCreatedUnderThatOrganization(
             String ownerMachineId, String ownerOrganizationId, boolean expected) {
-        assertThat(UNDER_ORG_B.allows(ownerMachineId, ownerOrganizationId, null)).isEqualTo(expected);
+        assertThat(UNDER_ORG_B.allows(ownerMachineId, ownerOrganizationId, null, null)).isEqualTo(expected);
     }
 
     @Test
     void allows_machineOrganizationUnknown_everyOwnItemVisible() {
         ClientOwnerScope scope = new ClientOwnerScope("machine-1", null, null);
 
-        assertThat(scope.allows("machine-1", "org-a", null)).isTrue();
-        assertThat(scope.allows("machine-2", "org-a", null)).isFalse();
+        assertThat(scope.allows("machine-1", "org-a", null, null)).isTrue();
+        assertThat(scope.allows("machine-2", "org-a", null, null)).isFalse();
     }
 
     @Test
@@ -60,10 +60,10 @@ class ClientOwnerScopeTest {
         Instant assignedAt = Instant.parse("2026-10-20T10:00:00Z");
         ClientOwnerScope scope = new ClientOwnerScope("machine-1", "org-b", assignedAt);
 
-        assertThat(scope.allows("machine-1", "org-b", assignedAt.minusSeconds(1))).isFalse();
-        assertThat(scope.allows("machine-1", "org-b", assignedAt)).isTrue();
-        assertThat(scope.allows("machine-1", "org-b", null)).isFalse();
-        assertThat(UNDER_ORG_B.allows("machine-1", "org-b", assignedAt.minusSeconds(1))).isTrue();
+        assertThat(scope.allows("machine-1", "org-b", null, assignedAt.minusSeconds(1))).isFalse();
+        assertThat(scope.allows("machine-1", "org-b", null, assignedAt)).isTrue();
+        assertThat(scope.allows("machine-1", "org-b", null, null)).isFalse();
+        assertThat(UNDER_ORG_B.allows("machine-1", "org-b", null, assignedAt.minusSeconds(1))).isTrue();
     }
 
     @Test

@@ -92,7 +92,7 @@ class TicketServiceRequesterTest {
                 ticketLifecycleService, ticketResolverStamp, clientOwnerScopeResolver, List.of(),
                 new ApiAudit(auditedMethodRunner, auditRecorder, mock(IntegratedToolRepository.class),
                         mock(ToolConnectionRepository.class), machineRepository),
-                ticketRequesters);
+                ticketRequesters, mock(SignInMark.class));
         ticket = Ticket.builder().id(TICKET_ID).organizationId(CUSTOMER).build();
     }
 
@@ -183,7 +183,7 @@ class TicketServiceRequesterTest {
         stubSave();
 
         // execution
-        service.createEscalationTicket(DEVICE, "Printer", "It is offline");
+        service.createEscalationTicket(DEVICE, null, "Printer", "It is offline");
 
         // verifications
         verifyNoInteractions(ticketRequesters);
